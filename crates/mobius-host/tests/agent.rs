@@ -108,7 +108,7 @@ fn a_configure_request_is_checked_and_tidied() {
     for bad in [
         json!(null), json!("x"), json!([]), json!({}), json!({ "baseUrl": "", "model": "m" }), json!({ "baseUrl": "u", "model": "  " }), json!({ "baseUrl": "u".repeat(2049), "model": "m" }),
         json!({ "baseUrl": "u", "model": "m".repeat(201) }), json!({ "baseUrl": "u", "model": "m", "apiKey": 5 }), json!({ "baseUrl": "u", "model": "m", "apiKey": "k".repeat(4097) }),
-        json!({ "baseUrl": "u", "model": "m", "system": "s".repeat(8001) }), json!({ "baseUrl": "u", "model": "m", "maxSteps": 0 }), json!({ "baseUrl": "u", "model": "m", "maxSteps": 101 }),
+        json!({ "baseUrl": "u", "model": "m", "system": "s".repeat(8001) }), json!({ "baseUrl": "u", "model": "m", "maxSteps": 0 }), json!({ "baseUrl": "u", "model": "m", "maxSteps": 1001 }),
         json!({ "baseUrl": "u", "model": "m", "maxSteps": 2.5 }), json!({ "baseUrl": "u", "model": "m", "maxSteps": "5" }), json!({ "baseUrl": "u", "model": "m", "clearKey": "yes" }),
         json!({ "baseUrl": "u", "model": "m", "fallback": "x" }), json!({ "baseUrl": "u", "model": "m", "fallback": { "baseUrl": "" , "model": "m" } }),
         json!({ "baseUrl": "u", "model": "m", "fallback": { "baseUrl": "v", "model": "m", "clearKey": 1 } }),
@@ -204,8 +204,21 @@ fn notifications_are_checked_before_the_window_sees_them() {
 fn a_new_service_is_not_configured_and_never_shows_a_key() {
     let s = service(true);
     let v = s.service.settings();
-    assert_eq!((v["configured"].clone(), v["hasKey"].clone(), v["keyStorage"].clone(), v["maxSteps"].clone()), (json!(false), json!(false), json!("none"), json!(25)));
+    assert_eq!((v["configured"].clone(), v["hasKey"].clone(), v["keyStorage"].clone(), v["maxSteps"].clone()), (json!(false), json!(false), json!("none"), json!(500)));
     assert!(v.get("apiKey").is_none() && v.get("key").is_none());
+}
+
+#[test]
+fn the_old_step_limit_every_settings_file_held_gives_way_to_the_new_default() {
+    let s = service(true);
+    std::fs::write(s.dir.path().join("agent.json"), r#"{"baseUrl":"http://a/v1","model":"m","system":"","maxSteps":25,"keyStored":false}"#).unwrap();
+    assert_eq!(reopen(&s).settings()["maxSteps"], json!(500));
+    std::fs::write(s.dir.path().join("agent.json"), r#"{"baseUrl":"http://a/v1","model":"m","system":"","maxSteps":40,"keyStored":false}"#).unwrap();
+    assert_eq!(reopen(&s).settings()["maxSteps"], json!(40), "a limit someone chose stays");
+    // The default is not written down, so a later one reaches this file too.
+    let again = reopen(&s);
+    assert_eq!(again.configure(&Configure { max_steps: Some(500), ..cfg("http://a/v1", "m") }), json!({ "ok": true }));
+    assert!(!std::fs::read_to_string(s.dir.path().join("agent.json")).unwrap().contains("maxSteps"));
 }
 
 #[test]

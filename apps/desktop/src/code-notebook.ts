@@ -1,4 +1,5 @@
 import type { CodeCellResult, DbCell } from '@mobius/shared';
+import { matchesIn, replaceIn } from './text-find';
 
 /**
  * Notebooks (`.ipynb`, Jupyter's nbformat 4) as Code and the Notebook app show them: cells of code and Markdown, each
@@ -186,6 +187,22 @@ export function chartData(t: Pick<NbTable, 'columns' | 'rows'>, chart: NbChart):
 }
 
 /** A notebook as Mobius reads it: each cell's text and a short account of its output (no pictures). */
+/** The headings of a notebook's text cells, in order, for its Contents: each with its level (1-6) and its cell. Lines in
+ * fenced code are left out. */
+export function notebookHeadings(nb: Notebook): { cell: number; level: number; text: string }[] {
+  const out: { cell: number; level: number; text: string }[] = [];
+  nb.cells.forEach((c, i) => {
+    if (c.type !== 'markdown') return;
+    let fenced = false;
+    for (const line of c.source.split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue; }
+      const m = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (m) out.push({ cell: i, level: m[1]!.length, text: m[2]!.replace(/[*_`]/g, '') });
+    }
+  });
+  return out;
+}
+
 export function notebookOutline(nb: Notebook): string {
   const lang = notebookLang(nb);
   return [`Language: ${lang === 'javascript' ? 'JavaScript (Node.js)' : 'Python'}`, ...nb.cells.map((c, i) => {
@@ -216,4 +233,21 @@ export function tookWords(ms: number): string {
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+}
+
+/** The cells whose text holds `find` (outputs are left alone): which cell, and how many times. */
+export function notebookFind(nb: Notebook, find: string, matchCase: boolean): { cell: number; count: number }[] {
+  return nb.cells.map((c, cell) => ({ cell, count: matchesIn(c.source, find, matchCase).length })).filter((x) => x.count > 0);
+}
+
+/** `find` replaced by `replace` in every cell's text; outputs stay as the last run left them. */
+export function notebookReplace(nb: Notebook, find: string, replace: string, matchCase: boolean): { nb: Notebook; count: number; cells: number } {
+  let count = 0, cells = 0;
+  const next = { ...nb, cells: nb.cells.map((c) => {
+    const r = replaceIn(c.source, find, replace, matchCase);
+    if (!r.count) return c;
+    count += r.count; cells++;
+    return { ...c, source: r.text };
+  }) };
+  return { nb: next, count, cells };
 }

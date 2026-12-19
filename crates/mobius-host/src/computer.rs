@@ -21,6 +21,11 @@ pub const CLICK: &str = "computer.click";
 pub const TYPE: &str = "computer.type";
 pub const KEYS: &str = "computer.keys";
 pub const SCROLL: &str = "computer.scroll";
+/// Several clicks, typing, keys and scrolls in one window, one after another, each checked as it goes: one model call
+/// for a run of steps whose outcome is clear (fill a form, open a menu and pick an item), instead of one per step.
+pub const STEPS: &str = "computer.steps";
+/// The most steps in one computer.steps.
+pub const MAX_STEPS: usize = 8;
 /// A click that sends, pays, deletes or confirms: asked about every time (a floor in the core).
 pub const COMMIT: &str = "computer.commit";
 
@@ -170,12 +175,12 @@ const POINT_HOLD_SECS: u64 = 8;
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
+    matches!(name, WINDOWS | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
 pub fn is_acting_tool(name: &str) -> bool {
-    matches!(name, CLICK | TYPE | KEYS | SCROLL | COMMIT)
+    matches!(name, CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
 }
 
 /// Words on a control that mean pressing it sends, pays, deletes, installs or confirms something: those go through
@@ -270,6 +275,12 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": SCROLL, "capability": "computer.act", "resource_arg": "app",
             "description": format!("Scroll in another program's window, over a control or a point. {aim}"),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
+        json!({ "name": STEPS, "capability": "computer.act", "resource_arg": "app",
+            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window, "steps": { "type": "array", "maxItems": MAX_STEPS, "items": { "type": "object",
+                "properties": { "do": { "type": "string", "enum": ["click", "type", "keys", "scroll"] }, "control": { "type": "string" }, "role": { "type": "string" }, "index": { "type": "integer" }, "x": { "type": "integer" }, "y": { "type": "integer" },
+                    "text": { "type": "string" }, "keys": { "type": "string" }, "lines": { "type": "integer" }, "sideways": { "type": "boolean" }, "button": { "type": "string", "enum": ["left", "right"] }, "double": { "type": "boolean" } },
+                "required": ["do"] } } }, "required": ["app", "window", "steps"] } }),
         json!({ "name": COMMIT, "capability": "computer.commit", "resource_arg": "app",
             "description": "Press a control that sends, pays, deletes, installs or confirms something (Send, Place order, Delete), or press keys that do (keys). The person is asked every time, with what it is.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "control": { "type": "string", "description": "The control's name, as computer.read shows it." }, "role": { "type": "string" }, "index": { "type": "integer" }, "keys": { "type": "string", "description": "Instead of a control: keys that send or delete, such as \"ctrl+enter\"." } }, "required": ["app", "window"] } }),
@@ -301,8 +312,64 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         LOOK => look(computer, args),
         POINT => point(computer, args),
         CLICK | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
+        STEPS => steps(computer, args, &|| true),
         _ => Err("unknown tool".into()),
     }
+}
+
+/// Run computer.steps: each step as its own tool would, in order, stopping at the first that fails or when
+/// `keep_going` says the person took over or stopped Mobius. What each step did and changed is said, numbered.
+pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> bool) -> Result<String, String> {
+    let list = args.get("steps").and_then(Value::as_array).ok_or("steps is needed: a list of what to do.")?;
+    if list.is_empty() {
+        return Err("steps is empty.".into());
+    }
+    if list.len() > MAX_STEPS {
+        return Err(format!("That is more than {MAX_STEPS} steps. Do the first ones, see what changed, then the rest."));
+    }
+    // Every step is checked for its shape before any runs: a run never stops half way for a typo.
+    let mut tools = Vec::with_capacity(list.len());
+    for (i, step) in list.iter().enumerate() {
+        let tool = match step.get("do").and_then(Value::as_str) {
+            Some("click") => CLICK,
+            Some("type") => TYPE,
+            Some("keys") => KEYS,
+            Some("scroll") => SCROLL,
+            Some(other) => return Err(format!("Step {}: \"{other}\" is not a step. Use click, type, keys or scroll (computer.commit for what sends or deletes).", i + 1)),
+            None => return Err(format!("Step {}: say what to do with \"do\".", i + 1)),
+        };
+        if !step.is_object() {
+            return Err(format!("Step {} is not an object.", i + 1));
+        }
+        tools.push(tool);
+    }
+    let mut said = Vec::new();
+    for (i, (step, tool)) in list.iter().zip(tools).enumerate() {
+        if i > 0 && !keep_going() {
+            said.push(format!("Stopped before step {}: the person took over or stopped Mobius.", i + 1));
+            break;
+        }
+        let mut merged = step.clone();
+        if let (Some(m), Some(a)) = (merged.as_object_mut(), args.as_object()) {
+            for key in ["app", "window"] {
+                if let Some(v) = a.get(key) {
+                    m.insert(key.to_owned(), v.clone());
+                }
+            }
+        }
+        match act(computer, tool, &merged) {
+            Ok(text) => said.push(format!("{}. {text}", i + 1)),
+            Err(e) if i == 0 => return Err(format!("Step 1: {e}")),
+            Err(e) => {
+                said.push(format!("{}. Not done: {e}", i + 1));
+                if i + 1 < list.len() {
+                    said.push(format!("Steps {} to {} were not done.", i + 2, list.len()));
+                }
+                break;
+            }
+        }
+    }
+    Ok(said.join("\n"))
 }
 
 /// A window with this few controls or fewer reads as almost nothing: the model is told it can look instead.
@@ -918,6 +985,34 @@ mod tests {
         assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "delete" })).is_err());
         assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+s" })).unwrap().starts_with("Pressed ctrl+s in excel."));
         assert!(run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap().starts_with("Pressed ctrl+enter in excel."));
+    }
+
+    #[test]
+    fn steps_run_in_order_and_stop_at_the_first_that_fails() {
+        let f = fake();
+        let said = run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [
+            { "do": "type", "control": "Amount", "text": "99" },
+            { "do": "keys", "keys": "ctrl+s" },
+            { "do": "click", "control": "Submit" },
+            { "do": "keys", "keys": "tab" },
+        ] })).unwrap();
+        assert!(said.starts_with("1. Typed 2 characters in edit \"Amount\" in excel."), "{said}");
+        assert!(said.contains("\n2. Pressed ctrl+s in excel."), "{said}");
+        assert!(said.contains("\n3. Not done:") && said.contains("computer.commit"), "{said}");
+        assert!(said.ends_with("Steps 4 to 4 were not done."), "{said}");
+        assert_eq!(done(&f).iter().filter(|d| d.starts_with("act")).count(), 2, "the risky click and the step after it never ran");
+        // A typo anywhere stops the run before anything happens; the first step failing is an error.
+        let f = fake();
+        assert!(run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "type", "control": "Amount", "text": "1" }, { "do": "commit" }] })).unwrap_err().starts_with("Step 2"));
+        assert!(run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "type", "control": "PIN", "text": "1" }] })).unwrap_err().contains("password"));
+        assert!(run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [] })).is_err());
+        assert!(done(&f).is_empty());
+        // The person taking over stops the run between steps.
+        let said = steps(&f, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "keys", "keys": "tab" }, { "do": "keys", "keys": "tab" }] }), &|| false).unwrap();
+        assert!(said.contains("Stopped before step 2"), "{said}");
+        assert_eq!(done(&f).iter().filter(|d| d.starts_with("act")).count(), 1);
+        assert!(is_acting_tool(STEPS) && is_computer_tool(STEPS));
+        assert!(tool_descriptions().iter().any(|d| d["name"] == STEPS && d["capability"] == "computer.act"));
     }
 
     #[test]

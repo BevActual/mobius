@@ -8,23 +8,54 @@ import type { CodeState } from './useCode';
  * other; another file keeps its own, read and saved here. Which file it holds is remembered for the project.
  */
 const KEY = 'mobius.code.split';
+/** How many editors beyond the second each project had open (0 to 2), kept between visits. */
+const MORE_KEY = 'mobius.code.panes';
+/** The most editors side by side: the first, the second, and two more. */
+export const MOST_PANES = 4;
+/** The CSS class of an editor pane beyond the second, by its number (2 for the third). */
+export const paneClass = (n: number) => (n === 1 ? 'code-pane-side' : `code-pane-more code-pane-${n + 1}`);
+/** What a dragged editor tab carries: the file's path in the project. */
+export const TAB_DRAG = 'application/x-mobius-code-file';
+/** The ordinal of an editor, as its label reads it ("Second editor"). */
+export const paneName = (n: number) => ['First', 'Second', 'Third', 'Fourth'][n] ?? `Editor ${n + 1}`;
 
-function remembered(project: string): string | null {
+export function morePanes(project: string): number {
   try {
-    const all: unknown = JSON.parse(window.localStorage.getItem(KEY) ?? '{}');
+    const all = JSON.parse(window.localStorage.getItem(MORE_KEY) ?? '{}') as Record<string, unknown>;
+    const n = all[project];
+    return typeof n === 'number' ? Math.max(0, Math.min(MOST_PANES - 2, Math.floor(n))) : 0;
+  } catch { return 0; }
+}
+export function keepMorePanes(project: string, n: number): void {
+  try {
+    const all = JSON.parse(window.localStorage.getItem(MORE_KEY) ?? '{}') as Record<string, number>;
+    if (n > 0) all[project] = n; else delete all[project];
+    window.localStorage.setItem(MORE_KEY, JSON.stringify(all));
+  } catch { /* Not kept. */ }
+}
+
+const keyOf = (slot: number) => (slot <= 1 ? KEY : `${KEY}.${slot}`);
+
+function remembered(project: string, slot: number): string | null {
+  try {
+    const all: unknown = JSON.parse(window.localStorage.getItem(keyOf(slot)) ?? '{}');
     const p = typeof all === 'object' && all !== null ? (all as Record<string, unknown>)[project] : null;
     return typeof p === 'string' ? p : null;
   } catch { return null; }
 }
-function remember(project: string, path: string | null): void {
+function remember(project: string, slot: number, path: string | null): void {
   try {
-    const all = JSON.parse(window.localStorage.getItem(KEY) ?? '{}') as Record<string, string>;
+    const all = JSON.parse(window.localStorage.getItem(keyOf(slot)) ?? '{}') as Record<string, string>;
     if (path) all[project] = path; else delete all[project];
-    window.localStorage.setItem(KEY, JSON.stringify(all));
+    window.localStorage.setItem(keyOf(slot), JSON.stringify(all));
   } catch { /* Not kept. */ }
 }
 
-export function useSideFile(code: CodeState) {
+/**
+ * `slot` is the editor's number (1 for the second, 2 and 3 for the ones beyond it), each remembering its own file;
+ * `initial` is the file an editor opened just now starts on.
+ */
+export function useSideFile(code: CodeState, slot = 1, initial?: string) {
   const api = window.mobius.code;
   const project = code.project;
   const [path, setPath] = useState<string | null>(null);
@@ -49,20 +80,20 @@ export function useSideFile(code: CodeState) {
   const open = useCallback(async (p: string) => {
     if (!live.current.project) return false;
     setPath(p);
-    remember(live.current.project, p);
+    remember(live.current.project, slot, p);
     return read(p);
-  }, [read]);
+  }, [read, slot]);
 
   const close = useCallback(() => {
     setPath(null); setFile(null); setDraft('');
-    if (live.current.project) remember(live.current.project, null);
-  }, []);
+    if (live.current.project) remember(live.current.project, slot, null);
+  }, [slot]);
 
   // A project opens with the split it had.
   useEffect(() => {
     setPath(null); setFile(null); setDraft(''); setMessage('');
     if (!project) return;
-    const p = remembered(project);
+    const p = initial ?? remembered(project, slot);
     if (p) void open(p);
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -107,6 +138,6 @@ export function useSideFile(code: CodeState) {
     openFile: (p: string) => open(p),
   };
 
-  return { path, shared, state, open, close, message };
+  return { slot, path, shared, state, open, close, message };
 }
 export type SideFile = ReturnType<typeof useSideFile>;

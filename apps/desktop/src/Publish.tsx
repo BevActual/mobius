@@ -10,7 +10,7 @@ import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, Toolba
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
-  writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
+  pictureLook, writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import { checkPublication, type Issue } from './publish-check';
@@ -42,7 +42,7 @@ const KIND_NAMES: Record<ItemKind, string> = { text: 'Text frame', picture: 'Pic
 
 /** Pictures read once per publication and file, as data: addresses. */
 const pictureCache = new Map<string, string>();
-function PubPicture({ path, src, fit }: { path: string; src?: string; fit?: 'fill' | 'fit' }) {
+function PubPicture({ path, src, look }: { path: string; src?: string; look: CSSProperties }) {
   const key = `${path}|${src ?? ''}`;
   const [url, setUrl] = useState<string | null>(() => pictureCache.get(key) ?? null);
   useEffect(() => {
@@ -58,7 +58,7 @@ function PubPicture({ path, src, fit }: { path: string; src?: string; fit?: 'fil
     return () => { live = false; };
   }, [key, path, src]);
   if (!src) return <span className="pub-picture-empty" aria-hidden="true" />;
-  return url ? <img className="pub-picture" src={url} alt="" draggable={false} style={{ objectFit: fit === 'fit' ? 'contain' : 'cover' }} /> : <span className="pub-picture-empty" data-loading aria-hidden="true" />;
+  return url ? <span className="pub-picture-clip"><img className="pub-picture" src={url} alt="" draggable={false} style={look} /></span> : <span className="pub-picture-empty" data-loading aria-hidden="true" />;
 }
 
 const px = (mm: number) => mm * PX_PER_MM;
@@ -85,7 +85,7 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
         <div className="pub-story" style={{ columnCount: it.columns ?? 1, columnGap: px(it.gutter ?? 0) }} dangerouslySetInnerHTML={{ __html: html }} />
       )}
       {it.kind === 'text' && last && story?.overset && <span className="pub-overset" role="img" aria-label={`${story.left} words don't fit`} title={`${story.left} words don't fit. Make the frame bigger, or carry the text on.`}>+</span>}
-      {it.kind === 'picture' && <PubPicture path={path} src={it.src} fit={it.fit} />}
+      {it.kind === 'picture' && <PubPicture path={path} src={it.src} look={pictureLook(it)} />}
       {it.kind === 'line' && (
         <svg className="pub-line" width="100%" height="100%" viewBox={`0 0 ${Math.max(1, Math.abs(px(it.w)))} ${Math.max(1, Math.abs(px(it.h)))}`} preserveAspectRatio="none" aria-hidden="true">
           <line x1={it.w >= 0 ? 0 : Math.abs(px(it.w))} y1={it.h >= 0 ? 0 : Math.abs(px(it.h))} x2={it.w >= 0 ? Math.abs(px(it.w)) : 0} y2={it.h >= 0 ? Math.abs(px(it.h)) : 0} stroke={it.stroke ?? '#1a1a1a'} strokeWidth={(it.weight ?? 1) * 96 / 72} />
@@ -766,6 +766,14 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
             <span className="pub-field-name">Fit</span>
             <Segmented label="Fit" value={it.fit ?? 'fill'} onChange={(fit) => set({ fit })} choices={[{ value: 'fill', label: 'Fill the frame' }, { value: 'fit', label: 'Show it all' }]} />
           </div>
+          {it.src && (
+            <div className="pub-box pub-crop" role="group" aria-label="Crop">
+              <NumberField label="Zoom (%)" value={Math.round((it.zoom ?? 1) * 100)} min={100} max={500} step={10} onChange={(z) => set({ zoom: z > 100 ? Math.min(5, z / 100) : undefined })} />
+              <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
+              <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />
+              <Button disabled={!it.zoom && !it.focus} onClick={() => set({ zoom: undefined, focus: undefined })}>Reset crop</Button>
+            </div>
+          )}
         </>
       )}
       {(it.kind === 'shape' || it.kind === 'line') && (

@@ -32,6 +32,16 @@ pub fn change_in(root: &Path, path: &Path) -> Option<(String, String)> {
     Some((project.clone(), inner.join("/")))
 }
 
+/// Like [`change_in`] for a linked project: `root` is the project's own folder, named `project`.
+pub fn change_in_project(root: &Path, project: &str, path: &Path) -> Option<(String, String)> {
+    let rest = path.strip_prefix(root).ok()?;
+    let inner: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    if inner.is_empty() || inner.iter().any(|p| SKIPPED.contains(&p.as_str())) || inner.last().is_some_and(|n| n.ends_with(".mobius-tmp")) {
+        return None;
+    }
+    Some((project.to_owned(), inner.join("/")))
+}
+
 /// Gathers what one batch of changes says: each project once, with its file if only one changed.
 pub fn gather(changes: impl IntoIterator<Item = (String, String)>) -> BTreeMap<String, Option<String>> {
     let mut by: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -69,6 +79,15 @@ pub struct CodeWatch(#[allow(dead_code)] Arc<std::sync::Mutex<notify::Recommende
 
 /// Watches `root` (the workspace's `code` folder) until what it gives is dropped, telling `changed` what changed.
 pub fn watch(root: &Path, changed: Changed) -> Option<CodeWatch> {
+    watch_at(root, None, changed)
+}
+
+/// Watches a linked project's own folder, `root`, telling its changes as `project`'s.
+pub fn watch_project(root: &Path, project: &str, changed: Changed) -> Option<CodeWatch> {
+    watch_at(root, Some(project.to_owned()), changed)
+}
+
+fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<CodeWatch> {
     use notify::Watcher;
     let root = root.canonicalize().ok()?;
     let (send, receive) = std::sync::mpsc::channel::<(PathBuf, bool)>();
@@ -94,11 +113,15 @@ pub fn watch(root: &Path, changed: Changed) -> Option<CodeWatch> {
     let watcher = Arc::new(std::sync::Mutex::new(watcher));
     let inner = Arc::downgrade(&watcher);
     let top = root.clone();
+    let locate = move |path: &Path| match &project {
+        Some(name) => change_in_project(&top, name, path),
+        None => change_in(&top, path),
+    };
     let _ = std::thread::Builder::new().name("mobius-code-watch".into()).spawn(move || {
         while let Ok(first) = receive.recv() {
             let mut seen = Vec::new();
             let mut note = |(path, made): (PathBuf, bool)| {
-                if linux && made && path.is_dir() && change_in(&top, &path.join("x")).is_some() {
+                if linux && made && path.is_dir() && locate(&path.join("x")).is_some() {
                     if let Some(w) = inner.upgrade() {
                         if let Ok(mut w) = w.lock() {
                             for dir in folders(&path) {
@@ -108,7 +131,7 @@ pub fn watch(root: &Path, changed: Changed) -> Option<CodeWatch> {
                     }
                 }
                 // A folder is told of as changed when a file in it is (Windows does): the file is what changed.
-                if let Some(change) = change_in(&top, &path).filter(|_| !path.is_dir()) {
+                if let Some(change) = locate(&path).filter(|_| !path.is_dir()) {
                     seen.push(change);
                 }
             };
@@ -143,6 +166,10 @@ mod tests {
         assert_eq!(change_in(root, Path::new("/w/code/site")), None);
         assert_eq!(change_in(root, Path::new("/w/code/site/src/.app.ts.mobius-tmp")), None);
         assert_eq!(change_in(root, Path::new("/w/other/a.ts")), None);
+        let linked = Path::new("/home/me/site");
+        assert_eq!(change_in_project(linked, "site", Path::new("/home/me/site/package.json")), Some(("site".into(), "package.json".into())));
+        assert_eq!(change_in_project(linked, "site", Path::new("/home/me/site/node_modules/x.js")), None);
+        assert_eq!(change_in_project(linked, "site", linked), None);
     }
 
     #[test]

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
+import { keptLine, siteName } from '../site-permissions';
 import {
   type SavedServer,
+  type SitePermissionKept,
   CHAT_TEXT_RANGE,
   SIDEBAR_WIDTH,
   SIDEBAR_APPS,
@@ -30,6 +32,8 @@ import {
   type AgentSettings,
   type AppearanceSettings,
   type BookmarkEntry,
+  type ImportResult,
+  type ImportSource,
   type ChatFont,
   type ConversationInfo,
   type EffortChoice,
@@ -53,15 +57,19 @@ import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
+import { openWebLink } from '../web-link';
 import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
 import { ProfilesPane } from './Profiles';
+import { applyOptions, backupName, makeBackup, readBackup, resetOptions, resetPreferences } from './backup';
 import { LocalModelsSection } from './LocalModels';
 import { SettingsForm } from './ModelForm';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
+import { askWhy, setAskWhy } from '../review-learn';
+import type { ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -323,6 +331,7 @@ export function ModelSection({ subpage, highlight, settings, onSaveSettings, pre
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
       {window.mobius.agent.savedServers && (
         <Row path={rowPath('model', subpage, 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
           <SavedServers current={`${settings.baseUrl}|${settings.model}`} />
@@ -347,7 +356,7 @@ function GrantList({ label, grants, onRemove, empty }: { label: string; grants: 
         return (
           <li key={grant.id} className="slist-item">
             <div className="slist-main">
-              <span className="mono">{grant.capability}</span>
+              {grant.capability === 'antigravity.run' ? <span>Antigravity runs</span> : <span className="mono">{grant.capability}</span>}
               {grant.resource && <span className="slist-sub">{grant.resource}</span>}
             </div>
             <span className="badge" data-effect={grant.effect}>{grant.effect === 'allow' ? 'Always allowed' : 'Always blocked'}{grant.duration === 'session' ? ' this session' : ''}</span>
@@ -445,6 +454,19 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'studio', label: 'Music', help: { off: 'Mobius cannot open or change your songs.', ask: 'Mobius asks before it opens or changes a song.', read: 'Mobius opens your songs without asking, and asks before changing one.', act: 'Mobius changes your songs without asking. It writes notes, never audio, and you can keep or discard each change.' } },
   { id: 'photo', label: 'Photo', help: { off: 'Mobius cannot see or change your photos’ edits.', ask: 'Mobius asks before it reads or changes a photo’s edits.', read: 'Mobius reads your photos’ edits without asking, and asks before changing them.', act: 'Mobius changes your photos’ edits without asking. The pictures themselves are never changed.' } },
   { id: 'code', label: 'Code', help: { off: 'Mobius cannot open, change or test your projects.', ask: 'Mobius asks before it opens or changes a file. It may run the test command you chose.', read: 'Mobius opens your project files without asking, and asks before changing one. It may run the test command you chose.', act: 'Mobius opens and changes your project files without asking. You can still keep or discard each change.' } },
+  { id: 'publish', label: 'Publish', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
+  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
+  { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
+  { id: 'scene', label: 'Scene', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
+  { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
+  { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
+  { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
+  { id: 'forms', label: 'Forms', help: { off: 'Mobius cannot open or change your forms.', ask: 'Mobius asks before it opens or changes a form.', read: 'Mobius opens your forms without asking, and asks before changing one.', act: 'Mobius opens and changes your forms without asking. You can still keep or discard what it changed.' } },
+  { id: 'cards', label: 'Cards', help: { off: 'Mobius cannot open or change your card decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your card decks without asking, and asks before changing one.', act: 'Mobius opens and changes your card decks without asking. You can still keep or discard what it changed.' } },
+  { id: 'type', label: 'Type', help: { off: 'Mobius cannot open or change your typefaces.', ask: 'Mobius asks before it opens or changes a typeface.', read: 'Mobius opens your typefaces without asking, and asks before changing one.', act: 'Mobius opens and changes your typefaces without asking. You can still keep or discard what it changed.' } },
+  { id: 'pdf', label: 'PDF', help: { off: 'Mobius cannot open your PDFs.', ask: 'Mobius asks before it reads a PDF.', read: 'Mobius reads your PDFs without asking. It never changes them.', act: 'Mobius reads your PDFs without asking. It never changes them.' } },
+  { id: 'contacts', label: 'Contacts', help: { off: 'Mobius cannot see or change your contacts.', ask: 'Mobius asks before it reads or changes your contacts.', read: 'Mobius reads your contacts without asking, and asks before changing one.', act: 'Mobius reads and changes your contacts without asking. It never shares them.' } },
+  { id: 'media', label: 'Media', help: { off: 'Mobius cannot open or change your library.', ask: 'Mobius asks before it opens or changes a library item.', read: 'Mobius opens your library without asking, and asks before changing one.', act: 'Mobius opens and changes your library without asking.' } },
 ];
 
 /** What a level means for one app, in the mode chosen now. */
@@ -454,34 +476,85 @@ function accessHelp(help: { off: string; ask: string }, level: AccessLevel, curr
   return `Follows your permission, ${current.name}: ${current.hint.charAt(0).toLowerCase()}${current.hint.slice(1)}.`;
 }
 
-/** What Mobius remembers, each with Forget. Read again whenever it changes, by the agent or here. */
+/** What Mobius may do in one app, for the app's own page under All apps: the same choice as in Approvals. */
+export function AppAccessChoice({ app, preferences, onPreferences }: { app: string; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
+  const [apply] = useApply();
+  const entry = ACCESS_APPS.find((a) => a.id === app);
+  if (!entry) return null;
+  const level = preferences.appAccess[entry.id] ?? 'follow';
+  return (
+    <>
+      <Choice label={`${entry.label}: what Mobius may do`} name={`app-access-${entry.id}`} value={level} options={ACCESS_OPTIONS}
+        onChange={(next) => void onPreferences({ appAccess: { ...preferences.appAccess, [entry.id]: next } })} />
+      <p className="srow-text access-help">{accessHelp(entry.help, level, permissionOf(preferences.approvalMode, apply))}</p>
+    </>
+  );
+}
+/** The apps whose access can be chosen. */
+export const hasAppAccess = (app: string): boolean => ACCESS_APPS.some((a) => a.id === app);
+
+/**
+ * What Mobius remembers, each with Edit and Forget. What it learned (from a Discard, or noticed in a conversation) is
+ * marked as learned, with where it came from and Keep. Read again whenever it changes, by the agent or here.
+ */
 function MemoryList() {
-  const [items, setItems] = useState<string[] | null>(null);
+  const [items, setItems] = useState<MemoryItem[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ old: string; text: string } | null>(null);
+  const [asking, setAsking] = useState(askWhy);
   useEffect(() => {
     let live = true;
-    const load = () => void window.mobius.memory?.list().then((list) => live && setItems(list)).catch(() => live && setItems([]));
+    const memory = window.mobius.memory;
+    const load = () => void (memory?.items ? memory.items() : memory?.list().then((l) => l.map((text): MemoryItem => ({ text, category: 'you', source: '' }))))?.then((list) => live && setItems(list)).catch(() => live && setItems([]));
     load();
-    const off = window.mobius.memory?.onChange(load);
-    return () => { live = false; off?.(); };
+    const off = memory?.onChange(load);
+    const sync = () => setAsking(askWhy());
+    window.addEventListener('mobius:ask-why-changed', sync);
+    return () => { live = false; off?.(); window.removeEventListener('mobius:ask-why-changed', sync); };
   }, []);
   if (!window.mobius.memory) return <p className="srow-text">Memory is not available here.</p>;
   if (items === null) return null;
+  const memory = window.mobius.memory;
+  const said = (r: { ok: true } | { ok: false; error: string }) => setProblem(r.ok ? null : r.error);
+  const save = async () => {
+    if (!editing) return;
+    const item = items.find((i) => i.text === editing.old);
+    const text = editing.text.trim();
+    if (text && text !== editing.old) said(await memory.edit(editing.old, text, item?.category ?? 'prefs'));
+    setEditing(null);
+  };
   return (
     <div className="memory-body">
       {items.length === 0 ? (
-        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention, it asks to remember it.</p>
+        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention or why you discarded a change, it shows here.</p>
       ) : (
         <ul className="memory-list" aria-label="What Mobius remembers">
-          {items.map((text) => (
-            <li key={text} className="memory-item">
-              <span className="memory-text">{text}</span>
-              <button type="button" className="btn" aria-label={`Forget: ${text}`} onClick={() => void window.mobius.memory!.forget(text).then((r) => setProblem(r.ok ? null : r.error))}>Forget</button>
+          {items.map((item) => (
+            <li key={item.text} className="memory-item" data-learned={item.learned || undefined}>
+              {editing?.old === item.text ? (
+                <form className="memory-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+                  <input className="memory-edit-field" aria-label="Change what Mobius remembers" value={editing.text} maxLength={300} autoFocus
+                    onChange={(e) => setEditing({ old: editing.old, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }} />
+                  <button type="submit" className="btn">Save</button>
+                </form>
+              ) : (
+                <span className="memory-text">
+                  {item.text}
+                  {item.learned && <span className="memory-learned">Learned{item.source ? ` from ${item.source}` : ''}</span>}
+                </span>
+              )}
+              {item.learned && editing?.old !== item.text && memory.keep && <button type="button" className="btn" aria-label={`Keep: ${item.text}`} onClick={() => void memory.keep!(item.text, true).then(said)}>Keep</button>}
+              {editing?.old !== item.text && <button type="button" className="btn" aria-label={`Edit: ${item.text}`} onClick={() => setEditing({ old: item.text, text: item.text })}>Edit</button>}
+              <button type="button" className="btn" aria-label={`Forget: ${item.text}`} onClick={() => void memory.forget(item.text).then(said)}>Forget</button>
             </li>
           ))}
         </ul>
       )}
       {problem && <p className="srow-text" role="alert">{problem}</p>}
+      <label className="memory-ask">
+        <input type="checkbox" checked={asking} onChange={(e) => { setAskWhy(e.target.checked); setAsking(e.target.checked); }} />
+        Ask why when I discard a change, and remember what I say
+      </label>
       <p className="srow-text memory-where">Kept in memory.md in the data folder, as plain text you can edit.</p>
     </div>
   );
@@ -499,7 +572,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const path = (row: string) => rowPath('safety', subpage, row);
   if (subpage === 'memory') {
     return (
-      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations. It asks before remembering unless you chose otherwise. Forget any of them here." highlight={highlight === 'remembered'}>
+      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
         <MemoryList />
       </Row>
     );
@@ -546,7 +619,9 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
               <span className="access-app"><svg viewBox="0 0 20 20" aria-hidden="true" data-app={app.id}>{APP_ICONS[app.id]}</svg>{app.label}</span>
               <Choice label={`${app.label}: what Mobius may do`} name={`access-${app.id}`} value={preferences.appAccess[app.id] ?? 'follow'} options={ACCESS_OPTIONS}
                 onChange={(level) => void onPreferences({ appAccess: { ...preferences.appAccess, [app.id]: level } })} />
-              <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id] ?? 'follow', permission)}</p>
+              {/* Only a choice that differs from the permission says what it means here; the rest read the same, and
+                  saying it seventeen times made the page four screens long. */}
+              {(preferences.appAccess[app.id] ?? 'follow') !== 'follow' && <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id]!, permission)}</p>}
             </div>
           ))}
         </div>
@@ -560,10 +635,98 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
       <Row path={path('each-time')} title="Asked every time" description="Some actions can only ever be allowed one use at a time." highlight={highlight === 'each-time'}>
-        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms always ask, and cannot be set to always allow.</p>
+        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms always ask, and cannot be set to always allow. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
   );
+}
+
+/** Bookmarks and history from Chrome, Edge or Brave on this computer. Only the desktop app can read them. */
+function BringOver({ highlight }: { highlight: string | null }) {
+  const api = window.mobius.bookmarks;
+  const [sources, setSources] = useState<ImportSource[] | null>(null);
+  const [pick, setPick] = useState('');
+  const [what, setWhat] = useState({ bookmarks: true, history: true });
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!api.importSources) return undefined;
+    let live = true;
+    void api.importSources().then((found) => {
+      if (!live) return;
+      setSources(found);
+      const head = found[0];
+      const first = head?.profiles[0];
+      if (head && first) setPick(`${head.id}/${first.folder}`);
+    }).catch(() => live && setSources([]));
+    return () => { live = false; };
+  }, [api]);
+  if (!api.importSources || !api.importFrom) return null;
+  const choices = (sources ?? []).flatMap((b) => b.profiles.map((p) => ({ value: `${b.id}/${p.folder}`, label: b.profiles.length > 1 ? `${b.name}: ${p.name}` : b.name })));
+  const [browser = '', profile = ''] = pick.split('/');
+  const chosen = sources?.find((b) => b.id === browser)?.profiles.find((p) => p.folder === profile);
+  const bringOver = async () => {
+    if (!api.importFrom || !chosen) return;
+    setBusy(true);
+    setSaid(null);
+    try {
+      const result = await api.importFrom(browser, profile, { bookmarks: what.bookmarks && chosen.bookmarks, history: what.history && chosen.history });
+      setSaid(result.ok ? broughtOverLine(result) : result.message);
+    } catch {
+      setSaid('That didn\u2019t work. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Row path={rowPath('browser', 'bookmarks', 'bring-over')} title="Bring over from another browser" description="Copy bookmarks and history from Chrome, Edge or Brave on this computer. Nothing changes in the other browser." highlight={highlight === 'bring-over'}>
+      {sources === null ? null : choices.length === 0 ? <Empty>No Chrome, Edge or Brave profile was found on this computer.</Empty> : (
+        <>
+          <Select label="Browser" hideLabel value={pick} onChange={(next: string) => { setPick(next); setSaid(null); }} choices={choices} />
+          {chosen?.bookmarks ? <Toggle label="Bookmarks" checked={what.bookmarks} onChange={(bookmarks) => setWhat((w) => ({ ...w, bookmarks }))} /> : null}
+          {chosen?.history ? <Toggle label="History" checked={what.history} onChange={(history) => setWhat((w) => ({ ...w, history }))} /> : null}
+          <div className="slist-tools">
+            <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
+          </div>
+          {said ? <p className="srow-text" role="status">{said}</p> : null}
+          <p className="srow-text">Folders become one list. For passwords, export them from the other browser (Settings, Passwords, Export) and choose Import in the Passwords app. You&rsquo;ll need to sign in to sites again.</p>
+          {chosen?.extensions?.length ? (
+            <>
+              <p className="srow-text">Extensions to add again from the Chrome Web Store:</p>
+              <ul className="slist" aria-label="Extensions in the other browser">
+                {chosen.extensions.map((ext) => (
+                  <li key={ext.id} className="slist-item">
+                    <div className="slist-main">
+                      <span>{ext.name}</span>
+                      {ext.enabled ? null : <span className="slist-sub">Turned off there</span>}
+                    </div>
+                    <button type="button" className="btn" aria-label={`Open ${ext.name} in the Chrome Web Store`} onClick={() => openWebLink(webStorePage(ext.id), true)}>Open store page</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      )}
+    </Row>
+  );
+}
+
+/** An extension's page in the Chrome Web Store, where Mobius can add it again. */
+export function webStorePage(id: string): string {
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(id)}`;
+}
+
+/** "Added 12 bookmarks and 340 pages of history." with any part that failed after it. */
+export function broughtOverLine(result: Extract<ImportResult, { ok: true }>): string {
+  const parts: string[] = [];
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (result.bookmarks !== undefined) parts.push(count(result.bookmarks, 'bookmark', 'bookmarks'));
+  if (result.history !== undefined) parts.push(count(result.history, 'page of history', 'pages of history'));
+  const added = parts.length ? `Added ${parts.join(' and ')}.` : '';
+  const already = parts.length && (result.bookmarks ?? 0) + (result.history ?? 0) === 0 ? ' Everything was already here.' : '';
+  const problems = result.problems?.length ? ` ${result.problems.join(' ')}` : '';
+  return `${added}${already}${problems}`.trim();
 }
 
 function BookmarkSettings({ highlight }: { highlight: string | null }) {
@@ -665,6 +828,31 @@ function HistorySettings({ highlight }: { highlight: string | null }) {
   );
 }
 
+/** Mobius as the default browser: Windows only lets the person choose it, in its Default apps page. */
+function DefaultBrowser({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<{ available: boolean; isDefault: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const look = useCallback(() => { void window.mobius.defaultBrowser?.get().then(setState, () => setState(null)); }, []);
+  useEffect(() => {
+    look();
+    // Back from Windows' Default apps page: look again.
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [look]);
+  if (!state?.available) return <Row path={path} title="Default browser" description="Making Mobius the default browser is only on Windows for now." highlight={highlight}><span /></Row>;
+  const make = async () => {
+    try { await window.mobius.defaultBrowser!.make(); setProblem(null); setAsked(true); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
+  };
+  return (
+    <Row path={path} title="Default browser" description={state.isDefault ? 'Mobius is your default browser: links from other programs open here as tabs.' : 'Make Mobius the browser links from other programs open in. Windows asks you to confirm it in its Default apps page.'} highlight={highlight}>
+      {state.isDefault ? <span className="field-ok" role="status">Mobius is your default browser</span> : <button type="button" className="btn" onClick={() => void make()}>Make Mobius your default browser</button>}
+      {asked && !state.isDefault && <p className="srow-text">In the Windows page that opened, choose Mobius for web browser, then come back.</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
 export function BrowserSection({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const { grants, remove } = useGrants();
   if (subpage === 'network') {
@@ -675,11 +863,46 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
-  if (subpage === 'bookmarks') return <BookmarkSettings highlight={highlight} />;
+  if (subpage === 'general') return <DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} />;
+  if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
-    <Row path={rowPath('browser', subpage, 'allowed-sites')} title="Allowed sites" description="Sites Mobius may open without asking. Remove one to be asked again." highlight={highlight === 'allowed-sites'}>
-      <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
+    <>
+      <Row path={rowPath('browser', subpage, 'allowed-sites')} title="Allowed sites" description="Sites Mobius may open without asking. Remove one to be asked again." highlight={highlight === 'allowed-sites'}>
+        <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
+      </Row>
+      <SitePermissionSettings subpage={subpage} highlight={highlight} />
+    </>
+  );
+}
+
+/** What sites may use (camera, microphone, screen, location, notifications), as kept with Allow on every visit. */
+function SitePermissionSettings({ subpage, highlight }: { subpage: string; highlight?: string | null }) {
+  const api = window.mobius.sitePermissions;
+  const [kept, setKept] = useState<SitePermissionKept[]>([]);
+  useEffect(() => {
+    if (!api) return undefined;
+    let live = true;
+    void api.list().then((k) => { if (live) setKept(k); }).catch(() => {});
+    const off = api.onKept((k) => setKept(k));
+    return () => { live = false; off(); };
+  }, [api]);
+  if (!api) return null;
+  return (
+    <Row path={rowPath('browser', subpage, 'site-permissions')} title="Camera, microphone and more" description="Sites you allowed on every visit to use your camera, microphone, screen, location or notifications. Forget one and it asks again." highlight={highlight === 'site-permissions'}>
+      {kept.length === 0 ? <Empty>No site has a kept choice. A site asks the first time it needs one.</Empty> : (
+        <ul className="slist" aria-label="Site permissions">
+          {kept.map((site) => (
+            <li key={site.origin} className="slist-item">
+              <div className="slist-main">
+                <span>{siteName(site.origin)}</span>
+                <span className="slist-sub">{keptLine(site.kinds)}</span>
+              </div>
+              <button type="button" className="btn" aria-label={`Forget ${siteName(site.origin)}`} onClick={() => void api.forget(site.origin)}>Forget</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Row>
   );
 }
@@ -729,7 +952,7 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
         )}
       </Row>
       <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Conversations are stored on this computer." highlight={highlight === 'data-location'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -743,6 +966,14 @@ const FIXED_SHORTCUTS: Array<[string, string]> = [
   ['Shift+Enter', 'New line in the message'],
   ['Esc', 'Close a menu, the launcher or settings'],
 ];
+/** Whether a shortcut matches what was typed in the filter: every word in its name or its keys, any case, and "ctrl+k" or "ctrl k" both find Ctrl+K. */
+export function shortcutMatches(filter: string, what: string, keys: string): boolean {
+  const words = filter.toLowerCase().split(/[\s+]+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = `${what} ${keys.replace(/\+/g, ' ')}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
 const IN_APP: ShortcutAction[] = SHORTCUT_ACTIONS.filter((action) => !SHORTCUT_INFO[action].global);
 
 /** One shortcut, as in macOS Keyboard Shortcuts: what it does, then a key field. Click the field and press the new
@@ -838,14 +1069,24 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
   }, [preferences]);
   const path = (row: string) => rowPath('keyboard', subpage, row);
   const changed = SHORTCUT_ACTIONS.some((action) => bindings[action] !== DEFAULT_KEYBINDINGS[action]);
+  // Filter by what a shortcut does or by its keys ("tab", "ctrl+k").
+  const [filter, setFilter] = useState('');
+  const shows = (what: string, keys: string) => shortcutMatches(filter, what, keys);
+  const inApp = IN_APP.filter((action) => shows(SHORTCUT_INFO[action].label, describeCombo(bindings[action], window.mobius.platform)));
+  const fixedKeys = FIXED_KEYS.filter(({ binding, label }) => shows(label, describeCombo(binding, window.mobius.platform)));
+  const fixedOthers = FIXED_SHORTCUTS.filter(([keys, what]) => shows(what, keys));
+  const none = inApp.length + fixedKeys.length + fixedOthers.length === 0;
   return (
     <>
       <Row path={path('shortcut-list')} title="Keyboard shortcuts" description="Click a shortcut and press the new keys. Esc cancels. On a Mac, Ctrl means Command." highlight={highlight === 'shortcut-list'}>
+        <input className="shortcut-filter" type="search" aria-label="Filter shortcuts" placeholder="Filter by name or keys" value={filter} spellCheck={false} autoComplete="off"
+          onChange={(event) => setFilter(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && filter) { event.stopPropagation(); setFilter(''); } }} />
         <ul className="shortcut-list" aria-label="Keyboard shortcuts">
-          {IN_APP.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
-          {FIXED_KEYS.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
-          {FIXED_SHORTCUTS.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
+          {inApp.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
+          {fixedKeys.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
+          {fixedOthers.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
         </ul>
+        {none ? <p className="srow-text" role="status">No shortcut matches “{filter.trim()}”.</p> : null}
         {changed ? <p className="shortcut-foot"><button type="button" className="btn" onClick={() => change(DEFAULT_KEYBINDINGS)}>Reset all shortcuts</button></p> : null}
       </Row>
       <Row path={path('launcher-anywhere')} title="Launcher from anywhere" description="Opens the launcher over any app, even when Mobius is in the background, and closes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
@@ -894,7 +1135,25 @@ export function NotificationsSection({ subpage, highlight, preferences, onPrefer
       <Row path={path('notify-downloads')} title="When a download finishes" description="Tell me when a file has finished downloading." highlight={highlight === 'notify-downloads'}>
         <Toggle label="When a download finishes" checked={preferences.notifyDownloads} onChange={(notifyDownloads) => set({ notifyDownloads })} />
       </Row>
+      <QuietHours path={path('quiet-hours')} highlight={highlight === 'quiet-hours'} from={preferences.quietFrom} to={preferences.quietTo} onChange={(quietFrom, quietTo) => set({ quietFrom, quietTo })} />
     </>
+  );
+}
+
+/** Quiet hours: no notices between two times, except Mobius about to go ahead on its own, which comes without a sound. */
+function QuietHours({ path, highlight, from, to, onChange }: { path: string; highlight: boolean; from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const on = from !== '' && to !== '' && from !== to;
+  const time = (label: string, value: string, change: (v: string) => void) => (
+    <label className="quiet-time">{label}<input type="time" aria-label={`Quiet hours ${label.toLowerCase()}`} value={value} required onChange={(event) => { if (/^\d\d:\d\d$/.test(event.target.value)) change(event.target.value); }} /></label>
+  );
+  return (
+    <Row path={path} title="Quiet hours" description="No notifications between these times. Mobius about to go ahead on its own still shows, without a sound." highlight={highlight}>
+      <div className="quiet-hours">
+        {on && time('From', from, (v) => onChange(v, to))}
+        {on && time('To', to, (v) => onChange(from, v))}
+        <Toggle label="Quiet hours" checked={on} onChange={(next) => (next ? onChange('22:00', '07:00') : onChange('', ''))} />
+      </div>
+    </Row>
   );
 }
 
@@ -955,12 +1214,63 @@ export function OtherApps({ subpage, highlight }: { subpage: string; highlight: 
   );
 }
 
+/** Start Mobius when you sign in, waiting in the tray: the same entry as the tray menu's tick. Only where the computer has one. */
+function StartWithComputer({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<{ available: boolean; enabled: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { void window.mobius.startup?.get().then(setState, () => setState(null)); }, []);
+  if (!state?.available) return null;
+  const change = async (on: boolean) => {
+    setState({ ...state, enabled: on });
+    const r = await window.mobius.startup!.set(on);
+    setProblem(r.ok ? null : r.error);
+    const now = await window.mobius.startup!.get();
+    setState(now);
+  };
+  return (
+    <Row path={path} title="Start with Windows" description="Mobius starts when you sign in and waits in the tray, ready for the launcher and Talk from anywhere. The same as the tray menu's tick." highlight={highlight}>
+      <Toggle label="Start with Windows" checked={state.enabled} onChange={(on) => void change(on)} />
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
+const ENGINE_CHOICES: Array<{ value: UiEngineChoice; label: string }> = [{ value: 'auto', label: 'Automatic' }, { value: 'chromium', label: 'Chromium' }, { value: 'webview', label: 'Windows web view (WebView2)' }];
+const ENGINE_NAMES = { chromium: 'Chromium', webview: 'the Windows web view' } as const;
+
+/** Which engine draws Mobius's own window (crates/mobius-shell/src/ui_engine.rs); it changes at the next start. */
+function WindowEngine({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<UiEngineState | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { void window.mobius.uiEngine?.get().then(setState, () => setState(null)); }, []);
+  if (!state?.available) return null;
+  const change = async (choice: string) => {
+    const picked = ENGINE_CHOICES.find((c) => c.value === choice);
+    if (!picked) return;
+    try { setState(await window.mobius.uiEngine!.set(picked.value)); setProblem(null); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
+  };
+  const wanted = state.choice === 'auto' ? (state.chromiumByDefault ? 'chromium' : 'webview') : state.choice;
+  const note = state.fellBack ? ' Chromium failed to start several times, so Mobius went back to the Windows web view. Choose Chromium to try again.'
+    : wanted !== state.running ? ` Restart Mobius to switch to ${ENGINE_NAMES[wanted]}.` : '';
+  return (
+    <Row path={path} title="Window engine" description={`What draws Mobius's own window. It uses ${ENGINE_NAMES[state.running]} now.${note}`} highlight={highlight}>
+      <Select label="Window engine" hideLabel value={state.choice} onChange={(choice: string) => void change(choice)} choices={ENGINE_CHOICES} />
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
+const WEEK_START_CHOICES: Array<{ value: WeekStartChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: 'monday', label: 'Monday' }, { value: 'sunday', label: 'Sunday' }, { value: 'saturday', label: 'Saturday' }];
+const CLOCK_CHOICES: Array<{ value: ClockChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: '24', label: '24-hour (13:00)' }, { value: '12', label: '12-hour (1:00 PM)' }];
+const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
+const isClock = (v: string): v is ClockChoice => CLOCK_CHOICES.some((c) => c.value === v);
+
 export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
-  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 25));
+  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setSteps(String(settings?.maxSteps ?? 25)), [settings?.maxSteps]);
+  useEffect(() => setSteps(String(settings?.maxSteps ?? 500)), [settings?.maxSteps]);
   const number = Number(steps);
-  const valid = Number.isInteger(number) && number >= 1 && number <= 100;
+  const valid = Number.isInteger(number) && number >= 1 && number <= 1000;
   const save = async () => {
     if (!settings || !valid) return;
     const result = await onSaveSettings({ baseUrl: settings.baseUrl, model: settings.model, ...(settings.system ? { system: settings.system } : {}), maxSteps: number });
@@ -968,33 +1278,42 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   };
   if (subpage === 'other-apps') return <OtherApps subpage={subpage} highlight={highlight} />;
   if (subpage === 'profiles') return <ProfilesPane subpage={subpage} highlight={highlight} />;
+  if (subpage === 'backup') return <BackupPane subpage={subpage} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'desktop') {
     return (
       <>
+        <StartWithComputer path={rowPath('advanced', subpage, 'start-with-computer')} highlight={highlight === 'start-with-computer'} />
         <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimise to the tray" description="When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
           <Toggle label="Minimise to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
         </Row>
         <Row path={rowPath('advanced', subpage, 'language')} title={t('settings.language.title')} description={t('settings.language.description')} highlight={highlight === 'language'}>
           <Select label={t('settings.language.title')} hideLabel value={preferences.language} onChange={(language: string) => { if (isLanguage(language)) void onPreferences({ language }); }} choices={LANGUAGES.map((l) => ({ value: l.id as string, label: l.label }))} />
         </Row>
+        <Row path={rowPath('advanced', subpage, 'week-start')} title="Week starts on" description="The first day of the week in Calendar, Tasks and every date picker." highlight={highlight === 'week-start'}>
+          <Select label="Week starts on" hideLabel value={preferences.weekStart} onChange={(weekStart: string) => { if (isWeekStart(weekStart)) void onPreferences({ weekStart }); }} choices={WEEK_START_CHOICES} />
+        </Row>
+        <Row path={rowPath('advanced', subpage, 'clock')} title="Clock" description="How times are written everywhere in Mobius: 13:00 or 1:00 PM." highlight={highlight === 'clock'}>
+          <Select label="Clock" hideLabel value={preferences.clock} onChange={(clock: string) => { if (isClock(clock)) void onPreferences({ clock }); }} choices={CLOCK_CHOICES} />
+        </Row>
         <Row path={rowPath('advanced', subpage, 'keep-awake')} title="Keep the computer awake while working" description="Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you." highlight={highlight === 'keep-awake'}>
           <Toggle label="Keep the computer awake while working" checked={preferences.keepAwake} onChange={(keepAwake) => void onPreferences({ keepAwake })} />
         </Row>
+        <WindowEngine path={rowPath('advanced', subpage, 'window-engine')} highlight={highlight === 'window-engine'} />
       </>
     );
   }
   return (
-    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="The most model calls one request may use before it is stopped." highlight={highlight === 'max-steps'}>
+    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="A safety stop. Mobius carries on until a request is done, and stops early to check with you if it goes in circles or uses a great deal. At this many model calls it answers with what it found and what is left." highlight={highlight === 'max-steps'}>
       {!settings?.baseUrl ? (
         <Empty>Set up a model first (Model).</Empty>
       ) : (
         <span className="field-inline">
           {/* Applied as soon as it is entered (Enter or leaving the field), as a setting is: no Save button. */}
-          <input className="steps-field" type="number" aria-label="Steps per request" min={1} max={100} step={1} value={steps}
+          <input className="steps-field" type="number" aria-label="Steps per request" min={1} max={1000} step={1} value={steps}
             onChange={(event) => { setSteps(event.target.value); setStatus(null); }}
             onBlur={() => { if (valid && number !== settings?.maxSteps) void save(); }}
             onKeyDown={(event) => { if (event.key === 'Enter' && valid) void save(); }} />
-          {!valid && <span className="field-error" role="alert">Use a whole number from 1 to 100.</span>}
+          {!valid && <span className="field-error" role="alert">Use a whole number from 1 to 1000.</span>}
           {status && <span className={status.ok ? 'field-ok' : 'field-error'} role={status.ok ? 'status' : 'alert'}>{status.text}</span>}
         </span>
       )}
@@ -1002,7 +1321,70 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   );
 }
 
+/** Settings > Advanced > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
+function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpage: string; highlight: string | null | undefined; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
+  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ ok: boolean; text: string } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [wasReset, setWasReset] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const canSave = !!window.mobius.preferences.saveBackup;
+  const save = async () => {
+    setSaved(null);
+    const result = await window.mobius.preferences.saveBackup?.(JSON.stringify(makeBackup(preferences), null, 2), backupName());
+    if (result) setSaved(result.ok ? { ok: true, text: `Saved in Files as ${result.path}` } : { ok: false, text: result.message });
+  };
+  const load = async (file: File | undefined) => {
+    setLoaded(null);
+    if (!file) return;
+    if (file.size > 1_000_000) { setLoaded({ ok: false, text: 'That file is too large to be a settings backup.' }); return; }
+    const read = readBackup(await file.text());
+    if ('error' in read) { setLoaded({ ok: false, text: read.error }); return; }
+    await onPreferences(read.preferences);
+    applyOptions(read);
+    const count = Object.keys(read.preferences).length + read.options.length;
+    setLoaded({ ok: true, text: `Loaded ${count} setting${count === 1 ? '' : 's'}${read.skipped ? `; ${read.skipped} not used here were left out` : ''}.` });
+  };
+  const reset = async () => {
+    await onPreferences(resetPreferences());
+    resetOptions();
+    setAsking(false);
+    setWasReset(true);
+  };
+  return (
+    <>
+      <Row path={rowPath('advanced', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
+        <span className="field-inline">
+          <button type="button" className="btn" disabled={!canSave} onClick={() => void save()}>Save a backup</button>
+          <button type="button" className="btn" onClick={() => picker.current?.click()}>Load a backup…</button>
+          <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Choose a settings backup" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void load(file); }} />
+        </span>
+        {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
+        {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
+      </Row>
+      <Row path={rowPath('advanced', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
+        {!asking ? (
+          <>
+            <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
+            {wasReset && <span className="field-ok" role="status">Every setting is back as it came.</span>}
+          </>
+        ) : (
+          <span className="clist-confirm" role="group" aria-label="Confirm resetting settings">
+            <button type="button" className="btn danger" onClick={() => void reset()}>Yes, reset settings</button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+          </span>
+        )}
+      </Row>
+    </>
+  );
+}
+
 // ---- About ---------------------------------------------------------------------------------------------------
+
+/** A value still being read: a short grey bar, as Placeholder draws rows, never a bare "…". */
+function Pending() {
+  return <span className="settings-pending" role="status" aria-label="Loading" />;
+}
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <tr><th scope="row">{label}</th><td>{children}</td></tr>;
@@ -1025,15 +1407,15 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
       <Row path={rowPath('about', subpage, 'versions')} title="Versions" description="Mobius, its core, and the parts it runs on." highlight={highlight === 'versions'}>
         <table className="stable" aria-label="Versions">
           <tbody>
-            <Fact label="Mobius">{about?.app ?? '…'}</Fact>
+            <Fact label="Mobius">{about?.app ?? <Pending />}</Fact>
             <Fact label="Core">{about?.core ? `${about.core.version} (protocol ${about.core.protocol}) · ${STATUS[coreStatus]}` : STATUS[coreStatus]}</Fact>
-            <Fact label="Web engine">{about?.engine ?? '…'}</Fact>
-            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : '…'}</Fact>
+            <Fact label="Web engine">{about?.engine ?? <Pending />}</Fact>
+            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : <Pending />}</Fact>
           </tbody>
         </table>
       </Row>
       <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and conversations are stored on this computer." highlight={highlight === 'data-folder'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -1064,7 +1446,7 @@ function RemoveData() {
   );
 }
 
-/** Servers saved by name, as rows: switch to one or remove it. Save Current Server… asks for a name in a small sheet. */
+/** Servers saved by name, as rows: switch to one or remove it. Save current server… asks for a name in a small sheet. */
 function SavedServers({ current }: { current: string }) {
   const [servers, setServers] = useState<SavedServer[]>([]);
   const [naming, setNaming] = useState(false);
@@ -1094,7 +1476,7 @@ function SavedServers({ current }: { current: string }) {
         </ul>
       )}
       <span className="saved-servers-foot">
-        <button type="button" className="btn" onClick={() => setNaming(true)}>Save Current Server…</button>
+        <button type="button" className="btn" onClick={() => setNaming(true)}>Save current server…</button>
       </span>
       {problem && <span className="field-error" role="alert">{problem}</span>}
       {naming && <NameSheet onCancel={() => setNaming(false)} onSave={(name) => run(window.mobius.agent.saveServer?.(name), () => setNaming(false))} />}

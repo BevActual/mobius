@@ -61,6 +61,9 @@ export interface WorkTabsSpec {
   openInWindow?: (id: string) => void;
   /** In a window of its own: send a tab back to the main window. */
   toMain?: (id: string) => void;
+  /** A web page's tab: opened in the person's usual browser too. Offered for the tabs `elsewhere` says are web pages. */
+  openElsewhere?: (id: string) => void;
+  elsewhere?: (id: string) => boolean;
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
@@ -241,6 +244,7 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
           tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
           ...(work.openInWindow ? [{ label: 'Open in New Window', run: () => work.openInWindow!(menu.id) }] : []),
           ...(work.toMain ? [{ label: 'Move to Main Window', run: () => work.toMain!(menu.id) }] : []),
+          ...(work.openElsewhere && work.elsewhere?.(menu.id) ? [{ label: 'Open in Your Usual Browser', run: () => work.openElsewhere!(menu.id) }] : []),
           { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: tabs.length < 2, separated: true },
           // Listed by project, "to the right" and the ends are within the tab's own group, which the row does not have.
           ...(groups ? [] : [{ label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === tabs.length - 1 }]),
@@ -275,6 +279,9 @@ export interface ToolbarParts {
   working?: ReactNode;
   /** False while something covers the app (Settings): the app's own controls stay mounted but are not shown. */
   appControls?: boolean;
+  /** A page with no tools of its own (Settings): just the title row, with no tabs and no tool row under it, and the
+   *  end group (Comments, the Mobius button) in the title row as when the tools are hidden. */
+  plain?: boolean;
   /** Controls the shell places in the tool row, before the app's own (`ToolbarControls`). */
   middle?: ReactNode;
   /** Status that stands on its own at the title row's end (the core's state, an update). */
@@ -450,6 +457,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   }, [suggestion]);
 
   const trail = typeof toolbar.trail === 'function' ? toolbar.trail(menu) : toolbar.trail;
+  // The tool row is away: hidden by the person (double-click a tab), or a page with no tools (Settings).
+  const tucked = prefs.collapsed || !!toolbar.plain;
   const viewing = active === VIEW.id;
   viewingNow.current = viewing;
   const press = (command: 'undo' | 'redo') => (undo ? (command === 'undo' ? undo.undo() : undo.redo()) : toolbar.edit?.(command));
@@ -483,7 +492,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [workLeft, toggleSide]);
-  const appTabs = <>
+  const appTabs = toolbar.plain ? <>{toolbar.file}</> : <>
             {toolbar.file}
             <div ref={tablist} className="bar-tabs" role="tablist" aria-label="Toolbar">
               {tabs.map((t, i) => {
@@ -515,7 +524,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
+      <div className="app" style={style} {...data} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={tucked || undefined} data-bar-plain={toolbar.plain || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
           <div className="work-row" data-tauri-drag-region>
@@ -548,14 +557,14 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           <div className="title-end" data-tauri-drag-region>
             {toolbar.working}
             {toolbar.status}
-            {prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
+            {tucked && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
             {!workOn && <WindowButtons />}
           </div>
         </div>
-        <header className="context-strip" data-titled hidden={prefs.collapsed || undefined}>
+        <header className="context-strip" data-titled hidden={tucked || undefined}>
           {toolbar.middle}
           <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || viewing || undefined} data-view={viewing || undefined} />
-          {!prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
+          {!tucked && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
         </header>
         {/* Undo and Redo, pinned at the start of the tools in every tab. */}
         {slot && toolbar.history !== false && createPortal(

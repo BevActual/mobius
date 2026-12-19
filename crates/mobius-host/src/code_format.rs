@@ -71,7 +71,7 @@ pub fn run(dir: &Path, formatter: &Formatter, text: &str) -> Result<String, Stri
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // no console window
     }
-    let mut child = cmd.spawn().map_err(|e| format!("{} would not start: {e}", formatter.name))?;
+    let mut child = spawn_when_free(&mut cmd).map_err(|e| format!("{} would not start: {e}", formatter.name))?;
     let mut input = child.stdin.take().ok_or("no input")?;
     let given = text.to_owned();
     let writer = std::thread::spawn(move || {
@@ -124,6 +124,22 @@ pub fn edits_between(before: &str, after: &str) -> Value {
     let end = old[start..].iter().rev().zip(new[start..].iter().rev()).take_while(|(a, b)| a == b).count();
     let text: String = new[start..new.len() - end].concat();
     json!([{ "line": start, "character": 0, "endLine": old.len() - end, "endCharacter": 0, "text": text }])
+}
+
+/// Start the program, again a few times while it is "text file busy" (ETXTBSY): on Linux a program file just written
+/// can still be held open for writing by a child another thread is starting at that moment, until that child runs.
+fn spawn_when_free(cmd: &mut Command) -> std::io::Result<std::process::Child> {
+    const TEXT_FILE_BUSY: i32 = 26;
+    let mut tries = 0;
+    loop {
+        match cmd.spawn() {
+            Err(e) if e.raw_os_error() == Some(TEXT_FILE_BUSY) && tries < 10 && cfg!(unix) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => return other,
+        }
+    }
 }
 
 #[cfg(test)]

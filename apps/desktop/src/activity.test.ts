@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityOf, appOfTool, appOfTurn, toolLabel } from './activity';
+import { activityOf, appOfTool, appOfTurn, sayWhileWaiting, toolLabel } from './activity';
 import { initialConversation, type ConversationState, type Item } from './conversation';
 
 const busy = (items: Item[]): ConversationState => ({ ...initialConversation('c'), items, busy: true });
@@ -73,3 +73,16 @@ describe('Auto counting down', () => {
     expect(activityOf(busy([counting]))).toMatchObject({ needsYou: false, label: 'Going ahead in a moment (Stop to cancel)' });
   });
 });
+
+describe('sayWhileWaiting', () => {
+  const said = (text: string): Item => ({ kind: 'assistant', id: 'a' + text, text } as Item);
+  it('says what a running step does, unless Mobius just said something itself', () => {
+    expect(sayWhileWaiting([tool('computer.read', 'running', { app: 'excel' })])?.line).toMatch(/^Looking at .+\.$/);
+    expect(sayWhileWaiting([said('Let me look.'), tool('computer.read', 'running', { app: 'excel' })])).toBeNull();
+    expect(sayWhileWaiting([said('Let me look.'), tool('computer.read', 'done'), tool('computer.look', 'running', { app: 'excel' })])?.id).toBe('computer.lookrunning');
+    expect(sayWhileWaiting([tool('mail.send', 'waiting')])?.line).toBe('I need your OK for this one.');
+    expect(sayWhileWaiting([tool('computer.read', 'done')])).toBeNull();
+    expect(sayWhileWaiting([])).toBeNull();
+  });
+});
+

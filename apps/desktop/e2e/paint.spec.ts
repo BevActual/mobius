@@ -167,6 +167,22 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
+
+  // Export…: WebP at half size, as a file in the workspace's Exports.
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Export…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: 'WebP' }).click();
+  await dialog.getByRole('combobox', { name: 'Size' }).click();
+  await shell().getByRole('option', { name: /^50%/ }).click();
+  await dialog.getByRole('radio', { name: 'A file in Exports' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'paint-export.png') });
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const exports = path.join(userData, 'workspace', 'Exports');
+  await expect.poll(() => (fs.existsSync(exports) ? fs.readdirSync(exports) : []).filter((f) => /^Boats \d+x\d+\.webp$/.test(f)).length).toBe(1);
+  const webp = fs.readdirSync(exports).find((f) => f.endsWith('.webp'))!;
+  expect(fs.readFileSync(path.join(exports, webp)).subarray(8, 12).toString()).toBe('WEBP');
 });
 
 test('a selection keeps paint inside it, and moves, turns and transforms with the pixels', async () => {
@@ -487,6 +503,15 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   ] };
   await start([callsTool('canvas-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('canvas-add_layers', flats), says(['Here it is again.'])]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  // Saves as slow as a busy runner's, so Keep and Discard come while one is being written (they were lost then).
+  await shell().evaluate(() => {
+    const paint = window.mobius.paint as unknown as { save: (...a: unknown[]) => Promise<unknown> };
+    const own = paint.save.bind(paint);
+    const w = window as unknown as { saving: number };
+    w.saving = 0;
+    paint.save = (...a: unknown[]) => { w.saving++; return new Promise((r) => setTimeout(r, 1500)).then(() => own(...a)).finally(() => { w.saving--; }); };
+  });
+  const whileSaving = () => expect.poll(() => shell().evaluate(() => (window as unknown as { saving: number }).saving)).toBeGreaterThan(0);
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Field');
@@ -515,6 +540,10 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   // The new layers come in on top of the open picture, dashed, and the sky shows.
   await ask('block in a sky and a title');
   await expect(change).toContainText('Mobius added 2 layers');
+  // The turn's own last words first: a message typed while it is still running steers that turn rather than starting
+  // the next, and the fake model's replies would then come one early.
+  await expect(shell().getByText('Blocked in the sky, with a title.')).toBeVisible({ timeout: 15_000 });
+  await whileSaving();
   await expect(layers.getByRole('option')).toHaveText([/Sky/, /Title/, /Layer 1/, /Paper/]);
   await expect(layers.getByRole('option', { name: /Sky/ })).toHaveAttribute('data-proposed', 'true');
   await expect.poll(() => sky()).toBe('blue');
@@ -526,6 +555,7 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   // Kept, they are ordinary layers, saved without the mark; the text layer is words to edit.
   await ask('again please');
   await expect(change).toContainText('Mobius added 2 layers');
+  await whileSaving();
   await change.getByRole('button', { name: 'Keep' }).click();
   await expect(change).toHaveCount(0);
   await expect(layers.getByRole('option', { name: /Sky/ })).not.toHaveAttribute('data-proposed');
@@ -707,7 +737,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
     for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
     await shell().mouse.up();
   };
-  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name }).click(); };
+  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name, exact: true }).click(); };
   // The left half of Layer 1 red, the right half left white.
   await shell().getByRole('button', { name: 'Colour', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
@@ -752,7 +782,21 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   // Sharpen is there too.
   await menu('Sharpen…');
   await expect(shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
-  await shell().keyboard.press('Escape');
+  await shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(shell().getByRole('toolbar', { name: 'Sharpen' })).toHaveCount(0);
+  // Motion blur streaks the red sideways into the white; Pixelate and Vignette are there too.
+  await shell().keyboard.press('Control+z');
+  await menu('Motion blur…');
+  await shell().getByRole('toolbar', { name: 'Motion blur' }).getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  await menu('Pixelate…');
+  await expect(shell().getByRole('toolbar', { name: 'Pixelate' }).getByRole('slider', { name: 'Cell size' })).toBeVisible();
+  await shell().getByRole('toolbar', { name: 'Pixelate' }).getByRole('button', { name: 'Cancel' }).click();
+  await menu('Vignette…');
+  await expect(shell().getByRole('toolbar', { name: 'Vignette' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
+  await shell().getByRole('toolbar', { name: 'Vignette' }).getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('with symmetry on, one stroke paints its mirror image too', async () => {
@@ -1137,7 +1181,7 @@ test('the top bar’s tabs: Draw keeps the tools, Select works on the selection,
   await bar.getByRole('button', { name: 'Deselect' }).click();
   // Adjust: Blur… opens the filter's bar.
   await tab('Adjust');
-  await bar.getByRole('button', { name: 'Blur…' }).click();
+  await bar.getByRole('button', { name: 'Blur…', exact: true }).click();
   await expect(shell().getByRole('toolbar', { name: 'Blur' })).toBeVisible();
   await shot('adjust');
   await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Cancel' }).click();

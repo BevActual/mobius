@@ -1,6 +1,6 @@
 /**
- * Quick answers for the launcher (docs/design/launcher.md, "Mobius's Raycast"): sums, percentages, units and time
- * zones, worked out as you type, with no model and nothing sent anywhere. Enter copies the answer.
+ * Quick answers for the launcher (docs/design/launcher.md, "Mobius's Raycast"): sums, percentages, units, time
+ * zones and dates, worked out as you type, with no model and nothing sent anywhere. Enter copies the answer.
  */
 export interface QuickAnswer {
   /** The answer as shown, "1,234.5" or "9:00 PM in London". */
@@ -158,6 +158,85 @@ function percentOf(text: string): QuickAnswer | null {
   return Number.isFinite(v) ? { value: fmt(v), question: `${m[1]}% of ${m[2]}`, copy: String(Math.round(v * 1e10) / 1e10) } : null;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+/** Days of the year known by name: month (1-12) and day. */
+const NAMED_DAYS: Record<string, [number, number]> = {
+  christmas: [12, 25], 'christmas day': [12, 25], 'christmas eve': [12, 24], xmas: [12, 25], "new year's eve": [12, 31], 'new years eve': [12, 31],
+  "new year's day": [1, 1], "new year's": [1, 1], 'new year': [1, 1], 'new years': [1, 1], halloween: [10, 31], "valentine's day": [2, 14], 'valentines day': [2, 14], valentines: [2, 14],
+  "st patrick's day": [3, 17], 'st patricks day': [3, 17], 'boxing day': [12, 26],
+};
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const DAY_MS = 86_400_000;
+const daysBetween = (a: Date, b: Date) => Math.round((startOfDay(b).getTime() - startOfDay(a).getTime()) / DAY_MS);
+const longDate = (d: Date, now: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** A day named in words or numbers: "today", "friday", "christmas", "dec 25", "25 december 2027", "2027-03-01". The
+ *  next one from today when no year is given (a weekday or a day already past this year means the next). */
+export function dayOf(text: string, now = new Date()): Date | null {
+  const t = text.trim().toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').replace(/^(the )?next /, '');
+  const today = startOfDay(now);
+  if (t === 'today' || t === 'now') return today;
+  if (t === 'tomorrow') return new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  if (t === 'yesterday') return new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const wd = WEEKDAYS.findIndex((w) => w === t || w.slice(0, 3) === t);
+  if (wd >= 0) return new Date(today.getFullYear(), today.getMonth(), today.getDate() + (((wd - today.getDay() + 7) % 7) || 7));
+  const upcoming = (month: number, day: number, year?: number) => {
+    const d = new Date(year ?? today.getFullYear(), month - 1, day);
+    if (d.getMonth() !== month - 1) return null;
+    return year === undefined && d < today ? new Date(today.getFullYear() + 1, month - 1, day) : d;
+  };
+  const named = NAMED_DAYS[t];
+  if (named) return upcoming(named[0], named[1]);
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (m) return upcoming(Number(m[2]), Number(m[3]), Number(m[1]));
+  const month = (w: string) => { const i = MONTHS.indexOf(w.slice(0, 3)); return i >= 0 && (w.length === 3 || 'january february march april may june july august september october november december'.split(' ')[i]!.startsWith(w)) ? i + 1 : 0; };
+  m = /^([a-z]+) (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?$/.exec(t);
+  if (m && month(m[1]!)) return upcoming(month(m[1]!), Number(m[2]), m[3] ? Number(m[3]) : undefined);
+  m = /^(\d{1,2})(?:st|nd|rd|th)? (?:of )?([a-z]+)(?: (\d{4}))?$/.exec(t);
+  if (m && month(m[2]!)) return upcoming(month(m[2]!), Number(m[1]), m[3] ? Number(m[3]) : undefined);
+  return null;
+}
+
+/** "days until christmas", "how many days since 2026-01-01", "3 weeks from today", "in 10 days", "what day is dec 25". */
+export function dateMath(text: string, now = new Date()): QuickAnswer | null {
+  const t = text.trim().toLowerCase().replace(/\?$/, '').replace(/^how (many|long) /, '').trim();
+  let m = /^(days|weeks) (until|till|to|since|from) (.+)$/.exec(t) ?? /^(days) (left until|left till|left to) (.+)$/.exec(t);
+  if (m) {
+    const day = dayOf(m[3]!, now);
+    if (!day) return null;
+    const since = m[2] === 'since' || m[2] === 'from';
+    const days = since ? daysBetween(day, now) : daysBetween(now, day);
+    const n = m[1] === 'weeks' ? Math.round((days / 7) * 10) / 10 : days;
+    const unit = m[1] === 'weeks' ? (n === 1 ? 'week' : 'weeks') : (n === 1 ? 'day' : 'days');
+    return { value: `${n.toLocaleString('en-US')} ${unit}`, question: `${since ? 'Since' : 'Until'} ${longDate(day, now)}`, copy: String(n) };
+  }
+  m = /^(?:in )?(\d+) (day|days|week|weeks|month|months|year|years)(?: (from|after|before) (.+))?$/.exec(t) ?? /^(.+) ([+-]) (\d+) (day|days|week|weeks|month|months|year|years)$/.exec(t);
+  if (m) {
+    let base: Date | null; let count: number; let unit: string; let sign = 1;
+    if (/^\d/.test(m[1]!)) {
+      if (!/^in /.test(t) && !m[3]) return null;
+      count = Number(m[1]); unit = m[2]!; base = m[4] ? dayOf(m[4], now) : startOfDay(now); if (m[3] === 'before') sign = -1;
+    } else {
+      base = dayOf(m[1]!, now); sign = m[2] === '-' ? -1 : 1; count = Number(m[3]); unit = m[4]!;
+    }
+    if (!base || count > 100_000) return null;
+    const d = new Date(base);
+    if (unit.startsWith('day')) d.setDate(d.getDate() + sign * count);
+    else if (unit.startsWith('week')) d.setDate(d.getDate() + sign * count * 7);
+    else if (unit.startsWith('month')) d.setMonth(d.getMonth() + sign * count);
+    else d.setFullYear(d.getFullYear() + sign * count);
+    return { value: longDate(d, now), question: text.trim(), copy: isoDate(d) };
+  }
+  m = /^(?:what )?day (?:is|was) (.+)$/.exec(t);
+  if (m) {
+    const day = dayOf(m[1]!, now);
+    return day ? { value: longDate(day, now), question: text.trim(), copy: isoDate(day) } : null;
+  }
+  return null;
+}
+
 /** The quick answer to what was typed, if it is one. */
 export function quickAnswer(text: string, now?: Date, here?: string): QuickAnswer | null {
   if (text.trim().length < 3) return null;
@@ -165,5 +244,5 @@ export function quickAnswer(text: string, now?: Date, here?: string): QuickAnswe
   if (pct) return pct;
   const sum = evaluate(text);
   if (sum !== null) return { value: fmt(sum), question: text.trim(), copy: String(Math.round(sum * 1e10) / 1e10) };
-  return convert(text) ?? zoneTime(text, now, here);
+  return convert(text) ?? dateMath(text, now) ?? zoneTime(text, now, here);
 }

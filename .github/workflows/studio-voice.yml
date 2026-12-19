@@ -1,0 +1,74 @@
+# Makes and publishes the Studio voice (docs/design/voice-speed.md): MOSS-TTS Local v1.5 (OpenMOSS, Apache-2.0),
+# from the public Q8_0 GGUF pair openmoss reads (ilintar/moss-tts-local-gguf, Apache-2.0), made smaller by
+# scripts/make-studio-voice.mjs: the language part at 4 bits, the sound codec at 4 and 8. On Andrew's PC it needed
+# 5.3 GB of graphics memory instead of 6.8, and was as clear. The script checks both inputs and both outputs against
+# their SHA-256s, so a changed upstream file or a wrong result stops the run before anything is published.
+#
+# GitHub keeps a release file to 2 GiB, so the main file is published in two parts; Mobius joins them and checks the
+# whole (crates/mobius-host/src/sound_local.rs). The voice the model speaks in (ref.wav, made by MOSS itself, no real
+# person's) is added beside them from Andrew's PC. A published file is never replaced.
+#
+# Run it by hand (Actions > Studio voice > Run workflow), once.
+name: Studio voice
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      TAG: studio-voice-0.1.0
+      SOURCE: https://huggingface.co/ilintar/moss-tts-local-gguf/resolve/9bfc4d52c9b2e8ee61c12384cbe606212bc743f7
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # The inputs and outputs take about 14 GB.
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
+      - name: Fetch the Q8_0 pair
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/in && sudo chown "$USER" /mnt/in
+          for f in moss-tts-local-1.5-q8_0.gguf moss-tts-local-1.5-q8_0.extras.gguf; do
+            curl -sSfL --retry 5 -o "/mnt/in/$f" "$SOURCE/$f"
+          done
+          ls -l /mnt/in
+      - name: Make the Studio voice
+        run: node scripts/make-studio-voice.mjs /mnt/in/moss-tts-local-1.5-q8_0.gguf /mnt/in/moss-tts-local-1.5-q8_0.extras.gguf out
+      - name: Name it, split the main file, and list each file
+        run: |
+          set -euo pipefail
+          sudo rm -rf /mnt/in
+          cd out
+          mv c48.extras.gguf mobius-studio-voice.extras.gguf
+          head -c 2000000000 c48.gguf > mobius-studio-voice.gguf.1
+          tail -c +2000000001 c48.gguf > mobius-studio-voice.gguf.2
+          rm c48.gguf
+          cat mobius-studio-voice.gguf.1 mobius-studio-voice.gguf.2 | sha256sum | grep -q '^ff7a9e2ec84e22569eb865bd0f11bc59ad80873a6befab3e211ea8ea7bf75a77 '
+          printf '{"id":"ref","transcript":"","description":"","language":"English","created_at":""}\n' > ref.json
+          echo "5e02bb34bc6df9e1b6dcb29bd05a0dc29dfb5dfe6e5e2853d67d1632f081372b  ref.json" | sha256sum -c -
+          curl -sSfL -o LICENSE-moss-tts.txt https://www.apache.org/licenses/LICENSE-2.0.txt
+          { echo '| File | Bytes | SHA-256 |'; echo '|---|---|---|'; for f in *; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -d' ' -f1) |"; done; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          notes="The Studio voice for Mobius: MOSS-TTS Local v1.5 by OpenMOSS (Apache-2.0, https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Local-Transformer-v1.5), made smaller from ilintar/moss-tts-local-gguf's Q8_0 files by scripts/make-studio-voice.mjs. mobius-studio-voice.gguf comes in two parts: join .1 and .2. ref.wav is the voice it speaks in, made by MOSS itself."
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Studio voice 0.1.0" --notes "$notes"
+          fi
+          have=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for f in *; do
+            if grep -qxF "$f" <<<"$have"; then echo "$f is already published: kept as it is."; else gh release upload "$TAG" -R "$GITHUB_REPOSITORY" "$f"; fi
+          done

@@ -67,3 +67,15 @@
 .pdf-scroll .annotationLayer [data-mobius-fill] { outline: 1.5px dashed var(--mobius); outline-offset: 1px; background-color: color-mix(in srgb, var(--mobius) 8%, transparent) !important; }
 .pdf-fill-bar { padding: var(--sp-2) var(--sp-3) 0; display: grid; gap: var(--sp-1); }
 .pdf-fill-skipped { margin: 0; padding-left: var(--sp-4); color: var(--muted); font-size: var(--fs-xs, 11px); }
+
+/* The PDF's own contents (outline), at the left of the pages. */
+.pdf-stage[data-contents] .pdf-scroll { left: 260px; }
+.pdf-contents { position: absolute; top: 0; left: 0; bottom: 0; width: 260px; overflow: auto; background: var(--panel); border-right: var(--hairline-w) solid var(--line); padding: var(--sp-3) var(--sp-2); font-size: var(--fs-sm); }
+.pdf-contents-head { margin: 0 var(--sp-2) var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
+.pdf-contents ul { list-style: none; margin: 0; padding: 0; }
+.pdf-contents-line { width: 100%; display: flex; align-items: baseline; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 0; border-radius: var(--radius-small); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pdf-contents-line:hover { background: var(--hover); }
+.pdf-contents-line[aria-current] { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); font-weight: var(--fw-medium); }
+.pdf-contents-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-contents-page { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-contents-none { margin: 0 var(--sp-2); color: var(--muted); }

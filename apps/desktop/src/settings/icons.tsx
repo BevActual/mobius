@@ -21,6 +21,8 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
   calendar: APP_ICONS.calendar,
   contacts: <><circle cx="10" cy="7.5" r="3" /><path d="M4.5 16.5c.8-2.8 3-4.5 5.5-4.5s4.7 1.7 5.5 4.5" /></>,
   messages: APP_ICONS.messages,
+  apps: <><rect x="3" y="3" width="5.5" height="5.5" rx="1.5" /><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5" /><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.5" /><circle cx="14.25" cy="14.25" r="2.75" /></>,
+  launcher: <><rect x="2.5" y="5" width="15" height="10" rx="2.5" /><path d="M6 10h4M12.5 8l2 2-2 2" /></>,
   sync: <path d="M15.5 8A5.5 5.5 0 0 0 5.2 6.2M4.5 12a5.5 5.5 0 0 0 10.3 1.8M5 3v3.5h3.5M15 17v-3.5h-3.5" />,
   sessions: <path d="M3 4.5h14v9H8l-4 3v-3H3z" />,
   extensions: <><rect x="3" y="3" width="6" height="6" rx="1" /><rect x="11" y="3" width="6" height="6" rx="1" /><rect x="3" y="11" width="6" height="6" rx="1" /><rect x="11" y="11" width="6" height="6" rx="1" /></>,

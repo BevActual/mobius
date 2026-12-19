@@ -10,6 +10,11 @@ name: Homeserver
 
 on:
   workflow_dispatch:
+    inputs:
+      linux_only:
+        description: Build only the Linux programs (for the Mobius server's built-in chat), leaving the published Windows and Mac files as they are
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -30,13 +35,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            exe: tuwunel.exe
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            exe: tuwunel
+        # Linux builds are for the Mobius server's built-in chat (crates/mobius-server/src/builtin.rs), Windows and Mac
+        # ones for the desktop's local space too. A rebuild isn't byte-for-byte the same, so a run for Linux only leaves
+        # the pinned Windows and Mac files alone.
+        include: ${{ fromJSON(inputs.linux_only && '[{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","exe":"tuwunel"},{"os":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu","exe":"tuwunel"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","exe":"tuwunel.exe"},{"os":"macos-latest","target":"aarch64-apple-darwin","exe":"tuwunel"},{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","exe":"tuwunel"},{"os":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu","exe":"tuwunel"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     # Azure trusts this environment for signing (as the release workflow).
@@ -132,7 +134,11 @@ jobs:
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber *
+            # Only files the release doesn't have yet: a published file is pinned by its SHA-256 and never replaced.
+            have=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            for f in *; do
+              if grep -qxF "$f" <<< "$have"; then echo "$f is already published: kept as it is."; else gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$f"; fi
+            done
           else
             gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Homeserver: Tuwunel ${TUWUNEL_REV:0:12}" --notes "$notes" *
           fi

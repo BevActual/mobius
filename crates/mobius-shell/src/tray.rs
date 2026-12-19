@@ -145,6 +145,41 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
+/// When the tray's Quit last asked first; a second Quit soon after quits, so a window that cannot answer never keeps
+/// Mobius running.
+static ASKED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// How long a second Quit counts as "quit anyway".
+const ASK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Whether the tray shows a conversation that is still working: quitting would stop it.
+pub fn working(shown: Option<&Shown>) -> usize {
+    shown.map_or(0, |s| s.items.iter().filter(|i| i.status == "Working").count())
+}
+
+/// Whether Quit should ask first: something is working and Quit was not just asked about.
+fn should_ask(working: usize, asked: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    working > 0 && asked.is_none_or(|at| now.duration_since(at) >= ASK_AGAIN_AFTER)
+}
+
+/// The tray's Quit: while Mobius is working the window comes forward and asks (`mobius:quit-ask`), and its answer
+/// quits through `tray.quit`. Otherwise, or on a second Quit, it quits as [`quit`] does.
+pub fn ask_to_quit<R: Runtime>(app: &AppHandle<R>) {
+    let working = app.try_state::<crate::Shell>().map_or(0, |shell| working(shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()));
+    let now = std::time::Instant::now();
+    let mut asked = ASKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !should_ask(working, *asked, now) || app.get_window("main").is_none() {
+        drop(asked);
+        quit(app);
+        return;
+    }
+    *asked = Some(now);
+    drop(asked);
+    show_main(app);
+    if app.emit_to("main", "mobius:quit-ask", json!(working)).is_err() {
+        quit(app);
+    }
+}
+
 /// The main window has saved everything for a quit.
 pub fn saved_for_quit() {
     SAVED_FOR_QUIT.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -192,7 +227,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
                     show_main(app);
                     let _ = app.emit_to("main", "mobius:shortcut", json!("quick-entry"));
                 }
-                "quit" => quit(app),
+                "quit" => ask_to_quit(app),
                 "autostart" => {
                     if let Err(e) = crate::autostart::set(!crate::autostart::enabled()) {
                         eprintln!("[tray] {e}");
@@ -281,6 +316,19 @@ mod tests {
         assert!(!asks_to_quit(&["mobius-shell.exe", "--hidden"]));
         // The program's own path is not an argument, whatever it is called.
         assert!(!asks_to_quit(&["--quit"]));
+    }
+
+    #[test]
+    fn quit_asks_only_while_working_and_only_once() {
+        let now = std::time::Instant::now();
+        let busy = parse(&json!({ "state": "working", "items": [{ "id": "a", "title": "Trip", "status": "Working" }, { "id": "b", "title": "Mail", "status": "Needs you" }] })).unwrap();
+        assert_eq!(working(Some(&busy)), 1);
+        assert_eq!(working(None), 0);
+        assert!(should_ask(1, None, now));
+        assert!(!should_ask(0, None, now));
+        // A second Quit soon after quits; one much later asks again.
+        assert!(!should_ask(1, Some(now), now + std::time::Duration::from_secs(5)));
+        assert!(should_ask(1, Some(now), now + ASK_AGAIN_AFTER));
     }
 
     #[test]

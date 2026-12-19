@@ -1,0 +1,18 @@
+--- a/media/ffmpeg/ffmpeg_common.cc
++++ b/media/ffmpeg/ffmpeg_common.cc
+@@ -403,6 +403,15 @@
+ #else
+       NOTREACHED();
+ #endif
++#if BUILDFLAG(USE_PROPRIETARY_CODECS) && BUILDFLAG(IS_WIN)
++    // Mobius: FFmpeg has no AAC decoder here (Windows decodes it), so it does not
++    // fill |sample_fmt| and the stream would be dropped as invalid.
++    case AudioCodec::kAAC:
++      if (sample_format == kUnknownSampleFormat) {
++        sample_format = kSampleFormatS16;
++      }
++      break;
++#endif
+ #if BUILDFLAG(ENABLE_PLATFORM_MPEG_H_AUDIO)
+     case AudioCodec::kMpegHAudio:
+       channel_layout = CHANNEL_LAYOUT_BITSTREAM;

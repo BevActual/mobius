@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom';
+import { fileMatches, offerMentions, type Mention } from './composer/mention';
+import { useAutoSave, useAutoSaveMode } from './code-autosave';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { EmptyState } from './EmptyState';
@@ -13,25 +15,31 @@ import { RowMark } from './RowMark';
 import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
-import { useSideFile, type SideFile } from './code-split';
+import { useSideFile, type SideFile, MOST_PANES, morePanes, keepMorePanes, paneClass, paneName, TAB_DRAG } from './code-split';
 import { matchParts, resultsLine } from './code-search';
-import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
+import { canDebug, stoppedLine, useDebugger } from './code-debug';
+import { DebugBar, DebugConsole, DebugPanel } from './CodeDebug';
+import { groupParts } from './code-parts';
 import { testArgs, testKey, type TestMark } from './code-run';
-import { fixPrompt, reviewRequest } from './code-mobius';
+import { FIX_TRIES, failureLine, fixPrompt, reviewRequest, testFixPrompt } from './code-mobius';
 import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './code-coverage';
-import { linkOutput, packageManager, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
+import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
-import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
+import { AppSidebar, Button, KeyCaps, PanelLayout, Select, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
 import './code.css';
 import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
+import { TurnReview, useTurnFiles } from './CodeTurnReview';
+import { CodeTasksPanel, type CodeTasksProps } from './CodeTasks';
+import { MarkdownPreview, PictureView, isMarkdown, isPicture } from './CodeViewers';
+import { ProjectServersBar } from './CodeProjectServers';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
@@ -48,17 +56,26 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
     if (ok) { setNaming(null); setName(''); }
   };
   const [remoteForm, setRemoteForm] = useState(false);
+  const [cloneForm, setCloneForm] = useState(false);
+  useEffect(() => onCommand('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), []);
+  const linkedFolder = code.projects.find((p) => p.name === code.project)?.folder;
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   // A folder is shown when every folder above it is open; a filter shows the files that match and the folders above them.
-  const matching = filter.trim() ? new Set(rankFiles(filter, code.entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null;
-  const shown = matching
-    ? code.entries.filter((e) => (e.folder ? [...matching].some((m) => m.startsWith(`${e.path}/`)) : matching.has(e.path)))
-    : code.entries.filter((e) => {
-      const parts = e.path.split('/');
-      return parts.slice(0, -1).every((_, i) => code.expanded.has(parts.slice(0, i + 1).join('/')));
+  // Remembered between renders: a big project lists tens of thousands of entries, and typing re-renders this list.
+  const matching = useMemo(() => (filter.trim() ? new Set(rankFiles(filter, code.entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null), [filter, code.entries]);
+  const shown = useMemo(() => {
+    if (matching) {
+      const above = new Set<string>();
+      for (const m of matching) { const parts = m.split('/'); for (let i = 1; i < parts.length; i++) above.add(parts.slice(0, i).join('/')); }
+      return code.entries.filter((e) => (e.folder ? above.has(e.path) : matching.has(e.path)));
+    }
+    return code.entries.filter((e) => {
+      const cut = e.path.lastIndexOf('/');
+      return cut < 0 || (code.expanded.has(e.path.slice(0, cut)) && e.path.slice(0, cut).split('/').every((_, i, parts) => code.expanded.has(parts.slice(0, i + 1).join('/'))));
     });
+  }, [matching, code.entries, code.expanded]);
   const changedHere = (path: string) => code.project !== null && changed?.has(`${code.project}/${path}`) === true;
   const changedInside = (folder: string) => code.project !== null && [...(changed ?? [])].some((c) => c.startsWith(`${code.project}/${folder}/`));
   const marks = useMemo(() => gitMarks(code.git.repo ? code.git.changes : []), [code.git]);
@@ -77,17 +94,26 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
         </form>
       )}
       {remoteForm && <RemoteForm code={code} onDone={() => setRemoteForm(false)} />}
+      {cloneForm && <CloneForm code={code} onDone={() => setCloneForm(false)} />}
       {code.projects.length === 0 && !naming && (
         <>
           {/* The same New row every app's list starts with, then the quiet line. */}
           <SideNew item="project" onNew={() => setNaming('project')} />
-          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => setRemoteForm(true)}>Open remote folder…</button>}
+          <button type="button" className="btn quiet code-remote-open" onClick={() => void code.openFolder()}>Open folder…</button>
+          {!cloneForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setRemoteForm(false); setCloneForm(true); }}>Clone repository…</button>}
+          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setCloneForm(false); setRemoteForm(true); }}>Open remote folder…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>
           {pin}
+          <button type="button" className="strip-btn" aria-label="Open folder" title="Open a folder on this computer, where it is" onClick={() => { setNaming(null); void code.openFolder(); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
+          </button>
+          <button type="button" className="strip-btn" aria-label="Clone repository" title="Copy a git repository from its address" onClick={() => { setNaming(null); setRemoteForm(false); setCloneForm(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="5" r="1.8" /><circle cx="6" cy="15" r="1.8" /><circle cx="14" cy="7" r="1.8" /><path d="M6 6.8v6.4M14 8.8c0 3-8 2-8 4.4" /></svg>
+          </button>
           <button type="button" className="strip-btn" aria-label="Open remote folder" title="Open a folder on another machine (SSH or WSL)" onClick={() => { setNaming(null); setRemoteForm(true); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.5" /><path d="M7 16.5h6M10 13v3.5" /></svg>
           </button>
@@ -95,13 +121,20 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
         </>}>
-          {code.projects.map((p) => <SidebarRow key={p.name} label={p.name} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
+          {code.projects.map((p) => <SidebarRow key={p.name} label={p.name} {...(p.folder ? { title: p.folder } : {})} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
         </SidebarSection>
       )}
       {code.project && code.git.repo && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
+      {code.project && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>
+          {linkedFolder && (
+            <div className="code-remote" role="group" aria-label="Folder on this computer">
+              <span className="code-remote-label" title={`${linkedFolder}: files are opened and saved where they are`}>In {shortFolder(linkedFolder)}</span>
+              <Button kind="quiet" title="Take this folder off the list of projects. Its files stay where they are." onClick={() => void code.forgetFolder(code.project!)}>Remove from list</Button>
+            </div>
+          )}
           {code.remote && (
             <div className="code-remote" role="group" aria-label="Remote folder">
               <span className="code-remote-label" title={`${code.remote}: commands, tests and the terminal run there, and each saved file is written there`}>On {code.remote}</span>
@@ -192,11 +225,18 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const [writing, setWriting] = useState(false);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState('');
+  /** The last commit, while the commit being written adds to it (Amend) instead of following it. */
+  const [amending, setAmending] = useState<CodeCommit | null>(null);
+  /** The branch whose Rebase is waiting for a yes. */
+  const [rebasing, setRebasing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   /** The branch list, open below the branch's name; `naming` is a new branch's name being typed. */
   const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
+  /** The ⋯ menu (Fetch, Pull, Stash and the changes put aside), and a stash's name being typed. */
+  const [gitMenu, setGitMenu] = useState<{ x: number; y: number; stashes: CodeStash[] } | null>(null);
+  const [stashName, setStashName] = useState<string | null>(null);
   const [list, setList] = useState<CodeBranch[]>([]);
   /** The changed file whose Discard is waiting for a yes. */
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -221,6 +261,40 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   }, [repo, openBranches]);
   if (!code.git.repo) return null;
   const { branch, changes, ahead, doing } = code.git;
+  const behind = code.git.behind ?? 0;
+  /** Runs a git step that changes the project (pull, stash...), then reads it again; what went wrong is said. */
+  const gitRun = async (step: (project: string) => Promise<{ ok: true; conflicts?: number } | { ok: false; message: string } | null | undefined>, said?: (conflicts: number) => string) => {
+    const project = code.project;
+    if (!project) return false;
+    setBusy(true);
+    const done = await step(project).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git could not do that.'); return false; }
+    const conflicts = 'conflicts' in done ? done.conflicts ?? 0 : 0;
+    code.setMessage(conflicts > 0 ? `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`}: settle each, then finish.` : said?.(conflicts) ?? '');
+    // Git's state read again: a fetch changes nothing in the folder, so nothing else would.
+    await code.refreshGit();
+    return true;
+  };
+  const api = window.mobius.code;
+  const fetchNow = () => void gitRun(async (p) => { const got = await api?.fetch?.(p); return got && !isNotesFailure(got) ? { ok: true as const } : got; }, () => 'Fetched.');
+  const pullNow = () => void gitRun(async (p) => api?.pull?.(p));
+  const stashNow = (name: string) => { setStashName(null); void gitRun(async (p) => api?.stash?.(p, name), () => 'Changes put aside. Bring them back from ⋯ when you want them.'); };
+  const openGitMenu = async (x: number, y: number) => {
+    const project = code.project;
+    const got = project && api?.stashes ? await api.stashes(project).catch(() => null) : null;
+    setGitMenu({ x, y, stashes: got && !isNotesFailure(got) ? got.stashes : [] });
+  };
+  const gitMenuItems = (stashes: readonly CodeStash[]): ContextMenuItem[] => [
+    { label: 'Fetch', disabled: !api?.fetch, run: fetchNow },
+    { label: behind > 0 ? `Pull (${behind} new)` : 'Pull', disabled: !api?.pull || Boolean(doing), run: pullNow },
+    { label: 'Amend last commit…', separated: true, disabled: !api?.history || Boolean(doing), run: () => void amend() },
+    { label: 'Stash changes…', separated: true, disabled: !api?.stash || changes.length === 0, run: () => setStashName('') },
+    ...stashes.slice(0, 8).flatMap((st, i): ContextMenuItem[] => [
+      { label: `Bring back “${st.message}”`, separated: i === 0, run: () => void gitRun(async (p) => api?.unstash?.(p, st.index, false), () => 'Changes brought back.') },
+      { label: `Drop “${st.message}”`, danger: true, run: () => void gitRun(async (p) => api?.dropStash?.(p, st.index)) },
+    ]),
+  ];
   const switchTo = async (name: string, create: boolean) => {
     const project = code.project;
     if (!project || !window.mobius.code?.switchBranch) return;
@@ -230,7 +304,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not switch branches.'); return; }
     setPicking(false); setNaming(null);
     code.setMessage('');
-    await code.refresh();
+    await code.refreshGit();
   };
   const discard = async (path: string) => {
     const project = code.project;
@@ -238,7 +312,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!project || !window.mobius.code?.discard) return;
     const done = await window.mobius.code.discard(project, path).catch(() => null);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'That file could not be put back.'); return; }
-    await code.refresh();
+    await code.refreshGit();
   };
   /** Merges a branch into this one; with conflicts the merge stays open to settle, as the banner says. */
   const mergeIn = async (name: string) => {
@@ -262,7 +336,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const done = await (how === 'finish' ? api.mergeFinish(project) : api.mergeAbort(project)).catch(() => null);
     setBusy(false);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
-    code.setMessage('');
+    const left = (done as { conflicts?: number }).conflicts ?? 0;
+    code.setMessage(left > 0 ? `The next commit conflicts as well, in ${left === 1 ? 'one file' : `${left} files`}: settle each, then finish.` : '');
     await code.reload();
   };
   /** Stages files for the next commit, or takes them out of it; nothing else changes. */
@@ -283,8 +358,21 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await code.commit(message)) { setWriting(false); setMessage(''); }
+    if (await code.commit(message, amending !== null)) { closeCommit(); setMessage(''); }
     setBusy(false);
+  };
+  const closeCommit = () => { setWriting(false); setAmending(null); };
+  const amend = async () => {
+    const got = code.project ? await api?.history?.(code.project).catch(() => null) : null;
+    const last = got && 'repo' in got && got.repo ? got.commits[0] : undefined;
+    if (!last) { code.setMessage('There is no commit to amend yet.'); return; }
+    setAmending(last);
+    setWriting(true);
+  };
+  /** Replays this branch's commits after another branch's; conflicts stay open to settle, commit by commit. */
+  const rebaseOnto = async (name: string) => {
+    setRebasing(null);
+    if (await gitRun(async (p) => api?.gitBegin?.(p, 'rebase', name), () => `Rebased onto ${name}.`)) setPicking(false);
   };
   const review = async () => {
     const project = code.project;
@@ -297,7 +385,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const { prompt, item } = reviewRequest(project, branch, got.diff, got.truncated);
     onReview(prompt, item);
   };
-  const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
+  const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}${behind ? ` · ${behind} to pull` : ''}`;
   // A file in conflict opens to its conflicts; another changed file opens in Compare.
   const open = (path: string, mark?: GitMark) => { void code.openFile(path); if (mark?.letter !== 'C') askCompare(path); };
   const stageButton = (path: string, on: boolean) => (
@@ -310,8 +398,12 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
       <div className="side-head">
         <h3 className="side-title">Changes</h3>
         <div className="side-actions">
-          <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => setWriting(true)}>Commit…</Button>
+          <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => { setAmending(null); setWriting(true); }}>Commit…</Button>
+          {behind > 0 && api?.pull && <Button kind="quiet" disabled={busy || Boolean(doing)} title={`Bring in ${behind === 1 ? 'the commit' : `the ${behind} commits`} on the remote branch (git pull)`} onClick={pullNow}>Pull</Button>}
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
+          <button type="button" className="strip-btn code-git-more" aria-label="More git" title="Fetch, Pull, Amend, Stash" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); void openGitMenu(r.left, r.bottom + 4); }}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12" cy="8" r="1.2" /></svg>
+          </button>
         </div>
       </div>
       {doing && (() => {
@@ -328,7 +420,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
               </>
             ) : (
               <>
-                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : 'Make the merge\'s commit'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
+                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : doing.kind === 'merge' ? 'Make the merge\'s commit' : 'Carry on with what is settled'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
                 <Button kind="quiet" disabled={busy} onClick={() => setAborting(true)}>Abort</Button>
               </>
             )}
@@ -352,6 +444,13 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           <ul className="ui-side-list" aria-label="Switch to">
             {list.map((b) => (
               <li key={b.name} className="code-git-row">
+                {rebasing === b.name ? (
+                  <div className="code-git-confirm" role="group" aria-label={`Rebase ${branch} onto ${b.name}?`}>
+                    <span className="code-git-where" title="Each of this branch's own commits is made again after that branch's. Commits already pushed then differ from the remote, and Push will be refused.">Remake {branch}&apos;s commits on {b.name}?</span>
+                    <button type="button" className="btn code-git-yes" autoFocus disabled={busy} onClick={() => void rebaseOnto(b.name)}>Rebase</button>
+                    <button type="button" className="btn" onClick={() => setRebasing(null)}>Keep</button>
+                  </div>
+                ) : (<>
                 <button type="button" className="list-row code-git-change" aria-current={b.current || undefined} disabled={busy} onClick={() => (b.current ? setPicking(false) : void switchTo(b.name, false))}>
                   <span className="code-git-name">{b.name}</span>
                   {b.current && <span className="code-git-where">current</span>}
@@ -359,16 +458,30 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                 {!b.current && window.mobius.code?.merge && !doing && (
                   <button type="button" className="code-git-merge" disabled={busy} aria-label={`Merge ${b.name} into ${branch || 'this branch'}`} title={`Merge ${b.name} into ${branch || 'this branch'}`} onClick={() => void mergeIn(b.name)}>Merge</button>
                 )}
+                {!b.current && api?.gitBegin && branch && !doing && (
+                  <button type="button" className="code-git-merge code-git-rebase" disabled={busy} aria-label={`Rebase ${branch} onto ${b.name}`} title={`Rebase ${branch} onto ${b.name}: its own commits come after that branch's`} onClick={() => setRebasing(b.name)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 16V4M3.5 6.5 6 4l2.5 2.5M11 5h5M11 10h5M11 15h5" /></svg></button>
+                )}
+                </>)}
               </li>
             ))}
           </ul>
         </div>
       )}
-      {writing && (
-        <form className="code-git-form" onSubmit={(e) => void submit(e)}>
-          <input autoFocus aria-label="Commit message" placeholder="What changed, and why" value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setWriting(false); }} />
-          <Button kind="primary" type="submit" disabled={busy || !message.trim()}>Commit</Button>
+      {gitMenu && createPortal(<ContextMenu x={gitMenu.x} y={gitMenu.y} label="Git" items={gitMenuItems(gitMenu.stashes)} onClose={() => setGitMenu(null)} />, document.body)}
+      {stashName !== null && (
+        <form className="code-git-form" onSubmit={(e) => { e.preventDefault(); stashNow(stashName); }}>
+          <input autoFocus aria-label="Stash name" placeholder="What these changes are (optional)" value={stashName} maxLength={200} onChange={(e) => setStashName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setStashName(null); }} />
+          <Button kind="primary" type="submit" disabled={busy}>Stash</Button>
         </form>
+      )}
+      {writing && (
+        <>
+          <form className="code-git-form" onSubmit={(e) => void submit(e)}>
+            <input autoFocus aria-label={amending ? 'New message for the last commit' : 'Commit message'} placeholder={amending ? `Keep “${amending.subject}”` : 'What changed, and why'} value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeCommit(); }} />
+            <Button kind="primary" type="submit" disabled={busy || (amending ? !message.trim() && stagedMarks.length === 0 : !message.trim())}>{amending ? 'Amend' : 'Commit'}</Button>
+          </form>
+          {amending && <p className="code-git-note">{stagedMarks.length > 0 ? 'Adds what is staged to the last commit.' : 'Nothing is staged, so only the message changes.'}{amending.pushed ? ' It is pushed already: amending it makes this branch differ from the remote, and Push will be refused.' : ''}</p>}
+        </>
       )}
       {stagedMarks.length > 0 && (
         <>
@@ -476,10 +589,11 @@ function Conflicts({ text, lang, incoming, onWrite, onSettled, onEdit }: { text:
  * Compare: the file as the last commit has it on the left and as it is now on the right, side by side, each change with
  * Put back (that change only, the rest stays). Put back saves the file.
  */
-function Compare({ before, after, lang, onPutBack, onEdit }: { before: string; after: string; lang: Lang; onPutBack: (text: string) => void; onEdit: () => void }) {
+function Compare({ before, after, lang, parts, onStage, onPutBack, onEdit }: { before: string; after: string; lang: Lang; /** The file's changes as git has them, when some can be staged alone. */ parts?: FileParts | null; onStage: (ids: string[], on: boolean) => void; onPutBack: (text: string) => void; onEdit: () => void }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const side = useMemo(() => sideBySide(rows), [rows]);
   const groups = changeGroups(rows);
+  const staging = useMemo(() => (parts ? groupParts(rows, parts.unstaged, parts.staged) : null), [rows, parts]);
   const putBack = (g: number) => onPutBack(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), after.endsWith('\n')));
   return (
     <div className="code-compare" role="region" aria-label="Compare with the last commit" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
@@ -489,6 +603,9 @@ function Compare({ before, after, lang, onPutBack, onEdit }: { before: string; a
         <Fragment key={i}>
           {r.starts !== undefined && (
             <div className="code-compare-change" role="group" aria-label={`Change ${r.starts + 1} of ${groups.length}`}>
+              {staging && staging[r.starts]!.unstage.length > 0 && <span className="code-compare-staged">{staging[r.starts]!.stage.length > 0 ? 'Partly staged' : 'Staged'}</span>}
+              {staging && staging[r.starts]!.stage.length > 0 && <button type="button" className="review-btn" title="Stage: put only this change in the next commit" onClick={() => onStage(staging[r.starts!]!.stage, true)}>Stage</button>}
+              {staging && staging[r.starts]!.unstage.length > 0 && <button type="button" className="review-btn" title="Unstage: leave this change out of the next commit" onClick={() => onStage(staging[r.starts!]!.unstage, false)}>Unstage</button>}
               <button type="button" className="review-btn" title="Put this change back as the last commit has it, and save" onClick={() => putBack(r.starts!)}>Put back</button>
             </div>
           )}
@@ -509,7 +626,7 @@ function Line({ text, lang }: { text: string; lang: Lang }) {
 }
 
 /** What the agent's last turn changed in the open file, as removed and added lines, each change kept or put back. */
-function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation }: { rows: DiffRow[]; lang: Lang; endsWithNewline: boolean; onWrite: (text: string) => void; onKeepAll: () => void; onDiscardAll: () => void; conversation?: string }) {
+function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation, others, onAll }: { rows: DiffRow[]; lang: Lang; endsWithNewline: boolean; onWrite: (text: string) => void; onKeepAll: () => void; onDiscardAll: () => void; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void }) {
   const groups = changeGroups(rows);
   const lastOf = new Map(groups.map(([, e], g) => [e, g]));
   const discardOne = (g: number) => onWrite(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), endsWithNewline));
@@ -534,6 +651,7 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
       })}
       <div className="code-diff-bar" role="group" aria-label="Mobius's change">
         <span>{groups.length === 1 ? 'One change from Mobius' : `${groups.length} changes from Mobius`}{conversation && <WhyThis conversation={conversation} />}</span>
+        {onAll && others && <button type="button" className="btn quiet" title="Every file Mobius changed in this turn, one under another" onClick={onAll}>All {others} files</button>}
         <ReviewActions onKeep={onKeepAll} onDiscard={onDiscardAll} discardTitle={`Discard (${IS_MAC ? '⌘⌫' : 'Ctrl+Backspace'})`} keepTitle={`Keep (${IS_MAC ? '⌘⏎' : 'Ctrl+Enter'})`} />
       </div>
     </div>
@@ -542,6 +660,23 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
 
 /** The Code menu's Run task…, heard by the open Code app. */
 export const CODE_RUN_TASK_EVENT = 'mobius:code-run-task';
+/** Code › Project snippets: opens the project's own snippet file (VS Code's .vscode/*.code-snippets), made on first use. */
+export const CODE_SNIPPETS_EVENT = 'mobius:code-snippets';
+/** Zen mode: the open file alone, full screen, centred (Code menu › Zen mode). */
+export const CODE_ZEN_EVENT = 'mobius:code-zen';
+const SNIPPET_FILE = '.vscode/project.code-snippets';
+const SNIPPET_STARTER = `{
+  // The project's own snippets: type a prefix in the editor and pick it from the list.
+  // $1, $2 are places Tab goes to; \${1:name} starts with "name"; $0 is where the cursor ends.
+  // "scope" names the languages (javascript, typescript, python...); leave it out for every language.
+  "Log a value": {
+    "prefix": "log",
+    "body": ["console.log('$1', $1)$0"],
+    "scope": "javascript,typescript",
+    "description": "Print a value with its name"
+  }
+}
+`;
 const LAST_TASK_KEY = 'mobius.code.lastTask';
 const lastTasks = (): Record<string, string> => { try { const v = JSON.parse(window.localStorage.getItem(LAST_TASK_KEY) ?? '{}') as unknown; return v && typeof v === 'object' ? v as Record<string, string> : {}; } catch { return {}; } };
 
@@ -559,15 +694,15 @@ function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task
     if (!project || !api) { setTasks([]); return; }
     const paths = code.entries.filter((e) => !e.folder).map((e) => e.path);
     const read = (f: string) => (paths.includes(f) ? api.read(project, f).then((r) => (isNotesFailure(r) ? null : r.text ?? null)).catch(() => null) : Promise.resolve(null));
-    void Promise.all([read('package.json'), read('Cargo.toml'), read('Makefile')]).then(([packageJson, cargoToml, makefile]) => {
-      const found = projectTasks({ packageJson, cargoToml, makefile }, packageManager(paths));
+    void Promise.all([read('package.json'), read('Cargo.toml'), read('Makefile'), read('.vscode/tasks.json')]).then(([packageJson, cargoToml, makefile, vscodeTasks]) => {
+      const found = projectTasks({ packageJson, cargoToml, makefile, vscodeTasks }, packageManager(paths), /Win/.test(navigator.platform));
       const last = lastTasks()[project];
       setTasks(last ? [...found.filter((t) => t.command === last), ...found.filter((t) => t.command !== last)] : found);
     });
   }, [code.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q));
+    return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q) || (t.label ?? '').toLowerCase().includes(q));
   }, [tasks, query]);
   // What is typed that is not one of them runs as typed.
   const typed = query.trim() && !found.some((t) => t.command === query.trim()) ? { command: query.trim(), from: 'typed' as const, keep: false } : null;
@@ -597,8 +732,8 @@ function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task
         <ul id="code-task-list" role="listbox" aria-label="Tasks">
           {rows.map((t, i) => (
             <li key={`${t.from}:${t.command}`} id={`code-task-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(i)}>
-              <span className="code-quick-name">{t.command}</span>
-              <span className="code-quick-where">{t.from === 'typed' ? 'run as typed' : `${t.from}${t.keep ? ' · keeps running' : ''}`}</span>
+              <span className="code-quick-name">{'label' in t && t.label ? t.label : t.command}</span>
+              <span className="code-quick-where">{t.from === 'typed' ? 'run as typed' : `${'label' in t && t.label ? `${t.command} · ` : ''}${t.from}${t.keep ? ' · keeps running' : ''}`}</span>
             </li>
           ))}
           {tasks !== null && rows.length === 0 && <li className="code-quick-none" role="presentation">This project names no tasks. Type a command to run.</li>}
@@ -686,7 +821,7 @@ function FileTabs({ code }: { code: CodeState }) {
         const current = code.open?.path === path;
         const unsaved = code.unsaved(path);
         return (
-          <div key={path} className="code-tab" data-current={current || undefined} title={path} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTab(path); } }}>
+          <div key={path} className="code-tab" data-current={current || undefined} title={path} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'copy'; }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTab(path); } }}>
             <button type="button" role="tab" aria-selected={current} className="code-tab-main" onClick={() => { if (!current) void code.openFile(path); }}>
               <FileGlyph />
               <span className="code-tab-name">{name}</span>
@@ -733,7 +868,7 @@ function useCoverage(code: CodeState) {
 }
 type CoverageState = ReturnType<typeof useCoverage>;
 
-function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: OutputPlace) => void; cover?: CoverageState }) {
+function TestsPanel({ code, onGo, cover, onFix }: { code: CodeState; onGo?: (place: OutputPlace) => void; cover?: CoverageState; /** Fix with Mobius: starts its edit-and-test loop on what failed. */ onFix?: (failures: CodeTestFailure[]) => void }) {
   const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const { tests } = code;
   const [editing, setEditing] = useState(false);
@@ -751,6 +886,7 @@ function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: Out
           {!editing && tests.command && <code className="code-tests-command" title={tests.ran && !tests.running ? 'What the last run ran: your test command narrowed to one test' : "The command Mobius runs for this project's tests"}>{tests.ran && !tests.running ? tests.ran : tests.command}</code>}
           {!editing && <Button kind="quiet" onClick={start}>{tests.command ? 'Change' : 'Choose command'}</Button>}
           {!editing && tests.command && !tests.running && cover?.args && <button type="button" className="btn" title="Run the tests so they also write which lines they ran, shown in the editor's margin" onClick={() => void code.runTests({ key: '\u0001coverage', args: cover.args })}>Run with coverage</button>}
+          {!editing && onFix && last && !last.passed && !last.stopped && !tests.running && <button type="button" className="btn" title={`Mobius changes the code and runs the failing tests until they pass, up to ${FIX_TRIES} tries, then tells you what it found`} onClick={() => onFix(last.failures ?? [])}>Fix with Mobius</button>}
           {!editing && tests.command && (tests.running && tests.by === 'person'
             ? <button type="button" className="btn" onClick={() => void code.stopTests()}>Stop</button>
             : <button type="button" className="btn primary" disabled={tests.running} onClick={() => void code.runTests()}>Run</button>)}
@@ -770,6 +906,20 @@ function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: Out
           <span>Coverage <strong>{Math.round((cover.coverage.covered / cover.coverage.lines) * 100)}%</strong> · {cover.coverage.covered} of {cover.coverage.lines} lines ran · from <code>{cover.coverage.from}</code></span>
           <button type="button" className="code-status-btn" aria-pressed={cover.shown} title="Show which lines ran (green) and which did not (red) in the editor's margin" onClick={() => cover.setShown(!cover.shown)}>In the margin</button>
         </p>
+      )}
+      {last && !last.passed && !tests.running && (last.failures?.length ?? 0) > 0 && (
+        <ul className="code-tests-failing" aria-label="Failing">
+          {last.failures!.slice(0, 20).map((f, i) => {
+            const path = f.file ? projectFile(f.file, files) : null;
+            const go = path && onGo ? () => onGo({ text: f.file!, path, line: Math.max(0, (f.line ?? 1) - 1), character: 0 }) : undefined;
+            return (
+              <li key={i}>
+                {go ? <button type="button" className="code-tests-fail" onClick={go} title="Open this place">{failureLine(f)}</button> : <span className="code-tests-fail">{failureLine(f)}</span>}
+              </li>
+            );
+          })}
+          {last.failures!.length > 20 && <li className="code-tests-note">and {last.failures!.length - 20} more</li>}
+        </ul>
       )}
       {last && (
         <pre className="code-tests-output" aria-label="Test output">
@@ -908,7 +1058,7 @@ const codeText = (label: string, title: string, onClick: () => void, extra: { pr
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false }: { /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
+export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false, background }: { /** Background tasks of this project, each in its own worktree. */ background?: CodeTasksProps; /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
   const [bar, setBar] = useState<BarMode | null>(null);
   const [quick, setQuick] = useState(false);
@@ -923,6 +1073,16 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     window.addEventListener(CODE_RUN_TASK_EVENT, open);
     return () => window.removeEventListener(CODE_RUN_TASK_EVENT, open);
   }, [code.project]);
+  useEffect(() => {
+    const open = () => {
+      if (!code.project) return;
+      const own = code.entries.find((e) => !e.folder && /^\.vscode\/[^/]+\.code-snippets$/.test(e.path));
+      if (own) { void code.openFile(own.path); return; }
+      void code.createFile(SNIPPET_FILE).then((made) => { if (made) code.setDraft(SNIPPET_STARTER); });
+    };
+    window.addEventListener(CODE_SNIPPETS_EVENT, open);
+    return () => window.removeEventListener(CODE_SNIPPETS_EVENT, open);
+  }, [code]);
   const runTask = (task: CodeTask) => {
     const project = code.project;
     if (!project) return;
@@ -937,13 +1097,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p' && code.project) {
         e.preventDefault();
         // In the second editor, Ctrl+P opens a file there.
+        // A third or fourth editor opens its own (MorePane).
+        if ((document.activeElement as HTMLElement | null)?.closest('.code-pane-more')) return;
         if ((document.activeElement as HTMLElement | null)?.closest('.code-pane-side')) setSideQuick(true); else setQuick(true);
       }
       // F6 and Shift+F6 move the keyboard between the two editors of a split, as in VS Code.
       if (e.key === 'F6' && !e.altKey && !e.ctrlKey && !e.metaKey && document.querySelector('.code-pane-side .ed-input')) {
         e.preventDefault();
-        const inSide = (document.activeElement as HTMLElement | null)?.closest('.code-pane-side');
-        document.querySelector<HTMLTextAreaElement>(inSide ? '.code-pane-main .ed-input' : '.code-pane-side .ed-input')?.focus({ preventScroll: true });
+        const all = [...document.querySelectorAll<HTMLElement>('.code-main .code-pane')].filter((pane) => pane.querySelector('.ed-input'));
+        const at = all.findIndex((pane) => pane.contains(document.activeElement));
+        const next = all[((at < 0 ? 0 : at) + (e.shiftKey ? all.length - 1 : 1)) % all.length];
+        next?.querySelector<HTMLTextAreaElement>('.ed-input')?.focus({ preventScroll: true });
       }
       // Ctrl+\ splits the editor: the open file beside itself, or the split closed when there is one.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === '\\' || e.code === 'Backslash') && code.open) {
@@ -957,6 +1121,16 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   useEffect(() => { setBar(null); }, [code.open?.path]);
   // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
   const [compare, setCompare] = useState(false);
+  // Markdown preview (Ctrl+Shift+V, or Preview on the file's bar): the file as it reads, until Edit.
+  const [mdPreview, setMdPreview] = useState(false);
+  useEffect(() => { setMdPreview(false); }, [code.open?.path]);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && code.open && isMarkdown(code.open.path) && document.querySelector('.code-page')) { e.preventDefault(); setMdPreview((v) => !v); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [code.open]);
   /** A file in conflict shows its conflicts to settle, until Edit as text. */
   const [rawConflict, setRawConflict] = useState(false);
   useEffect(() => { setRawConflict(false); }, [code.open?.path]);
@@ -1004,6 +1178,11 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   }, [review?.conversation, review?.settled, kept, file, code.open?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => (before !== undefined && code.open?.text != null ? lineDiff(before ?? '', code.open.text) : null), [before, code.open?.text]);
   const showSuggestion = rows !== null && rows.some((r) => r.kind !== 'same') && !code.dirty;
+  // Review Mobius's changes: every file of this project its last turn changed, one under another.
+  const turnFiles = useTurnFiles(code, review);
+  const [turnView, setTurnView] = useState(false);
+  const showTurn = turnView && !!review && turnFiles.paths.length > 0;
+  useEffect(() => { if (turnFiles.paths.length === 0) setTurnView(false); }, [turnFiles.paths.length]);
   const keepAll = async () => {
     if (!review) return;
     const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
@@ -1022,12 +1201,46 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
   const cover = useCoverage(code);
+  // "@" in Mobius's box attaches the project's files, its problems and the last test run (composer/mention.ts).
+  const mentionState = useRef({ code, problems: lsp.problems });
+  mentionState.current = { code, problems: lsp.problems };
+  useEffect(() => offerMentions((query) => {
+    const { code: c, problems } = mentionState.current;
+    const project = c.project;
+    if (!project) return [];
+    const extra: Mention[] = [];
+    const words = (w: string) => !query || w.toLowerCase().startsWith(query);
+    const counted = [...problems.entries()].filter(([, items]) => items.length > 0);
+    if (counted.length > 0 && words('problems')) {
+      extra.push({ key: ':problems', label: 'problems', detail: `What the language servers found (${counted.reduce((n, [, i]) => n + i.length, 0)})`, pick: async () => ({ kind: 'file', title: 'Problems', source: `code/${project}/:problems`, text: counted.map(([path, items]) => items.slice(0, 50).map((p) => `${path}:${p.line + 1}:${p.character + 1} ${p.severity}: ${p.message}`).join('\n')).join('\n').slice(0, 20_000) }) });
+    }
+    const last = c.tests.last;
+    if (last && words('tests')) {
+      extra.push({ key: ':tests', label: 'tests', detail: `The last test run (${last.passed ? 'passed' : 'failed'})`, pick: async () => ({ kind: 'file', title: 'Last test run', source: `code/${project}/:tests`, text: `${c.tests.command ?? 'Tests'} ${last.passed ? 'passed' : 'failed'}:\n${last.output.slice(-8000)}` }) });
+    }
+    const files = fileMatches(c.entries.filter((e) => !e.folder).map((e) => e.path), query).map((path): Mention => ({
+      key: path,
+      label: path.split('/').pop() ?? path,
+      detail: path,
+      pick: async () => {
+        const got = await window.mobius.code?.read(project, path);
+        if (!got || isNotesFailure(got) || got.text === null) return null;
+        return { kind: 'file', title: path.split('/').pop() ?? path, source: `code/${project}/${path}`, text: got.text };
+      },
+    }));
+    return [...extra, ...files];
+  }), []);
+  // Auto save (Settings › Code). Leaving the file saves through the language tools, so format and sort on save still
+  // happen; a pause in typing saves the text as it is, so nothing moves under the cursor.
+  const autoSave = useAutoSaveMode();
+  useAutoSave(autoSave, code.open?.path ?? null, code.draft, code.dirty, Boolean(code.clash) || inConflict, () => (autoSave === 'pause' ? code.save() : lsp.save()), () => document.querySelector<HTMLElement>('.code-page .code-editor'));
   // A notebook shows as cells; Edit as JSON shows its file as text until another file opens.
   const [rawNotebook, setRawNotebook] = useState<string | null>(null);
   const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
   const base = useGitBase(code);
+  const [parts, stageParts] = useFileParts(code, compare);
   // The split: a second editor beside the first (Ctrl+\\), with its own find bar and language smarts.
   const side = useSideFile(code);
   const sideLsp = useLanguage(side.state && !side.shared ? side.state : NO_FILE(code));
@@ -1035,6 +1248,55 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [sideBar, setSideBar] = useState<BarMode | null>(null);
   const [sideQuick, setSideQuick] = useState(false);
   useEffect(() => { setSideBar(null); }, [side.path]);
+  // Editors beyond the second (the third and fourth), by their slot: 2 and 3. Each keeps its own file.
+  const [more, setMore] = useState<{ slot: number; initial?: string }[]>([]);
+  useEffect(() => {
+    setMore(code.project ? Array.from({ length: morePanes(code.project) }, (_, i) => ({ slot: i + 2 })) : []);
+  }, [code.project]);
+  const setMoreKept = (next: { slot: number; initial?: string }[]) => { setMore(next); if (code.project) keepMorePanes(code.project, next.length); };
+  const panes = 1 + (side.state ? 1 : 0) + more.length;
+  /** Another editor beside the others, on `path`: the second first, then a third and a fourth. */
+  const addPane = (path: string) => {
+    if (!side.path) { void side.open(path).then(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true }))); return; }
+    if (more.length >= MOST_PANES - 2) return;
+    const slot = [2, 3].find((n) => !more.some((m) => m.slot === n)) ?? 2;
+    setMoreKept([...more, { slot, initial: path }]);
+  };
+  const closePane = (slot: number) => setMoreKept(more.filter((m) => m.slot !== slot));
+  // A tab dragged from one editor to another opens there; dropped on the edge, it opens in a new editor.
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const on = (e: DragEvent) => { if (e.dataTransfer?.types.includes(TAB_DRAG)) setDragging(true); };
+    const off = () => setDragging(false);
+    window.addEventListener('dragstart', on);
+    window.addEventListener('dragend', off);
+    window.addEventListener('drop', off);
+    return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); };
+  }, []);
+  // Zen mode: the first editor alone, full screen where the window allows, centred; Esc (or leaving full screen) ends it.
+  const [zen, setZen] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = () => setZen((z) => !z);
+    window.addEventListener(CODE_ZEN_EVENT, on);
+    return () => window.removeEventListener(CODE_ZEN_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (!zen) { if (document.fullscreenElement && document.fullscreenElement === mainRef.current) void document.exitFullscreen().catch(() => {}); return undefined; }
+    void mainRef.current?.requestFullscreen?.().catch(() => {});
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true }));
+    let full = false;
+    const changed = () => { if (document.fullscreenElement === mainRef.current) full = true; else if (full) setZen(false); };
+    // Esc ends it once nothing in the editor took the key (a find bar, a suggestion, a peek).
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setZen(false); };
+    document.addEventListener('fullscreenchange', changed);
+    window.addEventListener('keydown', key);
+    return () => { document.removeEventListener('fullscreenchange', changed); window.removeEventListener('keydown', key); };
+  }, [zen]);
+  const dropTo = (open: (path: string) => unknown) => ({
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
+    onDrop: (e: React.DragEvent) => { const path = e.dataTransfer.getData(TAB_DRAG); if (!path) return; e.preventDefault(); setDragging(false); void open(path); },
+  });
   const [showProblems, setShowProblems] = useState(0);
   // Ctrl+Shift+F shows Search with its box ready.
   const [showSearch, setShowSearch] = useState(0);
@@ -1052,11 +1314,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showDebugConsole, setShowDebugConsole] = useState(0);
   const [showTools, setShowTools] = useState(0);
   const [showLocalHistory, setShowLocalHistory] = useState(0);
+  const [showTasks, setShowTasks] = useState(0);
   // The Terminal and Pull requests panels, brought up from the Run and Source tabs.
   const [showTerminal, setShowTerminal] = useState(0);
   const [showPulls, setShowPulls] = useState(0);
   const [showHistory, setShowHistory] = useState(0);
-  const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
+  const startDebug = (path: string | null) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
   // Where the program stopped comes into view.
   useEffect(() => {
     const f = debug.stop?.frames[0];
@@ -1069,7 +1332,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       if (!debug.available || !code.project || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'F5' && !e.shiftKey) {
         e.preventDefault();
-        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
+        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (debug.chosen) startDebug(null); else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
       } else if (e.key === 'F5' && e.shiftKey && debug.running) { e.preventDefault(); debug.end(); }
       else if (debug.stop && e.key === 'F10' && !e.shiftKey) { e.preventDefault(); debug.step('next'); }
       else if (debug.stop && e.key === 'F11') { e.preventDefault(); debug.step(e.shiftKey ? 'stepOut' : 'stepIn'); }
@@ -1078,7 +1341,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   });
   /** The editor's breakpoints and paused line for a file, when its program can be debugged. */
-  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? { lines: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line) } : undefined);
+  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? {
+    breakpoints: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line),
+    edit: (line: number) => { if (!debug.breakpoints.get(path)?.some((b) => b.line === line)) debug.toggle(path, line); debug.edit({ path, line }); setShowDebug((n) => n + 1); },
+  } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
   const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p) : undefined);
@@ -1106,7 +1372,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     };
   };
   splitRef.current = () => {
-    if (side.path) { side.close(); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true })); return; }
+    if (side.path) { side.close(); setMoreKept([]); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true })); return; }
     if (!code.open) return;
     void side.open(code.open.path).then(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })));
   };
@@ -1135,10 +1401,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   };
   const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', reveal: showTerminal, render: () => terminal(termTools) }] : [];
   if (!code.available) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="Code is not available here" /></section></PanelLayout>;
-  if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
+  if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'Open folder…', run: () => void code.openFolder() }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
-    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} /> },
+    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} {...(onAsk && !busy && code.project ? { onFix: (failures: CodeTestFailure[]) => onAsk(testFixPrompt(code.project!, failures)) } : {})} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
     ...(code.git.repo && window.mobius.code?.prList ? [{ id: 'pulls', name: 'Pull requests', dock: 'bottom' as const, group: 'run', shown: false, reveal: showPulls, render: () => <PullRequestsPanel code={code} /> }] : []),
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: (historyAsk?.n ?? 0) + showHistory, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),
@@ -1155,28 +1421,32 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
   const checkpointsPanel: PanelSpec | null = window.mobius.changes ? { id: 'checkpoints', name: 'Checkpoints', dock: 'right', shown: false, render: () => <CheckpointsPanel code={code} version={`${review?.conversation ?? ''}:${String(review?.settled ?? '')}:${code.entries.length}`} /> } : null;
   const localHistoryPanel: PanelSpec | null = window.mobius.code?.localHistory ? { id: 'local-history', name: 'Local history', dock: 'right', shown: false, reveal: showLocalHistory, render: () => <LocalHistoryPanel code={code} /> } : null;
+  // Background tasks (right): Mobius on several things at once, each in a worktree of its own.
+  const tasksPanel: PanelSpec | null = background ? { id: 'tasks', name: 'Background tasks', dock: 'right', shown: false, reveal: showTasks, render: () => <CodeTasksPanel tasks={background} focus={showTasks} /> } : null;
   const keysPanel: PanelSpec = { id: 'keys', name: 'Keyboard shortcuts', dock: 'right', shown: false, render: () => <KeysPanel /> };
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), keysPanel, ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...(tasksPanel ? [tasksPanel] : []), keysPanel, ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <CodeTabs debugging={debug.running} />
       {/* Home: getting around the project and the open file. */}
       <ToolbarControls label="Files">
         {codeText('Open…', `Open a file by name (${keyLabel('P')})`, () => setQuick(true), { disabled: !code.project })}
         {window.mobius.code?.search && codeText('Search', 'Search every file in the project', () => setShowSearch((n) => n + 1), { disabled: !code.project })}
+        {review && turnFiles.paths.length > 0 && codeText(`Mobius's changes (${turnFiles.paths.length})`, 'Every file Mobius changed in its last turn, one under another, to keep or put back', () => setTurnView((v) => !v), { pressed: showTurn })}
         <ToolbarItem priority="low">{codeText('Problems', 'What the language tools found wrong', () => setShowProblems((n) => n + 1))}</ToolbarItem>
       </ToolbarControls>
       {code.open && code.open.text !== null && (
         <ToolbarControls label="Editor">
           {base !== undefined && codeText('Compare', 'Compare with the last commit, side by side', () => setCompare((c) => !c), { pressed: compare })}
-          {!side.state && codeText('Split', `Split the editor: a second file beside this one (${keyLabel('\\')})`, () => splitRef.current())}
+          {panes < MOST_PANES && codeText('Split', side.state ? `Another editor beside these, up to ${MOST_PANES}` : `Split the editor: a second file beside this one (${keyLabel('\\')})`, () => { if (code.open) addPane(code.open.path); })}
         </ToolbarControls>
       )}
       {/* Run: tasks, tests, the debugger, the page preview and the terminal. */}
       <ToolbarControls label="Run" tab="run">
         {codeText('Run task…', 'Run one of the project’s tasks (Ctrl+Shift+B)', () => setTasks(true), { disabled: !code.project })}
-        {debug.available && code.open && canDebug(code.open.path) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open!.path), { disabled: debug.starting })}
+        {background && codeText('Background task…', 'Ask Mobius to work on something in its own worktree, beside you', () => setShowTasks((n) => n + 1), { disabled: !code.project })}
+        {debug.available && (debug.chosen || (code.open && canDebug(code.open.path))) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', debug.chosen ? `Debug ${debug.chosen.name} (F5); the Debug panel has the other ways to run` : "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open?.path ?? null), { disabled: debug.starting })}
         {codeText('Tests', 'The project’s tests and what they found', () => setShowTests((n) => n + 1))}
         {codeText('Console', 'What the project’s runs printed', () => setShowConsole((n) => n + 1))}
         {terminal && codeText('Terminal', 'A terminal in the project folder (Ctrl+`)', () => setShowTerminal((n) => n + 1))}
@@ -1205,9 +1475,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       )}
       {/* Debug, while a program runs under the debugger. */}
       {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
-      <div className="code-main" data-split={side.state ? '' : undefined}>
-       <div className="code-pane code-pane-main">
-        {code.open ? (
+      <div ref={mainRef} className="code-main" data-split={panes > 1 && !zen ? '' : undefined} data-panes={panes} data-zen={zen || undefined}>
+        {zen && <button type="button" className="code-zen-leave" title="Leave Zen mode (Esc)" onClick={() => setZen(false)}>Leave Zen mode</button>}
+       <div className="code-pane code-pane-main" {...dropTo((path) => code.openFile(path))}>
+        {showTurn && review ? (
+          <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
+        ) : code.open ? (
           <>
             <FileTabs code={code} />
             <header className="code-file-head">
@@ -1222,6 +1495,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               </nav>
               {code.dirty && <span className="code-dirty" role="status">Not saved</span>}
               <span className="code-head-actions">
+                {isMarkdown(code.open.path) && code.open.text !== null && <button type="button" className="btn quiet" aria-pressed={mdPreview} title={`${mdPreview ? 'Back to the text' : 'The file as it reads'} (${keyLabel('Shift+V')})`} onClick={() => setMdPreview((v) => !v)}>{mdPreview ? 'Edit' : 'Preview'}</button>}
                 {code.dirty && <button type="button" className="btn" onClick={() => code.setDraft(code.open?.text ?? '')}>Revert</button>}
                 {code.open.text !== null && <Button kind={code.dirty ? 'primary' : 'quiet'} disabled={!code.dirty} title={`Save (${keyLabel('S')})`} onClick={() => void lsp.save()}>Save</Button>}
               </span>
@@ -1237,15 +1511,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             )}
             <PreviewNotice code={code} lsp={lsp} preview={preview} {...(onAsk ? { onAsk } : {})} {...(onDraft ? { onDraft } : {})} />
             {code.open.text === null ? (
-              <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
+              isPicture(code.open.path) && code.project ? <PictureView project={code.project} path={code.open.path} /> : <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
-              <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
+              <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} {...(turnFiles.paths.length > 1 ? { others: turnFiles.paths.length, onAll: () => setTurnView(true) } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (
               <NotebookView code={code} onSave={() => void lsp.save()} onRaw={() => setRawNotebook(code.open?.path ?? null)} />
+            ) : mdPreview && isMarkdown(code.open.path) ? (
+              <MarkdownPreview text={code.draft} name={code.open.path.split('/').pop() ?? code.open.path} />
             ) : compare && base !== undefined ? (
-              <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
+              <Compare before={base} after={code.draft} lang={lang} parts={code.dirty ? null : parts} onStage={(ids, on) => void stageParts(ids, on)} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
               <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onLocalHistory={() => setShowLocalHistory((n) => n + 1)} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} coverage={cover.shown ? cover.coverage?.files.get(code.open.path) ?? null : null} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
@@ -1254,7 +1530,13 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); setMoreKept([]); }} drop={dropTo((path) => side.open(path))} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && more.map((m) => (
+          <MorePane key={m.slot} slot={m.slot} {...(m.initial ? { initial: m.initial } : {})} code={code} mainLsp={lsp} mainBase={base} canEdit={!!onAsk && !!code.project} onShowProblems={() => setShowProblems((n) => n + 1)} runnerFor={runnerFor} debugFor={debugFor} fixIn={fixIn} onClose={() => closePane(m.slot)} />
+        ))}
+        {dragging && code.open && panes < MOST_PANES && (
+          <div className="code-pane-new" role="region" aria-label="Drop here for a new editor" {...dropTo((path) => addPane(path))}>New editor</div>
+        )}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {tasks && <RunTaskPicker code={code} onRun={runTask} onClose={() => setTasks(false)} />}
@@ -1284,18 +1566,44 @@ function useGitBase(code: CodeState): string | undefined {
   return base;
 }
 
+/** The open file's changes one by one, as git has them. */
+type FileParts = { unstaged: CodePart[]; staged: CodePart[] };
+
+/** The open file's changes for Compare to stage one by one (read again after each save, commit and staging), and staging some. */
+function useFileParts(code: CodeState, wanted: boolean): [FileParts | null, (ids: string[], on: boolean) => Promise<void>] {
+  const [parts, setParts] = useState<FileParts | null>(null);
+  const project = code.project;
+  const path = code.open?.path;
+  const repo = code.git.repo;
+  useEffect(() => {
+    const read = window.mobius.code?.parts;
+    if (!read || !wanted || !project || !path || !repo) { setParts(null); return undefined; }
+    let on = true;
+    void read(project, path).then((r) => { if (on) setParts(isNotesFailure(r) ? null : { unstaged: r.unstaged, staged: r.staged }); }).catch(() => { if (on) setParts(null); });
+    return () => { on = false; };
+  }, [wanted, project, path, repo, code.git, code.open?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stage = async (ids: string[], on: boolean) => {
+    if (!project || !path) return;
+    const done = await window.mobius.code?.stageParts?.(project, path, ids, on).catch(() => null);
+    code.setMessage(!done || isNotesFailure(done) ? done?.message ?? 'Git would not change what is staged.' : '');
+    await code.refreshGit();
+  };
+  return [parts, stage];
+}
+
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
-function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug, canEdit }: { canEdit: boolean; debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
+function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug, canEdit, onClose, drop }: { canEdit: boolean; debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void; onClose: () => void; drop: { onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void } }) {
   const state = side.state;
   if (!state) return null;
   const file = state.open;
   const name = side.path?.split('/').pop() ?? '';
+  const ordinal = paneName(side.slot);
   return (
-    <div className="code-pane code-pane-side" role="region" aria-label={`Second editor: ${side.path ?? ''}`}>
-      <div className="code-tabs" role="tablist" aria-label="File in the second editor">
-        <div className="code-tab" data-current title={side.path ?? ''}>
+    <div className={`code-pane ${paneClass(side.slot)}`} role="region" aria-label={`${ordinal} editor: ${side.path ?? ''}`} {...drop}>
+      <div className="code-tabs" role="tablist" aria-label={`File in the ${ordinal.toLowerCase()} editor`}>
+        <div className="code-tab" data-current title={side.path ?? ''} draggable onDragStart={(e) => { if (side.path) { e.dataTransfer.setData(TAB_DRAG, side.path); e.dataTransfer.effectAllowed = 'copy'; } }}>
           <button type="button" role="tab" aria-selected className="code-tab-main"><FileGlyph /><span className="code-tab-name">{name}</span></button>
-          <button type="button" className="code-tab-close" data-unsaved={state.dirty || undefined} aria-label="Close the second editor" title={`Close the split (${keyLabel('\\')})${state.dirty ? ': drops what was typed' : ''}`} onClick={side.close}>
+          <button type="button" className="code-tab-close" data-unsaved={state.dirty || undefined} aria-label={`Close the ${ordinal.toLowerCase()} editor`} title={`${side.slot === 1 ? `Close the split (${keyLabel('\\')})` : 'Close this editor'}${state.dirty ? ': drops what was typed' : ''}`} onClick={onClose}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
           </button>
         </div>
@@ -1318,6 +1626,38 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
         <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} canEdit={canEdit} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
       )}
     </div>
+  );
+}
+
+/** A third or fourth editor: like the second, with its own file, language server, find bar and Open… (Ctrl+P in it). */
+function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProblems, runnerFor, debugFor, fixIn, onClose }: {
+  slot: number; initial?: string; code: CodeState; mainLsp: LanguageState; mainBase: string | undefined; canEdit: boolean; onShowProblems: () => void;
+  runnerFor: (state: CodeState) => ComponentProps<typeof CodeText>['runner']; debugFor: (path?: string) => ComponentProps<typeof CodeText>['debug']; fixIn: (state: CodeState) => ((problem: CodeProblem) => void) | undefined; onClose: () => void;
+}) {
+  const side = useSideFile(code, slot, initial);
+  const ownLsp = useLanguage(side.state && !side.shared ? side.state : NO_FILE(code));
+  const ownBase = useGitBase(side.state ?? NO_FILE(code));
+  const [bar, setBar] = useState<BarMode | null>(null);
+  const [quick, setQuick] = useState(false);
+  useEffect(() => { setBar(null); }, [side.path]);
+  // One opened just now takes the keyboard once its file is read, as the second editor does.
+  const focused = useRef(!initial);
+  const ready = side.state?.open?.path === initial;
+  useEffect(() => {
+    if (focused.current || !ready) return;
+    focused.current = true;
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }));
+  }, [ready, slot]);
+  if (!side.state) return null;
+  const fix = fixIn(side.state);
+  const focusHere = () => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }));
+  return (
+    <>
+      <div className="code-pane-keys" onKeyDownCapture={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); e.stopPropagation(); setQuick(true); } }}>
+        <SidePane canEdit={canEdit} side={side} lsp={side.shared ? mainLsp : ownLsp} base={side.shared ? mainBase : ownBase} bar={bar} setBar={setBar} onQuick={() => setQuick(true)} onShowProblems={onShowProblems} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); onClose(); }} drop={{ onDragOver: (e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, onDrop: (e) => { const p = e.dataTransfer.getData(TAB_DRAG); if (p) { e.preventDefault(); void side.open(p); } } }} {...(fix ? { onFix: fix } : {})} />
+      </div>
+      {quick && <QuickOpen code={{ ...side.state, openFile: (p: string) => side.open(p) }} onClose={() => { setQuick(false); focusHere(); }} />}
+    </>
   );
 }
 
@@ -1384,6 +1724,28 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
  * Search (left dock, Ctrl+Shift+F): the project's files searched as you type, with Match case, Whole word and a
  * pattern, only in paths holding "files to include"; each result goes to its place. Replace all asks once.
  */
+/**
+ * Passages found by meaning, shown as Search shows its results: each file once (best first), each passage a row at
+ * the line in it that holds most of the words asked.
+ */
+export function passagesAsResult(found: readonly CodeFound[], words: string): CodeSearchResult {
+  const asked = words.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2).map((w) => w.replace(/(ies|es|s|ing|ed)$/, ''));
+  const files: CodeSearchResult['files'] = [];
+  for (const f of found) {
+    const lines = f.code.split('\n');
+    let best = lines.findIndex((l) => l.trim() !== '');
+    let most = 0;
+    lines.forEach((l, i) => { const low = l.toLowerCase(); const n = asked.filter((w) => low.includes(w)).length; if (n > most) { most = n; best = i; } });
+    best = Math.max(0, best);
+    const text = lines[best] ?? '';
+    const start = text.length - text.trimStart().length;
+    const row = { line: f.from - 1 + best, start, end: text.length, text };
+    const file = files.find((x) => x.path === f.path);
+    if (file) file.matches.push(row); else files.push({ path: f.path, matches: [row] });
+  }
+  return { files, count: found.length, limited: false };
+}
+
 function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: string, line: number, character: number) => void; focus: number }) {
   const [q, setQ] = useState<CodeSearchQuery>({ query: '' });
   const [replacing, setReplacing] = useState(false);
@@ -1392,6 +1754,8 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   const [problem, setProblem] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  /** By meaning: words for what the code does find the passages that do it (code_index.rs), not the exact text. */
+  const [meaning, setMeaning] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const project = code.project;
   // Ctrl+Shift+F again: the box takes the keyboard, its text chosen.
@@ -1399,10 +1763,16 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   const run = useCallback(async () => {
     const api = window.mobius.code;
     if (!project || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
+    if (meaning && api.find) {
+      const got = await api.find(project, q.query).catch(() => null);
+      if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
+      setProblem(''); setFound(passagesAsResult(got.found, q.query));
+      return;
+    }
     const got = await api.search(project, q).catch(() => null);
     if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
     setProblem(''); setFound(got);
-  }, [project, q]);
+  }, [project, q, meaning]);
   // Searched a moment after typing stops, and again when the project's files change.
   useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, code.entries]);
   const replaceAll = async () => {
@@ -1422,13 +1792,14 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   return (
     <section className="code-search" aria-label="Search">
       <div className="code-search-row">
-        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
+        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" disabled={meaning} onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
         <div className="code-search-field">
           <input ref={box} type="search" aria-label="Search the project" placeholder="Search" value={q.query} onChange={(e) => { setQ({ ...q, query: e.target.value }); setClosed(new Set()); }} onKeyDown={(e) => { if (e.key === 'Enter') void run(); if (e.key === 'Escape') setQ({ ...q, query: '' }); }} />
           <span className="code-search-flags">
             <button type="button" aria-pressed={!!q.caseSensitive} title="Match case" aria-label="Match case" onClick={() => toggle('caseSensitive')}>Aa</button>
             <button type="button" aria-pressed={!!q.wholeWord} title="Whole word" aria-label="Whole word" onClick={() => toggle('wholeWord')}><u>ab</u></button>
-            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" onClick={() => toggle('regex')}>.*</button>
+            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" disabled={meaning} onClick={() => toggle('regex')}>.*</button>
+            {window.mobius.code?.find && <button type="button" aria-pressed={meaning} title="By meaning: describe what the code does, such as “where sessions expire”" aria-label="By meaning" onClick={() => { setMeaning((m) => !m); setReplacing(false); }}>≈</button>}
           </span>
         </div>
       </div>
@@ -1479,23 +1850,50 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   );
 }
 
+/** "This branch" in History's list of branches: no branch's name holds a space. */
+const HERE = ' here';
+
 /** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
 function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (File history, a click on a line's blame): the open file's history, with a commit opened. */ ask?: { n: number; path: string; commit?: string } | null }) {
   const [commits, setCommits] = useState<CodeCommit[] | null>(null);
   const [open, setOpen] = useState<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | null>(null);
   // The branch's commits, or only those that changed one file.
   const [file, setFile] = useState<string | null>(ask?.path ?? null);
+  // Another branch's commits that this one does not have, to pick from.
+  const [other, setOther] = useState<string | null>(null);
+  const [branches, setBranches] = useState<CodeBranch[]>([]);
+  const [busy, setBusy] = useState(false);
+  const current = code.git.repo ? code.git.branch : '';
+  useEffect(() => {
+    setOther(null);
+    const project = code.project;
+    if (!project || !window.mobius.code?.gitBegin) return undefined;
+    let on = true;
+    void window.mobius.code.branches?.(project).catch(() => null).then((got) => { if (on) setBranches(got && 'branches' in got ? got.branches.filter((b) => !b.current) : []); });
+    return () => { on = false; };
+  }, [code.project, current]);
+  /** Undoes a commit with a new one, or brings another branch's commit into this one. */
+  const begin = async (kind: 'revert' | 'cherry-pick', commit: CodeCommit) => {
+    const project = code.project;
+    if (!project || !window.mobius.code?.gitBegin) return;
+    setBusy(true);
+    const done = await window.mobius.code.gitBegin(project, kind, commit.id).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
+    code.setMessage(done.conflicts > 0 ? `${done.conflicts === 1 ? 'One file conflicts' : `${done.conflicts} files conflict`}: settle each, then finish in Changes.` : kind === 'revert' ? `Reverted “${commit.subject}” with a new commit.` : `Brought “${commit.subject}” into ${current || 'this branch'}.`);
+    await code.reload();
+  };
   useEffect(() => { if (ask) { setFile(ask.path); if (ask.commit) void show(ask.commit, true); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const openPath = code.open?.path ?? null;
-  const key = code.git.repo ? `${code.git.branch}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
+  const key = code.git.repo ? `${code.git.branch}\u0001${code.git.head ?? ''}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
   useEffect(() => {
     const project = code.project;
     if (!project || !window.mobius.code?.history) return undefined;
     let on = true;
     setCommits(null);
-    void window.mobius.code.history(project, file ?? undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
+    void window.mobius.code.history(project, file ?? undefined, file === null ? other ?? undefined : undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
     return () => { on = false; };
-  }, [code.project, key, file]);
+  }, [code.project, key, file, other]);
   const show = async (id: string, keepOpen = false) => {
     if (open?.id === id && !keepOpen) { setOpen(null); return; }
     const got = code.project ? await window.mobius.code?.showCommit?.(code.project, id).catch(() => null) : null;
@@ -1503,26 +1901,34 @@ function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (Fil
   };
   const modes = (
     <div className="code-history-modes" role="group" aria-label="Whose history">
-      <button type="button" className="btn" aria-pressed={file === null} onClick={() => setFile(null)}>Branch</button>
+      <button type="button" className="btn" aria-pressed={file === null && other === null} onClick={() => { setFile(null); setOther(null); }}>Branch</button>
       <button type="button" className="btn" aria-pressed={file !== null} disabled={!openPath && file === null} title={file ?? openPath ?? undefined} onClick={() => setFile(openPath ?? file)}>{file ? (file.split('/').pop() ?? file) : 'This file'}</button>
+      {branches.length > 0 && <Select label="Commits on" inline value={file === null && other ? other : HERE} choices={[{ value: HERE, label: 'This branch' }, ...branches.map((b) => ({ value: b.name, label: b.name }))]} onChange={(name) => { setFile(null); setOther(name === HERE ? null : name); }} />}
     </div>
   );
   if (commits === null) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">Reading the history…</p></div>;
-  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
+  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : other ? `${other} has no commits that this branch does not.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
   const now = Date.now();
   return (
     <div className="code-panel code-history">
       {modes}
-      <ul aria-label={file ? `Commits that changed ${file}` : 'Commits'}>
+      <ul aria-label={file ? `Commits that changed ${file}` : other ? `Commits only on ${other}` : 'Commits'}>
         {commits.map((c) => (
           <li key={c.id}>
             <button type="button" className="code-commit" aria-expanded={open?.id === c.id} onClick={() => void show(c.id)}>
               <span className="code-commit-subject">{c.subject}</span>
-              {!c.pushed && code.git.repo && code.git.ahead != null && <span className="code-commit-tag" title="On this computer only">Not pushed</span>}
+              {!other && !c.pushed && code.git.repo && code.git.ahead != null && <span className="code-commit-tag" title="On this computer only">Not pushed</span>}
               <span className="code-commit-where">{c.author} · {relativeTime(c.when * 1000, now)} · <code>{c.id}</code></span>
             </button>
             {open?.id === c.id && (
               <div className="code-commit-open">
+                {window.mobius.code?.gitBegin && code.git.repo && !code.git.doing && (
+                  <p className="code-commit-do">
+                    {other && file === null
+                      ? <Button kind="quiet" disabled={busy} title="Cherry-pick: make this commit's change on the current branch too" onClick={() => void begin('cherry-pick', c)}>Bring into {current || 'this branch'}</Button>
+                      : <Button kind="quiet" disabled={busy} title="Revert: undo this commit's change with a new commit" onClick={() => void begin('revert', c)}>Revert</Button>}
+                  </p>
+                )}
                 {open.message.trim().split('\n').slice(1).join('\n').trim() && <p className="code-commit-body">{open.message.trim().split('\n').slice(1).join('\n').trim()}</p>}
                 <ul aria-label={`Files in ${c.id}`}>
                   {open.files.map((f) => (
@@ -1586,127 +1992,6 @@ export function CodeGlance({ tests, onDebug }: { tests: CodeTests; onDebug: () =
   const facts = testsGlance(tests.last, tests.command);
   if (!slot || !facts || tests.running) return null;
   return <AppGlance slot={slot} title="A test fails" facts={facts} action={{ label: 'Find the cause', run: onDebug }} />;
-}
-
-const Glyph = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
-
-/** While a program is debugged: Continue (or Pause), Step over, Step into, Step out and Stop, with VS Code's keys. */
-function DebugBar({ debug }: { debug: DebugState }) {
-  const stopped = debug.stop !== null;
-  return (
-    <span className="code-debug-bar" role="toolbar" aria-label="Debugging">
-      {stopped
-        ? <button type="button" className="code-debug-tool" title="Continue (F5)" aria-label="Continue" onClick={() => debug.step('continue')}><Glyph d="M6 4.5v11l9-5.5z" /></button>
-        : <button type="button" className="code-debug-tool" title="Pause" aria-label="Pause" onClick={() => debug.step('pause')}><Glyph d="M7 5v10M13 5v10" /></button>}
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step over (F10)" aria-label="Step over" onClick={() => debug.step('next')}><Glyph d="M3.5 10a6.5 6.5 0 0 1 13 0m0 0-2.5-2.5M16.5 10 14 12.5M10 15.5v.01" /></button>
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step into (F11)" aria-label="Step into" onClick={() => debug.step('stepIn')}><Glyph d="M10 3v9m0 0-3-3m3 3 3-3M10 16v.01" /></button>
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step out (Shift+F11)" aria-label="Step out" onClick={() => debug.step('stepOut')}><Glyph d="M10 12V3m0 0L7 6m3-3 3 3M10 16v.01" /></button>
-      <button type="button" className="code-debug-tool code-debug-stop" title="Stop debugging (Shift+F5)" aria-label="Stop debugging" onClick={debug.end}><Glyph d="M5.5 5.5h9v9h-9z" /></button>
-    </span>
-  );
-}
-
-/** A variable of the stopped program; one that holds more opens to it. */
-function VariableRow({ v, depth, expand }: { v: CodeDebugVariable; depth: number; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
-  const [open, setOpen] = useState(false);
-  const [inner, setInner] = useState<CodeDebugVariable[] | null>(null);
-  const toggle = async () => {
-    if (v.ref <= 0) return;
-    if (!open && inner === null) setInner(await expand(v.ref));
-    setOpen((o) => !o);
-  };
-  return (
-    <li>
-      <button type="button" className="code-debug-var" style={{ paddingLeft: `calc(${depth * 12}px + var(--sp-1))` }} aria-expanded={v.ref > 0 ? open : undefined} title={v.type ? `${v.name}: ${v.type}` : v.name} onClick={() => void toggle()}>
-        <span className="code-debug-twist">{v.ref > 0 && <Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} />}</span>
-        <span className="code-debug-name">{v.name}</span>
-        <span className="code-debug-value">{v.value}</span>
-      </button>
-      {open && inner && <ul>{inner.map((c, i) => <VariableRow key={`${c.name}-${i}`} v={c} depth={depth + 1} expand={expand} />)}</ul>}
-    </li>
-  );
-}
-
-/** A scope (Locals, Globals…): the first comes open. */
-function ScopeRow({ scope, expand }: { scope: CodeDebugScope; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
-  const [open, setOpen] = useState(scope.variables !== undefined);
-  const [vars, setVars] = useState<CodeDebugVariable[] | null>(scope.variables ?? null);
-  const toggle = async () => {
-    if (!open && vars === null) setVars(await expand(scope.ref));
-    setOpen((o) => !o);
-  };
-  return (
-    <li>
-      <button type="button" className="code-debug-scope" aria-expanded={open} onClick={() => void toggle()}>
-        <span className="code-debug-twist"><Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></span>{scope.name}
-      </button>
-      {open && vars && (vars.length === 0 ? <p className="code-debug-note">Nothing here</p> : <ul>{vars.map((v, i) => <VariableRow key={`${v.name}-${i}`} v={v} depth={1} expand={expand} />)}</ul>)}
-    </li>
-  );
-}
-
-/** The Debug panel: how the program is, its variables, its call stack, and every breakpoint. */
-function DebugPanel({ debug, code, onStart, onGo, onTools }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void; onTools: () => void }) {
-  const open = code.open?.path;
-  const all = [...debug.breakpoints].flatMap(([path, lines]) => lines.map((line) => ({ path, line })));
-  return (
-    <section className="code-debug" aria-label="Debug">
-      <div className="code-debug-head">
-        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a JavaScript, TypeScript, Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
-      </div>
-      {debug.message && <p className="code-debug-note" role="alert">{debug.message} <button type="button" className="code-status-btn" onClick={onTools}>Language tools</button></p>}
-      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). JavaScript and TypeScript run in Node; Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
-      {debug.stop && (
-        <>
-          <h3 className="code-debug-title">Variables</h3>
-          <ul className="code-debug-tree" aria-label="Variables" key={`${debug.stops}-${debug.frame}`}>
-            {debug.scopes.map((s, i) => <ScopeRow key={`${s.name}-${i}`} scope={s} expand={debug.expand} />)}
-          </ul>
-          <h3 className="code-debug-title">Call stack</h3>
-          <ul className="code-debug-list" aria-label="Call stack">
-            {debug.stop.frames.map((f, i) => (
-              <li key={`${f.id}-${i}`}>
-                <button type="button" className="list-row code-debug-frame" aria-current={i === debug.frame || undefined} onClick={() => { debug.selectFrame(i); if (f.path) onGo(f.path, f.line - 1); }}>
-                  <span className="code-debug-name">{f.name}</span>
-                  <span className="code-git-where">{f.path ? `${f.path.split('/').pop()}:${f.line}` : 'not in the project'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h3 className="code-debug-title">Breakpoints</h3>
-      {all.length === 0 ? <p className="code-debug-note">None yet</p> : (
-        <ul className="code-debug-list" aria-label="Breakpoints">
-          {all.map(({ path, line }) => (
-            <li key={`${path}:${line}`} className="code-debug-break">
-              <button type="button" className="list-row" onClick={() => onGo(path, line)}>
-                <span className="code-debug-dot" aria-hidden="true" />
-                <span className="code-debug-name">{path.split('/').pop()}</span>
-                <span className="code-git-where">line {line + 1}</span>
-              </button>
-              <button type="button" className="code-search-dismiss" aria-label={`Clear the breakpoint at ${path} line ${line + 1}`} title="Clear" onClick={() => debug.toggle(path, line)}>×</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** The Debug console: what the program printed, and expressions asked of it while it is stopped. */
-function DebugConsole({ debug }: { debug: DebugState }) {
-  const [text, setText] = useState('');
-  const out = useRef<HTMLPreElement>(null);
-  useEffect(() => { const el = out.current; if (el) el.scrollTop = el.scrollHeight; }, [debug.console]);
-  return (
-    <section className="code-debug-console code-panel" aria-label="Debug console">
-      <pre ref={out} className="code-tests-output" aria-label="Program output">
-        {debug.console.length === 0 ? <span className="code-debug-note">What the program prints shows here.</span> : debug.console.map((l, i) => <span key={i} className={`code-debug-${l.kind}`}>{l.kind === 'ask' ? `› ${l.text}\n` : l.kind === 'answer' ? `${l.text}\n` : l.text}</span>)}
-      </pre>
-      <input type="text" className="code-debug-input" aria-label="Evaluate an expression" placeholder={debug.stop ? 'An expression to evaluate where the program stopped' : 'Evaluate while the program is stopped'} disabled={!debug.stop} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { void debug.evaluate(text); setText(''); } }} />
-    </section>
-  );
 }
 
 /** One built-in tool: what it is for, and the program it found here or what to install. */
@@ -1892,4 +2177,36 @@ function RemoteForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
       </div>
     </form>
   );
+}
+
+/** A repository's address (https or ssh), copied into a new project with the system's git. */
+function CloneForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !url.trim()) return;
+    setBusy(true);
+    const made = await code.cloneRepo(url.trim(), name.trim() || undefined);
+    setBusy(false);
+    if (made) onDone();
+  };
+  return (
+    <form className="code-remote-form" aria-label="Clone repository" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onDone(); }}>
+      <input autoFocus aria-label="Repository address" placeholder="https://github.com/owner/repo" value={url} maxLength={500} spellCheck={false} autoCapitalize="off" onChange={(e) => setUrl(e.target.value)} />
+      <input aria-label="Project name" placeholder="Name here (the repository's own)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <p className="code-remote-note">Uses your own git and its sign-in; no passwords are asked or kept.</p>
+      <div className="code-remote-actions">
+        <button type="button" className="btn" disabled={busy} onClick={onDone}>Cancel</button>
+        <button type="submit" className="btn primary" disabled={busy || !url.trim()}>{busy ? 'Cloning…' : 'Clone'}</button>
+      </div>
+    </form>
+  );
+}
+
+/** A folder's last two names, as a narrow list can show it: `…/repos/site` (the whole path is its tooltip). */
+function shortFolder(folder: string): string {
+  const parts = folder.split(/[\\/]+/).filter(Boolean);
+  return parts.length <= 2 ? folder : `…/${parts.slice(-2).join('/')}`;
 }

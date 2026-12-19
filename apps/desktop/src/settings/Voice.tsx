@@ -4,6 +4,8 @@ import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
+import { Slider } from '../ui/Slider';
+import { useSpeech } from '../useSpeech';
 import { AdvancedSection, AppearanceSection, RemoveDataRow, SafetySection, Toggle, type SectionProps } from './sections';
 
 const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [
@@ -15,6 +17,7 @@ const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [
 ];
 const SPEAK: ReadonlyArray<{ id: SpeakWith; label: string }> = [
   { id: 'device', label: 'This computer (free)' },
+  { id: 'studio', label: 'Studio voice on this computer (free, NVIDIA)' },
   { id: 'local', label: 'Speech server on this computer' },
   { id: 'elevenlabs', label: 'ElevenLabs' },
   { id: 'off', label: 'Off' },
@@ -70,7 +73,7 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
   return (
     <div className="inline-form device-voice">
       {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading ${name}`} />}
-      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : 'voice-device'}>{deviceText(status)}</p>
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : 'voice-device'}>{deviceText(status)}</p>
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {status.available && (status.state === 'absent' || failed) && (
         <button type="button" className="btn" onClick={() => void setUp()}>{failed ? 'Try again' : `Set up (${megabytes(status.bytes)})`}</button>
@@ -97,6 +100,46 @@ function TextField({ label, value, valid, problem, onSave, placeholder }: { labe
       <input type="text" aria-label={label} value={text} placeholder={placeholder} spellCheck={false} autoComplete="off" onChange={(e) => setText(e.target.value)} onBlur={() => { if (ok && text !== value) onSave(text); }} />
       {!ok && <span className="field-error" role="alert">{problem}</span>}
     </form>
+  );
+}
+
+/** Words the voice says wrongly, each with how to say it: added with Return, tried with Hear it, removed with ×. */
+function SayAs({ rules, off, onRules }: { rules: { word: string; say: string }[]; off: boolean; onRules: (rules: { word: string; say: string }[]) => void }) {
+  const [word, setWord] = useState('');
+  const [say, setSay] = useState('');
+  const { speech, speak, stop } = useSpeech('page');
+  const fits = (s: string, most: number) => s.trim().length > 0 && [...s.trim()].length <= most && !/[\u0000-\u001f\u007f]/.test(s);
+  const ok = fits(word, 40) && fits(say, 80) && rules.length < 100;
+  const add = () => {
+    if (!ok) return;
+    const w = word.trim();
+    onRules([...rules.filter((r) => r.word.toLowerCase() !== w.toLowerCase()), { word: w, say: say.trim() }]);
+    setWord('');
+    setSay('');
+  };
+  const hear = (id: string, text: string) => (speech.state !== 'idle' && speech.state !== 'failed' ? stop() : void speak(id, text));
+  return (
+    <>
+      {rules.length > 0 && (
+        <ul className="say-as" aria-label="Words said differently">
+          {rules.map((r) => (
+            <li key={r.word}>
+              <span className="say-as-word">{r.word}</span>
+              <span className="say-as-arrow" aria-hidden="true">→</span>
+              <span className="say-as-say">{r.say}</span>
+              <button type="button" className="btn link" disabled={off} aria-label={`Hear ${r.word}`} onClick={() => hear(`say-as-${r.word}`, r.word)}>Hear it</button>
+              <button type="button" className="btn link" aria-label={`Remove ${r.word}`} onClick={() => onRules(rules.filter((x) => x.word !== r.word))}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input type="text" aria-label="Word or name" placeholder="Word or name" value={word} spellCheck={false} autoComplete="off" onChange={(e) => setWord(e.target.value)} />
+        <input type="text" aria-label="Say it as" placeholder="Say it as" value={say} spellCheck={false} autoComplete="off" onChange={(e) => setSay(e.target.value)} />
+        <button type="submit" className="btn" disabled={!ok}>Add</button>
+      </form>
+      {speech.state === 'failed' && <p className="srow-note" role="note">{speech.error}</p>}
+    </>
   );
 }
 
@@ -145,7 +188,7 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
   const listening = preferences.listenWith === 'off' ? null : preferences.listenWith === 'elevenlabs' ? 'ElevenLabs Scribe' : preferences.listenWith === 'device' ? `${listenerName(preferences.listenModel)}${preferences.listenModel === 'parakeet-v3' ? '' : ` ${preferences.listenModel}`}, on this computer` : preferences.dictationModel;
   const kokoro = KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? '';
-  const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `Kokoro, ${kokoro}, on this computer` : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
+  const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `Kokoro, ${kokoro}, on this computer` : preferences.speakWith === 'studio' ? 'Studio voice, on this computer' : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
   return (
     <>
       <Row path={path('listen')} title="Listen" description="Turns your speech into text when you dictate and in meetings. Its server, model and fallback are under Listening." highlight={highlight === 'listen'}>
@@ -161,6 +204,24 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   );
 }
 
+/** What "Hear it" reads: short, with a question and a list, so the voice's pace and turns can be judged. */
+const PREVIEW = "Hi, I'm Mobius. I've read your three new messages: two can wait, and one needs an answer today. Shall I draft it?";
+
+/** The speed slider, kept as it moves and saved when let go, and a button to hear the voice at that speed. */
+function SpeedAndPreview({ speed, off, onSpeed }: { speed: number; off: boolean; onSpeed: (speed: number) => void }) {
+  const [shown, setShown] = useState(speed);
+  useEffect(() => setShown(speed), [speed]);
+  const { speech, speak, stop } = useSpeech('page');
+  const playing = speech.state === 'loading' || speech.state === 'speaking';
+  return (
+    <>
+      <Slider label="Speed" value={shown} min={0.5} max={2} step={0.05} bigStep={0.25} origin={1} reset={1} format={(v) => `${v.toFixed(2)}×`} ends={['Slower', 'Faster']} onChange={setShown} onCommit={onSpeed} />
+      <button type="button" className="btn" disabled={off} onClick={() => (playing ? stop() : void speak('voice-preview', PREVIEW))}>{speech.state === 'loading' ? 'Getting ready…' : playing ? 'Stop' : 'Hear it'}</button>
+      {speech.state === 'failed' && <p className="srow-note" role="note">{speech.error}</p>}
+    </>
+  );
+}
+
 /** Who listens when you dictate, and who speaks answers aloud: each with its own service and a fallback. */
 export function VoiceSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => settingPath('model', subpage, row);
@@ -169,10 +230,11 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
   if (subpage === 'speaking') {
     const local = preferences.speakWith === 'local' || preferences.speakFallback === 'local';
     const device = preferences.speakWith === 'device' || preferences.speakFallback === 'device';
+    const studio = preferences.speakWith === 'studio' || preferences.speakFallback === 'studio';
     const served = [preferences.speakWith, preferences.speakFallback].some((w) => w === 'local' || w === 'elevenlabs');
     return (
       <>
-        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Kokoro on this computer for free, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
+        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
           <PopUp label="Speak with" value={preferences.speakWith} options={SPEAK} onChange={(speakWith) => set({ speakWith })} />
           {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
         </Row>
@@ -181,15 +243,23 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <DeviceModelSetup model="kokoro" name="Kokoro" />
           </Row>
         )}
+        {studio && (
+          <Row path={path('speak-studio')} title="Studio voice on this computer" description="One natural voice, made for Mobius, on an NVIDIA card with 8 GB or more. It loads when first used and rests after two quiet minutes; Kokoro reads meanwhile when it's the fallback." highlight={highlight === 'speak-studio'}>
+            <DeviceModelSetup model="studio" name="the Studio voice" />
+          </Row>
+        )}
         {served && (
           <Row path={path('speak-model')} title="Voice model" description="The model asked for when speaking." highlight={highlight === 'speak-model'}>
             <TextField label="Voice model" value={preferences.speakModel} valid={(v) => v.length >= 1 && v.length <= 200 && !/\n/.test(v)} problem="Use a model name of 1 to 200 characters." onSave={(speakModel) => set({ speakModel })} />
           </Row>
         )}
-        <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? "One of Kokoro's voices on this computer." : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
+        {preferences.speakWith !== 'studio' && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? "One of Kokoro's voices on this computer." : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
           {preferences.speakWith === 'device'
             ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
             : <TextField label="Voice" value={preferences.speakVoice} valid={(v) => v.length <= 100 && !/\n/.test(v)} problem="Up to 100 characters." placeholder="The server's own" onSave={(speakVoice) => set({ speakVoice })} />}
+        </Row>}
+        <Row path={path('speak-speed')} title="Speed" description={preferences.speakWith === 'studio' ? 'How fast the voice speaks. The Studio voice keeps its own pace.' : 'How fast the voice speaks. ElevenLabs goes from 0.7 to 1.2 times.'} highlight={highlight === 'speak-speed'}>
+          <SpeedAndPreview speed={preferences.speakSpeed} off={preferences.speakWith === 'off'} onSpeed={(speakSpeed) => set({ speakSpeed })} />
         </Row>
         {local && (
           <Row path={path('speak-url')} title="Speech server on this computer" description="Its address, in OpenAI's audio format, as Kokoro serves it." highlight={highlight === 'speak-url'}>
@@ -197,6 +267,9 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <LocalStatus job="speak" url={preferences.speakUrl} />
           </Row>
         )}
+        <Row path={path('speak-say-as')} title="Say words as" description="Names and words the voice gets wrong, with how to say them (Nguyen as Win). Used whatever voice speaks." highlight={highlight === 'speak-say-as'}>
+          <SayAs rules={preferences.speakSayAs ?? []} off={preferences.speakWith === 'off'} onRules={(speakSayAs) => set({ speakSayAs })} />
+        </Row>
         <Row path={path('speak-fallback')} title="If that cannot speak" description="What to try next." highlight={highlight === 'speak-fallback'}>
           <PopUp label="If that cannot speak" value={preferences.speakFallback} options={SPEAK} onChange={(speakFallback) => set({ speakFallback })} />
         </Row>

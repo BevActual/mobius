@@ -28,6 +28,7 @@ use sherpa_onnx::{
 };
 
 pub mod g2p;
+pub mod numbers;
 
 /// The most text read in one request: the host sends a long page in parts, so the first is heard soon.
 pub const MAX_SPEAK_CHARS: usize = 4000;
@@ -141,6 +142,13 @@ pub fn failed(id: &Value, message: &str) -> Value {
 #[must_use]
 pub fn threads(cores: usize) -> i32 {
     i32::try_from((cores / 2).clamp(1, 4)).unwrap_or(1)
+}
+
+/// Threads for speaking: half the cores, between one and eight. Speaking is short and the person is waiting on it:
+/// on a 24-core PC eight threads started a sentence 26% sooner than four, and more than eight was slower again.
+#[must_use]
+pub fn speaking_threads(cores: usize) -> i32 {
+    i32::try_from((cores / 2).clamp(1, 8)).unwrap_or(1)
 }
 
 /// Whisper's language: a two-letter code, or English when none is given. Anything else is refused rather than passed
@@ -430,7 +438,7 @@ impl Listener {
             let words = std::fs::read_to_string(&files.lexicon).map_err(|_| "The voice's word list could not be read.".to_owned())?;
             let mut config = OfflineTtsConfig::default();
             config.model.kokoro = OfflineTtsKokoroModelConfig { model: Some(files.model.clone()), voices: Some(files.voices.clone()), tokens: Some(files.tokens.clone()), ..OfflineTtsKokoroModelConfig::default() };
-            config.model.num_threads = threads(self.cores);
+            config.model.num_threads = speaking_threads(self.cores);
             config.max_num_sentences = 1;
             let tts = OfflineTts::create(&config).ok_or("The voice could not be loaded. Set up speaking on this computer again in Settings, Models.")?;
             self.kokoro = Some((files.clone(), g2p::Lexicon::parse(&words), tts));
@@ -508,6 +516,11 @@ mod tests {
     }
 
     #[test]
+    fn speaking_uses_half_the_cores_up_to_eight() {
+        assert_eq!([1, 2, 8, 16, 24, 32].map(speaking_threads), [1, 1, 4, 8, 8, 8]);
+    }
+
+    #[test]
     fn the_language_is_english_unless_a_two_letter_code_is_given() {
         assert_eq!(language(None), Ok("en".to_owned()));
         assert_eq!(language(Some(" ")), Ok("en".to_owned()));
@@ -575,7 +588,7 @@ mod tests {
 
     /// Reads a sentence aloud with Kokoro, then writes it down with Whisper tiny.en to hear that every word was said,
     /// the plural and the name too. Needs MOBIUS_VOICE_MODELS (as below) and MOBIUS_KOKORO, a folder with
-    /// sherpa-onnx's kokoro-int8-multi-lang-v1_0 files. The build workflow runs it.
+    /// sherpa-onnx's kokoro-multi-lang-v1_0 files. The build workflow runs it.
     #[test]
     #[ignore = "needs the voice and speech models on disk"]
     fn a_sentence_is_read_aloud_with_every_word_in_it() {
@@ -583,7 +596,7 @@ mod tests {
         let kokoro = std::env::var("MOBIUS_KOKORO").unwrap_or_default();
         let at = |f: &str| format!("{dir}/{f}");
         let k = |f: &str| format!("{kokoro}/{f}");
-        let files = KokoroFiles { model: k("model.int8.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
+        let files = KokoroFiles { model: k("model.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
         let out = std::env::temp_dir().join("mobius-voice-speak-test.wav");
         let out = out.to_string_lossy();
         let mut listener = Listener::new(4);
@@ -673,7 +686,7 @@ mod tests {
         let at = |f: &str| format!("{dir}/{f}");
         let k = |f: &str| format!("{kokoro}/{f}");
         let s = |f: &str| format!("{spk}/{f}");
-        let voice = KokoroFiles { model: k("model.int8.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
+        let voice = KokoroFiles { model: k("model.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
         let ear = Ear::Whisper(WhisperFiles { encoder: at("tiny.en-encoder.int8.onnx"), decoder: at("tiny.en-decoder.int8.onnx"), tokens: at("tiny.en-tokens.txt") });
         let files = SpeakerFiles { segmentation: s("pyannote-segmentation.int8.onnx"), embedding: s("campplus-en.onnx"), meeting: "two".into() };
         let lines = [

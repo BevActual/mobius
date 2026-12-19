@@ -3,6 +3,7 @@
  * the rooms they close round named, measured and floored; the same home seen in 3D, saved as a plan, a picture or
  * glTF, or opened in Scene to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
  */
+import { APP_SETTING_EVENT } from './settings/app-settings';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
@@ -13,7 +14,7 @@ import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useToolbarTabs, type MenuEntry } from './ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
 import {
-  EPS, areaWords, arcPath, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, type Room,
+  EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, type Room,
 } from './rooms-plan';
 import { FOV, VIEWS, framing, type Camera } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
@@ -121,6 +122,18 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const [draft, setDraft] = useState<Home | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // Metres or feet and inches, for what is shown; files keep metres. Settings > Rooms changes it too.
+  const [units, setUnitsState] = useState<RoomsUnits>(() => { const u = readRoomsUnits(); setRoomsUnits(u); return u; });
+  const setUnits = (u: RoomsUnits) => {
+    try { window.localStorage.setItem(ROOMS_UNITS_KEY, u); } catch { /* Not kept. */ }
+    setRoomsUnits(u);
+    setUnitsState(u);
+  };
+  useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === ROOMS_UNITS_KEY) { const u = readRoomsUnits(); setRoomsUnits(u); setUnitsState(u); } };
+    window.addEventListener(APP_SETTING_EVENT, on);
+    return () => window.removeEventListener(APP_SETTING_EVENT, on);
+  }, []);
   const svg = useRef<SVGSVGElement>(null);
   const root = useRef<HTMLElement>(null);
   useEffect(() => { setChosen(null); setChain(null); setTyped(''); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
@@ -510,7 +523,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       if (chain && e.key === 'Backspace' && typed) { e.preventDefault(); setTyped((t) => t.slice(0, -1)); return; }
       if (chain && e.key === 'Enter') {
         e.preventDefault();
-        const len = Number(typed);
+        const len = Number(typed) * (roomsUnits() === 'imperial' ? FOOT : 1);
         if (typed && Number.isFinite(len) && len > 0 && hover) {
           const d = Math.hypot(hover.p[0] - chain.from[0], hover.p[1] - chain.from[1]) || 1;
           placeWall([r3(chain.from[0] + ((hover.p[0] - chain.from[0]) / d) * len), r3(chain.from[1] + ((hover.p[1] - chain.from[1]) / d) * len)]);
@@ -546,6 +559,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     { label: 'Open in Scene', disabled: !window.mobius.scene, run: () => void openInScene() },
     { label: 'Add a level', run: addLevel, separated: true },
     { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
+    { label: units === 'metric' ? 'Show feet and inches' : 'Show metres', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
     { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
   ];
   const ghost = (() => {
@@ -643,12 +657,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               {ghost?.kind === 'wall' && (() => {
                 const len = Math.hypot(ghost.b[0] - ghost.a[0], ghost.b[1] - ghost.a[1]);
                 const [x, y] = toScreen([(ghost.a[0] + ghost.b[0]) / 2, (ghost.a[1] + ghost.b[1]) / 2]);
-                return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} m` : lengthWords(len)}</text>;
+                return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}` : lengthWords(len)}</text>;
               })()}
             </svg>
             <div className="rooms-status" aria-live="polite">
               <span>{summaryOf(shown)}</span>
-              {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} m, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
+              {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
               {tool === 'furniture' && <span className="rooms-tip" role="status">Click where the {FURNITURE[placing].name.toLowerCase()} goes: near a wall it stands back against it (Alt: just where you click)</span>}
             </div>
@@ -739,14 +753,18 @@ function Rooms3D({ doc, geometry }: { doc: SceneDoc | null; geometry: ReturnType
 
 function Num({ label, value, onChange, step = 0.05, min = 0, max = 100, unit = 'm' }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string }) {
   const [text, setText] = useState<string | null>(null);
+  // Lengths show in feet when Rooms is set to feet and inches; the file keeps metres.
+  const feet = unit === 'm' && roomsUnits() === 'imperial';
+  const k = feet ? 1 / FOOT : 1;
+  const shown = feet ? Math.round(value * k * 100) / 100 : r3(value);
   return (
     <label className="rooms-field">
       <span>{label}</span>
       <span className="rooms-num">
-        <input type="number" aria-label={label} step={step} min={min} max={max} value={text ?? r3(value)}
-          onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); }}
+        <input type="number" aria-label={label} step={feet ? 0.1 : step} min={r3(min * k)} max={r3(max * k)} value={text ?? shown}
+          onChange={(e) => { setText(e.target.value); const n = Number(e.target.value) / k; if (e.target.value !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); }}
           onBlur={() => setText(null)} />
-        <span className="muted">{unit}</span>
+        <span className="muted">{feet ? 'ft' : unit}</span>
       </span>
     </label>
   );

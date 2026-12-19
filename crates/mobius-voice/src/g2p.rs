@@ -8,6 +8,8 @@
 
 use std::collections::HashMap;
 
+pub use crate::numbers::{ONES, count_words, in_words, number_words};
+
 /// The word list: a word to its phonemes, run together ("tulip" to "tˈuləp").
 #[derive(Default)]
 pub struct Lexicon {
@@ -212,59 +214,6 @@ pub fn sound_out(word: &str) -> String {
     }
 }
 
-/// What a whole number says: "twelve", "one thousand two hundred", and years as people read them ("twenty twenty-seven").
-#[must_use]
-pub fn number_words(digits: &str) -> String {
-    let Ok(n) = digits.parse::<u64>() else { return digits.chars().map(|c| ONES[c.to_digit(10).unwrap_or(0) as usize]).collect::<Vec<_>>().join(" ") };
-    if digits.len() == 4 && (1100..=2099).contains(&n) && !(2000..=2009).contains(&n) && n % 100 != 0 {
-        let low = n % 100;
-        return format!("{} {}", below_hundred(n / 100), if low < 10 { format!("oh {}", ONES[usize::try_from(low).unwrap_or(0)]) } else { below_hundred(low) });
-    }
-    count_words(n)
-}
-
-/// A count in words, never read as a year: "one thousand nine hundred five".
-#[must_use]
-pub fn count_words(n: u64) -> String {
-    if n == 0 {
-        return "zero".to_owned();
-    }
-    let mut parts = Vec::new();
-    let mut rest = n;
-    for (size, name) in [(1_000_000_000_000, "trillion"), (1_000_000_000, "billion"), (1_000_000, "million"), (1_000, "thousand")] {
-        if rest >= size {
-            parts.push(format!("{} {name}", below_thousand(rest / size)));
-            rest %= size;
-        }
-    }
-    if rest > 0 {
-        parts.push(below_thousand(rest));
-    }
-    parts.join(" ")
-}
-
-const ONES: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
-const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-
-fn below_hundred(n: u64) -> String {
-    let n = usize::try_from(n % 100).unwrap_or(0);
-    if n < 20 {
-        ONES[n].to_owned()
-    } else if n % 10 == 0 {
-        TENS[n / 10].to_owned()
-    } else {
-        format!("{} {}", TENS[n / 10], ONES[n % 10])
-    }
-}
-
-fn below_thousand(n: u64) -> String {
-    match (n / 100, n % 100) {
-        (0, r) => below_hundred(r),
-        (h, 0) => format!("{} hundred", ONES[usize::try_from(h).unwrap_or(0)]),
-        (h, r) => format!("{} hundred {}", ONES[usize::try_from(h).unwrap_or(0)], below_hundred(r)),
-    }
-}
-
 /// Punctuation Kokoro knows (its tokens.txt), which shapes the pauses and the tune.
 const MARKS: &[char] = &[';', ':', ',', '.', '!', '?', '—', '…', '"', '(', ')', '“', '”'];
 
@@ -275,7 +224,7 @@ const TITLES: [(&str, &str); 9] =
 /// A text as sentences of phonemes, each at most `max_chars` long, for one generation at a time.
 #[must_use]
 pub fn sentences(lexicon: &Lexicon, text: &str) -> Vec<String> {
-    let text = text.replace(['’', '‘'], "'").replace(" - ", " — ").replace("--", "—");
+    let text = in_words(&text.replace(['’', '‘'], "'")).replace(" - ", " — ").replace("--", "—");
     let mut out = Vec::new();
     let mut now = String::new();
     let push_word = |now: &mut String, sounds: &str| {
@@ -419,6 +368,7 @@ mod tests {
         assert_eq!(number_words("1905"), "nineteen oh five");
         assert_eq!(number_words("2005"), "two thousand five");
         assert_eq!(number_words("1000000"), "one million");
+        assert_eq!(number_words("1234567890123456"), "one two three four five six seven eight nine zero one two three four five six");
     }
 
     #[test]
@@ -436,6 +386,59 @@ mod tests {
     fn a_decimal_is_read_digit_by_digit_after_point() {
         let got = sentences(&list(), "5.5");
         assert_eq!(got, vec!["fˈIv pˈYnt fˈIv".to_owned()]);
+    }
+
+    #[test]
+    fn numbers_are_said_with_what_belongs_to_them() {
+        for (written, said) in [
+            ("It costs $1,284.", "It costs one thousand two hundred eighty four dollars."),
+            ("$1, $0.99 and $12.50", "one dollar, ninety nine cents and twelve dollars and fifty cents"),
+            ("$2.5M, £3 million, €40k", "two point five million dollars, three million pounds, forty thousand euros"),
+            ("Meet at 6:45.", "Meet at six forty five."),
+            ("6:05 pm, 6:00, 6:00 PM, 3pm, 14:30", "six oh five p m, six o'clock, six p m, three p m, fourteen thirty"),
+            ("By 9 a.m. tomorrow. Or 9 p.m. Then rest.", "By nine a m tomorrow. Or nine p m. Then rest."),
+            ("Call 555-0142 or (415) 555-0142.", "Call five five five, zero one four two or four one five, five five five, zero one four two."),
+            ("+1 415-555-0142", "plus one, four one five, five five five, zero one four two"),
+            ("Due 2026-12-16.", "Due December sixteenth, twenty twenty six."),
+            ("12/16/2026 and 16/12/2026", "December sixteenth, twenty twenty six and December sixteenth, twenty twenty six"),
+            ("On December 16, 2026 at noon", "On December sixteenth, twenty twenty six at noon"),
+            ("May 2026", "May twenty twenty six"),
+            ("The 21st, 3rd, 12th and 100th", "The twenty first, third, twelfth and one hundredth"),
+            ("the 1990s and the 80s, for 30s", "the nineteen nineties and the eighties, for thirty seconds"),
+            ("16GB, 1 km, 5 kg, 250ms, 20%", "sixteen gigabytes, one kilometer, five kilograms, two hundred fifty milliseconds, twenty percent"),
+            ("It is -5°C, 10-20 people", "It is minus five degrees Celsius, ten to twenty people"),
+            ("Mobius 0.1.30 is 1.5x as fast", "Mobius zero point one point thirty is one point five times as fast"),
+            ("1/2 a cup, issue #12", "one half a cup, issue number twelve"),
+            ("in 1905 or 2027, 1,905 of them", "in nineteen oh five or twenty twenty seven, one thousand nine hundred five of them"),
+        ] {
+            assert_eq!(in_words(written), said, "{written}");
+        }
+    }
+
+    #[test]
+    fn short_forms_and_names_do_not_end_a_sentence() {
+        for (written, said) in [
+            ("Fruit, e.g. apples, i.e. food.", "Fruit, for example apples, that is food."),
+            ("Pens, paper, etc. are here. Pens, etc.", "Pens, paper, et cetera are here. Pens, et cetera."),
+            ("The U.S. team left the U.S. Then home.", "The U S team left the U S. Then home."),
+            ("Open mobius.app and notes.md.", "Open mobius dot app and notes dot md."),
+            ("Write to sam@example.com today", "Write to sam at example dot com today"),
+            ("Cats vs. dogs", "Cats versus dogs"),
+            ("It ended.Then it began.", "It ended.Then it began."),
+        ] {
+            assert_eq!(in_words(written), said, "{written}");
+        }
+        assert_eq!(sentences(&list(), "Plant e.g. tulips in the U.S. city.").len(), 1);
+    }
+
+    #[test]
+    fn what_could_mean_two_things_is_left_to_its_numbers() {
+        for (written, said) in [("3/4/2026", "three/four/twenty twenty six"), ("12-34-56", "twelve-thirty four-fifty six"), ("24/7", "twenty four/seven"), ("Room 5 m", "Room five m"), ("B2B and H2O", "B2B and H2O"), ("99:99", "ninety nine:ninety nine")] {
+            assert_eq!(in_words(written), said, "{written}");
+        }
+        for odd in ["$", "#", "-", "1:", "+1 ", "(415", "2026-", "1/", "5 ", "a.", "e.g", "99999999999999999999999", "$99999999999999999999999", "é1ñ", "1,2,3", "0/0/0"] {
+            let _ = sentences(&list(), odd);
+        }
     }
 
     #[test]

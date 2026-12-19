@@ -723,8 +723,8 @@ impl Browser {
     }
 
     /// Whether a page's own move to `url` should open in a peek instead: a link that leaves a pinned tab's site, as
-    /// Arc does. Not while the page is still loading (a redirect), not where the shell sent it, and not when the engine
-    /// knows it was no click (`clicked` false). The caller opens the peek and stops the tab's own navigation.
+    /// Arc does. Not while the page is still loading (a redirect) unless the engine knows it was a click, not where the
+    /// shell sent it, and not when the engine knows it was no click (`clicked` false). The caller opens the peek and stops the tab's own navigation.
     #[must_use]
     pub fn peeks_link(&self, id: &str, url: &str, clicked: Option<bool>) -> bool {
         self.peek_refusal(id, url, clicked).is_none()
@@ -748,7 +748,9 @@ impl Browser {
         if clicked == Some(false) {
             return Some("no click (the engine says no user gesture, or a redirect)");
         }
-        if tab.loading {
+        // A redirect has no user gesture; a click the engine vouches for is a click even while some of the page
+        // still loads (an image, a font), so it is peeked.
+        if tab.loading && clicked != Some(true) {
             return Some("the tab is still loading");
         }
         if tab.sent {
@@ -1223,6 +1225,7 @@ mod tests {
         b.navigated("tab-1", "https://news.example/", true, false);
         b.loading("tab-1", true);
         assert!(!b.peeks_link("tab-1", "https://login.example/", None), "a redirect while loading");
+        assert!(b.peeks_link("tab-1", "https://login.example/", Some(true)), "a click while the page still loads");
     }
 
     #[test]

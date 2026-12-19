@@ -487,24 +487,26 @@ impl Extensions {
         list.iter().flat_map(|e| &e.languages).find(|l| l.extensions.contains(&ext)).map(|l| l.id.clone()).or_else(|| builtin_language(&ext).map(str::to_owned))
     }
 
-    /// Whether any installed snippet is for this file.
-    pub fn has_snippets(&self, file: &str) -> bool {
-        !self.snippets_for(file).is_empty()
+    /// Whether any snippet is for this file: an installed extension's, or the project's own.
+    pub fn has_snippets(&self, project: &Path, file: &str) -> bool {
+        !self.snippets_for(project, file).is_empty()
     }
 
-    fn snippets_for(&self, file: &str) -> Vec<Snippet> {
+    fn snippets_for(&self, project: &Path, file: &str) -> Vec<Snippet> {
         let list = self.list();
         let language = self.language_of(&list, file);
+        let own = project_snippets(project);
         list.iter()
             .flat_map(|e| e.snippets.iter())
+            .chain(own.iter().map(|(l, s)| (l, s)))
             .filter(|(l, _)| l.as_str() == "*" || Some(l.as_str()) == language.as_deref())
             .flat_map(|(_, s)| s.iter().cloned())
             .collect()
     }
 
     /// The file's snippets as completion items, the shape the language servers' items take.
-    pub fn completions(&self, file: &str) -> Vec<Value> {
-        self.snippets_for(file)
+    pub fn completions(&self, project: &Path, file: &str) -> Vec<Value> {
+        self.snippets_for(project, file)
             .into_iter()
             .map(|s| {
                 let (insert, caret) = crate::code_lsp::plain_snippet(&s.body);
@@ -516,11 +518,46 @@ impl Extensions {
     }
 }
 
+/// The project's own snippets, as VS Code keeps them: each `.code-snippets` file in its `.vscode` folder (a snippet's
+/// `scope` names its languages; none is every language). At most 20 files of 1 MB each.
+pub fn project_snippets(project: &Path) -> HashMap<String, Vec<Snippet>> {
+    let mut out: HashMap<String, Vec<Snippet>> = HashMap::new();
+    let Ok(read) = std::fs::read_dir(project.join(".vscode")) else { return out };
+    let mut files: Vec<PathBuf> = read.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "code-snippets") && p.is_file()).collect();
+    files.sort();
+    for path in files.into_iter().take(20) {
+        if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(u64::MAX) > 1_000_000 {
+            continue;
+        }
+        let Some(file) = std::fs::read_to_string(&path).ok().and_then(|t| loose_json(&t).ok()) else { continue };
+        for (language, snippet) in snippets_of(&file, None) {
+            out.entry(language).or_default().push(snippet);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
     use std::net::TcpListener;
+
+    #[test]
+    fn a_projects_own_snippets_are_offered_for_their_languages() {
+        let d = tempfile::tempdir().unwrap();
+        let ext = Extensions::new(d.path().join("ext"));
+        let project = d.path().join("app");
+        std::fs::create_dir_all(project.join(".vscode")).unwrap();
+        std::fs::write(project.join(".vscode/team.code-snippets"), "{ // ours\n \"Log\": { \"prefix\": \"clg\", \"body\": \"console.log($1)\", \"scope\": \"javascript,typescript\" },\n \"Todo\": { \"prefix\": \"todo\", \"body\": \"TODO: $0\" }, }").unwrap();
+        let labels = |file: &str| ext.completions(&project, file).iter().map(|i| i["label"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        let mut js = labels("src/a.js");
+        js.sort();
+        assert_eq!(js, ["clg", "todo"]);
+        assert_eq!(labels("README.md"), ["todo"]);
+        assert!(ext.has_snippets(&project, "a.py"));
+        assert!(!ext.has_snippets(&d.path().join("other"), "a.py"));
+    }
 
     #[test]
     fn json_with_comments_and_trailing_commas_is_read() {
@@ -620,16 +657,16 @@ mod tests {
         assert!(ext.grammar_for("main.py").is_null());
         // The language's own ending, and one only the extension claims.
         for file in ["a.lua", "b.rockspec"] {
-            let items = ext.completions(file);
+            let items = ext.completions(Path::new("/nowhere"), file);
             assert_eq!(items.len(), 1, "{file}");
             assert_eq!(items[0]["label"], "lfn");
             assert_eq!(items[0]["insert"], "local function name()\n\t\nend");
             assert_eq!(items[0]["caret"], 15);
         }
-        assert!(!ext.has_snippets("a.py"));
+        assert!(!ext.has_snippets(Path::new("/nowhere"), "a.py"));
         // Kept on this computer.
         let again = Extensions::with_registry(dir.path().join("code-extensions"), &base);
-        assert!(again.has_snippets("x.lua"));
+        assert!(again.has_snippets(Path::new("/nowhere"), "x.lua"));
         assert_eq!(again.search("lua").unwrap()[0]["installed"], true);
         again.remove("acme.lua").unwrap();
         assert!(!dir.path().join("code-extensions").join("acme.lua").exists());

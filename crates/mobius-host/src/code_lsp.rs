@@ -910,7 +910,7 @@ impl Languages {
         if let Some(formatter) = crate::code_format::formatter_of(dir, file) {
             answer["formatter"] = json!(formatter.name);
         }
-        if self.extensions.has_snippets(file) {
+        if self.extensions.has_snippets(dir, file) {
             answer["snippets"] = json!(true);
         }
         answer
@@ -951,7 +951,7 @@ impl Languages {
         let server = match self.server(dir, project, file) {
             Ok((server, _)) => server,
             // Without a server, a file's snippets are still offered.
-            Err(_) if kind == "complete" && self.extensions.has_snippets(file) => return json!({ "ok": true, "items": self.extensions.completions(file) }),
+            Err(_) if kind == "complete" && self.extensions.has_snippets(dir, file) => return json!({ "ok": true, "items": self.extensions.completions(dir, file) }),
             Err(e) => return e,
         };
         let document = json!({ "uri": file_uri(&dir.join(file)) });
@@ -965,7 +965,7 @@ impl Languages {
                     None => json!({ "triggerKind": 1 }),
                 };
                 // Snippets follow the server's own items; a dot asks for members, where snippets have no place.
-                let snippets = if extra == Some(".") { vec![] } else { self.extensions.completions(file) };
+                let snippets = if extra == Some(".") { vec![] } else { self.extensions.completions(dir, file) };
                 server.ask_for("textDocument/completion", params, ASK_TIMEOUT).map(|r| {
                     let mut items = completions_of(&r).as_array().cloned().unwrap_or_default();
                     items.extend(snippets);

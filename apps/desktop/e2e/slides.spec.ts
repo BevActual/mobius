@@ -32,9 +32,9 @@ const nav = (): Locator => page().getByRole('navigation', { name: 'Slides' });
 const format = (): Locator => shell().getByRole('complementary', { name: 'Format' });
 function file() { return path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md'); }
 
-async function start(replies: ModelReply[] = [], list = true): Promise<void> {
+async function start(replies: ModelReply[] = [], list = true, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // The CI window is small and Mobius is pinned beside in tests: give the slide, its notes and the inspector room.
   await resizeWindow(mobius.app, 1440, 900);
@@ -418,6 +418,53 @@ test('a box being moved snaps to the slide’s middle and shows the line it meet
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect","x":49\.[5-7],"y":30,/);
 });
 
+test('Shift+click picks several boxes: Align lines them up, Distribute spaces them, and a drag moves them together', async () => {
+  fs.writeFileSync(file(), DECK + '<!-- box: {"kind":"rect","x":10,"y":20,"w":10,"h":10,"text":"One"} -->\n<!-- box: {"kind":"rect","x":30,"y":50,"w":10,"h":10,"text":"Two"} -->\n<!-- box: {"kind":"rect","x":80,"y":35,"w":10,"h":20,"text":"Three"} -->\n');
+  await start();
+  await nav().getByRole('button').nth(1).click();
+  const canvas = page().locator('.slides-canvas');
+  const box = (name: string) => canvas.getByRole('button', { name: `Rectangle: ${name}`, exact: true });
+  const boxesIn = () => [...fs.readFileSync(file(), 'utf8').matchAll(/<!-- box: (\{.*\}) -->/g)].map((m) => JSON.parse(m[1]!) as { x: number; y: number; text: string });
+  await box('One').click();
+  await box('Two').click({ modifiers: ['Shift'] });
+  await box('Three').click({ modifiers: ['Shift'] });
+  for (const n of ['One', 'Two', 'Three']) await expect(box(n)).toHaveAttribute('aria-pressed', 'true');
+
+  // Align › Align top: all three on the highest top.
+  await shell().getByRole('button', { name: 'Align 3' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: 'Align top' }).click();
+  await expect.poll(() => boxesIn().map((b) => b.y)).toEqual([20, 20, 20]);
+  // Distribute across: the middle one moves so the gaps match (10..90, 30 of boxes: gaps of 25).
+  await shell().getByRole('button', { name: 'Align 3' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: /^Distribute across/ }).click();
+  await expect.poll(() => boxesIn().map((b) => b.x)).toEqual([10, 45, 80]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-align.png') }); }
+
+  // A drag on one of them moves all three by the same amount (Alt: no snapping).
+  const face = (await canvas.locator('.slide-face').boundingBox())!;
+  const from = (await box('Two').boundingBox())!;
+  await shell().mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await shell().keyboard.down('Alt');
+  await shell().mouse.down();
+  await shell().mouse.move(from.x + from.width / 2, from.y + from.height / 2 + face.height * 0.1, { steps: 6 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await expect.poll(() => boxesIn().map((b) => Math.round(b.y))).toEqual([30, 30, 30]);
+  expect(boxesIn().map((b) => b.x)).toEqual([10, 45, 80]);
+
+  // A plain click picks just one again; Shift+click on a picked box leaves it out.
+  await box('One').click();
+  await expect(box('Two')).toHaveAttribute('aria-pressed', 'false');
+  await box('Two').click({ modifiers: ['Shift'] });
+  await box('Two').click({ modifiers: ['Shift'] });
+  await expect(box('Two')).toHaveAttribute('aria-pressed', 'false');
+  await expect(box('One')).toHaveAttribute('aria-pressed', 'true');
+  // One box alone lines up on the slide.
+  await shell().getByRole('button', { name: 'Align', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: 'Align centre' }).click();
+  await expect.poll(() => boxesIn()[0]!.x).toBe(45);
+});
+
 test('a table is put on a slide, typed in cell by cell, grown a row and a column, pasted into, and kept in the file', async () => {
   await start();
   const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
@@ -493,6 +540,34 @@ test('a video is put on a slide from a file, kept beside the deck, set to start 
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible({ timeout: 15_000 });
   const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx')).toString('latin1');
   expect(pptx).toMatch(/ppt\/media\/media\d+\.mp4/);
+});
+
+test('a film this window has no decoder for plays in the computer’s own player from Play', async () => {
+  const opened = path.join(userData, 'opened.txt');
+  const clip = fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'clip.mp4'));
+  await start([], true, { MOBIUS_TEST_OPENED: opened });
+  // As Chromium without the codec build answers: no H.264, no AAC.
+  await shell().evaluate(() => {
+    const own = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type: string) { return /avc1|mp4a/.test(type) ? '' : own.call(this, type); };
+  });
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Video', exact: true }).click();
+  await (await chooser).setFiles({ name: 'site walk.mp4', mimeType: 'video/mp4', buffer: clip });
+  await expect(page().locator('.slides-canvas .slide-box[data-kind="video"] [data-elsewhere]')).toBeVisible();
+
+  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('button', { name: 'Play', exact: true }).click();
+  const play = shell().getByRole('dialog', { name: /^Playing slide 2 of / });
+  await play.getByRole('button', { name: 'Open in your player' }).click();
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('site walk.mp4');
+  // The slide stays where it was: the button does not turn it.
+  await expect(shell().getByRole('dialog', { name: /^Playing slide 2 of / })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-film-elsewhere.png') });
+  await shell().keyboard.press('Escape');
 });
 
 test('Print or save as PDF: every slide not skipped, one to a landscape page', async () => {

@@ -89,7 +89,7 @@ const tools = {
         }
       }
       const port = await freePort();
-      const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` };
+      const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, MOBIUS_UI_ENGINE: 'webview' };
       if (userData) Object.assign(env, { MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview') });
       else { delete env.MOBIUS_TEST; delete env.MOBIUS_USER_DATA; }
       if (!a.visible) env.MOBIUS_HIDE_WINDOW = '1'; else delete env.MOBIUS_HIDE_WINDOW;

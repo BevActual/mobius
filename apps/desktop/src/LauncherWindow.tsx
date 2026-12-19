@@ -5,6 +5,7 @@ import { useAppearance } from './useAppearance';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { findApp, type AppId } from './apps';
+import { isWidgetId } from './launcher-widgets';
 
 /** True in the launcher's own window. The shell gives it the label `launcher`; `?view=launcher` shows it in a plain browser. */
 export function isLauncherWindow(): boolean {
@@ -48,6 +49,7 @@ export function LauncherWindow() {
   // The computer's own apps and commands: the point of a launcher over other apps.
   const system = useSystemSearch(shown);
   const [commands, setCommands] = useState<LauncherAnswer['commands']>([]);
+  const [widgets, setWidgets] = useState<NonNullable<LauncherAnswer['widgets']>>([]);
   const answers = useRef(new Map<string, readonly FoundItem[]>());
   const toFound = useCallback((answer: LauncherAnswer): FoundItem[] => answer.items.flatMap((item) => (findApp(item.app)
     ? [{ id: item.id, app: item.app as AppId, label: item.label, ...(item.detail ? { detail: item.detail } : {}), run: () => run({ kind: 'found', id: item.id }) }]
@@ -66,7 +68,7 @@ export function LauncherWindow() {
   useEffect(() => {
     if (!shown) return;
     answers.current.clear();
-    void api?.find?.('').then((answer) => setCommands(answer.commands)).catch(() => undefined);
+    void api?.find?.('').then((answer) => { setCommands(answer.commands); setWidgets(answer.widgets ?? []); }).catch(() => undefined);
   }, [shown, api]);
 
   return (
@@ -85,7 +87,9 @@ export function LauncherWindow() {
         places={{ home: () => run({ kind: 'place', place: 'home' }), activity: () => run({ kind: 'place', place: 'activity' }), abilities: () => run({ kind: 'place', place: 'abilities' }), settings: () => run({ kind: 'place', place: 'settings' }) }}
         onOpenMobius={() => run({ kind: 'mobius' })}
         onAsk={(text) => run({ kind: 'ask', text })}
+        onStartTask={(text) => run({ kind: 'task', text })}
         find={find}
+        widgets={widgets.flatMap((w) => (findApp(w.app) && isWidgetId(w.id) ? [{ ...w, id: w.id, app: w.app as AppId, run: () => run({ kind: 'found', id: `widget:${w.id}` }) }] : []))}
         clipboard={clipboard}
         system={system}
         commands={commands.map((c) => ({ ...c, run: () => run({ kind: 'command', id: c.id }) }))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPEECH_IDLE, isSpeaking, readAloudNow, speechNext, speechParts, spokenText } from './speech';
+import { SPEECH_IDLE, isSpeaking, readAloudNow, speakableUpTo, speechNext, speechParts, spokenText } from './speech';
 
 describe('reading replies aloud', () => {
   it('speaks one reply at a time: starting another takes over, and stop ends it', () => {
@@ -85,3 +85,37 @@ describe('titles read aloud', () => {
     expect(spokenText("Dr. Chen's ferries and Mr. Box.")).toBe("Doctor Chen's ferries and Mister Box.");
   });
 });
+
+describe('speakableUpTo', () => {
+  it('reads a reply as it comes, a whole sentence at a time', () => {
+    const text = 'Sure. I found three files with Dr. Chen in them and I am still look';
+    const first = speakableUpTo(text, 0, false);
+    expect(text.slice(0, first)).toBe('Sure. I found three files with Dr. Chen in them and I am still look'.slice(0, 'Sure.'.length));
+    expect(speakableUpTo(text, first, false)).toBe(first);
+    expect(speakableUpTo(text, first, true)).toBe(text.length);
+    const more = `${text}ing. Next`;
+    expect(more.slice(first, speakableUpTo(more, first, false)).trim()).toBe('I found three files with Dr. Chen in them and I am still looking.');
+  });
+
+  it('waits for a paragraph or a code block to close', () => {
+    expect(speakableUpTo('A list\n\n- one', 0, false)).toBe('A list\n\n'.length);
+    const fence = '`'.repeat(3);
+    const code = 'Run this.\n\n' + fence + 'sh\nnpm test. Then\n';
+    expect(speakableUpTo(code, 0, false)).toBe('Run this.\n\n'.length);
+    expect(speakableUpTo(code + fence + '\n\nDone. ', 0, false)).toBe((code + fence + '\n\nDone.').length);
+  });
+});
+
+describe('speechParts, opening phrase first', () => {
+  it('says the opening phrase alone when the first sentence is long', () => {
+    const text = 'Sure, I moved the meeting with Dana to Thursday at three and told everyone invited. Anything else?';
+    expect(speechParts(text, 500, 100, true)[0]).toBe('Sure,');
+    expect(speechParts(text, 500, 100, true).join(' ')).toBe(speechParts(text, 500, 100).join(' '));
+    expect(speechParts('Yes, done.', 500, 100, true)).toEqual(['Yes, done.']);
+    expect(speechParts(text, 500, 100)[0]).not.toBe('Sure,');
+    // A long rest is cut once more at its next phrase break; the opening keeps its comma and gets no full stop.
+    const long = 'Sure, I found the file you were looking for, but it was last changed in March.';
+    expect(speechParts(long, 500, 100, true)).toEqual(['Sure,', 'I found the file you were looking for,', 'but it was last changed in March.']);
+  });
+});
+

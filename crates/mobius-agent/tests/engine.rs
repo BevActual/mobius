@@ -259,7 +259,7 @@ fn a_huge_tool_result_is_cut_down_before_it_reaches_the_model() {
 fn a_model_that_never_stops_calling_tools_is_stopped() {
     let mut w = world(3);
     allow_always(&mut w, "demo.echo");
-    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({ "n": i }))])).collect();
     let provider = ScriptedProvider::new(forever);
     let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
     match drive(&mut w, &mut turn, &provider, step) {
@@ -267,7 +267,57 @@ fn a_model_that_never_stops_calling_tools_is_stopped() {
         other => panic!("{other:?}"),
     }
     assert!(turn.is_finished());
-    assert_eq!(provider.requests().len(), 3);
+    assert_eq!(provider.requests().len(), 4, "three steps, then one last ask to answer with what it found");
+}
+
+#[test]
+fn a_model_going_in_circles_is_asked_to_say_so_and_then_stopped() {
+    let mut w = world(500);
+    allow_always(&mut w, "demo.echo");
+    // The same call giving the same result, again and again.
+    let same: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let provider = ScriptedProvider::new(same);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    match drive(&mut w, &mut turn, &provider, step) {
+        Step::Failed { message } => assert!(message.contains("repeating"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(provider.requests().len(), 4, "three times, then one ask to say what keeps going wrong");
+    assert!(provider.requests().last().unwrap().system.contains("going in circles"));
+    // Ten rounds in a row of nothing but failures, each a little different.
+    allow_always(&mut w, "demo.fail");
+    let failing: Vec<_> = (0..20).map(|i| calls("", vec![call(&format!("f{i}"), "demo.fail", json!({ "try": i }))])).collect();
+    let provider = ScriptedProvider::new(failing);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 11);
+}
+
+#[test]
+fn at_the_step_limit_the_model_answers_with_what_it_found() {
+    let mut w = world(2);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), calls("", vec![call("c2", "demo.echo", json!({}))]), text("Found two things; one is left. Say carry on.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let last = provider.requests().last().unwrap().system.clone();
+    assert!(last.contains("used all its steps"), "{last}");
+    assert!(turn.drain_events().iter().any(|e| matches!(e, AgentEvent::Message { text } if text.contains("carry on"))));
+}
+
+#[test]
+fn a_slow_or_dropped_answer_is_asked_again_once() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), Err(ProviderError::Network("Claude Code did not answer in time".into())), text("done")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "what the turn found is not lost");
+    assert_eq!(tool_messages(&turn).len(), 1, "the tool ran once");
+    // Only once a turn: a second failure ends it.
+    let provider = ScriptedProvider::new(vec![Err(ProviderError::Http { status: 529, message: "overloaded".into() }), Err(ProviderError::Network("again".into()))]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 2);
 }
 
 #[test]
@@ -660,7 +710,7 @@ fn a_turns_own_effort_stands_in_for_the_chosen_one() {
 #[test]
 fn a_turn_can_use_its_own_instructions_and_model_and_the_reviewer_asks_the_same_model() {
     let mut w = smart_world();
-    let setup = TurnSetup { system: Some("You are the research bot.".to_owned()), model: Some("research-model".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] };
+    let setup = TurnSetup { system: Some("You are the research bot.".to_owned()), model: Some("research-model".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false };
     let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, setup);
     let Step::CallModel(first) = &step else { panic!("{step:?}") };
     assert_eq!((first.model.as_str(), first.system.as_str()), ("research-model", with_rule("You are the research bot.").as_str()));
@@ -675,10 +725,10 @@ fn a_turn_can_use_its_own_instructions_and_model_and_the_reviewer_asks_the_same_
 #[test]
 fn a_turn_with_only_one_of_them_changed_keeps_the_other_usual() {
     let w = world(10);
-    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: None, model: Some("m2".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] });
+    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: None, model: Some("m2".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false });
     let Step::CallModel(r) = &step else { panic!("{step:?}") };
     assert_eq!((r.model.as_str(), r.system.as_str()), ("m2", with_rule("You are a test.").as_str()));
-    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: Some("S".to_owned()), model: None, plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] });
+    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: Some("S".to_owned()), model: None, plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false });
     let Step::CallModel(r) = &step else { panic!("{step:?}") };
     assert_eq!((r.model.as_str(), r.system.as_str()), ("test-model", with_rule("S").as_str()));
 }
@@ -1078,6 +1128,43 @@ fn on_a_small_window_full_of_tools_a_turn_is_offered_its_apps_tools_and_the_ever
 }
 
 #[test]
+fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_rest_of_the_conversation() {
+    let mut w = world(10);
+    // As many tools as the application has, on a large window: together they make every request long.
+    let long = "Does a thing in the app, carefully. ".repeat(120);
+    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "show.point", "mcp.fake.echo"] {
+        w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    }
+    let names = |r: &ChatRequest| -> Vec<String> { r.tools.iter().map(|t| t.name.clone()).collect() };
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "tools.add", json!({ "kinds": ["db"] }))]), text("Added."), text("Again.")]);
+    let photo = TurnSetup { app: Some("photo".to_owned()), ..TurnSetup::default() };
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "count the rows", 1, photo.clone());
+    let first = names(&request_of(&step));
+    for name in ["photos.edit", "files.read", "memory.remember", "show.point", "mcp.fake.echo", "todo.write", "ask.person", "tools.add"] {
+        assert!(first.contains(&name.to_owned()), "{name} in {first:?}");
+    }
+    for name in ["mail.search", "db.query", "web.search"] {
+        assert!(!first.contains(&name.to_owned()), "{name} not in {first:?}");
+    }
+    let more = request_of(&step).tools.into_iter().find(|t| t.name == "tools.add").unwrap();
+    assert!(more.description.contains("db (list, query)") && more.description.contains("mail (read, search)"), "{}", more.description);
+
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let second = names(&provider.requests()[1]);
+    assert!(second.contains(&"db.query".to_owned()) && second.contains(&"db.list".to_owned()) && !second.contains(&"mail.search".to_owned()), "{second:?}");
+    assert_eq!(tool_messages(&turn), [("c1".to_owned(), "Added db. Their tools are offered from your next step.".to_owned(), false)]);
+    assert!(!turn.drain_events().iter().any(|e| matches!(e, AgentEvent::ToolCall { .. } | AgentEvent::ToolResult { .. })), "adding tools is not shown to the person");
+
+    // The next turn of the same conversation keeps them; an unknown kind is refused.
+    let (_, next) = w.engine.start_with(&w.core, turn.messages().to_vec(), "and again", 2, photo);
+    assert!(names(&request_of(&next)).contains(&"db.query".to_owned()));
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "tools.add", json!({ "kinds": ["nope"] }))]), text("Sorry.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 3);
+    drive(&mut w, &mut turn, &provider, step);
+    assert!(tool_messages(&turn)[0].2, "{:?}", tool_messages(&turn));
+}
+
+#[test]
 fn a_turn_that_names_its_kinds_of_tools_is_offered_only_those_and_the_engines_own() {
     let mut w = world(10);
     w.core.register_tool(ToolSpec::new("tasks.list", "Lists tasks.", "tasks.read").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
@@ -1156,4 +1243,37 @@ fn a_cap_counts_calls_that_ran_early_once() {
     let results = tool_messages(&turn);
     assert_eq!(results.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["e1", "e2", "e3"]);
     assert_eq!(results[2].1, mobius_agent::engine::NOT_MADE);
+}
+
+#[test]
+fn run_everything_answers_for_the_person_but_not_for_what_it_still_asks() {
+    let mut w = world(10);
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({ "text": "hi" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { run_everything: true, ..TurnSetup::default() });
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "not asked");
+    assert_eq!(w.runs.load(Ordering::SeqCst), 1);
+    assert!(mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&"payments.pay") && mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&"mail.send"));
+    // Without it, the same call asks.
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.echo", json!({ "text": "hi" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }));
+}
+
+#[test]
+fn run_everything_runs_a_command_but_still_asks_before_one_that_pushes_or_deletes() {
+    let mut w = world(10);
+    let ran = Arc::new(AtomicUsize::new(0));
+    let counter = ran.clone();
+    w.core.register_tool(ToolSpec::new("demo.run", "Runs a command.", "process.exec").unwrap().with_resource_arg("command"), Box::new(move |_| { counter.fetch_add(1, Ordering::SeqCst); Ok(json!({ "ran": true })) })).unwrap();
+    let everything = || TurnSetup { run_everything: true, ..TurnSetup::default() };
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.run", json!({ "command": "npm test" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, everything());
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "a test run is not asked");
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    for (n, command) in ["git push origin main", "npm test && del victim.txt", "cmd /c \"rm -rf out\""].into_iter().enumerate() {
+        let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.run", json!({ "command": command }))]), text("done")]);
+        let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 2 + n as u64, everything());
+        assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }), "{command}");
+    }
+    assert_eq!(ran.load(Ordering::SeqCst), 1, "none of them ran");
 }

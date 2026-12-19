@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseHome, starterHome, writeHome, type Home, type Wall } from './rooms-format';
-import { earClip, graphOf, lookTurn, offsetInward, openingMarks, planSvg, roomsOf, signedArea, summaryOf, toScene, wallOutline, wallPieces } from './rooms-plan';
+import { earClip, graphOf, lookTurn, offsetInward, openingMarks, planSvg, roomsOf, signedArea, summaryOf, toScene, wallOutline, wallPieces, lengthWords, areaWords } from './rooms-plan';
 import { geometryOf, lookOf } from './scene-format';
 
 const wall = (id: string, a: [number, number], b: [number, number], thickness = 0.2): Wall => ({ id, level: 'l1', a, b, thickness });
@@ -154,5 +154,16 @@ describe('the home in 3D and on paper', () => {
     expect(svg).toContain('>22.5 m²<');
     expect(svg).toContain('>6.00 m<');
     expect(summaryOf(starterHome())).toBe('1 room, 22.5 m² of floor · 4 walls, 1 door, 1 window');
+  });
+});
+
+describe('Feet and inches', () => {
+  it('shows lengths to the nearest inch and areas in square feet, metres unless asked', () => {
+    expect(lengthWords(3.45)).toBe('3.45 m');
+    expect(lengthWords(3.45, 'imperial')).toBe('11′ 4″');
+    expect(lengthWords(0.2, 'imperial')).toBe('8″');
+    expect(lengthWords(3.6576, 'imperial')).toBe('12′ 0″');
+    expect(areaWords(24, 'imperial')).toBe('258 ft²');
+    expect(areaWords(24)).toBe('24.0 m²');
   });
 });

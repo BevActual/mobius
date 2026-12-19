@@ -14,18 +14,22 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Where the files are published: a prerelease that is never Latest.
+/// Where the models are published: a prerelease that is never Latest.
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
+/// Where the program is published. It can be newer than the models: a later voice release republishes the models
+/// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.2/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.3.1-x86_64-pc-windows-msvc.gz", "8aec0a6015db380781be2363bf61c5bcf234e5c889d6f493592c6e9e57543188"),
-    ("macos-aarch64", "mobius-voice-0.3.1-aarch64-apple-darwin.gz", "675aa6e9f29d45ccf00777d0719f51e2aac6568f4e697580a8fe73db5d73fff3"),
+    ("windows-x86_64", "mobius-voice-0.3.2-x86_64-pc-windows-msvc.gz", "5ff83749e5620cc68021a0d291981e1b13b3d63f816276c9288517e5189993d7"),
+    ("macos-aarch64", "mobius-voice-0.3.2-aarch64-apple-darwin.gz", "567833eae5a3e72de08600838af75f8088a7c4d6bca78be384e12190a718335f"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.3.1";
+const PROGRAM: &str = "mobius-voice-0.3.2";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
@@ -64,11 +68,12 @@ const SPEAKERS: [File; 2] = [
     File { name: "speakers-pyannote-segmentation.int8.onnx", size: 1_540_506, sha: "d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d" },
     File { name: "speakers-campplus-en.onnx", size: 29_596_979, sha: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5" },
 ];
-/// Speaking: Kokoro-82M v1.0 int8 and misaki's American and British word lists (all Apache-2.0), the same bytes as
-/// sherpa-onnx's kokoro-int8-multi-lang-v1_0.
+/// Speaking: Kokoro-82M v1.0 and misaki's American and British word lists (all Apache-2.0), the same bytes as
+/// sherpa-onnx's kokoro-multi-lang-v1_0. The full-size model, not int8: on Andrew's PC it spoke about three times
+/// sooner (0.7-1.8 s a sentence against 2.1-5.3 s), int8's arithmetic being slower on a desktop processor.
 pub const SPEAK_MODEL: &str = "kokoro";
 const KOKORO: [File; 5] = [
-    File { name: "kokoro-model.int8.onnx", size: 114_202_993, sha: "75635ea3b85a32d00094dcdd61a258aba87c160f7c264c304a7b3ae9d734195e" },
+    File { name: "kokoro-model.onnx", size: 325_560_556, sha: "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11" },
     File { name: "kokoro-voices.bin", size: 28_200_960, sha: "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29" },
     File { name: "kokoro-tokens.txt", size: 687, sha: "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425" },
     File { name: "kokoro-lexicon-us-en.txt", size: 5_956_885, sha: "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14" },
@@ -190,7 +195,16 @@ pub struct DeviceVoice {
     emit: crate::bridge::Emit,
     running: Arc<Mutex<Option<Running>>>,
     next_id: AtomicU64,
+    /// Short lines already read aloud, by (text, voice, speed): said again at once instead of made again. Mobius
+    /// says the same few short lines often ("Ready.", "Looking at Excel.").
+    spoken: Mutex<VecDeque<((String, String, u32), String)>>,
 }
+
+/// The longest line kept in `spoken`, in characters, and how many are kept.
+const SPOKEN_CHARS: usize = 60;
+const SPOKEN_KEPT: usize = 64;
+/// Lines made ahead when talking starts, so the first time they are said is instant too.
+const READY_LINES: &[&str] = &["Ready.", "I need your OK for this one.", "One moment.", "Working on it.", "Done."];
 
 fn failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "error": message.into() })
@@ -206,12 +220,17 @@ struct Failure(String, bool);
 impl DeviceVoice {
     /// Listening on this computer, kept in `dir` (Mobius's data folder `/voice`).
     pub fn new(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceVoice {
-        let program = program_build().map(|(f, s)| (f.to_owned(), s.to_owned()));
+        let program = program_build().map(|(f, s)| (format!("{PROGRAM_RELEASE}{f}"), s.to_owned()));
         DeviceVoice::serving(dir, emit, RELEASE.to_owned(), program)
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
-        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1) }
+        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
+    }
+
+    /// Where `name` is downloaded from: a whole address as it is, or a file of the release.
+    fn address(&self, name: &str) -> String {
+        if name.contains("://") { name.to_owned() } else { format!("{}{name}", self.release) }
     }
 
     fn program_path(&self) -> PathBuf {
@@ -227,6 +246,15 @@ impl DeviceVoice {
     pub fn ready(&self, model: &str) -> bool {
         let needed = files(model);
         !needed.is_empty() && self.program_path().is_file() && needed.iter().all(|f| std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size))
+    }
+
+    /// The voice print model of "Who spoke" (CAM++), when it is here: Mobius's own hearing (`audio.analyze`) runs it
+    /// itself to tell speakers apart, so it needs only this file, not the program.
+    #[must_use]
+    pub fn speaker_print(&self) -> Option<PathBuf> {
+        let print = &SPEAKERS[1];
+        let path = self.file_path(print);
+        std::fs::metadata(&path).is_ok_and(|m| m.len() == print.size).then_some(path)
     }
 
     /// What it's doing for this model.
@@ -323,7 +351,7 @@ impl DeviceVoice {
     #[allow(clippy::too_many_arguments)]
     fn download(&self, name: &str, sha: &str, size: u64, to: &Path, model: &str, done: &mut u64, total: u64) -> Result<(), Failure> {
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_recv_body(Some(body_time(size))).build().into();
-        let mut response = agent.get(&format!("{}{name}", self.release)).call().map_err(|e| match e {
+        let mut response = agent.get(&self.address(name)).call().map_err(|e| match e {
             ureq::Error::StatusCode(code) => Failure(format!("The speech model could not be downloaded (GitHub answered {code})."), false),
             _ => Failure("Mobius couldn't reach GitHub to download the speech model. Check the connection and try again.".into(), true),
         })?;
@@ -533,6 +561,22 @@ impl DeviceVoice {
 }
 
 impl DeviceVoice {
+    /// Loads the models before they're first needed (Talk was turned on): half a second of silence is written down
+    /// and a word is spoken, and both answers are thrown away. Skips anything not set up. Takes as long as the loading.
+    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>, speed: f32) {
+        if self.program.is_none() {
+            return;
+        }
+        if let Some(model) = listen.filter(|m| is_listen_model(m) && self.ready(m)) {
+            let _ = self.transcribe(&silence(LISTEN_RATE / 2), model, None);
+        }
+        if let Some(voice) = speak.filter(|_| self.ready(SPEAK_MODEL)) {
+            for line in READY_LINES {
+                let _ = self.speak(line, voice, speed);
+            }
+        }
+    }
+
     /// Reads `text` aloud with Kokoro in `voice` (one of `VOICES`; the default otherwise), as a WAV data: URL.
     pub fn speak(&self, text: &str, voice: &str, speed: f32) -> Value {
         if self.program.is_none() {
@@ -541,7 +585,12 @@ impl DeviceVoice {
         if !self.ready(SPEAK_MODEL) {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
         }
-        let (_, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let (name, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let key = (text.to_owned(), name.to_owned(), speed.to_bits());
+        let short = text.chars().count() <= SPOKEN_CHARS;
+        if short && let Some(audio) = lock(&self.spoken).iter().find(|(k, _)| *k == key).map(|(_, a)| a.clone()) {
+            return json!({ "ok": true, "audio": audio });
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
@@ -556,7 +605,16 @@ impl DeviceVoice {
         match (answer, sound) {
             (Ok(v), Ok(bytes)) if v["ok"] == true && !bytes.is_empty() => {
                 use base64::Engine as _;
-                json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)) })
+                let audio = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+                if short {
+                    let mut spoken = lock(&self.spoken);
+                    spoken.retain(|(k, _)| *k != key);
+                    spoken.push_back((key, audio.clone()));
+                    while spoken.len() > SPOKEN_KEPT {
+                        spoken.pop_front();
+                    }
+                }
+                json!({ "ok": true, "audio": audio })
             }
             (Ok(v), _) => failed(v["error"].as_str().unwrap_or("Speaking on this computer failed.")),
             (Err(message), _) => failed(message),
@@ -595,6 +653,20 @@ fn words(answer: &Value) -> Value {
         .join(if labelled { "\n\n" } else { " " });
     let text: String = text.chars().take(20_000).collect();
     if text.is_empty() { failed("No speech was heard.") } else { json!({ "ok": true, "text": text, "segments": segments }) }
+}
+
+/// What the program listens to, in samples a second.
+const LISTEN_RATE: u32 = 16_000;
+
+/// `samples` of silence as the WAV the program takes.
+fn silence(samples: u32) -> Vec<u8> {
+    let mut wav = Vec::with_capacity(44 + samples as usize * 2);
+    let data = samples * 2;
+    for part in [&b"RIFF"[..], &(36 + data).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &1u16.to_le_bytes(), &LISTEN_RATE.to_le_bytes(), &(LISTEN_RATE * 2).to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes(), b"data", &data.to_le_bytes()] {
+        wav.extend_from_slice(part);
+    }
+    wav.resize(44 + data as usize, 0);
+    wav
 }
 
 /// Whether `bytes` is what the program takes: a PCM WAV, 16 kHz, one channel, 16 bits.
@@ -646,6 +718,7 @@ mod tests {
         assert!(!is_listening_wav(&wav(48_000, 1)));
         assert!(!is_listening_wav(&wav(16_000, 2)));
         assert!(!is_listening_wav(b"\x1aE\xdf\xa3 a webm recording, not a wav at all"));
+        assert!(is_listening_wav(&silence(8000)), "the warming silence is what the program takes");
     }
 
     #[test]
@@ -685,7 +758,7 @@ mod tests {
             assert_eq!(f.sha.len(), 64, "{}", f.name);
             assert!(f.name.starts_with("kokoro-") && f.size > 0 && f.size < MAX_BYTES);
         }
-        assert!(model_bytes(SPEAK_MODEL) > 150_000_000 && model_bytes(SPEAK_MODEL) < 160_000_000);
+        assert!(model_bytes(SPEAK_MODEL) > 360_000_000 && model_bytes(SPEAK_MODEL) < 370_000_000);
         assert!(VOICES.iter().any(|(n, ..)| *n == DEFAULT_VOICE));
         for (prefix, list) in [("parakeet-v3-", &PARAKEET[..]), ("speakers-", &SPEAKERS[..])] {
             for f in list {
@@ -759,6 +832,16 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         voice.status(model)
+    }
+
+    #[test]
+    fn the_program_can_come_from_a_newer_release_than_the_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/voice-0.3.1/".into(), None);
+        assert_eq!(voice.address("model.onnx"), "https://x/voice-0.3.1/model.onnx");
+        assert_eq!(voice.address("https://x/voice-0.3.2/prog.gz"), "https://x/voice-0.3.2/prog.gz");
+        let (file, _) = program_build().unwrap_or(("", ""));
+        assert!(DeviceVoice::new(dir.path().to_path_buf(), quiet()).program.clone().is_none_or(|(p, _)| p == format!("{PROGRAM_RELEASE}{file}") && p.contains(PROGRAM)));
     }
 
     #[test]
@@ -841,7 +924,7 @@ mod tests {
     }
 
     /// Reads a sentence aloud with the real program and Kokoro: `MOBIUS_VOICE_PROGRAM` is a built mobius-voice and
-    /// `MOBIUS_KOKORO` sherpa-onnx's kokoro-int8-multi-lang-v1_0 folder.
+    /// `MOBIUS_KOKORO` sherpa-onnx's kokoro-multi-lang-v1_0 folder.
     #[test]
     #[ignore = "needs the program and the Kokoro files"]
     fn speaks_with_the_real_program() {
@@ -857,6 +940,11 @@ mod tests {
         let got = voice.speak("Mobius reads your notes aloud, on this computer.", "bf_emma", 1.0);
         assert_eq!(got["ok"], true, "{got}");
         assert!(got["audio"].as_str().unwrap().starts_with("data:audio/wav;base64,UklGR"));
+        // A short line said again comes from what was made the first time, at once.
+        let first = voice.speak("Ready.", "bf_emma", 1.0);
+        let started = Instant::now();
+        assert_eq!(voice.speak("Ready.", "bf_emma", 1.0), first);
+        assert!(started.elapsed() < Duration::from_millis(50));
         assert!(std::fs::read_dir(dir.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with("spoken-")));
     }
 

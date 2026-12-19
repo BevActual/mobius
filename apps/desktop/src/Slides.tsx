@@ -1,4 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
@@ -10,7 +11,7 @@ import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
-import { LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
@@ -155,23 +156,27 @@ function BoxFace({ box }: { box: Box }) {
   return <div className="slide-box" data-kind={box.kind} style={boxStyle(box)}>{boxInside(box)}</div>;
 }
 
-type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box; guides: { x: number[]; y: number[] } };
+type BoxDrag = { i: number; mode: 'move' | 'size'; from: { x: number; y: number }; start: Box; rect: DOMRect; now: Box; guides: { x: number[]; y: number[] }; /** The other picked boxes, moving along with it. */ with: number[] };
 /**
- * The slide's boxes in the editor: a click picks one, a drag moves it, its corner handle sizes it, a double-click
- * types its words, the arrows nudge it (Shift by 5) and Delete takes it away.
+ * The slide's boxes in the editor: a click picks one, Shift+click picks more, a drag moves the picked boxes, the
+ * corner handle sizes one, a double-click types its words, the arrows nudge (Shift by 5) and Delete takes them away.
  */
-function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: { boxes: readonly Box[]; picked: number | null; onPick: (i: number | null) => void; editing: number | null; onEdit: (i: number | null) => void; commit: (boxes: Box[], tag?: string) => void; /** The table cell being typed in, for the Table tab's row and column buttons. */ onCell?: (cell: { r: number; c: number }) => void }) {
+function EditBoxes({ boxes, picked, group, onPick, onToggle, editing, onEdit, commit, onCell }: { boxes: readonly Box[]; picked: number | null; /** Every picked box, `picked` among them. */ group: readonly number[]; onPick: (i: number | null) => void; /** Shift+click: picks the box as well, or leaves it out. */ onToggle: (i: number) => void; editing: number | null; onEdit: (i: number | null) => void; commit: (boxes: Box[], tag?: string) => void; /** The table cell being typed in, for the Table tab's row and column buttons. */ onCell?: (cell: { r: number; c: number }) => void }) {
   const [drag, setDrag] = useState<BoxDrag | null>(null);
-  const shown = (i: number) => (drag && drag.i === i ? drag.now : boxes[i]!);
+  const tidy = (n: number) => Math.round(n * 10) / 10;
+  const alongWith = (d: BoxDrag, j: number): Box => { const b = boxes[j]!; return { ...b, x: tidy(b.x + d.now.x - d.start.x), y: tidy(b.y + d.now.y - d.start.y) }; };
+  const shown = (i: number) => (drag && drag.i === i ? drag.now : drag?.with.includes(i) ? alongWith(drag, i) : boxes[i]!);
   const put = (i: number, box: Box, tag?: string) => commit(boxes.map((b, j) => (j === i ? box : b)), tag);
   const down = (i: number, mode: BoxDrag['mode']) => (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0 || editing === i) return;
     e.stopPropagation();
-    onPick(i);
+    if (e.shiftKey && mode === 'move') { e.preventDefault(); window.getSelection()?.removeAllRanges(); onToggle(i); return; }
+    const inGroup = group.includes(i) && group.length > 1;
+    if (!inGroup) onPick(i);
     const layer = e.currentTarget.closest('.slide-boxes');
     if (!layer) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]!, guides: { x: [], y: [] } });
+    setDrag({ i, mode, from: { x: e.clientX, y: e.clientY }, start: boxes[i]!, rect: layer.getBoundingClientRect(), now: boxes[i]!, guides: { x: [], y: [] }, with: inGroup && mode === 'move' ? group.filter((j) => j !== i) : [] });
   };
   const move = (e: ReactPointerEvent<HTMLElement>) => {
     if (!drag) return;
@@ -181,7 +186,7 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
     const raw = drag.mode === 'move' ? { ...s, x: r(s.x + dx), y: r(s.y + dy) } : { ...s, w: r(Math.max(s.kind === 'line' ? 0 : 2, s.w + dx)), h: r(Math.max(s.kind === 'line' ? 0 : 2, s.h + dy)) };
     // It lines up with the slide's edges and middle and the other boxes as it goes; Alt holds it free.
     if (e.altKey) { setDrag({ ...drag, now: raw, guides: { x: [], y: [] } }); return; }
-    const snapped = snapBox(raw, boxes.filter((_, j) => j !== drag.i), drag.mode === 'size');
+    const snapped = snapBox(raw, boxes.filter((_, j) => j !== drag.i && !drag.with.includes(j)), drag.mode === 'size');
     const now = drag.mode === 'move' ? { ...raw, x: snapped.x, y: snapped.y } : { ...raw, w: Math.max(raw.kind === 'line' ? 0 : 2, snapped.w), h: Math.max(raw.kind === 'line' ? 0 : 2, snapped.h) };
     setDrag({ ...drag, now, guides: snapped.guides });
   };
@@ -189,14 +194,16 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
     if (!drag) return;
     const { i, now, start } = drag;
     setDrag(null);
-    if (now.x !== start.x || now.y !== start.y || now.w !== start.w || now.h !== start.h) put(i, now);
+    if (now.x === start.x && now.y === start.y && now.w === start.w && now.h === start.h) { if (drag.with.length) onPick(i); return; }
+    commit(boxes.map((b, j) => (j === i ? now : drag.with.includes(j) ? alongWith(drag, j) : b)));
   };
   const key = (i: number) => (e: ReactKeyboardEvent<HTMLElement>) => {
     if (editing === i) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onEdit(null); (e.currentTarget as HTMLElement).focus(); } return; }
     const by = e.shiftKey ? 5 : 1;
     const nudge: Record<string, [number, number]> = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
-    if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; const b = boxes[i]!; put(i, { ...b, x: b.x + dx, y: b.y + dy }, `nudge:${i}`); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => j !== i)); return; }
+    const moving = group.includes(i) ? group : [i];
+    if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; commit(boxes.map((b, j) => (moving.includes(j) ? { ...b, x: b.x + dx, y: b.y + dy } : b)), `nudge:${moving.join(',')}`); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => !moving.includes(j))); return; }
     if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart') { e.preventDefault(); onEdit(i); return; }
     if (e.key === 'Escape') { e.preventDefault(); onPick(null); (e.currentTarget as HTMLElement).blur(); }
   };
@@ -208,8 +215,8 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
         const b = shown(i);
         const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
         return (
-          <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={picked === i}
-            data-picked={picked === i || undefined} data-moving={drag?.i === i || undefined}
+          <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={group.includes(i)}
+            data-picked={group.includes(i) || undefined} data-moving={drag?.i === i || drag?.with.includes(i) || undefined}
             onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
             onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'picture') onEdit(i); }}>
             {editing === i && b.kind === 'table' && b.table ? (
@@ -279,6 +286,15 @@ function SlideVideo({ box }: { box: Box }) {
   const src = deck && box.src ? clipUrl(deck, box.src) : '';
   useEffect(() => setFailed(false), [src]);
   if (!src || failed) return <span className="slide-video missing" role="img" aria-label="Video not found" />;
+  // A film this window has no decoder for (H.264 in Chromium as shipped): its file is fine, so say so and offer the
+  // computer's own player in Play, rather than a black box.
+  if (!windowPlays(box.src!)) {
+    return (
+      <span className="slide-video missing" data-elsewhere role={playing ? 'group' : 'img'} aria-label="Video plays in your own player">
+        {playing && <button type="button" className="slide-video-elsewhere" onClick={(e) => { e.stopPropagation(); void openElsewhere('@slides', `${deck}\n${box.src}`); }}>Open in your player</button>}
+      </span>
+    );
+  }
   if (playing) {
     return <video className="slide-video" src={src} controls autoPlay={box.autoplay} loop={box.loop} playsInline preload="auto" aria-label="Video" onError={() => setFailed(true)}
       // Clicking the clip's own controls never turns the slide.
@@ -871,8 +887,17 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     save(slides.map((s, i) => (i === at ? next : s)), tag);
   };
   // The box picked on this slide, and the one whose words are being typed; a new slide picks none.
-  const [boxAt, setBoxAt] = useState<{ slide: number; i: number | null; editing: number | null }>({ slide: -1, i: null, editing: null });
+  const [boxAt, setBoxAt] = useState<{ slide: number; i: number | null; editing: number | null; /** More boxes picked with Shift+click. */ also?: number[] }>({ slide: -1, i: null, editing: null });
   const pickedBox = boxAt.slide === at && boxAt.i !== null && boxAt.i < current.boxes.length ? boxAt.i : null;
+  const boxGroup = pickedBox === null ? [] : [pickedBox, ...(boxAt.also ?? []).filter((j, k, all) => j !== pickedBox && j < current.boxes.length && all.indexOf(j) === k)];
+  const toggleBox = (i: number) => setBoxAt((b) => {
+    if (b.slide !== at || b.i === null) return { slide: at, i, editing: null };
+    const also = b.also ?? [];
+    if (i === b.i) return also.length ? { slide: at, i: also[also.length - 1]!, editing: null, also: also.slice(0, -1) } : { slide: at, i: null, editing: null };
+    return { slide: at, i: b.i, editing: null, also: also.includes(i) ? also.filter((j) => j !== i) : [...also, i] };
+  });
+  const lineUp = (how: AlignHow) => setBoxes(alignBoxes(current.boxes, boxGroup, how));
+  const spaceOut = (across: boolean) => setBoxes(distributeBoxes(current.boxes, boxGroup, across));
   const editingBox = boxAt.slide === at && boxAt.editing !== null && boxAt.editing < current.boxes.length ? boxAt.editing : null;
   const pickBox = (i: number | null) => setBoxAt((b) => ({ slide: at, i, editing: b.slide === at && b.editing === i ? b.editing : null }));
   const editBox = (i: number | null) => setBoxAt({ slide: at, i: i ?? pickedBox, editing: i });
@@ -1185,6 +1210,11 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       )}
       {/* The Shape (or Text box) tab, while a box is picked: its colour, its words' size, its place in the stack. */}
       {pickedBox !== null && (() => {
+        const alignEntries: MenuEntry[] = [
+          ...ALIGNS.map((a) => ({ label: a.name, run: () => lineUp(a.id) })),
+          { label: 'Distribute across', detail: 'Three or more boxes', disabled: boxGroup.length < 3, run: () => spaceOut(true) },
+          { label: 'Distribute down', detail: 'Three or more boxes', disabled: boxGroup.length < 3, run: () => spaceOut(false) },
+        ];
         const b = current.boxes[pickedBox]!;
         const colourOf = b.kind === 'text' ? b.color : b.fill;
         return (
@@ -1251,9 +1281,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               </ToolbarControls>
             )}
             <ToolbarControls label="Arrange" tab={boxTab(b.kind)}>
-              {barText('Bring forward', 'In front of the box above it', () => orderBox(1), { disabled: pickedBox >= current.boxes.length - 1 })}
-              {barText('Send backward', 'Behind the box below it', () => orderBox(-1), { disabled: pickedBox === 0 })}
-              {barText('Delete', 'Take this box off the slide (Delete)', () => { setBoxes(current.boxes.filter((_, j) => j !== pickedBox)); pickBox(null); }, { danger: true })}
+              <ToolbarItem priority="keep" menu={alignEntries}>
+                <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title={boxGroup.length > 1 ? `Line up the ${boxGroup.length} picked boxes (Shift+click picks more)` : 'Line the box up on the slide (Shift+click picks more boxes)'} onMouseDown={(e) => e.preventDefault()}>{boxGroup.length > 1 ? `Align ${boxGroup.length}` : 'Align'}</button>} />
+              </ToolbarItem>
+              {barText('Bring forward', 'In front of the box above it', () => orderBox(1), { disabled: boxGroup.length > 1 || pickedBox >= current.boxes.length - 1 })}
+              {barText('Send backward', 'Behind the box below it', () => orderBox(-1), { disabled: boxGroup.length > 1 || pickedBox === 0 })}
+              {barText('Delete', boxGroup.length > 1 ? 'Take the picked boxes off the slide (Delete)' : 'Take this box off the slide (Delete)', () => { setBoxes(current.boxes.filter((_, j) => !boxGroup.includes(j))); pickBox(null); }, { danger: true })}
             </ToolbarControls>
           </>
         );
@@ -1310,7 +1343,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPicture(false); }}
               onDrop={(e) => { const f = pictureIn(e.dataTransfer.files); setDropPicture(false); if (f) { e.preventDefault(); void addPicture(f); } }}
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
-              <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} onPick={pickBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
+              <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
                 <input className="slide-kicker" aria-label="Kicker" placeholder="Kicker" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
                 <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}

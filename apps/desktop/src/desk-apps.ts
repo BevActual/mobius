@@ -48,7 +48,7 @@ function lastEdited(notebooks: readonly Notebook[], now: Date): { path: string; 
 }
 
 /** What is left of today on the calendar: events not yet over, soonest first, all-day ones first. */
-function restOfToday(events: readonly CalendarEvent[], now: Date): CalendarEvent[] {
+export function restOfToday(events: readonly CalendarEvent[], now: Date): CalendarEvent[] {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const end = start + 86_400_000;
   return events

@@ -21,6 +21,7 @@ mobius-plugin-link = { path = "../mobius-plugin-link" }
 mobius-mcp = { path = "../mobius-mcp" }
 mobius-claude = { path = "../mobius-claude" }
 mobius-agent = { path = "../mobius-agent" }
+mobius-core = { path = "../mobius-core" }
 # Reaping a leftover process and finding a free port, for the local space's homeserver.
 mobius-runtime = { path = "../mobius-runtime" }
 # Unpacking the homeserver's download.
@@ -62,6 +63,8 @@ grammers-client = { version = "0.12", default-features = false }
 grammers-session = { version = "0.12", default-features = false, features = ["serde"] }
 # Reading extension packages (.vsix) from Open VSX for their snippets (code_extensions.rs); also builds a stand-in
 # sound program release in the local sound tests.
+# Terminal: real terminals (a pty on Unix, ConPTY on Windows) so full-screen programs, prompts and ssh work. MIT.
+portable-pty = "0.9"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [features]

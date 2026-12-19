@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allHave, cellLook, restyle } from './sheets-styles';
+import { allHave, cellLook, restyle, tableStyles } from './sheets-styles';
 
 describe('cell styles', () => {
   const g = { r0: 0, c0: 0, r1: 1, c1: 1 };
@@ -33,5 +33,19 @@ describe('cell styles', () => {
     expect(under).toEqual({ A1: { b: true, border: 'tb' }, B1: { border: 'b' } });
     expect(restyle(under, { r0: 0, c0: 0, r1: 0, c1: 1 }, { border: 'none' })).toEqual({ A1: { b: true } });
     expect(cellLook({ border: 'tb' }).shadows).toEqual(['inset 0 1px 0 var(--ink)', 'inset 0 -1px 0 var(--ink)']);
+  });
+});
+
+describe('Format as table', () => {
+  it('puts the header in the colour, bands every other row and lines the ends, keeping other styles', () => {
+    const g = { r0: 0, c0: 0, r1: 3, c1: 1 };
+    const t = tableStyles({ A2: { i: true, fill: 'red', border: 'tl' } }, g, 'blue')!;
+    expect(t.A1).toEqual({ b: true, fill: 'blue', border: 'b' });
+    expect(t.A2).toEqual({ i: true, border: 'l' });
+    expect(t.B3).toEqual({ fill: 'stone' });
+    expect(t.B4).toEqual({ border: 'b' });
+    // Another colour restyles it.
+    expect(tableStyles(t, g, 'green')!.A1).toEqual({ b: true, fill: 'green', border: 'b' });
+    expect(tableStyles({}, { r0: 0, c0: 0, r1: 0, c1: 3 }, 'blue')).toBeNull();
   });
 });

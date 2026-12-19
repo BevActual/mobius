@@ -5,7 +5,7 @@ import { EmptyState } from './EmptyState';
 import { useFileReview } from './useFileReview';
 import { useUndo } from './useUndo';
 import {
-  BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, arrowEnds, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
+  BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, type ArrowRoute, ARROW_ROUTES, SHAPE_OUTLINES, arrowPath, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
   pasteItems, tidyItems, vote, clearVotes, voteResults, votable, sectionOrder, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import type { NotesState } from './useNotes';
@@ -33,7 +33,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'arrow', label: 'Arrow', key: 'a', icon: <><path d="M4 16 15 5" /><path d="M9 5h6v6" /></> },
   { id: 'pen', label: 'Pen', key: 'p', icon: <><path d="M13.5 3.5l3 3L8 15H5v-3z" /><path d="M11.5 5.5l3 3" /></> },
 ];
-const SHAPES: { id: ShapeKind; label: string }[] = [{ id: 'rect', label: 'Box' }, { id: 'ellipse', label: 'Oval' }, { id: 'diamond', label: 'Diamond' }];
+const SHAPES: { id: ShapeKind; label: string }[] = [{ id: 'rect', label: 'Box' }, { id: 'ellipse', label: 'Oval' }, { id: 'diamond', label: 'Diamond (decision)' }, { id: 'pill', label: 'Rounded (start or end)' }, { id: 'data', label: 'Slanted (input or output)' }, { id: 'database', label: 'Database' }, { id: 'document', label: 'Document' }];
 const NAMES: Record<BoardItem['type'], string> = { sticky: 'Sticky', shape: 'Shape', text: 'Text', arrow: 'Arrow', ink: 'Drawing', section: 'Section', image: 'Picture' };
 
 /** Items copied on a board, to paste on this one or another; kept while Mobius is open. */
@@ -508,6 +508,9 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
             <select className="canvas-shape" aria-label="Line" value={one.line ?? 'solid'} onChange={(e) => change((b) => { const it = b.items.find((x) => x.id === one.id); if (it?.type === 'arrow') { if (e.target.value === 'dashed') it.line = 'dashed'; else delete it.line; } })}>
               {(['solid', 'dashed'] as ArrowLine[]).map((v) => <option key={v} value={v}>{v === 'solid' ? 'Solid' : 'Dashed'}</option>)}
             </select>
+            <select className="canvas-shape" aria-label="Route" value={one.route ?? 'straight'} onChange={(e) => change((b) => { const it = b.items.find((x) => x.id === one.id); if (it?.type === 'arrow') { const v = e.target.value as ArrowRoute; if (v === 'straight') delete it.route; else it.route = v; } })}>
+              {ARROW_ROUTES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            </select>
             <select className="canvas-shape" aria-label="Arrow heads" value={one.heads ?? 'end'} onChange={(e) => change((b) => { const it = b.items.find((x) => x.id === one.id); if (it?.type === 'arrow') { const v = e.target.value as ArrowHeads; if (v === 'end') delete it.heads; else it.heads = v; } })}>
               {(['end', 'both', 'none'] as ArrowHeads[]).map((v) => <option key={v} value={v}>{v === 'end' ? 'Arrow at the end' : v === 'both' ? 'Arrows at both ends' : 'No arrows'}</option>)}
             </select>
@@ -575,10 +578,10 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 return <path key={it.id} className="canvas-ink" d={d} stroke={BOARD_COLORS[it.color].edge} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
               }
               if (it.type !== 'arrow') return null;
-              const ends = arrowEnds(board, it, moved);
-              if (!ends) return null;
+              const run = arrowPath(board, it, moved);
+              if (!run) return null;
               const heads = it.heads ?? 'end';
-              return <line key={it.id} className="canvas-arrow" {...ends} markerEnd={heads === 'none' ? undefined : 'url(#canvas-head)'} markerStart={heads === 'both' ? 'url(#canvas-head)' : undefined} data-line={it.line} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
+              return <path key={it.id} className="canvas-arrow" d={run.d} data-route={it.route ?? 'straight'} markerEnd={heads === 'none' ? undefined : 'url(#canvas-head)'} markerStart={heads === 'both' ? 'url(#canvas-head)' : undefined} data-line={it.line} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} />;
             })}
             {gesture?.kind === 'ink' && <path className="canvas-ink" d={gesture.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ')} stroke={BOARD_COLORS[paint].edge} />}
             {linkStart && gesture?.kind === 'link' && <line className="canvas-arrow" data-drawing x1={linkStart.x} y1={linkStart.y} x2={gesture.x} y2={gesture.y} markerEnd="url(#canvas-head)" />}
@@ -590,9 +593,9 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
               return <div key={it.id} className="canvas-hit" data-item={it.id} aria-label={NAMES.ink} data-selected={selected.includes(it.id) || undefined} style={{ left: b.x - 6 + off.dx, top: b.y - 6 + off.dy, width: b.w + 12, height: b.h + 12 }} onPointerDown={(e) => pressItem(e, it)} />;
             }
             if (it.type === 'arrow') {
-              const ends = arrowEnds(board, it, moved);
-              if (!ends) return null;
-              const mx = (ends.x1 + ends.x2) / 2, my = (ends.y1 + ends.y2) / 2;
+              const run = arrowPath(board, it, moved);
+              if (!run) return null;
+              const mx = run.mid.x, my = run.mid.y;
               return (
                 <button key={it.id} type="button" className="canvas-arrow-label" data-item={it.id} data-empty={!it.text || undefined} data-selected={selected.includes(it.id) || undefined} data-proposed={changed.has(it.id) || undefined} aria-label={`Arrow${it.text ? `: ${it.text}` : ''}`} style={{ left: mx, top: my }} onPointerDown={(e) => pressItem(e, it)}>
                   {it.text}
@@ -622,7 +625,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 {it.type === 'image' && <BoardPicture board={boards.page!.path} src={it.src} label={it.text || 'Picture'} />}
                 {votable(it) && it.votes ? <span className="canvas-votes" aria-label={`${it.votes} ${it.votes === 1 ? 'vote' : 'votes'}`}>{it.votes}</span> : null}
                 {it.locked && <span className="canvas-lock" aria-label="Locked" title="Locked: unlock it from Arrange to move it" />}
-                {it.type === 'shape' && it.shape === 'diamond' && <svg className="canvas-diamond" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1 99 50 50 99 1 50z" vectorEffect="non-scaling-stroke" /></svg>}
+                {it.type === 'shape' && SHAPE_OUTLINES[it.shape] && <svg className="canvas-diamond" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={SHAPE_OUTLINES[it.shape]} vectorEffect="non-scaling-stroke" /></svg>}
                 {isEditing ? (
                   <textarea
                     className="canvas-edit"

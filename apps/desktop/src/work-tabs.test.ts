@@ -193,6 +193,18 @@ describe('work tabs', () => {
     expect(showing(s, 'browser', 'Browser', '')).toBe(s);
   });
 
+  it('a New tab kept first comes back first after a restart, not last', () => {
+    const blank = { id: 't1', label: 'New tab', url: '' };
+    const news = { id: 't2', label: 'News', url: 'https://news.example/' };
+    let s = withPages(showing(NO_WORK, 'browser', 'New tab', pageRef(blank)), [blank]);
+    s = withPages(showing(s, 'browser', 'News', pageRef(news)), [blank, news]);
+    expect(labels(s)).toEqual(['New tab', 'News']);
+    // Mobius starts again: the Browser numbers its pages afresh.
+    const back = restored(kept(s), () => true);
+    const again = withPages(back, [{ id: 't1', label: 'News', url: 'https://news.example/' }, { id: 't2', label: 'New tab', url: '' }], pagesKept(back));
+    expect(labels(again)).toEqual(['New tab', 'News']);
+  });
+
   it('gives each page open in the Browser a tab, and takes the tab away with its page', () => {
     let s = showing(showing(NO_WORK, 'browser', 'Browser', ''), 'docs', 'Docs');
     const a = { id: 't1', label: 'News', url: 'https://news.example/' };

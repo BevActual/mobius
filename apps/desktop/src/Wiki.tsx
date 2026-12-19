@@ -15,7 +15,7 @@ import { DocEditor } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
 import { wantedPages } from './wiki-links';
 import { DraftBar } from './KnowledgeDrafts';
-import { DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, wikipediaPrompt, type PageHead } from './knowledge-page';
+import { CONTENTS_FROM, DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, joinPage, kindInfo, newHead, pageSections, splitPage, wikipediaPrompt, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
@@ -141,6 +141,11 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
           {row('Suggested changes', place.kind === 'shared', () => onPlace({ kind: 'shared' }), incoming.waiting.length)}
           {row('Recent changes', place.kind === 'recent', () => onPlace({ kind: 'recent' }))}
           {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
+          {/* As Wikipedia's Random article: another of your pages, for rediscovering what you wrote. */}
+          {randomPick(wiki.notebooks, wiki.page?.path ?? null) && row('Random page', false, () => {
+            const pg = randomPick(wiki.notebooks, wiki.page?.path ?? null);
+            if (pg) { void wiki.open(pg.path, pg.title); onPlace({ kind: 'page' }); }
+          })}
           {wanted > 0 && row('Wanted pages', place.kind === 'wanted', () => onPlace({ kind: 'wanted' }), wanted)}
         </ul>
       </nav>
@@ -513,6 +518,12 @@ export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
 }
 
 /** While something loads: grey bars the shape of the rows that are coming, never a spinner. */
+/** A page at random from the person's own sections (not Mobius's drafts), never the one open now. */
+export function randomPick(notebooks: NotesState['notebooks'], open: string | null, pick: (n: number) => number = (n) => Math.floor(Math.random() * n)): { path: string; title: string } | null {
+  const pages = notebooks.filter((nb) => nb.name !== DRAFTS).flatMap((nb) => nb.pages).filter((pg) => pg.path !== open);
+  return pages.length ? pages[Math.min(pages.length - 1, pick(pages.length))]! : null;
+}
+
 function LoadingRows({ label, rows = 4 }: { label: string; rows?: number }) {
   return (
     <div className="kn-loading" role="status" aria-label={`Loading ${label}`}>
@@ -572,6 +583,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   const shown = useMemo<NotesState>(() => (head ? { ...wiki, text: body, edit: (text: string) => live.current.wiki.edit(joinPage(live.current.head, text)) } : wiki), [wiki, head, body]);
   const setHead = (next: PageHead | null) => { const now = splitPage(live.current.wiki.text); live.current.wiki.edit(joinPage(next, now.body)); };
   const title = /^#\s+(.+)$/m.exec(body)?.[1]?.trim() || wiki.page?.title || '';
+  const sections = useMemo(() => pageSections(body), [body]);
   // Check against sources: Mobius re-reads the page's numbered sources and offers its fixes, dashed until kept.
   const check = path && onAsk ? (
     <button type="button" className="doc-tool" aria-label="Check against sources" title="Check against sources: Mobius re-reads each source and offers fixes" disabled={busy} onClick={() => onAsk(checkPrompt(`wiki/${path}`, isoDay(new Date())))}>
@@ -582,13 +594,47 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   return (
     <div className="wiki-doc" data-draft={path?.startsWith(`${DRAFTS}/`) || undefined}>
       {path?.startsWith(`${DRAFTS}/`) && <DraftBar wiki={wiki} path={path} />}
-      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LastChangedBy path={path} /><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
+      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={(head && head.kind !== undefined) || sections.length >= CONTENTS_FROM ? (
+        <div className="kn-beside">
+          {head && head.kind !== undefined && <InfoBox title={title} head={head} onChange={setHead} />}
+          {sections.length >= CONTENTS_FROM && <PageContents sections={sections} />}
+        </div>
+      ) : null} afterPage={<><LastChangedBy path={path} /><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
       )}
       <PanelTab id="links" name="Links here"><LinksHere wiki={wiki} path={path} /></PanelTab>
       {open && path && <WikiVersions path={path} text={wiki.text} onPutBack={(v) => { setPutBack({ was: wiki.text, label: whenLabel(v.whenMs) }); wiki.edit(v.content); setOpen(false); }} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+/** A long page's Contents box, as Wikipedia's: its sections by level; a click brings that heading into view. */
+function PageContents({ sections }: { sections: readonly { at: number; level: number; text: string }[] }) {
+  const box = useRef<HTMLElement>(null);
+  const go = (at: number) => {
+    const heads = box.current?.closest('.doc-sheet')?.querySelectorAll<HTMLElement>('.ProseMirror :is(h2, h3, h4, h5, h6)');
+    heads?.[at]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const top = Math.min(...sections.map((x) => x.level));
+  const numbers: number[] = [];
+  return (
+    <nav ref={box} className="kn-contents" aria-label="Contents">
+      <h2 className="kn-contents-head">Contents</h2>
+      <ol>
+        {sections.map((x) => {
+          const depth = x.level - top;
+          numbers.length = depth + 1;
+          numbers[depth] = (numbers[depth] ?? 0) + 1;
+          for (let i = 0; i < depth; i += 1) numbers[i] ??= 1;
+          return (
+            <li key={x.at} style={{ paddingLeft: `calc(${depth} * var(--sp-3))` }}>
+              <button type="button" onClick={() => go(x.at)}><span className="kn-contents-n">{numbers.join('.')}</span>{x.text}</button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 

@@ -1,6 +1,8 @@
 import { createPortal } from 'react-dom';
+import { EXPORT_FORMAT, EXPORT_FORMATS, type ExportFormat } from './studio-export';
 import { cropClip, duplicateLoop, flattenTrack, splitClip } from './studio-clip-edit';
 import { newClipId } from './song-format';
+import { MAX_MIDI_BYTES, addMidiTracks, readMidiFile, songToMidi } from './studio-midi-file';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
@@ -85,16 +87,6 @@ const askToAddTrack = (instrument: Instrument | 'audio' | 'sampler') => window.d
 /** The engine's Freeze, once it has one (music.freeze). */
 type FreezeTrack = (path: string, trackId: string, song?: unknown) => Promise<{ ok: true; file: string; /** The file's length (newer apps). */ seconds?: number } | { ok: false; message: string }>;
 /** The engine's stems export, once it has one (music.renderStems). */
-/** What an export is written as (mobius_audio::export): 32-bit float WAV as Music renders, or 24/16-bit WAV or FLAC,
- *  dithered once on the way down, or MP3 at 320 kbps as Live makes it (192 kbps for a smaller file). Kept per computer. */
-type ExportFormat = 'wav32' | 'wav24' | 'wav16' | 'flac24' | 'flac16' | 'mp3' | 'mp3-192';
-const EXPORT_FORMATS: { id: ExportFormat; label: string; ext: 'wav' | 'flac' | 'mp3'; word: string }[] = [
-  { id: 'wav32', label: 'WAV, 32-bit float', ext: 'wav', word: 'WAV' }, { id: 'wav24', label: 'WAV, 24-bit', ext: 'wav', word: 'WAV' },
-  { id: 'wav16', label: 'WAV, 16-bit', ext: 'wav', word: 'WAV' }, { id: 'flac24', label: 'FLAC, 24-bit', ext: 'flac', word: 'FLAC' },
-  { id: 'flac16', label: 'FLAC, 16-bit', ext: 'flac', word: 'FLAC' }, { id: 'mp3', label: 'MP3, 320 kbps', ext: 'mp3', word: 'MP3' },
-  { id: 'mp3-192', label: 'MP3, 192 kbps', ext: 'mp3', word: 'MP3' },
-];
-const EXPORT_FORMAT = 'mobius.music.export-format';
 function savedExportFormat(): ExportFormat {
   try { const v = window.localStorage.getItem(EXPORT_FORMAT); return EXPORT_FORMATS.some((f) => f.id === v) ? (v as ExportFormat) : 'wav32'; } catch { return 'wav32'; }
 }
@@ -1316,6 +1308,9 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const row = useRef<HTMLDivElement>(null);
   const meter = useChainMeters(levelOf ?? (() => null), playing && !!levelOf);
   const clipped = useSyncExternalStore(deviceClipboard.subscribe, deviceClipboard.get, deviceClipboard.get);
+  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
+  // Before the return below, as every hook must be: the last track can go while this is open.
+  const moved = useMemo((): ReturnType<typeof movedSettings> => (track ? movedSettings(track) : new Map()), [track]);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
   const plugged = track.kind === 'plugin' ? track.plugin : undefined;
@@ -1332,8 +1327,6 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
-  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
-  const moved = useMemo(() => movedSettings(track), [track]);
   const filterMoved = moved.get('synth:cutoff') ?? moved.get('synth:resonance');
   return (
     <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>
@@ -1879,6 +1872,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** Export as WAV: busy while the song renders, then a line on where it went (or why not). */
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<{ text: string; kind: 'busy' | 'done' | 'note'; progress?: number } | null>(null);
+  // The file picker for Add track > From a MIDI File….
+  const midiPicker = useRef<HTMLInputElement>(null);
   const exportStop = useRef<AbortController | null>(null);
   // A finished or failed export says so for a few seconds, then the toast goes by itself.
   useEffect(() => {
@@ -2565,7 +2560,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return { notes: moved.notes.map((x, i) => (moved.picked.has(i) ? { ...x, pitch: rows[rowOf(x.pitch) + dr]!.pitch } : x)), picked: moved.picked };
   });
   /** The sounds to add a track from, as a menu at a point: the sidebar's Sounds, for the row at the end of the tracks. */
-  const soundsMenu = (x: number, y: number) => setMenu({ x, y, label: 'Add track', items: [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }] });
+  const soundsMenu = (x: number, y: number) => setMenu({ x, y, label: 'Add track', items: [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }, { label: 'From a MIDI File…', separated: true, run: () => midiPicker.current?.click() }] });
   const setTrack = (id: string, fn: (t: Track) => void, tag = '') => change((s) => { const t = s.tracks.find((x) => x.id === id); if (t) fn(t); }, tag);
   const duplicateTrack = (id: string) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);
@@ -3352,6 +3347,31 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       setExported({ text: `Couldn’t export: ${err instanceof Error ? err.message : String(err)}`, kind: 'note' });
     } finally { setExporting(false); }
   };
+  /** Brings in a MIDI file (.mid) from another app: its tracks join the song as MIDI tracks; an empty song takes its tempo and time signature. */
+  const importMidi = async (file: File) => {
+    if (file.size > MAX_MIDI_BYTES) { setExported({ text: 'That MIDI file is too big.', kind: 'note' }); return; }
+    const midi = readMidiFile(new Uint8Array(await file.arrayBuffer()));
+    if (typeof midi === 'string') { setExported({ text: midi, kind: 'note' }); return; }
+    if (midi.tracks.length === 0) { setExported({ text: 'That MIDI file has no notes.', kind: 'note' }); return; }
+    let added = 0;
+    let took = false;
+    change((s) => { const got = addMidiTracks(s, midi); added = got.ids.length; took = got.tookTempo; if (got.ids[0]) setSelected(got.ids[0]); });
+    const tempo = took && midi.tempo ? ` at ${Math.round(midi.tempo)} bpm` : '';
+    const changes = midi.tempoChanges > 0 ? ` Its ${midi.tempoChanges === 1 ? 'tempo change was' : `${midi.tempoChanges} tempo changes were`} left out.` : '';
+    setExported({ text: `Brought in ${added === 1 ? '1 track' : `${added} tracks`} from “${file.name}”${tempo}.${changes}`, kind: 'note' });
+  };
+  /** Saves the song's MIDI tracks as a MIDI file in its Exports folder, to open in another app. */
+  const exportMidi = async () => {
+    if (!songs.page) return;
+    const save = window.mobius?.songs?.saveExport;
+    if (!save) { setExported({ text: 'Export needs the Mobius desktop app.', kind: 'note' }); return; }
+    const name = songs.page.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Song';
+    const bytes = songToMidi(song, name);
+    let text = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const done = await save(songs.page.path, `${name}.mid`, btoa(text));
+    setExported('saved' in done ? { text: `Exported the notes to ${done.saved}.`, kind: 'done' } : { text: `Couldn’t export: ${done.message}`, kind: 'note' });
+  };
   /** Your own templates (Live 12's Save Live Set As Template), kept on this computer. */
   const keepTemplates = (next: OwnTemplate[]) => { setOwnTemplates(next); try { window.localStorage.setItem(OWN_TEMPLATES_KEY, JSON.stringify(next)); } catch { /* not kept */ } };
   const saveTemplate = () => {
@@ -3378,6 +3398,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
     { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    { label: 'Export Song as MIDI File', disabled: !song.tracks.some((t) => t.kind !== 'audio' && t.clips.some((c) => c.notes.length > 0)), run: () => void exportMidi() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
     // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
     { label: 'Save Song as Template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
@@ -4275,6 +4296,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             ); })())}
             <div className="studio-add-row" {...deviceDrop(null)} title="Drop an instrument, sound or effect here for a new track">
               <Button kind="quiet" className="studio-add" icon={<Icon d="M10 4.5v11M4.5 10h11" />} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); soundsMenu(r.left, r.bottom); }}>Add track</Button>
+              <input ref={midiPicker} type="file" accept=".mid,.midi,audio/midi" hidden aria-hidden="true" data-midi-file onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMidi(f); }} />
               {song.tracks.length === 0 && <span className="studio-none">No tracks yet.</span>}
             </div>
             {song.tracks.length === 0 && (

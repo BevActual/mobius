@@ -369,10 +369,28 @@ export function drawFrame(doc: DesignDoc, frame: DesignFrame, scale: number, fon
   return canvas;
 }
 
-/** The frame as a PNG (base64, without the data: prefix). */
-export function framePng(doc: DesignDoc, frame: DesignFrame, scale: number, font: string, pictures: Pictures = new Map()): string {
-  return drawFrame(doc, frame, scale, font, pictures).toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+/** The picture kinds a frame or layer exports as. JPEG has no see-through parts, so it goes on white. */
+export type ImageFormat = 'png' | 'jpeg' | 'webp';
+export const IMAGE_FORMATS: readonly { id: ImageFormat; label: string; ext: string }[] = [
+  { id: 'png', label: 'PNG', ext: 'png' }, { id: 'jpeg', label: 'JPG', ext: 'jpg' }, { id: 'webp', label: 'WebP', ext: 'webp' },
+];
+/** The frame as a picture (base64, without the data: prefix): PNG unless asked otherwise, JPEG and WebP at 92%. */
+export function frameImage(doc: DesignDoc, frame: DesignFrame, scale: number, font: string, pictures: Pictures = new Map(), format: ImageFormat = 'png'): string {
+  let canvas = drawFrame(doc, frame, scale, font, pictures);
+  if (format === 'jpeg') {
+    const flat = document.createElement('canvas');
+    flat.width = canvas.width;
+    flat.height = canvas.height;
+    const ctx = flat.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, flat.width, flat.height);
+    ctx.drawImage(canvas, 0, 0);
+    canvas = flat;
+  }
+  return canvas.toDataURL(`image/${format}`, format === 'png' ? undefined : 0.92).replace(/^data:image\/[a-z]+;base64,/, '');
 }
+/** The frame as a PNG (base64, without the data: prefix). */
+export const framePng = (doc: DesignDoc, frame: DesignFrame, scale: number, font: string, pictures: Pictures = new Map()): string => frameImage(doc, frame, scale, font, pictures);
 
 /**
  * Saves a frame as a PNG into Photo's "Design exports" album (made the first time), and says where it went. The
@@ -390,18 +408,19 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
   return out;
 }
 
-export async function exportFrame(doc: DesignDoc, frame: DesignFrame, scale = 2, pictures: Pictures = new Map()): Promise<{ path: string } | { error: string }> {
+export async function exportFrame(doc: DesignDoc, frame: DesignFrame, scale = 2, pictures: Pictures = new Map(), format: ImageFormat = 'png'): Promise<{ path: string } | { error: string }> {
   const photos = window.mobius.photos;
   if (!photos) return { error: 'Exporting needs Photo, which this window does not have.' };
   const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
-  const data = framePng(doc, frame, scale, font, pictures);
+  const data = frameImage(doc, frame, scale, font, pictures, format);
+  const ext = IMAGE_FORMATS.find((f) => f.id === format)?.ext ?? 'png';
   const albums = await photos.albums();
   if (isNotesFailure(albums) || !Array.isArray(albums)) return { error: (isNotesFailure(albums) && albums.message) || 'Photo could not be reached, so the picture was not saved.' };
   if (!albums.some((a) => a.name === EXPORT_ALBUM)) {
     const made = await photos.createAlbum(EXPORT_ALBUM);
     if (isNotesFailure(made)) return { error: made.message || `The ${EXPORT_ALBUM} album could not be made.` };
   }
-  const saved = await photos.add(EXPORT_ALBUM, `${frame.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Frame'}${scale === 1 ? '' : ` @${scale}x`}.png`, data);
+  const saved = await photos.add(EXPORT_ALBUM, `${frame.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Frame'}${scale === 1 ? '' : ` @${scale}x`}.${ext}`, data);
   if (isNotesFailure(saved) || !saved?.path) return { error: (isNotesFailure(saved) && saved.message) || 'The picture could not be saved.' };
   return { path: saved.path };
 }
@@ -458,11 +477,11 @@ export async function exportTokens(doc: DesignDoc, designPath: string, name: str
   return keepBeside(designPath, `${fileName(name, 'Design')} tokens.json`, new TextEncoder().encode(tokensJson(doc)));
 }
 
-/** One layer exported alone as a PNG into Photo, at its own size times `scale`, on nothing (its frame is not drawn). */
-export function exportLayer(doc: DesignDoc, frame: DesignFrame, id: string, scale = 2, pictures: Pictures = new Map()): Promise<{ path: string } | { error: string }> {
+/** One layer exported alone as a picture into Photo, at its own size times `scale`, on nothing (its frame is not drawn). */
+export function exportLayer(doc: DesignDoc, frame: DesignFrame, id: string, scale = 2, pictures: Pictures = new Map(), format: ImageFormat = 'png'): Promise<{ path: string } | { error: string }> {
   const n = frame.children.find((c) => c.id === id);
   if (!n) return Promise.resolve({ error: 'That layer is not there.' });
   const alone: DesignFrame = { id: `${frame.id}-export`, name: n.name || 'Layer', x: 0, y: 0, w: Math.max(1, n.w), h: Math.max(1, n.h), fill: 'transparent', radius: 0, stroke: 'transparent', strokeWidth: 0, ...(frame.mode ? { mode: frame.mode } : {}), children: [{ ...n, x: 0, y: 0, group: undefined }] };
   delete alone.children[0]!.group;
-  return exportFrame(doc, alone, scale, pictures);
+  return exportFrame(doc, alone, scale, pictures, format);
 }

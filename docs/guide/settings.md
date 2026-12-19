@@ -29,12 +29,12 @@ own page.
 
 - **Use this account for** has a switch for each app the account can serve. Turning one off removes only that app's
   part (its mail, events and files stay with the provider). Turning the last one off keeps the account listed.
-- **Add Account…** lists the providers: Google, Microsoft, iCloud, Fastmail, Slack and Dropbox, then **Other
-  Account…** for a mail account, a CalDAV calendar, a calendar subscription, CardDAV contacts, a WebDAV or S3 drive,
+- **Add account…** lists the providers: Google, Microsoft, iCloud, Fastmail, Slack and Dropbox, then **Other
+  account…** for a mail account, a CalDAV calendar, a calendar subscription, CardDAV contacts, a WebDAV or S3 drive,
   Matrix or Telegram. Google and Microsoft sign in once, in your browser, for Calendar and Files together, and the
   account's page then turns each on or off. The others open the app that adds them. Mail still takes an app password,
   added in **Mail**; Teams keeps its own sign-in in **Messages**.
-- **Remove Account…** asks once more, then removes every app's part of the account.
+- **Remove account…** asks once more, then removes every app's part of the account.
 
 Below the accounts, **Model Plans** lists the plans you're signed in to and the services you keep a key for; a row
 opens **Gateways** at that service. **Connectors** lists the connectors Mobius runs; a row opens **Store**. Only
@@ -105,7 +105,7 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 - **Breakdown:** the period by **Model**, **Service** (the gateway) or **App** (where you were when you asked).
 - **Export:** **Copy as CSV**, or **Export CSV…** for a file with one line per day, service, model, app and kind, for
   a spreadsheet.
-- **Clear Usage…** forgets every count so far (it asks first).
+- **Clear usage…** forgets every count so far (it asks first).
 
 Costs are **estimates** from OpenRouter's public price list, refreshed at most once a day. Models on this computer cost
 nothing and show **Free**. Calls through a plan you signed in to (Claude, ChatGPT, Copilot) count against that plan, so

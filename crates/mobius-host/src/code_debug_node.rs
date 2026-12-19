@@ -16,7 +16,7 @@ use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::bridge::Emit;
-use crate::code_debug::{Live, project_path};
+use crate::code_debug::{Live, Setup, Spot, project_path, spots};
 
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 const START_TIMEOUT: Duration = Duration::from_secs(15);
@@ -121,6 +121,72 @@ fn connect(address: &str) -> Result<TcpStream, String> {
     Ok(stream)
 }
 
+/// The address of the inspector listening on a port of this computer.
+fn inspector_at(port: u16) -> Result<String, String> {
+    let quiet = || format!("No Node.js program is waiting for a debugger on port {port}: start it with node --inspect={port}");
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).map_err(|_| quiet())?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    write!(stream, "GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").map_err(|_| quiet())?;
+    // Read until the list is whole: Node may leave the connection open after it.
+    let mut said = Vec::new();
+    let mut buf = [0u8; 4096];
+    let list = loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 || said.len() > 1_000_000 {
+            return Err(quiet());
+        }
+        said.extend_from_slice(&buf[..n]);
+        let body = said.windows(4).position(|w| w == b"\r\n\r\n").map(|at| &said[at + 4..]).unwrap_or_default();
+        if let Ok(list) = serde_json::from_slice::<Value>(body) {
+            break list;
+        }
+    };
+    // Only the path is taken from what it says: the host stays this computer.
+    let address = list.pointer("/0/webSocketDebuggerUrl").and_then(Value::as_str).and_then(|a| url::Url::parse(a).ok()).ok_or_else(quiet)?;
+    Ok(format!("ws://127.0.0.1:{port}{}", address.path()))
+}
+
+/// A breakpoint's condition as the inspector takes it. A log point is a condition that prints and never holds; each
+/// `{expression}` in its text is worked out where the line is, and one that fails says why in its place.
+fn condition_of(spot: &Spot) -> Option<String> {
+    let log = spot.log.as_ref().map(|text| {
+        let mut pieces = vec![];
+        let mut rest = text.as_str();
+        while let Some((before, after)) = rest.split_once('{') {
+            let Some((expression, then)) = closing(after) else { break };
+            pieces.push(json!(before).to_string());
+            pieces.push(format!("(() => {{ try {{ const v = ({expression}\n); return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v) }} catch (e) {{ return '<' + e + '>' }} }})()"));
+            rest = then;
+        }
+        pieces.push(json!(rest).to_string());
+        format!("(console.log([{}].join('')), false)", pieces.join(", "))
+    });
+    match (&spot.condition, log) {
+        (Some(c), Some(log)) => Some(format!("({c}\n) && {log}")),
+        (Some(c), None) => Some(c.clone()),
+        (None, log) => log,
+    }
+}
+
+/// Splits after the brace that closes one already open.
+fn closing(text: &str) -> Option<(&str, &str)> {
+    let mut depth = 0;
+    for (i, c) in text.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&text[..i], &text[i + 1..])),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A path as programs take it: Windows' own long form (`\\?\C:\…`) is one Node does not.
+fn plain(path: &Path) -> PathBuf {
+    path.to_str().and_then(|p| p.strip_prefix(r"\\?\")).filter(|p| !p.starts_with("UNC")).map_or_else(|| path.to_owned(), PathBuf::from)
+}
+
 /// A value as the editor shows it.
 fn describe(object: &Value) -> String {
     let kind = object.get("type").and_then(Value::as_str).unwrap_or("");
@@ -152,7 +218,8 @@ type Waiting = Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>;
 pub struct NodeSession {
     project: String,
     dir: PathBuf,
-    child: Mutex<Child>,
+    /// The program, when Mobius started it; one attached to is let go of and runs on.
+    child: Mutex<Option<Child>>,
     out: Mutex<TcpStream>,
     next: AtomicI64,
     waiting: Waiting,
@@ -296,8 +363,15 @@ impl NodeSession {
         }
     }
 
-    fn breakpoints_in(&self, file: &str, lines: &Value) -> Result<Value, String> {
-        let lines: Vec<i64> = lines.as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+    /// What is wrong with a breakpoint's condition or log, if anything: the inspector would only never stop there.
+    fn unreadable(&self, condition: &str) -> Option<String> {
+        let r = self.ask("Runtime.compileScript", json!({ "expression": condition, "sourceURL": "", "persistScript": false })).ok()?;
+        let e = r.get("exceptionDetails")?;
+        let said = e.pointer("/exception/description").and_then(Value::as_str).or_else(|| e.get("text").and_then(Value::as_str)).unwrap_or("it could not be read");
+        Some(said.lines().next().unwrap_or(said).to_owned())
+    }
+
+    fn breakpoints_in(&self, file: &str, spots: &[Spot]) -> Result<Value, String> {
         let old = self.ids.lock().map_err(|_| "busy")?.remove(file).unwrap_or_default();
         for id in old {
             let _ = self.ask("Debugger.removeBreakpoint", json!({ "breakpointId": id }));
@@ -308,8 +382,14 @@ impl NodeSession {
         let pattern = format!("^(?:{}|{})$", regex::escape(&address), regex::escape(&path));
         let mut ids = vec![];
         let mut set = vec![];
-        for line in lines {
-            let r = self.ask("Debugger.setBreakpointByUrl", json!({ "lineNumber": line - 1, "urlRegex": pattern }))?;
+        for spot in spots {
+            let line = spot.line;
+            let condition = condition_of(spot);
+            if let Some(problem) = condition.as_deref().and_then(|c| self.unreadable(c)) {
+                set.push(json!({ "line": line, "verified": false, "problem": problem }));
+                continue;
+            }
+            let r = self.ask("Debugger.setBreakpointByUrl", json!({ "lineNumber": line - 1, "urlRegex": pattern, "condition": condition.unwrap_or_default() }))?;
             if let Some(id) = r.get("breakpointId").and_then(Value::as_str) {
                 ids.push(id.to_owned());
             }
@@ -328,8 +408,11 @@ impl Live for NodeSession {
     fn name(&self) -> String {
         "node".into()
     }
-    fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String> {
-        self.breakpoints_in(file, lines)
+    fn set_breakpoints(&self, file: &str, spots: &[Spot]) -> Result<Value, String> {
+        self.breakpoints_in(file, spots)
+    }
+    fn stop_on_errors(&self, mode: &str) -> Result<(), String> {
+        self.ask("Debugger.setPauseOnExceptions", json!({ "state": mode })).map(|_| ())
     }
     fn step(&self, kind: &str) -> Result<(), String> {
         let (method, shown) = match kind {
@@ -369,7 +452,9 @@ impl Live for NodeSession {
     }
     fn kill(&self) {
         self.let_go();
-        if let Ok(mut child) = self.child.lock() {
+        if let Ok(mut child) = self.child.lock()
+            && let Some(child) = child.as_mut()
+        {
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -378,14 +463,16 @@ impl Live for NodeSession {
     }
 }
 
-/// Starts `file` under Node's inspector with these breakpoints (`{ path: [line from 1] }`); answers once it runs.
-pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], file: &str, breakpoints: &Value, emit: &Emit) -> Result<(Arc<NodeSession>, Value), String> {
+/// Starts `file` under Node's inspector with these breakpoints (`{ path: [spot] }`); answers once it runs.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], file: &str, setup: &Setup, breakpoints: &Value, errors: &str, emit: &Emit) -> Result<(Arc<NodeSession>, Value), String> {
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_owned());
     let mut cmd = Command::new(node);
-    cmd.args(flags).arg("--inspect-brk=127.0.0.1:0").arg(file).current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+    cmd.args(flags).arg("--inspect-brk=127.0.0.1:0").arg(plain(&dir.join(file))).args(&setup.args).current_dir(setup.cwd.as_deref().unwrap_or(&dir)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
         // The console shows plain text, not a terminal's colours.
         .env("NO_COLOR", "1")
-        .env("FORCE_COLOR", "0");
+        .env("FORCE_COLOR", "0")
+        .envs(setup.env.iter().map(|(k, v)| (k, v)));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -428,25 +515,7 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
             return Err(e);
         }
     };
-    let reader = socket.try_clone().map_err(|e| e.to_string())?;
-    let session = Arc::new(NodeSession {
-        project: project.to_owned(),
-        dir: dir.clone(),
-        child: Mutex::new(child),
-        out: Mutex::new(socket),
-        next: AtomicI64::new(1),
-        waiting: Arc::default(),
-        alive: AtomicBool::new(true),
-        ended: AtomicBool::new(false),
-        emit: Arc::clone(emit),
-        frames: Mutex::default(),
-        objects: Mutex::default(),
-        last: Mutex::new(Value::Null),
-        ids: Mutex::default(),
-        began: AtomicBool::new(false),
-        stepping: Mutex::new(None),
-        scripts: Mutex::default(),
-    });
+    let (session, reader) = session_on(socket, &dir, project, Some(child), emit)?;
     // The program's own output.
     let (emit_out, project_out) = (Arc::clone(emit), project.to_owned());
     std::thread::spawn(move || {
@@ -469,7 +538,47 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
             }
         }
     });
-    let s = Arc::clone(&session);
+    listen(&session, reader);
+    begin(session, file, breakpoints, errors)
+}
+
+/// Debugs the Node program whose inspector listens on `port` of this computer.
+pub(crate) fn attach(dir: &Path, project: &str, port: u16, breakpoints: &Value, errors: &str, emit: &Emit) -> Result<(Arc<NodeSession>, Value), String> {
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_owned());
+    let socket = connect(&inspector_at(port)?)?;
+    let (session, reader) = session_on(socket, &dir, project, None, emit)?;
+    listen(&session, reader);
+    begin(session, &format!("port {port}"), breakpoints, errors)
+}
+
+fn session_on(socket: TcpStream, dir: &Path, project: &str, child: Option<Child>, emit: &Emit) -> Result<(Arc<NodeSession>, TcpStream), String> {
+    let reader = socket.try_clone().map_err(|e| e.to_string())?;
+    let session = Arc::new(NodeSession {
+        project: project.to_owned(),
+        dir: dir.to_owned(),
+        // A program attached to is past its first line, so whatever stops it is shown.
+        began: AtomicBool::new(child.is_none()),
+        child: Mutex::new(child),
+        out: Mutex::new(socket),
+        next: AtomicI64::new(1),
+        waiting: Arc::default(),
+        alive: AtomicBool::new(true),
+        ended: AtomicBool::new(false),
+        emit: Arc::clone(emit),
+        frames: Mutex::default(),
+        objects: Mutex::default(),
+        last: Mutex::new(Value::Null),
+        ids: Mutex::default(),
+        stepping: Mutex::new(None),
+        scripts: Mutex::default(),
+    });
+    Ok((session, reader))
+}
+
+/// Reads what the inspector sends: answers go to whoever asked, events to the window.
+fn listen(session: &Arc<NodeSession>, reader: TcpStream) {
+    let s = Arc::clone(session);
+    let attached = s.child.lock().is_ok_and(|c| c.is_none());
     std::thread::spawn(move || {
         let mut reader = reader;
         while let Some(text) = read_text(&mut reader) {
@@ -504,6 +613,14 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
                         scripts.insert(id.to_owned(), address.to_owned());
                     }
                 }
+                // A program attached to prints in its own terminal; what it logs is shown here as well.
+                "Runtime.consoleAPICalled" if attached => {
+                    let words: Vec<String> = params.get("args").and_then(Value::as_array).into_iter().flatten().map(|a| a.get("value").and_then(Value::as_str).map_or_else(|| describe(a), str::to_owned)).collect();
+                    let category = if matches!(params.get("type").and_then(Value::as_str), Some("error" | "warning" | "assert")) { "stderr" } else { "stdout" };
+                    s.say("output", json!({ "category": category, "text": format!("{}\n", words.join(" ")) }));
+                }
+                // It ran to its end and waits for the inspector to let go.
+                "NodeRuntime.waitingForDisconnect" => s.let_go(),
                 "Debugger.resumed" => {
                     // Said once the program had stopped: the start's own resume, and steps between stops, are not.
                     let was_stopped = s.last.lock().map(|mut l| !std::mem::take(&mut *l).is_null()).unwrap_or(false);
@@ -521,6 +638,7 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
         // Node exits once the inspector lets go; on a busy machine that has taken over 2 s (CI, 8 December), so the
         // exit code is waited for up to 10 s here, on this thread of its own.
         let code = s.child.lock().ok().and_then(|mut c| {
+            let c = c.as_mut()?;
             for _ in 0..500 {
                 if let Ok(Some(status)) = c.try_wait() {
                     return status.code().map(i64::from);
@@ -531,19 +649,28 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
         });
         s.end(code);
     });
-    let begin = || -> Result<Value, String> {
+}
+
+/// Sets the session up and lets the program go; `what` says in the console what is debugged.
+fn begin(session: Arc<NodeSession>, what: &str, breakpoints: &Value, errors: &str) -> Result<(Arc<NodeSession>, Value), String> {
+    let ready = || -> Result<Value, String> {
         session.ask("Runtime.enable", json!({}))?;
         session.ask("Debugger.enable", json!({}))?;
+        if session.child.lock().is_ok_and(|c| c.is_none()) {
+            // Older Nodes do not say when they wait; the session then ends when the program does.
+            let _ = session.ask("NodeRuntime.notifyWhenWaitingForDisconnect", json!({ "enabled": true }));
+        }
+        Live::stop_on_errors(&*session, errors)?;
         let mut set = serde_json::Map::new();
         for (path, lines) in breakpoints.as_object().into_iter().flatten() {
-            set.insert(path.clone(), session.breakpoints_in(path, lines)?);
+            set.insert(path.clone(), session.breakpoints_in(path, &spots(lines))?);
         }
         session.ask("Runtime.runIfWaitingForDebugger", json!({}))?;
         Ok(Value::Object(set))
     };
-    match begin() {
+    match ready() {
         Ok(set) => {
-            session.say("started", json!({ "adapter": "node", "file": file }));
+            session.say("started", json!({ "adapter": "node", "file": what }));
             Ok((session, set))
         }
         Err(e) => {
@@ -582,6 +709,99 @@ mod tests {
         assert!(inspector_says("Debugger listening on ws://127.0.0.1:9229/x") && !inspector_says("total 10"));
     }
 
+    #[test]
+    fn conditions_and_log_points_are_one_expression() {
+        let spot = |condition: Option<&str>, log: Option<&str>| Spot { line: 1, condition: condition.map(str::to_owned), log: log.map(str::to_owned) };
+        assert_eq!(condition_of(&spot(None, None)), None);
+        assert_eq!(condition_of(&spot(Some("n > 2"), None)).as_deref(), Some("n > 2"));
+        assert_eq!(condition_of(&spot(None, Some("say \"hi\""))).as_deref(), Some(r#"(console.log(["say \"hi\""].join('')), false)"#));
+        assert!(condition_of(&spot(Some("n"), Some("n is {n} {"))).unwrap().starts_with("(n\n) && (console.log([\"n is \", (() =>"));
+        assert_eq!(closing("{ a: 1 }.a} then"), Some(("{ a: 1 }.a", " then")));
+    }
+
+    /// What is heard from a session, and waiting for something in it.
+    #[derive(Clone, Default)]
+    struct Heard(Arc<Mutex<Vec<Value>>>);
+    impl Heard {
+        fn emit(&self) -> Emit {
+            let kept = Arc::clone(&self.0);
+            Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v))
+        }
+        fn wait(&self, kind: &str) -> Value {
+            let t = Instant::now();
+            loop {
+                if let Some(v) = self.0.lock().unwrap().iter().rev().find(|v| v["kind"] == kind).cloned() {
+                    return v;
+                }
+                assert!(t.elapsed() < Duration::from_secs(20), "no {kind} in {:?}", self.0.lock().unwrap());
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        fn printed(&self) -> String {
+            self.0.lock().unwrap().iter().filter(|v| v["kind"] == "output").filter_map(|v| v["text"].as_str().map(str::to_owned)).collect()
+        }
+        fn clear(&self) {
+            self.0.lock().unwrap().clear();
+        }
+    }
+
+    #[test]
+    fn a_condition_a_log_point_a_run_setup_and_an_error_nothing_handles() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(node) = crate::code_lsp::find_program(dir.path(), "node") else { return };
+        std::fs::create_dir(dir.path().join("data")).unwrap();
+        std::fs::write(dir.path().join("app.js"), "for (let i = 0; i < 5; i++) {\n  const twice = i * 2;\n  globalThis.last = twice;\n}\nconsole.log(process.argv.slice(2).join('|'), process.env.MODE, require('path').basename(process.cwd()));\ntry { throw new Error('handled') } catch {}\nthrow new Error('broken');\n").unwrap();
+        let heard = Heard::default();
+        let setup = Setup { args: vec!["one".into(), "two words".into()], env: vec![("MODE".into(), "test".into())], cwd: Some(dir.path().join("data")) };
+        let spots = json!({ "app.js": [{ "line": 3, "condition": "i === 3" }, { "line": 2, "log": "i is {i}, {nope}" }, { "line": 5, "condition": "i ===" }] });
+        let (session, set) = start(dir.path(), "site", &node, &[], "app.js", &setup, &spots, "uncaught", &heard.emit()).unwrap();
+        assert!(set["app.js"][2]["problem"].as_str().unwrap().contains("SyntaxError"), "{set}");
+        let stopped = heard.wait("stopped");
+        assert_eq!((stopped["reason"].as_str(), stopped["frames"][0]["line"].as_i64()), (Some("breakpoint"), Some(3)));
+        assert_eq!(session.evaluate("i", Some(0)).unwrap()["value"], "3");
+        heard.clear();
+        session.step("continue").unwrap();
+        let stopped = heard.wait("stopped");
+        assert_eq!((stopped["reason"].as_str(), stopped["description"].as_str(), stopped["frames"][0]["line"].as_i64()), (Some("exception"), Some("Error: broken"), Some(7)));
+        session.step("continue").unwrap();
+        assert_eq!(heard.wait("ended")["exitCode"], 1);
+        assert!(heard.printed().contains("i is 4, <ReferenceError"), "{}", heard.printed());
+        assert!(heard.printed().contains("one|two words test data"), "{}", heard.printed());
+    }
+
+    #[test]
+    fn a_running_program_is_attached_to_and_runs_on_when_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(node) = crate::code_lsp::find_program(dir.path(), "node") else { return };
+        std::fs::write(dir.path().join("server.js"), "let n = 0;\nsetInterval(() => {\n  n += 1;\n  console.log('tick', n);\n}, 50);\n").unwrap();
+        let mut child = Command::new(&node).args(["--inspect=127.0.0.1:0", "server.js"]).current_dir(dir.path().canonicalize().unwrap()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
+        let mut said = BufReader::new(child.stderr.take().unwrap());
+        let mut line = String::new();
+        while !line.contains("ws://") {
+            line.clear();
+            assert!(said.read_line(&mut line).unwrap() > 0);
+        }
+        let port = url::Url::parse(line[line.find("ws://").unwrap()..].trim()).unwrap().port().unwrap();
+        let heard = Heard::default();
+        let (session, _) = attach(dir.path(), "site", port, &json!({ "server.js": [4] }), "none", &heard.emit()).unwrap();
+        let stopped = heard.wait("stopped");
+        assert_eq!((stopped["frames"][0]["path"].as_str(), stopped["frames"][0]["line"].as_i64()), (Some("server.js"), Some(4)));
+        session.set_breakpoints("server.js", &[]).unwrap();
+        session.step("continue").unwrap();
+        let t = Instant::now();
+        while !heard.printed().contains("tick") {
+            assert!(t.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        session.kill();
+        assert!(heard.wait("ended")["exitCode"].is_null());
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(child.try_wait().unwrap().is_none(), "the program runs on");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(attach(dir.path(), "site", port, &Value::Null, "none", &heard.emit()).err().unwrap().contains("--inspect"));
+    }
+
     /// The whole round with this computer's Node, as the CI machines have it.
     #[test]
     fn a_node_program_stops_at_a_breakpoint_and_steps() {
@@ -601,7 +821,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(50));
             }
         };
-        let (session, set) = start(dir.path(), "site", &node, &[], "app.js", &json!({ "app.js": [3] }), &emit).unwrap();
+        let (session, set) = start(dir.path(), "site", &node, &[], "app.js", &Setup::default(), &json!({ "app.js": [3] }), "uncaught", &emit).unwrap();
         assert_eq!(set["app.js"][0]["line"], 3);
         let stopped = wait_for("stopped");
         assert_eq!((stopped["reason"].as_str(), stopped["frames"][0]["path"].as_str(), stopped["frames"][0]["line"].as_i64(), stopped["frames"][0]["name"].as_str()), (Some("breakpoint"), Some("app.js"), Some(3), Some("add")));

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::checkpoints::Checkpoints;
-use crate::formula::{Book, cell_name, compute, parse_cell};
+use crate::formula::{Book, Names, cell_name, compute_named, parse_cell};
 use crate::notes::file_name_for;
 
 type Res<T> = Result<T, String>;
@@ -38,6 +38,10 @@ const MAX_STYLED: usize = 20_000;
 /// with, and goes to Excel: by sheet, `formats` (column from 0 → number, currency, percent or date), `widths` (column
 /// → pixels), `header` (the first row is a header) and `freeze` (the first column stays in place).
 const VIEW: &str = ".view.json";
+/// The workbook's named cells and ranges ("Rate" is Budget!B2): `[{ "name", "sheet", "range" }]`, used by formulas and
+/// the Name box, and kept through Excel as defined names.
+const NAMES: &str = ".names.json";
+const MAX_NAMES: usize = 200;
 const VIEW_FORMATS: [&str; 4] = ["number", "currency", "percent", "date"];
 
 /// One sheet's view, checked: only the known fields, each of the right kind; nothing kept for what is not set.
@@ -82,6 +86,12 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(true));
                 }
             }
+            // A protected sheet's cells can't be changed until it is unprotected (Data › Protect sheet).
+            "protect" => {
+                if v.as_bool().ok_or("protect is true or false")? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
             "heights" => {
                 let mut kept = serde_json::Map::new();
                 for (r, h) in v.as_object().ok_or("heights is an object: row (from 0) to pixels")? {
@@ -111,7 +121,7 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(kept.iter().map(crate::xlsx::merge_name).collect::<Vec<_>>()));
                 }
             }
-            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, heights, header, freeze, merges")),
+            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, heights, header, freeze, merges, protect")),
         }
     }
     Ok(out)
@@ -203,6 +213,21 @@ fn border_sides(t: &str) -> String {
 }
 
 /// A kept cell style as an Excel cell's look.
+/// "B2" or "B2:C10" as its corners.
+fn block_of(range: &str) -> Option<((usize, usize), (usize, usize))> {
+    let (a, b) = range.split_once(':').unwrap_or((range, range));
+    let (a, b) = (parse_cell(a.trim())?, parse_cell(b.trim())?);
+    Some(((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))))
+}
+
+/// The kept names as formulas read them.
+fn names_of(kept: &[Value]) -> Names {
+    kept.iter().filter_map(|v| {
+        let (from, to) = block_of(v["range"].as_str()?)?;
+        Some((v["name"].as_str()?.to_lowercase(), (v["sheet"].as_str()?.to_owned(), from, to)))
+    }).collect()
+}
+
 fn look_of(style: &Value) -> crate::xlsx::Look {
     let on = |k: &str| style.get(k).and_then(Value::as_bool).unwrap_or(false);
     let text = |k: &str| style.get(k).and_then(Value::as_str).map(str::to_owned);
@@ -321,7 +346,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet." } }, "required": ["workbook"] } }),
         json!({ "name": "sheets.write", "capability": "sheets.write", "resource_arg": "workbook",
-            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
+            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS, PMT, PV, FV, NPER, RATE, NPV, IRR and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet (or Sheet 1 in a new workbook)." },
                 "cells": { "type": "object", "description": "Address to value, such as {\"E1\": \"Per person\", \"E2\": \"=D2/People!B1\"}.", "additionalProperties": { "type": "string" } },
@@ -436,11 +461,13 @@ impl Sheets {
         let book = self.book(workbook)?;
         let (rows, version) = self.load(workbook, sheet)?;
         let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let values = compute(&map, sheet);
+        let named = self.names(workbook);
+        let names = names_of(&named);
+        let values = compute_named(&map, &names, sheet);
         let charts: Vec<Value> = self.charts(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let rules: Vec<Value> = self.rules(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let styles = self.styles(workbook).remove(sheet).unwrap_or_else(|| json!({}));
-        let mut out = json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles });
+        let mut out = json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles, "names": named });
         // The sheet's view, when the workbook keeps one (a window with none falls back to what this device remembers).
         if let Some(view) = self.views(workbook).remove(sheet) {
             out["view"] = view;
@@ -448,11 +475,24 @@ impl Sheets {
         Ok(out)
     }
 
+    /// Goal Seek: the number for `changing` (a cell name like "B3") that makes `target`'s formula come to `want`.
+    /// Nothing is written; the window writes the answer as an ordinary, undoable change.
+    pub fn goal_seek(&self, workbook: &str, sheet: &str, target: &str, want: f64, changing: &str) -> Res<Value> {
+        let at = |name: &str| crate::formula::parse_cell(name.trim()).ok_or_else(|| format!("{} is not a cell.", name.trim()));
+        let (t, c) = (at(target)?, at(changing)?);
+        let book = self.book(workbook)?;
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        let names = names_of(&self.names(workbook));
+        let value = crate::formula::goal_seek(&map, &names, sheet, t, want, c).map_err(str::to_owned)?;
+        Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
+    }
+
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
     pub fn values(&self, workbook: &str) -> Res<Vec<(String, Vec<Vec<String>>)>> {
         let book = self.book(workbook)?;
         let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        Ok(book.iter().map(|(n, _)| (n.clone(), compute(&map, n))).collect())
+        let names = names_of(&self.names(workbook));
+        Ok(book.iter().map(|(n, _)| (n.clone(), compute_named(&map, &names, n))).collect())
     }
 
     /// Every chart in a workbook, each with the sheet it is on.
@@ -480,6 +520,19 @@ impl Sheets {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
         fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Whether a sheet is protected (its view says `protect`).
+    pub fn is_protected(&self, workbook: &str, sheet: &str) -> bool {
+        self.views(workbook).get(sheet).and_then(|v| v.get("protect")).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Refuses a change to a protected sheet, saying how to unprotect it.
+    fn unprotected(&self, workbook: &str, sheet: &str) -> Res<()> {
+        if self.is_protected(workbook, sheet) {
+            return Err(format!("{sheet} is protected, so its cells can't be changed; unprotect it first (Data › Protect sheet)"));
+        }
+        Ok(())
     }
 
     /// Sets how a sheet is shown (its columns' number formats and widths, its header row, its frozen first column),
@@ -513,6 +566,7 @@ impl Sheets {
     /// checked before anything is kept; then the sheet as it is now.
     pub fn set_sheet_styles(&self, workbook: &str, sheet: &str, asked: &Value) -> Res<Value> {
         self.file(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         let cells = asked.as_object().ok_or("styles are an object of cells, such as {\"A1\": {\"b\": true}}")?;
         if cells.len() > MAX_STYLED {
             return Err(format!("a sheet holds styles for at most {MAX_STYLED} cells"));
@@ -539,6 +593,7 @@ impl Sheets {
     /// sheet's styles as they are now.
     fn change_styles(&self, workbook: &str, sheet: &str, asked: &serde_json::Map<String, Value>) -> Res<serde_json::Map<String, Value>> {
         self.file(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         let mut all = self.styles(workbook);
         let mut cells = all.get(sheet).and_then(Value::as_object).cloned().unwrap_or_default();
         let mut touched = 0usize;
@@ -626,6 +681,59 @@ impl Sheets {
         }
         all.insert(sheet.to_owned(), Value::Object(out));
         self.set_styles(workbook, &all)
+    }
+
+    /// The workbook's named cells and ranges, as kept: `[{ "name": "Rate", "sheet": "Budget", "range": "B2" }]`.
+    pub fn names(&self, workbook: &str) -> Vec<Value> {
+        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(NAMES)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()
+    }
+
+    fn set_names(&self, workbook: &str, names: &[Value]) -> Res<()> {
+        let file = self.folder(workbook)?.join(NAMES);
+        if names.is_empty() {
+            return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
+        }
+        fs::write(file, serde_json::to_string_pretty(names).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Names a cell or range, or changes where a name points (`{ name, sheet, range }`), or takes a name away
+    /// (`{ name, remove: true }`); then the sheet as it is now. Names are not case sensitive.
+    pub fn change_names(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<Value> {
+        self.put_names(workbook, sheet, asked)?;
+        self.read(workbook, sheet)
+    }
+
+    fn put_names(&self, workbook: &str, sheet: &str, asked: &[Value]) -> Res<()> {
+        let sheets = self.sheets_of(workbook)?;
+        let mut names = self.names(workbook);
+        for a in asked {
+            let name = a.get("name").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+            if !crate::formula::is_name(name) {
+                return Err(format!("\"{name}\" cannot be a name: start with a letter, use letters, digits, _ and ., and don't use a cell's name like B2."));
+            }
+            let same = |v: &Value| v["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name));
+            if a.get("remove").and_then(Value::as_bool) == Some(true) {
+                names.retain(|v| !same(v));
+                continue;
+            }
+            let on = a.get("sheet").and_then(Value::as_str).unwrap_or(sheet);
+            if !sheets.iter().any(|s| s == on) {
+                return Err("that sheet is not there".into());
+            }
+            let range = a.get("range").and_then(Value::as_str).map(|r| r.trim().replace('$', "").to_ascii_uppercase()).unwrap_or_default();
+            if block_of(&range).is_none() {
+                return Err(format!("{range} is not a cell or block of cells, such as B2 or B2:B10"));
+            }
+            let entry = json!({ "name": name, "sheet": on, "range": range });
+            let full = names.len() >= MAX_NAMES;
+            match names.iter_mut().find(|v| same(v)) {
+                Some(v) => *v = entry,
+                None if full => return Err(format!("a workbook holds at most {MAX_NAMES} names")),
+                None => names.push(entry),
+            }
+        }
+        names.sort_by_key(|v| v["name"].as_str().unwrap_or_default().to_lowercase());
+        self.set_names(workbook, &names)
     }
 
     /// Every conditional formatting rule in a workbook, each with the sheet it is on, in the order they apply.
@@ -764,6 +872,7 @@ impl Sheets {
         if expect.is_some_and(|e| e != version) {
             return Err("changed elsewhere".into());
         }
+        self.unprotected(workbook, sheet)?;
         if changes.len() > MAX_WRITE {
             return Err(format!("at most {MAX_WRITE} cells at once"));
         }
@@ -791,6 +900,7 @@ impl Sheets {
     /// Puts a row (or column) in before `at`, or takes it out. Formulas are not moved with it.
     pub fn shift(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool) -> Res<Value> {
         let (mut rows, _) = self.load(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         match (what, insert) {
             ("row", true) if at <= rows.len() => rows.insert(at, Vec::new()),
             ("row", false) if at < rows.len() => {
@@ -836,6 +946,7 @@ impl Sheets {
         let mut notes_in = std::mem::take(&mut opened.notes).into_iter();
         let mut merges_in = std::mem::take(&mut opened.merges).into_iter();
         let mut heights_in = std::mem::take(&mut opened.heights).into_iter();
+        let mut protected_in = std::mem::take(&mut opened.protected).into_iter();
         let mut notes: Vec<(String, Vec<crate::xlsx::Note>)> = Vec::new();
         let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
@@ -847,6 +958,8 @@ impl Sheets {
         let mut styles = serde_json::Map::new();
         let mut views = serde_json::Map::new();
         let mut rules: Vec<(String, Vec<crate::xlsx::Rule>)> = Vec::new();
+        let mut renamed: Vec<(String, String)> = Vec::new();
+        let defined = std::mem::take(&mut opened.names);
         for ((((((sheet, mut rows), looks), lists), widths), frozen), sheet_rules) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen).zip(opened.rules) {
             let charts_here = charts_in.next().unwrap_or_default();
             let notes_here = notes_in.next().unwrap_or_default();
@@ -904,6 +1017,9 @@ impl Sheets {
             if frozen.1 {
                 view.insert("freeze".into(), json!(true));
             }
+            if protected_in.next().unwrap_or(false) {
+                view.insert("protect".into(), json!(true));
+            }
             if !merges_here.is_empty() {
                 view.insert("merges".into(), json!(merges_here));
             }
@@ -932,6 +1048,7 @@ impl Sheets {
             if !kept.is_empty() {
                 styles.insert(chosen.clone(), Value::Object(kept));
             }
+            renamed.push((sheet.clone(), chosen.clone()));
             order.push(chosen);
         }
         // The empty first sheet a new workbook starts with goes, unless the file had a sheet by that name.
@@ -952,6 +1069,16 @@ impl Sheets {
                     }
                 }
                 let _ = self.change_rules(&workbook, &sheet, &[want]);
+            }
+        }
+        // Excel's defined names that point at one block of a sheet become the workbook's names.
+        let asked: Vec<Value> = defined.into_iter().filter_map(|d| {
+            let sheet = renamed.iter().find(|(from, _)| from.eq_ignore_ascii_case(&d.sheet))?.1.clone();
+            Some(json!({ "name": d.name, "sheet": sheet, "range": d.range }))
+        }).collect();
+        for want in asked.iter().take(MAX_NAMES) {
+            if let Some(sheet) = want["sheet"].as_str() {
+                let _ = self.put_names(&workbook, sheet, std::slice::from_ref(want));
             }
         }
         // Its charts that Sheets draws, each checked as one a person made.
@@ -986,6 +1113,8 @@ impl Sheets {
     pub fn export_xlsx(&self, workbook: &str) -> Res<Value> {
         let book = self.book(workbook)?;
         let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        let named = self.names(workbook);
+        let names = names_of(&named);
         let styles = self.styles(workbook);
         let looks_of = |n: &str| -> Vec<((usize, usize), crate::xlsx::Look)> {
             styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, look_of(v)))).collect()).unwrap_or_default()
@@ -1022,7 +1151,7 @@ impl Sheets {
             notes
         };
         let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
-            let values = compute(&map, n);
+            let values = compute_named(&map, &names, n);
             let mut looks = looks_of(n);
             let view = views.get(n);
             let columns = |key: &str| -> Vec<(usize, &Value)> { view.and_then(|v| v.get(key)).and_then(Value::as_object).map(|o| o.iter().filter_map(|(c, v)| Some((c.parse().ok()?, v))).collect()).unwrap_or_default() };
@@ -1046,9 +1175,10 @@ impl Sheets {
             let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
             let merges = crate::xlsx::apart(view.and_then(|v| v.get("merges")).and_then(Value::as_array).into_iter().flatten().filter_map(|m| crate::xlsx::parse_merge(m.as_str()?)));
             let heights = view.and_then(|v| v.get("heights")).and_then(Value::as_object).map(|o| o.iter().filter_map(|(r, h)| Some((r.parse().ok()?, u32::try_from(h.as_u64()?).ok()?))).collect()).unwrap_or_default();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights }
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights, protected: on("protect") }
         }).collect();
-        let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
+        let defined: Vec<crate::xlsx::DefinedName> = named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
+        let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let name = crate::notes::write_fresh(&folder, &file_name_for(workbook), "xlsx", &bytes)?;
@@ -1110,6 +1240,15 @@ impl Sheets {
                 }
             }
             self.set_rules(workbook, &rules)?;
+        }
+        let mut names = self.names(workbook);
+        if names.iter().any(|c| c["sheet"] == sheet) {
+            for c in &mut names {
+                if c["sheet"] == sheet {
+                    c["sheet"] = json!(name);
+                }
+            }
+            self.set_names(workbook, &names)?;
         }
         Ok(json!({ "workbook": workbook, "sheet": name }))
     }
@@ -1188,6 +1327,12 @@ impl Sheets {
         let mut views = self.views(workbook);
         if views.remove(sheet).is_some() {
             self.set_views(workbook, &views)?;
+        }
+        let mut names = self.names(workbook);
+        let before = names.len();
+        names.retain(|c| c["sheet"] != sheet);
+        if names.len() != before {
+            self.set_names(workbook, &names)?;
         }
         let mut rules = self.rules(workbook);
         let before = rules.len();
@@ -1274,7 +1419,11 @@ impl Sheets {
                     out["styles"] = Value::Object(self.change_styles(&workbook, &sheet, styles)?);
                 }
                 if !changes.is_empty() {
+                    let before = self.problems(&workbook, &sheet);
                     let after = self.set_cells(&workbook, &sheet, &changes, None)?;
+                    if let Some(said) = crate::sheet_check::after_change(&before, &self.problems(&workbook, &sheet)) {
+                        out["check"] = json!(said);
+                    }
                     // What the changed cells came to, so the agent can check its formulas.
                     let shown: serde_json::Map<String, Value> = changes.iter().map(|(r, c, _)| (cell_name(*r, *c), after["values"][*r][*c].clone())).collect();
                     out["values"] = Value::Object(shown);
@@ -1284,6 +1433,15 @@ impl Sheets {
             _ => return Err("unknown tool".into()),
         };
         Ok(result.to_string())
+    }
+
+    /// What a careful read of one sheet finds wrong (errors, broken patterns, totals that miss rows).
+    pub fn problems(&self, workbook: &str, sheet: &str) -> Vec<crate::sheet_check::Problem> {
+        let Ok(book) = self.book(workbook) else { return Vec::new() };
+        let Some((_, raw)) = book.iter().find(|(n, _)| n == sheet) else { return Vec::new() };
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        let names = names_of(&self.names(workbook));
+        crate::sheet_check::check(raw, &crate::formula::compute_named(&map, &names, sheet))
     }
 
     fn checkpoint(&self, why: &str) {
@@ -1335,6 +1493,37 @@ mod tests {
             assert!(s.run("sheets.write", &json!({ "workbook": "Plan", "styles": bad.clone() })).is_err(), "{bad}");
         }
         assert!(s.set_sheet_styles("Plan", "Sheet 1", &json!({ "A1": { "pick": (0..60).map(|i| format!("c{i}")).collect::<Vec<_>>() } })).is_err());
+    }
+
+    #[test]
+    fn named_cells_work_in_formulas_follow_their_sheet_and_go_through_excel() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Loan", "cells": { "A1": "Rate", "B1": "6%", "A2": "Cost", "B2": "100", "B3": "250", "C1": "=SUM(Costs)*(1+rate)" } })).unwrap();
+        assert_eq!(s.read("Loan", "Sheet 1").unwrap()["values"][0][2], "#NAME?");
+        let read = s.change_names("Loan", "Sheet 1", &[json!({ "name": "Rate", "range": "$b$1" }), json!({ "name": "Costs", "range": "B2:B3" })]).unwrap();
+        assert_eq!(read["values"][0][2], "371");
+        assert_eq!(read["names"], json!([{ "name": "Costs", "sheet": "Sheet 1", "range": "B2:B3" }, { "name": "Rate", "sheet": "Sheet 1", "range": "B1" }]));
+        // A name points somewhere else; a cell's name, a bad block or a missing sheet is refused.
+        assert_eq!(s.change_names("Loan", "Sheet 1", &[json!({ "name": "rate", "range": "B2" })]).unwrap()["values"][0][2], "35350");
+        for bad in [json!({ "name": "B2", "range": "B1" }), json!({ "name": "Two words", "range": "B1" }), json!({ "name": "Ok", "range": "B1:" }), json!({ "name": "Ok", "sheet": "Nope", "range": "B1" })] {
+            assert!(s.change_names("Loan", "Sheet 1", &[bad.clone()]).is_err(), "{bad}");
+        }
+        // Through Excel as defined names, and back.
+        let saved = s.export_xlsx("Loan").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Loan again.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let back = s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap();
+        assert_eq!(back["names"], json!([{ "name": "Costs", "sheet": "Sheet 1", "range": "B2:B3" }, { "name": "rate", "sheet": "Sheet 1", "range": "B2" }]));
+        assert_eq!(back["values"][0][2], "35350");
+        // Renaming the sheet takes its names along; removing it takes them away.
+        s.add_sheet("Loan", "Other").unwrap();
+        s.rename_sheet("Loan", "Sheet 1", "Money").unwrap();
+        assert_eq!(s.names("Loan")[0]["sheet"], "Money");
+        s.remove_sheet("Loan", "Money").unwrap();
+        assert!(s.names("Loan").is_empty());
+        let removed = s.change_names("Loan", "Other", &[json!({ "name": "Gone", "range": "A1" })]).unwrap();
+        assert_eq!(removed["names"].as_array().unwrap().len(), 1);
+        assert!(s.change_names("Loan", "Other", &[json!({ "name": "gone", "remove": true })]).unwrap()["names"].as_array().unwrap().is_empty());
     }
 
     #[test]
@@ -1460,6 +1649,32 @@ mod tests {
         s.set_sheet_view("Trip", "Costs", &json!({})).unwrap();
         assert!(!s.folder("Trip").unwrap().join(VIEW).exists());
         assert!(s.read("Trip", "Costs").unwrap().get("view").is_none());
+    }
+
+    #[test]
+    fn a_protected_sheet_refuses_changes_to_its_cells_and_goes_through_excel() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        assert_eq!(s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": true, "freeze": true })).unwrap()["view"], json!({ "protect": true, "freeze": true }));
+        assert!(s.is_protected("Trip", "Sheet 1"));
+        let said = s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap_err();
+        assert!(said.contains("protected"), "{said}");
+        assert!(s.shift("Trip", "Sheet 1", "row", 0, true).is_err());
+        assert!(s.set_sheet_styles("Trip", "Sheet 1", &json!({ "A1": { "b": true } })).is_err());
+        assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "B2": "30" } })).is_err());
+        assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "b": true } } })).is_err());
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][1][1], "10");
+        // Through Excel and back it stays protected.
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip locked.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let name = made["name"].as_str().unwrap().to_owned();
+        assert!(s.is_protected(&name, "Sheet 1"));
+        assert_eq!(s.read(&name, "Sheet 1").unwrap()["cells"][1][1], "10");
+        // Unprotected, it takes changes again.
+        s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": false })).unwrap();
+        s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap();
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][1][1], "20");
     }
 
     #[test]
@@ -1598,5 +1813,15 @@ mod tests {
         let listed: Value = serde_json::from_str(&s.run("sheets.list", &json!({})).unwrap()).unwrap();
         assert_eq!(listed[0]["sheets"], json!(["Sheet 1", "Flights"]));
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "nope": "1" } })).is_err());
+    }
+
+    #[test]
+    fn a_write_that_breaks_the_sheet_is_told_so() {
+        let (_d, s) = store();
+        let ok: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Costs", "cells": { "A1": "Item", "B1": "Cost", "A2": "Pens", "B2": "4", "A3": "Ink", "B3": "20", "A4": "Tape", "B4": "3", "A5": "Total", "B5": "=SUM(B2:B4)" } })).unwrap()).unwrap();
+        assert!(ok.get("check").is_none(), "{ok}");
+        let bad: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Costs", "cells": { "A5": "Glue", "B5": "2", "A6": "Total", "B6": "=SUM(B2:B4)", "C2": "=B2/0" } })).unwrap()).unwrap();
+        let said = bad["check"].as_str().unwrap();
+        assert!(said.contains("B6") && said.contains("C2"), "{said}");
     }
 }

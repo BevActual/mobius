@@ -77,9 +77,17 @@ test('web pages cannot see Node, Electron, or the Mobius bridge', { tag: '@shell
   await expect(tabTitles()).toHaveText(['probe:undefined,undefined,undefined,undefined,undefined']);
 });
 
-test('pages are denied every permission', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+test('a page asks before it uses the location, and Don\'t allow refuses it', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await address().fill(fixture.origin + '/perm');
   await address().press('Enter');
+  // Chromium (Windows) waits for the person on the strip; the system web view on Linux refuses without asking.
+  const prompt = mobius.shell.getByRole('alertdialog', { name: /wants to use your location/ });
+  await expect.poll(async () => (await prompt.isVisible()) || (await tabTitles().allTextContents()).includes('perm:denied'), { timeout: 15_000 }).toBe(true);
+  if (await prompt.isVisible()) {
+    await expect(prompt).toContainText('127.0.0.1');
+    await prompt.getByRole('button', { name: "Don't allow" }).click();
+    await expect(prompt).toBeHidden();
+  }
   await expect(tabTitles()).toHaveText(['perm:denied']);
 });
 

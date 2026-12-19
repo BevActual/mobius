@@ -40,7 +40,7 @@ const NO_TESTS: CodeTests = { command: null, suggested: null, running: false, la
 /** The Code app's state: projects, the open project's files, the open file as typed, and its tests. */
 export function useCode(active = true) {
   const api = window.mobius.code;
-  const [projects, setProjects] = useState<{ name: string }[]>([]);
+  const [projects, setProjects] = useState<{ name: string; folder?: string }[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [entries, setEntries] = useState<CodeEntry[]>([]);
   const [open, setOpen] = useState<CodeFile | null>(null);
@@ -88,6 +88,9 @@ export function useCode(active = true) {
     if (tree && !isNotesFailure(tree)) setEntries(tree.entries);
     setGit(state && !isNotesFailure(state) ? state : { repo: false });
   }, [api]);
+
+  /** Reads the open project's files and git state again (after Fetch, say), leaving the open file and what is typed. */
+  const refreshGit = useCallback(async () => { const name = live.current.project; if (name) await loadTree(name); }, [loadTree]);
 
   const loadTests = useCallback(async (name: string) => {
     const t = await api?.testCommand(name);
@@ -264,6 +267,34 @@ export function useCode(active = true) {
     return made.name;
   }, [api, refresh, openProject]);
 
+  /** A folder elsewhere on this computer, chosen in the system's dialog, opened where it is. */
+  const openFolder = useCallback(async () => {
+    const made = await api?.openFolder?.();
+    if (!made || isNotesFailure(made)) { setMessage(made ? made.message : 'Opening folders is not available.'); return null; }
+    if (!made.ok) return null;
+    await refresh();
+    await openProject(made.name);
+    return made.name;
+  }, [api, refresh, openProject]);
+
+  /** Takes a linked folder off the list; its files stay where they are. */
+  const forgetFolder = useCallback(async (name: string) => {
+    const gone = await api?.forgetFolder?.(name);
+    if (!gone || isNotesFailure(gone)) { if (gone) setMessage(gone.message); return false; }
+    if (live.current.project === name) setProject(null);
+    await refresh();
+    return true;
+  }, [api, refresh]);
+
+  /** A repository copied from its address into a new project, then opened. */
+  const cloneRepo = useCallback(async (url: string, name?: string) => {
+    const made = await api?.clone?.(url, name);
+    if (!made || isNotesFailure(made)) { setMessage(made ? made.message : 'Cloning is not available.'); return null; }
+    await refresh();
+    await openProject(made.name);
+    return made.name;
+  }, [api, refresh, openProject]);
+
   /** A folder on another machine opened as a project (see code_remote.rs): copied here, its commands run there. */
   const openRemote = useCallback(async (name: string, kind: 'ssh' | 'wsl', target: string, path: string) => {
     const made = await api?.remoteOpen?.(name, kind, target, path);
@@ -389,10 +420,10 @@ export function useCode(active = true) {
     await loadProcesses();
   }, [api, loadProcesses]);
 
-  const commit = useCallback(async (message: string) => {
+  const commit = useCallback(async (message: string, amend = false) => {
     const now = live.current;
     if (!api || !now.project) return false;
-    const done = await api.commit(now.project, message);
+    const done = await api.commit(now.project, message, amend);
     if (isNotesFailure(done)) { setMessage(done.message); return false; }
     setMessage('');
     await loadTree(now.project);
@@ -432,7 +463,7 @@ export function useCode(active = true) {
 
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
-    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, openProject, openFile, save, write, reload, createProject, createFile, removeFile, setTestCommand, runTests, stopTests,
+    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, openFile, save, write, reload, createProject, openFolder, forgetFolder, cloneRepo, createFile, removeFile, setTestCommand, runTests, stopTests,
     openRemote, remote, pullRemote, pulling, style,
   };
 }

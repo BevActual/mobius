@@ -116,6 +116,11 @@ impl Index {
         Index { root: root.into(), file: file.into() }
     }
 
+    /// The index file, open, for other searches kept beside it (search.similar's photo looks).
+    pub(crate) fn connection(&self) -> Res<Connection> {
+        self.open()
+    }
+
     fn open(&self) -> Res<Connection> {
         if let Some(parent) = self.file.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;

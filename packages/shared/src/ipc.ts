@@ -10,6 +10,18 @@ import { DEFAULT_LANGUAGE, isLanguage, type LanguageId } from './language';
 /** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
 export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
 
+/** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
+ * second in 1 or 2 channels (0 channels: no sound). */
+export interface Mp4Shape {
+  width: number;
+  height: number;
+  fps: number;
+  sampleRate: number;
+  channels: number;
+  /** 'h264': the window encodes the picture itself (WebCodecs VideoEncoder, `avc: { format: 'annexb' }`) and sends each chunk with `coded`. */
+  video?: 'h264';
+}
+
 export interface Bounds { x: number; y: number; width: number; height: number }
 
 export interface BrowserTabState {
@@ -307,6 +319,8 @@ export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
+/** One earlier version of a password entry, as the vault keeps it. */
+export interface PasswordVersion { index: number; modified: string | null; title: string; username: string; url: string; hasPassword: boolean; /** Its password differs from the version after it. */ passwordChanged: boolean }
 export interface PasswordListed {
   id: string;
   group: string | null;
@@ -420,6 +434,12 @@ export interface MailPerson { name: string; email: string }
 /** A message in the Mail app's list. `box` is inbox or sent; `category` is sorted on this computer. */
 export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
+/** A Mail rule: when new mail matches every part of `when` given (case does not matter), `then` is done to it. Rules file and mark mail; they never send or delete for good. */
+/** An away reply, kept and sent by the account's own mail server (ManageSieve): Mobius sends nothing. Days are YYYY-MM-DD. */
+export interface MailAway { on: boolean; subject: string; body: string; start: string | null; end: string | null; /** Each sender is answered at most once in this many days. */ days: number }
+/** What an account's server can do about an away reply: `why` says why not, or where to set it instead. */
+export interface MailAwayState { available: boolean; why: string | null; /** First and last days can be set. */ dates: boolean; away: MailAway }
+export interface MailRule { id: string; name: string; on: boolean; when: { from?: string; to?: string; subject?: string; words?: string; /** Only mail from a mailing list. */ list?: boolean }; then: { category?: MailCategory; read?: boolean; flag?: boolean; archive?: boolean; /** To Trash. */ trash?: boolean } }
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
 export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number; /** An invitation's calendar part, shown as the invitation. */ calendar?: boolean }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null; /** The calendar invitation it carries. */ invite?: MailInvite }
 export type MailInviteAnswer = 'accepted' | 'tentative' | 'declined';
@@ -447,9 +467,13 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 /** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
-export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView }
+export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
+export interface SheetName { name: string; sheet: string; range: string }
+/** Names a cell or range (or points a name somewhere else), or takes a name away. */
+export type NameChange = { name: string; sheet?: string; range: string } | { name: string; remove: true };
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
-export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[] }
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[]; /** Protected (Excel's Protect Sheet): its cells can't be changed until it is unprotected. */ protect?: boolean }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
@@ -499,18 +523,40 @@ export interface CodeCellResult { ok: true; stdout: string; result: string | nul
   table?: { columns: string[]; rows: DbCell[][]; total: number } | null }
 /** One of a notebook kernel's variables: its type's name, its size (rows × columns, items) and a short look at it. */
 export interface NotebookVar { name: string; type: string; size: string; value: string }
+/** A Code project's own tool servers: the file they are listed in, whether the person allowed that file, and each one. */
+export interface CodeProjectServers { ok: true; file?: string; trusted?: boolean; servers: { name: string; what: string; running: boolean; error?: string | null }[]; skipped?: { name: string; why: string }[] }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
-export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean }
+/** A failing test or error read out of a run's output: its name (none for an error in a file), place and message. */
+export interface CodeTestFailure { name: string | null; file: string | null; line: number | null; message: string }
+export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean; /** What failed, read out of the output (cargo, Jest, Vitest, pytest, go, tsc, ESLint); empty when it passed or nothing was recognised. */ failures?: CodeTestFailure[] }
+/** A real terminal of the Terminal app: a shell on a pty that the person types into. `code` is set once it ended. */
+export interface TerminalSession { id: number; shell: string; cwd: string; started: number; cols: number; rows: number; running: boolean; code: number | null }
+/** What a terminal printed (text with its escape sequences, for the window to draw); `end` is how many bytes it printed in all. */
+export interface TerminalOutput { id: number; data: string; end: number }
+
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
+/** Changes put aside with git stash. */
+export interface CodeStash { index: number; message: string; branch: string; when: string }
+export type CodeGit = { repo: false } | { repo: true; branch: string; /** The last commit's id, when git has it at hand. */ head?: string | null; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** Commits on the remote branch not yet here (as of the last fetch). */ behind?: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
 /** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
 export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
 /** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
 /** A variable of a stopped program; `ref` above 0 opens to more (`code.debugVariables`). */
 export interface CodeDebugVariable { name: string; value: string; type: string | null; ref: number }
+/** A breakpoint as the debugger takes it, its line from 1. With a `condition` the program stops only when it holds; with
+ * a `log` it prints that text instead of stopping, each `{expression}` in it worked out. */
+export interface CodeBreakpoint { line: number; condition?: string; log?: string }
+/** A breakpoint as it was set; `problem` says why one could not be. */
+export interface CodeBreakpointSet { line: number; verified: boolean; problem?: string }
+/** Which errors stop a program: none, those nothing handles, or all. */
+export type CodeDebugErrors = 'none' | 'uncaught' | 'all';
+/** How a program is started: its arguments as typed, names added to its environment, a folder in the project to run in. */
+export interface CodeDebugHow { args?: string; env?: Record<string, string>; cwd?: string; errors?: CodeDebugErrors }
+/** One change of a file, for staging it alone: [first line, count] on each side, lines from 1 (with a count of 0, after that line). */
+export interface CodePart { id: string; old: [number, number]; new: [number, number] }
 /** A frame of a stopped program's stack: lines from 1; `path` is the project's own when the file is in it. */
 export interface CodeDebugFrame { id: number; name: string; path: string | null; line: number; column: number }
 /** A scope of a frame; the first one comes opened, with its variables. */
@@ -540,6 +586,8 @@ export interface CodeGrammar { language: string; scope?: string; extension?: str
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
 export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
+/** A passage `code.find` matched: its file, lines (from 1) and code. */
+export interface CodeFound { path: string; from: number; to: number; score: number; code: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -667,7 +715,7 @@ export interface MessagesTeamPerson { account: string; user: string; name: strin
 /** One person's end-to-end key for a team call: their LiveKit identity, Matrix id, the key (base64) and when it was sent (ms). */
 export interface MessagesCallKey { identity: string; user: string; key: string; at: number }
 export interface MessagesCallPass { url: string; token: string; call: string }
-export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
+export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean; /** Mobius's answer to someone's "@Mobius" (drawn with Mobius's dashed edge): its turn on the asker's computer, and how many changed files wait for them to keep or discard. */ mobius?: { conversation: string; changed: number } }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
 
@@ -767,6 +815,8 @@ export type LaunchChoice =
   | { kind: 'new-tab' }
   | { kind: 'mobius' }
   | { kind: 'ask'; text: string }
+  /** Start a task with these words: it runs in the background, and lands in the Inbox. */
+  | { kind: 'task'; text: string }
   | { kind: 'ask-about'; app: string; label: string; detail?: string }
   /** Something the main window found for the launcher's window (`LauncherAnswer`), or one of its commands, by id. */
   | { kind: 'found'; id: string }
@@ -784,6 +834,9 @@ export interface SystemApp {
   id: string;
 }
 
+/** One check on a pull request (CI), as a person reads it. */
+export interface CodeCheck { name: string; state: 'pass' | 'fail' | 'pending'; link: string }
+
 /** A file found on the computer; `path` is what `openFile` and `reveal` take. */
 export interface SystemFile {
   name: string;
@@ -798,9 +851,46 @@ export interface SystemCommand {
 
 /** What the main window found for the words typed in the launcher's own window, and every command it offers now. */
 
+/** What the Live bar shows, worked out in the main window (LiveBar.tsx) and drawn there or in its own window. */
+export interface LiveBarView {
+  state: string;
+  step: string;
+  mode: 'listening' | 'working' | 'waiting' | 'stopped';
+  /** How loud your voice is now, 0 to 1, while it hears you. */
+  voice: number;
+  line: { who: 'You' | 'Mobius'; text: string } | null;
+  countdown: { what: string; until: number } | null;
+  canTakeOver: boolean;
+  canHandBack: boolean;
+  canStop: boolean;
+  /** Mobius asking for, using or giving back the person's mouse or keyboard ("I need the mouse for a moment"). */
+  borrow?: BorrowNotice | null;
+}
+
+/** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
+export interface BorrowNotice {
+  state: 'asking' | 'using' | 'given';
+  needs: 'mouse' | 'keys' | 'both' | null;
+  text: string;
+}
+
+/** A borrow notice as the shell sends it, checked; `none` (or anything malformed) is null. */
+export function parseBorrowNotice(value: unknown): BorrowNotice | null {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (v.state !== 'asking' && v.state !== 'using' && v.state !== 'given') return null;
+  const needs = v.needs === 'mouse' || v.needs === 'keys' || v.needs === 'both' ? v.needs : null;
+  return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
+}
+
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip';
+
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip'];
+
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
   commands: { id: string; label: string; detail?: string }[];
+  /** Asked with nothing typed: the launcher's widgets as the main window has them (next event, due today...). */
+  widgets?: { id: string; app: string; title: string; value: string; detail?: string; quiet?: boolean }[];
 }
 
 /** An answer as it arrives from the main window, checked: what is malformed is left out. */
@@ -812,9 +902,15 @@ export function parseLauncherAnswer(value: unknown): LauncherAnswer {
     const id = str(r.id, 400); const label = str(r.label, 400); const detail = str(r.detail, 400); const app = str(r.app, 40);
     return id && label ? [{ id, label, ...(detail ? { detail } : {}), ...(app ? { app } : {}) }] : [];
   });
+  const widgets = (Array.isArray(v.widgets) ? v.widgets.slice(0, 8) : []).flatMap((row) => {
+    const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+    const id = str(r.id, 40); const app = str(r.app, 40); const title = str(r.title, 100); const value = str(r.value, 400); const detail = str(r.detail, 400);
+    return id && app && title && value ? [{ id, app, title, value, ...(detail ? { detail } : {}), ...(r.quiet === true ? { quiet: true } : {}) }] : [];
+  });
   return {
     items: rows(v.items, 40).flatMap((r) => (r.app ? [{ ...r, app: r.app }] : [])),
     commands: rows(v.commands, 400).map(({ app: _app, ...r }) => r),
+    ...(widgets.length ? { widgets } : {}),
   };
 }
 
@@ -831,6 +927,7 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
     case 'new-tab': return { kind: 'new-tab' };
     case 'mobius': return { kind: 'mobius' };
     case 'ask': { const t = text('text', 20000); return t !== null ? { kind: 'ask', text: t } : null; }
+    case 'task': { const t = text('text', 20000); return t !== null && t.trim() ? { kind: 'task', text: t } : null; }
     case 'ask-about': {
       const app = text('app', 40) ?? ''; const label = text('label', 400); const detail = text('detail', 2000);
       return label ? { kind: 'ask-about', app, label, ...(detail ? { detail } : {}) } : null;
@@ -838,6 +935,18 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
     case 'found': case 'command': { const id = text('id', 400); return id ? (v.kind === 'found' ? { kind: 'found', id } : { kind: 'command', id }) : null; }
     default: return null;
   }
+}
+
+export type UiEngineChoice = 'auto' | 'chromium' | 'webview';
+/** What draws Mobius's window: the choice, what this run uses, and whether Chromium failed and it fell back. */
+export interface UiEngineState {
+  choice: UiEngineChoice;
+  running: 'chromium' | 'webview';
+  fellBack: boolean;
+  chromiumByDefault: boolean;
+  available: boolean;
+  /** Whether Chromium draws with the GPU this start; null before it starts (older shells leave it out). */
+  gpu?: boolean | null;
 }
 
 export interface MobiusBridge {
@@ -907,6 +1016,11 @@ export interface MobiusBridge {
     /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
   };
+  /** Starting Mobius when you sign in to the computer (Windows for now), waiting in the tray. The tray's tick is the same. */
+  startup?: {
+    get(): Promise<{ available: boolean; enabled: boolean }>;
+    set(on: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
   /** Little Mobius: a small window, kept above other apps, with the conversation and nothing else. */
   mini: {
     open(): Promise<void>;
@@ -917,6 +1031,24 @@ export interface MobiusBridge {
     setOnTop(onTop: boolean): Promise<void>;
     /** Says when Little Mobius opens or closes. */
     onChange(listener: (open: boolean) => void): () => void;
+  };
+  /**
+   * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
+   * small window of its own at the top of the screen. The main window works it out and hands it over (`push`); the bar's
+   * window draws it (`last`, `onState`) and hands back what is pressed (`act`, heard in the main window by `onAct`).
+   */
+  liveBar?: {
+    show(): Promise<void>;
+    hide(): Promise<void>;
+    push(view: LiveBarView): Promise<void>;
+    last(): Promise<LiveBarView | null>;
+    onState(listener: (view: LiveBarView) => void): () => void;
+    act(action: LiveBarAction): Promise<void>;
+    onAct(listener: (action: LiveBarAction) => void): () => void;
+    /** Mobius asking for, using or giving back the person's mouse or keyboard. */
+    onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
+    /** The person's answer to that ask: not now, or skip this step. */
+    answerBorrow?(answer: 'later' | 'skip'): Promise<void>;
   };
   /**
    * The launcher from anywhere, in its own small window over other apps. That window hides itself or hands what was
@@ -969,6 +1101,23 @@ export interface MobiusBridge {
     /** Shows a file the last `files()` found in its folder. */
     reveal(path: string): Promise<{ ok: boolean }>;
   };
+  /**
+   * MP4 films (H.264 picture, AAC sound) made by the system's own encoders: Windows' Media Foundation for now
+   * (docs/design/mp4-export.md). The window draws each frame and mixes the sound and hands them over in order; `frame`
+   * and `sound` wait while the encoder is behind. Elsewhere `open` says it is not available here.
+   */
+  mp4?: {
+    open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
+    /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
+    frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** A frame already encoded as H.264 (Annex B), for a film opened with `video: 'h264'`. The first is a key frame with its SPS and PPS. */
+    coded(id: number, atUs: number, key: boolean, h264: Uint8Array): Promise<void>;
+    /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */
+    sound(id: number, atUs: number, pcm: Uint8Array): Promise<void>;
+    /** Closes the film and gives it back as bytes, to save where the app keeps its exports. */
+    finish(id: number): Promise<Uint8Array>;
+    cancel(id: number): Promise<void>;
+  };
   /** Separate sets of data (Personal, Work…). Switching starts Mobius again with the other one. */
   profiles?: {
     list(): Promise<ProfilesState>;
@@ -1017,6 +1166,8 @@ export interface MobiusBridge {
     keep?(text: string, on: boolean): Promise<{ ok: true } | AgentFailure>;
     /** Undo of Not true: the fact comes back as it was. */
     restore?(text: string, category: MemoryCategory, source: string): Promise<{ ok: true } | AgentFailure>;
+    /** What the person said when they discarded a change ("too formal"), kept as learned until they keep it. */
+    learn?(text: string, category: MemoryCategory, source: string): Promise<{ ok: true } | AgentFailure>;
     /** The agent remembered or forgot something, or it was forgotten in Settings. */
     onChange(listener: () => void): () => void;
   };
@@ -1039,6 +1190,33 @@ export interface MobiusBridge {
      */
     onQuitting(listener: () => void): () => void;
     savedForQuit(): Promise<void>;
+    /** The tray's Quit while conversations are still working (how many): ask, and call `quit()` if they choose to. */
+    onQuitAsk?(listener: (working: number) => void): () => void;
+    /** Quit now, as the tray's Quit does when nothing is working. */
+    quit?(): Promise<void>;
+  };
+  /** Which web engine draws Mobius's own window, from the next start (Settings › General). */
+  uiEngine?: {
+    get(): Promise<UiEngineState>;
+    set(choice: UiEngineChoice): Promise<UiEngineState>;
+  };
+  /** Mobius as the default browser (Windows), and links other programs hand it. */
+  defaultBrowser?: {
+    get(): Promise<{ available: boolean; isDefault: boolean }>;
+    /** Registers Mobius as a browser and opens Windows' Default apps page at it, where the person chooses. */
+    make(): Promise<void>;
+    /** Links that started Mobius, once. */
+    takeLinks(): Promise<string[]>;
+    /** Links opened from another program while Mobius runs. */
+    onLinks(listener: (links: string[]) => void): () => void;
+  };
+  /**
+   * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
+   * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.
+   */
+  uiState?: {
+    save(state: Record<string, string>): Promise<void>;
+    load(): Promise<Record<string, string> | null>;
   };
   /** The renderer can see whether the core is up. It cannot call the core: only the main process can. */
   core: {
@@ -1049,7 +1227,7 @@ export interface MobiusBridge {
   agent: {
     /** `plan` asks the agent for a plan only: it proposes the steps and does nothing until the person starts it. */
     /** `options.images` attaches pictures, as `data:` URLs, for models that read them. `options.app` is the app it was sent from (Settings, Usage). */
-    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high' }): Promise<AgentResult<{ turn: number }>>;
+    send(conversation: string, text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; images?: string[]; app?: string; /** Reads to do before the model is asked: a suggestion's own. */ reads?: readonly { tool: string; arguments: Record<string, unknown> }[]; /** The turn is done once its changes are made, with no closing answer. */ finish?: boolean; /** Only the tools of these apps are offered (tasks, calendar): the part of a tool's name before the dot. */ tools?: readonly string[]; /** How hard the model thinks for this turn: a suggestion whose work is laid out needs little. */ effort?: 'none' | 'low' | 'medium' | 'high'; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }): Promise<AgentResult<{ turn: number }>>;
     /** The models the server offers, for the switcher. */
     models(): Promise<AgentResult<{ models: string[] }>>;
     /** Use another model on the same server, with everything else as it was. */
@@ -1120,6 +1298,22 @@ export interface MobiusBridge {
     setAutostart(on: boolean): Promise<ModelsResult>;
     onEvent(listener: (event: ModelsEvent) => void): () => void;
   };
+  /**
+   * What web pages may use (camera, microphone, screen, location, notifications), per site. A page that asks waits for
+   * the person's answer on the Browser's strip unless they chose for its site before. Only the Tauri shell has it.
+   */
+  sitePermissions?: {
+    /** Requests waiting for an answer, oldest first. */
+    waiting(): Promise<SitePermissionAsk[]>;
+    /** Answers request `id`: allowed or not, and kept for the site on every visit or only this time. */
+    answer(id: number, allow: boolean, keep: boolean): Promise<boolean>;
+    /** Sites with a kept choice. */
+    list(): Promise<SitePermissionKept[]>;
+    /** Forgets what was kept for a site: its pages ask again. */
+    forget(origin: string): Promise<boolean>;
+    onWaiting(listener: (waiting: SitePermissionAsk[]) => void): () => void;
+    onKept(listener: (kept: SitePermissionKept[]) => void): () => void;
+  };
   bookmarks: {
     /** Saved pages, newest first. An empty query lists them all. */
     get(query: string): Promise<BookmarkEntry[]>;
@@ -1127,6 +1321,10 @@ export interface MobiusBridge {
     toggle(): Promise<boolean>;
     remove(url: string): void;
     onChanged(listener: () => void): () => void;
+    /** Settings > Browser: the other browsers on this computer (Chrome, Edge, Brave) with profiles to bring over. */
+    importSources?(): Promise<ImportSource[]>;
+    /** Adds the profile's bookmarks and/or history. Pages already in Mobius stay as they are. */
+    importFrom?(browser: string, profile: string, what: { bookmarks: boolean; history: boolean }): Promise<ImportResult>;
   };
   /** Settings > Providers. Only the Tauri shell has it. */
   providers?: {
@@ -1159,6 +1357,10 @@ export interface MobiusBridge {
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
+    /** The models that can listen to recordings, on gateways with a key (Settings, Models, Hearing), and the one chosen. */
+    hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
+    /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
+    useHearing?(id: string, model?: string): Promise<AgentResult>;
     onChanged(listener: () => void): () => void;
   };
   /** Other apps using Mobius's tools over MCP. Only the Tauri shell has it. */
@@ -1177,6 +1379,8 @@ export interface MobiusBridge {
     local?(job: 'listen' | 'speak'): Promise<{ ok: true; ready: boolean; url: string } | { ok: false; error: string }>;
     /** Words read aloud with the service chosen for speaking, as a data: URL of the sound. `setup` when nothing is chosen. */
     speak?(text: string): Promise<{ ok: true; audio: string } | { ok: false; error: string; setup?: boolean }>;
+    /** Starts loading listening and speaking on this computer (when they are chosen), so the first answer isn't kept waiting. */
+    warm?(): Promise<{ ok: true }>;
     /** Listening on this computer, for free: whether the program and a Whisper model (the chosen one when none is named) are here. */
     deviceStatus?(model?: DeviceModel): Promise<DeviceVoiceStatus | { ok: false; error: string }>;
     /** Downloads the program and the model, checked against their pinned SHA-256s; progress comes through `onDevice`. */
@@ -1399,6 +1603,10 @@ export interface MobiusBridge {
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** "@Mobius" in a Matrix conversation, from the person's own Send after their message went (`about` = that message's
+     * id; `thread` when asked in a thread). Mobius reads that conversation as this person can, answers in its thread when
+     * the turn ends, and its changes wait for this person in Mobius. Answers the turn's conversation. */
+    askMobius?(account: string, channel: string, ask: { ask: string; about?: string; thread?: string }): Promise<{ conversation: string } | NotesFailure>;
     /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
     teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[]; /** This person's own Matrix id. */ me?: string } | NotesFailure>;
     /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
@@ -1634,6 +1842,17 @@ export interface MobiusBridge {
     /** Undo all: put back everything the last kept plan did. */
     undoPlan?(): Promise<{ ok: true } | NotesFailure>;
     archive?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
+    /** The person's rules, in the order they run on new mail. */
+    rules?(): Promise<MailRule[] | NotesFailure>;
+    /** Adds a rule (no id) or changes one; answers it as kept (a name is made when none was given). */
+    saveRule?(rule: Partial<MailRule>): Promise<MailRule | NotesFailure>;
+    deleteRule?(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Runs a rule now on the mail already in the inbox; answers how many messages it changed. */
+    applyRule?(id: string): Promise<{ ok: true; count: number } | NotesFailure>;
+    /** The account's away reply as its mail server keeps it, or why it can't be set from here. */
+    away?(account: string): Promise<MailAwayState | NotesFailure>;
+    /** Sets the away reply on the account's mail server, which sends it; answers it as kept (tidied). */
+    setAway?(account: string, away: MailAway): Promise<MailAwayState | NotesFailure>;
     /** Delete to Trash (the server's too), or put back in the inbox. */
     trash?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     /** Out of the inbox until then (null: back now). */
@@ -1661,6 +1880,8 @@ export interface MobiusBridge {
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
+    /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
+    goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
     duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     /** An Excel file (base64) as a new workbook named after it; `cut` when part of it was past Sheets' limits. */
@@ -1676,6 +1897,8 @@ export interface MobiusBridge {
     charts?(workbook: string, sheet: string, charts: ChartChange[]): Promise<SheetData | NotesFailure>;
     /** Adds, changes (by id) or removes conditional-formatting rules on one sheet. */
     rules?(workbook: string, sheet: string, rules: RuleChange[]): Promise<SheetData | NotesFailure>;
+    /** Names cells or ranges of the workbook, or takes names away; gives the sheet back. */
+    names?(workbook: string, sheet: string, names: NameChange[]): Promise<SheetData | NotesFailure>;
     /** Every styled cell of a sheet (what is left out is plain); gives the sheet back. */
     styles?(workbook: string, sheet: string, styles: SheetStyles): Promise<SheetData | NotesFailure>;
     /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
@@ -1684,8 +1907,15 @@ export interface MobiusBridge {
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
   code?: {
-    projects(): Promise<{ name: string; modified: number }[] | NotesFailure>;
+    /** `folder` is where a linked project lives: a folder elsewhere on the computer, opened where it is. */
+    projects(): Promise<{ name: string; modified: number; folder?: string }[] | NotesFailure>;
     createProject(name: string): Promise<{ name: string } | NotesFailure>;
+    /** Asks the person to choose a folder on this computer and opens it as a project, where it is. */
+    openFolder?(): Promise<{ ok: true; name: string } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Takes a linked folder off the list of projects; its files stay where they are. */
+    forgetFolder?(project: string): Promise<{ name: string; removed: true } | NotesFailure>;
+    /** Copies a repository from its address into a new project (the system's git). */
+    clone?(url: string, name?: string): Promise<{ ok: true; name: string } | NotesFailure>;
     tree(project: string): Promise<{ project: string; entries: CodeEntry[]; truncated: boolean } | NotesFailure>;
     read(project: string, path: string): Promise<CodeFile | NotesFailure>;
     /** Refused with `conflict` when the file changed since `base`. */
@@ -1724,9 +1954,9 @@ export interface MobiusBridge {
     branches?(project: string): Promise<{ branches: CodeBranch[] } | NotesFailure>;
     /** Switches to a branch, or starts one from here (`create`); what is not committed comes along, as with git switch. */
     switchBranch?(project: string, name: string, create?: boolean): Promise<{ ok: true; branch: string } | NotesFailure>;
-    /** The branch's latest commits, newest first. */
-    /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames). */
-    history?(project: string, path?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
+    /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames); with
+     * `branch`, that branch's commits which the current one does not have. */
+    history?(project: string, path?: string, branch?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
     /** Who last changed each line of a file as typed now: each line's commit id ("" when not committed yet), and each commit. */
     blame?(project: string, path: string, text: string): Promise<CodeBlame | NotesFailure>;
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
@@ -1734,6 +1964,8 @@ export interface MobiusBridge {
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
     /** Searches the project's own files (.gitignore followed). */
     search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
+    /** Finds code by what it does, from words: the best passages first (no model; ranked on this computer). */
+    find?(project: string, words: string, limit?: number): Promise<{ found: CodeFound[] } | NotesFailure>;
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
     /** Runs a notebook cell's code in the notebook's own Python kernel: what it printed, its last value, figures (PNG, base64), an error. */
@@ -1745,21 +1977,41 @@ export interface MobiusBridge {
     /** One pull request: description, conversation, reviews, line comments and its changes as a patch. */
     prView?(project: string, n: number): Promise<({ ok: true } & CodePull) | NotesFailure>;
     prCheckout?(project: string, n: number): Promise<{ ok: true } | NotesFailure>;
+    /** A code task's own git worktree: branch `mobius/<words>` from what is checked out, in a project folder of its own beside this one. */
+    taskWorktree?(project: string, words: string): Promise<{ ok: true; project: string; branch: string } | NotesFailure>;
+    /** Takes a task's worktree away (only a worktree): what it committed stays on its branch. */
+    removeWorktree?(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** Pushes the branch checked out and opens a pull request for it, through the person's own GitHub CLI. */
+    prCreate?(project: string, title: string, body: string): Promise<{ ok: true; url: string; number: number | null; branch: string } | (NotesFailure & { missing?: true; signedOut?: boolean })>;
+    /** The checks on the pull request of the branch checked out. */
+    prChecks?(project: string): Promise<{ ok: true; number: number; url: string; state: string; checks: CodeCheck[] } | (NotesFailure & { missing?: true; signedOut?: boolean })>;
     /** A comment on its conversation, or (with `replyTo`) a reply on a line comment's thread. */
     prComment?(project: string, n: number, body: string, replyTo?: number): Promise<{ ok: true } | NotesFailure>;
     /** Local history: each saved version of a file kept on this computer, newest first (`when` in ms). */
     localHistory?(project: string, path: string): Promise<{ ok: true; versions: { when: number; size: number }[] } | NotesFailure>;
     /** One kept version's text. */
     localVersion?(project: string, path: string, when: number): Promise<{ ok: true; text: string } | NotesFailure>;
+    /** The project's own tool servers (.vscode/mcp.json, .cursor/mcp.json or .mcp.json) and whether the person allowed them. */
+    projectServers?(project: string): Promise<CodeProjectServers | NotesFailure>;
+    /** Allows the project's tool servers (while its file stays the same) and starts them. */
+    startProjectServers?(project: string): Promise<{ ok: true; started: { name: string; ok: boolean; error?: string }[] } | NotesFailure>;
+    /** Stops them and takes the yes back. */
+    stopProjectServers?(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A picture in the project, as its type and base64 bytes (up to 20 MB). */
+    readImage?(project: string, path: string): Promise<{ ok: true; mime: string; data: string; size: number } | NotesFailure>;
     /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
     remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
     /** Copies a remote project's folder here again, over what is here. */
     remotePull?(project: string): Promise<{ ok: true } | NotesFailure>;
     /** Where a remote project lives (`remote` null for a project on this computer). */
     remoteInfo?(project: string): Promise<{ remote: { kind: string; target: string; path: string } | null; label?: string } | NotesFailure>;
-    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
-    debugStart?(project: string, path: string, breakpoints: Record<string, number[]>): Promise<{ ok: true; adapter: string } | (NotesFailure & { missing?: boolean })>;
-    debugBreakpoints?(project: string, path: string, lines: number[]): Promise<{ ok: true } | NotesFailure>;
+    /** Debugging the project's program (JavaScript, TypeScript, Python, Rust, C, C++), with each file's breakpoints. */
+    debugStart?(project: string, path: string, breakpoints: Record<string, CodeBreakpoint[]>, how?: CodeDebugHow): Promise<{ ok: true; adapter: string; breakpoints?: Record<string, CodeBreakpointSet[]> } | (NotesFailure & { missing?: boolean })>;
+    /** Debugs a program already running on this computer: Node or Python by its debugger's port, a built program by its process id. */
+    debugAttach?(project: string, kind: 'node' | 'python' | 'program', number: number, breakpoints: Record<string, CodeBreakpoint[]>, errors?: CodeDebugErrors): Promise<{ ok: true; adapter: string; breakpoints?: Record<string, CodeBreakpointSet[]> } | (NotesFailure & { missing?: boolean })>;
+    /** Changes which errors stop the program being debugged. */
+    debugErrors?(project: string, errors: CodeDebugErrors): Promise<{ ok: true } | NotesFailure>;
+    debugBreakpoints?(project: string, path: string, breakpoints: CodeBreakpoint[]): Promise<{ ok: true; breakpoints: CodeBreakpointSet[] | null } | NotesFailure>;
     debugStep?(project: string, step: CodeDebugStep): Promise<{ ok: true } | NotesFailure>;
     debugFrame?(project: string, frame: number): Promise<{ ok: true; scopes: CodeDebugScope[] } | NotesFailure>;
     debugVariables?(project: string, ref: number): Promise<{ ok: true; variables: CodeDebugVariable[] } | NotesFailure>;
@@ -1781,14 +2033,33 @@ export interface MobiusBridge {
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
-    mergeFinish?(project: string): Promise<{ ok: true } | NotesFailure>;
+    mergeFinish?(project: string): Promise<{ ok: true; conflicts?: number } | NotesFailure>;
     mergeAbort?(project: string): Promise<{ ok: true } | NotesFailure>;
     /** Stages files for the next commit, as they are now; a commit then takes only what is staged. */
     stage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     /** Takes files out of the next commit again; the files stay as they are. */
     unstage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
-    commit(project: string, message: string): Promise<{ ok: true; commit: string } | NotesFailure>;
+    /** A file's changes one by one: those that can still be staged, and those that are. */
+    parts?(project: string, path: string): Promise<{ ok: true; unstaged: CodePart[]; staged: CodePart[] } | NotesFailure>;
+    /** Stages some of a file's changes (`on`), or takes them out of the next commit; named as `parts` gave them. */
+    stageParts?(project: string, path: string, ids: string[], on: boolean): Promise<{ ok: true } | NotesFailure>;
+    /** Starts a rebase onto a branch, or a cherry-pick or revert of a commit; conflicts stay open to settle, as a merge's do. */
+    gitBegin?(project: string, kind: 'rebase' | 'cherry-pick' | 'revert', target: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Commits what is staged, or everything changed when nothing is. `amend` adds what is staged to the last commit instead; an empty message then keeps its own. */
+    commit(project: string, message: string, amend?: boolean): Promise<{ ok: true; commit: string } | NotesFailure>;
     push(project: string): Promise<{ ok: true; branch: string } | NotesFailure>;
+    /** Asks the remote what is new (git fetch); then the branch's state. */
+    fetch?(project: string): Promise<CodeGit | NotesFailure>;
+    /** Brings in what is new on the remote branch (git pull, merging); conflicts stay open to settle. */
+    pull?(project: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Puts uncommitted changes aside (git stash, new files too). */
+    stash?(project: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** The changes put aside, newest first. */
+    stashes?(project: string): Promise<{ stashes: CodeStash[] } | NotesFailure>;
+    /** Brings changes put aside back: `keep` leaves them in the list too. */
+    unstash?(project: string, index: number, keep: boolean): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Throws away changes put aside. */
+    dropStash?(project: string, index: number): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: CodeChanged) => void): () => void;
     onTests(listener: (event: CodeTestsEvent) => void): () => void;
     /** Language smarts from a language server on this computer: what a file holds now (opened the first time). */
@@ -1833,6 +2104,14 @@ export interface MobiusBridge {
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;
     /** Opens the project's `Exports` folder. */
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
+    peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /**
+     * Opens a clip in the computer's own player, for one this window cannot play (an H.264 film where the window has no
+     * decoder for it). `project` and `clip` as the `media` address takes them: a project's clip, `@slides` + "deck\nlink",
+     * or `@media` + a library key. Only sound and film files open.
+     */
+    openElsewhere?(project: string, clip: string): Promise<{ ok: true } | { ok: false; message: string }>;
     onChanged(listener: (change: VideoChanged) => void): () => void;
   };
   /** The Skills app. Only the Tauri shell has it. */
@@ -1874,6 +2153,8 @@ export interface MobiusBridge {
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
     exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture flattened (base64) as a file in the workspace's Exports. */
+    exportImage?(name: string, ext: 'png' | 'jpg' | 'webp', data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
@@ -2244,6 +2525,10 @@ export interface MobiusBridge {
     list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
     reveal(id: string): Promise<{ password: string } | PasswordsFailure>;
     otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
+    /** An entry's earlier versions, newest first (KeePass keeps one on each change). Never a password. */
+    history?(id: string): Promise<{ ok: true; versions: PasswordVersion[] } | PasswordsFailure>;
+    /** An earlier version's password, by its `index`, when the person asks to see it. */
+    revealOld?(id: string, index: number): Promise<{ password: string } | PasswordsFailure>;
     copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
     save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
     /** Into the vault's recycle bin (binned true), or for good when it was in the bin already. */
@@ -2376,6 +2661,26 @@ export interface MobiusBridge {
     output?(id: number): Promise<CodeProcess | NotesFailure>;
     processes(): Promise<CodeProcess[]>;
     stop(id: number): Promise<unknown>;
+    // Real terminals (a pty on Linux/macOS, ConPTY on Windows), so vim, htop, ssh and password prompts work. They are
+    // the person's own: the agent cannot read or type into them.
+    /** The shells this computer has, best first; `shell` is what `open` takes. */
+    shells?(): Promise<{ shell: string; name: string }[]>;
+    /** Opens a terminal in `cwd` running `shell` ('' = the first of `shells`), `cols` x `rows` cells. */
+    open?(cwd: string, shell: string, cols: number, rows: number): Promise<{ ok: true; id: number; shell: string; cwd: string } | NotesFailure>;
+    /** Keys typed or pasted, as the terminal takes them (escape sequences for arrows and the like). No answer; calls keep their order. */
+    write?(id: number, data: string): void;
+    /** The terminal's new size in cells; the program in it is told. */
+    resize?(id: number, cols: number, rows: number): Promise<{ ok: true; cols: number; rows: number } | NotesFailure>;
+    /** The last part of what it printed (up to 512 KB) and its `end`: output events with a larger `end` are new. For drawing again after a reload. */
+    read?(id: number): Promise<(TerminalSession & { ok: true; data: string; end: number; /** How much it had printed when keys last went in: questions before it were answered then. */ answered?: number }) | NotesFailure>;
+    /** Every open terminal, oldest first (ended ones stay until closed). */
+    sessions?(): Promise<TerminalSession[]>;
+    /** Ends the shell and what runs in it, and forgets the terminal. */
+    close?(id: number): Promise<{ ok: true } | NotesFailure>;
+    /** What terminals print, as it comes. */
+    onOutput?(listener: (output: TerminalOutput) => void): () => void;
+    /** A terminal's shell ended, with its exit code. */
+    onExit?(listener: (exit: { id: number; code: number }) => void): () => void;
   };
   databases?: {
     list(): Promise<DbInfo[]>;
@@ -2418,6 +2723,8 @@ export interface MobiusBridge {
     feeds?(): Promise<{ text: string }>;
     /** Writes the feeds file whole (a JSON object). */
     setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** Saves the feeds as OPML in Exports, for another feed reader. */
+    exportFeeds?(opml: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   /** The Notes app. Only the Tauri shell has it. */
   notes?: {
@@ -2501,6 +2808,8 @@ export interface MobiusBridge {
     get(): Promise<PreferencesSettings>;
     set(change: Partial<PreferencesSettings>): Promise<PreferencesSettings>;
     onChange(listener: (value: PreferencesSettings) => void): () => void;
+    /** Saves a settings backup (backup.ts) in the workspace's Exports, named `name`; answers with its path there. */
+    saveBackup?(text: string, name: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   app: {
     /** A notification was clicked: show this conversation. */
@@ -2635,6 +2944,37 @@ export interface HistoryEntry {
   /** Milliseconds since 1970. */
   visited: number;
 }
+
+/** What a page may ask to use. */
+export type SitePermissionKind = 'camera' | 'microphone' | 'screen' | 'location' | 'notifications';
+
+/** A page waiting for the person to allow or refuse what it asked for. */
+export interface SitePermissionAsk {
+  id: number;
+  tabId: string;
+  /** The site, as scheme://host[:port]. */
+  origin: string;
+  kinds: SitePermissionKind[];
+}
+
+/** A site's kept choices: allowed (true) or not, per kind. */
+export interface SitePermissionKept {
+  origin: string;
+  kinds: Partial<Record<SitePermissionKind, boolean>>;
+}
+
+/** Another browser on this computer, and its profiles that have bookmarks or history. */
+export interface ImportSource {
+  id: string;
+  name: string;
+  /** `extensions`: ones added from the Chrome Web Store, to add again from the same page. */
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
+}
+
+/** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */
+export type ImportResult =
+  | { ok: true; bookmarks?: number; history?: number; found?: { bookmarks?: number; history?: number }; problems?: string[] }
+  | { ok: false; message: string };
 
 export interface BookmarkEntry {
   url: string;
@@ -3020,7 +3360,8 @@ export type ListenModel = (typeof LISTEN_MODELS)[number];
 /** Listening on this computer: not set up, downloading, ready, or failed (`offline` when GitHub couldn't be reached). */
 /** A model Mobius runs in its own voice program: one to listen with, Kokoro to speak with, or the speaker models that
  * label who spoke in a meeting's transcript. */
-export type DeviceModel = ListenModel | 'kokoro' | 'speakers';
+/** `studio` is the Studio voice: MOSS on this computer's NVIDIA card. */
+export type DeviceModel = ListenModel | 'kokoro' | 'speakers' | 'studio';
 /** Kokoro's English voices on this computer: its own names, American (a…) and British (b…). */
 export const KOKORO_VOICES = [
   { id: 'af_heart', label: 'Heart (American)' }, { id: 'af_bella', label: 'Bella (American)' }, { id: 'af_nicole', label: 'Nicole (American)' },
@@ -3055,7 +3396,7 @@ export interface DeviceSoundStatus {
   message?: string;
   offline?: boolean;
 }
-export const SPEAK_WITH = ['device', 'local', 'elevenlabs', 'off'] as const;
+export const SPEAK_WITH = ['device', 'studio', 'local', 'elevenlabs', 'off'] as const;
 export type SpeakWith = (typeof SPEAK_WITH)[number];
 /** A speech server's address: http or https, one line, no spaces, up to 300 characters. */
 export const isVoiceUrl = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\/\S+$/.test(v) && v.length > 8 && v.length <= 300 && !/[\u0000-\u001f\u007f]/.test(v);
@@ -3118,8 +3459,16 @@ export interface PreferencesSettings {
   notifyDownloads: boolean;
   /** Notifications arrive without a sound. */
   muteSounds: boolean;
+  /** Quiet hours start, as HH:MM on this computer's clock, or empty for none. */
+  quietFrom: string;
+  /** Quiet hours end, as HH:MM, or empty. A start after the end runs over midnight. */
+  quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
   keepAwake: boolean;
+  /** The day weeks start on in calendars and date pickers; `auto` follows the computer's region. */
+  weekStart: WeekStartChoice;
+  /** How times are written: `12` (1:00 PM), `24` (13:00), or `auto` as the computer writes them. */
+  clock: ClockChoice;
   /** Minimising the window hides it to the tray (the notification area), off the taskbar. */
   minimizeToTray: boolean;
   /** The language Mobius's own words are shown in. */
@@ -3158,6 +3507,10 @@ export interface PreferencesSettings {
   speakModel: string;
   /** The voice to speak with; empty for the server's own. */
   speakVoice: string;
+  /** How fast it speaks: 1 is the voice's own pace, from 0.5 to 2. */
+  speakSpeed: number;
+  /** Words and names the voice says wrongly, each with how to say it, whatever voice speaks. */
+  speakSayAs: { word: string; say: string }[];
   /** Install a downloaded update by itself, the next time Mobius quits. */
   autoUpdate: boolean;
   /** Read new replies aloud with the service chosen for speaking. */
@@ -3172,6 +3525,8 @@ export interface PreferencesSettings {
   quickModel: string;
   /** The model that makes pictures (`gateway|model`), or empty for none. */
   imageModel: string;
+  /** The model that listens to recordings (`gateway|model`), or empty for none: then no sound leaves the computer. */
+  hearingModel: string;
   /** The apps added from Abilities, beside Home and Mobius's own; null is every app (an install from before Abilities). */
   installedApps: string[] | null;
   /** Mail: each account's signature by account id, added under what is written. */
@@ -3189,13 +3544,13 @@ export interface ScheduleInfo extends ScheduleDraft { id: string; lastRunMs: num
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel };
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
+  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'contacts', 'media'];
   return Object.keys(o).every((k) => apps.includes(k))
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));
@@ -3213,14 +3568,23 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
+export type ClockChoice = 'auto' | '12' | '24';
+
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
+/** A time of day as HH:MM (00:00 to 23:59), or empty. */
+const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
   notifyDownloads: isFlag,
   muteSounds: isFlag,
+  quietFrom: (v): v is string => isClock(v),
+  quietTo: (v): v is string => isClock(v),
   keepAwake: isFlag,
+  weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
+  clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),
@@ -3244,12 +3608,15 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   readAloud: (v): v is boolean => typeof v === 'boolean',
   morningBrief: (v): v is boolean => typeof v === 'boolean',
   checkInApps: (v): v is boolean => typeof v === 'boolean',
+  speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,
+  speakSayAs: (v): v is { word: string; say: string }[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['word', 40], ['say', 80]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),
   imageModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
+  hearingModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   mailSplits: (v): v is { name: string; query: string }[] => Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['name', 30], ['query', 200]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   mailImagesFrom: (v): v is string[] => Array.isArray(v) && v.length <= 500 && v.every((s) => typeof s === 'string' && s.length > 0 && s.length <= 254 && s.includes('@') && s === s.toLowerCase() && !/[\s\u0000-\u001f]/.test(s)),
 };

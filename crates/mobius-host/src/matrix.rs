@@ -337,6 +337,10 @@ pub fn message_of(e: &Value, room: &str, me: &str, names: &HashMap<String, Strin
     if replaced.is_some() {
         out["edited"] = json!(true);
     }
+    // Mobius's answer to someone in the room (room_ask.rs): drawn as Mobius's, with Keep and Discard for the asker.
+    if let Some(mark) = e.get("content").and_then(crate::room_ask::mark_of) {
+        out["mobius"] = mark;
+    }
     Some(out)
 }
 
@@ -802,8 +806,17 @@ impl Matrix {
     /// In an encrypted room it is encrypted for every device of everyone in the room, which needs this device
     /// verified (`crypto`).
     pub fn send(&self, account: &str, s: &Session, room: &str, text: &str, thread: Option<&str>, crypto: Option<&Crypto>) -> Res<Value> {
+        self.send_marked(account, s, room, text, thread, crypto, None)
+    }
+
+    /// Sends a message, with Mobius's mark (`room_ask::MARK`) in its content when it is Mobius's answer to this person.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_marked(&self, account: &str, s: &Session, room: &str, text: &str, thread: Option<&str>, crypto: Option<&Crypto>, mobius: Option<&Value>) -> Res<Value> {
         let crypto = self.writing_crypto(account, room, crypto)?;
         let mut content = json!({ "msgtype": "m.text", "body": text });
+        if let Some(mark) = mobius {
+            content[crate::room_ask::MARK] = mark.clone();
+        }
         if let Some(root) = thread {
             content["m.relates_to"] = json!({ "rel_type": "m.thread", "event_id": root, "is_falling_back": true, "m.in_reply_to": { "event_id": root } });
         }
@@ -813,6 +826,9 @@ impl Matrix {
         let mut sent = json!({ "id": id, "channel": room, "author": { "id": s.user, "name": person(&s.user, &names), "me": true }, "text": text, "at": now() * 1000 });
         if let Some(root) = thread {
             sent["thread"] = json!(root);
+        }
+        if let Some(mark) = mobius {
+            sent["mobius"] = mark.clone();
         }
         Ok(sent)
     }

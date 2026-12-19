@@ -20,13 +20,16 @@ import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
 import { GlanceSlotContext, ResultSlotContext } from './PanelSlots';
 import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
-import { isSpeaking, readAloudNow } from './speech';
+import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { endedWithReply, isReadTool, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
 import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf } from './activity';
+import { activityOf, sayWhileWaiting } from './activity';
+import { LiveBar, type LiveCountdown } from './LiveBar';
+import { setLive, useLiveStatus } from './live-state';
+import { createPortal } from 'react-dom';
 import { WorkingIndicator } from './Working';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from './settings/ProviderKeys';
@@ -48,6 +51,10 @@ const STATUS_TEXT: Record<ToolStatus, string> = {
 };
 
 const MAX_ARGS_SHOWN = 700;
+
+/** In Talk mode, how long a step runs in quiet before Mobius says what it is doing, and the least time between two such lines. */
+const WAIT_SAY_AFTER_MS = 1500;
+const WAIT_SAY_GAP_MS = 8000;
 
 function describeArguments(args: unknown): string {
   if (args === undefined || (typeof args === 'object' && args !== null && Object.keys(args).length === 0)) return '';
@@ -431,7 +438,21 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
   );
 }
 
+/** Auto's countdown before a send or delete, for the Live bar: the step waiting with one, and how to stop it or go now. */
+function countdownOf(items: readonly Item[], onAnswer: ChatPanelProps['onAnswer']): LiveCountdown | null {
+  const waiting = items.findLast((i) => i.kind === 'tool' && i.status === 'waiting' && i.countdownUntil !== undefined && i.requestId !== undefined);
+  if (!waiting || waiting.kind !== 'tool' || waiting.requestId === undefined || waiting.countdownUntil === undefined) return null;
+  const id = waiting.requestId;
+  return { until: waiting.countdownUntil, what: plainUse(waiting.name, waiting.args), onStop: () => void onAnswer(id, false, 'once'), onGo: () => void onAnswer(id, true, 'once') };
+}
+
 export interface ChatPanelProps {
+  /** Mobius Live with the panel closed: show the Live bar over the app (LiveBar.tsx), and how to bring the panel back. */
+  liveBar?: { onShow: () => void } | null;
+  /** This is the main window's panel: while Live is on and Mobius is not in front, its bar shows over other programs. */
+  floatLive?: boolean;
+  /** Mobius Live went on or off here, so the panel is kept (out of sight) while it is on. */
+  onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
   /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
@@ -692,7 +713,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -700,7 +721,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
   const preferences = usePreferences();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Models, each new reply by itself.
-  const { speech, speak, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
+  const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
   const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
   // Stop goes away with the work it stopped: the keyboard goes to the message box, not to nothing.
@@ -738,6 +759,12 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
   };
   const wasBusy = useRef(state.busy);
   const lastRead = useRef<string | null>(null);
+  const [talking, setTalking] = useState(false);
+  const liveTold = useRef(onLive);
+  liveTold.current = onLive;
+  const liveOn = useLiveStatus() !== 'off';
+  useEffect(() => { liveTold.current?.(liveOn); }, [liveOn]);
+  useEffect(() => () => liveTold.current?.(false), []);
   useEffect(() => {
     const busy = state.busy;
     const before = wasBusy.current;
@@ -746,11 +773,50 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
     if (busy && !before) stopSpeaking();
     const last = state.items.findLast((i) => i.kind === 'assistant');
     const reply = last && last.kind === 'assistant' ? { id: last.id, text: last.text } : null;
-    if (readAloudNow(preferences.value.readAloud, before, busy, reply, lastRead.current) && reply) {
+    // In Talk mode the reply is being read as it is written (below), so it isn't read again at the end.
+    if (!talking && readAloudNow(preferences.value.readAloud, before, busy, reply, lastRead.current) && reply) {
       lastRead.current = reply.id;
       void speak(reply.id, withoutMarks(reply.text));
     }
-  }, [state.busy, state.items, preferences.value.readAloud, speak, stopSpeaking]);
+  }, [state.busy, state.items, preferences.value.readAloud, speak, stopSpeaking, talking]);
+  // Talk mode: what Mobius writes in this turn is read aloud as each sentence is finished, the way a person answers,
+  // rather than all at once when the turn is over. Everything it says after your last message counts, its notes
+  // between steps too.
+  const live = useRef<{ turn: string; said: number; reader: { add: (text: string) => void; end: () => void } } | null>(null);
+  useEffect(() => {
+    if (!talking) { live.current = null; return; }
+    const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
+    const turn = lastUserAt >= 0 ? state.items[lastUserAt]!.id : '';
+    if (!turn) return;
+    const text = state.items.slice(lastUserAt + 1).flatMap((i) => (i.kind === 'assistant' && i.text.trim() ? [withoutMarks(i.text)] : [])).join('\n\n');
+    if (live.current?.turn !== turn) {
+      // Only a turn that is running when Talk is on is read: turning Talk on doesn't read out the last reply.
+      if (!state.busy) return;
+      live.current = { turn, said: 0, reader: speakStream(`talk-${turn}`) };
+    }
+    const now = live.current;
+    if (!now) return;
+    const upTo = speakableUpTo(text, now.said, !state.busy);
+    if (upTo > now.said) { const part = text.slice(now.said, upTo); now.reader.add(part); now.said = upTo; setLive({ saying: part.trim() }); }
+    if (!state.busy) { now.reader.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
+  }, [talking, state.items, state.busy, speakStream]);
+  // Talk mode, while a step runs for a while with nothing said: Mobius says what it is doing ("Looking at Excel."),
+  // at most once every few seconds, so a slow step doesn't feel like it stopped listening.
+  const waitSaid = useRef<{ id: string; at: number }>({ id: '', at: 0 });
+  useEffect(() => {
+    if (!talking || !state.busy) return;
+    const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
+    const say = sayWhileWaiting(state.items.slice(lastUserAt + 1));
+    if (!say || say.id === waitSaid.current.id) return;
+    const timer = window.setTimeout(() => {
+      const now = live.current;
+      if (!now || Date.now() - waitSaid.current.at < WAIT_SAY_GAP_MS) return;
+      waitSaid.current = { id: say.id, at: Date.now() };
+      now.reader.add(say.line);
+      setLive({ saying: say.line });
+    }, WAIT_SAY_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [talking, state.items, state.busy]);
   const [copied, setCopied] = useState<string | null>(null);
   // Not-sure facts the person checked, per reply: a reply with unchecked ones is not copied out of Mobius.
   const [checkedClaims, setCheckedClaims] = useState<Record<string, ReadonlySet<string>>>({});
@@ -1069,6 +1135,20 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}
+          {(liveBar || floatLive) && liveOn && createPortal(
+            <LiveBar
+              inApp={!!liveBar}
+              activity={activityOf(state)}
+              speaking={speech.state === 'speaking'}
+              control={state.control ?? null}
+              countdown={countdownOf(state.items, onAnswer)}
+              onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}
+              onStop={stopHere}
+              {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}
+              {...(onHandBack ? { onHandBack: () => void onHandBack() } : {})}
+            />,
+            document.body,
+          )}
           <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} />
           {queue.items.length > 0 && (
             <QueuePanel
@@ -1083,6 +1163,8 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           <Composer
             talkToken={talkToken}
+            onTalk={setTalking}
+            onHeard={stopSpeaking}
             offerBackground={variant === 'panel'}
             takeFocus={takeFocus}
             contextUse={state.context}
@@ -1103,6 +1185,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
             settings={settings}
             effort={effort}
             onEffort={onEffort}
+            conversation={activeConversation}
             onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); }}
             onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); }}
             {...(onSteer && !state.control ? { onSteer: (text: string) => {

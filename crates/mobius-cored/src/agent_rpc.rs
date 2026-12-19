@@ -8,7 +8,7 @@ use std::sync::mpsc::SyncSender;
 use mobius_agent::conversations::ConversationStore;
 use mobius_agent::fallback::FallbackProvider;
 use mobius_agent::engine::TurnSetup;
-use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, Out};
+use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, MAX_MAX_STEPS, Out};
 use mobius_agent::openai::OpenAiProvider;
 use mobius_agent::provider::{ChatRequest, Completion, Provider, ProviderError, Usage};
 use mobius_core::core::Core;
@@ -109,6 +109,9 @@ struct SendParams {
     /// Done once a round's calls all went through and changed things: no closing answer is asked for.
     #[serde(default)]
     finish: bool,
+    /// Run everything, as the person chose for this chat.
+    #[serde(default)]
+    run_everything: bool,
     /// Only these kinds of tools are offered (`tasks`, `mail`): the part of a tool's name before the dot.
     #[serde(default)]
     tools: Vec<String>,
@@ -504,7 +507,7 @@ impl Agent {
                             "conversation": conversation, "turn": turn_id, "step": "model", "model": model,
                             "startup_ms": usage.startup_ms, "first_text_ms": first_text, "thinking_ms": usage.thinking_ms, "calls_at_ms": calls_at, "ms": asked.elapsed().as_millis(),
                             "input": usage.input, "cached": usage.cached, "output": usage.output, "tools_offered": tools, "tool_calls": calls,
-                            "ok": result.is_ok(),
+                            "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string().chars().take(300).collect::<String>()),
                         } }))).ok();
                         if let Ok(Completion { usage: Some(usage), .. }) = &result {
                             inbox.send(Inbox::Usage { turn_id, kind: "chat", usage: usage.clone() }).ok();
@@ -605,8 +608,8 @@ impl Agent {
         }
         let max_steps = match params.max_steps {
             None => DEFAULT_MAX_STEPS,
-            Some(n) if (1..=100).contains(&n) => u32::try_from(n).unwrap_or(DEFAULT_MAX_STEPS),
-            Some(_) => return Err(ExtensionError::invalid_params("max_steps must be a whole number from 1 to 100")),
+            Some(n) if (1..=i64::from(MAX_MAX_STEPS)).contains(&n) => u32::try_from(n).unwrap_or(DEFAULT_MAX_STEPS),
+            Some(_) => return Err(ExtensionError::invalid_params(format!("max_steps must be a whole number from 1 to {MAX_MAX_STEPS}"))),
         };
         let window = window_for(&params.base_url, model, params.context_tokens, &self.windows).map_err(ExtensionError::invalid_params)?;
         let provider = provider_for(&params.base_url, params.api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
@@ -689,7 +692,7 @@ impl Extension for Agent {
                     return Err(ExtensionError::invalid_params("effort must be none, low, medium or high"));
                 }
                 let reads = p.reads.iter().map(|r| (r.tool.clone(), if r.arguments.is_null() { json!({}) } else { r.arguments.clone() })).collect();
-                let setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
+                let setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 let (turn, outs) = self.host.send_reading(core, &p.conversation, &p.text, setup).map_err(|e| host_error(&e))?;
                 if p.quick && p.model.is_none() && self.quick.is_some() {
                     // The last few turns Best fit sent to the quick model; older ones have long finished.

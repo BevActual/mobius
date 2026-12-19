@@ -124,8 +124,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
    - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,
      read-only members, removing someone, leaving, stopping sharing.
-   - 3b: Settings › Sync › Shared folders: Share a Folder…, Invite… (a link per person), People… (Remove), Leave… or
-     Stop Sharing…, and Open a Share Link… (it comes in under its own name, numbered if taken).
+   - 3b: Settings › Sync › Shared folders: Share a folder…, Invite… (a link per person), People… (Remove), Leave… or
+     Stop sharing…, and Open a share link… (it comes in under its own name, numbered if taken).
    - 3c: live cursors and selections of the others editing the same document.
    - 3d: version history and activity for shared folders (who changed which file, when; go back to a version), the
      server side of team spaces in Files (SharePoint-style document libraries).
@@ -138,6 +138,39 @@ Accounts and teams on the person's own server (Andrew 2026-12-11) are designed i
 
 After that, from the same conversation: calls and team chat in Messages (Matrix), Bookings in Calendar, Automations,
 and an Admin page for people running a server for a team.
+
+## Owning the workspace
+
+Andrew, 2026-12-16, 09:32 to 09:34 UTC: Mobius should own the parts of a workspace that a team would otherwise rent
+from Microsoft 365 or Google Workspace. Chat and calls come first ([own-chat-and-calls.md](own-chat-and-calls.md)).
+After them, in this order:
+
+1. **Accounts and identity.** Sign-in, teams, groups, roles and permissions on the team's own server (A1 to A3 are
+   built: [mobius-accounts.md](mobius-accounts.md)). Still to build: admin and audit (A4), sign-in on new devices
+   without the recovery key, and single sign-on (OpenID Connect) for companies that already have an identity provider.
+2. **Files, sync and sharing.** Stages 1 to 3 are built: sync, shared folders, versions, activity and live cursors.
+   Still to build: share links with the web view (stage 4), expiry and password on links, access rules per folder
+   (view, comment, edit, no download), retention, and admin-visible storage per team.
+3. **One search and index.** A single index on each device over files, mail, chat, calendar, tasks and web tabs. It
+   gives cited answers and feeds the agent. It is built on the device, because the server can't read sealed content.
+   Team-wide search asks each person's own index. The server never holds plaintext.
+4. **Calendar and scheduling on our server.** The server becomes a CalDAV/CardDAV server (shared team calendars
+   already sync as K1/K2). It adds booking pages served by the Mobius server, rooms and resources, and free/busy for
+   people outside the team.
+5. **Automations.** These are rules and agent jobs run by the team's runner on the server (R1/R2 built). Triggers are
+   mail arriving, a file changing, a form being answered, a time or a chat message. Runs land in Inbox with Keep and
+   Discard where they change something.
+6. **Forms, Lists and approvals.** Forms and Lists exist as apps. Approvals are a request that waits for named
+   people in order, with an audit trail, usable from Forms, Lists, Files and chat.
+7. **Phone and web apps.** These come in stage 4 (web view) and stage 5 (phone), sharing `mobius-sync` and the chat
+   web app.
+
+**What Mobius doesn't own: it uses standards instead.**
+
+- Mail hosting stays with the person's provider. Mobius speaks IMAP, SMTP and JMAP and never runs a mail server.
+- AI models: people bring their own. Claude, Antigravity, local models and others can all be used, and Mobius has no
+  model of its own to sell.
+- The browser engine is Chromium (through CEF), not one of our own.
 
 ## Sharing
 

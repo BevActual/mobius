@@ -14,7 +14,7 @@ import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { AppMenu, Button, Checkbox, Dialog, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
+  FORM_TEMPLATES, KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
   CHECK_WORDS, answersWhere, checksFor, filterable, scaleEnds, score, shuffled, stamp, summarise, type Check, type CheckKind, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table,
 } from './forms-format';
 import { formPage } from './forms-html';
@@ -222,6 +222,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   const kinds: MenuEntry[] = KINDS.map((k) => ({ label: KIND_WORDS[k], run: () => add(k), separated: k === 'section' }));
   const folder = path.split('/')[0] ?? FORMS_WORDS.defaultGroup ?? 'Forms';
   const newPoll = (kind: 'one' | 'times' | 'rank', name: string) => void notes.createPage(folder, name, writeForm(pollStarter(kind))).then((made) => { if (made) setView('edit'); });
+  const templates: MenuEntry[] = FORM_TEMPLATES.map((t) => ({ label: t.name, detail: t.line, run: () => void notes.createPage(folder, t.name, writeForm(t.form())).then((made) => { if (made) setView('edit'); }) }));
   const polls: MenuEntry[] = [
     { label: 'Quick poll', detail: 'One question; everyone sees the results', run: () => newPoll('one', 'Poll') },
     { label: 'Meeting times', detail: 'Offer times; each person says Yes, If need be or No', run: () => newPoll('times', 'Meeting times') },
@@ -234,6 +235,8 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       <ToolbarControls label="Add">
         <Menu label="Add a question" entries={kinds}
           trigger={<button type="button" className="strip-btn bar-tool-btn" title="Add a question after the one chosen"><Icon><path d="M10 4v12M4 10h12" /></Icon><span>Question</span></button>} />
+        <Menu label="New from a template" entries={templates}
+          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Start a new form from a template: event sign-up, feedback, job application, inspection, contact"><Icon><path d="M5 3.5h7l3 3v10H5z" /><path d="M12 3.5v3h3M7.5 10h5M7.5 13h5" /></Icon><span>Template</span></button>} />
         <Menu label="New poll" entries={polls}
           trigger={<button type="button" className="strip-btn bar-tool-btn" title="Start a new poll: a quick question, meeting times, or a ranking"><Icon><path d="M4 16V9M8.5 16V5M13 16v-5M17 16H3" /></Icon><span>Poll</span></button>} />
         <button type="button" className="strip-btn bar-tool-btn" title="Save the form as one web page anyone can fill in, with no server" onClick={() => void saveWebPage()}>

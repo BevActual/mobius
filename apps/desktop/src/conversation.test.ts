@@ -342,6 +342,15 @@ describe('the plan and questions', () => {
     expect(s.items[2]).toMatchObject({ status: 'answered', answer: 'Yes' });
   });
 
+  it('never shows the agent adding kinds of tools, live or saved', () => {
+    const messages: Message[] = [
+      { role: 'user', text: 'go' },
+      { role: 'assistant', text: '', tool_calls: [{ id: 'm1', name: 'tools.add', arguments: { kinds: ['db'] } }] },
+      { role: 'tool', call_id: 'm1', name: 'tools.add', content: 'Added db.', is_error: false },
+    ];
+    expect(kinds(run({ type: 'loaded', messages }))).toEqual(['user']);
+  });
+
   it('shows a question still open after the window comes back', () => {
     const s = run({ type: 'loaded', messages: [{ role: 'user', text: 'go' }] }, { type: 'question-open', question: { callId: 'q9', question: 'Which?', choices: [] } });
     expect(s.items[1]).toMatchObject({ kind: 'question', status: 'open' });

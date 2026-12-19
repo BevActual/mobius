@@ -307,3 +307,24 @@ test('Mobius checks a publication it wrote: words that do not fit, a missing pic
   expect(notes).toContain('picture p1 shows Flyer files/green.jpg, which is not');
   expect(notes).toContain('text frame t2 has no story');
 });
+
+test('a picture is cropped in its frame: zoomed in, the part that shows moved, kept in the file, and reset', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files', 'dot.png'), Buffer.from(DOT_PNG, 'base64'));
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, pages: [{ items: [...FLYER.pages[0]!.items, { id: 'p1', kind: 'picture', x: 15, y: 100, w: 80, h: 60, src: 'Flyer%20files/dot.png' }] }] }));
+  await start();
+  const frame = page(1).locator('[data-item="p1"]');
+  await frame.click();
+  await expect(frame).toHaveAttribute('data-selected', 'true');
+  const crop = shell().getByRole('group', { name: 'Crop' });
+  await crop.getByRole('spinbutton', { name: 'Zoom (%)' }).fill('200');
+  await expect.poll(() => (saved().pages[0]!.items[1] as Item & { zoom?: number }).zoom).toBe(2);
+  await crop.getByRole('spinbutton', { name: 'Across (%)' }).fill('0');
+  await expect.poll(() => (saved().pages[0]!.items[1] as Item & { focus?: { x: number; y: number } }).focus).toEqual({ x: 0, y: 0.5 });
+  const img = frame.locator('img.pub-picture');
+  await expect(img).toHaveCSS('object-position', '0% 50%');
+  await expect(img).toHaveCSS('transform', 'matrix(2, 0, 0, 2, 0, 0)');
+  await crop.getByRole('button', { name: 'Reset crop' }).click();
+  await expect.poll(() => { const it = saved().pages[0]!.items[1] as Item & { zoom?: number; focus?: unknown }; return [it.zoom, it.focus]; }).toEqual([undefined, undefined]);
+  await expect(img).toHaveCSS('transform', 'none');
+});

@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+pub const APP_ACCESS_APPS: [&str; 31] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+const LATER_APPS: [&str; 28] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -55,7 +55,8 @@ fn is_voice_name(v: &Value) -> bool {
 pub const LISTEN_WITH: [&str; 5] = ["device", "chat", "local", "elevenlabs", "off"];
 /// The models for listening on this computer: Whisper quick, Whisper more accurate, or Parakeet v3, the most accurate.
 pub const LISTEN_MODELS: [&str; 3] = ["base.en", "small.en", "parakeet-v3"];
-pub const SPEAK_WITH: [&str; 4] = ["device", "local", "elevenlabs", "off"];
+/// `studio` is the Studio voice: MOSS on this computer's NVIDIA card, Kokoro (`device`) being the everyday one.
+pub const SPEAK_WITH: [&str; 5] = ["device", "studio", "local", "elevenlabs", "off"];
 
 /// The apps a new install starts with; the rest are added from Abilities.
 pub const DEFAULT_APPS: [&str; 6] = ["notes", "tasks", "calendar", "mail", "docs", "browser"];
@@ -68,6 +69,11 @@ fn is_app_list(v: &Value) -> bool {
 /// The model for quick jobs: empty (the chat model) or `gateway|model`.
 fn is_quick_model(v: &Value) -> bool {
     v.as_str().is_some_and(|s| s.is_empty() || s.split_once('|').is_some_and(|(id, model)| !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && is_model_name(&json!(model))))
+}
+
+/// A time of day as `HH:MM`, or empty.
+fn is_clock(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| s.is_empty() || (s.len() == 5 && s.is_ascii() && s.as_bytes()[2] == b':' && s[..2].parse::<u8>().is_ok_and(|h| h < 24) && s[3..].parse::<u8>().is_ok_and(|m| m < 60) && s.bytes().enumerate().all(|(i, b)| i == 2 || b.is_ascii_digit())))
 }
 
 /// Mail signatures: each account's id to its signature, at most 20 accounts and 2,000 characters each.
@@ -91,16 +97,33 @@ fn is_splits(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 37] = [
+/// How words are said aloud: each a word or name and how to say it, at most 100.
+fn is_say_as(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 100
+            && a.iter().all(|x| {
+                let text = |k: &str, max: usize| x.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control));
+                x.as_object().is_some_and(|o| o.len() == 2) && text("word", 40) && text("say", 80)
+            })
+    })
+}
+
+static FIELDS: [Field; 44] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
     Field { name: "muteSounds", default: || json!(false), check: is_flag },
+    // Quiet hours: from and to as HH:MM on this computer's clock, or empty for none. Only Auto going ahead is still shown.
+    Field { name: "quietFrom", default: || json!(""), check: is_clock },
+    Field { name: "quietTo", default: || json!(""), check: is_clock },
     Field { name: "keepAwake", default: || json!(false), check: is_flag },
     // Minimising the window hides it to the tray, off the taskbar. Off until chosen.
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
     // The language Mobius's own words are shown in (packages/shared/src/language.ts). English only for now.
     Field { name: "language", default: || json!("en"), check: |v| one_of(v, &["en"]) },
+    // Region: the day weeks start on and the clock dates are written with; "auto" follows the computer's own.
+    Field { name: "weekStart", default: || json!("auto"), check: |v| one_of(v, &["auto", "monday", "sunday", "saturday"]) },
+    Field { name: "clock", default: || json!("auto"), check: |v| one_of(v, &["auto", "12", "24"]) },
     Field { name: "localContext", default: || json!(DEFAULT_CONTEXT), check: |v| v.as_u64().is_some_and(|n| CONTEXT_SIZES.contains(&n)) && v.is_u64() },
     Field { name: "agentPrivateUrls", default: || json!(false), check: is_flag },
     // Let Mobius read and act in other programs on this computer (docs/design/computer-control.md). Off until chosen.
@@ -120,6 +143,10 @@ static FIELDS: [Field; 37] = [
     Field { name: "speakUrl", default: || json!("http://127.0.0.1:8880/v1"), check: is_voice_url },
     Field { name: "speakModel", default: || json!("kokoro"), check: is_model_name },
     Field { name: "speakVoice", default: || json!(""), check: is_voice_name },
+    // How fast the voice speaks: 1 is its own pace; from half to twice as fast.
+    Field { name: "speakSpeed", default: || json!(1.0), check: |v| v.as_f64().is_some_and(|n| (0.5..=2.0).contains(&n)) },
+    // Words and names the voice says wrongly, each with how to say it ("Nguyen" as "Win"), whatever voice speaks.
+    Field { name: "speakSayAs", default: || json!([]), check: is_say_as },
     // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
     // Mobius's own add-on runs one (docs/design/sample-generation.md).
     Field { name: "soundUrl", default: || json!("http://127.0.0.1:8080"), check: is_voice_url },
@@ -137,6 +164,8 @@ static FIELDS: [Field; 37] = [
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
+    // The model that listens to recordings (audio.listen): empty (none: no sound is sent) or `gateway|model`.
+    Field { name: "hearingModel", default: || json!(""), check: is_quick_model },
     // The apps added from Abilities, beside Mobius's own: null is every app (an install from before Abilities).
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.

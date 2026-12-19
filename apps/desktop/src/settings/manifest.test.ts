@@ -3,9 +3,9 @@ import { SETTINGS, findSection, searchSettings, settingPath } from './manifest';
 
 describe('the settings map', () => {
   it('has the sections in a fixed order, each with at least one subpage', () => {
-    expect(SETTINGS.map((s) => s.id)).toEqual(['connections', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'model', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'extensions', 'advanced', 'about']);
+    expect(SETTINGS.map((s) => s.id)).toEqual(['general', 'appearance', 'notifications', 'keyboard', 'launcher', 'sessions', 'schedules', 'model', 'providers', 'usage', 'memory', 'apps', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'connections', 'sync', 'extensions', 'safety', 'privacy', 'advanced', 'about']);
     // Under headings, as in System Settings.
-    expect([...new Set(SETTINGS.map((s) => s.group))]).toEqual(['Connections', 'Mobius', 'Models', 'Safety', 'Apps', 'System']);
+    expect([...new Set(SETTINGS.map((s) => s.group))]).toEqual(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
     for (const section of SETTINGS) {
       expect(section.label).not.toBe('');
       expect(section.subpages.length).toBeGreaterThan(0);

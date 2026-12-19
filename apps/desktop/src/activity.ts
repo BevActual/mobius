@@ -70,18 +70,32 @@ const LABELS: Record<string, string> = {
   'publish.check': 'Checking a publication',
   'motion.check': 'Checking an animation',
   'pdf.fill': 'Filling in a form',
+  'audio.analyze': 'Listening to a recording',
+  'audio.picture': 'Looking at a recording',
+  'audio.listen': 'Having a recording listened to',
   'calendar.list': 'Reading your calendar',
   'calendar.add': 'Adding an event',
   'calendar.update': 'Changing an event',
   'calendar.suggest': 'Suggesting an event',
   'calendar.free': 'Looking for a free time',
   'design.edit': 'Changing a design',
+  'look.check': 'Looking over what it made',
+  'web.compare': 'Comparing sources',
+  'files.read_document': 'Reading a document',
+  'facts.check': 'Checking dates and numbers',
+  'facts.calc': 'Working the numbers out',
+  'look.picture': 'Looking at a picture',
+  'search.similar': 'Finding similar things',
   'photos.edit': 'Changing the look of photos',
   'canvas.read': 'Looking at a picture',
   'canvas.add_layers': 'Adding layers to a picture',
   'sheets.list': 'Looking at your workbooks',
   'sheets.read': 'Reading a sheet',
   'sheets.write': 'Changing a sheet',
+  'sheets.analyze': 'Working out numbers',
+  'sheets.chart': 'Drawing a chart',
+  'db.analyze': 'Working out numbers',
+  'db.chart': 'Drawing a chart',
   'mail.search': 'Looking through your mail',
   'mail.read': 'Reading an email',
   'messages.list': 'Looking through your chats',
@@ -94,7 +108,7 @@ const LABELS: Record<string, string> = {
 
 const COMPUTER_LABELS: Record<string, string> = {
   'computer.read': 'Looking at', 'computer.look': 'Looking at', 'computer.open': 'Opening', 'computer.focus': 'Switching to',
-  'computer.click': 'Clicking in', 'computer.type': 'Typing in', 'computer.keys': 'Pressing keys in', 'computer.scroll': 'Scrolling in', 'computer.point': 'Pointing in', 'computer.commit': 'Pressing a button in',
+  'computer.click': 'Clicking in', 'computer.type': 'Typing in', 'computer.keys': 'Pressing keys in', 'computer.scroll': 'Scrolling in', 'computer.steps': 'Working in', 'computer.point': 'Pointing in', 'computer.commit': 'Pressing a button in',
 };
 
 export function toolLabel(name: string, args?: unknown): string {
@@ -111,6 +125,23 @@ export function toolLabel(name: string, args?: unknown): string {
   if (/\s/.test(name.trim())) return name.trim();
   const server = /^mcp[._]+([^._]+)/.exec(name)?.[1];
   return server ? `Using ${server}` : 'Working';
+}
+
+/**
+ * In Talk mode, what Mobius says while a step takes a while, so it doesn't go quiet: the running step's label
+ * ("Looking at Excel."), or that it needs the person's OK. Null when the newest thing in the turn isn't a step, or when
+ * Mobius said something itself just before it (its own words already cover the step).
+ */
+export function sayWhileWaiting(items: readonly Item[]): { id: string; line: string } | null {
+  const last = items.at(-1);
+  if (!last || last.kind !== 'tool' || last.status === 'done') return null;
+  // Steps in a row with no words between them count as one stretch of quiet; words just before it cover it.
+  let i = items.length - 2;
+  while (i >= 0 && items[i]!.kind === 'tool') i--;
+  const before = i >= 0 ? items[i]! : null;
+  if (before && before.kind === 'assistant' && i === items.length - 2) return null;
+  if (last.status === 'waiting') return { id: last.id, line: 'I need your OK for this one.' };
+  return { id: last.id, line: `${toolLabel(last.name, last.args)}.` };
 }
 
 type Tool = Extract<Item, { kind: 'tool' }>;

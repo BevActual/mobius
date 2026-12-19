@@ -39,6 +39,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": "notes.search", "description": "Search the person's notes (the Notes app) for words: the notes holding the most of them come first, a word in the title counting for more. Returns each note's path (read it whole with files.read), title, notebook and the lines with the words. Use it before answering a question about what the person wrote, decided or planned, and mark each fact taken from a note as [the fact](trust:yours \"Notes · <the note's title>\"), so they can open the note it came from (when two notes share a title, \"Notes · <notebook> · <title>\").", "capability": "notes.read",
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "The words to look for: names, subjects, terms. Common words such as what or did are left out." }, "most": { "type": "integer", "description": "How many notes at most (1 to 20, default 8)." } }, "required": ["query"] } }),
         crate::index::tool_description(),
+        crate::similar::tool_description(),
         json!({ "name": "files.write", "description": "Create a text file in the workspace, or replace one completely. A checkpoint is taken first so the person can undo it. Prefer files.edit for small changes to an existing file.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
@@ -86,6 +87,15 @@ pub fn is_file_tool(name: &str) -> bool {
 pub struct Workspace {
     root: PathBuf,
     checkpoints: Checkpoints,
+    /// Folders elsewhere opened as Code projects, reached as `code/<name>/…` ([`crate::code_links`]).
+    links: Option<PathBuf>,
+}
+
+/// The linked folders' own checkpoints that go with one of the workspace's: name -> (folder, checkpoint).
+type Linked = std::collections::BTreeMap<String, (PathBuf, String)>;
+
+fn prefixed(name: &str, inner: &str) -> String {
+    format!("{}/{name}/{inner}", crate::code::FOLDER)
 }
 
 fn text_arg<'a>(args: &'a Value, key: &str) -> Res<&'a str> {
@@ -99,7 +109,96 @@ fn plain(p: PathBuf) -> PathBuf {
 
 impl Workspace {
     pub fn new(root: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Workspace {
-        Workspace { root: root.into(), checkpoints: Checkpoints::new(checkpoint_store) }
+        let root = root.into();
+        Workspace { links: crate::code_links::file_for(&root), root, checkpoints: Checkpoints::new(checkpoint_store) }
+    }
+
+    /// The linked Code folders, as they really are (links resolved). A workspace project of the same name wins.
+    fn linked(&self) -> Vec<(String, PathBuf)> {
+        let code = self.root.join(crate::code::FOLDER);
+        self.links
+            .as_deref()
+            .map(crate::code_links::list)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(name, _)| !code.join(name).exists())
+            .filter_map(|(name, folder)| fs::canonicalize(&folder).ok().map(|f| (name, plain(f))))
+            .collect()
+    }
+
+    /// A path in a linked folder: the project's name, its folder, and the path inside it (empty for the folder).
+    fn in_link(&self, relative: &str) -> Option<(String, PathBuf, String)> {
+        let rest = relative.strip_prefix(crate::code::FOLDER)?.strip_prefix('/')?;
+        let (name, inner) = rest.split_once('/').unwrap_or((rest, ""));
+        self.linked().into_iter().find(|(n, _)| n == name).map(|(n, f)| (n, f, inner.to_owned()))
+    }
+
+    fn sidecar(&self, checkpoint: &str) -> Option<PathBuf> {
+        crate::checkpoints::is_checkpoint_id(checkpoint).then(|| self.checkpoints.store().join("linked").join(format!("{checkpoint}.json")))
+    }
+
+    /// The linked folders' checkpoints saved with `checkpoint`.
+    fn linked_at(&self, checkpoint: &str) -> Linked {
+        let Some(file) = self.sidecar(checkpoint) else { return Linked::new() };
+        let Ok(text) = fs::read_to_string(file) else { return Linked::new() };
+        let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&text) else { return Linked::new() };
+        map.into_iter()
+            .filter_map(|(name, v)| Some((name, (PathBuf::from(v.get("folder")?.as_str()?), v.get("checkpoint")?.as_str()?.to_owned()))))
+            .filter(|(_, (_, id))| crate::checkpoints::is_checkpoint_id(id))
+            .collect()
+    }
+
+    /// Snapshots each linked folder, and ties those snapshots to the workspace's checkpoint `id`; when `id` already has
+    /// others (the workspace did not change but a linked folder did) a new workspace checkpoint is made to hold them.
+    fn tie_linked(&self, root: &Path, id: String, reason: &str, always: bool) -> Res<String> {
+        let links = self.linked();
+        if links.is_empty() {
+            return Ok(id);
+        }
+        let mut now = Linked::new();
+        for (name, folder) in links {
+            let taken = if always { self.checkpoints.snapshot_always(&folder, reason).map(Some) } else { self.checkpoints.snapshot(&folder, reason) };
+            let id = match taken {
+                Ok(Some(c)) => Some(c.id),
+                Ok(None) => self.checkpoints.list(&folder, 1).ok().and_then(|l| l.into_iter().next()).map(|c| c.id),
+                // A folder git cannot snapshot (gone, or holding the store) is left out, not the whole turn.
+                Err(_) => None,
+            };
+            if let Some(id) = id {
+                now.insert(name, (folder, id));
+            }
+        }
+        let before = self.linked_at(&id);
+        if before == now {
+            return Ok(id);
+        }
+        // A checkpoint others may already count from keeps what it meant: the new state gets one of its own.
+        let id = self.checkpoints.snapshot_always(root, reason).map_err(|e| e.to_string())?.id;
+        let file = self.sidecar(&id).ok_or("that is not a checkpoint")?;
+        let map: serde_json::Map<String, Value> = now.into_iter().map(|(n, (f, c))| (n, json!({ "folder": f.to_string_lossy(), "checkpoint": c }))).collect();
+        fs::create_dir_all(file.parent().ok_or("no folder")?).map_err(|e| e.to_string())?;
+        fs::write(&file, Value::Object(map).to_string()).map_err(|e| e.to_string())?;
+        Ok(id)
+    }
+
+    /// The linked folders whose checkpoints are in both `from` and `to` (and still the same folder).
+    fn linked_pairs(&self, from: &str, to: &str) -> Vec<(String, PathBuf, String, String)> {
+        let end = self.linked_at(to);
+        self.linked_at(from).into_iter().filter_map(|(n, (f, a))| end.get(&n).filter(|(g, _)| *g == f).map(|(_, b)| (n, f, a, b.clone()))).collect()
+    }
+
+    /// Paths split between the workspace and its linked folders (`code/<name>/x` goes to `name` as `x`).
+    fn split_paths<'a>(&self, linked: &Linked, paths: impl IntoIterator<Item = &'a String>) -> (Vec<String>, std::collections::BTreeMap<String, Vec<String>>) {
+        let mut own = Vec::new();
+        let mut theirs: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+        for p in paths {
+            let found = p.strip_prefix(crate::code::FOLDER).and_then(|r| r.strip_prefix('/')).and_then(|r| r.split_once('/')).filter(|(n, _)| linked.contains_key(*n));
+            match found {
+                Some((n, inner)) => theirs.entry(n.to_owned()).or_default().push(inner.to_owned()),
+                None => own.push(p.clone()),
+            }
+        }
+        (own, theirs)
     }
 
     pub fn root(&self) -> &Path {
@@ -124,6 +223,21 @@ impl Workspace {
         if Path::new(relative).components().any(|c| c.as_os_str().eq_ignore_ascii_case(".git")) {
             return Err("that path is not available".into());
         }
+        if let Some((_, folder, inner)) = self.in_link(relative) {
+            if inner.is_empty() {
+                return Ok(folder);
+            }
+            let target = folder.join(&inner);
+            let mut existing = target.as_path();
+            while !existing.exists() {
+                existing = existing.parent().ok_or("that path is not inside the project")?;
+            }
+            let real = plain(fs::canonicalize(existing).map_err(|e| e.to_string())?);
+            if !real.starts_with(&folder) {
+                return Err("that path is not inside the project".into());
+            }
+            return Ok(target);
+        }
         let target = root.join(relative);
         // Resolve the nearest part that exists, then check where it really is.
         let mut existing = target.as_path();
@@ -140,7 +254,16 @@ impl Workspace {
     fn relative(&self, absolute: &Path) -> String {
         let root = plain(fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone()));
         let abs = plain(fs::canonicalize(absolute).unwrap_or_else(|_| absolute.to_path_buf()));
-        abs.strip_prefix(&root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default()
+        if let Ok(inner) = abs.strip_prefix(&root) {
+            return inner.to_string_lossy().replace('\\', "/");
+        }
+        for (name, folder) in self.linked() {
+            if let Ok(inner) = abs.strip_prefix(&folder) {
+                let inner = inner.to_string_lossy().replace('\\', "/");
+                return if inner.is_empty() { format!("{}/{name}", crate::code::FOLDER) } else { prefixed(&name, &inner) };
+            }
+        }
+        String::new()
     }
 
     fn read_text(path: &Path) -> Res<String> {
@@ -155,9 +278,13 @@ impl Workspace {
     /// the turn changed can be shown and put back. Nothing new is saved when nothing changed since the last one.
     pub fn mark(&self, reason: &str) -> Res<Option<String>> {
         let root = self.real_root()?;
-        match self.checkpoints.snapshot(&root, reason).map_err(|e| e.to_string())? {
-            Some(checkpoint) => Ok(Some(checkpoint.id)),
-            None => Ok(self.checkpoints.list(&root, 1).map_err(|e| e.to_string())?.into_iter().next().map(|c| c.id)),
+        let id = match self.checkpoints.snapshot(&root, reason).map_err(|e| e.to_string())? {
+            Some(checkpoint) => Some(checkpoint.id),
+            None => self.checkpoints.list(&root, 1).map_err(|e| e.to_string())?.into_iter().next().map(|c| c.id),
+        };
+        match id {
+            Some(id) => self.tie_linked(&root, id, reason, false).map(Some),
+            None => Ok(None),
         }
     }
 
@@ -165,12 +292,16 @@ impl Workspace {
     /// apart from whatever the last checkpoint started.
     pub fn mark_new(&self, reason: &str) -> Res<String> {
         let root = self.real_root()?;
-        self.checkpoints.snapshot_always(&root, reason).map(|c| c.id).map_err(|e| e.to_string())
+        let id = self.checkpoints.snapshot_always(&root, reason).map(|c| c.id).map_err(|e| e.to_string())?;
+        self.tie_linked(&root, id, reason, true)
     }
 
     /// Readies checkpoints for this folder ahead of the first turn (see [`Checkpoints::warm`]).
     pub fn warm(&self) -> Res<()> {
         let root = self.real_root()?;
+        for (_, folder) in self.linked() {
+            let _ = self.checkpoints.warm(&folder);
+        }
         self.checkpoints.warm(&root).map_err(|e| e.to_string())
     }
 
@@ -183,23 +314,50 @@ impl Workspace {
     /// Files added, changed or removed since `checkpoint`.
     pub fn changed_since(&self, checkpoint: &str) -> Res<Vec<String>> {
         let root = self.real_root()?;
-        self.checkpoints.changed_since(&root, checkpoint).map_err(|e| e.to_string())
+        let mut out = self.checkpoints.changed_since(&root, checkpoint).map_err(|e| e.to_string())?;
+        for (name, (folder, id)) in self.linked_at(checkpoint) {
+            if let Ok(files) = self.checkpoints.changed_since(&folder, &id) {
+                out.extend(files.iter().map(|f| prefixed(&name, f)));
+            }
+        }
+        Ok(out)
     }
 
     /// Files that differ between two checkpoints: what one turn changed, from its start to its end.
     pub fn changed_between(&self, from: &str, to: &str) -> Res<Vec<String>> {
         let root = self.real_root()?;
-        self.checkpoints.changed_between(&root, from, to).map_err(|e| e.to_string())
+        let mut out = self.checkpoints.changed_between(&root, from, to).map_err(|e| e.to_string())?;
+        for (name, folder, a, b) in self.linked_pairs(from, to) {
+            if let Ok(files) = self.checkpoints.changed_between(&folder, &a, &b) {
+                out.extend(files.iter().map(|f| prefixed(&name, f)));
+            }
+        }
+        Ok(out)
     }
 
     /// What a turn changed, from its start to its end (or to now while it runs), with the files it moved paired up.
     pub fn turn_diff(&self, from: &str, to: Option<&str>) -> Res<crate::checkpoints::Diff> {
         let root = self.real_root()?;
-        match to {
+        let mut diff = match to {
             Some(to) => self.checkpoints.diff_between(&root, from, to),
             None => self.checkpoints.diff_since(&root, from),
         }
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        let linked: Vec<(String, PathBuf, String, Option<String>)> = match to {
+            Some(to) => self.linked_pairs(from, to).into_iter().map(|(n, f, a, b)| (n, f, a, Some(b))).collect(),
+            None => self.linked_at(from).into_iter().map(|(n, (f, a))| (n, f, a, None)).collect(),
+        };
+        for (name, folder, a, b) in linked {
+            let theirs = match &b {
+                Some(b) => self.checkpoints.diff_between(&folder, &a, b),
+                None => self.checkpoints.diff_since(&folder, &a),
+            };
+            if let Ok(theirs) = theirs {
+                diff.files.extend(theirs.files.iter().map(|f| prefixed(&name, f)));
+                diff.moves.extend(theirs.moves.iter().map(|(x, y)| (prefixed(&name, x), prefixed(&name, y))));
+            }
+        }
+        Ok(diff)
     }
 
     /// What a turn moved that its diff cannot show, because checkpoints leave those files out (archives, videos):
@@ -219,33 +377,67 @@ impl Workspace {
     /// A file's text as it was at `checkpoint`, or `None` when it was not there.
     pub fn read_at(&self, checkpoint: &str, path: &str) -> Res<Option<String>> {
         let root = self.real_root()?;
+        let linked = self.linked_at(checkpoint);
+        let (_, theirs) = self.split_paths(&linked, [&path.to_owned()]);
+        if let Some((name, inner)) = theirs.into_iter().next().and_then(|(n, p)| p.into_iter().next().map(|p| (n, p)))
+            && let Some((folder, id)) = linked.get(&name)
+        {
+            return self.checkpoints.read_at(folder, id, &inner).map_err(|e| e.to_string());
+        }
         self.checkpoints.read_at(&root, checkpoint, path).map_err(|e| e.to_string())
     }
 
     /// Puts the workspace back as it was at `checkpoint`; what is there now is saved first.
     pub fn restore(&self, checkpoint: &str) -> Res<()> {
         let root = self.real_root()?;
-        self.checkpoints.restore(&root, checkpoint).map_err(|e| e.to_string())
+        self.checkpoints.restore(&root, checkpoint).map_err(|e| e.to_string())?;
+        for (_, (folder, id)) in self.linked_at(checkpoint) {
+            if folder.is_dir() {
+                self.checkpoints.restore(&folder, &id).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
 
     /// Puts one file back as it was at `checkpoint`.
     pub fn restore_file(&self, checkpoint: &str, path: &str) -> Res<()> {
         let root = self.real_root()?;
+        let linked = self.linked_at(checkpoint);
+        let (_, theirs) = self.split_paths(&linked, [&path.to_owned()]);
+        if let Some((name, inner)) = theirs.into_iter().next().and_then(|(n, p)| p.into_iter().next().map(|p| (n, p)))
+            && let Some((folder, id)) = linked.get(&name)
+        {
+            return self.checkpoints.restore_file(folder, id, &inner).map_err(|e| e.to_string());
+        }
         self.checkpoints.restore_file(&root, checkpoint, path).map_err(|e| e.to_string())
     }
 
     /// Puts some of a turn's files back as they were at `checkpoint`, all at once, with one checkpoint first. Moves of
     /// files checkpoints leave out stay where they are: that is only for the whole turn ([`Workspace::restore_turn`]).
     pub fn restore_paths(&self, checkpoint: &str, paths: &[String]) -> Res<()> {
-        let root = self.real_root()?;
-        self.checkpoints.restore_files(&root, checkpoint, paths, None).map_err(|e| e.to_string())
+        self.restore_split(checkpoint, None, paths)
     }
 
     /// Puts a turn's files back as they were at `checkpoint`, all at once, and moves back what its moves (up to `end`)
     /// left where they went (archives and videos, which checkpoints leave out). Folders left empty are taken away.
     pub fn restore_turn(&self, checkpoint: &str, end: &str, paths: &[String]) -> Res<()> {
+        self.restore_split(checkpoint, Some(end), paths)
+    }
+
+    fn restore_split(&self, checkpoint: &str, end: Option<&str>, paths: &[String]) -> Res<()> {
         let root = self.real_root()?;
-        self.checkpoints.restore_files(&root, checkpoint, paths, Some(end)).map_err(|e| e.to_string())
+        let linked = self.linked_at(checkpoint);
+        let (own, theirs) = self.split_paths(&linked, paths);
+        if !own.is_empty() || theirs.is_empty() {
+            self.checkpoints.restore_files(&root, checkpoint, &own, end).map_err(|e| e.to_string())?;
+        }
+        let ends = end.map(|e| self.linked_at(e)).unwrap_or_default();
+        for (name, inner) in theirs {
+            let Some((folder, id)) = linked.get(&name) else { continue };
+            let until = ends.get(&name).filter(|(f, _)| f == folder).map(|(_, e)| e.as_str());
+            self.checkpoints.restore_files(folder, id, &inner, until).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// The person browsing a folder in Files: like `files.list`, with when each entry last changed (ms since 1970).
@@ -777,6 +969,7 @@ impl Workspace {
                 let notes = crate::notes::Notes::new(&self.root, self.checkpoints.store());
                 notes.find(text_arg(args, "query")?, most).map(|v| v.to_string())
             }
+            "search.similar" => crate::similar::run(&self.index(), &self.root, args),
             "search.everything" => {
                 let most = args.get("most").and_then(Value::as_u64).map_or(8, |n| n as usize);
                 let apps: Vec<String> = args.get("apps").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
@@ -785,13 +978,21 @@ impl Workspace {
             "files.list" => {
                 let relative = args.get("path").and_then(Value::as_str).unwrap_or("");
                 let folder = self.inside(relative)?;
-                let mut entries: Vec<(String, bool, u64)> = fs::read_dir(&folder)
+                let code_with_links = relative.trim_matches('/') == crate::code::FOLDER && !self.linked().is_empty();
+                let read = match fs::read_dir(&folder) {
+                    Err(_) if code_with_links => Ok(Vec::new()),
+                    read => read.map(|r| r.filter_map(Result::ok).collect::<Vec<_>>()),
+                };
+                let mut entries: Vec<(String, bool, u64)> = read
                     .map_err(|_| "that folder is not there".to_owned())?
-                    .filter_map(Result::ok)
+                    .into_iter()
                     // Hidden entries (.git, an app's .versions) are not the person's files.
                     .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
                     .filter_map(|e| e.metadata().ok().map(|m| (e.file_name().to_string_lossy().into_owned(), m.is_dir(), m.len())))
                     .collect();
+                if relative.trim_matches('/') == crate::code::FOLDER {
+                    entries.extend(self.linked().into_iter().map(|(name, _)| (name, true, 0)));
+                }
                 entries.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
                 let truncated = entries.len() > MAX_LIST;
                 let items: Vec<Value> = entries.into_iter().take(MAX_LIST).map(|(n, dir, size)| if dir { json!({ "name": n, "type": "folder" }) } else { json!({ "name": n, "type": "file", "bytes": size }) }).collect();
@@ -802,6 +1003,13 @@ impl Workspace {
                 let file = self.inside(relative)?;
                 if !file.is_file() {
                     return Err("that file is not there".into());
+                }
+                let ext = relative.rsplit('.').next().unwrap_or("").to_lowercase();
+                if ["png", "jpg", "jpeg", "webp", "gif", "ora"].contains(&ext.as_str()) {
+                    return Err("that file is a picture: use look.picture to see it".into());
+                }
+                if ext == "pdf" {
+                    return Err("that file is a PDF: use files.read_document to read it".into());
                 }
                 let mut text = Self::read_text(&file)?;
                 let truncated = text.len() > MAX_READ;
@@ -1169,6 +1377,55 @@ mod tests {
     }
     fn call(ws: &Workspace, name: &str, args: Value) -> Res<Value> {
         ws.run(name, &args).map(|s| serde_json::from_str(&s).unwrap())
+    }
+
+    #[test]
+    fn linked_code_folders_are_reached_and_checkpointed() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = Workspace::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
+        fs::create_dir_all(ws.root().join("notes")).unwrap();
+        let outside = dir.path().join("repos").join("site");
+        fs::create_dir_all(outside.join("src")).unwrap();
+        fs::write(outside.join("src/app.ts"), "let a = 1;\n").unwrap();
+        let code = crate::code::Code::new(ws.root());
+        assert_eq!(code.link_folder(&outside).unwrap()["name"], "site");
+        assert!(code.projects().unwrap().as_array().unwrap().iter().any(|p| p["name"] == "site" && p["folder"].is_string()));
+        assert_eq!(code.read("site", "src/app.ts").unwrap()["text"], "let a = 1;\n");
+
+        let start = ws.mark("turn").unwrap().unwrap();
+        let listed = call(&ws, "files.list", json!({ "path": "code" })).unwrap();
+        assert!(listed["entries"].as_array().unwrap().iter().any(|e| e["name"] == "site"));
+        assert_eq!(call(&ws, "files.read", json!({ "path": "code/site/src/app.ts" })).unwrap()["content"], "let a = 1;\n");
+        call(&ws, "files.write", json!({ "path": "code/site/src/app.ts", "content": "let a = 2;\n" })).unwrap();
+        call(&ws, "files.write", json!({ "path": "notes/x.md", "content": "x" })).unwrap();
+        assert_eq!(fs::read_to_string(outside.join("src/app.ts")).unwrap(), "let a = 2;\n", "written in place");
+        assert!(call(&ws, "files.read", json!({ "path": "code/site/../../secret" })).is_err());
+
+        let mut changed = ws.changed_since(&start).unwrap();
+        changed.sort();
+        assert_eq!(changed, ["code/site/src/app.ts", "notes/x.md"]);
+        let end = ws.mark("end").unwrap().unwrap();
+        assert_ne!(end, start, "the linked change gets a checkpoint of its own");
+        let diff = ws.turn_diff(&start, Some(&end)).unwrap();
+        assert!(diff.files.contains(&"code/site/src/app.ts".to_owned()));
+        assert_eq!(ws.read_at(&start, "code/site/src/app.ts").unwrap().as_deref(), Some("let a = 1;\n"));
+
+        ws.restore_turn(&start, &end, &["code/site/src/app.ts".to_owned()]).unwrap();
+        assert_eq!(fs::read_to_string(outside.join("src/app.ts")).unwrap(), "let a = 1;\n", "put back in place");
+        assert!(ws.root().join("notes/x.md").is_file(), "only the file asked for");
+
+        // A change only in the linked folder still makes a new checkpoint.
+        let before = ws.mark("again").unwrap().unwrap();
+        fs::write(outside.join("src/app.ts"), "let a = 3;\n").unwrap();
+        let after = ws.mark("again").unwrap().unwrap();
+        assert_ne!(before, after);
+        assert_eq!(ws.changed_between(&before, &after).unwrap(), ["code/site/src/app.ts"]);
+        ws.restore(&before).unwrap();
+        assert_eq!(fs::read_to_string(outside.join("src/app.ts")).unwrap(), "let a = 1;\n");
+
+        code.unlink("site").unwrap();
+        assert!(call(&ws, "files.read", json!({ "path": "code/site/src/app.ts" })).is_err());
+        assert!(outside.join("src/app.ts").is_file());
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
 import { conversationKey, hasDraft, setDraft as keepDraft, setMuted, setPinned, useMessagesPrefs, messagesPrefs, type MessagesPrefs } from './messages-prefs';
 import { MobiusMark } from './MobiusMark';
+import { MobiusAnswerReview, MobiusWorking } from './messages-mobius';
 import { siteHue } from './browser-spaces';
 import { useSpace } from './useSpace';
 import { ContactPanel } from './ContactPanel';
@@ -325,7 +326,7 @@ function MessageFile({ file }: { file: ChatFile }) {
   );
 }
 
-function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
+function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
   const me = useMemo(() => myName(list), [list]);
@@ -357,7 +358,7 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
           <button type="button" className="btn" disabled={earlier.reading} onClick={earlier.read}>{earlier.reading ? 'Reading earlier messages…' : 'Show earlier messages'}</button>
         </div>
       )}
-      {grouped.length === 0 && <p className="messages-none">No messages here yet.</p>}
+      {grouped.length === 0 && !workingAtEnd && <p className="messages-none">No messages here yet.</p>}
       {grouped.map((run, i) => {
         const isNew = newFrom !== null && run.messages.some((m) => m.id === newFrom);
         return (
@@ -372,8 +373,11 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
           {run.messages.map((m, j) => (
             <Fragment key={m.id}>
             {isNew && j > 0 && m.id === newFrom && <div className="messages-new" role="separator" aria-label="New messages"><span>New</span></div>}
-            <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined}>
+            <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined} data-mobius={m.mobius ? true : undefined}>
+              {/* Mobius's answer to an "@Mobius", posted as the person who asked: said so, in Mobius's dashed edge. */}
+              {m.mobius && <span className="messages-mobius-by"><MobiusMark size={12} />Mobius{m.author.me ? '' : ` for ${m.author.name}`}</span>}
               {m.file ? <MessageFile file={m.file} /> : <div className="messages-text"><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
+              {m.mobius && m.author.me && m.mobius.changed > 0 && <MobiusAnswerReview conversation={m.mobius.conversation} />}
               {(m.reactions?.length ?? 0) > 0 && (
                 <ul className="messages-reactions" aria-label="Reactions">{m.reactions!.map((r) => (
                   <li key={r.emoji} data-mine={r.mine || undefined}>
@@ -386,12 +390,14 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
               {onThread && (m.replies ?? 0) > 0 && <ThreadLink m={m} onOpen={() => onThread(m.id)} />}
               <MessageTools m={m} onThread={onThread} actions={actions} />
             </div>
+            {working?.has(m.id) && <MobiusWorking />}
             </Fragment>
           ))}
         </article>
         </Fragment>
         );
       })}
+      {workingAtEnd && <MobiusWorking />}
     </div>
   );
 }
@@ -693,11 +699,14 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
     ...(messages.can.edit ? { onEditLast: () => { const m = lastMine(inThread ? messages.replies : messages.messages); if (m) setEditing({ m, inThread }); } } : {}),
   });
   const where = `${open?.account}/${open?.channel}`;
+  // "@Mobius" asks in this conversation still being answered: a line under each one asked in it, and at the end of its thread.
+  const askedHere = messages.asked.filter((a) => a.account === account.id && a.channel === channel.id);
+  const workingUnder = new Set(askedHere.filter((a) => a.answerIn === a.about).map((a) => a.about));
   const from = thread ? messages.messages.find((m) => m.id === thread) : undefined;
   // Thread (right dock, while one is open): the message it hangs from, its replies, and a box to reply in.
   const threadPanel: PanelSpec | null = thread ? { id: 'thread', name: 'Thread', dock: 'right', group: 'side', shown: true, onHide: () => messages.openThread(null), render: () => (
     <div className="messages-thread-panel">
-      <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} /></Files.Provider>
+      <Files.Provider value={fileOps}><MessageLog label={`Thread in ${name}`} list={from ? [from, ...messages.replies.filter((r) => r.id !== from.id)] : messages.replies} actions={threadActions} workingAtEnd={askedHere.some((a) => a.answerIn === thread)} /></Files.Provider>
       <Compose label="Reply in thread" reset={`${where}/${thread}`} onSend={(text) => messages.send(text, true)} {...(sendFiles ? { onFiles: sendFiles(true) } : {})} {...editProps(true)} />
     </div>
   ) } : null;
@@ -739,7 +748,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
           <>
             <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
               <Files.Provider value={fileOps}>
-              <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+              <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}

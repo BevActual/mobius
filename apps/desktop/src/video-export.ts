@@ -1,4 +1,6 @@
-import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
+import { cardInk, dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { captionAt } from './cut-captions';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -6,13 +8,21 @@ import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, t
  * nothing but the window. The clips are never changed.
  */
 
+/** The format made by the system's encoders rather than the window's recorder. */
+export const SYSTEM_MP4 = 'video/mp4;system';
+let systemFailedHere = false;
+
 /**
- * The recorder formats, best first: H.264 MP4 plays everywhere (Windows' window can make it); then WebM; plain MP4
- * last, since without H.264 it can hold VP9, which some players cannot open (macOS' and Linux's windows only make MP4).
+ * The recorder formats, best first: H.264 MP4 plays everywhere (Windows' window can make it, on the graphics card);
+ * then the system's own MP4 encoders where the shell has them, for a window whose recorder cannot make MP4 or failed
+ * at it (each frame goes to them whole, which is slower: about 0.4 s a 1080p frame on Andrew's PC); then WebM; plain
+ * MP4 last, since without H.264 it can hold VP9, which some players cannot open (macOS' and Linux's windows only make MP4).
  */
 const FORMATS = [
   { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4' },
   { mime: 'video/mp4;codecs=avc1,mp4a', ext: 'mp4' },
+  // The system's own encoders (system-mp4.ts): Windows' Media Foundation, through the shell.
+  { mime: SYSTEM_MP4, ext: 'mp4' },
   { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
   { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
   { mime: 'video/webm', ext: 'webm' },
@@ -27,9 +37,16 @@ const can = (supported: (mime: string) => boolean, mime: string) => { try { retu
  * once failed (some graphics drivers say they can make H.264, then fail on the first frames) is given WebM instead.
  */
 export function exportFormat(supported: (mime: string) => boolean, skipMp4 = mp4Failed()): ExportFormat | null {
-  const all = FORMATS.filter((f) => can(supported, f.mime));
-  return (skipMp4 ? all.find((f) => f.ext !== 'mp4') : undefined) ?? all[0] ?? null;
+  const all = FORMATS.filter((f) => (f.mime === SYSTEM_MP4 ? !systemFailedHere : true) && can(supported, f.mime));
+  // The system's encoders are not the recorder that failed before.
+  return (skipMp4 ? all.find((f) => f.ext !== 'mp4' || f.mime === SYSTEM_MP4) : undefined) ?? all[0] ?? null;
 }
+
+/** Whether the window's own recorder makes this film as an MP4 (so the system's slower encoders are not needed). */
+export const windowMakesMp4 = (supported: (mime: string) => boolean = recorderSupports): boolean => {
+  const f = exportFormat(supported);
+  return f !== null && f.ext === 'mp4' && f.mime !== SYSTEM_MP4;
+};
 
 /** The recorder itself failed (the encoder gave up), as opposed to a clip that cannot be read or a stop. */
 export class RecorderFailed extends Error {
@@ -60,21 +77,33 @@ export async function recordFilm<T>(supported: (mime: string) => boolean, make: 
   try {
     return { film: await make(format), format };
   } catch (e) {
+    if (e instanceof RecorderFailed && format.mime === SYSTEM_MP4) {
+      // The system's encoders said no (or stopped): made by the window's recorder instead, and not tried again this run.
+      systemFailedHere = true;
+      return recordFilm(supported, make);
+    }
     if (!(e instanceof RecorderFailed) || format.ext !== 'mp4') throw e;
-    const webm = FORMATS.find((f) => f.ext === 'webm' && can(supported, f.mime));
-    if (!webm) throw e;
     rememberMp4Failed();
-    return { film: await make(webm), format: webm };
+    // The window's MP4 recorder said no: the system's encoders next when there are any (still an MP4), else WebM.
+    const next = exportFormat(supported, true);
+    if (!next || next.ext === 'mp4' && next.mime !== SYSTEM_MP4) throw e;
+    return recordFilm(supported, make);
   }
 }
 
 /** A recorder for `stream`; one the window will not make after all (it said it could) counts as RecorderFailed. */
 export function newRecorder(stream: MediaStream, options: MediaRecorderOptions): MediaRecorder {
+  if (options.mimeType === SYSTEM_MP4) {
+    try { return new Mp4Recorder(stream, stream.getVideoTracks()[0]?.getSettings().frameRate || 30) as unknown as MediaRecorder; } catch (e) { throw new RecorderFailed(e instanceof SystemMp4Failed ? e.message : `The system\u2019s MP4 encoders cannot be used (${e instanceof Error ? e.message : String(e)}).`); }
+  }
   try { return new MediaRecorder(stream, options); } catch (e) { throw new RecorderFailed(`This window cannot record ${options.mimeType ?? 'films'} (${e instanceof Error ? e.message : String(e)}).`); }
 }
 
 /** The usual check: what this window's MediaRecorder says it can make (nothing where there is none). */
-export const recorderSupports = (mime: string): boolean => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime);
+export const recorderSupports = (mime: string): boolean => (mime === SYSTEM_MP4 ? systemMp4() !== null : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime));
+
+/** The window's own recorder only: for a film already tried frame by frame through the system's encoders. */
+export const windowRecorderSupports = (mime: string): boolean => mime !== SYSTEM_MP4 && recorderSupports(mime);
 
 /**
  * Watches a recorder for failure: its error event, or a pause/resume/start that throws because the recorder stopped
@@ -96,13 +125,15 @@ export function watchRecorder(recorder: MediaRecorder): { check: () => void; run
 }
 
 /**
- * The film's size: the first clip's shape, no bigger than 1920 × 1080, in even numbers (encoders want them). With a
- * shape chosen (width over height), the shape's usual size: 1920 × 1080, 1080 × 1920 or 1080 × 1080.
+ * The film's size: the first clip's shape, no bigger than `lines` high (1080 unless the cut says 720 or 2160) nor
+ * than the footage itself, in even numbers (encoders want them). With a shape chosen (width over height), the shape
+ * at that size: 1920 × 1080, 1080 × 1920 or 1080 × 1080 at 1080 lines.
  */
-export function exportSize(width: number, height: number, ratio: number | null = null): { width: number; height: number } {
-  if (ratio !== null && ratio > 0) return ratio >= 1 ? { width: Math.round((1080 * ratio) / 2) * 2, height: 1080 } : { width: 1080, height: Math.round(1080 / ratio / 2) * 2 };
-  if (!(width > 0 && height > 0)) return { width: 1280, height: 720 };
-  const scale = Math.min(1, 1920 / width, 1080 / height);
+export function exportSize(width: number, height: number, ratio: number | null = null, lines = 1080): { width: number; height: number } {
+  if (ratio !== null && ratio > 0) return ratio >= 1 ? { width: Math.round((lines * ratio) / 2) * 2, height: lines } : { width: lines, height: Math.round(lines / ratio / 2) * 2 };
+  if (!(width > 0 && height > 0)) { const h = Math.min(lines, 720); return { width: Math.round((h * 16) / 9 / 2) * 2, height: h }; }
+  const long = Math.round((lines * 16) / 9);
+  const scale = Math.min(1, long / Math.max(width, height), lines / Math.min(width, height));
   const even = (v: number) => Math.max(2, Math.round((v * scale) / 2) * 2);
   return { width: even(width), height: even(height) };
 }
@@ -125,14 +156,26 @@ export function exportName(project: string, format: ExportFormat): string {
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[]): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
   if (el && !isCard(shot) && el.videoWidth > 0) {
     const box = fitRect(el.videoWidth, el.videoHeight, w, h);
     g.filter = lookFilter(shot);
+    // A slow move: the picture enlarged about the frame's centre, and moved across.
+    const m = moveAt(shot, dt);
+    g.save();
+    if (m.scale !== 1 || m.x || m.y) {
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.clip();
+      g.translate(w / 2 + m.x * w, h / 2 + m.y * h);
+      g.scale(m.scale, m.scale);
+      g.translate(-w / 2, -h / 2);
+    }
     g.drawImage(el, box.x, box.y, box.w, box.h);
+    g.restore();
     g.filter = 'none';
   }
   // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
@@ -140,6 +183,45 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | nu
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, w, h, 1 - dark);
+  if (caption) drawCaption(g, caption, w, h);
+}
+
+/** A caption's lines, each no wider than `max` as `measure` says: its own lines, wrapped at spaces. */
+export function captionLines(text: string, max: number, measure: (s: string) => number): string[] {
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    let cur = '';
+    for (const word of line.split(/\s+/).filter(Boolean)) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (cur && measure(next) > max) { out.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) out.push(cur);
+  }
+  return out.slice(0, 4);
+}
+
+/** A caption as the viewer shows it: white words on a soft dark box, low in the picture, above the edge. */
+export function drawCaption(g: CanvasRenderingContext2D, text: string, w: number, h: number): void {
+  const size = Math.round(Math.max(14, Math.min(h, w) * 0.05));
+  g.save();
+  g.font = `600 ${size}px -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const lines = captionLines(text, w * 0.84, (s) => g.measureText(s).width);
+  const lineH = size * 1.3;
+  const padX = size * 0.5;
+  const bottom = h * 0.93;
+  lines.forEach((line, i) => {
+    const y = bottom - (lines.length - i - 0.5) * lineH;
+    const tw = g.measureText(line).width;
+    g.fillStyle = 'rgba(0, 0, 0, 0.62)';
+    g.beginPath();
+    g.roundRect(w / 2 - tw / 2 - padX, y - lineH / 2, tw + padX * 2, lineH, size * 0.2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(line, w / 2, y);
+  });
+  g.restore();
 }
 
 /** An overlay's picture where its place says, on black when it covers the whole picture. */
@@ -159,7 +241,7 @@ export function drawOverlay(g: CanvasRenderingContext2D, el: HTMLVideoElement, o
 }
 
 /** A film's size when no clip gives one (every shot a title card): 1920 wide, in the cut's shape. */
-export const cardSize = (ratio: number | null): { width: number; height: number } => exportSize(1920, 1080, ratio);
+export const cardSize = (ratio: number | null, lines = 1080): { width: number; height: number } => exportSize(1920, 1080, ratio, lines);
 
 /** A title over the picture, as the viewer shows it: bold, white, centred, where and how large the shot says, with a soft shadow. */
 function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number, alpha = 1): void {
@@ -206,7 +288,9 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d');
   if (!g) throw new Error('This window cannot draw the film.');
-  const audio = new AudioContext();
+  // 48 kHz whatever the sound card runs at: the window's MP4 recorder turns down other rates (96 kHz said "encoder
+  // configuration is not supported" at every size), and 48 kHz is what films use.
+  const audio = new AudioContext({ sampleRate: 48_000 });
   const sound = audio.createMediaStreamDestination();
   const players: HTMLMediaElement[] = [];
   // Each shot's loudness, so a hard cut can fade the sound out and in over a few milliseconds instead of stepping.
@@ -320,7 +404,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     // The film takes the first clip's shape (title cards have none of their own).
     const firstClip = cut.shots.find((s) => !isCard(s));
     const first = firstClip ? await load(firstClip.clip, firstClip.volume ?? 1) : null;
-    const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape)) : cardSize(shapeRatio(cut.shape));
+    const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape), cut.size ?? 1080) : cardSize(shapeRatio(cut.shape), cut.size ?? 1080);
     canvas.width = size.width;
     canvas.height = size.height;
     g.fillStyle = '#000';
@@ -351,6 +435,8 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       drawFrame(g, prev.el, prev.shot, prev.el ? shotTimeAt(prev.shot, prev.el.currentTime) : shotLength(prev.shot), canvas.width, canvas.height);
       g.restore();
     };
+    /** The caption showing at film time `t`, over everything else. */
+    const words = (t: number) => { const c = captionAt(cut, t); if (c) drawCaption(g, c.text, canvas.width, canvas.height); };
     /** At a shot's end: kept as the shot before when the next dissolves from it, else stopped. */
     const handOn = (i: number, shot: Shot, el: HTMLVideoElement | null) => {
       prev?.el?.pause();
@@ -376,6 +462,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
             const dt = Math.min(len, (performance.now() - began) / 1000);
             drawFrame(g, null, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true));
             over(i, dt);
+            words(start + dt);
             if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
             syncSounds(start + dt, true);
             progress(Math.min(1, (start + dt) / total));
@@ -405,7 +492,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       // Silent until it plays, then faded in: the sound starts without a click.
       silence(el);
       let fading = false;
-      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); };
+      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); words(start + dt); };
       draw();
       roll();
       if (music) void music.el.play().catch(() => undefined);

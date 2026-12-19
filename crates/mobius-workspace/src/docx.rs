@@ -20,6 +20,67 @@ const MAX_UNPACKED: u64 = 200 * 1024 * 1024;
 const MAX_PICTURE_EMU: u64 = 6 * 914_400;
 const EMU_PER_PIXEL: u64 = 9_525;
 
+/// A Word equation holding `tex` as its linear text.
+fn omath(tex: &str) -> String {
+    crate::docx_math::latex_to_omml(tex)
+}
+
+/// Docs' caption line: the paragraph under it is a numbered caption, `Figure 1: …` or `Table 2: …` (Word's Caption
+/// style, with the number in a SEQ field so Word numbers and lists them as its own).
+const CAPTION_MARK: &str = "<!-- caption -->";
+const CAPTION_KINDS: &[&str] = &["Figure", "Table", "Equation"];
+
+/// A caption's first words split as (kind, number, the rest after `: `), when they start `Figure 3: `.
+fn caption_head(text: &str) -> Option<(&'static str, &str, &str)> {
+    let kind = CAPTION_KINDS.iter().find(|k| text.starts_with(&format!("{k} ")))?;
+    let after = &text[kind.len() + 1..];
+    let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    if digits == 0 {
+        return None;
+    }
+    let rest = &after[digits..];
+    let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('.')).unwrap_or(rest);
+    Some((kind, &after[..digits], rest.strip_prefix(' ').unwrap_or(rest)))
+}
+
+/// Docs' watermark line: `<!-- watermark: DRAFT -->`, the faint words across every page.
+const WATERMARK_MARK: &str = "<!-- watermark:";
+
+fn watermark_of(block: &str) -> Option<String> {
+    let words = block.trim().strip_prefix(WATERMARK_MARK)?.strip_suffix("-->")?.trim();
+    (!words.is_empty() && words.len() <= 80 && !words.contains('\n')).then(|| words.to_owned())
+}
+
+/// A watermark as Word makes one: grey words on a slant behind the text, in a header (VML, as Word's own
+/// Design › Watermark writes it). `width` is the text's width in points.
+fn watermark_para(words: &str, width: f32) -> String {
+    let w = width.round();
+    let h = (width / 4.0).round();
+    format!(
+        "<w:p><w:pPr><w:pStyle w:val=\"Header\"/></w:pPr><w:r><w:rPr><w:noProof/></w:rPr><w:pict>\
+<v:shapetype id=\"_x0000_t136\" coordsize=\"21600,21600\" o:spt=\"136\" adj=\"10800\" path=\"m@7,l@8,m@5,21600l@6,21600e\">\
+<v:formulas><v:f eqn=\"sum #0 0 10800\"/><v:f eqn=\"prod #0 2 1\"/><v:f eqn=\"sum 21600 0 @1\"/><v:f eqn=\"sum 0 0 @2\"/><v:f eqn=\"sum 21600 0 @3\"/><v:f eqn=\"if @0 @3 0\"/><v:f eqn=\"if @0 21600 @1\"/><v:f eqn=\"if @0 0 @2\"/><v:f eqn=\"if @0 @4 21600\"/><v:f eqn=\"mid @5 @6\"/><v:f eqn=\"mid @8 @5\"/><v:f eqn=\"mid @7 @8\"/><v:f eqn=\"mid @6 @7\"/><v:f eqn=\"sum @6 0 @5\"/></v:formulas>\
+<v:path textpathok=\"t\" o:connecttype=\"custom\" o:connectlocs=\"@9,0;@10,10800;@11,21600;@12,10800\" o:connectangles=\"270,180,90,0\"/><v:textpath on=\"t\" fitshape=\"t\"/><v:handles><v:h position=\"#0,bottomRight\" xrange=\"6629,14971\"/></v:handles><o:lock v:ext=\"edit\" text=\"t\" shapetype=\"t\"/></v:shapetype>\
+<v:shape id=\"PowerPlusWaterMarkObject\" o:spid=\"_x0000_s2049\" type=\"#_x0000_t136\" style=\"position:absolute;margin-left:0;margin-top:0;width:{w}pt;height:{h}pt;rotation:315;z-index:-251657216;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin\" o:allowincell=\"f\" fillcolor=\"silver\" stroked=\"f\"><v:fill opacity=\".5\"/><v:textpath style=\"font-family:&quot;Calibri&quot;;font-size:1pt\" string=\"{}\"/></v:shape>\
+</w:pict></w:r></w:p>",
+        esc(words)
+    )
+}
+
+/// The watermark's words in a Word header part, when it has one (Word's own, or any slanted text-path shape).
+fn read_watermark(header: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(header);
+    // The shape's own text path holds the words; its shape type's has none.
+    let words = text.match_indices("<v:textpath").find_map(|(at, _)| {
+        let tag = &text[at..at + text[at..].find('>')?];
+        let start = tag.find("string=\"")? + 8;
+        Some(&tag[start..start + tag[start..].find('"')?])
+    })?;
+    let words = words.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'").replace("&amp;", "&");
+    let words = words.trim();
+    (!words.is_empty()).then(|| words.to_owned())
+}
+
 pub(crate) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -719,6 +780,11 @@ struct Writer<'a> {
     changes: u32,
     /// The page's comments, and whether each has found its words yet. A comment's id in Word is its place here, from 1.
     comments: Vec<(WordComment, bool)>,
+    /// The watermark's words, from its comment line.
+    watermark: Option<String>,
+    /// The next paragraph is a caption (from its comment line), and its first words not yet written.
+    caption_next: bool,
+    caption_head: bool,
 }
 
 impl Writer<'_> {
@@ -991,6 +1057,9 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         in_note: None,
         note_mark: false,
         changes: 0,
+        watermark: None,
+        caption_next: false,
+        caption_head: false,
         comments: {
             // Only comments with words go; a reply follows its thread's first comment to its new place.
             let kept: Vec<usize> = (0..comments.len()).filter(|i| !comments[*i].text.trim().is_empty()).collect();
@@ -1006,7 +1075,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             }).collect()
         },
     };
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES | Options::ENABLE_MATH;
     let tagged = tag_marks(markdown);
     for event in Parser::new_ext(&tagged, options) {
         if let Some((_, alt)) = w.image.as_mut() {
@@ -1027,6 +1096,10 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             Event::Start(Tag::Paragraph) => {
                 if w.para.as_ref().is_some_and(|p| !p.runs.is_empty()) {
                     w.flush();
+                }
+                if std::mem::take(&mut w.caption_next) {
+                    w.ensure().style = Some("Caption");
+                    w.caption_head = true;
                 }
                 w.ensure();
                 if std::mem::take(&mut w.note_mark) {
@@ -1056,6 +1129,18 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 }
             }
             Event::End(TagEnd::Paragraph) => w.flush(),
+            // An equation (`$…$` in a line, `$$ … $$` of its own): a Word equation holding its LaTeX in Word's linear
+            // form, which Word draws as LaTeX once it is switched to (Equation > LaTeX, then Professional).
+            Event::InlineMath(tex) => w.ensure().runs.push_str(&omath(&tex)),
+            Event::DisplayMath(tex) => {
+                // On a paragraph of its own, centred, as Word puts a display equation.
+                let alone = w.para.as_ref().is_none_or(|p| p.runs.is_empty());
+                if !alone {
+                    w.flush();
+                }
+                w.ensure().runs.push_str(&format!("<m:oMathPara>{}</m:oMathPara>", omath(tex.trim())));
+                w.flush();
+            }
             Event::Start(Tag::Heading { level, .. }) => {
                 w.flush();
                 w.heading = Some(match level {
@@ -1200,6 +1285,8 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 t if t.starts_with("<span ") => w.marks.look = Look::from_span(t),
                 _ => {}
             },
+            Event::Html(block) if watermark_of(&block).is_some() => w.watermark = watermark_of(&block),
+            Event::Html(block) if block.trim() == CAPTION_MARK => w.caption_next = true,
             Event::Html(block) if block.trim() == PAGE_BREAK => {
                 w.flush();
                 w.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
@@ -1238,6 +1325,12 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                     if !rest.is_empty() {
                         w.run(rest);
                     }
+                } else if std::mem::take(&mut w.caption_head) && caption_head(&text).is_some() {
+                    // `Figure 3: ` as Word writes a caption: the word, its number in a SEQ field, then the words.
+                    let (kind, n, rest) = caption_head(&text).unwrap_or(("Figure", "1", ""));
+                    w.run(&format!("{kind} "));
+                    w.ensure().runs.push_str(&format!("<w:fldSimple w:instr=\" SEQ {kind} \\* ARABIC \"><w:r><w:t>{n}</w:t></w:r></w:fldSimple>"));
+                    w.run(&format!(": {rest}"));
                 } else {
                     w.run(&text);
                 }
@@ -1287,8 +1380,9 @@ fn iso_of(ms: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
-/// The section's page: size and way round, margins, and the header and footer it points at (`rId3`, `rId4`).
-fn section(look: &PageLook) -> String {
+/// The section's page: size and way round, margins, and the header and footer it points at (`rId3`, `rId4`; a
+/// watermark's own first-page header `rIdMark` when the first page has no number or title).
+fn section(look: &PageLook, watermark: bool) -> String {
     // Twentieths of a point: A4 is 210 x 297 mm, Letter 8.5 x 11 inches.
     let (mut pw, mut ph) = if look.letter { (12240, 15840) } else { (11906, 16838) };
     if look.landscape {
@@ -1297,8 +1391,11 @@ fn section(look: &PageLook) -> String {
     let orient = if look.landscape { " w:orient=\"landscape\"" } else { "" };
     let (side, top) = ((look.side * 1440.0).round() as u32, (look.top * 1440.0).round() as u32);
     let mut refs = String::new();
-    if look.title_on_top {
+    if look.title_on_top || watermark {
         refs.push_str("<w:headerReference w:type=\"default\" r:id=\"rId3\"/>");
+    }
+    if watermark && look.skip_first && (look.title_on_top || look.numbers != Numbers::None) {
+        refs.push_str("<w:headerReference w:type=\"first\" r:id=\"rIdMark\"/>");
     }
     if look.numbers != Numbers::None {
         refs.push_str("<w:footerReference w:type=\"default\" r:id=\"rId4\"/>");
@@ -1309,15 +1406,17 @@ fn section(look: &PageLook) -> String {
 }
 
 fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>) -> Result<Vec<u8>, String> {
-    const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+    const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
     const EXTRA_NS: &str = "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
-    const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+    const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
     // A Word file's own page and styles, when it came in from Word: its headings keep its own heading styles' ids.
     let body = kept.map_or_else(|| w.body.clone(), |k| k.restyled(&w.body));
     // A table style the file's own styles no longer have (or a page going to Word without them) is Docs' plain grid.
     let have: Vec<String> = style_names(kept.and_then(|k| k.styles.as_deref()).unwrap_or(STYLES)).into_iter().map(|(id, _)| id).collect();
     let body = plain_missing_table_styles(&body, &have);
-    let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look));
+    // A Word file's own page keeps its own headers, and so no watermark of Docs'.
+    let watermark = w.watermark.as_deref().filter(|_| !kept.is_some_and(|k| k.sect.is_some()));
+    let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look, watermark.is_some()));
     let look = &if kept.is_some_and(|k| k.sect.is_some()) { PageLook { numbers: Numbers::None, title_on_top: false, ..look.clone() } } else { look.clone() };
     // Each section break ends the section before it: its properties sit in the break's paragraph, and the body's own
     // `<w:sectPr>` is the last section's.
@@ -1331,13 +1430,24 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     }
     let sect = if ending.2 == 0 { sect } else { section_as(&sect, ending.0, ending.1, ending.2) };
     let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{body}{sect}</w:body></w:document>");
-    // The title, small and grey at the top; the page's number in a PAGE field at the foot.
-    let header = look.title_on_top.then(|| {
-        format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr {PART_NS}><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"7F7F7F\"/><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:hdr>",
-            esc(title)
-        )
+    // The title, small and grey at the top, and the watermark behind the text; the page's number in a PAGE field at the foot.
+    const VML_NS: &str = "xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"";
+    let text_pt = {
+        let (pw, ph) = if look.letter { (612.0, 792.0) } else { (595.3, 841.9) };
+        (if look.landscape { ph } else { pw }) - 2.0 * look.side * 72.0
+    };
+    let mark = watermark.map(|words| watermark_para(words, text_pt)).unwrap_or_default();
+    let header = (look.title_on_top || watermark.is_some()).then(|| {
+        let title = if look.title_on_top {
+            format!("<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"7F7F7F\"/><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(title))
+        } else {
+            String::new()
+        };
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr {PART_NS} {VML_NS}>{mark}{title}</w:hdr>")
     });
+    // On a title page with no number or title, the watermark still goes behind it.
+    let first_header = (watermark.is_some() && look.skip_first && (look.title_on_top || look.numbers != Numbers::None))
+        .then(|| format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr {PART_NS} {VML_NS}>{mark}</w:hdr>"));
     let footer = (look.numbers != Numbers::None).then(|| {
         let jc = if look.numbers == Numbers::Corner { "right" } else { "center" };
         format!(
@@ -1347,6 +1457,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>");
     if header.is_some() {
         rels.push_str("<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+    }
+    if first_header.is_some() {
+        rels.push_str("<Relationship Id=\"rIdMark\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header-first.xml\"/>");
     }
     if footer.is_some() {
         rels.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
@@ -1452,6 +1565,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     if header.is_some() {
         types.push_str("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
     }
+    if first_header.is_some() {
+        types.push_str("<Override PartName=\"/word/header-first.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
+    }
     if footnotes.is_some() {
         types.push_str("<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>");
     }
@@ -1520,6 +1636,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     if let Some(header) = &header {
         put("word/header1.xml", header.as_bytes())?;
     }
+    if let Some(header) = &first_header {
+        put("word/header-first.xml", header.as_bytes())?;
+    }
     if let Some(footer) = &footer {
         put("word/footer1.xml", footer.as_bytes())?;
     }
@@ -1544,6 +1663,7 @@ const STYLES: &str = concat!(
     "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"276\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
     "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>",
+    "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"200\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val=\"44546A\"/><w:sz w:val=\"18\"/></w:rPr></w:style>",
     "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"360\" w:after=\"120\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"40\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"280\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr></w:style>",
@@ -2321,6 +2441,8 @@ struct ParaIn {
     align: Option<&'static str>,
     /// Pieces as (look, link, text-or-markdown, is-markdown already).
     pieces: Vec<(RunLook, Option<String>, String, bool)>,
+    /// In Word's Caption style.
+    caption: bool,
 }
 
 impl ParaIn {
@@ -2413,6 +2535,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut counting = ListCount::default();
     let footnotes = part(&mut archive, "word/footnotes.xml", &mut budget).map(|x| read_footnotes(&x)).unwrap_or_default();
     let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
+    let headers: Vec<String> = archive.file_names().filter(|n| n.starts_with("word/header") && n.ends_with(".xml")).map(str::to_owned).collect();
+    let watermark = headers.iter().find_map(|n| part(&mut archive, n, &mut budget).and_then(|x| read_watermark(&x)));
     // Comments whose words are being read (by Word's id), and those read, in the document's order.
     let mut quoting: Vec<(String, String)> = Vec::new();
     let threads = part(&mut archive, "word/commentsExtended.xml", &mut budget).map(|x| read_threads(&x)).unwrap_or_default();
@@ -2447,6 +2571,9 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut look = RunLook::default();
     let mut in_run_props = false;
     let mut in_text = false;
+    // An equation (`m:oMath`) being read, as LaTeX, and whether it stands on its own line (`m:oMathPara`).
+    let mut math = crate::docx_math::MathReader::default();
+    let mut math_para = false;
     // Inside a tracked change: words someone added (1) or removed (-1), not yet accepted.
     let mut tracked = 0i8;
     let mut link: Option<String> = None;
@@ -2513,6 +2640,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 return;
             }
             match p.align {
+                // A caption keeps its number in the words, as Word shows it; Docs numbers them again as they move.
+                _ if p.caption && cell.is_none() && caption_head(text.trim()).is_some() => format!("{CAPTION_MARK}\n{}", text.trim()),
                 Some(align) => format!("<!-- align: {align} -->\n{}", text.trim()),
                 None => text.trim().to_owned(),
             }
@@ -2546,6 +2675,50 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             buf.clear();
             continue;
         }
+        if math.reading() || matches!(&event, XmlEvent::Start(e) if local(e.name()) == "oMath") {
+            let done = match &event {
+                XmlEvent::Start(e) => {
+                    math.start(&local(e.name()), attr(e, "m:val"), false);
+                    None
+                }
+                XmlEvent::Empty(e) => {
+                    math.start(&local(e.name()), attr(e, "m:val"), true);
+                    None
+                }
+                XmlEvent::Text(t) => {
+                    math.text(&t.decode().map(|c| c.into_owned()).unwrap_or_default());
+                    None
+                }
+                XmlEvent::GeneralRef(r) => {
+                    let named = r.decode().map(|n| n.into_owned()).unwrap_or_default();
+                    let text = match r.resolve_char_ref() {
+                        Ok(Some(c)) => c.to_string(),
+                        _ => match named.as_str() {
+                            "amp" => "&".into(),
+                            "lt" => "<".into(),
+                            "gt" => ">".into(),
+                            "quot" => "\"".into(),
+                            "apos" => "'".into(),
+                            _ => String::new(),
+                        },
+                    };
+                    math.text(&text);
+                    None
+                }
+                XmlEvent::End(_) => math.end(),
+                XmlEvent::Eof => break,
+                _ => None,
+            };
+            // Docs keeps an equation as LaTeX; one Word built up comes back as the LaTeX for it.
+            if let Some(tex) = done.map(|t| t.replace('$', "\\$")).filter(|t| !t.trim().is_empty()) {
+                if let Some(p) = para.as_mut() {
+                    let piece = if math_para { format!("$$\n{}\n$$", tex.trim()) } else { format!("${}$", tex.trim()) };
+                    p.pieces.push((RunLook::default(), None, piece, true));
+                }
+            }
+            buf.clear();
+            continue;
+        }
         match event {
             XmlEvent::Start(e) => match local(e.name()).as_str() {
                 // Field codes and text boxes' fallbacks are not the document's words.
@@ -2562,6 +2735,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "rPr" => in_run_props = true,
                 "r" => look = RunLook { change: tracked, ..RunLook::default() },
                 "t" | "delText" => in_text = true,
+                "oMathPara" => math_para = true,
                 "hyperlink" => {
                     link = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()).filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:"));
                 }
@@ -2650,6 +2824,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         let lower = style.to_lowercase();
                         p.heading = headings.get(&style).copied().or_else(|| lower.strip_prefix("heading").and_then(|n| n.parse().ok()).filter(|n| (1..=6).contains(n))).or_else(|| (lower == "title").then_some(1));
                         p.quote = lower.contains("quote");
+                        p.caption = lower == "caption";
                         p.code = lower == "code" || lower.contains("htmlpreformatted") || lower.contains("sourcecode");
                         // A style that numbers its paragraphs makes a list item, unless the paragraph says otherwise.
                         if p.list.is_none() {
@@ -2717,7 +2892,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // A page break: the paragraph so far, the break on a line of its own, then the rest of it.
                 "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
                     if let Some(p) = para.take() {
-                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, pieces: Vec::new() };
+                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, caption: p.caption, pieces: Vec::new() };
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                         if !out.is_empty() {
                             out.push(String::new());
@@ -2783,6 +2958,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             }
             XmlEvent::End(e) => match local(e.name()).as_str() {
                 "t" | "delText" => in_text = false,
+                "oMathPara" => math_para = false,
                 "ins" | "moveTo" | "del" | "moveFrom" => tracked = 0,
                 "rPr" => in_run_props = false,
                 "hyperlink" => link = None,
@@ -2870,6 +3046,13 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             }
             out.push(format!("[^{}]: {}", i + 1, md_escape(footnotes.get(id).map_or("", String::as_str))));
         }
+    }
+    // A watermark in any header: Docs' watermark line, at the end, as Docs keeps it.
+    if let Some(words) = &watermark {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push(format!("{WATERMARK_MARK} {} -->", words.replace("--", "–")));
     }
     let mut markdown = out.join("\n");
     // Code paragraphs that follow each other become one block.
@@ -3338,6 +3521,56 @@ mod tests {
         // A document with none has no footnotes part.
         let plain = markdown_to_docx("Hi [^x] there\n", "Hi", &PageLook::default(), &|_| None).unwrap();
         assert!(!read_part(&plain, "[Content_Types].xml").contains("footnotes"));
+    }
+
+    #[test]
+    fn equations_go_to_word_as_its_maths_and_come_back_as_latex() {
+        let md = "Energy is $E = mc^2$ and costs $5 or $6.\n\n$$\n\\frac{a}{b} < 1\n$$\n\nAfter.\n";
+        let docx = markdown_to_docx(md, "Maths", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<m:sSup><m:e><m:r><m:t xml:space=\"preserve\">c</m:t></m:r></m:e><m:sup><m:r><m:t xml:space=\"preserve\">2</m:t></m:r></m:sup></m:sSup>"), "{doc}");
+        assert!(doc.contains("<m:oMathPara><m:oMath><m:f><m:num>"), "{doc}");
+        assert_eq!(doc.matches("<m:oMath>").count(), 2, "money is not maths: {doc}");
+        let back = docx_to_markdown(&docx, "M files").unwrap();
+        assert_eq!(back.markdown, "Energy is $E=mc^2$ and costs $5 or $6.\n\n$$\n\\frac{a}{b}<1\n$$\n\nAfter.\n");
+    }
+
+    #[test]
+    fn captions_go_to_word_numbered_by_word_and_come_back() {
+        let md = "![Team](team.png)\n\n<!-- caption -->\nFigure 1: The team, *Lisbon*\n\n<!-- caption -->\nTable 1: Costs\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nFigure 2 was taken later.\n";
+        let docx = markdown_to_docx(md, "Trip", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:pStyle w:val=\"Caption\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Figure </w:t></w:r><w:fldSimple w:instr=\" SEQ Figure \\* ARABIC \"><w:r><w:t>1</w:t></w:r></w:fldSimple><w:r><w:t xml:space=\"preserve\">: The team, </w:t></w:r>"), "{doc}");
+        assert!(doc.contains("w:instr=\" SEQ Table \\* ARABIC \""), "{doc}");
+        assert_eq!(doc.matches("w:val=\"Caption\"").count(), 2, "words that only start like a caption stay words: {doc}");
+        assert!(read_part(&docx, "word/styles.xml").contains("w:styleId=\"Caption\""));
+        let back = docx_to_markdown(&docx, "T files").unwrap().markdown;
+        assert!(back.contains("<!-- caption -->\nFigure 1: The team, *Lisbon*\n\n<!-- caption -->\nTable 1: Costs\n"), "{back}");
+        assert!(back.contains("\n\nFigure 2 was taken later.\n"), "{back}");
+    }
+
+    #[test]
+    fn a_watermark_goes_behind_every_page_in_word_and_comes_back() {
+        let md = "# Plan\n\nHi\n\n<!-- watermark: DRAFT & private -->\n";
+        let docx = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:headerReference w:type=\"default\" r:id=\"rId3\"/>") && !doc.contains("watermark"), "{doc}");
+        let header = read_part(&docx, "word/header1.xml");
+        assert!(header.contains("xmlns:v=\"urn:schemas-microsoft-com:vml\"") && header.contains("string=\"DRAFT &amp; private\"") && header.contains("rotation:315"), "{header}");
+        // A4 less two inches: about 451 points wide.
+        assert!(header.contains("width:451pt"), "{header}");
+        assert_eq!(docx_to_markdown(&docx, "P files").unwrap().markdown, md);
+        // On a title page with no number, the watermark still goes behind it (a first-page header of its own).
+        let look = PageLook { numbers: Numbers::Bottom, skip_first: true, ..PageLook::default() };
+        let titled = markdown_to_docx(md, "Plan", &look, &|_| None).unwrap();
+        let doc = read_part(&titled, "word/document.xml");
+        assert!(doc.contains("<w:headerReference w:type=\"first\" r:id=\"rIdMark\"/>") && doc.contains("<w:titlePg/>"), "{doc}");
+        assert!(read_part(&titled, "word/header-first.xml").contains("DRAFT &amp; private"));
+        assert!(read_part(&titled, "[Content_Types].xml").contains("/word/header-first.xml"));
+        assert!(!read_part(&titled, "word/footer1.xml").contains("DRAFT"));
+        // None: no header at all.
+        let plain = markdown_to_docx("# Plan\n", "Plan", &PageLook::default(), &|_| None).unwrap();
+        assert!(!read_part(&plain, "word/document.xml").contains("headerReference"));
     }
 
     #[test]

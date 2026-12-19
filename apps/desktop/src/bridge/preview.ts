@@ -21,7 +21,8 @@ import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
-import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
+import { PREVIEW_STORES } from './preview-store';
+import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
  * A stand-in bridge for looking at the interface alone (`npm run dev` in a plain browser, no Rust core).
@@ -45,6 +46,9 @@ let FOLLOW_UPS: import('@mobius/shared').MailFollowUp[] = [
   { messageId: '<motor-spec@northway.example>', sentId: 's2', account: 'a1', to: ['Axion Motors <hello@axion.example>'], subject: 'Torque spec sheet', sentMs: Date.now() - 4 * 86_400_000, remindMs: Date.now() - 7_200_000, replyId: null, repliedMs: null, status: 'due' },
 ];
 const MAIL_DRAFTS = [{ id: 'd1', account: 'a1', to: 'priya@northway.example', cc: '', subject: 'Re: P2 build dates', body: 'Hi Priya,\n\nThe build week is the 23rd. I will send the plan to the team today.\n\nThanks', replyTo: 'm1' as string | null, by: 'mobius' as 'mobius' | 'you', why: 'you asked me to confirm the build week', updatedMs: Date.now() }];
+const MAIL_RULES: MailRule[] = [];
+// The preview's mail server keeps an away reply (as a ManageSieve server would) for as long as the preview is open.
+let MAIL_AWAY: MailAway = { on: false, subject: '', body: '', start: null, end: null, days: 1 };
 const MAIL = [
   { id: 'm1', account: 'a1', box: 'inbox', uid: 1, from: person('Priya Nair', 'priya@northway.example'), to: [person('You', 'you@northway.example')], cc: [person('Sam Okafor', 'sam@northway.example')], subject: 'P2 build dates', dateMs: now - 2 * hour, seen: false, flagged: false, preview: 'Can you confirm the build week and send the plan to the team?', category: 'primary' },
   { id: 'm2', account: 'a1', box: 'inbox', uid: 2, from: person('Veltro Cells', 'sales@veltro.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Quote: 8 × 60 kWh packs', dateMs: now - 26 * hour, seen: true, flagged: true, preview: 'Six weeks from order to your dock. The hold lasts until Friday.', category: 'primary' },
@@ -135,6 +139,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_PAINT,
   ...PREVIEW_VIDEO,
   ...PREVIEW_ACTIVITY,
+  ...PREVIEW_STORES,
   'bots.get': () => ({ bots: [
     { id: 'main', name: 'Mobius', instructions: '', model: '', createdMs: 0 },
     { id: 'rcpt01', name: 'File receipts', instructions: 'When a receipt arrives in Mail, add a row to the Expenses sheet.', model: '', createdMs: now - 6 * 86_400_000 },
@@ -253,9 +258,23 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'providers.catalog': () => ({ current: 'claude-sonnet-5-5', groups: [{ kind: 'subscription', id: 'claude', name: 'Claude plan', active: true, models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }, { id: 'claude-opus-5-5', label: 'Opus 5.5' }], error: null }, { kind: 'local', id: 'local', name: 'On this computer', active: false, models: [{ id: 'qwen3-8b', label: 'Qwen3 8B' }], error: null }] }),
   'mail.accounts': () => [{ id: 'a1', name: 'Northway', email: 'you@northway.example', lastSyncMs: now, problem: null }],
   // Flags and Archive are kept for as long as the preview is open.
-  'mail.list': ((box: string) => MAIL.filter((m) => (box === 'sent' ? m.box === 'sent' : m.box !== 'sent' && (box !== 'inbox' || !(m as { archived?: boolean }).archived)))) as never,
+  // With words to look for (the launcher), only the messages whose subject, sender or first lines have them.
+  'mail.list': ((box: string, _category?: string, query?: string) => MAIL.filter((m) => (box === 'sent' ? m.box === 'sent' : m.box !== 'sent' && (box !== 'inbox' || !(m as { archived?: boolean }).archived)))
+    .filter((m) => !query?.trim() || `${m.subject} ${m.from.name} ${m.from.email} ${m.preview ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))) as never,
   'mail.flag': ((id: string, which: 'seen' | 'flagged', on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) m[which] = on; return { ok: true }; }) as never,
   'mail.archive': ((id: string, on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) (m as { archived?: boolean }).archived = on; return { ok: true }; }) as never,
+  // Rules are kept for as long as the preview is open, and filed nothing until run.
+  'mail.rules': () => MAIL_RULES.map((r) => ({ ...r })),
+  'mail.saveRule': ((rule: Partial<MailRule>) => {
+    const kept: MailRule = { id: rule.id ?? `rule-${MAIL_RULES.length + 1}`, name: rule.name?.trim() || (rule.when?.from ? `Mail from ${rule.when.from}` : 'Rule'), on: rule.on ?? true, when: rule.when ?? {}, then: rule.then ?? {} };
+    const at = MAIL_RULES.findIndex((r) => r.id === kept.id);
+    if (at >= 0) MAIL_RULES[at] = kept; else MAIL_RULES.push(kept);
+    return kept;
+  }) as never,
+  'mail.deleteRule': ((id: string) => { const at = MAIL_RULES.findIndex((r) => r.id === id); if (at >= 0) MAIL_RULES.splice(at, 1); return { ok: true }; }) as never,
+  'mail.applyRule': (() => ({ ok: true, count: 0 })) as never,
+  'mail.away': (() => ({ available: true, why: null, dates: true, away: { ...MAIL_AWAY } })) as never,
+  'mail.setAway': ((_: string, away: MailAway) => { MAIL_AWAY = { ...away, subject: away.subject.trim(), days: Math.min(30, Math.max(1, away.days)) }; return { available: true, why: null, dates: true, away: { ...MAIL_AWAY } }; }) as never,
   // A reply Mobius suggested to Priya, waiting to be kept.
   'mail.drafts': () => MAIL_DRAFTS.map((d) => ({ ...d })),
   // Mail: drafts are kept in memory, so Keep and Close show the reply as yours under the message.

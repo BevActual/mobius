@@ -282,9 +282,10 @@ test('an event the agent adds next week opens Calendar on that week, dashed, wit
 test('a subscribed calendar link shows beside the person\'s own, and its events can be read but not changed', async () => {
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  // Accounts are added in Settings › Calendar, so the sidebar holds only calendars.
+  // Accounts are added on Calendar's own page in Settings (Apps › Calendar), so the sidebar holds only calendars.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Add a calendar account…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Add a calendar account' });
   await dialog.getByRole('textbox', { name: 'Calendar link' }).fill(`${fixture.origin}/page-that-is-not-a-calendar`);
@@ -320,7 +321,8 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
 
   // Removed in Settings, after asking once more.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Remove Holidays' }).click();
   await shell().getByRole('list', { name: 'Calendar accounts' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(shell().getByRole('list', { name: 'Calendar accounts' })).toHaveCount(0);
@@ -708,6 +710,39 @@ test('Agenda lists the coming weeks day by day, and pressing an event opens it',
   await expect(tools().getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('working hours shade the rest of the day, Day opens at the start of work, and new events last as long as set', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  const sheet = shell().getByRole('dialog', { name: 'Week and time zone' });
+  await sheet.getByRole('combobox', { name: 'Work starts' }).click();
+  await shell().getByRole('option', { name: /^8:00/ }).click();
+  await sheet.getByRole('combobox', { name: 'Work ends' }).click();
+  await shell().getByRole('option', { name: /^(4:00|16:00)/ }).click();
+  await sheet.getByRole('combobox', { name: 'Working days' }).click();
+  await shell().getByRole('option', { name: 'Monday to Saturday' }).click();
+  await sheet.getByRole('combobox', { name: 'New events last' }).click();
+  await shell().getByRole('option', { name: '30 minutes' }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  const hourPx = await page().locator('.cal-grid').evaluate((g) => g.getBoundingClientRect().height / 24);
+  // A working day: shaded before 8 and after 4; Sunday shaded all day.
+  const monday = page().locator('.cal-column[aria-label^="Monday"]');
+  await expect(monday.locator('.cal-offhours')).toHaveCount(2);
+  expect(await monday.locator('.cal-offhours').first().evaluate((b) => b.getBoundingClientRect().height)).toBeCloseTo(8 * hourPx, 0);
+  const sunday = page().locator('.cal-column[aria-label^="Sunday"]');
+  await expect(sunday.locator('.cal-offhours')).toHaveCount(1);
+  expect(await sunday.locator('.cal-offhours').evaluate((b) => b.getBoundingClientRect().height)).toBeCloseTo(24 * hourPx, 0);
+  // A new event from the slot menu lasts half an hour.
+  await monday.click({ button: 'right', position: { x: 20, y: Math.round(10 * hourPx + 4) } });
+  await shell().getByRole('menuitem', { name: /^New event at/ }).click();
+  const editor = shell().getByRole('dialog', { name: 'New event' });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('combobox', { name: 'End time' })).toHaveValue(/10:30|10\.30/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-working-hours.png') }); }
+});
+
 test('week and time zone settings: the week starts on the chosen day, weekends hide, weeks are numbered, and a second zone runs down the hours', async () => {
   await start();
   await shell().keyboard.press('Control+k');
@@ -1040,4 +1075,35 @@ test('an event meets in a team conversation’s call, kept in its file, and Join
   await pop.getByRole('button', { name: 'Join Call' }).click();
   await expect(shell().getByRole('region', { name: 'Call in #general' })).toBeVisible();
   expect(await shell().evaluate(() => (window as unknown as { callAsked: unknown[][] }).callAsked)).toEqual([['callJoin', 'm', '!general:team.example']]);
+});
+
+test('Print lays the month out as a grid of days with their events, and a week as a list of its days', async () => {
+  const d = new Date();
+  fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
+  fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T140000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nLOCATION:Room 4\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  // The print dialog is stood in for: what would be on paper is kept when it opens.
+  await shell().evaluate(() => { const w = window as unknown as { printed: string[] }; w.printed = []; window.print = () => { const p = document.querySelector('.calendar-print'); w.printed.push(`${p?.getAttribute('data-mode')}|${p?.textContent ?? ''}`); }; });
+  const printed = () => shell().evaluate(() => (window as unknown as { printed: string[] }).printed);
+  const print = async () => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Print');
+    await shell().getByRole('option', { name: /^Print, Calendar/ }).click();
+  };
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await print();
+  await expect.poll(printed).toHaveLength(1);
+  const month = (await printed())[0]!;
+  expect(month).toMatch(/^month\|/);
+  expect(month).toContain(d.toLocaleDateString(undefined, { month: 'long' }));
+  expect(month).toMatch(new RegExp(`${at('14:00')} Budget review`));
+  await expect(shell().locator('.calendar-print')).toHaveCount(0);
+
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  await print();
+  await expect.poll(printed).toHaveLength(2);
+  const week = (await printed())[1]!;
+  expect(week).toMatch(/^list\|/);
+  expect(week).toContain('Budget review · Room 4');
+  expect(week).toContain('Nothing on');
 });

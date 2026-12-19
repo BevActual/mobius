@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@mobius/shared';
-import { fileKind, sortEntries } from './files-view';
+import { fileKind, folderNamed, sortEntries, typedFolderParts } from './files-view';
 
 const entries: FileEntry[] = [
   { name: 'b.md', type: 'file', bytes: 50, modified: 300 },
@@ -40,5 +40,45 @@ describe('what a file holds, for its icon', () => {
     expect(['a.md', 'b.DOCX', 'c.png', 'd.mp3', 'e.mov', 'f.zip', 'g.ts', 'h.json', 'i.csv', 'j.xlsx', 'k.pptx', 'l.pdf', 'm.sqlite'].map(fileGlyph))
       .toEqual(['text', 'text', 'picture', 'audio', 'video', 'archive', 'code', 'code', 'table', 'table', 'slides', 'pdf', 'database']);
     expect(['README', 'thing.xyz', 'archive.tar.gz', 'folder.v2/notes'].map(fileGlyph)).toEqual(['file', 'file', 'archive', 'file']);
+  });
+});
+
+describe('renaming many at once', () => {
+  it('replaces, adds and numbers, keeping each extension', async () => {
+    const { renamedAll } = await import('./files-view');
+    const names = [{ name: 'IMG_001.jpg' }, { name: 'IMG_002.JPG' }, { name: 'Trip IMG notes' }, { name: 'IMG.d', folder: true }];
+    expect(renamedAll(names, { kind: 'replace', find: 'IMG', with: 'Lisbon' })).toEqual(['Lisbon_001.jpg', 'Lisbon_002.JPG', 'Trip Lisbon notes', 'Lisbon.d']);
+    expect(renamedAll(names.slice(0, 2), { kind: 'add', text: '2026 ', where: 'before' })).toEqual(['2026 IMG_001.jpg', '2026 IMG_002.JPG']);
+    expect(renamedAll(names.slice(0, 2), { kind: 'add', text: ' (edited)', where: 'after' })).toEqual(['IMG_001 (edited).jpg', 'IMG_002 (edited).JPG']);
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `x${i}.png` }));
+    const numbered = renamedAll(twelve, { kind: 'number', base: 'Lisbon', start: 1, where: 'after' });
+    expect([numbered[0], numbered[11]]).toEqual(['Lisbon 01.png', 'Lisbon 12.png']);
+    expect(renamedAll([{ name: '.env' }], { kind: 'number', base: '', start: 7, where: 'before' })).toEqual(['7']);
+  });
+  it('says why new names cannot be used', async () => {
+    const { manyRenameProblem } = await import('./files-view');
+    expect(manyRenameProblem(['a.txt', 'b.txt'], ['x.txt', 'y.txt'], ['x.txt', 'y.txt', 'c.txt'])).toBeNull();
+    expect(manyRenameProblem(['a.txt', 'A.TXT'], ['x', 'y'], [])).toMatch(/Two would be called/);
+    expect(manyRenameProblem(['c.txt'], ['x.txt'], ['x.txt', 'C.txt'])).toMatch(/already in this folder/);
+    // Swapping two names among themselves is fine.
+    expect(manyRenameProblem(['y.txt', 'x.txt'], ['x.txt', 'y.txt'], ['x.txt', 'y.txt'])).toBeNull();
+    expect(manyRenameProblem(['a/b'], ['x'], [])).toMatch(/character/);
+    expect(manyRenameProblem([''], ['x'], [])).toMatch(/empty/);
+  });
+});
+
+describe('Go to folder', () => {
+  it('reads a typed folder path', () => {
+    expect(typedFolderParts('/notes/P2 build/')).toEqual(['notes', 'P2 build']);
+    expect(typedFolderParts('~/Workspace/docs')).toEqual(['docs']);
+    expect(typedFolderParts('Workspace')).toEqual([]);
+    expect(typedFolderParts('notes\\a/../b')).toEqual(['notes', 'b']);
+    expect(typedFolderParts('..')).toBeNull();
+  });
+  it('finds a folder by its name or the name it shows as, in any case', () => {
+    const shown = (n: string) => (n === 'notes' ? 'Notes' : n === 'sheets' ? 'Sheets' : n);
+    expect(folderNamed(['notes', 'Receipts'], 'Notes', shown)).toBe('notes');
+    expect(folderNamed(['notes', 'Receipts'], 'receipts', shown)).toBe('Receipts');
+    expect(folderNamed(['notes'], 'Mail', shown)).toBeNull();
   });
 });
