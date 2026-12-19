@@ -655,15 +655,15 @@ function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task
     if (!project || !api) { setTasks([]); return; }
     const paths = code.entries.filter((e) => !e.folder).map((e) => e.path);
     const read = (f: string) => (paths.includes(f) ? api.read(project, f).then((r) => (isNotesFailure(r) ? null : r.text ?? null)).catch(() => null) : Promise.resolve(null));
-    void Promise.all([read('package.json'), read('Cargo.toml'), read('Makefile')]).then(([packageJson, cargoToml, makefile]) => {
-      const found = projectTasks({ packageJson, cargoToml, makefile }, packageManager(paths));
+    void Promise.all([read('package.json'), read('Cargo.toml'), read('Makefile'), read('.vscode/tasks.json')]).then(([packageJson, cargoToml, makefile, vscodeTasks]) => {
+      const found = projectTasks({ packageJson, cargoToml, makefile, vscodeTasks }, packageManager(paths), /Win/.test(navigator.platform));
       const last = lastTasks()[project];
       setTasks(last ? [...found.filter((t) => t.command === last), ...found.filter((t) => t.command !== last)] : found);
     });
   }, [code.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q));
+    return (tasks ?? []).filter((t) => !q || t.command.toLowerCase().includes(q) || (t.label ?? '').toLowerCase().includes(q));
   }, [tasks, query]);
   // What is typed that is not one of them runs as typed.
   const typed = query.trim() && !found.some((t) => t.command === query.trim()) ? { command: query.trim(), from: 'typed' as const, keep: false } : null;
@@ -693,8 +693,8 @@ function RunTaskPicker({ code, onRun, onClose }: { code: CodeState; onRun: (task
         <ul id="code-task-list" role="listbox" aria-label="Tasks">
           {rows.map((t, i) => (
             <li key={`${t.from}:${t.command}`} id={`code-task-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(i)}>
-              <span className="code-quick-name">{t.command}</span>
-              <span className="code-quick-where">{t.from === 'typed' ? 'run as typed' : `${t.from}${t.keep ? ' · keeps running' : ''}`}</span>
+              <span className="code-quick-name">{'label' in t && t.label ? t.label : t.command}</span>
+              <span className="code-quick-where">{t.from === 'typed' ? 'run as typed' : `${'label' in t && t.label ? `${t.command} · ` : ''}${t.from}${t.keep ? ' · keeps running' : ''}`}</span>
             </li>
           ))}
           {tasks !== null && rows.length === 0 && <li className="code-quick-none" role="presentation">This project names no tasks. Type a command to run.</li>}

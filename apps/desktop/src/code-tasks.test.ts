@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkOutput, packageManager, projectFile, projectTasks } from './code-tasks';
+import { linkOutput, packageManager, parseJsonc, projectFile, projectTasks, vscodeTasks } from './code-tasks';
 
 describe('Run a task', () => {
   it('finds the scripts, Cargo commands and Makefile targets a project names', () => {
@@ -35,5 +35,35 @@ describe('Run a task', () => {
     // From a terminal inside the project's src folder.
     expect(projectFile('a.ts', files, 'src')).toBe('src/a.ts');
     expect(linkOutput('a.ts:2:1 - error', files, 'src')).toEqual([{ text: 'a.ts:2:1', path: 'src/a.ts', line: 1, character: 0 }, ' - error']);
+  });
+});
+
+describe('VS Code tasks', () => {
+  const TASKS = `{
+    // VS Code writes these with comments
+    "version": "2.0.0",
+    "tasks": [
+      { "label": "Build site", "type": "shell", "command": "npm run build -- --out \${workspaceFolder}/dist", },
+      { "label": "Serve", "type": "shell", "command": "python3", "args": ["-m", "http.server", "8080"], "isBackground": true },
+      { "label": "lint", "type": "npm", "script": "lint" },
+      { "label": "Pick", "type": "shell", "command": "echo \${input:name}" },
+      { "label": "All", "dependsOn": ["Build site", "lint"] },
+      { "label": "Greet", "type": "process", "command": "echo", "args": ["hello there", "/* not a comment */"], "windows": { "command": "cmd", "args": ["/c", "echo", "hi"] } },
+    ],
+  }`;
+  it('reads comments and trailing commas', () => {
+    expect(parseJsonc('{ "a": "x // y", /* gone */ "b": [1, 2,], }')).toEqual({ a: 'x // y', b: [1, 2] });
+    expect(parseJsonc('{ nope')).toBeNull();
+  });
+  it('makes shell, process and npm tasks into commands, leaving out what VS Code would ask for', () => {
+    expect(vscodeTasks(TASKS, 'pnpm')).toEqual([
+      { command: 'npm run build -- --out ./dist', from: '.vscode/tasks.json', keep: false, label: 'Build site' },
+      { command: 'python3 -m http.server 8080', from: '.vscode/tasks.json', keep: true, label: 'Serve' },
+      { command: 'pnpm run lint', from: '.vscode/tasks.json', keep: false, label: 'lint' },
+      { command: 'echo "hello there" "/* not a comment */"', from: '.vscode/tasks.json', keep: false, label: 'Greet' },
+    ]);
+    expect(vscodeTasks(TASKS, 'npm', true).at(-1)).toMatchObject({ command: 'cmd /c echo hi', label: 'Greet' });
+    expect(projectTasks({ vscodeTasks: TASKS, makefile: 'test:\n\techo' }).map((t) => t.from)).toEqual(['.vscode/tasks.json', '.vscode/tasks.json', '.vscode/tasks.json', '.vscode/tasks.json', 'Makefile']);
+    expect(vscodeTasks('not json')).toEqual([]);
   });
 });
