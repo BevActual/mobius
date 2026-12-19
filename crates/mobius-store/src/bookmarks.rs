@@ -75,6 +75,28 @@ impl Bookmarks {
         self.add(url, title)
     }
 
+    /// Pages brought in from another browser, keeping their dates. Pages already saved stay as they are.
+    /// Returns how many were added; stops at the limit.
+    pub fn import(&mut self, rows: &[Bookmark]) -> usize {
+        let mut added = 0;
+        for row in rows {
+            if self.entries.len() >= MAX_BOOKMARKS {
+                break;
+            }
+            if row.url.len() > MAX_URL || !is_web_url(&row.url) || self.has(&row.url) {
+                continue;
+            }
+            let title = clean_title(&row.title, &row.url, MAX_TITLE);
+            self.entries.push(Bookmark { url: row.url.clone(), title, added: row.added });
+            added += 1;
+        }
+        if added > 0 {
+            self.entries.sort_by_key(|e| std::cmp::Reverse(e.added));
+            self.save();
+        }
+        added
+    }
+
     pub fn list(&self, limit: usize) -> Vec<Bookmark> {
         self.entries.iter().take(limit).cloned().collect()
     }

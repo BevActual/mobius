@@ -540,12 +540,23 @@ export interface CodeProcess { id: number; command: string; by: 'person' | 'assi
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
 /** Changes put aside with git stash. */
 export interface CodeStash { index: number; message: string; branch: string; when: string }
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** Commits on the remote branch not yet here (as of the last fetch). */ behind?: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
+export type CodeGit = { repo: false } | { repo: true; branch: string; /** The last commit's id, when git has it at hand. */ head?: string | null; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** Commits on the remote branch not yet here (as of the last fetch). */ behind?: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
 /** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
 export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
 /** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
 /** A variable of a stopped program; `ref` above 0 opens to more (`code.debugVariables`). */
 export interface CodeDebugVariable { name: string; value: string; type: string | null; ref: number }
+/** A breakpoint as the debugger takes it, its line from 1. With a `condition` the program stops only when it holds; with
+ * a `log` it prints that text instead of stopping, each `{expression}` in it worked out. */
+export interface CodeBreakpoint { line: number; condition?: string; log?: string }
+/** A breakpoint as it was set; `problem` says why one could not be. */
+export interface CodeBreakpointSet { line: number; verified: boolean; problem?: string }
+/** Which errors stop a program: none, those nothing handles, or all. */
+export type CodeDebugErrors = 'none' | 'uncaught' | 'all';
+/** How a program is started: its arguments as typed, names added to its environment, a folder in the project to run in. */
+export interface CodeDebugHow { args?: string; env?: Record<string, string>; cwd?: string; errors?: CodeDebugErrors }
+/** One change of a file, for staging it alone: [first line, count] on each side, lines from 1 (with a count of 0, after that line). */
+export interface CodePart { id: string; old: [number, number]; new: [number, number] }
 /** A frame of a stopped program's stack: lines from 1; `path` is the project's own when the file is in it. */
 export interface CodeDebugFrame { id: number; name: string; path: string | null; line: number; column: number }
 /** A scope of a frame; the first one comes opened, with its variables. */
@@ -1172,6 +1183,14 @@ export interface MobiusBridge {
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
   };
+  /**
+   * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
+   * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.
+   */
+  uiState?: {
+    save(state: Record<string, string>): Promise<void>;
+    load(): Promise<Record<string, string> | null>;
+  };
   /** The renderer can see whether the core is up. It cannot call the core: only the main process can. */
   core: {
     getStatus(): Promise<CoreStatus>;
@@ -1275,6 +1294,10 @@ export interface MobiusBridge {
     toggle(): Promise<boolean>;
     remove(url: string): void;
     onChanged(listener: () => void): () => void;
+    /** Settings > Browser: the other browsers on this computer (Chrome, Edge, Brave) with profiles to bring over. */
+    importSources?(): Promise<ImportSource[]>;
+    /** Adds the profile's bookmarks and/or history. Pages already in Mobius stay as they are. */
+    importFrom?(browser: string, profile: string, what: { bookmarks: boolean; history: boolean }): Promise<ImportResult>;
   };
   /** Settings > Providers. Only the Tauri shell has it. */
   providers?: {
@@ -1904,9 +1927,9 @@ export interface MobiusBridge {
     branches?(project: string): Promise<{ branches: CodeBranch[] } | NotesFailure>;
     /** Switches to a branch, or starts one from here (`create`); what is not committed comes along, as with git switch. */
     switchBranch?(project: string, name: string, create?: boolean): Promise<{ ok: true; branch: string } | NotesFailure>;
-    /** The branch's latest commits, newest first. */
-    /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames). */
-    history?(project: string, path?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
+    /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames); with
+     * `branch`, that branch's commits which the current one does not have. */
+    history?(project: string, path?: string, branch?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
     /** Who last changed each line of a file as typed now: each line's commit id ("" when not committed yet), and each commit. */
     blame?(project: string, path: string, text: string): Promise<CodeBlame | NotesFailure>;
     showCommit?(project: string, id: string): Promise<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | NotesFailure>;
@@ -1955,9 +1978,13 @@ export interface MobiusBridge {
     remotePull?(project: string): Promise<{ ok: true } | NotesFailure>;
     /** Where a remote project lives (`remote` null for a project on this computer). */
     remoteInfo?(project: string): Promise<{ remote: { kind: string; target: string; path: string } | null; label?: string } | NotesFailure>;
-    /** Debugging the project's program (Python, Rust, C, C++), with breakpoints as `{ path: [line from 1, …] }`. */
-    debugStart?(project: string, path: string, breakpoints: Record<string, number[]>): Promise<{ ok: true; adapter: string } | (NotesFailure & { missing?: boolean })>;
-    debugBreakpoints?(project: string, path: string, lines: number[]): Promise<{ ok: true } | NotesFailure>;
+    /** Debugging the project's program (JavaScript, TypeScript, Python, Rust, C, C++), with each file's breakpoints. */
+    debugStart?(project: string, path: string, breakpoints: Record<string, CodeBreakpoint[]>, how?: CodeDebugHow): Promise<{ ok: true; adapter: string; breakpoints?: Record<string, CodeBreakpointSet[]> } | (NotesFailure & { missing?: boolean })>;
+    /** Debugs a program already running on this computer: Node or Python by its debugger's port, a built program by its process id. */
+    debugAttach?(project: string, kind: 'node' | 'python' | 'program', number: number, breakpoints: Record<string, CodeBreakpoint[]>, errors?: CodeDebugErrors): Promise<{ ok: true; adapter: string; breakpoints?: Record<string, CodeBreakpointSet[]> } | (NotesFailure & { missing?: boolean })>;
+    /** Changes which errors stop the program being debugged. */
+    debugErrors?(project: string, errors: CodeDebugErrors): Promise<{ ok: true } | NotesFailure>;
+    debugBreakpoints?(project: string, path: string, breakpoints: CodeBreakpoint[]): Promise<{ ok: true; breakpoints: CodeBreakpointSet[] | null } | NotesFailure>;
     debugStep?(project: string, step: CodeDebugStep): Promise<{ ok: true } | NotesFailure>;
     debugFrame?(project: string, frame: number): Promise<{ ok: true; scopes: CodeDebugScope[] } | NotesFailure>;
     debugVariables?(project: string, ref: number): Promise<{ ok: true; variables: CodeDebugVariable[] } | NotesFailure>;
@@ -1979,13 +2006,20 @@ export interface MobiusBridge {
     /** Merges a branch into the current one; with conflicts the merge stays open (`conflicts` files) to settle. */
     merge?(project: string, branch: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
     /** Finishes the merge (or rebase, cherry-pick) once nothing is in conflict, or gives it up. */
-    mergeFinish?(project: string): Promise<{ ok: true } | NotesFailure>;
+    mergeFinish?(project: string): Promise<{ ok: true; conflicts?: number } | NotesFailure>;
     mergeAbort?(project: string): Promise<{ ok: true } | NotesFailure>;
     /** Stages files for the next commit, as they are now; a commit then takes only what is staged. */
     stage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     /** Takes files out of the next commit again; the files stay as they are. */
     unstage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
-    commit(project: string, message: string): Promise<{ ok: true; commit: string } | NotesFailure>;
+    /** A file's changes one by one: those that can still be staged, and those that are. */
+    parts?(project: string, path: string): Promise<{ ok: true; unstaged: CodePart[]; staged: CodePart[] } | NotesFailure>;
+    /** Stages some of a file's changes (`on`), or takes them out of the next commit; named as `parts` gave them. */
+    stageParts?(project: string, path: string, ids: string[], on: boolean): Promise<{ ok: true } | NotesFailure>;
+    /** Starts a rebase onto a branch, or a cherry-pick or revert of a commit; conflicts stay open to settle, as a merge's do. */
+    gitBegin?(project: string, kind: 'rebase' | 'cherry-pick' | 'revert', target: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Commits what is staged, or everything changed when nothing is. `amend` adds what is staged to the last commit instead; an empty message then keeps its own. */
+    commit(project: string, message: string, amend?: boolean): Promise<{ ok: true; commit: string } | NotesFailure>;
     push(project: string): Promise<{ ok: true; branch: string } | NotesFailure>;
     /** Asks the remote what is new (git fetch); then the branch's state. */
     fetch?(project: string): Promise<CodeGit | NotesFailure>;
@@ -2045,6 +2079,12 @@ export interface MobiusBridge {
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
     peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /**
+     * Opens a clip in the computer's own player, for one this window cannot play (an H.264 film where the window has no
+     * decoder for it). `project` and `clip` as the `media` address takes them: a project's clip, `@slides` + "deck\nlink",
+     * or `@media` + a library key. Only sound and film files open.
+     */
+    openElsewhere?(project: string, clip: string): Promise<{ ok: true } | { ok: false; message: string }>;
     onChanged(listener: (change: VideoChanged) => void): () => void;
   };
   /** The Skills app. Only the Tauri shell has it. */
@@ -2895,6 +2935,19 @@ export interface SitePermissionKept {
   origin: string;
   kinds: Partial<Record<SitePermissionKind, boolean>>;
 }
+
+/** Another browser on this computer, and its profiles that have bookmarks or history. */
+export interface ImportSource {
+  id: string;
+  name: string;
+  /** `extensions`: ones added from the Chrome Web Store, to add again from the same page. */
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
+}
+
+/** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */
+export type ImportResult =
+  | { ok: true; bookmarks?: number; history?: number; found?: { bookmarks?: number; history?: number }; problems?: string[] }
+  | { ok: false; message: string };
 
 export interface BookmarkEntry {
   url: string;

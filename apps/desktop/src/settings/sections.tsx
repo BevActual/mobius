@@ -32,6 +32,8 @@ import {
   type AgentSettings,
   type AppearanceSettings,
   type BookmarkEntry,
+  type ImportResult,
+  type ImportSource,
   type ChatFont,
   type ConversationInfo,
   type EffortChoice,
@@ -55,6 +57,7 @@ import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
+import { openWebLink } from '../web-link';
 import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
@@ -638,6 +641,94 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   );
 }
 
+/** Bookmarks and history from Chrome, Edge or Brave on this computer. Only the desktop app can read them. */
+function BringOver({ highlight }: { highlight: string | null }) {
+  const api = window.mobius.bookmarks;
+  const [sources, setSources] = useState<ImportSource[] | null>(null);
+  const [pick, setPick] = useState('');
+  const [what, setWhat] = useState({ bookmarks: true, history: true });
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!api.importSources) return undefined;
+    let live = true;
+    void api.importSources().then((found) => {
+      if (!live) return;
+      setSources(found);
+      const head = found[0];
+      const first = head?.profiles[0];
+      if (head && first) setPick(`${head.id}/${first.folder}`);
+    }).catch(() => live && setSources([]));
+    return () => { live = false; };
+  }, [api]);
+  if (!api.importSources || !api.importFrom) return null;
+  const choices = (sources ?? []).flatMap((b) => b.profiles.map((p) => ({ value: `${b.id}/${p.folder}`, label: b.profiles.length > 1 ? `${b.name}: ${p.name}` : b.name })));
+  const [browser = '', profile = ''] = pick.split('/');
+  const chosen = sources?.find((b) => b.id === browser)?.profiles.find((p) => p.folder === profile);
+  const bringOver = async () => {
+    if (!api.importFrom || !chosen) return;
+    setBusy(true);
+    setSaid(null);
+    try {
+      const result = await api.importFrom(browser, profile, { bookmarks: what.bookmarks && chosen.bookmarks, history: what.history && chosen.history });
+      setSaid(result.ok ? broughtOverLine(result) : result.message);
+    } catch {
+      setSaid('That didn\u2019t work. Try again in a moment.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Row path={rowPath('browser', 'bookmarks', 'bring-over')} title="Bring over from another browser" description="Copy bookmarks and history from Chrome, Edge or Brave on this computer. Nothing changes in the other browser." highlight={highlight === 'bring-over'}>
+      {sources === null ? null : choices.length === 0 ? <Empty>No Chrome, Edge or Brave profile was found on this computer.</Empty> : (
+        <>
+          <Select label="Browser" hideLabel value={pick} onChange={(next: string) => { setPick(next); setSaid(null); }} choices={choices} />
+          {chosen?.bookmarks ? <Toggle label="Bookmarks" checked={what.bookmarks} onChange={(bookmarks) => setWhat((w) => ({ ...w, bookmarks }))} /> : null}
+          {chosen?.history ? <Toggle label="History" checked={what.history} onChange={(history) => setWhat((w) => ({ ...w, history }))} /> : null}
+          <div className="slist-tools">
+            <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
+          </div>
+          {said ? <p className="srow-text" role="status">{said}</p> : null}
+          <p className="srow-text">Folders become one list. For passwords, export them from the other browser (Settings, Passwords, Export) and choose Import in the Passwords app. You&rsquo;ll need to sign in to sites again.</p>
+          {chosen?.extensions?.length ? (
+            <>
+              <p className="srow-text">Extensions to add again from the Chrome Web Store:</p>
+              <ul className="slist" aria-label="Extensions in the other browser">
+                {chosen.extensions.map((ext) => (
+                  <li key={ext.id} className="slist-item">
+                    <div className="slist-main">
+                      <span>{ext.name}</span>
+                      {ext.enabled ? null : <span className="slist-sub">Turned off there</span>}
+                    </div>
+                    <button type="button" className="btn" aria-label={`Open ${ext.name} in the Chrome Web Store`} onClick={() => openWebLink(webStorePage(ext.id), true)}>Open store page</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      )}
+    </Row>
+  );
+}
+
+/** An extension's page in the Chrome Web Store, where Mobius can add it again. */
+export function webStorePage(id: string): string {
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(id)}`;
+}
+
+/** "Added 12 bookmarks and 340 pages of history." with any part that failed after it. */
+export function broughtOverLine(result: Extract<ImportResult, { ok: true }>): string {
+  const parts: string[] = [];
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (result.bookmarks !== undefined) parts.push(count(result.bookmarks, 'bookmark', 'bookmarks'));
+  if (result.history !== undefined) parts.push(count(result.history, 'page of history', 'pages of history'));
+  const added = parts.length ? `Added ${parts.join(' and ')}.` : '';
+  const already = parts.length && (result.bookmarks ?? 0) + (result.history ?? 0) === 0 ? ' Everything was already here.' : '';
+  const problems = result.problems?.length ? ` ${result.problems.join(' ')}` : '';
+  return `${added}${already}${problems}`.trim();
+}
+
 function BookmarkSettings({ highlight }: { highlight: string | null }) {
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<BookmarkEntry[]>([]);
@@ -747,7 +838,7 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
-  if (subpage === 'bookmarks') return <BookmarkSettings highlight={highlight} />;
+  if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
     <>
