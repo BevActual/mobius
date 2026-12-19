@@ -9,7 +9,12 @@ const fresh = (): Steps => ({ back: [], ahead: [] });
 
 /** The steps of every file these editors have open or have left, by app and file, so a work tab that comes back to a
  * design or a board brings its history with it (docs/design/work-tabs.md). Stamped by the file's text. */
-const KEPT = new KeptSteps<Steps>();
+const KEPT = new KeptSteps<Steps>(24, (s, was, now) => {
+  // Changed while away (another window through the live copy, Mobius): the steps take that change in too, if they can.
+  const back = carriedAll(s.back, was, now);
+  const ahead = back && carriedAll(s.ahead, was, now);
+  return ahead ? { back: back!, ahead } : null;
+});
 
 /**
  * Undo and redo for an editor that writes its whole file on each change (Board, Design, CAD, Scene and the rest):

@@ -91,3 +91,20 @@ Slides, Board, Design, Publish, Motion, CAD, Scene, Rooms, Notebook, Forms, Card
 
 `live-text.test.ts` checks the steps and two windows against the host's protocol in memory; `e2e/live-text.spec.ts`
 plays the second window for a board and a deck through the real host. Sheets (cells, not one text) is next.
+
+## A tab at rest keeps its undo
+
+A tab that isn't shown rests: its app's editor goes, and its undo history is kept for it (`KeptStates` for Docs and
+Notes in `editor-load.ts`, `KeptSteps` for the rest). Until now that history was dropped if the file changed while
+the tab rested (another window, Mobius, a sync), since it would have undone onto something else. Now the change is
+brought into it:
+
+- **Docs and Notes.** The kept state comes back, and the page as it is now goes on top of it as one change outside
+  the history, only where it differs (`withChange`). The history maps through it, as it does for another window's
+  steps.
+- **Decks, boards, designs and the rest.** Their steps are whole texts, and each gets the same change (`carried`).
+  Where one can't be carried, the history goes as before.
+
+So Ctrl+Z after coming back takes back what was done in that tab and leaves the other change in place.
+`e2e/work-tabs.spec.ts` checks it for a note and a board.
+

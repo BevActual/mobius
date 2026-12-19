@@ -2,13 +2,14 @@
  * Undo and redo kept per document for as long as Mobius is open, so a work tab brings a deck or a sheet back with its
  * history (docs/design/work-tabs.md), as Docs and Notes keep theirs (`KeptStates` in editor-load.ts). The steps are
  * kept by the document's key; `left` notes how the document was when it was left (its text, or a version), and
- * `arrived` drops the steps when it comes back changed meanwhile (by Mobius, a sync, another app), since they would
- * undo onto something else. At most `most` documents are kept, the oldest left going first.
+ * `arrived` drops the steps when it comes back changed meanwhile (by Mobius, a sync, another app, another window), since
+ * they would undo onto something else, unless `carry` can bring them over that change (steps kept as whole texts: the
+ * same change is made to each, live-text.ts `carried`). At most `most` documents are kept, the oldest left going first.
  */
 export class KeptSteps<S> {
   private readonly steps = new Map<string, S>();
   private readonly seen = new Map<string, string>();
-  constructor(private readonly most = 24) {}
+  constructor(private readonly most = 24, private readonly carry?: (steps: S, was: string, now: string) => S | null) {}
 
   /** The steps for `key`, made when there are none. */
   get(key: string, make: () => S): S {
@@ -36,6 +37,10 @@ export class KeptSteps<S> {
   arrived(key: string, stamp: string): void {
     const was = this.seen.get(key);
     this.seen.delete(key);
-    if (was !== undefined && was !== stamp) this.steps.delete(key);
+    if (was === undefined || was === stamp) return;
+    const steps = this.steps.get(key);
+    const carried = steps !== undefined && this.carry ? this.carry(steps, was, stamp) : null;
+    if (carried) this.steps.set(key, carried);
+    else this.steps.delete(key);
   }
 }
