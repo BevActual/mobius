@@ -1183,6 +1183,14 @@ export interface MobiusBridge {
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
   };
+  /**
+   * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
+   * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.
+   */
+  uiState?: {
+    save(state: Record<string, string>): Promise<void>;
+    load(): Promise<Record<string, string> | null>;
+  };
   /** The renderer can see whether the core is up. It cannot call the core: only the main process can. */
   core: {
     getStatus(): Promise<CoreStatus>;
