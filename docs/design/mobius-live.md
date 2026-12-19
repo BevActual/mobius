@@ -66,6 +66,8 @@ speaks.
    From there Tab reaches the asks' buttons and everything else in the conversation, and a screen reader reads it as
    it reads the panel. Esc, with nothing typed, puts the card away and brings the bar back. Esc twice still stops
    Mobius anywhere.
-7. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+7. Built: Mobius Live in the tray menu. A Mobius Live check item turns it on or off without bringing Mobius forward,
+   as the talk-from-anywhere keys do. While it is on, Show Mobius Live opens the card, ready to type in.
+8. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-8. Later: a hands-free start word and the bar's own push-to-mute.
+9. Later: a hands-free start word and the bar's own push-to-mute.

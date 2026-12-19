@@ -919,7 +919,7 @@ export function App() {
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, []);
-  const trayNow = trayShown(conversation.list, finishedAway);
+  const trayNow = { ...trayShown(conversation.list, finishedAway), live: liveOn };
   const trayKey = JSON.stringify(trayNow);
   useEffect(() => { void window.mobius.tray?.set(JSON.parse(trayKey) as TrayShown).catch(() => undefined); }, [trayKey]);
   const selectConversation = conversation.select;
