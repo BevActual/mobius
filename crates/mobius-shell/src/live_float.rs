@@ -15,10 +15,39 @@ use tauri::{AppHandle, Emitter, Manager, Window};
 pub const LABEL: &str = "live-bar";
 const WIDTH: f64 = 600.0;
 const HEIGHT: f64 = 76.0;
+/// Taller while it asks for an OK, so what would be allowed is read on the bar and never allowed unseen.
+const ASKING_HEIGHT: f64 = 144.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 9] = ["open", "stop", "takeOver", "handBack", "end", "countdownStop", "countdownGo", "borrowLater", "borrowSkip"];
+const ACTIONS: [&str; 12] = [
+    "open",
+    "stop",
+    "takeOver",
+    "handBack",
+    "end",
+    "countdownStop",
+    "countdownGo",
+    "borrowLater",
+    "borrowSkip",
+    "askAllow",
+    "askAlways",
+    "askDecline",
+];
+
+/// The bar's height for what it shows.
+fn height_for(state: &Value) -> f64 {
+    if state.get("ask").is_some_and(Value::is_object) { ASKING_HEIGHT } else { HEIGHT }
+}
+
+/// What a press on the bar tells the main window: the action, and for an answer the request it answers, so a press
+/// on a bar drawn a moment ago never answers a newer ask.
+fn press(action: &str, ask: Option<&Value>) -> Value {
+    match ask.and_then(Value::as_u64) {
+        Some(ask) => serde_json::json!({ "action": action, "ask": ask }),
+        None => serde_json::json!({ "action": action }),
+    }
+}
 
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
 /// Counts each show and hide, so a closing timer knows whether the bar was shown again since it was put away.
@@ -33,9 +62,10 @@ fn invalid(message: &str) -> Value {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<Window> {
+    let height = height_for(&LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
     crate::surface::interface_window!(app, LABEL, String::new(), |window| window
         .title("Mobius Live")
-        .inner_size(WIDTH, HEIGHT)
+        .inner_size(WIDTH, height)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)
@@ -120,7 +150,14 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             if !state.is_object() || state.to_string().len() > MAX_STATE {
                 return Err(invalid("Not a Live bar."));
             }
-            *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = state.clone();
+            let taller = height_for(&state);
+            let before = std::mem::replace(&mut *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner), state.clone());
+            if (height_for(&before) - taller).abs() > f64::EPSILON
+                && let Some(window) = app.get_window(LABEL)
+            {
+                let _ = window.set_size(tauri::LogicalSize::new(WIDTH, taller));
+                own_area(window.is_visible().unwrap_or(false).then_some(&window));
+            }
             let _ = app.emit_to(LABEL, "mobius:live-bar", state);
             Ok(Value::Null)
         }
@@ -148,7 +185,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                     page.focus();
                 }
             }
-            let _ = app.emit_to("main", "mobius:live-bar-act", action);
+            let _ = app.emit_to("main", "mobius:live-bar-act", press(action, args.get(1)));
             Ok(Value::Null)
         }
         _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a Live bar call." })),
@@ -157,9 +194,25 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     #[test]
     fn the_bar_does_only_what_its_buttons_say() {
         assert!(super::ACTIONS.contains(&"stop"));
+        assert!(super::ACTIONS.contains(&"askAllow"));
         assert!(!super::ACTIONS.contains(&"send"));
+    }
+
+    #[test]
+    fn an_answer_names_the_ask_it_answers() {
+        assert_eq!(super::press("askAllow", Some(&json!(12))), json!({ "action": "askAllow", "ask": 12 }));
+        assert_eq!(super::press("stop", None), json!({ "action": "stop" }));
+        // Anything but a request number is left out, and the main window then answers nothing.
+        assert_eq!(super::press("askAllow", Some(&json!("12"))), json!({ "action": "askAllow" }));
+    }
+
+    #[test]
+    fn the_bar_grows_while_it_asks() {
+        assert!(super::height_for(&json!({ "ask": { "id": 1 } })) > super::height_for(&json!({ "ask": null })));
     }
 }
