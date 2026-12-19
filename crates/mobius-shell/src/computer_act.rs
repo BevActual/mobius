@@ -257,10 +257,13 @@ fn press_keys(keys: &[String]) -> Result<(), String> {
 
 pub fn act(window: u64, action: &Action) -> Result<(), String> {
     hooks();
-    // The window the person had in front, given back after a borrowed step.
-    // SAFETY: a plain query.
-    let theirs = unsafe { GetForegroundWindow() };
-    to_front(window)?;
+    // The window the person had in front, given back after a borrowed step. Acting by UI Automation needs no front:
+    // only a step that borrows the mouse or keyboard (or opens a menu) brings the window forward, so the person's
+    // typing never lands in it by surprise. A menu still open from the last step keeps their window to give back.
+    let theirs = waiting_to_give_back(window).unwrap_or_else(|| {
+        // SAFETY: a plain query.
+        unsafe { GetForegroundWindow() }
+    });
     *TARGET.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(window);
     match action {
         Action::Click { target, button, double } => {
@@ -268,8 +271,17 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
             if matches!(target, Target::Control { .. }) {
                 let by_itself = match (button, double) {
                     (Button::Left, false) => press(&element),
-                    // A right click is the control's context menu; a double click on an item opens it, as Invoke does.
-                    (Button::Right, false) => context_menu(&element),
+                    // A right click is the control's context menu, which needs its window in front to stay open; it
+                    // stays until the menu closes. A double click on an item opens it, as Invoke does.
+                    (Button::Right, false) => {
+                        to_front(window)?;
+                        let before = shown_windows(window_pid(window));
+                        let shown = context_menu(&element);
+                        if shown {
+                            give_back(theirs, window, &before);
+                        }
+                        shown
+                    }
                     (Button::Left, true) => invoke(&element),
                     _ => false,
                 };
@@ -364,6 +376,73 @@ fn context_menu(element: &IUIAutomationElement) -> bool {
 
 /// How long a context menu has to come up after ShowContextMenu before it counts as not shown.
 const MENU_WAIT: Duration = Duration::from_millis(350);
+
+/// The window the person had in front, waiting to be given back once the menu Mobius opened in `.1` closes; the
+/// number tells a newer wait from an older one.
+static GIVE_BACK: Mutex<Option<(isize, u64, u64)>> = Mutex::new(None);
+/// How long a menu may stay open before the person's window is given back anyway.
+const MENU_HELD: Duration = Duration::from_secs(60);
+
+/// The program that owns a window.
+fn window_pid(window: u64) -> u32 {
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    let mut pid = 0u32;
+    // SAFETY: a plain query on a window handle.
+    unsafe { GetWindowThreadProcessId(hwnd(window), Some(&mut pid)) };
+    pid
+}
+
+/// The person's window still to be given back after a menu in `window`, if there is one.
+fn waiting_to_give_back(window: u64) -> Option<HWND> {
+    lock(&GIVE_BACK).filter(|(_, w, _)| *w == window).map(|(theirs, _, _)| HWND(theirs as *mut core::ffi::c_void))
+}
+
+/// Puts the person's window back in front after a step in `window`. When the step left a menu or drop-down open
+/// (a window of the program that was not there `before`), giving the front back would close it before the next step
+/// can pick from it, so the front goes back once that menu closes (or after `MENU_HELD`), unless the person moved on.
+fn give_back(theirs: HWND, window: u64, before: &[isize]) {
+    if theirs.0.is_null() || theirs == hwnd(window) {
+        *lock(&GIVE_BACK) = None;
+        return;
+    }
+    let pid = window_pid(window);
+    let opened: Vec<isize> = shown_windows(pid).into_iter().filter(|w| !before.contains(w)).collect();
+    if opened.is_empty() {
+        *lock(&GIVE_BACK) = None;
+        // SAFETY: a plain request about a window handle; a closed one is refused.
+        let _ = unsafe { SetForegroundWindow(theirs) };
+        return;
+    }
+    static TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let turn = TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let theirs = theirs.0 as isize;
+    *lock(&GIVE_BACK) = Some((theirs, window, turn));
+    std::thread::spawn(move || {
+        let until = Instant::now() + MENU_HELD;
+        loop {
+            std::thread::sleep(Duration::from_millis(100));
+            // A newer step took over the wait (or gave the window back itself).
+            if !matches!(*lock(&GIVE_BACK), Some((_, _, t)) if t == turn) {
+                return;
+            }
+            let open = shown_windows(pid).iter().any(|w| opened.contains(w));
+            if !open || Instant::now() >= until {
+                *lock(&GIVE_BACK) = None;
+                // Only while the program Mobius works in is still in front: if the person went elsewhere, it stays so.
+                // SAFETY: plain queries and a plain request about window handles.
+                unsafe {
+                    let front = GetForegroundWindow();
+                    let mut owner = 0u32;
+                    windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut owner));
+                    if owner == pid {
+                        let _ = SetForegroundWindow(HWND(theirs as *mut core::ffi::c_void));
+                    }
+                }
+                return;
+            }
+        }
+    });
+}
 
 /// The visible top-level windows of program `pid` (a context menu is one: `#32768`, or a WinForms drop-down).
 fn shown_windows(pid: u32) -> Vec<isize> {
@@ -563,10 +642,10 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, work: impl FnOnce() -> Result
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        // Their hands are still: Mobius takes them, and still gives way if they move.
-        // The target came forward before; make sure it still is, as the person may have clicked elsewhere meanwhile.
-        to_front(window)?;
     }
+    // Their hands are still (or lent): the window comes forward only now, for the borrowed step.
+    to_front(window)?;
+    let before = shown_windows(window_pid(window));
     let mut was = POINT::default();
     // SAFETY: a plain query into a local.
     let had_pointer = unsafe { GetCursorPos(&mut was) }.is_ok();
@@ -579,10 +658,7 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, work: impl FnOnce() -> Result
     if needs.mouse() && had_pointer {
         let _ = send(&[move_to(was.x, was.y)]);
     }
-    if !theirs.0.is_null() && theirs != hwnd(window) {
-        // SAFETY: a plain request about a window handle; a closed one is refused.
-        let _ = unsafe { SetForegroundWindow(theirs) };
-    }
+    give_back(theirs, window, &before);
     let stopped = let_go();
     *lock(&BORROW) = if stopped { Borrowed::No } else { Borrowed::Lent { needs, until: Instant::now() + LEND } };
     notify("given", Some(needs), "It's yours again");
