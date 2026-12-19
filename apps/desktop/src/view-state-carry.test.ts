@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { restoreIfEmpty, saveViewStateNow, snapshot } from './view-state-carry';
+import { engineOf, restoreFromOtherEngine, restoreIfEmpty, saveViewStateNow, snapshot } from './view-state-carry';
 
 function memory(start: Record<string, string> = {}): Storage {
   const map = new Map(Object.entries(start));
@@ -36,10 +36,26 @@ describe('view state carried to another web engine', () => {
     let done = 0;
     const save = vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); done++; });
     vi.stubGlobal('window', { mobius: { uiState: { save, load: async () => null } }, localStorage: memory({ 'mobius.work.tabs': '[1]' }) });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/141.0 Safari/537.36 Edg/141.0' });
     await saveViewStateNow();
     expect(done).toBe(1);
-    expect(save).toHaveBeenCalledWith({ 'mobius.work.tabs': '[1]' });
+    expect(save).toHaveBeenCalledWith({ 'mobius.work.tabs': '[1]', __engine: 'webview2' });
     await saveViewStateNow();
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('switching back to an engine brings the other engine\'s newer tabs, and its own copy changes nothing', () => {
+    expect(engineOf('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 Edg/141.0')).toBe('webview2');
+    expect(engineOf('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/141.0 Safari/537.36')).toBe('chromium');
+    const old = memory({ 'mobius.work.tabs': '[old]', 'mobius.gone': 'x', other: 'kept' });
+    expect(restoreFromOtherEngine(old, { 'mobius.work.tabs': '[new]', __engine: 'chromium' }, 'webview2')).toBe(true);
+    expect(old.getItem('mobius.work.tabs')).toBe('[new]');
+    expect(old.getItem('mobius.gone')).toBeNull();
+    expect(old.getItem('other')).toBe('kept');
+    expect(old.getItem('__engine')).toBeNull();
+    const same = memory({ 'mobius.work.tabs': '[mine]' });
+    expect(restoreFromOtherEngine(same, { 'mobius.work.tabs': '[copy]', __engine: 'webview2' }, 'webview2')).toBe(false);
+    expect(same.getItem('mobius.work.tabs')).toBe('[mine]');
+    expect(restoreFromOtherEngine(same, { 'mobius.work.tabs': '[copy]' }, 'webview2')).toBe(false);
   });
 });
