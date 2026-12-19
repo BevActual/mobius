@@ -20,7 +20,7 @@ A full web browser, with Mobius able to read and work on pages for you.
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
 - **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
   asks first, and clicking or typing on a page asks every time. When a page needs a sign-in, you sign in yourself.
-- Pages are shown by the system web view (WebView2) in the installer, or by Chromium (CEF) in a build from source that includes it.
+- Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
 
 - **History** (Ctrl+H, or History in the Tabs panel's ⋯) shows the pages you visited in the Tabs panel, under Today,
   Yesterday and each earlier day, with a search. A click goes there in the open tab, a middle-click opens a new tab, and

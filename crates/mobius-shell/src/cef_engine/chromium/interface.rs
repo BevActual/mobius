@@ -12,6 +12,9 @@ use crate::ui_ipc::{IPC_PREFIX, Reply, UiIpc, random_key};
 
 const ORIGIN: &str = "http://tauri.localhost";
 const FIRST: &str = include_str!("interface.js");
+/// How often a window's page is loaded again after its process ended, within `DEATHS_WITHIN`, before it is left alone.
+const MAX_DEATHS: usize = 3;
+const DEATHS_WITHIN: Duration = Duration::from_secs(60);
 
 /// One Mobius window drawn by Chromium.
 struct Page {
@@ -24,6 +27,8 @@ struct Page {
     /// What the window's page runs before its own scripts.
     script: String,
     zoom: f64,
+    /// When its page's process ended, lately.
+    deaths: Vec<std::time::Instant>,
     /// Answers its page's calls, and passes events on to it.
     ipc: Arc<UiIpc>,
 }
@@ -63,7 +68,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
         }
     }));
     let _ = shared.interface.app.set(app.clone());
-    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, ipc });
+    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, deaths: Vec::new(), ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
     let make = move || {
@@ -245,7 +250,7 @@ wrap_client! {
             Some(InterfaceLifeSpan::new(self.shared.clone(), self.label.clone()))
         }
         fn request_handler(&self) -> Option<RequestHandler> {
-            Some(InterfaceRequest::new(self.shared.clone()))
+            Some(InterfaceRequest::new(self.shared.clone(), self.label.clone()))
         }
         fn download_handler(&self) -> Option<DownloadHandler> {
             Some(TabDownload::new(self.shared.clone()))
@@ -338,6 +343,7 @@ fn open_on_the_web(shared: &Arc<Shared>, url: &str) {
 wrap_request_handler! {
     struct InterfaceRequest {
         shared: Arc<Shared>,
+        label: String,
     }
     impl RequestHandler {
         // The window shows the interface and nothing else: a file dropped beside a drop target, or a plain link, must
@@ -353,6 +359,20 @@ wrap_request_handler! {
             }
             open_on_the_web(&self.shared, &url);
             1
+        }
+
+        // Without its process the window is blank for good, so its page is loaded again, and the reason is logged.
+        fn on_render_process_terminated(&self, browser: Option<&mut cef::Browser>, status: TerminationStatus, error_code: std::os::raw::c_int, error_string: Option<&CefString>) {
+            let why = error_string.map(CefString::to_string).unwrap_or_default();
+            eprintln!("mobius: the page of the window {} ended: {:?}, {error_code} {why}", self.label, status.as_ref());
+            let again = lock(&self.shared.interface.pages).get_mut(&self.label).is_some_and(|page| {
+                page.deaths.retain(|at| at.elapsed() < DEATHS_WITHIN);
+                page.deaths.push(std::time::Instant::now());
+                page.deaths.len() <= MAX_DEATHS
+            });
+            if let (true, Some(browser)) = (again, browser.cloned()) {
+                post_to_ui(move || browser.reload());
+            }
         }
     }
 }

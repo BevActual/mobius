@@ -35,9 +35,33 @@ the screen reader) before it becomes the default. WebView2 stays as the fallback
     every process. A web page asking for them gets nothing.
   - Its main page never goes anywhere else: a link to the web opens as a tab of the Browser.
   - Chromium draws with the graphics card when it draws the window, watched by `gpu_watch`.
+  - If the process behind a window's page ends, the reason is logged and the page is loaded again, up to three times a
+    minute.
+
+## Measured (18 December 2026)
+
+On Andrew's PC, a release build in the sandbox, five rounds of each in turn, on new data holding one long document and
+500 notes. Middle values. Memory is private memory without Mobius's core.
+
+| | WebView2 | Chromium |
+|---|---|---|
+| Memory idle / after use | 225 / 427 MB | 173 / 371 MB |
+| Processes | 12 | 7 |
+| First start / later start, to first paint | 1267 / 1186 ms | 1377 / 1137 ms |
+| Switch to an app opened before | 32 ms | 37 ms |
+| Key to frame in a long document, middle / 95th | 6.2 / 16.2 ms | 7.6 / 17.0 ms |
+| A small call into Rust | 1.3 ms | 1.0 ms |
+| Processor in the video test (cores) | 0.21 | 0.35 |
+
+Starts varied by 300 ms and more between rounds, so neither engine is shown to start faster. The video test records a
+moving picture and plays it back; Chromium recorded more frames in the same time, which is part of its extra work.
+
+App tests with Chromium drawing the windows: 1,042 passed, 37 failed, 2 skipped. Repeated on both engines, 8 of the 37
+failed on each, 7 of them the same tests.
 
 ## Before it can be the default
 
 - What the interface keeps in its web storage (open tabs, view state) is in WebView2's folder today. A switch has to
   bring it over, or people start with nothing open.
+- Still to be tried by hand: dragging files in from Explorer, a screen reader, and the installed app.
 - macOS and Linux still use the system web view.

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Off until Mobius's own Chromium build ships: the stock one has no use for the GPU (no H.264) and the driver on the
-/// first test machine crashed its GPU process.
+/// Off until Mobius's own Chromium build ships: the stock one has no use for the GPU (no H.264). On when Chromium draws
+/// Mobius's own windows (`cef_engine.rs`).
 pub const GPU_BY_DEFAULT: bool = false;
 /// The file in the profile folder that turns GPU drawing off after it kept crashing. Deleting it tries again.
 pub const MARKER: &str = "gpu-off";

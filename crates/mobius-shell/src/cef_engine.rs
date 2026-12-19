@@ -182,7 +182,7 @@ mod chromium {
             watch: Arc<crate::gpu_watch::Watch>,
         }
         impl App {
-            // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
+            // Without the GPU (`gpu_watch`: some drivers crash Chromium's GPU process over and over), drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {

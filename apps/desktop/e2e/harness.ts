@@ -239,6 +239,17 @@ export async function webPage(app: AppHandle): Promise<Page> {
   return page;
 }
 
+/** The main window's page, found anew: for a page that was loaded again after its process ended (Chromium draws it). */
+export async function mainWindowAgain(app: AppHandle): Promise<Page | undefined> {
+  const { chromiumPort } = tauriParts.get(app)!;
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`);
+  for (const page of browser.contexts().flatMap((c) => c.pages()).filter((p) => p.url().includes('tauri.localhost'))) {
+    const label = await page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => '');
+    if (label === 'main') return page;
+  }
+  return undefined;
+}
+
 /** Mobius's windows open now beside the main one, as pages to drive. */
 export async function otherWindows(app: AppHandle): Promise<Page[]> {
   const { browser, shell, chromiumPort } = tauriParts.get(app)!;
