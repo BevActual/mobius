@@ -52,8 +52,10 @@ jobs:
   # The suite is split by file across six machines that run at once, so a full run takes about a sixth as long.
   # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
   # 45-minute globalTimeout, with 22 to 27 tests not run.)
+  # A seventh machine runs the tests of Chromium drawing Mobius's own window (the default on Windows since 0.1.38),
+  # with every window of those files on Chromium (MOBIUS_UI_ENGINE=cef); the six shards drive the web view.
   shard:
-    name: e2e shard ${{ matrix.shard }}/6
+    name: ${{ matrix.shard == 'chromium' && 'e2e on Chromium' || format('e2e shard {0}/6', matrix.shard) }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
@@ -61,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, chromium]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -154,7 +156,10 @@ jobs:
           MOBIUS_SHELL: tauri
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-        run: npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }}
+          MOBIUS_UI_ENGINE: ${{ matrix.shard == 'chromium' && 'cef' || '' }}
+        run: |
+          if ('${{ matrix.shard }}' -eq 'chromium') { npx playwright test e2e/cef-window.spec.ts e2e/settings.spec.ts }
+          else { npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }} }
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
