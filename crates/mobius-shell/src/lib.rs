@@ -35,6 +35,7 @@ mod linux_views;
 #[cfg(all(feature = "cef", windows))]
 mod cef_engine;
 mod cef_prefs;
+mod link_times;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
 #[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
@@ -1093,6 +1094,7 @@ pub fn run() {
                         Ok(value) => serde_json::json!({ "value": value }),
                         Err(error) => serde_json::json!({ "error": error }),
                     },
+                    "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
                     "setSize" => {
