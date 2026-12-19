@@ -21,6 +21,7 @@ import { vimKey, vimStatus, type VimMode, type VimReg } from './code-vim';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
 import { editedWord, nextPlaces, type WordEdit } from './code-next-edit';
 import { boxSels } from './code-box';
+import { formatLines } from './code-format-range';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
@@ -1057,7 +1058,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const l = lineOf(starts, primary.head);
       if (smart || (onFix && problemAt(fileProblems, l, primary.head - starts[l]!))) { handled(); setHover(null); void quickFix(); return; }
     }
-    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(); return; }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(primary.anchor !== primary.head); return; }
     if (e.shiftKey && e.altKey && !mod && e.code === 'KeyO') { handled(); void organize(); return; }
     if (mod && !e.altKey && lower === 's') { handled(); void (lsp ? lsp.save() : code.save()); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'f') { handled(); setBar('find'); return; }
@@ -1554,6 +1555,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
+        { label: 'Format selection', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat || primary.anchor === primary.head, run: back(() => void format(true)) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
         ...(lsp?.status.kind === 'server' ? [{ label: 'Organize imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
@@ -1695,13 +1697,34 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     await lsp.applyElsewhere(files.filter((f) => f.path !== path));
     setNote(files.length > 1 ? `Renamed in ${files.length} files` : 'Renamed');
   };
-  const format = async () => {
+  /** Formats the file, or with text selected only the selected lines (the rest of the file is left as it was). */
+  const format = async (selectionOnly = false) => {
     if (!lsp?.canFormat) return;
+    const asked = doc.current;
     const answer = await lsp.ask('format', 0, 0);
     if (!answer.ok) { setNote(answer.message ?? 'This file cannot be formatted'); return; }
     const s = doc.current;
+    if (s.text !== asked.text) return; // Typed meanwhile: the answer is about other text.
     const spans = spansOf(s.text, lineStarts(s.text), answer.edits ?? []);
     if (spans.length === 0) { setNote('Already formatted'); return; }
+    if (selectionOnly) {
+      const st = lineStarts(s.text);
+      const p = s.sels[s.primary]!;
+      const first = lineOf(st, selFrom(p));
+      const to = selTo(p);
+      // A selection ending at the start of a line does not take that line.
+      const last = Math.max(first, lineOf(st, to) - (to > selFrom(p) && to === st[lineOf(st, to)] ? 1 : 0));
+      const whole = applyChanges(s.text, spans.map((x) => ({ from: x.from, to: x.to, insert: x.insert })));
+      const next = formatLines(s.text, whole, first, last);
+      if (next === s.text) { setNote('The selected lines are already formatted'); return; }
+      let a = 0;
+      while (a < s.text.length && a < next.length && s.text[a] === next[a]) a++;
+      let b = 0;
+      while (b < s.text.length - a && b < next.length - a && s.text[s.text.length - 1 - b] === next[next.length - 1 - b]) b++;
+      apply(replaceSpans(s, [[a, s.text.length - b]], [next.slice(a, next.length - b)]), 'format');
+      setNote(last > first ? `Formatted lines ${first + 1}-${last + 1}` : `Formatted line ${first + 1}`);
+      return;
+    }
     apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'format');
   };
   /** Shift+Alt+O: the file's imports sorted and the unused ones taken out, by its language server. */
