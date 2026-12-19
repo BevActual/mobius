@@ -15,7 +15,7 @@
 //!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
 //!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
-use crate::computer::win::{automation, cache_request, control_of, focus, hwnd};
+use crate::computer::win::{automation, cache_request, control_of, focus, hwnd, with_menus};
 use mobius_host::computer::{Action, Button, Control, Mark, Person, Target};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -55,7 +55,8 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
             unsafe {
                 let point = POINT { x: *x, y: *y };
                 let under = WindowFromPoint(point);
-                if GetAncestor(under, GA_ROOT) != hwnd(window) {
+                // On the window, or on a menu it has open.
+                if !with_menus(hwnd(window)).contains(&GetAncestor(under, GA_ROOT)) {
                     return Err(format!("The point {x},{y} is not on that window: another window is there."));
                 }
                 let element = automation.ElementFromPointBuildCache(point, &cache).map_err(failed)?;
@@ -72,7 +73,9 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
             unsafe {
                 let walker = automation.ControlViewWalker().map_err(failed)?;
                 let root = automation.ElementFromHandleBuildCache(hwnd(window), &cache).map_err(|_| CLOSED.to_owned())?;
-                let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+                // The window first, then the menus and windows it has open (a context menu's items are found by name).
+                let mut stack: Vec<(IUIAutomationElement, u16)> = with_menus(hwnd(window)).into_iter().skip(1).rev().filter_map(|menu| automation.ElementFromHandleBuildCache(menu, &cache).ok().map(|e| (e, 0))).collect();
+                stack.push((root, 0));
                 let mut seen = 0usize;
                 while let Some((element, depth)) = stack.pop() {
                     seen += 1;
