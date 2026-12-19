@@ -803,6 +803,26 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-tasks-detail { margin-top: 2px; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-tasks-acts { flex-wrap: wrap; }
 
+/* Breakpoints with a condition are a ring with a dot, log points a diamond; both stand out from a plain stop. */
+.code-page .ed-n[data-break="condition"]:not([data-paused]) .ed-bp, .code-debug-dot[data-kind="condition"] { background: radial-gradient(circle, var(--c-coral) 0 25%, transparent 30%); box-shadow: inset 0 0 0 2px var(--c-coral); }
+.code-page .ed-n[data-break="log"]:not([data-paused]) .ed-bp, .code-debug-dot[data-kind="log"] { border-radius: 1px; transform: rotate(45deg) scale(0.8); }
+.code-debug-break .code-search-dismiss svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.code-debug-when { padding: 0 var(--sp-2) var(--sp-1) calc(var(--sp-2) + 8px + var(--sp-2)); overflow-wrap: anywhere; }
+.code-debug-when code { font: var(--fs-xs) var(--font-mono); color: var(--ink); }
+.code-debug-watch { position: relative; display: flex; align-items: flex-start; }
+.code-debug-watch > ul { flex: 1; min-width: 0; }
+.code-debug-watch:hover > .code-search-dismiss, .code-debug-watch > .code-search-dismiss:focus-visible { opacity: 1; }
+.code-debug-watch[data-failed] .code-debug-value { color: var(--muted); }
+.code-debug .code-debug-watch-add { margin: 0; }
+
+/* Amend, staging one change in Compare, and what can be done with a commit in History. */
+.code-side .code-git-note { margin: 0; padding: 0 var(--sp-2) var(--sp-2); font-size: var(--fs-xs); color: var(--muted); }
+.code-page .code-compare-change { align-items: center; gap: var(--sp-2); }
+.code-page .code-compare-staged { font-size: var(--fs-xs); color: var(--muted); }
+.code-panel .code-commit-do { margin: 0 var(--sp-3) var(--sp-1); }
+.code-side .code-git-rebase { right: calc(var(--sp-2) + 52px); display: grid; place-items: center; width: 22px; padding: 0; }
+.code-side .code-git-rebase svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Zen mode: the first editor alone over everything, its text in a centred column. */
 .code-main[data-zen] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: row; justify-content: center; background: var(--bg); padding: var(--sp-4) 0 0; }
 .code-main[data-zen] > :not(.code-pane-main):not(.code-zen-leave) { display: none; }

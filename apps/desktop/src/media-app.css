@@ -82,6 +82,10 @@
 .media-speed { font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 2px 4px; }
 
 .media-toast { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.15)); }
+.media-elsewhere { display: flex; align-items: center; gap: var(--sp-3); max-width: min(560px, 90%); width: max-content; font-size: var(--fs-sm); }
+.media-screen .media-elsewhere { flex-direction: column; text-align: center; color: rgb(255 255 255 / 0.86); font-size: var(--fs-md); padding: var(--sp-5); }
+.media-elsewhere-btn { flex: none; height: var(--control-h); padding: 0 var(--sp-4); border: 0; border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); cursor: pointer; }
+.media-elsewhere-btn:hover { background: color-mix(in srgb, var(--paper) 88%, var(--ink)); }
 .media-field { display: flex; flex-direction: column; gap: 4px; }
 .media-field span { font-size: var(--fs-sm); color: var(--muted); }
 .media-field input, .media-field textarea { font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 6px 8px; resize: vertical; }

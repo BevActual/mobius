@@ -45,6 +45,42 @@ pub fn open(url: &str) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| format!("The usual browser did not open: {e}"))
 }
 
+/// Opens a sound or film file in the computer's own player, for a clip the window cannot play itself (an MP4 where the
+/// window has no H.264 decoder). Only sound and film files go, judged by their ending, so nothing that runs can start.
+/// Tests (MOBIUS_TEST=1) open nothing: the file's path is written to the file MOBIUS_TEST_OPENED names.
+pub fn open_media(path: &std::path::Path) -> Result<(), String> {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if crate::media_lib::media_kind(name).is_none() || !path.is_file() {
+        return Err("Only a sound or film file can open in your player.".to_owned());
+    }
+    if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") {
+        if let Ok(file) = std::env::var("MOBIUS_TEST_OPENED") {
+            std::fs::write(file, path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    // The file as one argument to the system's opener (no shell between): its own app for that kind of file plays it.
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler").arg(path);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg(path);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    command.spawn().map(|_| ()).map_err(|e| format!("Your player did not open: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +92,18 @@ mod tests {
         for refused in ["file:///C:/Windows/notepad.exe", "ms-settings:privacy", "javascript:alert(1)", "https://a.example/ & calc", "mobius://app", "https://", "about:blank", ""] {
             assert_eq!(web_address(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn only_sound_and_film_files_open_in_the_player() {
+        let dir = std::env::temp_dir().join(format!("mobius-open-media-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["run.exe", "notes.bat", "clip.mp4.lnk", "page.html"] {
+            let p = dir.join(name);
+            std::fs::write(&p, b"x").unwrap();
+            assert!(open_media(&p).is_err(), "{name}");
+        }
+        assert!(open_media(&dir.join("missing.mp4")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

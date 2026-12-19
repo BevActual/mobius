@@ -1193,6 +1193,9 @@ impl Bridge {
                 Ok(Value::Array(rows.iter().map(|e| e.to_json()).collect()))
             }
             ("bookmarks", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.bookmarks).remove(url), "bookmarks-changed")),
+            // Settings > Browser > Bring over: bookmarks and history from Chrome, Edge or Brave on this computer.
+            ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
+            ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
 
             ("notes", _) => Ok(self.notes_call(&self.notes, "mobius:notes-changed", method, args)),
             ("docs", _) => Ok(self.notes_call(&self.docs, "mobius:docs-changed", method, args)),
@@ -1570,6 +1573,11 @@ impl Bridge {
             ("photos", _) => Ok(self.photos_call(method, args)),
             ("paint", _) => Ok(self.paint_call(method, args)),
             ("skills", _) => Ok(self.skills_call(method, args)),
+            // A clip this window cannot play, opened in the computer's own player (same files the `media` address serves).
+            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::open_elsewhere::open_media(&f)) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("video", _) => Ok(self.video_call(method, args)),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
@@ -5312,8 +5320,19 @@ impl Bridge {
     /// A Video clip for the window's player (the shell serves it at its `media` address).
     /// The part of it the player asked for (`Range`), where that part starts, the file's length and its media type.
     pub fn media_part(&self, project: &str, clip: &str, range: Option<&str>) -> Result<(Vec<u8>, u64, u64, &'static str), String> {
+        let file = self.media_file(project, clip)?;
+        let (bytes, start, len) = match range {
+            Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
+            None => mobius_workspace::video::read_whole(&file)?,
+        };
+        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+    }
+
+    /// The file behind a `media` address: a Video project's clip, a clip on a slide, or a file in Media's folders.
+    fn media_file(&self, project: &str, clip: &str) -> Result<PathBuf, String> {
         // `@slides/<deck>\n<link>`: a clip on a slide, from the deck's own files.
-        let file = match (project, clip.split_once('\n')) {
+        Ok(match (project, clip.split_once('\n')) {
             ("@slides", Some((deck, link))) => {
                 if mobius_workspace::video::media_type(link).is_none() {
                     return Err("that is not a clip".into());
@@ -5323,13 +5342,7 @@ impl Bridge {
             // `@media` + a library key: a file in one of the folders the person added to Media.
             ("@media", _) => self.media.file(clip)?,
             _ => self.video.clip_path(project, clip)?,
-        };
-        let (bytes, start, len) = match range {
-            Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
-            None => mobius_workspace::video::read_whole(&file)?,
-        };
-        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
-        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+        })
     }
 
     /// Type: a font file exported beside a typeface (`<family> files/<file>`), for the shell to install. Only a .ttf
@@ -5982,8 +5995,28 @@ impl Bridge {
             },
             "gitDiff" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::diff(&dir, 20_000)),
             "commit" => match (text(0), text(1)) {
-                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| crate::code_git::commit(&dir, m)),
+                // Amending adds to the last commit instead, keeping its message when none is given.
+                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| if args.get(2).and_then(Value::as_bool).unwrap_or(false) { crate::code_git::amend(&dir, m) } else { crate::code_git::commit(&dir, m) }),
                 _ => Err("a project and a message are needed".to_owned()),
+            },
+            // A file's changes one by one, and staging or unstaging some of them.
+            "parts" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::code_git::parts(&dir, f)),
+                _ => Err(need()),
+            },
+            "stageParts" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(p), Some(f), Some(ids)) => {
+                    let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+                    code.project_dir(p).and_then(|dir| crate::code_git::stage_parts(&dir, f, &ids, args.get(3).and_then(Value::as_bool).unwrap_or(true)))
+                }
+                _ => Err(need()),
+            },
+            // A rebase, cherry-pick or revert started; it changes files as a merge does.
+            "gitBegin" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(kind), Some(target)) => code.project_dir(p).and_then(|dir| crate::code_git::begin(&dir, kind, target)).inspect(|_| {
+                    (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                }),
+                _ => Err(need()),
             },
             "push" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::push(&dir)),
             "fetch" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::fetch(&dir)),
@@ -6017,7 +6050,7 @@ impl Bridge {
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
-            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1))),
+            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1), text(2))),
             // Who last changed each line of a file, as it is typed now.
             "blame" => match (text(0), text(1), text(2)) {
                 (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::code_git::blame(&dir, f, t)),
@@ -6149,9 +6182,15 @@ impl Bridge {
             },
             // Debugging the project's program (see code_debug.rs); lines from 1, what happens comes as mobius:code-debug.
             "debugStart" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null))),
+                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null), args.get(3).unwrap_or(&Value::Null))),
                 _ => Err(need()),
             },
+            // A program that is running already, by its debugger's port or its process id.
+            "debugAttach" => match (text(0), text(1), args.get(2).and_then(Value::as_u64)) {
+                (Some(p), Some(kind), Some(number)) => code.project_dir(p).map(|dir| self.debugger.attach(&dir, p, kind, number, args.get(3).unwrap_or(&Value::Null), args.get(4).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugErrors" => text(0).ok_or_else(need).map(|p| self.debugger.errors(p, args.get(1).unwrap_or(&Value::Null))),
             "debugBreakpoints" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => Ok(self.debugger.breakpoints(p, f, args.get(2).unwrap_or(&Value::Null))),
                 _ => Err(need()),
@@ -8342,6 +8381,46 @@ impl Bridge {
     }
 
     /// Runs `act` with a plausible address (a string of at most 2048 characters) and tells the interface.
+    /// Reads the chosen profile's bookmarks and/or history and adds them. A part that fails is reported, the
+    /// other part still comes over.
+    fn import_from_browser(&self, browser: &str, folder: &str, what: &Value) -> Value {
+        let dir = match crate::browser_import::profile_dir(browser, folder) {
+            Ok(dir) => dir,
+            Err(message) => return json!({ "ok": false, "message": message }),
+        };
+        let wants = |key: &str| what.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let mut out = json!({ "ok": true });
+        let mut problems = Vec::new();
+        if wants("bookmarks") {
+            match crate::browser_import::read_bookmarks(&dir.join("Bookmarks")) {
+                Ok(rows) => {
+                    out["found"]["bookmarks"] = json!(rows.len());
+                    out["bookmarks"] = json!(lock(&self.bookmarks).import(&rows));
+                    (self.emit)("mobius:bookmarks-changed", Value::Null);
+                }
+                Err(e) => problems.push(e),
+            }
+        }
+        if wants("history") {
+            match crate::browser_import::read_history(&dir.join("History"), &self.data_dir.join("import")) {
+                Ok(rows) => {
+                    out["found"]["history"] = json!(rows.len());
+                    out["history"] = json!(lock(&self.history).import(&rows));
+                    (self.emit)("mobius:history-changed", Value::Null);
+                }
+                Err(e) => problems.push(e),
+            }
+        }
+        if !problems.is_empty() {
+            out["problems"] = json!(problems);
+            if out.get("bookmarks").is_none() && out.get("history").is_none() {
+                out["ok"] = json!(false);
+                out["message"] = json!(problems.join(" "));
+            }
+        }
+        out
+    }
+
     fn with_url(&self, v: &Value, act: impl FnOnce(&str), event: &str) -> Value {
         if let Some(url) = v.as_str().filter(|u| u.len() <= 2048) {
             act(url);
