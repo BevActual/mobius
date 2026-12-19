@@ -20,6 +20,7 @@ import type { FileCoverage } from './code-coverage';
 import { vimKey, vimStatus, type VimMode, type VimReg } from './code-vim';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
 import { editedWord, nextPlaces, type WordEdit } from './code-next-edit';
+import { boxSels } from './code-box';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
@@ -1226,6 +1227,27 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const more = (e.target as HTMLElement).closest<HTMLElement>('.ed-fold-more');
     if (more) { foldAt(Number(more.dataset.line), false); return; }
     input.current?.focus({ preventScroll: true });
+    // Shift+Alt+drag selects a column (a box): the same screen columns on each line, one selection per line.
+    if (e.shiftKey && e.altKey && geo.current.breaks.size === 0 && content.current) {
+      const box = content.current.getBoundingClientRect();
+      const spot = (x: number, y: number) => {
+        const g = geo.current;
+        const row = Math.max(0, Math.min(g.rows.length - 1, Math.floor((y - box.top - PAD_TOP) / LINE)));
+        return { line: Math.min(lineStarts(doc.current.text).length - 1, g.rows[row] ?? 0), col: Math.max(0, Math.round((x - box.left - PAD_LEFT) / cw)) };
+      };
+      const from = spot(e.clientX, e.clientY);
+      const draw = (x: number, y: number) => {
+        const to = spot(x, y);
+        const sels = boxSels(doc.current.text, lineStarts(doc.current.text), from.line, from.col, to.line, to.col, TAB);
+        if (sels.length > 0) place({ ...doc.current, sels, primary: sels.length - 1 });
+      };
+      draw(e.clientX, e.clientY);
+      const move = (m: MouseEvent) => draw(m.clientX, m.clientY);
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      return;
+    }
     const at = posAt(e.clientX, e.clientY);
     const s = doc.current;
     const t = s.text;

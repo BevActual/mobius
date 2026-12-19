@@ -2416,3 +2416,34 @@ test('Next edit: a name changed once is offered at its other places, Tab changes
   await shell().keyboard.press('Control+z');
   await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies'));
 });
+
+test('Shift+Alt+drag selects a column: a cursor on each line, and typing goes in at all of them', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // Where a column of a line shows on screen.
+  const at = (line: number, col: number) => shell().locator('.code-page .ed-line').nth(line - 1).evaluate((el, col) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let left = col;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const len = n.textContent?.length ?? 0;
+      if (left <= len) { const r = document.createRange(); r.setStart(n, left); r.setEnd(n, left); const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 }; }
+      left -= len;
+    }
+    const b = el.getBoundingClientRect();
+    return { x: b.right, y: b.top + b.height / 2 };
+  }, col);
+  const from = await at(3, 2);
+  const to = await at(5, 2);
+  await shell().keyboard.down('Shift');
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(from.x, from.y);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x, to.y, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await shell().keyboard.up('Shift');
+  await expect(shell().locator('footer.code-status')).toContainText('3 cursors');
+  await shell().keyboard.type('// ');
+  await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents').replace('  const each', '  // const each').replace('  return', '  // return'));
+});
