@@ -79,6 +79,21 @@ test('clips are played through the media address, added to the cut as shots, tri
   await expect.poll(() => saved().shots.map((s) => [s.clip, s.out, (s as { title?: string }).title ?? ''])).toEqual([['sunset.webm', 2.5, 'Sunset'], ['sunset.webm', 2.5, 'Sunset'], ['terrace.webm', 5, '']]);
 });
 
+test('a project made while Video is open shows there', async () => {
+  // Video opens with no project: the window went blank when one came.
+  fs.rmSync(project(), { recursive: true, force: true });
+  mobius = await launch(fixture.origin + '/', { userData });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().keyboard.press('Enter');
+  const page = shell().getByRole('region', { name: 'Video', exact: true });
+  await expect(page).toContainText('No projects yet');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await expect(footage()).toBeVisible();
+  await expect(page).not.toContainText('No project');
+});
+
 test('a rough cut from Mobius is shown dashed, and kept', async () => {
   await start([
     callsTool('files-write', { path: 'video/Offsite recap/cut.json', content: JSON.stringify(ROUGH) }),

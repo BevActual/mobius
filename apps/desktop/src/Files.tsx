@@ -866,6 +866,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     if (!listShown || (on && on !== document.body && !on.matches('main.stage'))) return;
     listRef.current?.querySelector<HTMLElement>('[role=row][tabindex="0"]')?.focus({ preventScroll: true });
   }, [listShown, here, rows[0]?.path, files.listedFor]);
+  // The folder whose sync is about to be stopped. Before the return below, as every hook must be.
+  const [stopping, setStopping] = useState<string | null>(null);
   if (!files.available) return <section className="skills-page empty" aria-label="Files"><p className="note-empty">Files are not available here.</p></section>;
   const proposed = new Set(files.made.files);
   const open = (path: string, type: FileEntry['type']) => (type === 'folder' ? files.setPlace({ kind: 'folder', path }) : onOpenFile(path));
@@ -917,7 +919,6 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   ];
   };
   // Sync: pair a folder with a drive folder, or pause, sync now and stop a paired one.
-  const [stopping, setStopping] = useState<string | null>(null);
   const syncItems = (path: string): MenuEntry[] => {
     if (!files.sync.available) return [];
     const pair = files.sync.pairs.find((p) => p.folder === path);
