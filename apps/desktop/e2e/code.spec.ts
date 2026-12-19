@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
+import { coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startOpenVsx } from './fake-openvsx';
 
@@ -2496,4 +2496,32 @@ test('a Markdown file previews as it reads (Preview, Ctrl+Shift+V), and a pictur
   await files().getByRole('treeitem', { name: 'dot.png' }).click();
   await expect(shell().getByRole('img', { name: 'dot.png' })).toBeVisible();
   await expect(shell().locator('.code-picture figcaption')).toHaveText(/1 × 1 · \d+ B/);
+});
+
+test('a project\'s own tool servers (.mcp.json) are asked about once, then start with it and reach Mobius', async () => {
+  const server = path.resolve(import.meta.dirname, '../../../target/debug', process.platform === 'win32' ? 'fake-mcp-server.exe' : 'fake-mcp-server');
+  fs.writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { fake: { command: server, args: ['--root', '${workspaceFolder}'] } } }));
+  await start([callsTool('mcp-p_fake-echo', { text: 'from the project' }), says(['Echoed.'])]);
+  const bar = shell().getByRole('region', { name: 'Tool servers' });
+  await expect(bar).toContainText('This project lists a tool server for Mobius in .mcp.json');
+  await expect(bar).toContainText(`--root ${project}`);
+  // Nothing runs before the yes.
+  expect((await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).not.toContain('mcp.p_fake.echo');
+  await bar.getByRole('button', { name: 'Start' }).click();
+  await expect(bar.getByRole('listitem')).toContainText('Running');
+  await expect.poll(async () => (await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).toContain('mcp.p_fake.echo');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-project-servers.png') });
+
+  // Mobius in Code is offered its tools, each call asked for as a connector's is.
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Echo something');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Echoed.');
+  expect(JSON.stringify(model!.requests[1])).toContain('from the project');
+
+  // Stop takes the yes back: the question comes again.
+  await bar.getByRole('button', { name: 'Stop' }).click();
+  await expect(bar).toContainText('This project lists a tool server');
 });

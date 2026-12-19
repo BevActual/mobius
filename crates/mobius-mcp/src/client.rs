@@ -104,6 +104,9 @@ impl Client {
     fn spawn(config: &ServerConfig) -> Res<Client> {
         let mut command = Command::new(resolve_program(&config.command));
         command.args(&config.args).env_clear();
+        if let Some(cwd) = &config.cwd {
+            command.current_dir(cwd);
+        }
         for key in KEEP_ENV {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
