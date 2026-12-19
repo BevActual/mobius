@@ -198,3 +198,8 @@ select.video-text { padding-right: var(--sp-1); }
 .video-caption-ends .video-link { margin-left: auto; }
 .video-caption-lane .video-caption-block { cursor: pointer; background: color-mix(in srgb, var(--ink) 10%, var(--panel)); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .video-caption-lane .video-caption-block[aria-selected='true'] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* A sound's shape in its block in the lane, under its name. */
+.video-page .video-sound-wave { position: absolute; inset: 3px 2px; width: calc(100% - 4px); height: calc(100% - 6px); stroke: none; pointer-events: none; }
+.video-page .video-sound-wave rect { fill: color-mix(in srgb, var(--success) 55%, transparent); }
+.video-sound-name { position: relative; }

@@ -1983,6 +1983,8 @@ export interface MobiusBridge {
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;
     /** Opens the project's `Exports` folder. */
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
+    peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
     onChanged(listener: (change: VideoChanged) => void): () => void;
   };
   /** The Skills app. Only the Tauri shell has it. */

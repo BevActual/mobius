@@ -5564,6 +5564,10 @@ impl Bridge {
                 (Some(p), Some(n), Some(d)) => v.save_export(p, n, d),
                 _ => Err("a project, a name and a film are needed".to_owned()),
             },
+            "peaks" => match (text(0), text(1)) {
+                (Some(p), Some(c)) => v.clip_path(p, c).and_then(|file| video_peaks(&file, c)),
+                _ => Err("a project and a clip are needed".to_owned()),
+            },
             "showExports" => text(0).ok_or_else(need).and_then(|p| v.exports(p)).map(|dir| {
                 if let Some(d) = self.dialogs.get() {
                     d.open_path(&dir);
@@ -8508,4 +8512,22 @@ mod moved_chat_tests {
         let texts: Vec<String> = super::interleaved(mine, theirs).iter().map(|m| m["text"].as_str().unwrap_or("tool").to_owned()).collect();
         assert_eq!(texts, ["one", "a1", "two", "a2", "tool", "three", "a3"]);
     }
+}
+
+/// The most points a clip's waveform has: enough for a long sound block drawn at full width.
+const VIDEO_PEAKS: usize = 4_000;
+/// The largest clip read for its waveform.
+const VIDEO_PEAKS_BYTES: u64 = 512 * 1024 * 1024;
+
+/// A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames, about
+/// [`VIDEO_PEAKS`] points, read from any file Mobius hears (WAV, MP3, M4A, a video's own sound...).
+fn video_peaks(file: &std::path::Path, name: &str) -> Result<Value, String> {
+    if std::fs::metadata(file).map_err(|e| e.to_string())?.len() > VIDEO_PEAKS_BYTES {
+        return Err("that clip is too big to draw".into());
+    }
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let heard = mobius_audio::hear::decode::read(&bytes, name)?;
+    let frames = heard.sound.left.len();
+    let (per, points) = mobius_audio::sample::peaks(&heard.sound, frames.div_ceil(VIDEO_PEAKS).max(1));
+    Ok(json!({ "ok": true, "rate": heard.sound.rate, "frames": frames, "per": per, "peaks": points }))
 }

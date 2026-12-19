@@ -483,3 +483,33 @@ test('a clip goes over the shots in a lane above them: a cutaway or a corner pic
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().overlays?.length).toBe(1);
 });
+
+/** A mono 16-bit WAV of `seconds`, quiet in its first half and loud in its second. */
+function wav(seconds: number, rate = 8000): Buffer {
+  const n = Math.round(seconds * rate);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 220) * (i < n / 2 ? 3000 : 30000)), 44 + i * 2);
+  return b;
+}
+
+test('a sound in the lane shows its waveform: quiet where it is quiet, loud where it is loud', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
+  await start();
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
+  const block = shell().getByRole('listbox', { name: 'Sounds' }).getByRole('option', { name: /^voice\.wav at/ });
+  const bars = block.locator('svg.video-sound-wave rect');
+  await expect.poll(() => bars.count(), { timeout: 10_000 }).toBeGreaterThan(4);
+  const heights = await bars.evaluateAll((rs) => rs.map((r) => Number(r.getAttribute('height'))));
+  // Quiet for the first second, loud for the next, then nothing where the block runs on past the file's end.
+  expect((await block.locator('svg.video-sound-wave').boundingBox())!.width).toBeGreaterThan(100);
+  const firstLoud = heights.findIndex((h) => h > 80);
+  expect(firstLoud).toBeGreaterThan(3);
+  expect(Math.max(...heights.slice(0, firstLoud))).toBeLessThan(20);
+  expect(Math.min(...heights.slice(0, firstLoud))).toBeGreaterThan(4);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-sound-wave.png') }); }
+});

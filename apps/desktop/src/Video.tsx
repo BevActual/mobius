@@ -12,6 +12,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
+import { useWaves, waveBars } from './video-wave';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
@@ -396,6 +397,8 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     void Promise.all(soundClips.split('\n').filter(Boolean).map(async (c) => [c, await video.playable(c)] as const)).then((got) => { if (live) setSoundSrc(Object.fromEntries(got)); });
     return () => { live = false; };
   }, [soundClips, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each sound's shape, drawn in its block in the lane, as every editor shows audio.
+  const waves = useWaves(video.project, soundClips.split('\n').filter(Boolean));
   useEffect(() => {
     for (const a of cut.sounds ?? []) {
       const el = soundPlayers.current.get(a.id);
@@ -1017,6 +1020,16 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
                 aria-label={`${a.clip} at ${timecode(a.at)}`} title={`${a.clip} · from ${timecode(a.at)} for ${timecode(soundLength(a))}. Drag to move it, or an end to trim it.`}
                 style={{ left: a.at * pxPerSec, width: Math.max(10, soundLength(a) * pxPerSec) }}
                 onPointerDown={soundDown(a, 'move')} onFocus={() => { setSoundSel(a.id); setSelected(null); }}>
+                {(() => {
+                  const wave = waves[a.clip];
+                  const width = Math.max(10, soundLength(a) * pxPerSec);
+                  const bars = wave ? waveBars(wave, a.in, a.out, Math.max(1, Math.floor(width / 3))) : [];
+                  return bars.length > 0 && (
+                    <svg className="video-sound-wave" viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
+                      {bars.map((h, i) => <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />)}
+                    </svg>
+                  );
+                })()}
                 <span className="video-sound-name">{a.clip}</span>
                 {soundSel === a.id && <>
                   <span className="video-trim" data-edge="in" title="Drag to trim the start" onPointerDown={soundDown(a, 'in')} />
