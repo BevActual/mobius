@@ -58,6 +58,7 @@ pub mod code_remote;
 pub mod code_debug_node;
 pub mod code_extensions;
 pub mod code_index;
+pub mod code_mcp;
 pub mod code_search;
 pub mod code_tools;
 pub mod web;
