@@ -272,7 +272,8 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                 let pid = window_pid(window);
                 let before = shown_windows(pid);
                 let by_itself = match (button, double) {
-                    (Button::Left, false) => press(&element) && kept_their_front(theirs, window, &before, MENU_WAIT),
+                    // Only a control that can open a menu or drop-down waits for one; a plain button gives the front back at once.
+                    (Button::Left, false) => press(&element) && kept_their_front(theirs, window, &before, if may_open_menu(&element) { MENU_WAIT } else { Duration::ZERO }),
                     // A right click is the control's context menu, which needs its window in front to stay open; it
                     // stays until the menu closes. A double click on an item opens it, as Invoke does.
                     (Button::Right, false) => {
@@ -283,7 +284,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                         }
                         shown
                     }
-                    (Button::Left, true) => invoke(&element) && kept_their_front(theirs, window, &before, MENU_WAIT),
+                    (Button::Left, true) => invoke(&element) && kept_their_front(theirs, window, &before, if may_open_menu(&element) { MENU_WAIT } else { Duration::ZERO }),
                     _ => false,
                 };
                 if by_itself {
@@ -304,13 +305,14 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                 if control.password {
                     return Err("That is a password field. Mobius never types passwords.".into());
                 }
+                let before = shown_windows(window_pid(window));
                 // SAFETY: COM calls on a live element; a field that takes a value is filled, else it gets the keyboard.
                 unsafe {
                     if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
                         && !value.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())
                         && value.SetValue(&BSTR::from(text.as_str())).is_ok()
                     {
-                        kept_their_front(theirs, window, &[], Duration::ZERO);
+                        kept_their_front(theirs, window, &before, Duration::ZERO);
                         show_at(center(&control));
                         return Ok(());
                     }
@@ -331,8 +333,9 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
         Action::Scroll { target, lines, sideways } => {
             if matches!(target, Target::Control { .. }) {
                 let (element, control) = element_of(window, target)?;
+                let before = shown_windows(window_pid(window));
                 if scroll_by_itself(&element, *lines, *sideways) {
-                    kept_their_front(theirs, window, &[], Duration::ZERO);
+                    kept_their_front(theirs, window, &before, Duration::ZERO);
                     show_at(center(&control));
                     return Ok(());
                 }
@@ -506,6 +509,18 @@ fn shown_windows(pid: u32) -> Vec<isize> {
 }
 
 /// A control's own Invoke (an item opened, as a double click opens it). False where it has none.
+/// Whether pressing the control can open a menu or drop-down: one that expands, or a menu item, combo box or split
+/// button. Only these wait for a menu before the person's window goes back in front.
+fn may_open_menu(element: &IUIAutomationElement) -> bool {
+    // SAFETY: COM calls on a live element.
+    unsafe {
+        if element.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).is_ok() {
+            return true;
+        }
+        element.CurrentControlType().is_ok_and(|t| t == UIA_MenuItemControlTypeId || t == UIA_ComboBoxControlTypeId || t == UIA_SplitButtonControlTypeId || t == UIA_MenuBarControlTypeId)
+    }
+}
+
 fn invoke(element: &IUIAutomationElement) -> bool {
     // SAFETY: COM calls on a live element.
     unsafe { element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).is_ok_and(|p| p.Invoke().is_ok()) }
