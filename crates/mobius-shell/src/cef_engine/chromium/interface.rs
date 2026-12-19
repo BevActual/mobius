@@ -1,22 +1,17 @@
 //! Mobius's own window drawn by Chromium (docs/design/cef-window.md): the interface as one more CEF page, a child window
-//! that fills the Mobius window with the browser's pages above it. Off unless MOBIUS_INTERFACE=cef asks for it.
+//! that fills the Mobius window with the browser's pages above it. Off unless MOBIUS_UI_ENGINE=cef asks for it.
 //!
 //! The interface has a Chromium profile of its own, beside the one web pages use, and only that profile knows the
-//! interface's addresses: `http://tauri.localhost` (the built files and, under `/__mobius/`, the door into Rust) and
+//! interface's addresses: `http://tauri.localhost` (the built files and, under `/__ipc/`, the door into Rust: `ui_ipc.rs`) and
 //! `http://media.localhost` (Video's clips). A web page asking for them gets nothing. Inside the window, the door opens
 //! only with the key put in the page itself, so a framed page cannot use it either.
-use tauri::{Listener as _, Manager as _};
+use tauri::Manager as _;
 
 use super::*;
+use crate::ui_ipc::{IPC_PREFIX, Reply, UiIpc, random_key};
 
 const ORIGIN: &str = "http://tauri.localhost";
-const DOOR: &str = "/__mobius/";
-const STAND_IN: &str = include_str!("interface.js");
-
-/// Whether this start draws Mobius's own windows with Chromium.
-pub fn wanted() -> bool {
-    std::env::var("MOBIUS_INTERFACE").is_ok_and(|v| v == "cef")
-}
+const FIRST: &str = include_str!("interface.js");
 
 /// One Mobius window drawn by Chromium.
 struct Page {
@@ -29,8 +24,8 @@ struct Page {
     /// What the window's page runs before its own scripts.
     script: String,
     zoom: f64,
-    /// The events its page has asked for, each passed on once however often the page asks.
-    heard: std::collections::HashSet<String>,
+    /// Answers its page's calls, and passes events on to it.
+    ipc: Arc<UiIpc>,
 }
 
 #[derive(Default)]
@@ -58,18 +53,17 @@ impl Pages {
     }
 }
 
-/// A key no page can guess; `None` when Windows gives no randomness, and then there is no window.
-fn random_key() -> Option<String> {
-    let mut bytes = [0u8; 24];
-    getrandom::fill(&mut bytes).ok()?;
-    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 /// Draws the interface in `window`. `script` runs before the page's own.
 pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: &str, script: &str, dark: Option<bool>) -> bool {
-    let Some(key) = random_key() else { return false };
+    let (Some(key), Some(made)) = (random_key(), app.get_window(label)) else { return false };
+    let (to, name) = (Arc::downgrade(shared), label.to_owned());
+    let ipc = UiIpc::new(app.clone(), made, label, Arc::new(move |code| {
+        if let Some(shared) = to.upgrade() {
+            run(&shared, &name, &code);
+        }
+    }));
     let _ = shared.interface.app.set(app.clone());
-    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, heard: Default::default() });
+    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
     let make = move || {
@@ -233,13 +227,11 @@ pub fn devtools(shared: &Arc<Shared>, label: &str, method: &str, params: Json, w
     outcome?
 }
 
-/// Passes an event on to a window's page. Scripts sent to a frame run in the order they were sent.
-fn tell(shared: &Shared, label: &str, event: &str, payload: &str) {
-    let Some(frame) = browser_of(shared, label).and_then(|(b, _)| b.main_frame()) else { return };
-    let name = serde_json::to_string(event).unwrap_or_default();
-    let payload = if payload.is_empty() { "null" } else { payload };
-    let code = format!("window.__MOBIUS_EVENT__?.({name}, {payload})");
-    frame.execute_java_script(Some(&CefString::from(code.as_str())), None, 0);
+/// Runs a script in a window's page. Scripts sent to a frame run in the order they were sent.
+fn run(shared: &Shared, label: &str, code: &str) {
+    if let Some(frame) = browser_of(shared, label).and_then(|(b, _)| b.main_frame()) {
+        frame.execute_java_script(Some(&CefString::from(code)), None, 0);
+    }
 }
 
 // ---- the window's client ----
@@ -405,13 +397,13 @@ impl Answer {
     fn empty(status: u16) -> Answer {
         Answer::new(status, "text/plain", Vec::new())
     }
-    /// What a call gave, as the page's script reads it.
-    fn outcome(outcome: Result<Json, Json>) -> Answer {
-        let value = match outcome {
-            Ok(value) => serde_json::json!({ "ok": value }),
-            Err(error) => serde_json::json!({ "error": error }),
-        };
-        Answer::new(200, "application/json", value.to_string().into_bytes())
+}
+
+impl From<Reply> for Answer {
+    fn from(reply: Reply) -> Answer {
+        let mut answer = Answer::new(reply.status, &reply.mime, reply.body);
+        answer.headers.extend(reply.policy.map(|p| ("Content-Security-Policy".to_owned(), p)));
+        answer
     }
 }
 
@@ -536,55 +528,30 @@ fn answer(shared: &Arc<Shared>, browser: Option<i32>, asked: Asked, give: impl F
         std::thread::spawn(move || give(clip(&app, &asked)));
         return;
     }
-    if let Some(command) = url.path().strip_prefix(DOOR) {
+    if let Some(command) = url.path().strip_prefix(IPC_PREFIX) {
         // Which window is calling: the one whose key it is.
         let key = asked.header("mobius-door").unwrap_or_default();
-        let label = lock(&shared.interface.pages).iter().find(|(_, p)| p.key == key).map(|(l, _)| l.clone());
-        let Some(label) = label.filter(|_| asked.method == "POST") else { return give(Answer::empty(403)) };
-        let (shared, command) = (shared.clone(), command.to_owned());
-        tauri::async_runtime::spawn(async move { give(called(&shared, &app, &label, &command, asked).await) });
+        let ipc = lock(&shared.interface.pages).values().find(|p| p.key == key).map(|p| p.ipc.clone());
+        let Some(ipc) = ipc.filter(|_| asked.method == "POST") else { return give(Answer::empty(403)) };
+        let command = command.to_owned();
+        tauri::async_runtime::spawn(async move { give(called(&ipc, &command, asked).await) });
         return;
     }
-    let script = if asked.main_page && browser.is_some() {
+    // The interface's files are the same for every window; a window's own page also gets what it runs first.
+    let (ipc, script) = {
         let pages = lock(&shared.interface.pages);
-        pages.iter().find(|(_, p)| p.browser.as_ref().map(|b| b.identifier()) == browser).map(|(label, p)| first_script(label, p))
-    } else {
-        None
+        let own = pages.iter().find(|(_, p)| browser.is_some() && p.browser.as_ref().map(|b| b.identifier()) == browser);
+        let script = own.filter(|_| asked.main_page).map(|(label, p)| first_script(label, p));
+        (own.map(|(_, p)| p).or_else(|| pages.values().next()).map(|p| p.ipc.clone()), script)
     };
+    let Some(ipc) = ipc else { return give(Answer::empty(503)) };
     let path = url.path().to_owned();
-    std::thread::spawn(move || give(file(&app, path, script)));
+    std::thread::spawn(move || give(ipc.asset(&path, script.as_deref()).into()));
 }
 
 fn first_script(label: &str, page: &Page) -> String {
     let text = |s: &str| serde_json::to_string(s).unwrap_or_default();
-    format!("{}({}, {});\n{}", STAND_IN.trim_end(), text(label), text(&page.key), page.script)
-}
-
-/// One of the interface's built files; a window's own page gets `script` before its own.
-fn file(app: &tauri::AppHandle, path: String, script: Option<String>) -> Answer {
-    let Some(asset) = app.asset_resolver().get_for_scheme(path, false) else { return Answer::empty(404) };
-    let mut policy = asset.csp_header.clone();
-    let mut body = asset.bytes;
-    if let Some(script) = script {
-        // The page's rules allow no script written in the page, so this one is let in by a number used once.
-        let Some(nonce) = random_key() else { return Answer::empty(500) };
-        policy = policy.map(|p| p.replacen("script-src ", &format!("script-src 'nonce-{nonce}' "), 1));
-        body = with_script(&body, &nonce, &script);
-    }
-    let mut answer = Answer::new(200, &asset.mime_type, body);
-    if let Some(policy) = policy {
-        answer.headers.push(("Content-Security-Policy".into(), policy));
-    }
-    answer
-}
-
-/// `html` with `script` as the first thing in its head.
-fn with_script(html: &[u8], nonce: &str, script: &str) -> Vec<u8> {
-    let text = String::from_utf8_lossy(html);
-    // Data in the script may hold the words that would end it.
-    let script = script.replace("</", "<\\/").replace("<!--", "<\\!--");
-    let tag = format!("<head><script nonce=\"{nonce}\">{script}</script>");
-    text.replacen("<head>", &tag, 1).into_bytes()
+    format!("{}({}, {});\n{}", FIRST.trim_end(), text(label), text(&page.key), page.script)
 }
 
 fn clip(app: &tauri::AppHandle, asked: &Asked) -> Answer {
@@ -605,61 +572,21 @@ fn clip(app: &tauri::AppHandle, asked: &Asked) -> Answer {
     }
 }
 
-/// A call through the door, from the window `label`.
-async fn called(shared: &Arc<Shared>, app: &tauri::AppHandle, label: &str, command: &str, asked: Asked) -> Answer {
-    let Some(window) = app.get_window(label) else { return Answer::empty(410) };
-    let failed = |message: String| Answer::new(500, "text/plain", message.into_bytes());
-    if command == "mp4_part" {
-        let headers = asked.headers;
-        return match crate::film_part(|name| headers.get(name).cloned(), asked.body).await {
-            Ok(()) => Answer::empty(200),
-            Err(message) => failed(message),
-        };
-    }
-    let args: Json = serde_json::from_slice(&asked.body).unwrap_or(Json::Null);
-    let text = |name: &str| args.get(name).and_then(Json::as_str).unwrap_or_default().to_owned();
+/// A call from a window's page. Dragging and maximising are the window's own; `ui_ipc` answers the rest.
+async fn called(ipc: &Arc<UiIpc>, command: &str, asked: Asked) -> Answer {
+    let window = ipc.window();
     match command {
-        "bridge" => {
-            let given = args.get("args").and_then(Json::as_array).cloned().unwrap_or_default();
-            Answer::outcome(crate::bridge_call(app.clone(), window, label.to_owned(), text("namespace"), text("method"), given).await)
-        }
-        "listen" => {
-            let event = text("event");
-            let new = lock(&shared.interface.pages).get_mut(label).is_some_and(|p| p.heard.insert(event.clone()));
-            if new {
-                let (to, name, of) = (Arc::downgrade(shared), label.to_owned(), event.clone());
-                window.listen(event, move |e| {
-                    if let Some(shared) = to.upgrade() {
-                        tell(&shared, &name, &of, e.payload());
-                    }
-                });
-            }
-            Answer::outcome(Ok(Json::Null))
-        }
         "drag" => {
             let _ = window.start_dragging();
-            Answer::outcome(Ok(Json::Null))
+            Answer::empty(204)
         }
         "maximize" => {
             let _ = if window.is_maximized().unwrap_or(false) { window.unmaximize() } else { window.maximize() };
-            Answer::outcome(Ok(Json::Null))
+            Answer::empty(204)
         }
-        "mp4_finish" => match crate::film_finish(args.get("job").and_then(Json::as_u64).unwrap_or(0)).await {
-            Ok(film) => Answer::new(200, "application/octet-stream", film),
-            Err(message) => failed(message),
-        },
-        _ => Answer::empty(404),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_first_script_goes_in_front_and_cannot_end_itself() {
-        let page = with_script(b"<html><head><title>x</title></head></html>", "n1", "a = \"</script>\";");
-        let page = String::from_utf8(page).unwrap();
-        assert!(page.starts_with("<html><head><script nonce=\"n1\">a = \"<\\/script>\";</script><title>"), "{page}");
+        _ => {
+            let headers = asked.headers;
+            ipc.handle(command, |name| headers.get(name).cloned(), asked.body).await.into()
+        }
     }
 }

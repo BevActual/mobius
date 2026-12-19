@@ -1201,7 +1201,7 @@ mod chromium {
         };
         let env = std::env::var("MOBIUS_CEF_GPU").ok();
         // Mobius's own window draws 3D models and films, which want the GPU, as the system web view uses it.
-        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || interface::wanted());
+        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || crate::ui_ipc::chromium_draws_the_window());
         let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
         let mut app = MobiusApp::new(shared.clone(), gpu, watch);
         initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
@@ -1210,7 +1210,7 @@ mod chromium {
 
 use chromium::{Shared, interface};
 
-/// The engine that draws Mobius's own windows, when this start asks Chromium to (MOBIUS_INTERFACE=cef) and it can.
+/// The engine that draws Mobius's own windows, when this start asks Chromium to (MOBIUS_UI_ENGINE=cef) and it can.
 pub fn drawing() -> Option<Arc<CefEngine>> {
     DRAWING.get().and_then(Weak::upgrade)
 }
@@ -1367,7 +1367,7 @@ impl CefEngine {
             if std::thread::current().id() == main { start() } else { on_main(start) }
         }));
         let engine = Arc::new(CefEngine { shared, cache: cache.to_path_buf() });
-        if interface::wanted() {
+        if crate::ui_ipc::chromium_draws_the_window() {
             let _ = DRAWING.set(Arc::downgrade(&engine));
         }
         Some(engine)

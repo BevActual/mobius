@@ -225,6 +225,20 @@ async function tauriPages(app: AppHandle): Promise<Array<{ id: string; active: b
 }
 
 
+/**
+ * A page of its own, as any browser shows it, for what Mobius serves to one (a form, a preview). The system web view can
+ * open it beside the window; Mobius's own Chromium makes no pages for Playwright, so there it is Edge, which Windows has.
+ */
+export async function webPage(app: AppHandle): Promise<Page> {
+  const { shell, chromiumPort } = tauriParts.get(app)!;
+  if (chromiumPort === undefined) return shell.context().newPage();
+  const edge = await chromium.launch({ channel: 'msedge' });
+  const page = await edge.newPage();
+  page.once('close', () => { void edge.close(); });
+  shell.once('close', () => { void edge.close(); });
+  return page;
+}
+
 /** Mobius's windows open now beside the main one, as pages to drive. */
 export async function otherWindows(app: AppHandle): Promise<Page[]> {
   const { browser, shell, chromiumPort } = tauriParts.get(app)!;
@@ -309,8 +323,8 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   const exe = path.resolve(root, '../../target/debug', process.platform === 'win32' ? 'mobius-shell.exe' : 'mobius-shell');
   // A port no one is using now: a web view of the test before can still be listening on its port for a moment, and
   // connecting there would drive that one as it closes.
-  // With MOBIUS_INTERFACE=cef Chromium draws the window too, and everything is on its one debugging port.
-  const chromiumWindow = (env.MOBIUS_INTERFACE ?? process.env.MOBIUS_INTERFACE) === 'cef';
+  // With MOBIUS_UI_ENGINE=cef Chromium draws the window too, and everything is on its one debugging port.
+  const chromiumWindow = (env.MOBIUS_UI_ENGINE ?? process.env.MOBIUS_UI_ENGINE) === 'cef';
   const port = chromiumWindow && env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
   const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : {};
   const child = spawn(exe, [], {
