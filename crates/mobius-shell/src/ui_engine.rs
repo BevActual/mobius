@@ -8,9 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// Off until the Chromium window passes the release checks on the PC; then this flips and the web view stays the
-/// fallback for a few releases.
-pub const CHROMIUM_BY_DEFAULT: bool = false;
+/// On since the Chromium window passed the release checks on the PC (0.1.38); the web view stays the fallback, chosen
+/// in Settings or by itself after failed starts, for a few releases.
+pub const CHROMIUM_BY_DEFAULT: bool = true;
 /// Whether this build can draw Mobius's own window with Chromium at all (cef_engine/chromium/interface.rs): Settings
 /// offers the choice, and Chromium draws the window for whoever picks it. Off, the web view draws it whatever was
 /// chosen (only MOBIUS_UI_ENGINE=cef tries Chromium) and no start counts towards falling back.
@@ -77,7 +77,10 @@ pub fn settle(data: &Path) -> Engine {
     CHOSEN
         .get_or_init(|| {
             let env = std::env::var("MOBIUS_UI_ENGINE").ok();
-            let engine = if CHROMIUM_WINDOW || env.as_deref() == Some("cef") { choose(env.as_deref(), data, CHROMIUM_BY_DEFAULT) } else { Engine::WebView };
+            // Only Windows builds with Chromium can draw the window with it; everywhere else the web view does, whatever
+            // the default or an old choice says.
+            let can = cfg!(all(feature = "cef", windows)) && (CHROMIUM_WINDOW || env.as_deref() == Some("cef"));
+            let engine = if can { choose(env.as_deref(), data, CHROMIUM_BY_DEFAULT) } else { Engine::WebView };
             (engine, data.to_path_buf())
         })
         .0
@@ -128,7 +131,7 @@ pub fn describe(data: &Path) -> serde_json::Value {
         "fellBack": data.join(FALLBACK).exists(),
         "chromiumByDefault": CHROMIUM_BY_DEFAULT,
         // Only Windows has the Chromium window so far.
-        "available": cfg!(windows) && CHROMIUM_WINDOW,
+        "available": cfg!(all(feature = "cef", windows)) && CHROMIUM_WINDOW,
         // Whether Chromium draws with the GPU this start (null before it starts): without it no H.264 picture shows.
         "gpu": drawing_with_gpu(),
     })

@@ -346,7 +346,8 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   // With MOBIUS_UI_ENGINE=cef Chromium draws the window too, and everything is on its one debugging port.
   const chromiumWindow = (env.MOBIUS_UI_ENGINE ?? process.env.MOBIUS_UI_ENGINE) === 'cef';
   const port = chromiumWindow && env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
-  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : {};
+  // Chromium draws the window by default; the suite drives the web view unless a test or run asks for Chromium.
+  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : { MOBIUS_UI_ENGINE: 'webview' };
   const child = spawn(exe, [], {
     env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=msSmartScreenProtection --safebrowsing-disable-download-protection --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview'), ...ownWindow, ...env },
     stdio: ['ignore', 'ignore', 'pipe'],

@@ -123,7 +123,7 @@ jobs:
           $data = Join-Path $env:RUNNER_TEMP 'mobius-probe'
           New-Item -ItemType Directory -Force $data | Out-Null
           $env:MOBIUS_TEST = '1'; $env:MOBIUS_USER_DATA = $data; $env:MOBIUS_HIDE_WINDOW = '1'
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9555'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9555'; $env:MOBIUS_UI_ENGINE = 'webview'
           $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $data 'webview'
           $p = Start-Process -FilePath target\debug\mobius-shell.exe -PassThru -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'probe-err.log')
           $start = Get-Date; $up = $false
