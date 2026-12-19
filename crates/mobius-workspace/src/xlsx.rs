@@ -52,6 +52,8 @@ pub struct Sheet {
     pub merges: Vec<Merge>,
     /// Rows (from 0) with a height of their own, in pixels as Sheets draws them.
     pub heights: Vec<(usize, u32)>,
+    /// Whether the sheet is protected (Excel's Protect Sheet, without a password): its cells can't be changed.
+    pub protected: bool,
 }
 
 /// The most rows with their own height kept on a sheet.
@@ -543,6 +545,20 @@ fn excel_width(px: u32) -> f64 {
 }
 fn px_width(width: f64) -> u32 {
     (width * 7.0 + 5.0).round().clamp(20.0, 2000.0) as u32
+}
+
+/// Whether a sheet is protected: its `<sheetProtection>` has `sheet` on (Excel leaves it out, or writes 0, when not).
+fn sheet_protected(xml: &[u8]) -> bool {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "sheetProtection" => return attr(&e, "sheet").is_some_and(|v| v == "1" || v == "true"),
+            Ok(XmlEvent::Eof) | Err(_) => return false,
+            _ => {}
+        }
+        buf.clear();
+    }
 }
 
 /// What goes before a sheet's cells: its frozen top row or first column, and its columns' widths.
@@ -1237,6 +1253,10 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
             xml.push_str("</row>");
         }
         xml.push_str("</sheetData>");
+        // Protection comes straight after the cells (no password: it guards against slips, not people).
+        if sheet.protected {
+            xml.push_str("<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"/>");
+        }
         // Merged cells come before conditional formatting, which comes before list validation.
         xml.push_str(&merges_xml(&apart(sheet.merges.iter().copied())));
         let (rules, looks) = rules_xml(&sheet.rules, dxfs.len());
@@ -1544,6 +1564,8 @@ pub struct Opened {
     pub heights: Vec<Vec<(usize, u32)>>,
     /// Each sheet's notes on cells (Excel's comments).
     pub notes: Vec<Vec<Note>>,
+    /// Whether each sheet is protected (Excel's Protect Sheet).
+    pub protected: Vec<bool>,
     /// The workbook's defined names that are one block of one sheet (names for one sheet only, hidden ones and
     /// Excel's own `_xlnm.` names are left out).
     pub names: Vec<DefinedName>,
@@ -1732,6 +1754,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut notes = Vec::new();
     let mut merges = Vec::new();
     let mut heights = Vec::new();
+    let mut protected = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -1750,13 +1773,14 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         rules.push(sheet_rules(&xml, &dxfs));
         merges.push(sheet_merges(&xml));
         heights.push(sheet_heights(&xml));
+        protected.push(sheet_protected(&xml));
         charts.push(sheet_charts(&mut archive, &path, &sheets.last().map(|s: &(String, Vec<Vec<String>>)| s.0.clone()).unwrap_or_default(), &mut budget));
         notes.push(sheet_notes(&mut archive, &path, &mut budget));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, names, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, protected, names, cut_short })
 }
 
 #[derive(Default)]
@@ -1923,6 +1947,17 @@ mod tests {
 
     fn rows(r: &[&[&str]]) -> Vec<Vec<String>> {
         r.iter().map(|row| row.iter().map(|c| (*c).to_owned()).collect()).collect()
+    }
+
+    #[test]
+    fn sheet_protection_is_written_and_read() {
+        let cells = vec![vec!["Month".to_owned(), "Spend".to_owned()]];
+        let sheet = Sheet { name: "Locked".into(), cells: cells.clone(), values: cells, protected: true, ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[sheet], "Locked").unwrap();
+        assert_eq!(xlsx_to_sheets(&xlsx).unwrap().protected, vec![true]);
+        assert!(sheet_protected(b"<worksheet><sheetData/><sheetProtection sheet=\"true\"/></worksheet>"));
+        assert!(!sheet_protected(b"<worksheet><sheetData/><sheetProtection sheet=\"0\" objects=\"1\"/></worksheet>"));
+        assert!(!sheet_protected(b"<worksheet><sheetData/></worksheet>"));
     }
 
     #[test]

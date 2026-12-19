@@ -899,3 +899,34 @@ test('Format as table styles the block round the chosen cell: a coloured header,
   await expect(cell('A1')).not.toHaveAttribute('data-fill', 'true');
   await expect(cell('A3')).not.toHaveAttribute('data-fill', 'true');
 });
+
+test('Data › Protect sheet stops its cells being changed, marks its tab, is kept with the workbook, and unprotects again', async () => {
+  await start();
+  await tab('Data').click();
+  await shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' }).click();
+  await expect(shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toBeVisible();
+  const views = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.view.json');
+  await expect.poll(() => (fs.existsSync(views) ? JSON.parse(fs.readFileSync(views, 'utf8')).Budget?.protect : undefined)).toBe(true);
+
+  // Typing, Delete and the formula bar change nothing, and say why.
+  const before = fs.readFileSync(file('Budget'), 'utf8');
+  await cell('B2').click();
+  await shell().keyboard.type('99');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('status').filter({ hasText: 'This sheet is protected' })).toBeVisible();
+  await cell('B3').click();
+  await grid().press('Delete');
+  await expect(shell().getByRole('textbox', { name: 'Cell contents' })).not.toBeEditable();
+  await shell().waitForTimeout(400);
+  expect(fs.readFileSync(file('Budget'), 'utf8')).toBe(before);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-protected.png') });
+
+  // Unprotected, it takes a change again.
+  await shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' }).click();
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toHaveCount(0);
+  await cell('B2').click();
+  await shell().keyboard.type('15');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Hotel,15,');
+});

@@ -360,6 +360,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Excel's AutoFilter: null while off; on, each filtered column lists the values it hides.
   const [filters, setFilters] = useState<Record<number, string[]> | null>(null);
   const [freeze, setFreeze] = useState(false);
+  // Data › Protect sheet: its cells can't be changed (by the person or by Mobius) until it is unprotected.
+  const [protect, setProtect] = useState(false);
   // Merged blocks (sheets-merge.ts), kept in the workbook's view like the widths.
   const [merges, setMerges] = useState<Range[]>([]);
   const blockAt = useMemo(() => mergeMap(merges), [merges]);
@@ -432,6 +434,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setFormats((view.formats ?? {}) as Record<number, NumberFormat>);
     setHeader(view.header);
     setFreeze(view.freeze ?? false);
+    setProtect(view.protect ?? false);
     setMerges(parseMerges(view.merges));
     setHeights(view.heights ?? {});
   }, [place, viewKey]);
@@ -607,7 +610,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
+  /** True (and says why) when the sheet is protected, so a change is not made. */
+  const locked = () => {
+    if (protect) setNotice('This sheet is protected. Data › Protect sheet to change its cells.');
+    return protect;
+  };
   const apply = async (changes: Change[], record = true) => {
+    if (locked()) return;
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
     if (real.length === 0) return;
     if (record) {
@@ -635,6 +644,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     keepView(patch);
   };
   const shiftAt = async (what: 'row' | 'column', at: number, insert: boolean, record = true) => {
+    if (locked()) return;
     const held: Change[] = [];
     if (!insert) {
       if (what === 'row') (data.cells[at] ?? []).forEach((text, col) => { if (text) held.push({ row: at, col, text }); });
@@ -654,6 +664,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (insert && step.held.length) await sheets.set(step.held);
   };
   async function undo() {
+    if (locked()) return;
     const step = steps.undo.pop();
     if (!step) return;
     steps.redo.push(step);
@@ -661,6 +672,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await run(step, true);
   }
   async function redo() {
+    if (locked()) return;
     const step = steps.redo.pop();
     if (!step) return;
     steps.undo.push(step);
@@ -670,6 +682,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   /** Home › Font on the chosen cells: one step to undo. */
   const styleCells = async (change: StyleChange) => {
+    if (locked()) return;
     const before = data.styles ?? {};
     const after = restyle(before, sel, change);
     if (!after) { setNotice(`Styles go on at most ${MAX_STYLED.toLocaleString()} cells at once: choose fewer.`); return; }
@@ -680,6 +693,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   /** Home › Format as Table: the chosen cells (or, on one cell, the filled block round it) styled as a table. */
   const formatAsTable = async (tone: RuleTone) => {
+    if (locked()) return;
     const one = sel.r0 === sel.r1 && sel.c0 === sel.c1;
     const g = one ? regionAround(data.values, sel.r0, sel.c0) : sel;
     if (!g || g.r1 <= g.r0) { setNotice('Choose the table’s cells first, its header row at the top.'); return; }
@@ -693,6 +707,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   // ---------- Typing ----------
   const startEdit = (text: string, where: 'cell' | 'bar' = 'cell') => {
+    if (locked()) return;
     setEdit({ at: focus, text, where, caret: text.length });
     setPick(null);
     setSuggest(0);
@@ -853,6 +868,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
+  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
   const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
@@ -1058,7 +1074,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const deleteRows = back(() => void (async () => { for (let r = sel.r1; r >= sel.r0; r--) await shiftAt('row', r, false); })());
   const deleteCols = back(() => void (async () => { for (let c = sel.c1; c >= sel.c0; c--) await shiftAt('column', c, false); })());
-  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
+  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); if (locked()) return; setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
   const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
   const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
   // ---------- Named cells and ranges ----------
@@ -1220,6 +1236,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       </ToolbarControls>
       <ToolbarControls label="Tools" tab="data">
         {toolText('Remove duplicates', 'Take out rows that read the same as one above them', back(removeDuplicates))}
+        {toolText('Protect sheet', protect ? 'Let this sheet’s cells be changed again' : 'Stop this sheet’s cells being changed, by you or by Mobius, until you unprotect it', back(toggleProtect), { pressed: protect, disabled: !sheets.canView })}
         {toolText('Goal seek', 'Find the number for one cell that makes a formula come to the value you want', () => setGoalOpen(true), { disabled: !sheets.canGoalSeek })}
       </ToolbarControls>
       <ToolbarControls label="Data validation" tab="data">
@@ -1262,10 +1279,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           className="sheet-formula"
           aria-label="Cell contents"
           data-formula={formula.startsWith('=') || undefined}
+          readOnly={protect}
           value={formula}
           placeholder="Type a value, or = for a formula"
           spellCheck={false}
-          onFocus={(e) => { if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
+          onFocus={(e) => { if (protect) return; if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
           onChange={(e) => typed(e.target.value, caretOf(e.target))}
           onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }}
           onKeyDown={onEditorKey}
@@ -1465,7 +1483,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                         else if (drag.current === 'ref' && pick) putRef(pick.from, { r, c });
                         else if (drag.current === 'fill') setFillTo(fillReach({ r, c }));
                       }}
-                      onDoubleClick={() => { if (!edit) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
+                      onDoubleClick={() => { if (!edit && !locked()) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
                     >
                       {here
                         ? <input ref={cellInput} className="sheet-cell-input" data-formula={edit.text.startsWith('=') ? true : undefined} style={{ width: Math.max(colWidth(c), textWidth(edit.text) + 24) }} aria-label={`Edit ${cellName(r, c)}`} value={edit.text} spellCheck={false} onChange={(e) => typed(e.target.value, caretOf(e.target))} onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }} onKeyDown={onEditorKey} onBlur={(e) => { if (e.relatedTarget !== barInput.current) commit(null); }} />
@@ -1634,7 +1652,7 @@ function SheetTabs({ sheets, status }: { sheets: SheetsState; status: ReactNode 
         ) : (
           <span key={s} className="sheet-tab-wrap" data-current={s === data.sheet || undefined}>
             <button type="button" role="tab" aria-selected={s === data.sheet} className="sheet-tab" onClick={() => void sheets.open(data.workbook, s)} onDoubleClick={() => rename(s)}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ sheet: s, x: e.clientX, y: e.clientY }); }}>{s}</button>
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ sheet: s, x: e.clientX, y: e.clientY }); }}>{s}{s === data.sheet && data.view?.protect && <svg className="sheet-tab-lock" viewBox="0 0 16 16" role="img" aria-label="Protected"><title>Protected: its cells can’t be changed</title><path d="M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2" /></svg>}</button>
             <button type="button" className="sheet-tab-more" aria-label={`More for ${s}`} title="More"
               onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ sheet: s, x: r.left, y: r.top - 4 }); }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12" cy="8" r="1" /></svg>
