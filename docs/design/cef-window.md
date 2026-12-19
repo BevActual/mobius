@@ -74,6 +74,11 @@ With made-up data, on both engines:
 
 ## Before it can be the default
 
+- Quitting with one of Chromium's own tooltips showing hung: the main thread slept while it waited for the pages to
+  close, and closing one waits for an answer from the Mobius window. It answers now as it waits, and after 10 seconds
+  Mobius ends without the engine whatever is stuck (`lib.rs`, `end_anyway`).
+- When Chromium itself ends the program as it starts (a missing `icudtl.dat`), three times in a row, the window falls
+  back (`ui_engine.rs`) and the Browser's tabs do too (`engine_starts.rs`).
 - Its page crashed once in the app tests, opening a project in Code, and not again in 213 repeats. The cause is not
   known; the reason is logged now.
 - Still to be tried: an installed and updated Mobius, and Narrator itself.

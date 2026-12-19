@@ -99,11 +99,12 @@ pub fn window_ready() {
     }
 }
 
-/// Settings' choice, used from the next start. Choosing Chromium also clears an earlier fallback.
+/// Settings' choice, used from the next start. Choosing Chromium also clears an earlier fallback, of the tabs too.
 pub fn set_choice(data: &Path, engine: Engine) -> std::io::Result<()> {
     if engine == Engine::Chromium {
         let _ = std::fs::remove_file(data.join(FALLBACK));
         let _ = std::fs::remove_file(data.join(STARTS));
+        let _ = std::fs::remove_file(data.join("chromium").join(crate::engine_starts::FILE));
     }
     std::fs::write(data.join(CHOICE), engine.name())
 }

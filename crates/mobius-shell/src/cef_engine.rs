@@ -250,6 +250,7 @@ mod chromium {
                     }
                     context.set_content_setting(None, None, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX.into(), V::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
                 }
+                crate::engine_starts::settled(&self.shared.cache);
                 hide_download_bubble(&self.shared, false);
                 self.shared.context_ready();
             }
@@ -1327,7 +1328,7 @@ impl CefEngine {
     /// `window` is the native handle of the Mobius window; `scale` says how many pixels make one point right now.
     /// `on_main` runs work on the application's main thread, where Chromium must be started; it is started only when
     /// the first page is made, so a session that never shows the Browser never starts it.
-    pub fn new(window: isize, cache: &Path, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
+    pub fn new(window: isize, cache: &Path, version: &str, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
         let shared = Arc::new(Shared {
             links: Links::default(),
             tabs: Mutex::default(),
@@ -1353,13 +1354,15 @@ impl CefEngine {
             bubble_off: AtomicBool::new(false),
         });
         std::fs::create_dir_all(cache).ok()?;
-        let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
+        let (to_start, profile, version, main) = (Arc::downgrade(&shared), cache.to_owned(), version.to_owned(), std::thread::current().id());
         *lock(&shared.start) = Some(Box::new(move || {
             let start: Work = Box::new(move || {
                 let Some(shared) = to_start.upgrade() else { return };
+                crate::engine_starts::starting(&profile, &version);
                 if chromium::initialize_cef(&shared, &profile) {
                     watch_extensions(Arc::downgrade(&shared));
                 } else {
+                    crate::engine_starts::settled(&profile);
                     shared.failed.store(true, Ordering::SeqCst);
                     eprintln!("[browser] Chromium could not start");
                 }
@@ -1473,10 +1476,24 @@ impl CefEngine {
         let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty() || self.shared.interface.open();
         let start = std::time::Instant::now();
         while open() && start.elapsed() < Duration::from_secs(3) {
-            std::thread::sleep(Duration::from_millis(50));
+            wait_answering(Duration::from_millis(50));
         }
         self.shared.interface.forget();
         cef::shutdown();
+    }
+}
+
+/// Waits a moment on the main thread, still answering what Windows sends its windows. Closing a page while one of
+/// Chromium's tooltips shows (a window the Mobius window owns) sends the Mobius window a message and waits for the
+/// answer: asleep, this thread would wait for Chromium's and Chromium's for this one, for ever. Only messages another
+/// thread waits on are answered; nothing queued (a click, a key) is carried out.
+fn wait_answering(time: Duration) {
+    use windows::Win32::UI::WindowsAndMessaging::{MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_NOREMOVE, PM_QS_SENDMESSAGE, PeekMessageW, QS_SENDMESSAGE};
+    // SAFETY: waits on no handles, for this thread's own messages; `message` is ours and is not read.
+    unsafe {
+        MsgWaitForMultipleObjectsEx(None, u32::try_from(time.as_millis()).unwrap_or(50), QS_SENDMESSAGE, MWMO_INPUTAVAILABLE);
+        let mut message = MSG::default();
+        let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
     }
 }
 
