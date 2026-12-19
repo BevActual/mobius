@@ -76,7 +76,7 @@ export interface MenuContext {
     reader: { newList: () => void };
     database: { newDatabase: () => void; importCsv: () => void; newTable: () => void; exportCsv: () => void; exportXlsx: () => void };
     terminal: { clear: () => void };
-    code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void; snippets?: () => void };
+    code: { newProject: () => void; openFolder?: () => void; cloneRepo?: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void; snippets?: () => void; zen?: () => void };
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void; print?: () => void; savePdf?: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void; openPowerPoint?: () => void; exportPowerPoint?: () => void; print?: () => void; savePdf?: () => void };
@@ -329,12 +329,15 @@ function appMenu(c: MenuContext): Menu | null {
     case 'code':
       return { id: 'app', label: 'Code', items: [
         item('new-project', 'New project', d.code.newProject),
+        ...(d.code.openFolder ? [item('open-folder', 'Open folder…', d.code.openFolder)] : []),
+        ...(d.code.cloneRepo ? [item('clone-repo', 'Clone repository…', d.code.cloneRepo)] : []),
         item('new-file', 'New file', d.code.newFile),
         separator,
         item('save-file', 'Save', d.code.save),
         item('run-tests', 'Run tests', d.code.runTests),
         item('run-task', 'Run task…', d.code.runTask, { keys: 'Ctrl+Shift+B' }),
         ...(d.code.snippets ? [separator, item('snippets', 'Project snippets', d.code.snippets)] : []),
+        ...(d.code.zen ? [separator, item('zen-mode', 'Zen mode', d.code.zen)] : []),
       ] };
     case 'sheets':
       return { id: 'app', label: 'Sheets', items: [

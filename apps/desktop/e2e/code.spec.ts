@@ -822,6 +822,14 @@ test('a language server on the computer brings problems, completions, hover, go 
   // F12 goes to where a word is first defined.
   const people = await at(3, 'people');
   await shell().mouse.click(people.x, people.y);
+  // Alt+F12 peeks at it in place: the definition's lines under this one, its own line marked; Esc closes.
+  await shell().keyboard.press('Alt+F12');
+  const peekDef = shell().getByRole('dialog', { name: 'Definition of people' });
+  await expect(peekDef).toContainText('src/budget.js:2');
+  await expect(peekDef.locator('[data-here]')).toContainText('export function splitTotal(total, people)');
+  await expect(status).toContainText('Ln 4');
+  await shell().keyboard.press('Escape');
+  await expect(peekDef).toBeHidden();
   await shell().keyboard.press('F12');
   await expect(status).toContainText(`Ln 2, Col ${BUDGET.split('\n')[1]!.indexOf('people') + 1}`);
 
@@ -1786,13 +1794,16 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
     pretest: 'echo never',
   } }, null, 2));
   fs.writeFileSync(path.join(project, 'Makefile'), 'all:\n\techo made\n');
+  // A project's VS Code tasks come first, by their own names.
+  fs.mkdirSync(path.join(project, '.vscode'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.vscode', 'tasks.json'), '{\n  // made in VS Code\n  "version": "2.0.0",\n  "tasks": [{ "label": "Say hello", "type": "shell", "command": "echo", "args": ["hello from tasks.json"] },],\n}\n');
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
   await editor.focus();
   await shell().keyboard.press('Control+Shift+B');
   const picker = shell().getByRole('dialog', { name: 'Run a task' });
-  await expect(picker.getByRole('option')).toHaveText([/npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
+  await expect(picker.getByRole('option')).toHaveText([/Say hello\s*echo "hello from tasks.json" · \.vscode\/tasks\.json$/, /npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
   await picker.getByRole('option', { name: /npm run where/ }).click();
   const consoleOut = shell().getByRole('log', { name: 'Console output' });
   // npm prints the script too, so the place shows twice: the output's own is the last.
@@ -2388,6 +2399,128 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
 });
 
+test('a folder elsewhere on the computer opens where it is: saved in place, Mobius’s change in it can be discarded, and it comes off the list', async () => {
+  const site = path.join(userData, 'elsewhere', 'site');
+  fs.mkdirSync(path.join(site, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(site, 'src', 'app.js'), 'export const greeting = "hello"\n');
+  await start([
+    callsTool('files-edit', { path: 'code/site/src/app.js', old: '"hello"', new: '"hello there"' }),
+    says(['Changed the greeting.']),
+  ], { MOBIUS_TEST_CODE_FOLDER: site });
+  await shell().getByRole('button', { name: 'Open folder' }).click();
+  const where = shell().getByRole('group', { name: 'Folder on this computer' });
+  await expect(where).toContainText('In …/elsewhere/site');
+  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
+  const tree = shell().getByRole('tree', { name: 'Files in site' });
+  await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
+  await tree.getByRole('treeitem', { name: 'src/app.js' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/app.js' });
+  await expect(editor).toHaveValue('export const greeting = "hello"\n');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-open-folder.png') });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// typed\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+  // Nothing was copied into the workspace.
+  expect(fs.existsSync(path.join(userData, 'workspace', 'code', 'site'))).toBe(false);
+
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Make the greeting longer');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('Changed the greeting.');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toContain('"hello there"');
+  const change = shell().getByRole('region', { name: 'Suggested change' });
+  await expect(change.locator('.code-line[data-kind="add"]')).toContainText('hello there');
+  await change.getByRole('button', { name: /^Discard/ }).click();
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+
+  await shell().getByRole('group', { name: 'Folder on this computer' }).getByRole('button', { name: 'Remove from list' }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in site' })).toHaveCount(0);
+  expect(fs.existsSync(path.join(site, 'src', 'app.js'))).toBe(true);
+});
+
+test('Clone repository copies a repository from its address into a new project and opens it', async () => {
+  const source = path.join(userData, 'repos', 'tiny-lib');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'README.md'), '# Tiny lib\n');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: source, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  await start();
+  await shell().getByRole('button', { name: 'Clone repository' }).click();
+  const form = shell().getByRole('form', { name: 'Clone repository' });
+  await form.getByRole('textbox', { name: 'Repository address' }).fill(source);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-clone.png') });
+  await form.getByRole('button', { name: 'Clone' }).click();
+  await expect(form).toBeHidden();
+  await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
+  // Git on Windows may check text out with CRLF line endings.
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('# Tiny lib\n');
+});
+
+test('up to four editors sit side by side: Split adds one, a tab dragged onto an editor opens there, F6 goes round them all', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  const third = shell().getByRole('region', { name: 'Third editor: src/budget.js' });
+  await expect(third).toBeVisible();
+  // Ctrl+P in the third editor opens a file there.
+  await third.getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('budget.test');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' })).toBeVisible();
+  // A new editor takes the keyboard once its file is read.
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' }).locator('.ed-input')).toBeFocused();
+  // Four is the most.
+  await expect(bar().getByRole('button', { name: 'Split' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-four-editors.png') });
+  // F6 goes round all four.
+  const inputs = shell().locator('.code-main .code-pane .ed-input');
+  await expect(inputs).toHaveCount(4);
+  await inputs.nth(0).focus();
+  for (const n of [1, 2, 3, 0]) {
+    await shell().keyboard.press('F6');
+    await expect(inputs.nth(n)).toBeFocused();
+  }
+  // The third editor's tab dragged onto the second opens its file there.
+  await shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' }).locator('.code-tab').dragTo(shell().getByRole('region', { name: 'Second editor: src/budget.js' }).locator('.code-file-head'));
+  await expect(shell().getByRole('region', { name: 'Second editor: tests/budget.test.js' })).toBeVisible();
+  // Closing the fourth leaves three; Ctrl+\ closes the split altogether.
+  await shell().getByRole('button', { name: 'Close the fourth editor' }).click();
+  await expect(inputs).toHaveCount(3);
+  await shell().keyboard.press('Control+Backslash');
+  await expect(inputs).toHaveCount(1);
+});
+
+test('Zen mode shows the open file alone, centred, and Esc leaves it', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Zen mode');
+  await shell().getByRole('option', { name: /^Zen mode, Code/ }).click();
+  const main = shell().locator('.code-main');
+  await expect(main).toHaveAttribute('data-zen', 'true');
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeHidden();
+  await expect(shell().locator('.code-pane-main .ed-input')).toBeFocused();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-zen.png') });
+  await shell().keyboard.press('Escape');
+  await expect(main).not.toHaveAttribute('data-zen');
+  // The split is as it was.
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+});
+
 test('Next edit: a name changed once is offered at its other places, Tab changes the next and goes there, Esc stops', async () => {
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
@@ -2524,4 +2657,19 @@ test('a project\'s own tool servers (.mcp.json) are asked about once, then start
   // Stop takes the yes back: the question comes again.
   await bar.getByRole('button', { name: 'Stop' }).click();
   await expect(bar).toContainText('This project lists a tool server');
+});
+
+test('a colour in a style sheet shows under it, and picking another writes it back as hex, keeping its alpha', async () => {
+  fs.writeFileSync(path.join(project, 'site.css'), 'h1 { color: #F80; }\n.card { background: rgba(0, 128, 255, 0.5); }\n');
+  await start();
+  await files().getByRole('treeitem', { name: 'site.css' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of site.css' });
+  await expect(editor).toHaveValue(/#F80/);
+  const swatch = shell().getByRole('button', { name: 'Colour #F80, line 1: change it' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 136, 0)');
+  await expect(shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-colours.png') });
+  await shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ }).dispatchEvent('mousedown');
+  await shell().getByLabel('Pick a colour').fill('#112233');
+  await expect(editor).toHaveValue('h1 { color: #F80; }\n.card { background: #11223380; }\n');
 });

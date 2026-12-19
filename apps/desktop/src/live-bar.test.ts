@@ -19,4 +19,13 @@ describe('the Live bar, as plain data for its window over other programs', () =>
     expect(liveBarView(live({ status: 'hearing', level: 0.437 }), quiet).voice).toBe(0.45);
     expect(liveBarView(live({ status: 'listening', level: 0.9 }), quiet).voice).toBe(0);
   });
+
+  it('puts asking for your mouse first, and holds Take over while it asks', () => {
+    const asking = liveBarView(live(), { ...quiet, activity: { label: 'Clicking Save' } as never, borrow: { state: 'asking', needs: 'mouse', text: 'I need the mouse for a moment' } });
+    expect(asking).toMatchObject({ state: 'I need the mouse for a moment', mode: 'waiting', canTakeOver: false, canStop: true });
+    const using = liveBarView(live(), { ...quiet, activity: { label: 'Clicking Save' } as never, borrow: { state: 'using', needs: 'mouse', text: 'Using the mouse' } });
+    expect(using).toMatchObject({ state: 'Using the mouse', canTakeOver: true });
+    const given = liveBarView(live(), { ...quiet, borrow: { state: 'given', needs: 'mouse', text: "It's yours again" } });
+    expect(given.state).toBe('Listening');
+  });
 });

@@ -12,6 +12,7 @@ pub mod design;
 pub mod docx;
 pub mod docx_math;
 pub mod code;
+pub mod code_links;
 pub mod files;
 pub mod facts;
 pub mod formula;
