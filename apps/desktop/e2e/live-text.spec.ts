@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, resizeWindow, type Launched } from './harness';
+import { launch, removeTestData, type Launched } from './harness';
 
 // Decks, boards and the other apps keeping one text per file, on the live copy (docs/design/live-documents.md,
 // live-text.ts). The other window is played by a second client of the host's live copy (window.mobius.live): it keeps
@@ -84,16 +84,6 @@ test('a board open in another window: its change shows here and is saved here, a
   mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
   await go('Board');
-  // DIAGNOSTIC (to be removed): what the window shows when the board's list has no Ideas.
-  if (!(await shell().getByRole('button', { name: 'Ideas', exact: true }).isVisible().catch(() => false))) {
-    await shell().waitForTimeout(3000);
-    const sizes = () => shell().evaluate(() => ({ w: window.innerWidth, h: window.innerHeight, ow: window.outerWidth, oh: window.outerHeight, sw: screen.width, sh: screen.height, aw: screen.availWidth, dpr: window.devicePixelRatio, vv: window.visualViewport?.scale }));
-    console.log('[diag sizes] ' + JSON.stringify(await sizes()));
-    await resizeWindow(mobius!.app, 1440, 900);
-    await shell().waitForTimeout(1500);
-    console.log('[diag sizes after resize] ' + JSON.stringify(await sizes()));
-    console.log('[diag] ' + JSON.stringify(await shell().evaluate(() => ({ w: window.innerWidth, h: window.innerHeight, app: document.querySelector('[data-app]')?.getAttribute('data-app'), docks: [...document.querySelectorAll('.dock')].map((d) => d.className + ':' + Math.round(d.getBoundingClientRect().width)), buttons: [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()).slice(0, 80) }))));
-  }
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   const board = shell().getByRole('application', { name: 'Board' });
   await expect(board.getByLabel('Sticky: Walkable')).toBeVisible();
