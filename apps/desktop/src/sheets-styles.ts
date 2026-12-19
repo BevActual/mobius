@@ -109,3 +109,32 @@ export function allChecks(styles: SheetStyles | undefined, g: Range): boolean {
   for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (!styles?.[cellName(r, c)]?.check) return false;
   return true;
 }
+
+/** The colours Format as table offers, as Excel's table styles: the header row in the colour, bands in grey. */
+export const TABLE_TONES: readonly RuleTone[] = ['blue', 'green', 'teal', 'violet', 'amber', 'red', 'stone'];
+
+/**
+ * Excel's Home › Format as Table, kept as plain cell styles (so it goes to Excel and back as it looks): the first row
+ * bold in the colour with a line under it, every other row below in a light grey band, a line under the last row.
+ * Other fills in the range go, so choosing another colour restyles it; what else the cells have (italic, colours of
+ * text, alignment) stays. Null when the range is too big, or has no row under its header.
+ */
+export function tableStyles(styles: SheetStyles | undefined, g: Range, tone: RuleTone): SheetStyles | null {
+  if (g.r1 <= g.r0 || (g.r1 - g.r0 + 1) * (g.c1 - g.c0 + 1) > MAX_STYLED) return null;
+  const next: SheetStyles = { ...styles };
+  for (let r = g.r0; r <= g.r1; r++) {
+    for (let c = g.c0; c <= g.c1; c++) {
+      const k = cellName(r, c);
+      const s: CellStyle = { ...next[k] };
+      delete s.fill;
+      const sides = (s.border ?? '').replace(/[tb]/g, '');
+      if (r === g.r0) { s.b = true; s.fill = tone; s.border = sidesOf(`${sides}b`); }
+      else {
+        if ((r - g.r0) % 2 === 0) s.fill = 'stone';
+        if (r === g.r1) s.border = sidesOf(`${sides}b`); else if (sides) s.border = sides; else delete s.border;
+      }
+      if (Object.keys(s).length) next[k] = s; else delete next[k];
+    }
+  }
+  return Object.keys(next).length > MAX_STYLED ? null : next;
+}

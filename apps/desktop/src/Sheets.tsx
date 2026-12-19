@@ -4,15 +4,15 @@ import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
+import type { CellChange, RuleTone, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
-import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
+import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
@@ -678,6 +678,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await sheets.setStyles(after);
   };
 
+  /** Home › Format as Table: the chosen cells (or, on one cell, the filled block round it) styled as a table. */
+  const formatAsTable = async (tone: RuleTone) => {
+    const one = sel.r0 === sel.r1 && sel.c0 === sel.c1;
+    const g = one ? regionAround(data.values, sel.r0, sel.c0) : sel;
+    if (!g || g.r1 <= g.r0) { setNotice('Choose the table’s cells first, its header row at the top.'); return; }
+    const before = data.styles ?? {};
+    const after = tableStyles(before, g, tone);
+    if (!after) { setNotice(`Styles go on at most ${MAX_STYLED.toLocaleString()} cells at once: choose fewer.`); return; }
+    if (one) select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 });
+    steps.undo.push({ kind: 'styles', before, after }); steps.redo = []; setTick((t) => t + 1);
+    await sheets.setStyles(after);
+  };
+
   // ---------- Typing ----------
   const startEdit = (text: string, where: 'cell' | 'bar' = 'cell') => {
     setEdit({ at: focus, text, where, caret: text.length });
@@ -1021,6 +1034,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     { label: key === 'fill' ? 'No fill' : 'Automatic', icon: check(!focusStyle?.[key]), run: back(() => void styleCells(key === 'fill' ? { fill: null } : { ink: null })) },
     ...RULE_TONES.filter((t) => key === 'ink' || t.id !== 'ink').map((t, i) => ({ label: t.name, separated: i === 0, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t.id) }} aria-hidden="true" />, checked: focusStyle?.[key] === t.id, run: back(() => void styleCells(key === 'fill' ? { fill: t.id } : { ink: t.id })) })),
   ];
+  const tableLookEntries: MenuEntry[] = TABLE_TONES.map((t) => ({ label: RULE_TONES.find((x) => x.id === t)?.name ?? t, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t) }} aria-hidden="true" />, run: back(() => void formatAsTable(t)) }));
   const alignEntries: MenuEntry[] = [
     ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
@@ -1136,6 +1150,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </ToolbarItem>
           <ToolbarItem priority="normal" menu={borderEntries}>
             <Menu label="Borders" entries={borderEntries} trigger={<button type="button" className="strip-btn" aria-label="Borders" title="Borders: lines along the chosen cells' edges" onMouseDown={keep}><Icon d={ICONS.border} /></button>} />
+          </ToolbarItem>
+          <ToolbarItem priority="low" menu={tableLookEntries}>
+            <Menu label="Format as table" entries={tableLookEntries} trigger={<button type="button" className="strip-btn" aria-label="Format as table" title="Format as table: a coloured header row and banded rows" onMouseDown={keep}><Icon d="M3.5 4.5h13v11h-13zM3.5 8h13M3.5 11.5h13M9 4.5v11" /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="low" menu={alignEntries}>
             <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, centre or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />

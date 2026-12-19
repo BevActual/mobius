@@ -881,3 +881,21 @@ test('SPARKLINE draws a little line, columns or win/loss chart of a row in its c
   await shell().keyboard.press('Enter');
   await expect(cell('F2')).toHaveText('#VALUE!');
 });
+
+test('Format as table styles the block round the chosen cell: a coloured header, banded rows, and Undo takes it off', async () => {
+  await start();
+  await cell('B3').click();
+  await shell().getByRole('button', { name: 'Format as table' }).click();
+  await shell().getByRole('menu', { name: 'Format as table' }).getByRole('menuitem', { name: 'Blue' }).click();
+  // The whole table is chosen and styled: A1:D5.
+  await expect(cell('A1')).toHaveAttribute('data-fill', 'true');
+  await expect(cell('D1')).toHaveAttribute('data-b', 'true');
+  await expect(cell('A3')).toHaveAttribute('data-fill', 'true');
+  await expect(cell('A2')).not.toHaveAttribute('data-fill', 'true');
+  await expect(cell('D5')).toHaveAttribute('data-border', 'b');
+  await expect(cell('D5')).toHaveAttribute('aria-selected', 'true');
+  if (process.env.MOBIUS_SCREENS) { await cell('F8').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-format-as-table.png') }); }
+  await grid().press('Control+z');
+  await expect(cell('A1')).not.toHaveAttribute('data-fill', 'true');
+  await expect(cell('A3')).not.toHaveAttribute('data-fill', 'true');
+});
