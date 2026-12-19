@@ -5982,8 +5982,28 @@ impl Bridge {
             },
             "gitDiff" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::diff(&dir, 20_000)),
             "commit" => match (text(0), text(1)) {
-                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| crate::code_git::commit(&dir, m)),
+                // Amending adds to the last commit instead, keeping its message when none is given.
+                (Some(p), Some(m)) => code.project_dir(p).and_then(|dir| if args.get(2).and_then(Value::as_bool).unwrap_or(false) { crate::code_git::amend(&dir, m) } else { crate::code_git::commit(&dir, m) }),
                 _ => Err("a project and a message are needed".to_owned()),
+            },
+            // A file's changes one by one, and staging or unstaging some of them.
+            "parts" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.project_dir(p).and_then(|dir| crate::code_git::parts(&dir, f)),
+                _ => Err(need()),
+            },
+            "stageParts" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(p), Some(f), Some(ids)) => {
+                    let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+                    code.project_dir(p).and_then(|dir| crate::code_git::stage_parts(&dir, f, &ids, args.get(3).and_then(Value::as_bool).unwrap_or(true)))
+                }
+                _ => Err(need()),
+            },
+            // A rebase, cherry-pick or revert started; it changes files as a merge does.
+            "gitBegin" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(kind), Some(target)) => code.project_dir(p).and_then(|dir| crate::code_git::begin(&dir, kind, target)).inspect(|_| {
+                    (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                }),
+                _ => Err(need()),
             },
             "push" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::push(&dir)),
             "fetch" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::fetch(&dir)),
@@ -6017,7 +6037,7 @@ impl Bridge {
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
-            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1))),
+            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1), text(2))),
             // Who last changed each line of a file, as it is typed now.
             "blame" => match (text(0), text(1), text(2)) {
                 (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::code_git::blame(&dir, f, t)),
@@ -6149,9 +6169,15 @@ impl Bridge {
             },
             // Debugging the project's program (see code_debug.rs); lines from 1, what happens comes as mobius:code-debug.
             "debugStart" => match (text(0), text(1)) {
-                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null))),
+                (Some(p), Some(f)) => code.project_dir(p).map(|dir| self.debugger.start(&dir, p, f, args.get(2).unwrap_or(&Value::Null), args.get(3).unwrap_or(&Value::Null))),
                 _ => Err(need()),
             },
+            // A program that is running already, by its debugger's port or its process id.
+            "debugAttach" => match (text(0), text(1), args.get(2).and_then(Value::as_u64)) {
+                (Some(p), Some(kind), Some(number)) => code.project_dir(p).map(|dir| self.debugger.attach(&dir, p, kind, number, args.get(3).unwrap_or(&Value::Null), args.get(4).unwrap_or(&Value::Null))),
+                _ => Err(need()),
+            },
+            "debugErrors" => text(0).ok_or_else(need).map(|p| self.debugger.errors(p, args.get(1).unwrap_or(&Value::Null))),
             "debugBreakpoints" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => Ok(self.debugger.breakpoints(p, f, args.get(2).unwrap_or(&Value::Null))),
                 _ => Err(need()),
