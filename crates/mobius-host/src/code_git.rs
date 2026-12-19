@@ -65,7 +65,19 @@ pub fn status(dir: &Path) -> Value {
     }
     let out = git(dir, &["status", "--porcelain=v1", "--branch", "--untracked-files=all"], QUICK).unwrap_or_default();
     let mut lines = out.lines();
-    let (branch, ahead, behind) = lines.next().and_then(|l| l.strip_prefix("## ")).map(branch_line).unwrap_or_default();
+    let first = lines.next().and_then(|l| l.strip_prefix("## "));
+    let (branch, mut ahead, mut behind) = first.map(branch_line).unwrap_or_default();
+    // With an upstream, counted by git itself as well: a status line without the counts (a git set not to count them,
+    // as a Windows runner's was) would otherwise say nothing to pull after a fetch brought commits in.
+    if first.is_some_and(|l| l.contains("...")) && ahead == Some(0) && behind == Some(0)
+        && let Ok(counts) = git(dir, &["rev-list", "--left-right", "--count", "HEAD...@{u}"], QUICK)
+    {
+        let mut n = counts.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
+        if let (Some(a), Some(b)) = (n.next(), n.next()) {
+            ahead = Some(a);
+            behind = Some(b);
+        }
+    }
     let changes: Vec<Value> = lines
         .filter(|l| l.len() > 3)
         .take(500)
