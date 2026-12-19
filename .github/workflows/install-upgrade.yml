@@ -124,11 +124,12 @@ jobs:
           # Releases up to 0.1.36 move the New tab to the end of the list on a restart (fixed in #1672), so the older
           # version is checked for the same tabs in any order, and so is the newer one on a pull request (0.1.35 to
           # 0.1.36). A hand run checks the new version's order too.
-          function Window($job, $label, $engine, $order = 'kept') {
+          function Window($job, $label, $engine, $order = 'kept', $save = 'no') {
             $a = @('scripts/install-upgrade.mjs', $job, '--port', "$port", '--shot', (Join-Path $env:SHOTS "$label.png"), '--label', $label)
             if ($job -eq 'make') { $a += @('--out', (Join-Path $env:RUNNER_TEMP 'tabs.json')) } else { $a += @('--expect', (Join-Path $env:RUNNER_TEMP 'tabs.json')) }
             if ($engine) { $a += @('--engine', $engine) }
             if ($order -eq 'any' -or $env:GITHUB_EVENT_NAME -eq 'pull_request') { $a += @('--order', 'any') }
+            if ($save -eq 'yes') { $a += @('--save', 'yes') }
             node @a
             if ($LASTEXITCODE -ne 0) { throw "${label}: the window check failed" }
           }
@@ -156,7 +157,8 @@ jobs:
           Uninstall '4-uninstall'
           Install $env:FROM '4-older-again'
           Start-Mobius 'webview'
-          Window 'check' '4-older-open' 'webview2' 'any'
+          # What the older version shows (its own order) is what the update while it is open must keep.
+          Window 'check' '4-older-open' 'webview2' 'any' 'yes'
           Install $env:TO '4-update-while-open'
           if (Running) { throw '4: Mobius was still running after the installer finished' }
           Start-Mobius 'webview'

@@ -102,6 +102,8 @@ try {
     if (now.at !== want.at) wrong.push(`tabs are at ${now.at}, were at ${want.at}`);
     if (now.size.width < 600 || now.size.height < 400) wrong.push(`window is only ${now.size.width}x${now.size.height}`);
     if (wrong.length) throw new Error(`${opts.label ?? 'check'}: ${wrong.join('; ')}`);
+    // --save: what this step saw is what the next steps expect (the older version may have reordered the tabs).
+    if (opts.save === 'yes') fs.writeFileSync(opts.expect, JSON.stringify(now, null, 2));
   } else {
     throw new Error(`Unknown job ${job}: make or check`);
   }
