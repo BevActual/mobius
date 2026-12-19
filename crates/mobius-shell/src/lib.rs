@@ -37,6 +37,7 @@ mod cef_prefs;
 mod gpu_watch;
 mod mp4_writer;
 mod ui_ipc;
+mod ui_engine;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -234,6 +235,8 @@ struct Shell {
     bridge: Arc<Bridge>,
     /// Where Little Mobius keeps its place on the screen between openings.
     mini_place: PathBuf,
+    /// The open profile's data folder.
+    data_dir: PathBuf,
     /// What the tray shows now, so a change only redraws what changed.
     tray: std::sync::Mutex<Option<tray::Shown>>,
     /// The menus in the macOS menu bar now.
@@ -607,6 +610,29 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         return work_window::call(&app, &label, &method, &args, &shell.system_script);
     }
     // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
+    // Settings › System: which engine draws Mobius's own window, from the next start.
+    if namespace == "uiEngine" {
+        return match method.as_str() {
+            "get" => Ok(ui_engine::describe(&shell.data_dir)),
+            "set" => {
+                let engine = match args.first().and_then(Value::as_str) {
+                    Some("chromium") => Some(ui_engine::Engine::Chromium),
+                    Some("webview") => Some(ui_engine::Engine::WebView),
+                    Some("auto") => None,
+                    _ => return Err(serde_json::json!({ "kind": "invalid", "message": "chromium, webview or auto." })),
+                };
+                let result = match engine {
+                    Some(engine) => ui_engine::set_choice(&shell.data_dir, engine),
+                    None => match std::fs::remove_file(shell.data_dir.join(ui_engine::CHOICE)) {
+                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                        _ => Ok(()),
+                    },
+                };
+                result.map(|()| ui_engine::describe(&shell.data_dir)).map_err(|e| serde_json::json!({ "kind": "invalid", "message": e.to_string() }))
+            }
+            _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not an engine call." })),
+        };
+    }
     if namespace == "startup" {
         return Ok(match method.as_str() {
             "set" => {
@@ -744,6 +770,8 @@ pub fn run() {
             // and the same on one computer.
             let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
             std::fs::create_dir_all(&data_dir)?;
+            // Chromium or the system web view for Mobius's own window, chosen once, before it is built.
+            ui_engine::settle(&data_dir);
             let handle = app.handle().clone();
             let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
             let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
@@ -809,7 +837,7 @@ pub fn run() {
                 // Which set of data is open, so the window keeps its view state apart for each profile.
                 serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
             );
-            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
+            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), data_dir: data_dir.clone(), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
             // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
