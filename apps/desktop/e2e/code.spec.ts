@@ -2474,3 +2474,26 @@ test('Shift+Alt+F with lines selected formats only those lines', async () => {
   await shell().keyboard.press('Shift+Alt+F');
   await expect(editor).toHaveValue(BUDGET);
 });
+
+test('a Markdown file previews as it reads (Preview, Ctrl+Shift+V), and a picture shows as a picture', async () => {
+  fs.writeFileSync(path.join(project, 'README.md'), '# Offsite planner\n\nSplits a **total** evenly.\n\n<script>document.title = "ran"</script>\n');
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await start();
+  await files().getByRole('treeitem', { name: 'README.md' }).click();
+  await shell().getByRole('button', { name: 'Preview', exact: true }).click();
+  const page = shell().frameLocator('iframe[title="Preview of README.md"]');
+  await expect(page.getByRole('heading', { name: 'Offsite planner' })).toBeVisible();
+  await expect(page.locator('strong')).toHaveText('total');
+  // The page runs nothing.
+  expect(await shell().locator('iframe[title="Preview of README.md"]').getAttribute('sandbox')).toBe('');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-markdown-preview.png') });
+  await shell().getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeVisible();
+  await shell().getByRole('textbox', { name: 'Contents of README.md' }).focus();
+  await shell().keyboard.press('Control+Shift+V');
+  await expect(shell().locator('iframe[title="Preview of README.md"]')).toBeVisible();
+
+  await files().getByRole('treeitem', { name: 'dot.png' }).click();
+  await expect(shell().getByRole('img', { name: 'dot.png' })).toBeVisible();
+  await expect(shell().locator('.code-picture figcaption')).toHaveText(/1 × 1 · \d+ B/);
+});

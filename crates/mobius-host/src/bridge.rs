@@ -6052,6 +6052,10 @@ impl Bridge {
                 (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
             },
+            "readImage" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.read_image(p, f),
+                _ => Err(need()),
+            },
             "localHistory" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::code_history::list(&history, p, f)),
                 _ => Err(need()),
