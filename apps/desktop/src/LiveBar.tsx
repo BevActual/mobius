@@ -60,7 +60,29 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     borrow,
     // Only while nothing else holds the bar: a countdown goes ahead on its own, and a borrow is said first.
     ask: ask && !countdown && !control && borrow?.state !== 'asking' ? ask : null,
+    needsYou: !!ask || !!countdown || borrow?.state === 'asking' || borrow?.state === 'using',
   };
+}
+
+/** Nothing on the bar wants looking at: Mobius only listens, says nothing and waits on nothing. */
+export function quietBar(view: LiveBarView): boolean {
+  return view.mode === 'listening' && view.state === 'Listening' && !view.needsYou && !view.ask && !view.countdown && !view.borrow && !view.canStop && !view.canHandBack;
+}
+
+/** How long the bar over other programs stays quiet before it rests as a mark at the edge of the screen. */
+export const REST_AFTER_MS = 8000;
+
+/** Whether the bar over other programs rests: after REST_AFTER_MS of quiet, until something happens or the mark is pressed. */
+function useRest(quiet: boolean): [boolean, () => void] {
+  const [rest, setRest] = useState(false);
+  const [woken, setWoken] = useState(0);
+  useEffect(() => {
+    setRest(false);
+    if (!quiet) return;
+    const timer = window.setTimeout(() => setRest(true), REST_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [quiet, woken]);
+  return [rest && quiet, () => setWoken((n) => n + 1)];
 }
 
 /** The bar itself, drawn from its view; every button says what it does through `act`. */
@@ -123,6 +145,15 @@ export function LiveBarFace({ view, act }: { view: LiveBarView; act: (action: Li
   );
 }
 
+/** The bar at rest over other programs: only the mark, at the edge of the screen. Pressing it brings the bar back. */
+export function LiveMarkFace({ view, act }: { view: LiveBarView; act: (action: LiveBarAction) => void }) {
+  return (
+    <button type="button" className="live-mark" aria-label="Mobius Live is listening. Show the bar" title="Mobius Live is listening. Talk any time" onClick={() => act('wake')}>
+      <LivingTrefoil className="live-mark-trefoil" mode={view.mode} voice={view.voice} />
+    </button>
+  );
+}
+
 /** How long "It's yours again" stays on the bar after Mobius gives the mouse or keyboard back. */
 const GIVEN_SHOWS_MS = 2000;
 
@@ -171,7 +202,9 @@ export function LiveBar({ activity, speaking, control, countdown, ask = null, on
   const borrow = useBorrow();
   // A borrow shows the bar even with Live off: Mobius always says before it uses your mouse or keyboard.
   const view = live.status === 'off' && !borrow ? null : liveBarView(live, { activity, speaking, control, countdown, canTakeOver: !!onTakeOver, canHandBack: !!onHandBack, borrow, ask: ask?.view ?? null });
+  const [rest, wake] = useRest(!!view && quietBar(view));
   const act = (action: LiveBarAction, asked?: number) => {
+    if (action === 'wake') { wake(); return; }
     // An answer counts only for the ask it was pressed on: one drawn a moment ago never answers a newer one.
     if (action === 'askAllow' || action === 'askAlways' || action === 'askDecline') {
       if (ask?.answer && view?.ask && asked === ask.view.id) ask.answer(action !== 'askDecline', action === 'askAlways' ? 'always' : 'once');
@@ -206,9 +239,9 @@ export function LiveBar({ activity, speaking, control, countdown, ask = null, on
     return () => { void bar.hide(); };
   }, [away]);
   // Hand the bar over as it changes; the voice level is rounded, so it is sent only as often as it shows.
-  const sent = JSON.stringify(view);
+  const sent = JSON.stringify(view && { ...view, rest });
   useEffect(() => {
-    if (away && view) void window.mobius?.liveBar?.push(view);
+    if (away && view) void window.mobius?.liveBar?.push({ ...view, rest });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sent` is the view, compared by what it says.
   }, [away, sent]);
   if (!view || !inApp) return null;

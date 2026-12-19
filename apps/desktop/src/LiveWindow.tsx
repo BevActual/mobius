@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LiveBarView } from '@mobius/shared';
-import { LiveBarFace } from './LiveBar';
+import { LiveBarFace, LiveMarkFace } from './LiveBar';
 import { useAppearance } from './useAppearance';
 
 /** True in the Live bar's own window. The shell gives it the label `live-bar`; `?view=live-bar` shows it in a plain browser. */
@@ -29,5 +29,6 @@ export function LiveWindow() {
     return () => document.documentElement.classList.remove('live-window');
   }, []);
   if (!view) return null;
+  if (view.rest) return <LiveMarkFace view={view} act={(action) => void window.mobius?.liveBar?.act(action)} />;
   return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} />;
 }

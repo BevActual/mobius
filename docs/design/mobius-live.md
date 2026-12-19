@@ -44,6 +44,12 @@ speaks.
    bar out (liveBarView) and hands it over; what is pressed there comes back and is done in the main window. The
    window never takes the keyboard (Mobius may be typing in the program in front), and moving the pointer onto it
    does not count as taking over.
-3. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+3. Built: the bar over other programs rests. After 8 seconds in which Mobius only listens (it isn't working,
+   speaking, hearing you or waiting on you), it shrinks to the mark alone, a small tab at the right edge of the screen
+   a third of the way down. It comes back as the bar as soon as something happens, or when the mark is pressed. While
+   a program is full screen (a film, a game, a slideshow, as Windows tells apps that would show a notification), the
+   bar or mark is put out of the way. It still shows when something waits on you: an OK, Auto's countdown, or your
+   mouse or keyboard.
+4. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-4. Later: a hands-free start word and the bar's own push-to-mute.
+5. Later: a hands-free start word and the bar's own push-to-mute.
