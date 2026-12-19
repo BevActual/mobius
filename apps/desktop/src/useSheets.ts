@@ -123,7 +123,17 @@ export function useSheets(active = true) {
     return inTurn(async () => {
       const d = live.current;
       if (!d) return false;
-      const got = await api.set(d.workbook, d.sheet, cells, d.version);
+      let got = await api.set(d.workbook, d.sheet, cells, d.version);
+      if (isNotesFailure(got) && got.conflict) {
+        // The sheet changed elsewhere meanwhile (the same workbook open in another window, or Mobius): these cells are
+        // values, not edits of what was there, so they go on top of that version instead of asking to make them again.
+        const now = await api.read(d.workbook, d.sheet);
+        const still = live.current;
+        if (!isNotesFailure(now) && still && still.workbook === d.workbook && still.sheet === d.sheet) {
+          put(now);
+          got = await api.set(d.workbook, d.sheet, cells, now.version);
+        }
+      }
       if (isNotesFailure(got)) {
         setMessage(got.conflict ? 'This sheet changed somewhere else, so it was read again. Make the change once more.' : got.message);
         await reload();

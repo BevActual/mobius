@@ -3,6 +3,7 @@ import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
 import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
+import { LiveText, parsesAsJson } from './live-text';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
 
 const SAVE_DELAY_MS = 500;
@@ -20,6 +21,9 @@ export interface OpenPage { path: string; title: string; base: number | null }
  */
 /** The kinds that open their newest item when nothing was open before. */
 // Music (marked, Music's own): a song opens on arrival too, never "No song open".
+/** The kinds whose open page is shared live between windows as text (live-text.ts). Notes and Docs share theirs in the
+ *  editor (live-editor.ts); the rest are read-only lists, binary files, or apps that write elsewhere. */
+export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebooks', 'forms', 'cards', 'type']);
 const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs']);
 /** The most recently changed page, if any. */
 export function newestPage<T extends { modified: number }>(pages: readonly T[]): T | undefined {
@@ -265,6 +269,36 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       if (got.content !== now.text && !isLockedNote(got.content)) edit(now.text);
     }).catch(() => undefined);
   }, [api, edit, load]);
+
+  // Decks, boards, designs and the other apps keeping one text per file share it live too (live-text.ts): Notes and
+  // Docs do it in their editors instead (live-editor.ts). Joined while a page is open; the owner window saves it.
+  const liveText = useRef<LiveText | null>(null);
+  const editNow = useRef(edit);
+  editNow.current = edit;
+  const followNow = useRef(follow);
+  followNow.current = follow;
+  const livePath = LIVE_TEXT_KINDS.has(kind) && page && !(lock && lock.path === page.path) ? page.path : null;
+  useEffect(() => {
+    const host = window.mobius?.live;
+    if (!host || !livePath) return undefined;
+    const json = /^\s*[[{]/.test(live.current.text);
+    const doc = new LiveText(host, `${kind}/${livePath}`, {
+      text: () => live.current.text,
+      show: (next) => { live.current = { ...live.current, text: next }; editNow.current(next); },
+      accept: json ? parsesAsJson : undefined,
+    }, (owner) => followNow.current(owner ? null : livePath, 'took'));
+    liveText.current = doc;
+    void doc.start().catch(() => undefined);
+    return () => {
+      if (liveText.current === doc) liveText.current = null;
+      if (following.current === livePath) following.current = null;
+      doc.stop();
+    };
+  }, [kind, livePath]);
+  useEffect(() => {
+    const doc = liveText.current;
+    if (doc && livePath && doc.path === `${kind}/${livePath}`) doc.changed(text);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** After a conflict: keep the person's text (overwrite) or take the version on disk. */
   const resolve = useCallback(async (keepMine: boolean) => {

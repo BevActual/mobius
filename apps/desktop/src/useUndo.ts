@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { KeptSteps } from './kept-steps';
+import { cameFrom, carriedAll } from './live-text';
 
 const LIMIT = 100;
 
@@ -45,7 +46,15 @@ export function useUndo(scope: string, key: string | null, text: string, write: 
   }, [id]);
   useEffect(() => {
     if (due.current) settle(text);
-    else if (mine.current !== null && text !== mine.current) { steps.current.back = []; steps.current.ahead = []; }
+    else if (mine.current !== null && text !== mine.current) {
+      // Changed in another window (live-text.ts): the steps take that change in too, so undo here takes back only
+      // what was done here. Changed any other way (read again from the file): the history no longer fits.
+      const s = steps.current;
+      const back = cameFrom(text) === mine.current ? carriedAll(s.back, mine.current, text) : null;
+      const ahead = back ? carriedAll(s.ahead, mine.current, text) : null;
+      s.back = ahead ? back! : [];
+      s.ahead = ahead ?? [];
+    }
     mine.current = text;
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 

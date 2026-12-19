@@ -21,6 +21,7 @@ import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } f
 import './slides.css';
 import { saveToPdfs } from './save-pdf';
 import { toggleMark, wordRuns } from './slides-marks';
+import { cameFrom, carriedAll } from './live-text';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
@@ -824,7 +825,20 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     DECK_STEPS.arrived(path, deck.text);
     return () => { const was = deckNow.current; if (was?.path === path) DECK_STEPS.left(path, was.text); };
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (path) deckNow.current = { path, text: deck.text }; }, [path, deck.text]);
+  useEffect(() => {
+    if (!path) return;
+    // Changed in another window (live-text.ts): the steps take that change in too, so undo here takes back only what
+    // was done here.
+    const was = deckNow.current;
+    if (was?.path === path && was.text !== deck.text && cameFrom(deck.text) === was.text) {
+      const s = steps();
+      const undo = carriedAll(s.undo, was.text, deck.text);
+      const redo = undo && carriedAll(s.redo, was.text, deck.text);
+      s.undo = redo ? undo! : [];
+      s.redo = redo ?? [];
+    }
+    deckNow.current = { path, text: deck.text };
+  }, [path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = (next: Slide[], tag = '', theme: DeckTheme = deckTheme) => {
     const text = writeDeck(next, theme);
     if (text === deck.text) return;

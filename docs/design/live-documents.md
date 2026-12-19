@@ -68,3 +68,26 @@ Owning the page is `useNotes`' `follow`:
 Joining a copy another window already has replaces only what differs (`adopt`), so a page you come back to keeps the
 undo history kept for it (`editor-load.ts`). `e2e/live-notes.spec.ts` plays the second window with a second client of
 the host's copy.
+
+## Decks, boards, designs and the other file apps
+
+Slides, Board, Design, Publish, Motion, CAD, Scene, Rooms, Notebook, Forms, Cards and Type keep each file as one text
+(Markdown or JSON) in `useNotes`. They share it through `LiveText` (`live-text.ts`), on the same host and bridge:
+
+- **The copy is a text.** The base is the file's text and each step is one replacement `{ from, to, insert }`, the
+  part between what two texts share at the start and at the end. `useNotes` joins `<kind>/<path>` while a page is
+  open (`LIVE_TEXT_KINDS`), and any change to its text, typed or read again from the file, goes to the copy.
+- **Steps made at once.** Each window keeps the text the host has confirmed and its own steps on top. A step from
+  elsewhere is applied to the confirmed text and this window's steps are moved past it (`stepPast`), so every window
+  ends on the same text in the host's order. Where both change the very same spot, the step put first wins. If the
+  result is not a file the app can read (JSON that doesn't parse), this window's unconfirmed step gives way.
+- **Owning the file** is the same `follow` as Docs and Notes: the owner saves, a window that isn't the owner doesn't,
+  and the next window owns it when the owner closes.
+- **Undo here takes back only what was done here.** These apps keep undo as whole texts (`useUndo`, and Slides' own
+  steps). When a change from elsewhere arrives (`cameFrom`), each kept text gets the same change (`carried`): a JSON
+  file by its values, with lists of things with ids merged by id, and other text line by line. If one can't be
+  carried (the change elsewhere is on the very line this step changed), the history is dropped rather than undo
+  putting back the other window's change.
+
+`live-text.test.ts` checks the steps and two windows against the host's protocol in memory; `e2e/live-text.spec.ts`
+plays the second window for a board and a deck through the real host. Sheets (cells, not one text) is next.
