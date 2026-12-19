@@ -441,6 +441,30 @@ test('the overview beside the scrollbar shows where found words are in the whole
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-overview-ruler.png') });
 });
 
+test('Project snippets makes the project its own snippet file, and its snippets are offered as you type', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Project snippets');
+  await shell().getByRole('option', { name: /^Project snippets, Code/ }).click();
+  const file = shell().getByRole('textbox', { name: 'Contents of .vscode/project.code-snippets' });
+  await expect(file).toHaveValue(/"prefix": "log"/);
+  await file.focus();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.existsSync(path.join(project, '.vscode', 'project.code-snippets'))).toBe(true);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-snippets.png') });
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('budget.js');
+  await shell().keyboard.press('Enter');
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('lo');
+  await expect(shell().getByRole('listbox', { name: 'Completions' })).toContainText('log');
+  await shell().keyboard.press('Enter');
+  await expect(editor).toHaveValue(`${BUDGET}console.log('', )`);
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

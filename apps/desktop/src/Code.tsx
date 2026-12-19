@@ -589,6 +589,21 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
 
 /** The Code menu's Run task…, heard by the open Code app. */
 export const CODE_RUN_TASK_EVENT = 'mobius:code-run-task';
+/** Code › Project snippets: opens the project's own snippet file (VS Code's .vscode/*.code-snippets), made on first use. */
+export const CODE_SNIPPETS_EVENT = 'mobius:code-snippets';
+const SNIPPET_FILE = '.vscode/project.code-snippets';
+const SNIPPET_STARTER = `{
+  // The project's own snippets: type a prefix in the editor and pick it from the list.
+  // $1, $2 are places Tab goes to; \${1:name} starts with "name"; $0 is where the cursor ends.
+  // "scope" names the languages (javascript, typescript, python...); leave it out for every language.
+  "Log a value": {
+    "prefix": "log",
+    "body": ["console.log('$1', $1)$0"],
+    "scope": "javascript,typescript",
+    "description": "Print a value with its name"
+  }
+}
+`;
 const LAST_TASK_KEY = 'mobius.code.lastTask';
 const lastTasks = (): Record<string, string> => { try { const v = JSON.parse(window.localStorage.getItem(LAST_TASK_KEY) ?? '{}') as unknown; return v && typeof v === 'object' ? v as Record<string, string> : {}; } catch { return {}; } };
 
@@ -985,6 +1000,16 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     window.addEventListener(CODE_RUN_TASK_EVENT, open);
     return () => window.removeEventListener(CODE_RUN_TASK_EVENT, open);
   }, [code.project]);
+  useEffect(() => {
+    const open = () => {
+      if (!code.project) return;
+      const own = code.entries.find((e) => !e.folder && /^\.vscode\/[^/]+\.code-snippets$/.test(e.path));
+      if (own) { void code.openFile(own.path); return; }
+      void code.createFile(SNIPPET_FILE).then((made) => { if (made) code.setDraft(SNIPPET_STARTER); });
+    };
+    window.addEventListener(CODE_SNIPPETS_EVENT, open);
+    return () => window.removeEventListener(CODE_SNIPPETS_EVENT, open);
+  }, [code]);
   const runTask = (task: CodeTask) => {
     const project = code.project;
     if (!project) return;
