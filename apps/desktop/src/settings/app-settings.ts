@@ -7,7 +7,7 @@
  * (anything else, given how to read and write it). Keep the words short; the label and description are searched.
  */
 import type { AppId } from '../apps';
-import { EVENT_LENGTHS, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
+import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
 import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../code-font';
@@ -27,6 +27,8 @@ interface OptionBase {
   keywords?: readonly string[];
   /** A small heading the option sits under on the app's page (Reader's options under Browser). */
   group?: string;
+  /** Puts it back as it was before anything was kept (Settings > Advanced > Reset settings). */
+  reset?: () => void;
 }
 export interface SwitchOption extends OptionBase { kind: 'switch'; get: () => boolean; set: (on: boolean) => void }
 export interface ChoiceOption extends OptionBase { kind: 'choice'; choices: readonly { id: string; label: string }[]; get: () => string; set: (id: string) => void }
@@ -55,25 +57,30 @@ function write(key: string, value: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: key }));
 }
 
-type Words = Omit<OptionBase, 'id'>;
+function forget(key: string): void {
+  try { window.localStorage.removeItem(key); } catch { /* Nothing kept. */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: key }));
+}
+
+type Words = Omit<OptionBase, 'id' | 'reset'>;
 
 /** On or off, kept as '1' or '0' the way the apps keep theirs; `on` is what it is before anything is kept. */
 export function flag(key: string, on: boolean, id: string, words: Words): SwitchOption {
-  return { kind: 'switch', id, ...words, get: () => { const v = read(key); return on ? v !== '0' : v === '1'; }, set: (value) => write(key, value ? '1' : '0') };
+  return { kind: 'switch', id, ...words, reset: () => forget(key), get: () => { const v = read(key); return on ? v !== '0' : v === '1'; }, set: (value) => write(key, value ? '1' : '0') };
 }
 /** One of a few, kept as the choice's id; `first` is what it is before anything is kept, or when what is kept is not one of them. */
 export function pick(key: string, choices: readonly { id: string; label: string }[], first: string, id: string, words: Words): ChoiceOption {
-  return { kind: 'choice', id, ...words, choices, get: () => { const v = read(key); return choices.some((c) => c.id === v) ? v! : first; }, set: (value) => write(key, value) };
+  return { kind: 'choice', id, ...words, choices, reset: () => forget(key), get: () => { const v = read(key); return choices.some((c) => c.id === v) ? v! : first; }, set: (value) => write(key, value) };
 }
 
 /** A whole number from `min` to `max`, kept as text; `first` is what it is before anything is kept or when what is kept is out of range. */
 export function count(key: string, range: { min: number; max: number; unit?: string }, first: number, id: string, words: Words): NumberOption {
   const fit = (n: number) => Math.min(range.max, Math.max(range.min, Math.round(n)));
-  return { kind: 'number', id, ...words, ...range, get: () => { const v = read(key); const n = v === null || v.trim() === '' ? NaN : Number(v); return Number.isFinite(n) && n >= range.min && n <= range.max ? Math.round(n) : first; }, set: (n) => { if (Number.isFinite(n)) write(key, String(fit(n))); } };
+  return { kind: 'number', id, ...words, ...range, reset: () => forget(key), get: () => { const v = read(key); const n = v === null || v.trim() === '' ? NaN : Number(v); return Number.isFinite(n) && n >= range.min && n <= range.max ? Math.round(n) : first; }, set: (n) => { if (Number.isFinite(n)) write(key, String(fit(n))); } };
 }
 /** A line of text at most `maxLength` long, trimmed, with no control characters; empty is kept as empty. */
 export function line(key: string, maxLength: number, first: string, id: string, words: Words & { placeholder?: string }): TextOption {
-  return { kind: 'text', id, ...words, maxLength, get: () => read(key) ?? first, set: (text) => write(key, [...text.replace(/[\u0000-\u001f\u007f]/g, '').trim()].slice(0, maxLength).join('')) };
+  return { kind: 'text', id, ...words, maxLength, reset: () => forget(key), get: () => read(key) ?? first, set: (text) => write(key, [...text.replace(/[\u0000-\u001f\u007f]/g, '').trim()].slice(0, maxLength).join('')) };
 }
 /**
  * One field of a setting an app keeps as JSON (Photo's export settings): `tidy` reads what is kept the way the app does,
@@ -82,7 +89,7 @@ export function line(key: string, maxLength: number, first: string, id: string, 
 export function part<T extends object, K extends keyof T>(key: string, tidy: (raw: unknown) => T, field: K, choices: readonly { value: T[K]; label: string }[], id: string, words: Words): ChoiceOption {
   const now = (): T => { try { return tidy(JSON.parse(read(key) ?? 'null')); } catch { return tidy(null); } };
   return {
-    kind: 'choice', id, ...words, choices: choices.map((c) => ({ id: String(c.value), label: c.label })),
+    kind: 'choice', id, ...words, reset: () => forget(key), choices: choices.map((c) => ({ id: String(c.value), label: c.label })),
     get: () => String(now()[field]),
     set: (v) => { const c = choices.find((x) => String(x.value) === v); if (c) write(key, JSON.stringify({ ...now(), [field]: c.value })); },
   };
@@ -102,21 +109,21 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
     links: [{ section: 'calendar', label: 'Calendar accounts' }],
     options: [
       { kind: 'choice', id: 'first-day', label: 'Week starts on', description: 'The first day of each week in Week and Month.', keywords: ['monday', 'sunday', 'saturday', 'first day', 'week start'], choices: DAY_NAMES,
-        get: () => String(calendarPrefs().firstDay ?? 'auto'), set: (v) => setCalendarPrefs({ firstDay: v === 'auto' ? null : (Number(v) as 0 | 1 | 6) }) },
+        get: () => String(calendarPrefs().firstDay ?? 'auto'), set: (v) => setCalendarPrefs({ firstDay: v === 'auto' ? null : (Number(v) as 0 | 1 | 6) }), reset: () => setCalendarPrefs({ firstDay: CALENDAR_DEFAULT.firstDay }) },
       { kind: 'switch', id: 'weekends', label: 'Show weekends', description: 'Off shows only Monday to Friday in Week and Month.', keywords: ['saturday', 'sunday', 'work week', 'five days'],
-        get: () => calendarPrefs().weekends, set: (weekends) => setCalendarPrefs({ weekends }) },
+        get: () => calendarPrefs().weekends, set: (weekends) => setCalendarPrefs({ weekends }), reset: () => setCalendarPrefs({ weekends: CALENDAR_DEFAULT.weekends }) },
       { kind: 'switch', id: 'week-numbers', label: 'Week numbers', description: 'The number of each week of the year, beside it.', keywords: ['iso week', 'week of year'],
-        get: () => calendarPrefs().weekNumbers, set: (weekNumbers) => setCalendarPrefs({ weekNumbers }) },
+        get: () => calendarPrefs().weekNumbers, set: (weekNumbers) => setCalendarPrefs({ weekNumbers }), reset: () => setCalendarPrefs({ weekNumbers: CALENDAR_DEFAULT.weekNumbers }) },
       { kind: 'choice', id: 'event-length', label: 'New events last', description: 'How long an event is when you make it without saying.', keywords: ['duration', 'default length', 'meeting length'], choices: LENGTH_CHOICES,
-        get: () => String(calendarPrefs().length), set: (v) => setCalendarPrefs({ length: Number(v) }) },
+        get: () => String(calendarPrefs().length), set: (v) => setCalendarPrefs({ length: Number(v) }), reset: () => setCalendarPrefs({ length: CALENDAR_DEFAULT.length }) },
       { kind: 'choice', id: 'work-start', group: 'Working hours', label: 'Work starts', description: 'Earlier is shaded in Day and Week, which open here.', keywords: ['working hours', 'office hours', 'start of day'], choices: WORK_CHOICES,
-        get: () => String(calendarPrefs().workStart), set: (v) => { const start = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workStart: start, workEnd: Math.max(p.workEnd, start + 30) }); } },
+        get: () => String(calendarPrefs().workStart), set: (v) => { const start = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workStart: start, workEnd: Math.max(p.workEnd, start + 30) }); }, reset: () => setCalendarPrefs({ workStart: CALENDAR_DEFAULT.workStart, workEnd: CALENDAR_DEFAULT.workEnd }) },
       { kind: 'choice', id: 'work-end', group: 'Working hours', label: 'Work ends', description: 'Later is shaded in Day and Week.', keywords: ['working hours', 'office hours', 'end of day'], choices: WORK_CHOICES,
-        get: () => String(calendarPrefs().workEnd), set: (v) => { const end = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workEnd: end, workStart: Math.min(p.workStart, end - 30) }); } },
+        get: () => String(calendarPrefs().workEnd), set: (v) => { const end = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workEnd: end, workStart: Math.min(p.workStart, end - 30) }); }, reset: () => setCalendarPrefs({ workStart: CALENDAR_DEFAULT.workStart, workEnd: CALENDAR_DEFAULT.workEnd }) },
       { kind: 'choice', id: 'work-days', group: 'Working hours', label: 'Working days', description: 'Other days are shaded all day.', keywords: ['work week', 'weekdays', 'days off'], choices: WORK_WEEKS.map(({ id, label }) => ({ id, label })),
-        get: () => workWeekOf(calendarPrefs().workDays), set: (v) => setCalendarPrefs({ workDays: WORK_WEEKS.find((w) => w.id === v)?.days ?? [1, 2, 3, 4, 5] }) },
+        get: () => workWeekOf(calendarPrefs().workDays), set: (v) => setCalendarPrefs({ workDays: WORK_WEEKS.find((w) => w.id === v)?.days ?? [1, 2, 3, 4, 5] }), reset: () => setCalendarPrefs({ workDays: CALENDAR_DEFAULT.workDays }) },
       { kind: 'choice', id: 'birthday-alert', label: 'Birthday alerts', description: "When you're told about a contact's birthday.", keywords: ['birthdays', 'anniversary', 'reminder', 'contacts'], choices: BIRTHDAY_CHOICES,
-        get: () => { const v = birthdayAlert(); return v === null ? 'none' : String(v); }, set: (v) => setBirthdayAlert(v === 'none' ? null : Number(v)) },
+        get: () => { const v = birthdayAlert(); return v === null ? 'none' : String(v); }, set: (v) => setBirthdayAlert(v === 'none' ? null : Number(v)), reset: () => forget('mobius.calendar.birthdayAlert') },
     ],
   },
   docs: {
@@ -152,11 +159,11 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
     links: [{ section: 'browser', label: 'Sites, bookmarks and history' }],
     options: [
       { kind: 'choice', id: 'reader-size', group: 'Reader', label: 'Text size', description: 'How large text is in Reader.', keywords: ['reader', 'font size', 'bigger', 'smaller'], choices: READING_SIZES.map((id) => ({ id, label: SIZE_NAMES[id] })),
-        get: () => readLook().size, set: (v) => keepLook({ ...readLook(), size: v as (typeof READING_SIZES)[number] }) },
+        get: () => readLook().size, set: (v) => keepLook({ ...readLook(), size: v as (typeof READING_SIZES)[number] }), reset: () => keepLook({ ...readLook(), size: 'm' }) },
       { kind: 'choice', id: 'reader-face', group: 'Reader', label: 'Typeface', description: 'The typeface articles are shown in.', keywords: ['reader', 'font', 'serif', 'sans'], choices: [{ id: 'serif', label: 'Serif' }, { id: 'sans', label: 'Sans serif' }],
-        get: () => readLook().face, set: (v) => keepLook({ ...readLook(), face: v === 'sans' ? 'sans' : 'serif' }) },
+        get: () => readLook().face, set: (v) => keepLook({ ...readLook(), face: v === 'sans' ? 'sans' : 'serif' }), reset: () => keepLook({ ...readLook(), face: 'serif' }) },
       { kind: 'choice', id: 'reader-theme', group: 'Reader', label: 'Page colour', description: 'The colour behind articles.', keywords: ['reader', 'sepia', 'night', 'dark', 'color', 'background'], choices: READING_THEMES.map((id) => ({ id, label: THEME_NAMES[id] })),
-        get: () => readLook().theme, set: (v) => keepLook({ ...readLook(), theme: v as (typeof READING_THEMES)[number] }) },
+        get: () => readLook().theme, set: (v) => keepLook({ ...readLook(), theme: v as (typeof READING_THEMES)[number] }), reset: () => keepLook({ ...readLook(), theme: 'auto' }) },
     ],
   },
   files: {

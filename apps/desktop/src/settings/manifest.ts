@@ -322,6 +322,10 @@ const SECTIONS: readonly SettingsSection[] = [
         row('share-changes', 'Let them change files', 'Other apps may also create and edit files. Each change is checkpointed, so it can be undone.', 'write', 'edit', 'mcp', 'permission'),
       ] },
       { id: 'profiles', label: 'Profiles', rows: [row('profiles', 'Profiles', 'Keep parts of your life apart: each profile has its own conversations, notes, tasks, memory, schedules and settings. Downloaded models are shared.', 'profile', 'work', 'personal', 'client', 'switch', 'space', 'account', 'separate')] },
+      { id: 'backup', label: 'Back up and reset', rows: [
+        row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
+        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay.', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
+      ] },
     ],
   },
   {
