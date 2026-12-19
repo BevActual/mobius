@@ -2440,6 +2440,8 @@ export interface MobiusBridge {
    * recovery key makes a new vault and answers its recovery key once. Only the Tauri shell has it.
    */
   serverSync?: {
+    /** The tabs open on the person's other computers, from the last sync round, most recently changed first. */
+    tabsElsewhere?(): Promise<TabsElsewhere[]>;
     status(): Promise<ServerSyncStatus>;
     setUp(address: string, invite: string | null, recovery: string | null): Promise<{ ok: true; recoveryKey: string | null; status: ServerSyncStatus } | ServerSyncFailure>;
     recoveryKey(): Promise<{ recoveryKey: string } | ServerSyncFailure>;
@@ -2964,6 +2966,9 @@ export interface SitePermissionKept {
 }
 
 /** Another browser on this computer, and its profiles that have bookmarks or history. */
+/** The tabs open on another of the person's computers, as their Mobius server last carried them. */
+export interface TabsElsewhere { device: string; name: string; at: number; tabs: { url: string; title: string }[] }
+
 export interface ImportSource {
   id: string;
   name: string;
