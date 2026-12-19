@@ -937,6 +937,16 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
   }
 }
 
+export type UiEngineChoice = 'auto' | 'chromium' | 'webview';
+/** What draws Mobius's window: the choice, what this run uses, and whether Chromium failed and it fell back. */
+export interface UiEngineState {
+  choice: UiEngineChoice;
+  running: 'chromium' | 'webview';
+  fellBack: boolean;
+  chromiumByDefault: boolean;
+  available: boolean;
+}
+
 export interface MobiusBridge {
   platform: string;
   window: {
@@ -1182,6 +1192,11 @@ export interface MobiusBridge {
     onQuitAsk?(listener: (working: number) => void): () => void;
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
+  };
+  /** Which web engine draws Mobius's own window, from the next start (Settings › General). */
+  uiEngine?: {
+    get(): Promise<UiEngineState>;
+    set(choice: UiEngineChoice): Promise<UiEngineState>;
   };
   /** Mobius as the default browser (Windows), and links other programs hand it. */
   defaultBrowser?: {

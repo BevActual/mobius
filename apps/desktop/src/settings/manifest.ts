@@ -355,6 +355,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('week-start', 'Week starts on', 'The first day of the week in Calendar, Tasks and every date picker.', 'week', 'first day', 'monday', 'sunday', 'saturday', 'region', 'calendar'),
         row('clock', 'Clock', 'How times are written everywhere in Mobius: 13:00 or 1:00 PM.', 'time format', '24 hour', '12 hour', 'am pm', 'military time', 'region', 'clock'),
         row('keep-awake', 'Keep the computer awake while working', 'Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you.', 'keep awake', 'prevent sleep', 'caffeinate', 'idle', 'power', 'overnight'),
+        row('window-engine', 'Window engine', "What draws Mobius's own window: Chromium or the Windows web view. It changes at the next start.", 'chromium', 'cef', 'webview2', 'web view', 'engine', 'renderer', 'browser engine'),
       ] },
     ],
   },
