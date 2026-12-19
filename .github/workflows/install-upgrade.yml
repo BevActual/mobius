@@ -94,7 +94,8 @@ jobs:
             if ($e.DisplayVersion -ne (Version $tag)) { throw "${label}: the uninstall entry says $($e.DisplayVersion), not $(Version $tag)" }
             $file = (Get-Item (Program)).VersionInfo.ProductVersion
             Write-Host "${label}: program version $file"
-            if (-not $file.StartsWith((Version $tag) -replace '-.*$', '')) { throw "${label}: the program is $file, not $(Version $tag)" }
+            $want = (Version $tag) -replace '-.*$', ''
+            if (-not $file.StartsWith($want)) { throw "${label}: the program is $file, not $(Version $tag)" }
           }
           function Start-Mobius($engine) {
             # One debugging port, on the engine the window is in (Chromium also runs for the Browser's tabs).
