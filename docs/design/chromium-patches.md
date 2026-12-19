@@ -10,8 +10,8 @@ rebuild stays a rebuild and not a project.
 Shipping our own Chromium makes us responsible for its security fixes. Chromium ships them more often than monthly, and
 some fix holes already being exploited. So before the improvements, the cadence: **a Chromium security release goes out
 in Mobius within days** (target: 3 days for one already exploited, the next release otherwise). A rebuild takes 6 to 10
-hours, so that needs a routine build machine rather than "the PC overnight when free". A paid or rented machine is
-Andrew's call. Every patch below has to rebase cleanly in that window, which is one more reason to keep them few.
+hours. Andrew, 2026-12-19: build on his PC for now (Launch runs it, at lower load than the -j32 that preceded a
+bluescreen); a rented machine comes back to him before the wide launch. Every patch below has to rebase cleanly in that window, which is one more reason to keep them few.
 
 Most of what we want doesn't need a patch at all. CEF already gives us a hook for it, or Chromium has a switch or a build
 setting. Those cost nothing on each update. Real source patches come last and are kept to a handful.
