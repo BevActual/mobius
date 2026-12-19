@@ -470,6 +470,7 @@ mod chromium {
                 let id = browser.identifier();
                 lock(&self.shared.by_id).insert(id, self.tab.clone());
                 let registration = browser.host().and_then(|host| {
+                    any_size(&host);
                     let mut observer = TabDevTools::new(self.shared.clone());
                     host.add_dev_tools_message_observer(Some(&mut observer))
                 });
@@ -768,6 +769,37 @@ mod chromium {
                 }
             }
         });
+    }
+
+    /// Lets a page be as large as the Mobius window. Windows keeps every window with a frame style, Chromium's included,
+    /// to about the size of the whole desktop, so in a Mobius window larger than that the page stopped short of its
+    /// edges. Called on CEF's UI thread, which the page's windows belong to.
+    pub fn any_size(host: &BrowserHost) {
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+        use windows::Win32::UI::WindowsAndMessaging::{GW_CHILD, GW_HWNDNEXT, GetWindow, MINMAXINFO, WM_GETMINMAXINFO};
+        unsafe extern "system" fn unlimited(window: HWND, message: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+            // SAFETY: passes the message on, then changes the structure Windows sent with it, which is ours to fill in.
+            unsafe {
+                let answer = DefSubclassProc(window, message, w, l);
+                if message == WM_GETMINMAXINFO && let Some(limits) = (l.0 as *mut MINMAXINFO).as_mut() {
+                    limits.ptMaxTrackSize.x = i32::from(i16::MAX);
+                    limits.ptMaxTrackSize.y = i32::from(i16::MAX);
+                }
+                answer
+            }
+        }
+        let page = HWND(host.window_handle().0.cast());
+        // A tab's window is Chromium's own; the interface's is CEF's, with Chromium's inside it.
+        // SAFETY: windows of this thread that CEF just made; Windows drops the subclass with each window.
+        unsafe {
+            let _ = SetWindowSubclass(page, Some(unlimited), 2, 0);
+            let mut inside = GetWindow(page, GW_CHILD).ok();
+            while let Some(window) = inside {
+                let _ = SetWindowSubclass(window, Some(unlimited), 2, 0);
+                inside = GetWindow(window, GW_HWNDNEXT).ok();
+            }
+        }
     }
 
     /// Closes a tab's page. CEF answers a close by telling the top-level window above the page to close, and that would be
