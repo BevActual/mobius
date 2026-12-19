@@ -52,17 +52,26 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
     if (ok) { setNaming(null); setName(''); }
   };
   const [remoteForm, setRemoteForm] = useState(false);
+  const [cloneForm, setCloneForm] = useState(false);
+  useEffect(() => onCommand('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), []);
+  const linkedFolder = code.projects.find((p) => p.name === code.project)?.folder;
   const [filter, setFilter] = useState('');
   const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   // A folder is shown when every folder above it is open; a filter shows the files that match and the folders above them.
-  const matching = filter.trim() ? new Set(rankFiles(filter, code.entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null;
-  const shown = matching
-    ? code.entries.filter((e) => (e.folder ? [...matching].some((m) => m.startsWith(`${e.path}/`)) : matching.has(e.path)))
-    : code.entries.filter((e) => {
-      const parts = e.path.split('/');
-      return parts.slice(0, -1).every((_, i) => code.expanded.has(parts.slice(0, i + 1).join('/')));
+  // Remembered between renders: a big project lists tens of thousands of entries, and typing re-renders this list.
+  const matching = useMemo(() => (filter.trim() ? new Set(rankFiles(filter, code.entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null), [filter, code.entries]);
+  const shown = useMemo(() => {
+    if (matching) {
+      const above = new Set<string>();
+      for (const m of matching) { const parts = m.split('/'); for (let i = 1; i < parts.length; i++) above.add(parts.slice(0, i).join('/')); }
+      return code.entries.filter((e) => (e.folder ? above.has(e.path) : matching.has(e.path)));
+    }
+    return code.entries.filter((e) => {
+      const cut = e.path.lastIndexOf('/');
+      return cut < 0 || (code.expanded.has(e.path.slice(0, cut)) && e.path.slice(0, cut).split('/').every((_, i, parts) => code.expanded.has(parts.slice(0, i + 1).join('/'))));
     });
+  }, [matching, code.entries, code.expanded]);
   const changedHere = (path: string) => code.project !== null && changed?.has(`${code.project}/${path}`) === true;
   const changedInside = (folder: string) => code.project !== null && [...(changed ?? [])].some((c) => c.startsWith(`${code.project}/${folder}/`));
   const marks = useMemo(() => gitMarks(code.git.repo ? code.git.changes : []), [code.git]);
@@ -81,17 +90,26 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
         </form>
       )}
       {remoteForm && <RemoteForm code={code} onDone={() => setRemoteForm(false)} />}
+      {cloneForm && <CloneForm code={code} onDone={() => setCloneForm(false)} />}
       {code.projects.length === 0 && !naming && (
         <>
           {/* The same New row every app's list starts with, then the quiet line. */}
           <SideNew item="project" onNew={() => setNaming('project')} />
-          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => setRemoteForm(true)}>Open remote folder…</button>}
+          <button type="button" className="btn quiet code-remote-open" onClick={() => void code.openFolder()}>Open folder…</button>
+          {!cloneForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setRemoteForm(false); setCloneForm(true); }}>Clone repository…</button>}
+          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setCloneForm(false); setRemoteForm(true); }}>Open remote folder…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>
           {pin}
+          <button type="button" className="strip-btn" aria-label="Open folder" title="Open a folder on this computer, where it is" onClick={() => { setNaming(null); void code.openFolder(); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
+          </button>
+          <button type="button" className="strip-btn" aria-label="Clone repository" title="Copy a git repository from its address" onClick={() => { setNaming(null); setRemoteForm(false); setCloneForm(true); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="5" r="1.8" /><circle cx="6" cy="15" r="1.8" /><circle cx="14" cy="7" r="1.8" /><path d="M6 6.8v6.4M14 8.8c0 3-8 2-8 4.4" /></svg>
+          </button>
           <button type="button" className="strip-btn" aria-label="Open remote folder" title="Open a folder on another machine (SSH or WSL)" onClick={() => { setNaming(null); setRemoteForm(true); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.5" /><path d="M7 16.5h6M10 13v3.5" /></svg>
           </button>
@@ -99,13 +117,19 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
         </>}>
-          {code.projects.map((p) => <SidebarRow key={p.name} label={p.name} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
+          {code.projects.map((p) => <SidebarRow key={p.name} label={p.name} {...(p.folder ? { title: p.folder } : {})} current={p.name === code.project} onSelect={() => { if (p.name !== code.project) void code.openProject(p.name); }} />)}
         </SidebarSection>
       )}
       {code.project && code.git.repo && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>
+          {linkedFolder && (
+            <div className="code-remote" role="group" aria-label="Folder on this computer">
+              <span className="code-remote-label" title={`${linkedFolder}: files are opened and saved where they are`}>In {linkedFolder}</span>
+              <Button kind="quiet" title="Take this folder off the list of projects. Its files stay where they are." onClick={() => void code.forgetFolder(code.project!)}>Remove from list</Button>
+            </div>
+          )}
           {code.remote && (
             <div className="code-remote" role="group" aria-label="Remote folder">
               <span className="code-remote-label" title={`${code.remote}: commands, tests and the terminal run there, and each saved file is written there`}>On {code.remote}</span>
@@ -1266,7 +1290,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   };
   const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', reveal: showTerminal, render: () => terminal(termTools) }] : [];
   if (!code.available) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="Code is not available here" /></section></PanelLayout>;
-  if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
+  if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'Open folder…', run: () => void code.openFolder() }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
     { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} {...(onAsk && !busy && code.project ? { onFix: (failures: CodeTestFailure[]) => onAsk(testFixPrompt(code.project!, failures)) } : {})} /> },
@@ -2057,6 +2081,32 @@ function RemoteForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
       <div className="code-remote-actions">
         <button type="button" className="btn" onClick={onDone}>Cancel</button>
         <button type="submit" className="btn primary" disabled={busy || !path.trim() || (kind === 'ssh' && !target.trim())}>{busy ? 'Copying…' : 'Open'}</button>
+      </div>
+    </form>
+  );
+}
+
+/** A repository's address (https or ssh), copied into a new project with the system's git. */
+function CloneForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !url.trim()) return;
+    setBusy(true);
+    const made = await code.cloneRepo(url.trim(), name.trim() || undefined);
+    setBusy(false);
+    if (made) onDone();
+  };
+  return (
+    <form className="code-remote-form" aria-label="Clone repository" onSubmit={(e) => void submit(e)} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) onDone(); }}>
+      <input autoFocus aria-label="Repository address" placeholder="https://github.com/owner/repo" value={url} maxLength={500} spellCheck={false} autoCapitalize="off" onChange={(e) => setUrl(e.target.value)} />
+      <input aria-label="Project name" placeholder="Name here (the repository's own)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <p className="code-remote-note">Uses your own git and its sign-in; no passwords are asked or kept.</p>
+      <div className="code-remote-actions">
+        <button type="button" className="btn" disabled={busy} onClick={onDone}>Cancel</button>
+        <button type="submit" className="btn primary" disabled={busy || !url.trim()}>{busy ? 'Cloning…' : 'Clone'}</button>
       </div>
     </form>
   );

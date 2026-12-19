@@ -2387,3 +2387,61 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   expect(git('log', '-1', '--format=%s', 'mobius/split-the-cents-exactly')).toBe('Split the cents exactly');
   expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
 });
+
+test('a folder elsewhere on the computer opens where it is: saved in place, Mobius’s change in it can be discarded, and it comes off the list', async () => {
+  const site = path.join(userData, 'elsewhere', 'site');
+  fs.mkdirSync(path.join(site, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(site, 'src', 'app.js'), 'export const greeting = "hello"\n');
+  await start([
+    callsTool('files-edit', { path: 'code/site/src/app.js', old: '"hello"', new: '"hello there"' }),
+    says(['Changed the greeting.']),
+  ], { MOBIUS_TEST_CODE_FOLDER: site });
+  await shell().getByRole('button', { name: 'Open folder' }).click();
+  await expect(shell().getByRole('group', { name: 'Folder on this computer' })).toContainText(`In ${fs.realpathSync(site)}`);
+  const tree = shell().getByRole('tree', { name: 'Files in site' });
+  await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
+  await tree.getByRole('treeitem', { name: 'src/app.js' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/app.js' });
+  await expect(editor).toHaveValue('export const greeting = "hello"\n');
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// typed\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+  // Nothing was copied into the workspace.
+  expect(fs.existsSync(path.join(userData, 'workspace', 'code', 'site'))).toBe(false);
+
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Make the greeting longer');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('Changed the greeting.');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toContain('"hello there"');
+  const change = shell().getByRole('region', { name: 'Suggested change' });
+  await expect(change.locator('.code-line[data-kind="add"]')).toContainText('hello there');
+  await change.getByRole('button', { name: /^Discard/ }).click();
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+
+  await shell().getByRole('group', { name: 'Folder on this computer' }).getByRole('button', { name: 'Remove from list' }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in site' })).toHaveCount(0);
+  expect(fs.existsSync(path.join(site, 'src', 'app.js'))).toBe(true);
+});
+
+test('Clone repository copies a repository from its address into a new project and opens it', async () => {
+  const source = path.join(userData, 'repos', 'tiny-lib');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'README.md'), '# Tiny lib\n');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: source, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  await start();
+  await shell().getByRole('button', { name: 'Clone repository' }).click();
+  const form = shell().getByRole('form', { name: 'Clone repository' });
+  await form.getByRole('textbox', { name: 'Repository address' }).fill(source);
+  await form.getByRole('button', { name: 'Clone' }).click();
+  await expect(form).toBeHidden();
+  await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8')).toBe('# Tiny lib\n');
+});

@@ -2828,6 +2828,8 @@ export function App() {
       },
       code: {
         newProject: () => sendCommand('new-project'),
+        openFolder: () => void code.openFolder(),
+        cloneRepo: () => sendCommand('clone-repo'),
         newFile: () => sendCommand('new-file'),
         save: () => void code.save(),
         runTests: () => void code.runTests(),

@@ -1834,8 +1834,15 @@ export interface MobiusBridge {
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
   code?: {
-    projects(): Promise<{ name: string; modified: number }[] | NotesFailure>;
+    /** `folder` is where a linked project lives: a folder elsewhere on the computer, opened where it is. */
+    projects(): Promise<{ name: string; modified: number; folder?: string }[] | NotesFailure>;
     createProject(name: string): Promise<{ name: string } | NotesFailure>;
+    /** Asks the person to choose a folder on this computer and opens it as a project, where it is. */
+    openFolder?(): Promise<{ ok: true; name: string } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Takes a linked folder off the list of projects; its files stay where they are. */
+    forgetFolder?(project: string): Promise<{ name: string; removed: true } | NotesFailure>;
+    /** Copies a repository from its address into a new project (the system's git). */
+    clone?(url: string, name?: string): Promise<{ ok: true; name: string } | NotesFailure>;
     tree(project: string): Promise<{ project: string; entries: CodeEntry[]; truncated: boolean } | NotesFailure>;
     read(project: string, path: string): Promise<CodeFile | NotesFailure>;
     /** Refused with `conflict` when the file changed since `base`. */
