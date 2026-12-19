@@ -874,7 +874,8 @@ pub fn run() {
             let interface = match surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) {
                 Some(surface) => surface,
                 None => {
-                    let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script);
+                    // Files dragged in from outside go to the page itself: on Windows, Tauri's own handling keeps them from it.
+                    let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script).disable_drag_drop_handler();
                     #[cfg(windows)]
                     let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
                     #[cfg(any(target_os = "linux", windows))]

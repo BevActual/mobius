@@ -33,7 +33,8 @@ pub fn chromium_draws() -> bool {
 
 /// A window with the system web view in it, as every one of Mobius's smaller windows is made.
 pub fn web_view_window<'a>(app: &'a tauri::AppHandle, label: &str, script: &str) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
-    let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default());
+    // Files dragged in from outside go to the page itself, as in the main window.
+    let mut builder = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::default()).disable_drag_drop_handler();
     if !script.is_empty() {
         builder = builder.initialization_script(script);
     }
