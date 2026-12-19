@@ -3364,6 +3364,14 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Where the Talk button leaves the row, Talk is in the plus menu, first, over Dictate. */
 .popmenu-item.popmenu-talk { display: none; }
 @container (max-width: 315px) { .composer-tools .popmenu-item.popmenu-talk { display: flex; flex-direction: row; align-items: center; } }
+/* With Live on in the docked panel (about 330px), the readout, Talk, the computer button and the context ring share the
+   row with Mode and Permission: the readout keeps its meter (its words stay in its label) and Permission its short
+   name, so nothing draws over anything else. */
+@container (max-width: 400px) {
+  .composer:has(.composer-talk[aria-pressed='true']) .talk-status-word { display: none; }
+  .composer:has(.composer-talk[aria-pressed='true']) .composer-tools .pill-long { display: none; }
+  .composer:has(.composer-talk[aria-pressed='true']) .composer-tools .pill-short { display: inline; }
+}
 /* Use this computer (composer): on, it shows pressed in Mobius's colour, like Talk. */
 .composer-actions .composer-computer[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 @container (max-width: 315px) { .composer-actions .composer-computer[aria-pressed='false'] { display: none; } }
@@ -3409,3 +3417,16 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The bar in its own window over other programs: the window is the bar. */
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
 .live-window .live-bar { position: static; transform: none; width: 100%; height: 100vh; box-sizing: border-box; border-radius: 0; box-shadow: none; animation: none; }
+/* Settings > Memory: what Mobius learned (from a Discard, say) is marked, with where it came from, until it is kept. */
+.memory-item[data-learned] .memory-text { font-style: normal; }
+.memory-learned { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
+.memory-edit { display: flex; flex: 1; gap: var(--sp-2); min-width: 0; }
+.memory-edit-field { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
+.memory-ask { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-md); }
+/* After a Discard (DiscardWhy.tsx): the same pill, with a field for why. */
+.discard-why { max-width: min(720px, calc(100% - 2 * var(--sp-6))); }
+.discard-why > .ui-undo-text { flex: none; }
+.discard-why-field { flex: 1 1 300px; min-width: 160px; height: calc(var(--control-h) - 4px); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--wash); color: var(--ink); font: inherit; }
+.discard-why-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.discard-why-off { color: var(--muted); font-weight: var(--fw-regular); }
+.discard-why .ui-undo-btn:disabled { opacity: 0.45; }

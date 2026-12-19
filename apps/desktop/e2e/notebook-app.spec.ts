@@ -259,3 +259,31 @@ test('Contents lists the headings and goes to a part', async () => {
   await contents.getByRole('button', { name: 'Hide contents' }).click();
   await expect(contents).toBeHidden();
 });
+
+test('Find and replace renames a word in every cell at once, goes to a cell, and Undo puts it back', async () => {
+  await start();
+  await tool('Find').click();
+  const dialog = shell().getByRole('dialog', { name: 'Find and replace' });
+  await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('rows');
+  await expect(dialog.getByRole('status')).toHaveText('4 matches in 2 cells');
+  await expect(dialog.getByRole('list', { name: 'Found in' }).getByRole('button')).toHaveCount(2);
+  await dialog.getByRole('textbox', { name: 'Replace with', exact: true }).fill('months');
+  await shot('21-find-replace.png');
+  await dialog.getByRole('button', { name: 'Replace all' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => saved().cells.map((c) => c.source.join(''))).toEqual([
+    '# Sales\nWhat sold, month by month.',
+    "months = open('sales.csv').read().split()[1:]\nprint(len(months), 'months')\nsum(int(r.split(',')[1]) for r in months)",
+    "[{'month': r.split(',')[0], 'total': int(r.split(',')[1])} for r in months]",
+  ]);
+  await expect(cell(2)).toContainText('print(len(months)');
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => saved().cells[1]!.source.join('')).toContain('print(len(rows)');
+  await expect(cell(2)).toContainText('print(len(rows)');
+
+  // A row in the list goes to that cell.
+  await tool('Find').click();
+  await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('total');
+  await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').click();
+  await expect(cell(3)).toBeFocused();
+});

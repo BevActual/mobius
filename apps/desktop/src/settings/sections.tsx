@@ -59,11 +59,14 @@ import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
 import { ProfilesPane } from './Profiles';
+import { applyOptions, backupName, makeBackup, readBackup, resetOptions, resetPreferences } from './backup';
 import { LocalModelsSection } from './LocalModels';
 import { SettingsForm } from './ModelForm';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
+import { askWhy, setAskWhy } from '../review-learn';
+import type { MemoryItem } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -487,34 +490,68 @@ export function AppAccessChoice({ app, preferences, onPreferences }: { app: stri
 /** The apps whose access can be chosen. */
 export const hasAppAccess = (app: string): boolean => ACCESS_APPS.some((a) => a.id === app);
 
-/** What Mobius remembers, each with Forget. Read again whenever it changes, by the agent or here. */
+/**
+ * What Mobius remembers, each with Edit and Forget. What it learned (from a Discard, or noticed in a conversation) is
+ * marked as learned, with where it came from and Keep. Read again whenever it changes, by the agent or here.
+ */
 function MemoryList() {
-  const [items, setItems] = useState<string[] | null>(null);
+  const [items, setItems] = useState<MemoryItem[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ old: string; text: string } | null>(null);
+  const [asking, setAsking] = useState(askWhy);
   useEffect(() => {
     let live = true;
-    const load = () => void window.mobius.memory?.list().then((list) => live && setItems(list)).catch(() => live && setItems([]));
+    const memory = window.mobius.memory;
+    const load = () => void (memory?.items ? memory.items() : memory?.list().then((l) => l.map((text): MemoryItem => ({ text, category: 'you', source: '' }))))?.then((list) => live && setItems(list)).catch(() => live && setItems([]));
     load();
-    const off = window.mobius.memory?.onChange(load);
-    return () => { live = false; off?.(); };
+    const off = memory?.onChange(load);
+    const sync = () => setAsking(askWhy());
+    window.addEventListener('mobius:ask-why-changed', sync);
+    return () => { live = false; off?.(); window.removeEventListener('mobius:ask-why-changed', sync); };
   }, []);
   if (!window.mobius.memory) return <p className="srow-text">Memory is not available here.</p>;
   if (items === null) return null;
+  const memory = window.mobius.memory;
+  const said = (r: { ok: true } | { ok: false; error: string }) => setProblem(r.ok ? null : r.error);
+  const save = async () => {
+    if (!editing) return;
+    const item = items.find((i) => i.text === editing.old);
+    const text = editing.text.trim();
+    if (text && text !== editing.old) said(await memory.edit(editing.old, text, item?.category ?? 'prefs'));
+    setEditing(null);
+  };
   return (
     <div className="memory-body">
       {items.length === 0 ? (
-        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention, it asks to remember it.</p>
+        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention or why you discarded a change, it shows here.</p>
       ) : (
         <ul className="memory-list" aria-label="What Mobius remembers">
-          {items.map((text) => (
-            <li key={text} className="memory-item">
-              <span className="memory-text">{text}</span>
-              <button type="button" className="btn" aria-label={`Forget: ${text}`} onClick={() => void window.mobius.memory!.forget(text).then((r) => setProblem(r.ok ? null : r.error))}>Forget</button>
+          {items.map((item) => (
+            <li key={item.text} className="memory-item" data-learned={item.learned || undefined}>
+              {editing?.old === item.text ? (
+                <form className="memory-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+                  <input className="memory-edit-field" aria-label="Change what Mobius remembers" value={editing.text} maxLength={300} autoFocus
+                    onChange={(e) => setEditing({ old: editing.old, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }} />
+                  <button type="submit" className="btn">Save</button>
+                </form>
+              ) : (
+                <span className="memory-text">
+                  {item.text}
+                  {item.learned && <span className="memory-learned">Learned{item.source ? ` from ${item.source}` : ''}</span>}
+                </span>
+              )}
+              {item.learned && editing?.old !== item.text && memory.keep && <button type="button" className="btn" aria-label={`Keep: ${item.text}`} onClick={() => void memory.keep!(item.text, true).then(said)}>Keep</button>}
+              {editing?.old !== item.text && <button type="button" className="btn" aria-label={`Edit: ${item.text}`} onClick={() => setEditing({ old: item.text, text: item.text })}>Edit</button>}
+              <button type="button" className="btn" aria-label={`Forget: ${item.text}`} onClick={() => void memory.forget(item.text).then(said)}>Forget</button>
             </li>
           ))}
         </ul>
       )}
       {problem && <p className="srow-text" role="alert">{problem}</p>}
+      <label className="memory-ask">
+        <input type="checkbox" checked={asking} onChange={(e) => { setAskWhy(e.target.checked); setAsking(e.target.checked); }} />
+        Ask why when I discard a change, and remember what I say
+      </label>
       <p className="srow-text memory-where">Kept in memory.md in the data folder, as plain text you can edit.</p>
     </div>
   );
@@ -532,7 +569,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const path = (row: string) => rowPath('safety', subpage, row);
   if (subpage === 'memory') {
     return (
-      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations. It asks before remembering unless you chose otherwise. Forget any of them here." highlight={highlight === 'remembered'}>
+      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
         <MemoryList />
       </Row>
     );
@@ -798,7 +835,7 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
         )}
       </Row>
       <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Conversations are stored on this computer." highlight={highlight === 'data-location'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -1094,6 +1131,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   };
   if (subpage === 'other-apps') return <OtherApps subpage={subpage} highlight={highlight} />;
   if (subpage === 'profiles') return <ProfilesPane subpage={subpage} highlight={highlight} />;
+  if (subpage === 'backup') return <BackupPane subpage={subpage} highlight={highlight} preferences={preferences} onPreferences={onPreferences} />;
   if (subpage === 'desktop') {
     return (
       <>
@@ -1129,7 +1167,70 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   );
 }
 
+/** Settings > Advanced > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
+function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpage: string; highlight: string | null | undefined; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
+  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ ok: boolean; text: string } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [wasReset, setWasReset] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const canSave = !!window.mobius.preferences.saveBackup;
+  const save = async () => {
+    setSaved(null);
+    const result = await window.mobius.preferences.saveBackup?.(JSON.stringify(makeBackup(preferences), null, 2), backupName());
+    if (result) setSaved(result.ok ? { ok: true, text: `Saved in Files as ${result.path}` } : { ok: false, text: result.message });
+  };
+  const load = async (file: File | undefined) => {
+    setLoaded(null);
+    if (!file) return;
+    if (file.size > 1_000_000) { setLoaded({ ok: false, text: 'That file is too large to be a settings backup.' }); return; }
+    const read = readBackup(await file.text());
+    if ('error' in read) { setLoaded({ ok: false, text: read.error }); return; }
+    await onPreferences(read.preferences);
+    applyOptions(read);
+    const count = Object.keys(read.preferences).length + read.options.length;
+    setLoaded({ ok: true, text: `Loaded ${count} setting${count === 1 ? '' : 's'}${read.skipped ? `; ${read.skipped} not used here were left out` : ''}.` });
+  };
+  const reset = async () => {
+    await onPreferences(resetPreferences());
+    resetOptions();
+    setAsking(false);
+    setWasReset(true);
+  };
+  return (
+    <>
+      <Row path={rowPath('advanced', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
+        <span className="field-inline">
+          <button type="button" className="btn" disabled={!canSave} onClick={() => void save()}>Save a backup</button>
+          <button type="button" className="btn" onClick={() => picker.current?.click()}>Load a backup…</button>
+          <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Choose a settings backup" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void load(file); }} />
+        </span>
+        {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
+        {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
+      </Row>
+      <Row path={rowPath('advanced', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
+        {!asking ? (
+          <>
+            <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
+            {wasReset && <span className="field-ok" role="status">Every setting is back as it came.</span>}
+          </>
+        ) : (
+          <span className="clist-confirm" role="group" aria-label="Confirm resetting settings">
+            <button type="button" className="btn danger" onClick={() => void reset()}>Yes, reset settings</button>
+            <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+          </span>
+        )}
+      </Row>
+    </>
+  );
+}
+
 // ---- About ---------------------------------------------------------------------------------------------------
+
+/** A value still being read: a short grey bar, as Placeholder draws rows, never a bare "…". */
+function Pending() {
+  return <span className="settings-pending" role="status" aria-label="Loading" />;
+}
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <tr><th scope="row">{label}</th><td>{children}</td></tr>;
@@ -1152,15 +1253,15 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
       <Row path={rowPath('about', subpage, 'versions')} title="Versions" description="Mobius, its core, and the parts it runs on." highlight={highlight === 'versions'}>
         <table className="stable" aria-label="Versions">
           <tbody>
-            <Fact label="Mobius">{about?.app ?? '…'}</Fact>
+            <Fact label="Mobius">{about?.app ?? <Pending />}</Fact>
             <Fact label="Core">{about?.core ? `${about.core.version} (protocol ${about.core.protocol}) · ${STATUS[coreStatus]}` : STATUS[coreStatus]}</Fact>
-            <Fact label="Web engine">{about?.engine ?? '…'}</Fact>
-            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : '…'}</Fact>
+            <Fact label="Web engine">{about?.engine ?? <Pending />}</Fact>
+            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : <Pending />}</Fact>
           </tbody>
         </table>
       </Row>
       <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and conversations are stored on this computer." highlight={highlight === 'data-folder'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -1191,7 +1292,7 @@ function RemoveData() {
   );
 }
 
-/** Servers saved by name, as rows: switch to one or remove it. Save Current Server… asks for a name in a small sheet. */
+/** Servers saved by name, as rows: switch to one or remove it. Save current server… asks for a name in a small sheet. */
 function SavedServers({ current }: { current: string }) {
   const [servers, setServers] = useState<SavedServer[]>([]);
   const [naming, setNaming] = useState(false);
@@ -1221,7 +1322,7 @@ function SavedServers({ current }: { current: string }) {
         </ul>
       )}
       <span className="saved-servers-foot">
-        <button type="button" className="btn" onClick={() => setNaming(true)}>Save Current Server…</button>
+        <button type="button" className="btn" onClick={() => setNaming(true)}>Save current server…</button>
       </span>
       {problem && <span className="field-error" role="alert">{problem}</span>}
       {naming && <NameSheet onCancel={() => setNaming(false)} onSave={(name) => run(window.mobius.agent.saveServer?.(name), () => setNaming(false))} />}

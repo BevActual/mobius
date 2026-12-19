@@ -22,6 +22,10 @@ export interface PubItem {
   /** Pictures: a link into the publication's files folder, and how it sits in its frame. */
   src?: string;
   fit?: Fit;
+  /** Pictures: cropped in, as InDesign's frame content: scaled by `zoom` (1 to 5) about the place `focus` (0 to 1 each
+   * way, from the top left), which also says which part shows when the picture is wider or taller than its frame. */
+  zoom?: number;
+  focus?: { x: number; y: number };
   shape?: ShapeKind;
   /** Shapes and lines: fill and line colours as #rrggbb, the line's width in points. */
   fill?: string;
@@ -120,6 +124,13 @@ function readItem(v: unknown, page: PageSetup): PubItem | null {
   if (kind === 'picture') {
     if (typeof o.src === 'string' && o.src) item.src = o.src.slice(0, 500);
     if (o.fit === 'fit') item.fit = 'fit';
+    const zoom = num(o.zoom, 1, 5, 1);
+    if (zoom > 1) item.zoom = Math.round(zoom * 100) / 100;
+    const f = o.focus && typeof o.focus === 'object' ? o.focus as Record<string, unknown> : null;
+    if (f) {
+      const x = num(f.x, 0, 1, 0.5), y = num(f.y, 0, 1, 0.5);
+      if (x !== 0.5 || y !== 0.5) item.focus = { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+    }
   }
   if (kind === 'shape' && o.shape === 'ellipse') item.shape = 'ellipse';
   const fill = colour(o.fill); if (fill && (kind === 'shape' || kind === 'text')) item.fill = fill;
@@ -241,7 +252,7 @@ export function styleVars(styles: Styles): Record<string, string> {
 export const baselineStep = (styles: Styles) => (styles.body.size * styles.body.leading * 25.4) / 72;
 
 /** An item's keys in the order they are written, whatever order they were set in. */
-const ITEM_KEYS: (keyof PubItem)[] = ['id', 'kind', 'story', 'x', 'y', 'w', 'h', 'columns', 'gutter', 'src', 'fit', 'shape', 'fill', 'stroke', 'weight'];
+const ITEM_KEYS: (keyof PubItem)[] = ['id', 'kind', 'story', 'x', 'y', 'w', 'h', 'columns', 'gutter', 'src', 'fit', 'zoom', 'focus', 'shape', 'fill', 'stroke', 'weight'];
 
 /** The file as written: each item on a line of its own, so a change shows as the line it touched. */
 export function writePublication(pub: Publication): string {
@@ -431,4 +442,10 @@ export function cropMarks(page: PageSetup): { x1: number; y1: number; x2: number
     out.push({ x1: x, y1: top ? y - gap : y + gap, x2: x, y2: top ? y - gap - len : y + gap + len });
   }
   return out;
+}
+
+/** How a picture sits in its frame on screen and on paper: its fit, the part that shows, and how far it is cropped in. */
+export function pictureLook(it: Pick<PubItem, 'fit' | 'zoom' | 'focus'>): { objectFit: 'contain' | 'cover'; objectPosition: string; transform?: string; transformOrigin?: string } {
+  const at = `${Math.round((it.focus?.x ?? 0.5) * 1000) / 10}% ${Math.round((it.focus?.y ?? 0.5) * 1000) / 10}%`;
+  return { objectFit: it.fit === 'fit' ? 'contain' : 'cover', objectPosition: at, ...(it.zoom && it.zoom > 1 ? { transform: `scale(${it.zoom})`, transformOrigin: at } : {}) };
 }

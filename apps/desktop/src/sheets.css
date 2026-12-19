@@ -275,3 +275,9 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-name-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-name-where { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-sm); }
 .sheet-name-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line-soft); }
+
+/* A SPARKLINE cell: its little chart fills the cell, inside its padding. */
+.sheet-spark { display: block; width: 100%; height: calc(var(--row-list) - 8px); overflow: visible; }
+.sheet-spark path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.sheet-spark rect { fill: var(--accent); }
+.sheet-spark rect[data-low] { fill: var(--danger); }

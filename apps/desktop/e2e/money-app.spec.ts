@@ -349,3 +349,13 @@ test('budgets carry what is left into the next month, and repeating charges comi
   await expect(soon.getByRole('row').first()).toHaveText(/May 3.*STREAMCO.*−\$15\.00.*\$135\.00/);
   await shot('21-coming-up.png');
 });
+
+test('a QIF file from Quicken comes in, its dates read month first and a split payment as one', async () => {
+  fs.writeFileSync(path.join(files, 'quicken.qif'), ['!Type:Bank', "D3/14'26", 'T-42.50', 'PCORNER SHOP', 'SGroceries', '$-30.00', 'SHousehold', '$-12.50', '^', 'D03/28/2026', 'T3,000.00', 'PACME PAYROLL', '^'].join('\r\n'));
+  await start();
+  const dialog = await bringIn('quicken.qif');
+  await expect(dialog).toContainText('A QIF file');
+  await expect(dialog.getByRole('status')).toHaveText('2 to bring in');
+  await dialog.getByRole('button', { name: 'Bring in 2' }).click();
+  await expect.poll(() => rows('2026').map((r) => r.split(',').slice(1, 5).join(','))).toEqual(['2026-03-14,a1,CORNER SHOP,-42.50', '2026-03-28,a1,ACME PAYROLL,3000.00']);
+});

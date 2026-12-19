@@ -80,6 +80,7 @@ export const PREVIEW_KNOWLEDGE: Record<string, (...args: never[]) => unknown> = 
   'memory.forget': ((text: string) => { MEMORY = MEMORY.filter((m) => m.text !== text); return ok; }) as never,
   'memory.keep': ((text: string, on: boolean) => { MEMORY = MEMORY.map((m) => (m.text === text ? { ...m, learned: !on } : m)); return ok; }) as never,
   'memory.restore': ((text: string, category: MemoryCategory, source: string) => { MEMORY = [...MEMORY, { text, category, source, learned: true }]; return ok; }) as never,
+  'memory.learn': ((text: string, category: MemoryCategory, source: string) => { MEMORY = [...MEMORY, { text, category, source, learned: true }]; return ok; }) as never,
   'wiki.list': () => [...FOLDERS].map((name) => ({
     name,
     pages: Object.keys(TEXT).filter((p) => p.startsWith(`${name}/`)).map((path) => ({ path, title: title(path), modified: MODIFIED[path] ?? now })).sort((a, b) => a.title.localeCompare(b.title)),

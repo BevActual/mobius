@@ -110,3 +110,20 @@ describe('a publication', () => {
   });
 });
 
+
+describe('a picture cropped in its frame', () => {
+  it('keeps zoom and focus, within bounds, and draws them', async () => {
+    const { pictureLook } = await import('./publish-format');
+    const text = JSON.stringify({ version: 1, page: { w: 210, h: 297 }, pages: [{ items: [
+      { id: 'p1', kind: 'picture', x: 10, y: 10, w: 80, h: 60, src: 'a.jpg', zoom: 2.5, focus: { x: 0.2, y: 1.4 } },
+      { id: 'p2', kind: 'picture', x: 10, y: 10, w: 80, h: 60, src: 'b.jpg', zoom: 1, focus: { x: 0.5, y: 0.5 } },
+    ] }] });
+    const pub = read(text);
+    const [a, b] = pub.pages[0]!.items;
+    expect([a!.zoom, a!.focus]).toEqual([2.5, { x: 0.2, y: 1 }]);
+    expect([b!.zoom, b!.focus]).toEqual([undefined, undefined]);
+    expect(writePublication(pub)).toContain('"zoom":2.5,"focus":{"x":0.2,"y":1}');
+    expect(pictureLook(a!)).toEqual({ objectFit: 'cover', objectPosition: '20% 100%', transform: 'scale(2.5)', transformOrigin: '20% 100%' });
+    expect(pictureLook({ fit: 'fit' })).toEqual({ objectFit: 'contain', objectPosition: '50% 50%' });
+  });
+});

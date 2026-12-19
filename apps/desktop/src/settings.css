@@ -103,7 +103,7 @@
 .shortcut-item:hover .key-clear, .shortcut-item:focus-within .key-clear, .key-clear:focus-visible { opacity: 1; }
 
 
-/* Saved servers: the list as rows, and Save Current Server… trailing under it. */
+/* Saved servers: the list as rows, and Save current server… trailing under it. */
 .saved-servers { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .saved-servers-foot { display: flex; justify-content: flex-end; }
 
@@ -183,6 +183,7 @@
 /* Loading: placeholder bars, not "Loading…" text or a spinner. */
 .settings-placeholder { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; width: 100%; }
 .settings-placeholder-bar { display: block; height: 10px; border-radius: 3px; background: var(--field); }
+.settings-pending { display: inline-block; width: 72px; height: 10px; border-radius: 3px; background: var(--field); vertical-align: middle; }
 
 /* First run: the model choice under the welcome (ChatPanel). */
 .first-run-models { display: grid; gap: var(--sp-3); width: 100%; max-width: 420px; margin: 0 auto; padding: 0 var(--sp-4) var(--sp-4); box-sizing: border-box; }
@@ -315,3 +316,12 @@
    into a narrow right-hand column. */
 .settings-page .settings-card .srow-body:has(> [data-testid="approval-mode-help"]) { flex: 1 1 100%; margin-left: 0; align-items: flex-start; }
 .settings-page .settings-card .srow-body > [data-testid="approval-mode-help"] { max-width: none; text-align: left; }
+
+/* Lists in Settings (conversations, bookmarks, history, memory, approvals, saved servers): a row's own buttons show
+   when the pointer is on the row or the keyboard is in it, as in System Settings and Linear, so a long list reads as
+   its items rather than a column of Remove. A row asking to confirm keeps its buttons, and so does a touch screen. */
+@media (hover: hover) {
+  .settings-page :is(.slist-item, .memory-item, .clist-item) > .btn:not(.danger) { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .settings-page :is(.slist-item, .memory-item, .clist-item):is(:hover, :focus-within) > .btn,
+  .settings-page :is(.slist-item, .memory-item, .clist-item):has(> .btn.danger) > .btn { opacity: 1; }
+}

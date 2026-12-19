@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { chartData, chartOf, guessChart, newCell, notebookLang, notebookOutline, numberColumns, outputsOf, parseNotebook, serializeNotebook, sqlOf, tableText, withChart, withLang, type NbTable } from './code-notebook';
+import { chartData, chartOf, guessChart, newCell, notebookFind, notebookReplace, notebookLang, notebookOutline, numberColumns, outputsOf, parseNotebook, serializeNotebook, sqlOf, tableText, withChart, withLang, type NbTable } from './code-notebook';
 import { notebookPrompt } from './NotebookApp';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -79,5 +79,23 @@ describe('Notebook files', () => {
     expect(nb.cells.map((c) => c.type)).toEqual(['markdown', 'code']);
     expect(nb.cells[0]!.source).toBe('# Sales');
     expect(notebookLang(nb)).toBe('python');
+  });
+});
+
+describe('Find and replace in a notebook', () => {
+  it('finds and replaces in cells’ text only, leaving outputs as they were', () => {
+    const nb = { raw: {}, cells: [
+      { ...newCell('markdown'), source: '# Sales by region' },
+      { ...newCell('code'), source: 'sales = load("sales.csv")\nsales.head()', outputs: [{ kind: 'text' as const, text: 'sales table' }] },
+      { ...newCell('code'), source: 'print(1)' },
+    ] };
+    expect(notebookFind(nb, 'sales', false)).toEqual([{ cell: 0, count: 1 }, { cell: 1, count: 3 }]);
+    expect(notebookFind(nb, 'sales', true)).toEqual([{ cell: 1, count: 3 }]);
+    const r = notebookReplace(nb, 'sales', 'orders', true);
+    expect(r.count).toBe(3);
+    expect(r.cells).toBe(1);
+    expect(r.nb.cells[1]!.source).toBe('orders = load("orders.csv")\norders.head()');
+    expect(r.nb.cells[1]!.outputs).toEqual([{ kind: 'text', text: 'sales table' }]);
+    expect(r.nb.cells[0]).toBe(nb.cells[0]);
   });
 });

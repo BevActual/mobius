@@ -37,6 +37,11 @@ describe('the count in the foot', () => {
     expect(countLabel('minutes', stats)).toBe('1 min read');
     expect(countLabel('words', { words: 1, characters: 4, minutes: 1 })).toBe('1 word');
   });
+  it('shows the words against a word goal', () => {
+    expect(countLabel('words', stats, 0, 1500)).toBe('120 of 1500 words');
+    expect(countLabel('words', stats, 30, 1500)).toBe('30 of 120 words');
+    expect(countLabel('characters', stats, 0, 1500)).toBe('640 characters');
+  });
   it('shows chosen words as part of the whole, unless they are all of it', () => {
     expect(countLabel('words', stats, 12)).toBe('12 of 120 words');
     expect(countLabel('words', { words: 1, characters: 8, minutes: 1 }, 1)).toBe('1 word');

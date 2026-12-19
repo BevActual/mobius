@@ -322,6 +322,10 @@ const SECTIONS: readonly SettingsSection[] = [
         row('share-changes', 'Let them change files', 'Other apps may also create and edit files. Each change is checkpointed, so it can be undone.', 'write', 'edit', 'mcp', 'permission'),
       ] },
       { id: 'profiles', label: 'Profiles', rows: [row('profiles', 'Profiles', 'Keep parts of your life apart: each profile has its own conversations, notes, tasks, memory, schedules and settings. Downloaded models are shared.', 'profile', 'work', 'personal', 'client', 'switch', 'space', 'account', 'separate')] },
+      { id: 'backup', label: 'Back up and reset', rows: [
+        row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
+        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay.', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
+      ] },
     ],
   },
   {
@@ -329,7 +333,7 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'About',
     description: 'What is installed.',
     subpages: [{ id: 'app', label: 'This app', rows: [
-      row('software-update', 'Software Update', 'The version running, and Check for Updates.', 'update', 'updates', 'upgrade', 'new version', 'check for updates', 'version', 'install'),
+      row('software-update', 'Software Update', 'The version running, and Check for updates.', 'update', 'updates', 'upgrade', 'new version', 'check for updates', 'version', 'install'),
       row('auto-update', 'Automatically install updates', 'Install a downloaded update the next time Mobius quits.', 'automatic', 'auto update', 'updates', 'install'),
       row('versions', 'Versions', 'Mobius, its core, and the parts it runs on.', 'version', 'engine', 'chromium', 'build', 'core status', 'health', 'running', 'restart'),
       row('data-folder', 'Data folder', 'Where settings, approvals and conversations are stored on this computer.', 'path', 'folder', 'files'),
@@ -370,7 +374,7 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'What Mobius remembers between conversations.',
     subpages: [
       { id: 'memory', label: 'Memory', rows: [
-        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations. It asks before remembering unless you chose otherwise. Forget any of them here.', 'memory', 'remember', 'forget', 'knowledge', 'wiki', 'how I work', 'facts', 'personal', 'learned'),
+        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'facts', 'personal', 'learned'),
       ] },
     ],
   },

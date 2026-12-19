@@ -22,7 +22,7 @@ test('the server in use can be saved under a name, switched away from and back t
   const shell = mobius!.shell;
   await openSettings(shell);
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  await shell.getByRole('button', { name: 'Save Current Server…' }).click();
+  await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await sheet.getByRole('textbox', { name: 'Name for this server' }).fill('Bench');
   await sheet.getByRole('button', { name: 'Save', exact: true }).click();
@@ -40,7 +40,7 @@ test('an empty name cannot be saved', async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  await shell.getByRole('button', { name: 'Save Current Server…' }).click();
+  await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await expect(sheet.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await shell.keyboard.press('Escape');

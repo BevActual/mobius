@@ -409,6 +409,7 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'RATE', args: 'periods, payment, now, [left], [at start], [guess]', about: 'The rate per period that makes the payments add up.' },
   { name: 'NPV', args: 'rate, amounts…', about: 'What later amounts are worth today, the first a period from now.' },
   { name: 'IRR', args: 'amounts, [guess]', about: 'The rate at which the amounts are worth nothing today.' },
+  { name: 'SPARKLINE', args: 'range, ["line" | "column" | "winloss"]', about: 'A little chart of the range, drawn in the cell.' },
 ];
 
 /** The Formulas tab's function library, by kind, as Excel's ribbon has it. Every function is in one group. */
@@ -419,7 +420,7 @@ export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[]
   { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH'] },
   { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
   { label: 'Finance', names: ['PMT', 'PV', 'FV', 'NPER', 'RATE', 'NPV', 'IRR'] },
-  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP'] },
+  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'SPARKLINE'] },
 ];
 
 /** The function name being typed just before the caret in a formula, if any ("=SU" gives "SU"). */
@@ -594,4 +595,36 @@ export function replaceIn(cells: readonly (readonly string[])[], query: string, 
     if (next !== text) out.push({ row: r, col: c, text: next });
   }));
   return out;
+}
+
+/** The kinds of SPARKLINE, as Google Sheets draws them. */
+export type SparkKind = 'line' | 'column' | 'winloss';
+/** A cell's `=SPARKLINE(range, [kind])`: the range on this sheet and the kind (line when left out). */
+export function sparklineOf(formula: string): { range: Range; kind: SparkKind } | null {
+  const m = /^=\s*SPARKLINE\(\s*([$A-Za-z0-9:]+)\s*(?:,\s*"(line|column|winloss)"\s*)?\)\s*$/i.exec(formula);
+  const range = m ? parseRange(m[1]!) : null;
+  return range ? { range, kind: (m![2]?.toLowerCase() ?? 'line') as SparkKind } : null;
+}
+
+/**
+ * What a sparkline draws, in a box `w` × `h`: a line's path, or a bar per value (columns from the zero line; win/loss
+ * up for above zero, down for below, all the same height). Empty and text cells are left out.
+ */
+export function sparkShape(values: readonly (number | null)[], kind: SparkKind, w: number, h: number): { line?: string; bars?: { x: number; y: number; w: number; h: number; low: boolean }[] } {
+  const nums = values.filter((v): v is number => v !== null);
+  if (nums.length === 0) return {};
+  const r = (n: number) => Math.round(n * 100) / 100;
+  if (kind === 'line') {
+    const lo = Math.min(...nums), hi = Math.max(...nums), span = hi - lo || 1;
+    const step = nums.length > 1 ? w / (nums.length - 1) : 0;
+    const pts = nums.map((v, i) => `${r(i * step)},${r(hi === lo ? h / 2 : h - ((v - lo) / span) * h)}`);
+    return { line: `M${pts.join('L')}` };
+  }
+  const slot = w / nums.length, bw = Math.max(1, slot * 0.7);
+  if (kind === 'winloss') {
+    return { bars: nums.filter((v) => v !== 0).length ? nums.map((v, i) => ({ x: r(i * slot + (slot - bw) / 2), y: v >= 0 ? 0 : h / 2, w: r(bw), h: v === 0 ? 0 : h / 2, low: v < 0 })).filter((b) => b.h > 0) : [] };
+  }
+  const lo = Math.min(0, ...nums), hi = Math.max(0, ...nums), span = hi - lo || 1;
+  const zero = h - ((0 - lo) / span) * h;
+  return { bars: nums.map((v, i) => { const top = h - ((Math.max(v, 0) - lo) / span) * h, bottom = h - ((Math.min(v, 0) - lo) / span) * h; return { x: r(i * slot + (slot - bw) / 2), y: r(v >= 0 ? top : zero), w: r(bw), h: r(Math.max(bottom - top, 0)), low: v < 0 }; }) };
 }

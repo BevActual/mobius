@@ -141,6 +141,11 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
           {row('Suggested changes', place.kind === 'shared', () => onPlace({ kind: 'shared' }), incoming.waiting.length)}
           {row('Recent changes', place.kind === 'recent', () => onPlace({ kind: 'recent' }))}
           {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
+          {/* As Wikipedia's Random article: another of your pages, for rediscovering what you wrote. */}
+          {randomPick(wiki.notebooks, wiki.page?.path ?? null) && row('Random page', false, () => {
+            const pg = randomPick(wiki.notebooks, wiki.page?.path ?? null);
+            if (pg) { void wiki.open(pg.path, pg.title); onPlace({ kind: 'page' }); }
+          })}
           {wanted > 0 && row('Wanted pages', place.kind === 'wanted', () => onPlace({ kind: 'wanted' }), wanted)}
         </ul>
       </nav>
@@ -513,6 +518,12 @@ export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
 }
 
 /** While something loads: grey bars the shape of the rows that are coming, never a spinner. */
+/** A page at random from the person's own sections (not Mobius's drafts), never the one open now. */
+export function randomPick(notebooks: NotesState['notebooks'], open: string | null, pick: (n: number) => number = (n) => Math.floor(Math.random() * n)): { path: string; title: string } | null {
+  const pages = notebooks.filter((nb) => nb.name !== DRAFTS).flatMap((nb) => nb.pages).filter((pg) => pg.path !== open);
+  return pages.length ? pages[Math.min(pages.length - 1, pick(pages.length))]! : null;
+}
+
 function LoadingRows({ label, rows = 4 }: { label: string; rows?: number }) {
   return (
     <div className="kn-loading" role="status" aria-label={`Loading ${label}`}>

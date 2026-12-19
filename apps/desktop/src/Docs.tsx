@@ -55,6 +55,7 @@ import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
+import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
 import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
@@ -138,7 +139,7 @@ const readCount = (): CountShown => { try { const v = window.localStorage.getIte
 
 /** The quiet line under the title ("Edited just now · 148 words"), drawn in the page after the first heading, as the
  *  timeless mock has it. Its count is a button that shows the next count. Read from `look` when told to look again. */
-interface MetaLine { text: string; count: string; next: string; onCount: () => void }
+interface MetaLine { text: string; count: string; next: string; onCount: () => void; /** How far along the word goal, 0 to 1, when there is one and words are counted. */ goal?: number }
 const metaKey = new PluginKey<DecorationSet>('doc-meta');
 function metaDecorations(doc: PmNode, look: () => MetaLine | null): DecorationSet {
   const line = look();
@@ -156,12 +157,13 @@ function metaDecorations(doc: PmNode, look: () => MetaLine | null): DecorationSe
     count.className = 'doc-meta-count';
     count.title = `Show ${line.next} instead`;
     count.textContent = line.count;
+    if (line.goal !== undefined) { count.dataset.goal = line.goal >= 1 ? 'met' : 'under'; count.style.setProperty('--goal', `${Math.round(line.goal * 100)}%`); }
     count.addEventListener('mousedown', (e) => e.preventDefault());
     count.addEventListener('click', () => look()?.onCount());
     p.append(count);
     return p;
   };
-  return DecorationSet.create(doc, [Decoration.widget(at, draw, { side: -10, key: `meta:${line.text}:${line.count}`, ignoreSelection: true, stopEvent: () => true })]);
+  return DecorationSet.create(doc, [Decoration.widget(at, draw, { side: -10, key: `meta:${line.text}:${line.count}:${line.goal ?? ''}`, ignoreSelection: true, stopEvent: () => true })]);
 }
 const docMeta = (look: () => MetaLine | null) => Extension.create({
   name: 'docMeta',
@@ -283,7 +285,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -391,6 +393,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: extras.outline ? 'Hide the outline' : 'Show the outline', run: extras.onOutline, separated: !extras.onComments },
       ...(extras.onHistory ? [{ label: 'Earlier versions…', keys: HISTORY_KEYS, run: extras.onHistory }] : []),
       ...(extras.onPageSetup ? [{ label: 'Page setup…', run: extras.onPageSetup }] : []),
+      ...(extras.onGoal ? [{ label: 'Word goal…', run: extras.onGoal }] : []),
       extras.font === 'serif'
         ? { label: 'Use the sans-serif font', run: () => extras.onFont('sans') }
         : { label: 'Use a serif font', run: () => extras.onFont('serif') },
@@ -532,6 +535,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         {extras.onComments && text(extras.comments ? `Comments (${extras.comments})` : 'Comments', extras.commentsOpen ? 'Hide comments in the margin' : 'Show comments in the margin', extras.onComments, { pressed: extras.commentsOpen })}
         {extras.onHistory && text('Earlier versions…', `Earlier versions of this document (${HISTORY_KEYS})`, extras.onHistory)}
         {extras.count && <ToolbarItem priority="low">{text(extras.count.label, `Show ${extras.count.next} instead`, extras.count.onNext)}</ToolbarItem>}
+        {extras.onGoal && <ToolbarItem priority="low">{text('Word goal…', 'A number of words to write toward: the count shows how far along you are', extras.onGoal)}</ToolbarItem>}
         <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="strip-btn doc-bar-btn" />
       </ToolbarControls>
       {onTool && !viewing && (
@@ -748,6 +752,10 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const [setup, setSetupState] = useState<PageSetup>(loadSetup);
   const setSetup = (next: PageSetup) => { setSetupState(next); saveSetup(next); };
   const [settingUp, setSettingUp] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [goal, setGoalState] = useState<number | null>(() => wordGoal(path));
+  useEffect(() => { setGoalState(wordGoal(path)); }, [path]);
+  const setGoal = (n: number | null) => { if (!path) return; setWordGoal(path, n); setGoalState(wordGoal(path)); };
   const [symbols, setSymbols] = useState(false);
   useEffect(() => { onComments?.(commentState.comments); }, [commentState.comments, onComments]);
   const askAbout = onTool ? (c: NoteComment) => onTool('comment', commentLine(c, commentState.comments)) : undefined;
@@ -1015,8 +1023,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, []);
   const modified = docs.notebooks.flatMap((nb) => nb.pages).find((pg) => pg.path === path)?.modified ?? 0;
   const edited = relativeTime(modified, Math.max(now, modified));
-  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords), next: COUNT_NEXT[count], onCount: nextCount } : null;
-  const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}` : '';
+  metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
+  const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}|${metaNow.current.goal ?? ''}` : '';
   useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(metaKey, true)); }, [editor, metaText]);
   const outlineFrom = outline.length > 0 && outline[0]!.level === 1 && outline[0]!.pos === 0 ? 1 : 0;
   const outlineNow = useRef(outline);
@@ -1324,6 +1332,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       style={inFrame ? { '--doc-text-w': `${textWidth(setup)}px` } as CSSProperties : undefined}
       onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
       {inFrame && <style>{pageRule(setup, docTitle())}</style>}
+      {goalOpen && <WordGoalDialog goal={goal} words={stats.words} onSet={(n) => { setGoal(n); setGoalOpen(false); }} onClose={() => setGoalOpen(false)} />}
       {inFrame && (
         <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."
           actions={<Button kind="primary" onClick={() => setSettingUp(false)}>Done</Button>}>
@@ -1356,7 +1365,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       {editor && (
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} extras={{
           font, onFont: setFont,
-          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords), next: COUNT_NEXT[count], onNext: nextCount } } : {}),
+          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
           ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
@@ -1470,12 +1479,28 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           It shows only while files are being added. */}
       {(!inFrame || adding > 0) && (
         <footer className="doc-status">
-          {!inFrame && <button type="button" className="doc-count-btn" title={`Show ${COUNT_NEXT[count]} instead`} onClick={nextCount}>{countLabel(count, stats, chosenWords)}</button>}
+          {!inFrame && <button type="button" className="doc-count-btn" title={`Show ${COUNT_NEXT[count]} instead`} onClick={nextCount}>{countLabel(count, stats, chosenWords, goal)}</button>}
           {adding > 0 && <span>Adding {adding === 1 ? 'a file' : `${adding} files`}…</span>}
           {!inFrame && <><span className="spacer" /><span className="doc-saved" data-state={docs.status}>{saving}</span></>}
         </footer>
       )}
     </section>
+  );
+}
+
+/** A word goal for this document: the number to write toward, or none. */
+function WordGoalDialog({ goal, words, onSet, onClose }: { goal: number | null; words: number; onSet: (goal: number | null) => void; onClose: () => void }) {
+  const [value, setValue] = useState(goal ? String(goal) : '');
+  const n = Number(value.replace(/[,\s]/g, ''));
+  const ok = value.trim() !== '' && Number.isInteger(n) && n > 0 && n <= MOST_GOAL;
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Word goal"
+      description={`A number of words to write toward. The count under the title shows how far along you are (${words} now). For this document, on this device.`}
+      actions={<>{goal && <Button onClick={() => onSet(null)}>Remove goal</Button>}<Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ok} onClick={() => onSet(n)}>Set goal</Button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); if (ok) onSet(n); }}>
+        <TextField label="Words" value={value} onChange={setValue} inputMode="numeric" autoFocus />
+      </form>
+    </Dialog>
   );
 }
 
