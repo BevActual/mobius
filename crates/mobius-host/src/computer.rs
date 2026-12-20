@@ -163,10 +163,12 @@ pub trait Computer: Send + Sync {
 
 /// After acting, the window is read again this often until it changes and then holds still for `SETTLE_QUIET_MS`, for
 /// at most `SETTLE_MOST_MS`. Looking often, and finishing as soon as the window holds still, is a good part of what
-/// makes a step feel instant (docs/design/live-instant.md): it was 150 ms between looks, one look still and 2 s at
-/// most. A step that changes nothing the outline shows (a game drawn on a canvas) waits the whole time, so it is short.
+/// makes a step feel instant (docs/design/instant.md): it was 150 ms between looks, one look still and 2 s at most.
+/// A step that changes nothing the outline shows (a game drawn on a canvas, a scroll at the end) waits the whole time,
+/// so it is short: on Andrew's PC a click's change showed within 0.3 to 0.4 s, while steps that changed nothing cost
+/// 1.3 to 1.6 s at 1.2 s. A program slower than this is read again by the model, which the message says.
 const SETTLE_POLL_MS: u64 = 40;
-const SETTLE_MOST_MS: u64 = 1200;
+const SETTLE_MOST_MS: u64 = 700;
 /// How long the window must look the same, after it changed, to count as still (at least one more look).
 const SETTLE_QUIET_MS: u64 = 100;
 /// The most lines of what changed given back after acting.
@@ -749,7 +751,7 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
         }
     }
     match last {
-        None => format!(" Nothing in the window changed within {} seconds.", most.as_secs_f32()),
+        None => format!(" Nothing in the window changed within {} seconds (if the program is slow, read it again).", most.as_secs_f32()),
         Some(after) => format!("\n{}", changes(before, &after)),
     }
 }
