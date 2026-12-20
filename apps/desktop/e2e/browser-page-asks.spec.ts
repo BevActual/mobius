@@ -1,9 +1,10 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
 import { launch, runInPage, views, type Launched } from './harness';
 
-// A page's alert, confirm, prompt and "Leave this page?" are asked in the Browser's strip, in Mobius's
+// A page's alert, confirm, prompt, "Leave this page?" and a site's sign-in are asked in the Browser's strip, in Mobius's
 // look, not in Chromium's grey box over the page; the page waits for the answer and gets it.
 let server: http.Server;
 let origin = '';
@@ -12,6 +13,18 @@ let mobius: Launched | undefined;
 test.beforeEach(async () => {
   server = http.createServer((req, res) => {
     const url = req.url ?? '/';
+    if (url.startsWith('/private')) {
+      // Basic authentication: ann / pw lets the page through.
+      const expected = `Basic ${Buffer.from('ann:pw').toString('base64')}`;
+      if (req.headers.authorization !== expected) {
+        res.writeHead(401, { 'www-authenticate': 'Basic realm="Staff only"', 'content-type': 'text/html' });
+        res.end('<title>refused</title>');
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end('<title>signed in</title>');
+      return;
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(url.startsWith('/leave')
       ? '<title>leave</title><input id="i"><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; });</script>'
@@ -68,11 +81,25 @@ test('alert, confirm and prompt are asked in the strip and the page gets the ans
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
 });
 
-test('Leave this page asks in the strip before the page goes', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
+test('a site that wants a user name and password asks in the strip, and Leave this page asks before going', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
   test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own boxes');
   await expect(titles()).toHaveText(['asks']);
   const address = shell().getByRole('textbox', { name: 'Address or question' });
+  await address.fill(`${origin}/private`);
+  await address.press('Enter');
+  const signIn = await ask().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false);
+  if (!signIn && process.env.MOBIUS_TAURI_LOG && fs.existsSync(process.env.MOBIUS_TAURI_LOG)) {
+    // What the shell said about it: whether Chromium asked Mobius at all.
+    const said = fs.readFileSync(process.env.MOBIUS_TAURI_LOG, 'utf8').split(/\r?\n/).filter((l) => /sign-in|auth|login/i.test(l)).slice(-20);
+    console.log(`[e2e page asks] shell log on sign-in:\n${said.join('\n')}`);
+  }
+  await expect(ask()).toContainText('Sign in to 127.0.0.1');
+  await ask().getByRole('textbox', { name: 'User name' }).fill('ann');
+  await ask().getByLabel('Password').fill('pw');
+  await ask().getByRole('button', { name: 'Sign in' }).click();
+  await expect(titles()).toHaveText(['signed in']);
+
   // A page that asks before it is left. Chromium asks only once the person has used the page, which a test cannot
   // always give it; then the page leaves without asking, which is also what Chrome does.
   await address.fill(`${origin}/leave`);
