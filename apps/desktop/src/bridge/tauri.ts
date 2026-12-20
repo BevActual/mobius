@@ -198,6 +198,7 @@ export function createTauriBridge(): MobiusBridge {
       showMain: () => call('mini', 'showMain', [], () => null).then(() => undefined),
       setOnTop: (onTop) => call('mini', 'setOnTop', [onTop], () => null).then(() => undefined),
       onChange: (listener) => on<boolean>('mobius:mini', listener, () => call('mini', 'isOpen', [], () => false)),
+      onKeys: (listener) => on<unknown>('mobius:card-keys', () => listener()),
     },
     clipboard: {
       watch: (on) => call('clipboard', 'watch', [on], () => ({ on: false })),
@@ -223,6 +224,7 @@ export function createTauriBridge(): MobiusBridge {
       onState: (listener) => on<LiveBarView | null>('mobius:live-bar', (view) => listener(view && typeof view === 'object' ? view : null)),
       act: (action, ask) => call('liveBar', 'act', ask === undefined ? [action] : [action, ask], () => null).then(() => undefined),
       onAct: (listener) => on<unknown>('mobius:live-bar-act', (pressed) => { const press = parseLiveBarPress(pressed); if (press) listener(press.action, press.ask); }),
+      card: () => call('liveBar', 'card', [], () => null).then(() => undefined),
       onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
       answerBorrow: (answer) => call('borrow', 'answer', [answer], () => null).then(() => undefined),
     },
