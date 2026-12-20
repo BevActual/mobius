@@ -488,26 +488,6 @@ mod chromium {
                 i32::from(!allowed)
             }
 
-            // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.
-            fn auth_credentials(&self, browser: Option<&mut cef::Browser>, origin_url: Option<&CefString>, is_proxy: i32, host: Option<&CefString>, port: i32, realm: Option<&CefString>, _scheme: Option<&CefString>, callback: Option<&mut AuthCallback>) -> i32 {
-                eprintln!("mobius: page sign-in asked by {} (proxy {is_proxy})", host.map(CefString::to_string).unwrap_or_default());
-                let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
-                let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
-                let url = origin_url.map(CefString::to_string).filter(|u| !u.is_empty()).unwrap_or(page);
-                let realm = realm.map(CefString::to_string).unwrap_or_default();
-                let proxy = (is_proxy != 0).then(|| format!("{}:{port}", host.map(CefString::to_string).unwrap_or_default()));
-                let request = mobius_host::page_asks::Request { url: &url, kind: mobius_host::page_asks::Kind::SignIn { proxy: is_proxy != 0 }, site: proxy.as_deref(), message: &realm, default: "" };
-                bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
-                    post_to_ui(move || {
-                        if reply.ok {
-                            callback.cont(Some(&CefString::from(reply.user.as_str())), Some(&CefString::from(reply.password.as_str())));
-                        } else {
-                            callback.cancel();
-                        }
-                    });
-                }));
-                1
-            }
         }
     }
 
