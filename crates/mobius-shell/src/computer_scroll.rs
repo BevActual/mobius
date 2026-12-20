@@ -22,6 +22,12 @@ pub fn settled(reads: &[f64], still: usize) -> Option<f64> {
     (reads.len() >= still && reads[reads.len() - still..].iter().all(|r| (r - last).abs() < 1e-6)).then_some(last)
 }
 
+/// How many wheel notches go about as far as `lines` lines scrolled by a control itself: a notch is about 2.5 of
+/// those lines (100 px against 40 on the PC). At least one, at most 20.
+pub fn notches(lines: i32) -> u32 {
+    ((lines.unsigned_abs() * 2 + 2) / 5).clamp(1, 20)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +47,13 @@ mod tests {
         assert_eq!(settled(&[1.0, 2.0, 3.0, 3.0, 3.0], 3), Some(3.0));
         assert_eq!(settled(&[1.0, 2.0, 3.0, 3.0], 3), None);
         assert_eq!(settled(&[], 3), None);
+    }
+
+    #[test]
+    fn a_notch_goes_about_two_and_a_half_lines() {
+        assert_eq!(super::notches(1), 1);
+        assert_eq!(super::notches(-3), 1);
+        assert_eq!(super::notches(10), 4);
+        assert_eq!(super::notches(50), 20);
     }
 }

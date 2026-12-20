@@ -44,6 +44,22 @@ use windows::core::{BSTR, w};
 
 const CLOSED: &str = "That window has closed. Use computer.windows to see what is open now.";
 
+/// The element under a point, checked to be in the window named (or a menu it has open).
+fn element_at(window: u64, x: i32, y: i32) -> Result<IUIAutomationElement, String> {
+    let automation = automation()?;
+    let failed = |_| "Windows could not read that window.".to_owned();
+    let cache = cache_request(&automation).map_err(failed)?;
+    // SAFETY: plain queries; the element is checked to be in the window named.
+    unsafe {
+        let point = POINT { x, y };
+        let under = WindowFromPoint(point);
+        if !with_menus(hwnd(window)).contains(&GetAncestor(under, GA_ROOT)) {
+            return Err(format!("The point {x},{y} on the screen is covered by another window there, or is outside this one. For computer.click_at, measure x and y on this window's picture from computer.look; don't look for another window."));
+        }
+        automation.ElementFromPointBuildCache(point, &cache).map_err(failed)
+    }
+}
+
 /// One control matching the target, with the element itself to act on.
 fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Control), String> {
     let automation = automation()?;
@@ -51,18 +67,9 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
     let cache = cache_request(&automation).map_err(failed)?;
     match target {
         Target::Point { x, y } => {
-            // SAFETY: plain queries; the element is checked to be in the window named.
-            unsafe {
-                let point = POINT { x: *x, y: *y };
-                let under = WindowFromPoint(point);
-                // On the window, or on a menu it has open.
-                if !with_menus(hwnd(window)).contains(&GetAncestor(under, GA_ROOT)) {
-                    return Err(format!("The point {x},{y} on the screen is covered by another window there, or is outside this one. For computer.click_at, measure x and y on this window's picture from computer.look; don't look for another window."));
-                }
-                let element = automation.ElementFromPointBuildCache(point, &cache).map_err(failed)?;
-                let control = control_of(&element, 0).ok_or_else(|| format!("Nothing can be clicked at {x},{y}."))?;
-                Ok((element, control))
-            }
+            let element = element_at(window, *x, *y)?;
+            let control = control_of(&element, 0).ok_or_else(|| format!("Nothing can be clicked at {x},{y}."))?;
+            Ok((element, control))
         }
         Target::Control { name, role: kind, index } => {
             let wanted = name.trim().to_lowercase();
@@ -343,24 +350,31 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
         // Keys can open a menu (Alt, F10, Shift+F10): it is waited for as after a click.
         Action::Keys { keys } => borrow(Needs::Keys, theirs, window, MENU_WAIT, || press_keys(keys)),
         Action::Scroll { target, lines, sideways } => {
-            if matches!(target, Target::Control { .. }) {
-                let (element, control) = element_of(window, target)?;
+            // A point scrolls what is under it by itself too, as a named control does (the list it is in, found by
+            // walking up): on the PC a point over a list item that isn't a control of its own was refused, and the
+            // wheel there went 100 px a line against 40 by name.
+            let (element, at) = match target {
+                Target::Control { .. } => {
+                    let (element, control) = element_of(window, target)?;
+                    (Some(element), center(&control))
+                }
+                Target::Point { x, y } => (element_at(window, *x, *y).ok(), (*x, *y)),
+            };
+            if let Some(element) = &element {
                 let before = shown_windows(window_pid(window));
-                if scroll_by_itself(&element, *lines, *sideways) {
+                if scroll_by_itself(element, *lines, *sideways) {
                     kept_their_front(theirs, window, &before, Duration::ZERO);
-                    glide_to(center(&control));
+                    glide_to(at);
                     return Ok(());
                 }
             }
-            let at = match target {
-                Target::Point { x, y } => (*x, *y),
-                Target::Control { .. } => center(&element_of(window, target)?.1),
-            };
             // The wheel turns up for positive amounts; a positive `lines` scrolls down, or right sideways.
             let (flag, amount) = if *sideways { (MOUSEEVENTF_HWHEEL, lines * 120) } else { (MOUSEEVENTF_WHEEL, -lines * 120) };
             show_at(at);
-            // One notch at a time, a moment apart: a browser glides each notch and one huge turn is cut short.
-            let notches = lines.unsigned_abs().clamp(1, 50);
+            // One notch at a time, a moment apart: a browser glides each notch and one huge turn is cut short. A notch
+            // goes about 2.5 times as far as a line scrolled by the control itself (100 px against 40 on the PC), so
+            // `lines` means about the same distance either way.
+            let notches = crate::computer_scroll::notches(*lines);
             let notch = amount.signum() * 120;
             borrow(Needs::Mouse, theirs, window, Duration::ZERO, || {
                 send(&[move_to(at.0, at.1)])?;
