@@ -54,6 +54,23 @@ impl Downloads {
         Downloads { dir, records: Vec::new(), counter: 0 }
     }
 
+    /// Saves new downloads in `dir` from now on; what is listed stays.
+    pub fn set_dir(&mut self, dir: PathBuf) {
+        self.dir = dir;
+    }
+
+    /// The download saved at `from` was moved to `to` before any byte arrived (the person chose the place in the
+    /// system's Save As box): it is followed there.
+    pub fn moved(&mut self, from: &Path, to: &Path) {
+        if let Some(r) = self.records.iter_mut().find(|r| r.state == State::Downloading && r.path == from) {
+            r.path = to.to_path_buf();
+            if let Some(name) = to.file_name() {
+                r.name = name.to_string_lossy().into_owned();
+                r.risky = is_risky(&r.name);
+            }
+        }
+    }
+
     pub fn list(&self) -> Value {
         Value::Array(self.records.iter().map(|r| json!({ "id": r.id, "name": r.name, "state": r.state.word(), "received": r.received, "total": r.total, "risky": r.risky })).collect())
     }
@@ -169,6 +186,21 @@ mod tests {
         std::fs::write(&first.path, "x").unwrap();
         d.finish(&first.id, State::Done);
         assert_eq!(d.accept("a.txt", 1).unwrap().path.file_name().unwrap(), "a (2).txt");
+    }
+
+    #[test]
+    fn a_new_folder_takes_new_downloads_and_a_download_saved_elsewhere_is_followed() {
+        let (mut d, dir) = downloads();
+        let first = d.accept("a.txt", 4).unwrap();
+        d.set_dir(dir.path().join("Chosen"));
+        let second = d.accept("b.txt", 4).unwrap();
+        assert_eq!(second.path, dir.path().join("Chosen").join("b.txt"));
+        let picked = dir.path().join("Elsewhere").join("report.exe");
+        d.moved(&first.path, &picked);
+        assert_eq!(d.list()[0]["name"], "report.exe");
+        assert_eq!(d.list()[0]["risky"], true);
+        assert!(d.progress_path(&picked, 4, 4), "progress follows the new place");
+        assert_eq!(d.list().as_array().unwrap().len(), 2, "the list stays");
     }
 
     #[test]
