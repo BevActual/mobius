@@ -750,6 +750,8 @@ pub struct Bridge {
     /// What web pages may use (camera, microphone, screen, location, notifications), per site.
     site_permissions: Mutex<crate::site_permissions::SitePermissions>,
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
+    /// What pages ask the person in a box (alert, confirm, prompt, leave this page, sign in), waiting on the strip.
+    page_asks: Mutex<crate::page_asks::PageAsks>,
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
@@ -933,6 +935,7 @@ impl Bridge {
             history,
             site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
+            page_asks: Mutex::new(crate::page_asks::PageAsks::new()),
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
             default_downloads_dir: Mutex::new(None),
@@ -1239,6 +1242,15 @@ impl Bridge {
                 let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which request?".into()))?;
                 let answered = lock(&self.site_permissions).answer(id, arg(1).as_bool().unwrap_or(false), arg(2).as_bool().unwrap_or(false));
                 self.site_permissions_changed();
+                Ok(json!(answered))
+            }
+            ("sitePermissions", "pageAsks") => Ok(Value::Array(lock(&self.page_asks).waiting().iter().map(crate::page_asks::Asked::to_json).collect())),
+            ("sitePermissions", "answerPage") => {
+                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which ask?".into()))?;
+                let text = |v: &Value| v.as_str().unwrap_or("").to_owned();
+                let reply = crate::page_asks::Reply { ok: arg(1).as_bool().unwrap_or(false), text: text(&arg(2)["text"]), user: text(&arg(2)["user"]), password: text(&arg(2)["password"]) };
+                let answered = lock(&self.page_asks).answer(id, reply, arg(2)["quiet"].as_bool().unwrap_or(false));
+                self.page_asks_changed();
                 Ok(json!(answered))
             }
             ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
@@ -2456,11 +2468,38 @@ impl Bridge {
     /// A tab closed (`now` is `None`) or moved to the address `now`: a prompt from a site it left goes away, refused,
     /// and what it was allowed this time only there is taken back.
     pub fn site_permission_tab_moved(&self, tab: &str, now: Option<&str>) {
+        let asked = lock(&self.page_asks).waiting().iter().any(|a| a.tab == tab);
+        lock(&self.page_asks).tab_moved(tab, now);
+        if asked && now.is_none() {
+            self.page_asks_changed();
+        }
         let (changed, undo) = lock(&self.site_permissions).tab_moved(tab, now);
         if changed {
             self.site_permissions_changed();
         }
         self.take_back_grants(undo);
+    }
+
+    /// A page in `tab` asks the person something in a box of its own (an alert, a confirm, a prompt, whether to leave,
+    /// a sign-in). `answer` gets the reply once the person answers on the Browser's strip, or Cancel when the ask goes
+    /// away first; at once for a page the person quietened.
+    pub fn page_asked(&self, tab: &str, request: &crate::page_asks::Request<'_>, answer: crate::page_asks::Answer) {
+        let asked = lock(&self.page_asks).ask(tab, request, answer);
+        if asked.is_some() {
+            self.page_asks_changed();
+        }
+    }
+
+    /// The page in `tab` no longer waits (it navigated, closed, or the engine took its box back): its ask goes away.
+    pub fn page_ask_gone(&self, tab: &str) {
+        if lock(&self.page_asks).cancel_tab(tab) {
+            self.page_asks_changed();
+        }
+    }
+
+    fn page_asks_changed(&self) {
+        let waiting: Vec<Value> = lock(&self.page_asks).waiting().iter().map(crate::page_asks::Asked::to_json).collect();
+        (self.emit)("mobius:page-asks-waiting", Value::Array(waiting));
     }
 
     /// The engine took back the prompt it asked for in `tab`: the Browser stops showing it.

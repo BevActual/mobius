@@ -1,6 +1,6 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import type { BrowserSettings, ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
+import type { BrowserSettings, ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState, PageAsk } from '@mobius/shared';
 import { parseBorrowNotice, parseLauncherAnswer, parseLiveBarPress } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -1457,6 +1457,9 @@ export function createTauriBridge(): MobiusBridge {
       list: () => call('sitePermissions', 'list', [], () => []),
       forget: (origin) => call('sitePermissions', 'forget', [origin], () => false),
       onWaiting: (listener) => on<SitePermissionAsk[]>('mobius:site-permissions-waiting', listener),
+      pageAsks: () => call('sitePermissions', 'pageAsks', [], () => []),
+      answerPage: (id, ok, reply) => call('sitePermissions', 'answerPage', [id, ok, reply ?? {}], () => false),
+      onPageAsks: (listener) => on<PageAsk[]>('mobius:page-asks-waiting', listener),
       onKept: (listener) => on<SitePermissionKept[]>('mobius:site-permissions-kept', listener),
     },
     bookmarks: {

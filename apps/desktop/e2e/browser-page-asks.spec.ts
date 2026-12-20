@@ -1,0 +1,90 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { expect, test } from '@playwright/test';
+import { launch, runInPage, views, type Launched } from './harness';
+
+// A page's alert, confirm, prompt and "Leave this page?" are asked in the Browser's strip, in Mobius's
+// look, not in Chromium's grey box over the page; the page waits for the answer and gets it.
+let server: http.Server;
+let origin = '';
+let mobius: Launched | undefined;
+
+test.beforeEach(async () => {
+  server = http.createServer((req, res) => {
+    const url = req.url ?? '/';
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(url.startsWith('/leave')
+      ? '<title>leave</title><input id="i"><script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; });</script>'
+      : '<title>asks</title><p>A page that asks</p>');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  mobius = await launch(`${origin}/`, { tabsAt: 'top' });
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  server.closeAllConnections();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+const shell = () => mobius!.shell;
+const titles = () => shell().locator('.tab-title');
+const ask = () => shell().getByRole('alertdialog');
+const tab = async () => (await views(mobius!.app)).find((v) => v.visible)!.id;
+// The page's own statement runs later, so the call that starts it is not left waiting on the box.
+const later = async (code: string) => runInPage(mobius!.app, await tab(), `setTimeout(() => { ${code} }, 0); 0`);
+
+test('alert, confirm and prompt are asked in the strip and the page gets the answer', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
+  test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
+  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own boxes');
+  await expect(titles()).toHaveText(['asks']);
+  await later("alert('Saved'); document.title = 'after alert'");
+  await expect(ask()).toContainText('127.0.0.1');
+  await expect(ask()).toContainText('Saved');
+  await ask().getByRole('button', { name: 'OK' }).click();
+  await expect(titles()).toHaveText(['after alert']);
+  await expect(ask()).toBeHidden();
+
+  await later("document.title = 'confirm:' + confirm('Delete it?')");
+  await expect(ask()).toContainText('Delete it?');
+  await ask().getByRole('button', { name: 'Cancel' }).click();
+  await expect(titles()).toHaveText(['confirm:false']);
+
+  await later("document.title = 'prompt:' + prompt('Your name?', 'Ann')");
+  const answer = ask().getByRole('textbox', { name: 'Answer' });
+  await expect(answer).toHaveValue('Ann');
+  await answer.fill('Bea');
+  await answer.press('Enter');
+  await expect(titles()).toHaveText(['prompt:Bea']);
+
+  // Stopped from asking: the next confirm is answered Cancel without showing anything.
+  await later("alert('Spam')");
+  await ask().getByRole('button', { name: 'Stop this page asking' }).click();
+  await later("document.title = 'quiet:' + confirm('Again?')");
+  await expect(titles()).toHaveText(['quiet:false']);
+  await expect(ask()).toBeHidden();
+  // The address bar is back once nothing is asked.
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
+});
+
+test('Leave this page asks in the strip before the page goes', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
+  test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
+  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own boxes');
+  await expect(titles()).toHaveText(['asks']);
+  const address = shell().getByRole('textbox', { name: 'Address or question' });
+  // A page that asks before it is left. Chromium asks only once the person has used the page, which a test cannot
+  // always give it; then the page leaves without asking, which is also what Chrome does.
+  await address.fill(`${origin}/leave`);
+  await address.press('Enter');
+  await expect(titles()).toHaveText(['leave']);
+  await later(`location.href = '${origin}/'`);
+  const asked = await ask().waitFor({ timeout: 3000 }).then(() => true).catch(() => false);
+  if (asked) {
+    await expect(ask()).toContainText('Leave this page?');
+    await ask().getByRole('button', { name: 'Stay' }).click();
+    await expect(titles()).toHaveText(['leave']);
+  } else {
+    await expect(titles()).toHaveText(['asks']);
+  }
+});

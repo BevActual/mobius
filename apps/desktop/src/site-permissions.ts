@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SitePermissionAsk, SitePermissionKind } from '@mobius/shared';
+import type { PageAsk, SitePermissionAsk, SitePermissionKind } from '@mobius/shared';
 
 const THING: Record<Exclude<SitePermissionKind, 'notifications'>, string> = { camera: 'camera', microphone: 'microphone', screen: 'screen', location: 'location' };
 
@@ -41,4 +41,27 @@ export function useSitePermissionsWaiting(): SitePermissionAsk[] {
     return () => { live = false; off(); };
   }, [api]);
   return waiting;
+}
+
+/** What pages are asking in a box of their own (alert, confirm, prompt, leave, sign in), from the host. Empty outside the app. */
+export function usePageAsksWaiting(): PageAsk[] {
+  const api = window.mobius.sitePermissions;
+  const [waiting, setWaiting] = useState<PageAsk[]>([]);
+  useEffect(() => {
+    if (!api?.pageAsks || !api.onPageAsks) return undefined;
+    let live = true;
+    void api.pageAsks().then((w) => { if (live) setWaiting(w); }).catch(() => {});
+    const off = api.onPageAsks((w) => setWaiting(w));
+    return () => { live = false; off(); };
+  }, [api]);
+  return waiting;
+}
+
+/** The words a page ask leads with: who asks and what about, as the strip's text says it. */
+export function pageAskLine(ask: PageAsk): string {
+  switch (ask.kind) {
+    case 'leave': return ask.reload ? 'Reload this page? Changes you made may not be saved.' : 'Leave this page? Changes you made may not be saved.';
+    case 'signIn': return ask.proxy ? `The proxy ${ask.site} wants you to sign in` : `Sign in to ${ask.site}`;
+    default: return ask.message ? `${ask.site} says: ${ask.message}` : `${ask.site} says`;
+  }
 }
