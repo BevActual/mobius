@@ -21,15 +21,23 @@ const MAX_TABS: usize = 200;
 const MAX_DEVICES: usize = 20;
 const MAX_URL: usize = 2048;
 
-/// One page as it is kept in the synced file: its title and its time (added or last visited).
-type Pages = BTreeMap<String, (String, i64)>;
+/// One page as it is kept in the synced file: its title, its time (added or last visited), and for a bookmark its
+/// folder and place there.
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Page {
+    title: String,
+    at: i64,
+    folder: String,
+    order: i64,
+}
+type Pages = BTreeMap<String, Page>;
 
 fn pages_of_bookmarks(rows: &[Bookmark]) -> Pages {
-    rows.iter().map(|b| (b.url.clone(), (b.title.clone(), b.added))).collect()
+    rows.iter().map(|b| (b.url.clone(), Page { title: b.title.clone(), at: b.added, folder: b.folder.clone(), order: b.order })).collect()
 }
 
 fn pages_of_history(rows: &[Entry]) -> Pages {
-    rows.iter().map(|e| (e.url.clone(), (e.title.clone(), e.visited))).collect()
+    rows.iter().map(|e| (e.url.clone(), Page { title: e.title.clone(), at: e.visited, ..Page::default() })).collect()
 }
 
 fn read_pages(v: Option<&Value>, time: &str) -> Pages {
@@ -40,13 +48,29 @@ fn read_pages(v: Option<&Value>, time: &str) -> Pages {
         }
         let title = page.get("title").and_then(Value::as_str).unwrap_or("").to_owned();
         let at = page.get(time).and_then(Value::as_i64).unwrap_or(0);
-        out.insert(url.clone(), (title, at));
+        let folder = page.get("folder").and_then(Value::as_str).unwrap_or("").to_owned();
+        let order = page.get("order").and_then(Value::as_i64).unwrap_or(0);
+        out.insert(url.clone(), Page { title, at, folder, order });
     }
     out
 }
 
 fn write_pages(pages: &Pages, time: &str) -> Value {
-    Value::Object(pages.iter().map(|(url, (title, at))| (url.clone(), json!({ "title": title, time: at }))).collect::<Map<_, _>>())
+    Value::Object(
+        pages
+            .iter()
+            .map(|(url, p)| {
+                let mut v = json!({ "title": p.title, time: p.at });
+                if !p.folder.is_empty() {
+                    v["folder"] = json!(p.folder);
+                }
+                if p.order != 0 {
+                    v["order"] = json!(p.order);
+                }
+                (url.clone(), v)
+            })
+            .collect::<Map<_, _>>(),
+    )
 }
 
 fn read(path: &Path) -> Option<Value> {
@@ -127,7 +151,7 @@ impl Sync {
             let mut next = carried(&file_h, &base_h, &pages_of_history(history));
             // The file keeps only as many as a store does: the oldest go, here and everywhere.
             if next.len() > mobius_store::history::MAX_ENTRIES {
-                let mut by_time: Vec<(&String, i64)> = next.iter().map(|(u, (_, t))| (u, *t)).collect();
+                let mut by_time: Vec<(&String, i64)> = next.iter().map(|(u, p)| (u, p.at)).collect();
                 by_time.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
                 let keep: std::collections::HashSet<String> = by_time.into_iter().take(mobius_store::history::MAX_ENTRIES).map(|(u, _)| u.clone()).collect();
                 next.retain(|u, _| keep.contains(u));
@@ -174,8 +198,8 @@ impl Sync {
             None => (base_h, None),
         };
         write_if_changed(&self.state, &json!({ "bookmarks": write_pages(&file_b, "added"), "history": write_pages(&kept_h, "visited") }))?;
-        let bookmarks = next_b.into_iter().map(|(url, (title, added))| Bookmark { url, title, added }).collect();
-        let history = next_h.map(|h| h.into_iter().map(|(url, (title, visited))| Entry { url, title, visited }).collect());
+        let bookmarks = next_b.into_iter().map(|(url, p)| Bookmark { url, title: p.title, added: p.at, folder: p.folder, order: p.order }).collect();
+        let history = next_h.map(|h| h.into_iter().map(|(url, p)| Entry { url, title: p.title, visited: p.at }).collect());
         Ok((bookmarks, history))
     }
 
@@ -232,19 +256,20 @@ mod tests {
     use super::*;
 
     fn b(url: &str, title: &str, added: i64) -> Bookmark {
-        Bookmark { url: url.into(), title: title.into(), added }
+        Bookmark { url: url.into(), title: title.into(), added, ..Bookmark::default() }
     }
 
     #[test]
     fn a_page_added_elsewhere_is_never_taken_for_one_removed_here() {
-        let file: Pages = [("https://there.example/".to_owned(), ("There".to_owned(), 5))].into();
-        let base: Pages = [("https://gone.example/".to_owned(), ("Gone".to_owned(), 1)), ("https://same.example/".to_owned(), ("Same".to_owned(), 2))].into();
-        let here: Pages = [("https://same.example/".to_owned(), ("Same, renamed".to_owned(), 2)), ("https://new.example/".to_owned(), ("New".to_owned(), 3))].into();
+        let p = |title: &str, at: i64| Page { title: title.into(), at, ..Page::default() };
+        let file: Pages = [("https://there.example/".to_owned(), p("There", 5))].into();
+        let base: Pages = [("https://gone.example/".to_owned(), p("Gone", 1)), ("https://same.example/".to_owned(), p("Same", 2))].into();
+        let here: Pages = [("https://same.example/".to_owned(), p("Same, renamed", 2)), ("https://new.example/".to_owned(), p("New", 3))].into();
         let mut file = file;
-        file.insert("https://gone.example/".into(), ("Gone".into(), 1));
+        file.insert("https://gone.example/".into(), p("Gone", 1));
         let out = carried(&file, &base, &here);
         assert_eq!(out.keys().map(String::as_str).collect::<Vec<_>>(), ["https://new.example/", "https://same.example/", "https://there.example/"]);
-        assert_eq!(out["https://same.example/"].0, "Same, renamed");
+        assert_eq!(out["https://same.example/"].title, "Same, renamed");
     }
 
     #[test]
@@ -267,10 +292,18 @@ mod tests {
         // The first removes B; the second, not having synced since, still sends what it has: B stays removed.
         let less = [b("https://a.example/", "A", 1)];
         one.send(&less, None, "", "", &[], 0).unwrap();
-        one.take(&less, None).unwrap();
+        let (now_one, _) = one.take(&less, None).unwrap();
         two.send(&got_two, None, "", "", &[], 0).unwrap();
         let (after, _) = two.take(&got_two, None).unwrap();
         assert_eq!(after.iter().map(|x| x.url.as_str()).collect::<Vec<_>>(), ["https://a.example/", "https://c.example/"]);
+        // A bookmark moved into a folder on one is in that folder, at that place, on the other.
+        let moved: Vec<Bookmark> = now_one.into_iter().map(|mut x| { if x.url == "https://c.example/" { x.folder = "Bookmarks bar/Work".into(); x.order = 3; } x }).collect();
+        one.send(&moved, None, "", "", &[], 0).unwrap();
+        one.take(&moved, None).unwrap();
+        two.send(&after, None, "", "", &[], 0).unwrap();
+        let (last, _) = two.take(&after, None).unwrap();
+        let c = last.iter().find(|x| x.url == "https://c.example/").unwrap();
+        assert_eq!((c.folder.as_str(), c.order), ("Bookmarks bar/Work", 3));
     }
 
     #[test]

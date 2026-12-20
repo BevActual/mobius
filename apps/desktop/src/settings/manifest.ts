@@ -164,13 +164,25 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'general', label: 'General', rows: [
         row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+        row('default-zoom', 'Page zoom', 'How big pages are shown, for sites you have not zoomed yourself.', 'zoom', 'page size', 'text size', 'magnify', 'bigger', 'smaller', 'percent'),
+        row('spellcheck', 'Spelling', 'Underline misspelled words in what you type into web pages, in the languages you choose.', 'spell check', 'spellcheck', 'spelling', 'dictionary', 'languages', 'typos'),
+      ] },
+      { id: 'privacy', label: 'Privacy', rows: [
+        row('third-party-cookies', 'Block third-party cookies', 'Sites cannot use cookies inside other sites, which is how adverts follow you around the web.', 'cookies', 'third party', 'tracking', 'trackers', 'adverts', 'ads', 'cross-site'),
+        row('https-only', 'Always use secure connections', 'Open every page over https, with a warning before a site that does not have it.', 'https only', 'https-first', 'secure', 'encryption', 'http', 'insecure', 'padlock'),
+        row('clear-on-exit', 'Clear cookies and site data when Mobius closes', 'Sign out of every site and forget what sites stored each time you close Mobius.', 'clear on exit', 'delete cookies', 'forget', 'sign out', 'site data', 'on close'),
+        row('clear-data', 'Clear browsing data', 'Remove cookies and site data, cached files, and the pages you visited.', 'clear browsing data', 'delete cookies', 'clear cache', 'cached files', 'site data', 'wipe', 'reset'),
+      ] },
+      { id: 'downloads', label: 'Downloads', rows: [
+        row('download-folder', 'Save downloads in', 'The folder files from web pages go to.', 'downloads folder', 'download location', 'save to', 'where downloads go'),
+        row('ask-where', 'Ask where to save each file', 'Choose the folder and name each time you download something.', 'save as', 'ask where', 'choose folder', 'download prompt'),
       ] },
       { id: 'sites', label: 'Sites', rows: [
         row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke'),
         row('site-permissions', 'Camera, microphone and more', 'Sites you allowed on every visit to use your camera, microphone, screen, location or notifications.', 'camera', 'microphone', 'webcam', 'mic', 'screen sharing', 'location', 'notifications', 'site permissions', 'allow', 'block', 'forget'),
       ] },
       { id: 'network', label: 'Network', rows: [row('private-addresses', 'Local addresses', 'Let Mobius use addresses on this computer or your local network. Off by default, so a web page cannot steer it at your router or a local service.', 'local network', 'localhost', 'private', 'lan', 'intranet', '127.0.0.1', '192.168', 'router', 'ssrf', 'security')] },
-      { id: 'bookmarks', label: 'Bookmarks', rows: [row('bring-over', 'Bring over from another browser', 'Copy bookmarks and history from Chrome, Edge or Brave on this computer.', 'import', 'chrome', 'edge', 'brave', 'switch browser', 'bring over', 'migrate', 'history'), row('saved-pages', 'Bookmarks', 'Pages you saved with the star next to the address.', 'bookmarks', 'favourites', 'favorites', 'saved pages', 'star', 'remove bookmark')] },
+      { id: 'bookmarks', label: 'Bookmarks', rows: [row('bring-over', 'Bring over from another browser', 'Copy bookmarks and history from Chrome, Edge or Brave on this computer.', 'import', 'chrome', 'edge', 'brave', 'switch browser', 'bring over', 'migrate', 'history'), row('saved-pages', 'Bookmarks', 'Pages you saved with the star next to the address, by folder, and the bookmarks bar.', 'bookmarks', 'favourites', 'favorites', 'saved pages', 'star', 'remove bookmark', 'bookmarks bar', 'bookmark folders', 'bookmarks manager', 'organize bookmarks')] },
       { id: 'history', label: 'History', rows: [
         row('keep-history', 'Keep browsing history', 'Remember the pages you visit, on this computer only.', 'browsing history', 'remember', 'pages visited', 'privacy', 'off'),
         row('history-list', 'Pages you visited', 'Search the pages you visited, remove one, or clear them all.', 'browsing history', 'clear history', 'search history', 'delete', 'visited'),

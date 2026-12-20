@@ -17,6 +17,23 @@ pub const PRIVATE_SWITCHES: [&str; 3] = [
     "disable-field-trial-config",
 ];
 
+/// Chromium features turned off: AI Mode's eligibility check with Google (`www.google.com/async/folae`), sent at every
+/// start whatever the search engine. Added to the `disable-features` Chromium already has (`with_features_off`), never in
+/// place of it: CEF's own value replaced is what hangs the start.
+pub const OFF_FEATURES: [&str; 2] = ["AimServerEligibilityEnabled", "AimServerRequestOnStartupEnabled"];
+
+/// A `disable-features` value with `OFF_FEATURES` added to what it already lists, each once.
+#[must_use]
+pub fn with_features_off(had: &str) -> String {
+    let mut all: Vec<&str> = had.split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+    for feature in OFF_FEATURES {
+        if !all.contains(&feature) {
+            all.push(feature);
+        }
+    }
+    all.join(",")
+}
+
 /// Profile settings written before Chromium starts: Chromium's own download bubble off (Mobius has its Downloads list),
 /// and the profile's background calls that are not about security off. Chromium refuses some of these through its
 /// preference API in the signed build, while it reads the file at start.
@@ -154,11 +171,19 @@ mod tests {
     }
 
     #[test]
+    fn features_are_added_to_what_chromium_already_turns_off() {
+        assert_eq!(with_features_off(""), "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled");
+        assert_eq!(with_features_off("A, B"), "A,B,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled", "CEF's own stay first");
+        assert_eq!(with_features_off("AimServerEligibilityEnabled,C"), "AimServerEligibilityEnabled,C,AimServerRequestOnStartupEnabled");
+    }
+
+    #[test]
     fn security_traffic_is_never_switched_off() {
         for kept in ["disable-background-networking", "disable-component-update", "safebrowsing-disable-auto-update", "disable-client-side-phishing-detection"] {
             assert!(!PRIVATE_SWITCHES.contains(&kept), "{kept} would turn off Safe Browsing or CRLSet updates");
         }
         assert!(PRIVATE_SWITCHES.iter().all(|s| !s.starts_with("disable-features") && !s.contains('=')), "plain switches only");
+        assert!(OFF_FEATURES.iter().all(|f| !f.to_ascii_lowercase().contains("safebrowsing") && !f.contains("Component")), "nothing about security");
         assert!(!QUIET_PREFS.iter().any(|(g, n, v)| *g == "safebrowsing" && *n == "enabled" && *v != PrefValue::Bool(true)));
     }
 }

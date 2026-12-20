@@ -77,7 +77,10 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   console.log(`[e2e privacy] hosts a fresh profile contacted: ${hosts.join(', ') || '(none)'}`);
   const local = new URL(fixture.origin).hostname;
   // wpad is the local network's proxy discovery (Windows' "detect settings automatically"), not a call to Google.
-  const unexpected = hosts.filter((h) => h !== local && h !== 'localhost' && h !== 'wpad' && !SECURITY_HOSTS.some((r) => r.test(h)));
+  // The update service's own CSP reports (csp.withgoogle.com/csp/clientupdate-aus/…) go with the component updater,
+  // which is kept; any other report there (Google search's, say) is a call home.
+  const updaterReportsOnly = [...text.matchAll(/"url":"https:\/\/csp\.withgoogle\.com(\/[^"]*)"/g)].every((m) => m[1]!.startsWith('/csp/clientupdate-aus/'));
+  const unexpected = hosts.filter((h) => h !== local && h !== 'localhost' && h !== 'wpad' && !(h === 'csp.withgoogle.com' && updaterReportsOnly) && !SECURITY_HOSTS.some((r) => r.test(h)));
   for (const host of unexpected) console.log(`[e2e privacy] ${host}: ${whoAsked(text, host).join(' | ') || '(only named, never requested)'}`);
   expect(unexpected, 'background calls that are not the page or security').toEqual([]);
 });

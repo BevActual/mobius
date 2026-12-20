@@ -750,6 +750,19 @@ pub struct Bridge {
     /// What web pages may use (camera, microphone, screen, location, notifications), per site.
     site_permissions: Mutex<crate::site_permissions::SitePermissions>,
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
+    /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
+    browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
+    browser_settings_file: PathBuf,
+    /// The computer's Downloads folder, for when no folder of the person's is chosen.
+    default_downloads_dir: Mutex<Option<PathBuf>>,
+    browser_hooks: OnceLock<BrowserHooks>,
+}
+
+/// How the page engine is told of the Browser's settings: `apply` sets Chromium profile settings while it runs (the
+/// shell also writes them before Chromium starts), and `clear` clears cookies and site data or cached files now.
+pub struct BrowserHooks {
+    pub apply: Box<dyn Fn(Vec<(String, Value)>) + Send + Sync>,
+    pub clear: Box<dyn Fn(crate::browser_settings::Clear) -> Result<(), String> + Send + Sync>,
 }
 
 /// At most this many agent runs start from one look at new mail, so a flood of mail cannot start a flood of runs.
@@ -920,6 +933,10 @@ impl Bridge {
             history,
             site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
+            browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
+            browser_settings_file: data_dir.join("browser-settings.json"),
+            default_downloads_dir: Mutex::new(None),
+            browser_hooks: OnceLock::new(),
             bookmarks,
             core,
             workspace: mobius_workspace::files::Workspace::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1224,6 +1241,40 @@ impl Bridge {
                 self.site_permissions_changed();
                 Ok(json!(answered))
             }
+            ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
+            ("browserSettings", "set") => {
+                let next = lock(&self.browser_settings).patched(&arg(0)).map_err(BridgeError::Invalid)?;
+                next.save(&self.browser_settings_file);
+                *lock(&self.browser_settings) = next.clone();
+                self.apply_download_dir();
+                if let Some(hooks) = self.browser_hooks.get() {
+                    (hooks.apply)(next.chromium_prefs());
+                }
+                (self.emit)("mobius:browser-settings-changed", json!(next));
+                Ok(json!(next))
+            }
+            // The folder downloads go to, from the system's folder picker (the end-to-end tests name theirs instead).
+            ("browserSettings", "chooseFolder") => {
+                let named = std::env::var_os("MOBIUS_TEST_DOWNLOAD_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
+                Ok(match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(folder) => json!(folder.to_string_lossy()),
+                    None => Value::Null,
+                })
+            }
+            ("browserSettings", "clear") => {
+                let what = crate::browser_settings::Clear::from_json(&arg(0));
+                if what.history {
+                    lock(&self.history).clear();
+                    (self.emit)("mobius:history-changed", Value::Null);
+                }
+                if what.cookies || what.cache {
+                    match self.browser_hooks.get() {
+                        Some(hooks) => (hooks.clear)(what).map_err(BridgeError::Invalid)?,
+                        None => return Err(BridgeError::NotAvailable("Pages are not shown by Chromium here.".into())),
+                    }
+                }
+                Ok(Value::Bool(true))
+            }
             ("sitePermissions", "list") => Ok(lock(&self.site_permissions).list()),
             ("sitePermissions", "forget") => {
                 let forgot = lock(&self.site_permissions).forget(arg(0).as_str().unwrap_or(""));
@@ -1235,8 +1286,31 @@ impl Bridge {
             ("bookmarks", "get") => {
                 let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();
                 let b = lock(&self.bookmarks);
-                let rows = if query.trim().is_empty() { b.list(500) } else { b.search(&query, 500) };
+                let rows = if query.trim().is_empty() { b.list(mobius_store::bookmarks::MAX_BOOKMARKS) } else { b.search(&query, 500) };
                 Ok(Value::Array(rows.iter().map(|e| e.to_json()).collect()))
+            }
+            // The bookmarks manager and the bookmarks bar: folders, a page's place and name.
+            ("bookmarks", "folders") => Ok(json!(lock(&self.bookmarks).folders())),
+            ("bookmarks", "place") => {
+                let (url, folder) = (arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                let placed = lock(&self.bookmarks).place(url, folder, arg(2).as_str());
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(placed))
+            }
+            ("bookmarks", "rename") => {
+                let renamed = lock(&self.bookmarks).rename(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(renamed))
+            }
+            ("bookmarks", "renameFolder") => {
+                let moved = lock(&self.bookmarks).rename_folder(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(moved))
+            }
+            ("bookmarks", "removeFolder") => {
+                let gone = lock(&self.bookmarks).remove_folder(arg(0).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(gone))
             }
             ("bookmarks", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.bookmarks).remove(url), "bookmarks-changed")),
             // Settings > Browser > Bring over: bookmarks and history from Chrome, Edge or Brave on this computer.
@@ -2259,9 +2333,35 @@ impl Bridge {
         }
     }
 
-    /// Where downloads are saved. Until this is called they go to a folder inside the data folder.
+    /// Where downloads are saved when the person chose no folder of their own (Settings › Browser › Downloads). Until
+    /// this is called they go to a folder inside the data folder.
     pub fn set_downloads_dir(&self, dir: PathBuf) {
-        *lock(&self.downloads) = Downloads::new(dir);
+        let chosen = lock(&self.browser_settings).download_dir();
+        *lock(&self.downloads) = Downloads::new(chosen.unwrap_or_else(|| dir.clone()));
+        *lock(&self.default_downloads_dir) = Some(dir);
+    }
+
+    fn apply_download_dir(&self) {
+        let chosen = lock(&self.browser_settings).download_dir();
+        if let Some(dir) = chosen.or_else(|| lock(&self.default_downloads_dir).clone()) {
+            lock(&self.downloads).set_dir(dir);
+        }
+    }
+
+    /// The Browser's settings as they are now.
+    pub fn browser_settings(&self) -> crate::browser_settings::BrowserSettings {
+        lock(&self.browser_settings).clone()
+    }
+
+    /// How the page engine applies the Browser's settings and clears its data (see `BrowserHooks`).
+    pub fn set_browser_hooks(&self, hooks: BrowserHooks) {
+        let _ = self.browser_hooks.set(hooks);
+    }
+
+    /// The person chose another place for the download being saved at `from` (the system's Save As box).
+    pub fn download_moved(&self, from: &Path, to: &Path) {
+        lock(&self.downloads).moved(from, to);
+        self.downloads_changed();
     }
 
     fn downloads_call(&self, method: &str, id: &Value) -> Out {

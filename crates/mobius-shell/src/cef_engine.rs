@@ -214,8 +214,14 @@ mod chromium {
                             }
                         }
                     }
-                    // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
+                    // Features Chromium is told to leave off (crate::cef_prefs::OFF_FEATURES), added to its own list.
+                    if browser_process {
+                        let name = CefString::from("disable-features");
+                        let had = CefString::from(&line.switch_value(Some(&name))).to_string();
+                        line.append_switch_with_value(Some(&name), Some(&CefString::from(crate::cef_prefs::with_features_off(&had).as_str())));
+                    }
+                    // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     if browser_process && let Some(folder) = test_extension() {
                         line.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(folder.to_string_lossy().as_ref())));
                     }
@@ -262,6 +268,9 @@ mod chromium {
                 crate::engine_starts::settled(&self.shared.cache);
                 hide_download_bubble(&self.shared, false);
                 quiet_search_engine();
+                if let Some(bridge) = self.shared.links.bridge() {
+                    set_prefs(&bridge.browser_settings().chromium_prefs());
+                }
                 self.shared.context_ready();
             }
         }
@@ -313,6 +322,88 @@ mod chromium {
         let mut error = CefString::default();
         if context.set_preference(Some(&name), Some(&mut value), Some(&mut error)) != 1 {
             eprintln!("mobius: Chromium kept its own search engine: {error}");
+        }
+    }
+
+    /// A file in the profile folder that says the cached files are to be removed at the next start (Clear browsing data
+    /// asked for it while Chromium ran with no page open to clear them through).
+    pub const CLEAR_AT_START: &str = "clear-cache-at-start";
+
+    /// The Browser's settings as Chromium profile settings, set while it runs (on its UI thread). Chromium refuses some
+    /// until the profile is loaded, or at all in the signed build; those take from the Preferences file at the next start.
+    pub fn set_prefs(prefs: &[(String, Json)]) {
+        use cef::ImplPreferenceManager as _;
+        let Some(context) = request_context_get_global_context() else { return };
+        for (name, value) in prefs {
+            let Some(mut value) = to_cef(value) else { continue };
+            let mut error = CefString::default();
+            if context.set_preference(Some(&CefString::from(name.as_str())), Some(&mut value), Some(&mut error)) != 1 {
+                eprintln!("mobius: Chromium kept {name} for the next start: {error}");
+            }
+        }
+    }
+
+    /// A JSON value as a CEF value.
+    fn to_cef(value: &Json) -> Option<cef::Value> {
+        use cef::{ImplDictionaryValue as _, ImplListValue as _, ImplValue as _};
+        let out = cef::value_create()?;
+        match value {
+            Json::Null => out.set_null(),
+            Json::Bool(b) => out.set_bool(i32::from(*b)),
+            Json::Number(n) => match n.as_i64().and_then(|i| i32::try_from(i).ok()) {
+                Some(i) => out.set_int(i),
+                None => out.set_double(n.as_f64()?),
+            },
+            Json::String(text) => out.set_string(Some(&CefString::from(text.as_str()))),
+            Json::Array(items) => {
+                let mut list = cef::list_value_create()?;
+                list.set_size(items.len());
+                for (i, item) in items.iter().enumerate() {
+                    let mut v = to_cef(item)?;
+                    list.set_value(i, Some(&mut v));
+                }
+                out.set_list(Some(&mut list))
+            }
+            Json::Object(fields) => {
+                let mut dict = cef::dictionary_value_create()?;
+                for (key, item) in fields {
+                    let mut v = to_cef(item)?;
+                    dict.set_value(Some(&CefString::from(key.as_str())), Some(&mut v));
+                }
+                out.set_dictionary(Some(&mut dict))
+            }
+        };
+        Some(out)
+    }
+
+    /// Clear browsing data, while Chromium runs: cookies through its cookie store, cached files through a page's DevTools
+    /// (`Network.clearBrowserCache`), or, with no page open, at the next start.
+    pub fn clear_running(shared: &Arc<Shared>, cookies: bool, cache: bool) {
+        use cef::{ImplBrowser as _, ImplBrowserHost as _, ImplCookieManager as _};
+        if cookies {
+            shared.ui(|| {
+                if let Some(manager) = cookie_manager_get_global_manager(None) {
+                    manager.delete_cookies(None, None, None);
+                    manager.flush_store(None);
+                }
+            });
+        }
+        if cache {
+            let browser = lock(&shared.tabs).values().find_map(|t| t.browser.clone());
+            match browser {
+                Some(browser) => {
+                    let id = shared.next_call.fetch_add(1, Ordering::SeqCst);
+                    let message = json!({ "id": id, "method": "Network.clearBrowserCache", "params": {} }).to_string();
+                    shared.ui(move || {
+                        if let Some(host) = browser.host() {
+                            host.send_dev_tools_message(Some(message.as_bytes()));
+                        }
+                    });
+                }
+                None => {
+                    let _ = std::fs::write(shared.cache.join(CLEAR_AT_START), "");
+                }
+            }
         }
     }
 
@@ -574,7 +665,9 @@ mod chromium {
                 match path {
                     Some(path) => {
                         lock(&self.shared.download_paths).insert(item.id(), path.clone());
-                        callback.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+                        // "Ask where to save each file": the system's Save As box, starting at the name and folder Mobius chose.
+                        let ask = self.shared.links.bridge().is_some_and(|b| b.browser_settings().ask_where_to_save);
+                        callback.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), i32::from(ask));
                     }
                     None => {
                         // Nothing is saved: the callback is dropped without a path, which cancels the download.
@@ -584,8 +677,20 @@ mod chromium {
             }
             fn on_download_updated(&self, _browser: Option<&mut cef::Browser>, item: Option<&mut DownloadItem>, callback: Option<&mut DownloadItemCallback>) {
                 let Some(item) = item else { return };
-                let Some(path) = lock(&self.shared.download_paths).get(&item.id()).cloned() else { return };
+                let Some(mut path) = lock(&self.shared.download_paths).get(&item.id()).cloned() else { return };
                 let bridge = self.shared.links.bridge();
+                // Saved somewhere else than Mobius chose (the person picked the place): the list follows it.
+                let full = PathBuf::from(CefString::from(&item.full_path()).to_string());
+                if !full.as_os_str().is_empty() && full != path {
+                    lock(&self.shared.download_paths).insert(item.id(), full.clone());
+                    if let Some(callback) = lock(&self.shared.downloads).remove(&path) {
+                        lock(&self.shared.downloads).insert(full.clone(), callback);
+                    }
+                    if let Some(bridge) = &bridge {
+                        bridge.download_moved(&path, &full);
+                    }
+                    path = full;
+                }
                 if item.is_complete() != 0 || item.is_canceled() != 0 || (item.is_in_progress() == 0 && item.is_valid() != 0) {
                     let done = item.is_complete() != 0;
                     lock(&self.shared.download_paths).remove(&item.id());
@@ -1262,6 +1367,17 @@ mod chromium {
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
         crate::cef_prefs::quiet_profile_on_disk(cache);
+        // The Browser's settings, in the profile before Chromium reads it; and what "clear when Mobius closes" (or a
+        // Clear browsing data that came while no page was open) left to remove, if Mobius closed before it could.
+        if let Some(bridge) = shared.links.bridge() {
+            let settings = bridge.browser_settings();
+            crate::cef_settings::write_prefs_on_disk(cache, &settings.chromium_prefs());
+            let marked = cache.join(CLEAR_AT_START).exists();
+            if settings.clear_on_exit || marked {
+                crate::cef_settings::clear_on_disk(cache, settings.clear_on_exit, true);
+                let _ = std::fs::remove_file(cache.join(CLEAR_AT_START));
+            }
+        }
         let cache_text = cache.to_string_lossy().into_owned();
         let sandbox = super::sandbox_info();
         let settings = Settings {
@@ -1493,6 +1609,28 @@ impl CefEngine {
                 chromium::take_back(&shared, origin, kinds);
             }
         }));
+        let (applying, clearing) = (Arc::downgrade(&self.shared), Arc::downgrade(&self.shared));
+        bridge.set_browser_hooks(mobius_host::bridge::BrowserHooks {
+            apply: Box::new(move |prefs| {
+                let Some(shared) = applying.upgrade() else { return };
+                if chromium::started(&shared) {
+                    shared.ui(move || chromium::set_prefs(&prefs));
+                } else {
+                    crate::cef_settings::write_prefs_on_disk(&shared.cache, &prefs);
+                }
+            }),
+            clear: Box::new(move |what| {
+                let shared = clearing.upgrade().ok_or_else(|| "Chromium is closing.".to_owned())?;
+                if chromium::started(&shared) {
+                    chromium::clear_running(&shared, what.cookies, what.cache);
+                    Ok(())
+                } else {
+                    // Chromium has not started this run: its files are free to remove.
+                    let left = crate::cef_settings::clear_on_disk(&shared.cache, what.cookies, what.cache);
+                    if left.is_empty() { Ok(()) } else { Err(format!("Some browsing data could not be removed: {}.", left.join(", "))) }
+                }
+            }),
+        });
     }
 
     pub fn set_zoom(&self, zoom: f64) {
@@ -1597,6 +1735,10 @@ impl CefEngine {
         }
         self.shared.interface.forget();
         cef::shutdown();
+        // "Clear cookies and site data when Mobius closes": Chromium has let go of its files now.
+        if self.shared.links.bridge().is_some_and(|b| b.browser_settings().clear_on_exit) {
+            crate::cef_settings::clear_on_disk(&self.shared.cache, true, true);
+        }
     }
 }
 
