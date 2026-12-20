@@ -263,6 +263,9 @@ export async function otherWindows(app: AppHandle): Promise<Page[]> {
 
 export const views = (app: AppHandle): Promise<ViewInfo[]> => testHook<ViewInfo[]>(app, 'views', []);
 
+/** Chromium only: how long calls into `tabId`'s page take (crates/mobius-shell/src/link_times.rs), over `rounds` reads. */
+export const linkBench = <T>(app: AppHandle, tabId: string, rounds: number): Promise<T> => testHook<T>(app, 'probe', ['linkBench', { tab: tabId, rounds }]);
+
 export const runInPage = async (app: AppHandle, tabId: string, code: string): Promise<unknown> => {
   // Chromium (CEF) runs the statement itself; the system web view says it is driven from outside, and the page is reached through the debugging port.
   const answer = await testHook<{ value?: unknown; error?: string }>(app, 'probe', ['runInPage', { tab: tabId, code }]);

@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { LiveBarView } from '@mobius/shared';
 import { ChatPanel } from './ChatPanel';
+import { LiveBarFace } from './LiveBar';
 import { useAgentSettings } from './useAgentSettings';
 import { useAppearance } from './useAppearance';
 import { useBots } from './useBots';
-import { useConversation } from './useConversation';
+import { STORAGE_KEY, useConversation } from './useConversation';
 import { useCoreStatus } from './useCoreStatus';
 import { usePreferences } from './usePreferences';
 
@@ -15,8 +17,36 @@ export function isMiniWindow(): boolean {
 }
 
 /**
+ * Mobius Live's state at the top of Little Mobius, while Live is on and Mobius is behind other programs: then Little
+ * Mobius is the Live bar's card (live_float.rs), and the bar steps aside for it. Null otherwise.
+ */
+function useLiveView(): LiveBarView | null {
+  const [view, setView] = useState<LiveBarView | null>(null);
+  useEffect(() => {
+    const bar = window.mobius?.liveBar;
+    if (!bar) return;
+    const stop = bar.onState(setView);
+    void bar.last().then((last) => setView((now) => now ?? last));
+    return stop;
+  }, []);
+  return view;
+}
+
+/** Follows the conversation the main window moves to, so the card opened from Live shows the one Mobius is in. */
+function useFollowMain(select: (id: string) => void, open: string) {
+  useEffect(() => {
+    const heard = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY && event.newValue && event.newValue !== open && /^[A-Za-z0-9_-]{1,64}$/.test(event.newValue)) select(event.newValue);
+    };
+    window.addEventListener('storage', heard);
+    return () => window.removeEventListener('storage', heard);
+  }, [select, open]);
+}
+
+/**
  * Little Mobius: the agent in a small window that stays above other apps. Same conversations as the main window,
- * nothing else on screen. Settings and the rest open in the main window.
+ * nothing else on screen. Settings and the rest open in the main window. Opened from Mobius Live's bar it is the bar's
+ * card, with Live's state at its top, and it takes the keyboard only once clicked.
  */
 export function MiniApp() {
   const coreStatus = useCoreStatus();
@@ -27,6 +57,10 @@ export function MiniApp() {
   useAppearance();
   const { settings, save, reload } = useAgentSettings();
   const [onTop, setOnTop] = useState(true);
+  const live = useLiveView();
+  useFollowMain(conversation.select, conversation.id);
+  // Opened from the Live bar it is not the window in front: the message box waits to be clicked.
+  const [takeFocus] = useState(() => document.hasFocus());
   const toMain = () => void window.mobius.mini.showMain();
   const controls = (
     <span className="mini-controls">
@@ -34,14 +68,29 @@ export function MiniApp() {
         onClick={() => { const next = !onTop; setOnTop(next); void window.mobius.mini.setOnTop(next); }}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6M8 3v6l-3 4h10l-3-4V3M10 13v4" /></svg>
       </button>
-      <button type="button" className="strip-btn" aria-label="Open in the main window" title="Open in the main window" onClick={toMain}>
+      <button type="button" className="strip-btn" aria-label="Open in Mobius" title="Open in Mobius" onClick={toMain}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 4h5v5M16 4l-7 7M14 12v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3" /></svg>
       </button>
     </span>
   );
   return (
     <div className="mini" data-core={coreStatus}>
+      {live && (
+        <div className="mini-live">
+          {/* The answers to an ask are in the conversation below, with all it will do; here only what Live is doing. */}
+          <LiveBarFace
+            view={{ ...live, ask: null, rest: false }}
+            act={(action, ask) => {
+              // Pressing the mark puts the card away and brings the bar back.
+              if (action === 'open') { void window.mobius.liveBar?.act('wake'); void window.mobius.mini.close(); return; }
+              void window.mobius.liveBar?.act(action, ask);
+            }}
+            mark={{ action: 'open', title: 'Back to the Live bar' }}
+          />
+        </div>
+      )}
       <ChatPanel
+        takeFocus={takeFocus}
         surface={{ app: 'agent', hasPage: false, note: null, tasks: null }}
         state={conversation.state}
         settings={settings}

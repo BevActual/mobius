@@ -156,6 +156,11 @@ fn center(c: &Control) -> (i32, i32) {
 }
 
 fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), String> {
+    // The Live bar is above every program and holds the person's answers (Allow, Go now): a click of Mobius's own that
+    // landed there would answer its own ask.
+    if in_own_area(x, y) {
+        return Err("That spot is under Mobius's own Live bar, which only the person presses. Act on the control by its name instead.".into());
+    }
     let (down, up) = match button {
         Button::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
         Button::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),

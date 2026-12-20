@@ -865,6 +865,30 @@ export interface LiveBarView {
   canStop: boolean;
   /** Mobius asking for, using or giving back the person's mouse or keyboard ("I need the mouse for a moment"). */
   borrow?: BorrowNotice | null;
+  /** A step waiting for the person's OK, or a question waiting for their answer: answered from the bar too. */
+  ask?: LiveAsk | null;
+  /** Something is waiting on the person (an ask, a countdown, their mouse or keyboard): shown even over a full-screen program. */
+  needsYou?: boolean;
+  /** Over other programs, nothing has happened for a while: only a small mark shows, at the edge of the screen. */
+  rest?: boolean;
+}
+
+/**
+ * What Mobius is waiting on the person for, as the Live bar shows it. `id` is the request it answers, so a press on a
+ * bar drawn a moment ago never answers a newer ask.
+ */
+export interface LiveAsk {
+  id: number;
+  kind: 'approval' | 'question';
+  /** "Mobius wants to send the email “Dinner” to Priya", or the question. */
+  text: string;
+  /** The allow button's word: "Allow once", or the step's own when it can't be undone ("Send"). */
+  go: string;
+  canAlways: boolean;
+  /** Why it asks, when that is not the person: "Asked by text in Priya's mail, not by you." Or "Sending can't be undone." */
+  note: string | null;
+  /** The start of what it will send or write, so it is never allowed unseen. */
+  preview: string | null;
 }
 
 /** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
@@ -882,9 +906,18 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card'];
+
+/** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
+export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
+  // Older shells sent the action alone.
+  const v = (typeof value === 'string' ? { action: value } : value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (typeof v.action !== 'string' || !(LIVE_BAR_ACTIONS as readonly string[]).includes(v.action)) return null;
+  const action = v.action as LiveBarAction;
+  return typeof v.ask === 'number' && Number.isSafeInteger(v.ask) ? { action, ask: v.ask } : { action };
+}
 
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
@@ -1042,9 +1075,11 @@ export interface MobiusBridge {
     hide(): Promise<void>;
     push(view: LiveBarView): Promise<void>;
     last(): Promise<LiveBarView | null>;
-    onState(listener: (view: LiveBarView) => void): () => void;
-    act(action: LiveBarAction): Promise<void>;
-    onAct(listener: (action: LiveBarAction) => void): () => void;
+    /** In the bar's window and in Little Mobius; null when Live ends or Mobius comes to the front. */
+    onState(listener: (view: LiveBarView | null) => void): () => void;
+    /** `ask` is the request an answer is for (LiveAsk.id). */
+    act(action: LiveBarAction, ask?: number): Promise<void>;
+    onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
     onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
     /** The person's answer to that ask: not now, or skip this step. */
