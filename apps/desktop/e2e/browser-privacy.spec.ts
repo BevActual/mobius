@@ -34,10 +34,12 @@ test.afterEach(async () => {
   await fixture?.close();
 });
 
-/** Every host named in a Chromium network log, read loosely so a log cut short at shutdown still counts. */
+/** Every host a Chromium network log shows being contacted: the address of each request and the host of each lookup
+ * and connection. Read loosely, so a log cut short at shutdown still counts; addresses that are only named (inside a
+ * response's headers, such as a Content-Security-Policy listing Google's image hosts) are not contacts. */
 function hostsInNetLog(text: string): string[] {
   const hosts = new Set<string>();
-  for (const match of text.matchAll(/(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) hosts.add(match[1]!.toLowerCase());
+  for (const match of text.matchAll(/"url":"(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) hosts.add(match[1]!.toLowerCase());
   for (const match of text.matchAll(/"host":"([a-z0-9.-]+)(?::\d+)?"/gi)) hosts.add(match[1]!.toLowerCase());
   return [...hosts].sort();
 }

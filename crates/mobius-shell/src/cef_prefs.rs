@@ -39,6 +39,24 @@ pub const QUIET_PREFS: [(&str, &str, PrefValue); 9] = [
     ("safebrowsing", "enhanced", PrefValue::Bool(false)),
 ];
 
+/// Where Chromium's own search engine setting lives. Mobius's address bar does its own searching and never uses it, but
+/// with Google there Chromium checks with Google in the background (AI Mode's eligibility, `www.google.com/async/folae`,
+/// sent at every start, which Chromium skips for any other engine), and its new tab page loads Google's bar and doodles.
+pub const SEARCH_ENGINE_PREF: (&str, &str) = ("default_search_provider_data", "template_url_data");
+
+/// Chromium's search engine set to DuckDuckGo, in the shape Chromium keeps it (prepopulated engine 92).
+#[must_use]
+pub fn search_engine() -> Value {
+    json!({ "short_name": "DuckDuckGo", "keyword": "duckduckgo.com", "url": "https://duckduckgo.com/?q={searchTerms}", "prepopulate_id": 92, "favicon_url": "https://duckduckgo.com/favicon.ico", "safe_for_autoreplace": true })
+}
+
+/// Whether the profile's own search engine is one Chromium would check with Google about: none set (Chromium's
+/// default is Google) or a Google one.
+fn searches_google(prefs: &Value) -> bool {
+    let engine = &prefs[SEARCH_ENGINE_PREF.0][SEARCH_ENGINE_PREF.1];
+    engine["url"].as_str().is_none_or(|url| url.to_ascii_lowercase().contains("google"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrefValue {
     Bool(bool),
@@ -68,17 +86,20 @@ pub fn quiet_profile_on_disk(cache: &Path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({}),
         Err(_) => return,
     };
-    if QUIET_PREFS.iter().all(|(group, name, value)| prefs.get(group).and_then(|g| g.get(name)) == Some(&value.json())) {
+    if !searches_google(&prefs) && QUIET_PREFS.iter().all(|(group, name, value)| prefs.get(group).and_then(|g| g.get(name)) == Some(&value.json())) {
         return;
     }
+    let google = searches_google(&prefs);
     let Some(root) = prefs.as_object_mut() else { return };
-    for (group, name, value) in QUIET_PREFS {
+    let quiet = QUIET_PREFS.iter().map(|(group, name, value)| (*group, *name, value.json()));
+    let engine = google.then(|| (SEARCH_ENGINE_PREF.0, SEARCH_ENGINE_PREF.1, search_engine()));
+    for (group, name, value) in quiet.chain(engine) {
         let entry = root.entry(group).or_insert_with(|| json!({}));
         if !entry.is_object() {
             *entry = json!({});
         }
         if let Some(g) = entry.as_object_mut() {
-            g.insert(name.into(), value.json());
+            g.insert(name.into(), value);
         }
     }
     let Ok(text) = serde_json::to_string(&prefs) else { return };
@@ -104,6 +125,7 @@ mod tests {
         assert_eq!(fresh["translate"]["enabled"], false);
         assert_eq!(fresh["net"]["network_prediction_options"], 2);
         assert_eq!(fresh["safebrowsing"], json!({ "enabled": true, "enhanced": false }), "Safe Browsing stays on");
+        assert_eq!(fresh["default_search_provider_data"]["template_url_data"]["keyword"], "duckduckgo.com", "not Google, which Chromium checks with at start");
         std::fs::write(dir.join("Default").join("Preferences"), r#"{"browser":{"x":1},"download_bubble":{"partial_view_enabled":true,"other":2},"translate":3}"#).unwrap();
         quiet_profile_on_disk(&dir);
         let kept = read();
@@ -113,6 +135,21 @@ mod tests {
         std::fs::write(dir.join("Default").join("Preferences"), "not json").unwrap();
         quiet_profile_on_disk(&dir);
         assert_eq!(std::fs::read_to_string(dir.join("Default").join("Preferences")).unwrap(), "not json", "left alone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_search_engine_the_person_chose_that_is_not_google_is_kept() {
+        let dir = std::env::temp_dir().join(format!("mobius-engine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Default")).unwrap();
+        let read = || serde_json::from_str::<Value>(&std::fs::read_to_string(dir.join("Default").join("Preferences")).unwrap()).unwrap();
+        std::fs::write(dir.join("Default").join("Preferences"), r#"{"default_search_provider_data":{"template_url_data":{"short_name":"Bing","keyword":"bing.com","url":"https://www.bing.com/search?q={searchTerms}"}}}"#).unwrap();
+        quiet_profile_on_disk(&dir);
+        assert_eq!(read()["default_search_provider_data"]["template_url_data"]["keyword"], "bing.com");
+        std::fs::write(dir.join("Default").join("Preferences"), r#"{"default_search_provider_data":{"template_url_data":{"short_name":"Google","keyword":"google.com","url":"{google:baseURL}search?q={searchTerms}"}}}"#).unwrap();
+        quiet_profile_on_disk(&dir);
+        assert_eq!(read()["default_search_provider_data"]["template_url_data"]["keyword"], "duckduckgo.com", "Google is replaced");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

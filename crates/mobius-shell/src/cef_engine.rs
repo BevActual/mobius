@@ -256,6 +256,7 @@ mod chromium {
                 }
                 crate::engine_starts::settled(&self.shared.cache);
                 hide_download_bubble(&self.shared, false);
+                quiet_search_engine();
                 self.shared.context_ready();
             }
         }
@@ -277,6 +278,36 @@ mod chromium {
             shared.bubble_off.store(true, Ordering::SeqCst);
         } else if log {
             eprintln!("mobius: Chromium kept its download bubble on: {error}");
+        }
+    }
+
+    /// Chromium's own search engine off Google, while it runs (crate::cef_prefs::SEARCH_ENGINE_PREF says why): the file
+    /// written before start covers the next start, and this the one running now, through Chromium's own preference
+    /// service (which keeps the setting's protection in step). An engine the profile already has that is not Google stays.
+    fn quiet_search_engine() {
+        use cef::{ImplDictionaryValue as _, ImplPreferenceManager as _, ImplValue as _};
+        let name = CefString::from(format!("{}.{}", crate::cef_prefs::SEARCH_ENGINE_PREF.0, crate::cef_prefs::SEARCH_ENGINE_PREF.1).as_str());
+        let Some(context) = request_context_get_global_context() else { return };
+        let current = context.preference(Some(&name)).and_then(|v| v.dictionary()).map(|d| CefString::from(&d.string(Some(&CefString::from("url")))).to_string());
+        if current.is_some_and(|url| !url.is_empty() && !url.to_ascii_lowercase().contains("google")) {
+            return;
+        }
+        let (Some(engine), Some(mut value)) = (dictionary_value_create(), cef::value_create()) else { return };
+        let wanted = crate::cef_prefs::search_engine();
+        for (key, v) in wanted.as_object().into_iter().flatten() {
+            let key = CefString::from(key.as_str());
+            match v {
+                Json::String(text) => engine.set_string(Some(&key), Some(&CefString::from(text.as_str()))),
+                Json::Bool(b) => engine.set_bool(Some(&key), i32::from(*b)),
+                Json::Number(n) => engine.set_int(Some(&key), n.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0)),
+                _ => 0,
+            };
+        }
+        let mut engine = engine;
+        value.set_dictionary(Some(&mut engine));
+        let mut error = CefString::default();
+        if context.set_preference(Some(&name), Some(&mut value), Some(&mut error)) != 1 {
+            eprintln!("mobius: Chromium kept its own search engine: {error}");
         }
     }
 
