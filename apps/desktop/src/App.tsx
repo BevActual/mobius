@@ -159,7 +159,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { DiscardWhy } from './DiscardWhy';
-import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
@@ -1795,7 +1795,9 @@ export function App() {
   // drawn under the page, cut off at its top edge. Hovers and drags wait for the picture, so the page never flashes.
   // Any menu (Panels, an app's own, a row's) is open: the page steps aside, as it does for the menu bar.
   const anyMenu = useAnyMenuOpen();
-  const needCover = shows('browser') && (floatingShown || drag !== null || hovering || splitDrag !== null || selectionMenu || menuOpen || anyMenu || addressSuggesting);
+  // A tooltip that falls over the page (one under the top bar): the page's picture stands in for it, as for a hover.
+  const tipOverPage = useTipOverPage();
+  const needCover = shows('browser') && (floatingShown || drag !== null || hovering || splitDrag !== null || selectionMenu || menuOpen || anyMenu || addressSuggesting || tipOverPage);
   const [cover, setCover] = useState<{ url: string | null } | null>(null);
   const menuOverPage = shows('browser') && (menuOpen || anyMenu || selectionMenu || addressSuggesting);
   useEffect(() => {

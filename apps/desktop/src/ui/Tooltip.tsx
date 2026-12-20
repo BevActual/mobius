@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
@@ -44,6 +44,28 @@ export function KeyCaps({ keys, className }: { keys: string; className?: string 
       ))}
     </span>
   );
+}
+
+/**
+ * Whether the tip showing now lies over a native web page (a Browser page's place, `.surface-slot`). Such a page is
+ * drawn above the whole window, so the shell puts a picture of it in its place while this is true, as it does for
+ * menus; otherwise a tip under the top bar would be hidden by the page.
+ */
+let tipOverPage = false;
+const tipListeners = new Set<() => void>();
+function setTipOverPage(over: boolean) {
+  if (over === tipOverPage) return;
+  tipOverPage = over;
+  tipListeners.forEach((l) => l());
+}
+const subscribeTip = (l: () => void) => { tipListeners.add(l); return () => { tipListeners.delete(l); }; };
+export function useTipOverPage(): boolean {
+  return useSyncExternalStore(subscribeTip, () => tipOverPage, () => false);
+}
+
+/** Whether two boxes overlap by more than a hairline. */
+export function boxesMeet(a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }): boolean {
+  return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
 }
 
 const DELAY_MS = 450;
@@ -157,14 +179,18 @@ export function TooltipLayer() {
   const [shift, setShift] = useState(0);
   useEffect(() => {
     const el = label.current;
-    if (!el || !shown) { setShift(0); return; }
+    if (!el || !shown) { setShift(0); setTipOverPage(false); return; }
     const box = el.getBoundingClientRect();
+    const pages = [...document.querySelectorAll('.surface-slot')].map((slot) => slot.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+    setTipOverPage(pages.some((page) => boxesMeet(box, page)));
     const margin = 6;
     const left = (shown.within?.left ?? 0) + margin, right = (shown.within?.right ?? window.innerWidth) - margin;
     if (box.left < left) setShift(left - box.left);
     else if (box.right > right) setShift(Math.max(left - box.left, right - box.right));
     else setShift(0);
   }, [shown]);
+
+  useEffect(() => () => setTipOverPage(false), []);
 
   if (!shown) return null;
   return createPortal(

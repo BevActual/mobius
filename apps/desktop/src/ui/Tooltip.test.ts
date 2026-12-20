@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitTitle, tipPlace } from './Tooltip';
+import { boxesMeet, splitTitle, tipPlace } from './Tooltip';
 
 describe('tooltip titles', () => {
   it('draws a shortcut in brackets as key caps after the name', () => {
@@ -30,5 +30,15 @@ describe('tooltip placement', () => {
     expect(tipPlace(box, 900, 140)).toEqual({ x: 140, y: 44, below: false });
     expect(tipPlace(box, 900, 20)).toEqual({ x: 100, y: 44, below: false });
     expect(tipPlace(box, 900, 500)).toEqual({ x: 300, y: 44, below: false });
+  });
+});
+
+describe('a tip over a web page', () => {
+  it('counts as over the page only when the boxes really overlap', () => {
+    const page = { left: 0, right: 800, top: 100, bottom: 600 };
+    expect(boxesMeet({ left: 10, right: 90, top: 96, bottom: 120 }, page)).toBe(true);
+    expect(boxesMeet({ left: 10, right: 90, top: 70, bottom: 100 }, page)).toBe(false);
+    expect(boxesMeet({ left: 10, right: 90, top: 70, bottom: 100.5 }, page)).toBe(false);
+    expect(boxesMeet({ left: 801, right: 900, top: 200, bottom: 220 }, page)).toBe(false);
   });
 });

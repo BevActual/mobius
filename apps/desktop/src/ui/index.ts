@@ -27,7 +27,7 @@ export { PanelLayout, useListAside, PanelsListed, ShellPanelsContext, PanelsMenu
 export { InspectorDock, PanelTab, PanelTabsProvider, useInspector, useShowPanelTab } from './PanelTabs';
 export { WindowButtons, ownsTitleBar, useWindowTitle } from './WindowButtons';
 export { AppMenu, AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
-export { TooltipLayer, KeyCaps, splitTitle } from './Tooltip';
+export { TooltipLayer, KeyCaps, splitTitle, useTipOverPage } from './Tooltip';
 export { Button, IconButton, type ButtonKind, type ButtonProps, type IconButtonProps } from './Button';
 export { TextField, Select, type TextFieldProps, type SelectChoice } from './Field';
 export { Switch, Checkbox } from './Switch';
