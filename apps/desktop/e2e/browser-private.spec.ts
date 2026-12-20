@@ -48,12 +48,13 @@ test('Ctrl+Shift+N opens a marked private tab whose cookies, history and closed 
   await expect(titles()).toHaveCount(2);
   await expect(shell().locator('.tab[data-private]')).toHaveCount(1);
   await expect(shell().locator('.private-chip')).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Bookmark this page' })).toBeDisabled();
 
   await go(`${origin}/set`);
   await expect(titles().nth(1)).toHaveText('set');
   await go(`${origin}/show`);
   await expect(titles().nth(1)).toHaveText('cookie kept');
+  // The star shows once the address is not being typed in: a private page cannot be bookmarked.
+  await expect(shell().getByRole('button', { name: 'Bookmark this page' })).toBeDisabled();
 
   // The ordinary tab never sees the private tab's cookie.
   const plain = (await state()).tabs.find((t) => !t.private)!;
