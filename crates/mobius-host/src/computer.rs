@@ -21,6 +21,10 @@ pub const LOOK: &str = "computer.look";
 /// Point something out on the real screen: a ring round a control and a short label, for a few seconds.
 pub const POINT: &str = "computer.point";
 pub const CLICK: &str = "computer.click";
+/// A click at a point, for what is drawn without controls (a game board, a canvas, a map). Apart from computer.click
+/// so that computer.click can require a control's name: with the name optional, a small local model left it out of
+/// most clicks (5 of 8 named it on the PC; 8 of 8 once it was required), then copied its own nameless clicks.
+pub const CLICK_AT: &str = "computer.click_at";
 pub const TYPE: &str = "computer.type";
 pub const KEYS: &str = "computer.keys";
 pub const SCROLL: &str = "computer.scroll";
@@ -185,12 +189,12 @@ const POINT_HOLD_SECS: u64 = 8;
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | FRONT | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
+    matches!(name, WINDOWS | FRONT | READ | LOOK | POINT | OPEN | FOCUS | CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
 pub fn is_acting_tool(name: &str) -> bool {
-    matches!(name, CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
+    matches!(name, CLICK | CLICK_AT | TYPE | KEYS | SCROLL | STEPS | COMMIT)
 }
 
 /// Words on a control that mean pressing it sends, pays, deletes, installs or confirms something: those go through
@@ -277,8 +281,17 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Bring one window of another program to the front.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": CLICK, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Click a control in another program's window: name it as computer.read shows it (best), or give a point on the screen. {aim} Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those."),
-            "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } })), "required": ["app", "window"] } }),
+            "description": "Click a control in another program's window, named as computer.read or computer.look shows it (\"Square 3-4\", \"Save\"); add role or index when several share the name. To click a spot that has no name (a game board, a drawing, a map), use computer.click_at. Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those.",
+            "input_schema": { "type": "object", "properties": { "control": { "type": "string", "description": "The control's name, as computer.read shows it." }, "app": app, "window": window,
+                "role": { "type": "string", "description": "Its kind as computer.read shows it (\"button\", \"edit\"), when several share the name." },
+                "index": { "type": "integer", "description": "Which of several with that name and kind, from 1." },
+                "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } },
+                "required": ["control", "app", "window"] } }),
+        json!({ "name": CLICK_AT, "capability": "computer.act", "resource_arg": "app",
+            "description": "Click a point on the screen in another program's window, for something drawn without a name of its own (a spot on a game board, a canvas or a map): x and y from computer.look's list or picture. Anything with a name is clicked with computer.click instead. A point on a button that sends, pays, deletes or confirms is refused: use computer.commit.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window, "x": { "type": "integer" }, "y": { "type": "integer" },
+                "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } },
+                "required": ["app", "window", "x", "y"] } }),
         json!({ "name": TYPE, "capability": "computer.act", "resource_arg": "app",
             "description": format!("Type text in another program's window. Name a field to fill it (what was in it is replaced), or name none to type where the keyboard is. {aim} Never into a password field: the person types those."),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "text": { "type": "string", "description": "What to type." } })), "required": ["app", "window", "text"] } }),
@@ -289,9 +302,9 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Scroll in another program's window, over a control or a point. {aim}"),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
         json!({ "name": STEPS, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
+            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "steps": { "type": "array", "maxItems": MAX_STEPS, "items": { "type": "object",
-                "properties": { "do": { "type": "string", "enum": ["click", "type", "keys", "scroll"] }, "control": { "type": "string" }, "role": { "type": "string" }, "index": { "type": "integer" }, "x": { "type": "integer" }, "y": { "type": "integer" },
+                "properties": { "do": { "type": "string", "enum": ["click", "click_at", "type", "keys", "scroll"] }, "control": { "type": "string" }, "role": { "type": "string" }, "index": { "type": "integer" }, "x": { "type": "integer" }, "y": { "type": "integer" },
                     "text": { "type": "string" }, "keys": { "type": "string" }, "lines": { "type": "integer" }, "sideways": { "type": "boolean" }, "button": { "type": "string", "enum": ["left", "right"] }, "double": { "type": "boolean" } },
                 "required": ["do"] } } }, "required": ["app", "window", "steps"] } }),
         json!({ "name": COMMIT, "capability": "computer.commit", "resource_arg": "app",
@@ -325,7 +338,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         }
         LOOK => look(computer, args),
         POINT => point(computer, args),
-        CLICK | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
+        CLICK | CLICK_AT | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
         STEPS => steps(computer, args, &|| true),
         _ => Err("unknown tool".into()),
     }
@@ -576,10 +589,11 @@ pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> boo
     for (i, step) in list.iter().enumerate() {
         let tool = match step.get("do").and_then(Value::as_str) {
             Some("click") => CLICK,
+            Some("click_at") => CLICK_AT,
             Some("type") => TYPE,
             Some("keys") => KEYS,
             Some("scroll") => SCROLL,
-            Some(other) => return Err(format!("Step {}: \"{other}\" is not a step. Use click, type, keys or scroll (computer.commit for what sends or deletes).", i + 1)),
+            Some(other) => return Err(format!("Step {}: \"{other}\" is not a step. Use click, click_at, type, keys or scroll (computer.commit for what sends or deletes).", i + 1)),
             None => return Err(format!("Step {}: say what to do with \"do\".", i + 1)),
         };
         if !step.is_object() {
@@ -649,6 +663,10 @@ fn described(c: &Control) -> String {
 fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
     let target = target_of(args)?;
+    // computer.click given a point still clicks it (an older chat, or a step), though it now asks for a name.
+    if tool == CLICK_AT && !matches!(target, Some(Target::Point { .. })) {
+        return Err(r#"computer.click_at clicks a point: give "x" and "y" on the screen. To click a control by its name, use computer.click with {"control": "its name"}."#.into());
+    }
     let in_app = format!("in {}", window.app);
     // Keys: checked, and those that send or delete go through the person.
     if tool == KEYS || (tool == COMMIT && args.get("keys").is_some()) {
@@ -688,8 +706,8 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             Ok(format!("Scrolled {lines} lines over {what} {in_app}.{}", settle(computer, &window, &before)))
         }
         _ => {
-            let (target, control) = target.zip(control).ok_or(r#"Say what to click: {"control": "its name as computer.read or computer.look shows it"}, or "x" and "y" on the screen."#)?;
-            if tool == CLICK && is_risky(&control.name) {
+            let (target, control) = target.zip(control).ok_or(r#"Say what to click: {"control": "its name as computer.read or computer.look shows it"}. For a spot with no name, use computer.click_at with "x" and "y"."#)?;
+            if matches!(tool, CLICK | CLICK_AT) && is_risky(&control.name) {
                 return Err(format!("{} looks like it sends, pays, deletes or confirms something. Use computer.commit for it, so the person is asked first.", described(&control)));
             }
             if !control.enabled {
@@ -1414,7 +1432,24 @@ mod tests {
     fn acting_needs_both_x_and_y_or_a_name() {
         let f = fake();
         assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "x": 5 })).is_err());
-        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11 })).is_err());
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11 })).unwrap_err().contains("computer.click_at"));
+    }
+
+    #[test]
+    fn a_click_needs_a_name_and_a_spot_without_one_is_clicked_at_a_point() {
+        let tools = tool_descriptions();
+        let schema = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["input_schema"].clone();
+        assert_eq!(schema(CLICK)["required"], json!(["control", "app", "window"]), "a name the model can't leave out");
+        assert!(schema(CLICK)["properties"].get("x").is_none());
+        assert_eq!(schema(CLICK_AT)["required"], json!(["app", "window", "x", "y"]));
+        assert!(is_acting_tool(CLICK_AT) && is_computer_tool(CLICK_AT));
+        let f = fake_with_send();
+        assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 220, "y": 110 })).unwrap().starts_with("Clicked "));
+        assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap_err().contains("computer.click with"));
+        // A point still works in computer.click, for older chats and steps.
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "x": 220, "y": 110 })).is_ok());
+        let said = run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "click_at", "x": 220, "y": 110 }] })).unwrap();
+        assert!(said.starts_with("1. Clicked "), "{said}");
     }
 
     #[test]
