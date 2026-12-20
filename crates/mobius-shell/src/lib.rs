@@ -16,6 +16,8 @@ mod computer;
 mod computer_act;
 #[cfg(any(windows, test))]
 mod computer_rank;
+#[cfg(any(windows, test))]
+mod computer_scroll;
 mod fonts;
 mod system;
 mod autostart;
