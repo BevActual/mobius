@@ -42,9 +42,11 @@ a longer wait feel short.
    several, a button that sends, pays, deletes or confirms, a password field, or any failure goes to the model as
    before. What reflexes did goes with the next message as a note ("Done at once by Mobius Live"), so the model knows;
    the Live bar says it at once. They run only when no turn is running (a running turn is steered as before).
-4. **Next: reflexes in Mobius's own apps.** The same for "open Calendar", "new note", "next email", "mark done": the
-   launcher's commands (Ctrl+K) already do these in milliseconds, so a plain command that matches exactly one launcher
-   command runs it, typed or said, and the model hears about it after.
+4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
+   launcher's commands ("New note", "Today") or asks for an app ("open Calendar", "go to my mail", "show me the chat
+   app") runs it at once, as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,
+   file or picture goes with the message, or when the command deletes, sends, signs out, archives or the like, or
+   when two commands share the name: those go to the model. What ran goes with the next message as a note.
 5. **Next: say what will happen at once.** As soon as a Live message is heard, the bar shows what Mobius takes it to
    mean ("Opening the File menu…") from the reflex parser or the launcher match, and the drawn pointer starts towards
    the control the words name, before the model answers. When the model does something else, the bar follows it.

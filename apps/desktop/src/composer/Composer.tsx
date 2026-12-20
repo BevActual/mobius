@@ -23,6 +23,7 @@ import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
 import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
 import { mayBeReflex, noteReflex, reflexLine, takeReflexes } from '../reflex';
+import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
 import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
@@ -381,7 +382,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       const done = takeReflexes();
       go(text, done ? [...context, done].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
     };
-    // A plain command ("click Save", "scroll down") is done at once on this computer, without the model.
+    // A plain command in Mobius ("open Calendar", "new note") runs as Ctrl+K would, at once.
+    const mine = appReflex(text);
+    if (mine) {
+      mine.run();
+      noteReflex(text, `${mine.label}.`);
+      setLive({ saying: reflexLine(`${mine.label}.`) });
+      return;
+    }
+    // A plain command in another program ("click Save", "scroll down") is done at once on this computer, without the model.
     const reflex = window.mobius.computer?.reflex;
     if (!reflex || !mayBeReflex(text)) { send(); return; }
     void reflex(text).then((r) => {
@@ -416,7 +425,16 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), begun.steps + draft.slice(begun.box.length).trim()) : draft;
     // While Mobius works: Enter tells it now, unless pictures go with it or Alt+Enter asks for after it finishes.
     const steerNow = !canSend && canSteer && !later && pictures.length === 0;
-    go(text, context, Object.keys(options).length > 0 ? options : undefined, !canSend && !steerNow);
+    // A plain command typed in Mobius ("open Calendar", "new note") runs at once, as Ctrl+K would, without the model.
+    const mine = canSend && !background && !begun && pictures.length === 0 && context.length === 0 ? appReflex(text) : null;
+    if (mine) {
+      mine.run();
+      noteReflex(text, `${mine.label}.`);
+      onDraft('');
+      return;
+    }
+    const done = canSend ? takeReflexes() : null;
+    go(text, done ? [...context, done].slice(-MAX_CONTEXT_ITEMS) : context, Object.keys(options).length > 0 ? options : undefined, !canSend && !steerNow);
     setPictures([]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
