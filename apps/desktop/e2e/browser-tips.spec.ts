@@ -22,7 +22,9 @@ test('a tooltip under the top bar shows over the web page, which steps aside for
   expect(tipBox!.y + tipBox!.height).toBeGreaterThan(pageBox!.y);
   // The native page steps aside (its picture, when one can be taken, stands in its place), so the tip is seen.
   const shownPages = async () => (await views(mobius!.app)).filter((view) => view.visible).length;
-  await expect.poll(shownPages).toBe(0);
+  await expect(tip).toHaveAttribute('data-over-page', 'true');
+  // The page goes once its picture is there to stand in for it (as for hovers, so it never flashes).
+  await expect.poll(shownPages, { timeout: 15_000 }).toBe(0);
   await expect(tip).toBeVisible();
   // Gone with the tip (a key press puts tips away): the page is itself again.
   await shell.keyboard.press('Shift');

@@ -191,10 +191,11 @@ export function TooltipLayer() {
   }, [shown]);
 
   useEffect(() => () => setTipOverPage(false), []);
+  const overPage = useTipOverPage();
 
   if (!shown) return null;
   return createPortal(
-    <div ref={label} className="ui-tooltip" role="presentation" data-below={shown.below || undefined}
+    <div ref={label} className="ui-tooltip" role="presentation" data-below={shown.below || undefined} data-over-page={overPage || undefined}
       style={{ left: shown.x + shift, top: shown.y, ...(shown.within ? { maxWidth: Math.max(120, shown.within.right - shown.within.left - 12) } : {}) }}>
       <span className="ui-tooltip-name">{shown.name}</span>
       {shown.keys.length > 0 && (
