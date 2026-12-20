@@ -198,7 +198,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const listening = dictation.state !== 'idle';
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
-  const talk = useTalk((said) => talkSend.current(said), onHeard);
+  const talk = useTalk((said) => talkSend.current(said), onHeard, busy);
   // The start word, if chosen (Settings › Voice): "Hey Mobius" starts Live from the main window, listening on this
   // computer only, and what was said after it is the first thing heard.
   const startWord = !!preferences.value.liveStartWord && startWordCanListen(preferences.value.listenWith, preferences.value.listenFallback) && talk.status === 'off' && canType && inMainWindow();

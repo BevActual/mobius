@@ -1077,8 +1077,8 @@ impl Engine {
         // the same call again and again, step after step of nothing but errors, a great deal of usage, or the
         // (high) step limit. It does not end empty-handed: the model is asked once more to answer with what it
         // found and to say what is left, so the person can say to carry on.
-        // The round just finished: each call with what it gave. The same call giving the same result again is going
-        // in circles; the same call giving something new (a window looked at again after a click) is not.
+        // The round just finished: each call with what it gave, its pictures too. The same call giving the same result
+        // again is going in circles; the same call giving something new (a window looked at again after a click) is not.
         let start = turn.messages.iter().rposition(|m| matches!(m, Message::Assistant { .. })).map_or(turn.messages.len(), |i| i + 1);
         let mut errors = Vec::new();
         if let Some(Message::Assistant { tool_calls, .. }) = start.checked_sub(1).and_then(|i| turn.messages.get(i)) {
@@ -1087,7 +1087,10 @@ impl Engine {
                     errors.push(*is_error);
                     if let Some(c) = tool_calls.iter().find(|c| &c.id == call_id) {
                         let mut h = std::collections::hash_map::DefaultHasher::new();
-                        std::hash::Hash::hash(&(c.name.as_str(), c.arguments.to_string(), content.as_str()), &mut h);
+                        // A picture is part of what the call gave: a look at a game that changed is not the same
+                        // result, even when the text beside it (the window's name) is.
+                        let pictures = turn.pictures.iter().find(|(id, _)| id == call_id).map(|(_, p)| p.as_slice()).unwrap_or_default();
+                        std::hash::Hash::hash(&(c.name.as_str(), c.arguments.to_string(), content.as_str(), pictures), &mut h);
                         *turn.seen.entry(std::hash::Hasher::finish(&h)).or_default() += 1;
                     }
                 }

@@ -11,12 +11,12 @@ const BLOCK = 1024;
 export type TalkStatus = 'off' | 'listening' | 'hearing' | 'muted';
 
 /**
- * Talk mode: listen until it is turned off (or a minute passes with nobody speaking), and hand each stretch of speech,
+ * Talk mode: listen until it is turned off (or a minute passes with nobody speaking and Mobius not working), and hand each stretch of speech,
  * as words, to `onSaid` in the order it was spoken. The sound is taken as it comes, already at the 16 kHz listening
  * on this computer takes, and handed over as a WAV the moment a pause ends the stretch: nothing has to be decoded or
  * sent twice. `onHeard` is told when someone starts speaking (Mobius stops talking then). Nothing is kept.
  */
-export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void; setMuted: (muted: boolean) => void } {
+export function useTalk(onSaid: (text: string) => void, onHeard?: () => void, working = false): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void; setMuted: (muted: boolean) => void } {
   const [status, setStatus] = useState<TalkStatus>('off');
   const [level, setLevel] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -24,6 +24,9 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
   said.current = onSaid;
   const heard = useRef(onHeard);
   heard.current = onHeard;
+  // While Mobius works, Talk stays on however long nobody speaks (talkStep).
+  const busy = useRef(working);
+  busy.current = working;
   /**
    * `peek`: what the stretch so far was turned into during its pause, by the moment the speech before it ended, so it
    * is used only while nothing more was said; `peeking`: that moment, while its words are on their way.
@@ -104,7 +107,7 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
         setLevel(loudness);
         const at = Date.now();
         const wasQuiet = now.talk.began === null;
-        const step = talkStep(now.talk, loudness, at);
+        const step = talkStep(now.talk, loudness, at, busy.current);
         now.talk = step.state;
         setStatus(step.state.began === null ? 'listening' : 'hearing');
         if (wasQuiet && step.state.began !== null) heard.current?.();

@@ -14,6 +14,8 @@ mod clipboard;
 mod computer;
 #[cfg(windows)]
 mod computer_act;
+#[cfg(any(windows, test))]
+mod computer_rank;
 mod fonts;
 mod system;
 mod autostart;

@@ -37,6 +37,17 @@ describe('talkStep', () => {
     const { actions } = run(quiet(QUIET_MS));
     expect(actions).toEqual([[QUIET_MS, 'end']]);
   });
+  it('keeps listening while Mobius works, and counts the minute from when it is done', () => {
+    let state = startTalk(0);
+    for (let t = 50; t <= QUIET_MS * 3; t += 50) {
+      const step = talkStep(state, 0.01, t, true);
+      expect(step.action).toBe('none');
+      state = step.state;
+    }
+    const done = QUIET_MS * 3;
+    expect(talkStep(state, 0.01, done + QUIET_MS - 50).action).toBe('none');
+    expect(talkStep(state, 0.01, done + QUIET_MS).action).toBe('end');
+  });
 });
 
 describe('what a peek heard', () => {

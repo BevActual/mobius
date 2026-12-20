@@ -510,6 +510,35 @@ fn pictures_a_tool_gives_back_go_to_the_model_as_pictures_after_the_results_not_
     assert_eq!(tool_messages(&turn).len(), 3);
 }
 
+#[test]
+fn looking_again_at_something_that_changed_is_not_going_in_circles_but_the_same_picture_is() {
+    // A game looked at after each move: the same call and the same words, but a new picture each time.
+    let mut w = world(50);
+    allow_always(&mut w, "demo.remote");
+    let mut script: Vec<_> = (0..5).map(|i| calls("", vec![call(&format!("l{i}"), "demo.remote", json!({}))])).collect();
+    script.push(text("done"));
+    let provider = ScriptedProvider::new(script);
+    let (mut turn, mut step) = w.engine.start(&w.core, vec![], "play", 1);
+    for i in 0..5 {
+        expect_run(drive(&mut w, &mut turn, &provider, step));
+        let picture = format!("data:image/png;base64,iVBORw0KGgo{i}");
+        step = w.engine.on_tool_result(&mut turn, &mut w.core, &format!("l{i}"), Ok(json!({ "text": "Game window", "pictures": [picture] }).to_string()));
+    }
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert!(!provider.requests().last().unwrap().system.contains("going in circles"));
+    // The same picture again and again is.
+    let mut script: Vec<_> = (0..5).map(|i| calls("", vec![call(&format!("s{i}"), "demo.remote", json!({}))])).collect();
+    script.push(text("stuck"));
+    let provider = ScriptedProvider::new(script);
+    let (mut turn, mut step) = w.engine.start(&w.core, vec![], "play", 2);
+    for i in 0..3 {
+        expect_run(drive(&mut w, &mut turn, &provider, step));
+        step = w.engine.on_tool_result(&mut turn, &mut w.core, &format!("s{i}"), Ok(json!({ "text": "Game window", "pictures": ["data:image/png;base64,iVBORw0KGgo="] }).to_string()));
+    }
+    let _ = drive(&mut w, &mut turn, &provider, step);
+    assert!(provider.requests().last().unwrap().system.contains("going in circles"));
+}
+
 // ---- smart approvals: a reviewer model looks first -----------------------------------------------------------
 
 fn smart_world() -> World {
