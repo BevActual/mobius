@@ -56,6 +56,11 @@ speaks.
    Pressing the mark there puts the card away and brings the bar back. Little Mobius opened any other way does the same
    while Live is on, so there is one floating Mobius, not two. It follows the conversation the main window is in. It
    also works with the main window closed to the tray, which only hides it.
-5. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+5. Built: the bar, mark and card go on the screen you are working on. That is the one holding the program in front,
+   else the one with the pointer, else the one Mobius is on. They follow when you move to a program on another screen,
+   or when a screen's scale or size changes. They are placed in each screen's own pixels, so a 150% screen beside a
+   100% one gets them at the right size. That includes Live started with the talk-from-anywhere keys while Mobius is
+   on another screen.
+6. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-6. Later: a hands-free start word and the bar's own push-to-mute.
+7. Later: a hands-free start word and the bar's own push-to-mute.
