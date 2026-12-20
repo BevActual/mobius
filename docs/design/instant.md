@@ -44,9 +44,15 @@ a longer wait feel short.
    the Live bar says it at once. They run only when no turn is running (a running turn is steered as before).
    Desktop reflexes (Andrew, 2026-12-20: "could reflexes work for a whole desktop"), also built: "open Spotify",
    "switch to Chrome" (a running program comes forward by its name or a word of its title, else it starts), "next
-   window" / "previous window", "show desktop", "snap this left / right", "minimise", "maximise". A named button
-   not in the program in front is looked for in up to six other windows on the screen, and pressed only when exactly
-   one has it.
+   window" / "previous window", "show desktop", "snap this left / right", "minimise", "maximise". Buttons are
+   pressed only in the program in front (on the PC, "click Save" pressed Save in another window, so looking in other
+   windows was taken out), and typing only goes where a field has the keyboard (after a menu closes, Notepad leaves
+   it on the menu bar, where typed letters open menus).
+
+   First PC test (2026-12-20, debug test copy, Sonnet): switch/next window 3 ms; click File 0.3-0.4 s; type 0.5 s;
+   scroll 0.6-0.7 s; "open Calendar" / "New note" in Mobius 13-34 ms, no model turn. A step that changes nothing
+   still waits about 1.3-1.6 s for a change (next to cut). Game bench: Live 41 -> 48; Lights 2.71 -> 2.21 s, Sums
+   3.22 -> 2.83 s, Menus 4.93 -> 4.12 s per step; a click 912 -> 594 ms; the model's ~2.1 s per call unchanged.
 4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
    launcher's commands ("New note", "Today") or asks for an app by its own name ("open Calendar", "go to my mail")
    runs it at once (not by the other words it is found by: "open the form" once opened PDF in an e2e test), as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,

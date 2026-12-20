@@ -370,9 +370,11 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
         Reflex::Desktop(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
         Reflex::Open(_) | Reflex::NextWindow(_) => None,
         Reflex::Type(text) => {
-            // Where the keyboard is must not be a password field: those the person types.
+            // The keyboard must be in a field, and not a password field (those the person types). After a menu closes
+            // the keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
             let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
-            if controls.iter().any(|c| c.focused && c.password) {
+            let focused = controls.iter().find(|c| c.focused)?;
+            if focused.password || !matches!(focused.role.as_str(), "edit" | "document" | "combo box") {
                 return None;
             }
             Some(act(computer, TYPE, &with(json!({ "text": text }))))
@@ -388,14 +390,18 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
             let fits_in = |w: &Window| -> Vec<Control> {
                 computer.read(w.id, MAX_CONTROLS).unwrap_or_default().into_iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted).collect()
             };
-            // The program in front first; when nothing there has the name, the other windows on the screen.
-            let mut fits: Vec<(&Window, Control)> = fits_in(window).into_iter().map(|c| (window, c)).collect();
-            if fits.is_empty() {
-                for other in windows.iter().filter(|w| w.id != window.id && !w.minimized).take(REFLEX_OTHER_WINDOWS) {
-                    fits.extend(fits_in(other).into_iter().map(|c| (other, c)));
-                }
-            }
-            let [(w, control)] = fits.as_slice() else { return None };
+            // Only in the program in front: "click Save" pressed Save in another window on the PC, which nobody meant.
+            // A control read twice (an open menu shows up under the window and as its own pop-up) counts once.
+            let mut fits = fits_in(window);
+            let mut seen: Vec<(String, (i32, i32, i32, i32))> = Vec::new();
+            fits.retain(|c| {
+                let key = (c.role.clone(), c.bounds);
+                let fresh = !seen.contains(&key);
+                seen.push(key);
+                fresh
+            });
+            let [control] = fits.as_slice() else { return None };
+            let w = window;
             if is_risky(&control.name) {
                 return None;
             }
@@ -443,9 +449,6 @@ const REFLEX_KEYS: &[(&str, &str)] = &[
     ("home", "home"), ("end", "end"), ("f5", "f5"), ("control s", "ctrl+s"), ("ctrl s", "ctrl+s"), ("control z", "ctrl+z"), ("ctrl z", "ctrl+z"), ("undo", "ctrl+z"),
     ("control c", "ctrl+c"), ("ctrl c", "ctrl+c"), ("control v", "ctrl+v"), ("ctrl v", "ctrl+v"), ("control a", "ctrl+a"), ("ctrl a", "ctrl+a"),
 ];
-
-/// How many other windows on the screen a reflex looks in for a control named, when the program in front has none.
-const REFLEX_OTHER_WINDOWS: usize = 6;
 
 /// The most words a reflex command has: longer is a request for the model.
 const REFLEX_WORDS: usize = 8;
@@ -1211,6 +1214,23 @@ mod tests {
         assert_eq!(reflex(&f, "snap left"), None);
         let f = fake();
         assert!(reflex(&f, "snap left").unwrap().unwrap().starts_with("Pressed win+left in excel."));
+    }
+
+    #[test]
+    fn a_reflex_types_only_into_a_field_and_counts_a_menu_read_twice_once() {
+        // The keyboard on the menu bar after a menu closed (Notepad on the PC): typing there opens menus.
+        let mut f = fake();
+        for c in &mut f.controls {
+            c.focused = false;
+        }
+        f.controls.push(Control { depth: 1, role: "menu item".into(), name: "File".into(), value: None, bounds: (0, 0, 40, 20), enabled: true, focused: true, password: false });
+        assert_eq!(reflex(&f, "type hello"), None);
+        assert!(reflex(&fake(), "type hello").unwrap().unwrap().starts_with("Typed 5 characters"));
+        // An open menu's Save, read under the window and again as the menu's own pop-up: one control.
+        let mut f = fake();
+        let save = Control { depth: 3, role: "menu item".into(), name: "Save".into(), value: None, bounds: (0, 40, 120, 22), enabled: true, focused: false, password: false };
+        f.controls.extend([save.clone(), Control { depth: 1, ..save }]);
+        assert!(reflex(&f, "click save").unwrap().unwrap().starts_with("Clicked menu item \"Save\""));
     }
 
     #[test]
