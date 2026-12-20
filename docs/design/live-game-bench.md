@@ -4,6 +4,8 @@ Andrew, 2026-12-20: "our benchmark for how well Mobius Live runs is by playing g
 because they need everything at once: seeing the screen (often a picture with nothing to read), deciding, acting in
 time, and recovering from a wrong move. They also show plainly when it is too slow.
 
+Each result records the model that played and the release (header boxes or `?model=` / `?release=`), and the score shown counts only that model and release.
+
 The bench has three tiers. Tier 1 runs on every release so the score compares; tiers 2 and 3 are the real world.
 
 ## Tier 1: the bench page (every release)
@@ -33,7 +35,7 @@ pass, so the first runs will score low on speed. That is the point: the score sh
 ### How a run goes
 
 1. Install the release, turn on Live and the screen button (computer control).
-2. Open `index.html` (file path or `?seed=7`). For each game, say or type to Mobius:
+2. Open `index.html?model=<model>&release=<release>` (or type them in the header; `?seed=7` is the default). For each game, say or type to Mobius:
    "Play the *Lights* game on the bench page until it says Done. Don't ask me anything." The prompt names the game and
    nothing else; how to play is on the page.
 3. When all six are done, Copy results and save it as `<release>.json` (for example `0.1.37.json`) in
@@ -78,3 +80,7 @@ come back black and the Live bar hides.
 - **Where the time goes:** turn-timings splits each step into model time, start-up and tools, so a slow score points at
   the part to fix (fewer tools offered, cached prompt prefix, batched actions, a faster model for simple steps).
 - **Real games:** whether Mobius can play at all in programs with nothing to read, which is most games.
+
+## Baselines
+
+- 0.1.38, Sonnet (2026-12-20): Live score 41. Menus 81, Sums 78, Lights 74, Lights drawn 10, Maze 0, Inventory 0; 97 calls in 9 minutes. Failures were mostly Mobius bugs, sent to the Builder: the circles check ignores pictures, scroll barely moves, text chosen over buttons, Live switching off mid-turn.

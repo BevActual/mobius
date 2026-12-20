@@ -13,6 +13,7 @@ const cell = (g) => g ? `${String(g.score).padStart(3)} ${g.median_step_ms == nu
 const w = 22;
 console.log('game'.padEnd(14) + runs.map((r) => r.name.padEnd(w)).join(''));
 for (const id of games) console.log(id.padEnd(14) + runs.map((r) => cell(r.games.find((g) => g.game === id)).padEnd(w)).join(''));
+console.log('model'.padEnd(14) + runs.map((r) => String(r.model ?? '?').padEnd(w)).join(''));
 console.log('Live score'.padEnd(14) + runs.map((r) => String(r.live_score).padEnd(w)).join(''));
 const seeds = new Set(runs.map((r) => r.seed));
 if (seeds.size > 1) console.log(`\nNote: runs used different seeds (${[...seeds].join(', ')}), so the rounds differ.`);
