@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'; const { chromium } = createRequire(
 const url = 'file://' + process.argv[2];
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
 const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-await p.goto(url);
+await p.goto(url + '?model=selftest&release=dev');
 const peek = (k) => p.evaluate((k) => window.liveBench.peek[k], k);
 const go = async (name) => { await p.getByRole('button', { name: new RegExp('^' + name) }).first().click(); await p.waitForTimeout(50); };
 await go('Lights Click');
@@ -21,6 +21,7 @@ await go('Inventory');
 for (let i = 0; i < 4; i++) { const w = await peek('want'); await p.getByRole('button', { name: w, exact: true }).click(); }
 const json = JSON.parse(await p.locator('#json').textContent());
 for (const g of json.games) console.log(g.game, 'score', g.score, 'right', g.right + '/' + g.steps, 'slips', g.slips, 'median', g.median_step_ms, g.best_moves ? `moves ${g.moves}/${g.best_moves}` : '');
+console.log('model', json.model, 'release', json.release, 'game model', json.games[0].model);
 console.log('live score', json.live_score, 'errors', errs);
 await p.screenshot({ path: process.argv[3] + '/bench-light.png' });
 await p.emulateMedia({ colorScheme: 'dark' }); await go('Lights, drawn'); await p.waitForTimeout(100);

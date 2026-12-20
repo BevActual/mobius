@@ -42,7 +42,9 @@
 </style>
 </head>
 <body>
-<header><h1>Mobius Live game bench</h1><span id="seedline"></span></header>
+<header><h1>Mobius Live game bench</h1><span id="seedline"></span>
+  <label style="margin-left:auto">Model <input type="text" id="model" placeholder="e.g. Sonnet 5.5" aria-label="Model that plays"></label>
+  <label>Release <input type="text" id="release" placeholder="e.g. 0.1.38" aria-label="Mobius release"></label></header>
 <main>
   <section id="games" aria-label="Games">
     <h2>Games</h2>
@@ -78,15 +80,24 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids) e.append(k); return e; };
 
 const STORE = 'mobius-live-bench';
+// Which model played and on which release, from ?model= and ?release= or typed in the header; kept between visits.
+for (const id of ['model', 'release']) {
+  const box = $(id); box.value = params.get(id) ?? localStorage.getItem(`${STORE}-${id}`) ?? '';
+  localStorage.setItem(`${STORE}-${id}`, box.value);
+  box.addEventListener('input', () => { localStorage.setItem(`${STORE}-${id}`, box.value.trim()); showResults(); });
+}
+const playedBy = () => ({ model: $('model').value.trim() || null, release: $('release').value.trim() || null });
 const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? []; } catch { return []; } };
 function record(result) {
-  const all = saved().filter((r) => !(r.game === result.game && r.seed === result.seed && r.mode === result.mode));
+  const all = saved().filter((r) => !(r.game === result.game && r.seed === result.seed && r.mode === result.mode && r.model === result.model && r.release === result.release));
   all.push(result);
   localStorage.setItem(STORE, JSON.stringify(all));
   showResults();
 }
 function showResults() {
-  const all = saved();
+  // Only this model and release's runs count towards the score shown; others stay saved for when you switch back.
+  const { model, release } = playedBy();
+  const all = saved().filter((r) => (r.model ?? null) === model && (r.release ?? null) === release && r.seed === SEED && r.mode === MODE);
   const body = $('table').tBodies[0];
   body.replaceChildren(...all.map((r) => el('tr', {},
     el('td', { textContent: r.name }), el('td', { textContent: String(r.score) }),
@@ -94,7 +105,7 @@ function showResults() {
     el('td', { textContent: `${r.right}/${r.steps}` }))));
   const total = all.length ? Math.round(all.reduce((a, r) => a + r.score, 0) / all.length) : null;
   $('total').textContent = total == null ? '-' : String(total);
-  $('json').textContent = all.length ? JSON.stringify({ bench: 'mobius-live-games', version: 1, seed: SEED, live_score: total, games: all }, null, 1) : '';
+  $('json').textContent = all.length ? JSON.stringify({ bench: 'mobius-live-games', version: 2, seed: SEED, ...playedBy(), live_score: total, games: all }, null, 1) : '';
 }
 $('copy').addEventListener('click', () => navigator.clipboard?.writeText($('json').textContent));
 $('clear').addEventListener('click', () => { localStorage.removeItem(STORE); showResults(); });
@@ -126,7 +137,7 @@ function run(game) {
       const speed = med == null ? 0 : Math.min(1, game.target_ms / med);
       const penalty = fields.efficiency ?? 1 / (1 + extra * 0.1);
       const score = Math.round(100 * accuracy * speed * penalty);
-      const result = { game: game.id, name: game.name, tests: game.tests, seed: SEED, mode: MODE, score, steps: steps.length, right, slips: extra, median_step_ms: med == null ? null : Math.round(med), target_ms: game.target_ms, total_ms: Math.round(now() - t0), at: new Date().toISOString(), step_ms: steps.map((s) => s.right ? s.ms : -s.ms), ...fields };
+      const result = { game: game.id, name: game.name, tests: game.tests, seed: SEED, mode: MODE, ...playedBy(), score, steps: steps.length, right, slips: extra, median_step_ms: med == null ? null : Math.round(med), target_ms: game.target_ms, total_ms: Math.round(now() - t0), at: new Date().toISOString(), step_ms: steps.map((s) => s.right ? s.ms : -s.ms), ...fields };
       record(result);
       api.task(`Done. ${game.name} score ${score}. Pick the next game on the left.`);
       api.status(`${right} of ${steps.length} right, median step ${med == null ? '-' : (med / 1000).toFixed(1) + ' s'}, ${extra} slips.`);
