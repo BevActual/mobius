@@ -1364,6 +1364,11 @@ export interface MobiusBridge {
      */
     answerPage?(id: number, ok: boolean, reply?: { text?: string; user?: string; password?: string; quiet?: boolean }): Promise<boolean>;
     onPageAsks?(listener: (waiting: PageAsk[]) => void): () => void;
+    /** A web page's right-click menu, shown as Mobius's own (Chromium only): the one open now, or null. */
+    pageMenu?(): Promise<PageMenu | null>;
+    /** Runs the item picked (by its command), or closes the menu unpicked with null. */
+    answerMenu?(id: number, command: number | null): Promise<boolean>;
+    onPageMenu?(listener: (menu: PageMenu | null) => void): () => void;
   };
   /** The Browser's own settings (Settings › Browser): privacy, downloads, page zoom and spelling. Only the Tauri shell has it. */
   browserSettings?: {
@@ -3054,6 +3059,15 @@ export interface SitePermissionAsk {
 }
 
 /** A page waiting for the person to answer a box of its own, shown in the Browser's strip instead of Chromium's. */
+/** A web page's right-click menu: Chromium's items for what was clicked, at the page's point (CSS pixels). */
+export interface PageMenu {
+  id: number;
+  tabId: string;
+  x: number;
+  y: number;
+  items: Array<{ command: number; label: string; enabled: boolean; checked: boolean; separated: boolean }>;
+}
+
 export interface PageAsk {
   id: number;
   tabId: string;

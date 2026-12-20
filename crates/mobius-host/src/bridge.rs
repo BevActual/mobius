@@ -752,6 +752,8 @@ pub struct Bridge {
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
     /// What pages ask the person in a box (alert, confirm, prompt, leave this page, sign in), waiting on the strip.
     page_asks: Mutex<crate::page_asks::PageAsks>,
+    /// A web page's right-click menu, shown as Mobius's own.
+    page_menus: Mutex<crate::page_menus::PageMenus>,
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
@@ -936,6 +938,7 @@ impl Bridge {
             site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
             page_asks: Mutex::new(crate::page_asks::PageAsks::new()),
+            page_menus: Mutex::new(crate::page_menus::PageMenus::new()),
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
             default_downloads_dir: Mutex::new(None),
@@ -1242,6 +1245,14 @@ impl Bridge {
                 let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which request?".into()))?;
                 let answered = lock(&self.site_permissions).answer(id, arg(1).as_bool().unwrap_or(false), arg(2).as_bool().unwrap_or(false));
                 self.site_permissions_changed();
+                Ok(json!(answered))
+            }
+            ("sitePermissions", "pageMenu") => Ok(lock(&self.page_menus).to_json()),
+            ("sitePermissions", "answerMenu") => {
+                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which menu?".into()))?;
+                let command = arg(1).as_i64().and_then(|c| i32::try_from(c).ok());
+                let answered = lock(&self.page_menus).answer(id, command);
+                self.page_menu_changed();
                 Ok(json!(answered))
             }
             ("sitePermissions", "pageAsks") => Ok(Value::Array(lock(&self.page_asks).waiting().iter().map(crate::page_asks::Asked::to_json).collect())),
@@ -2468,6 +2479,9 @@ impl Bridge {
     /// A tab closed (`now` is `None`) or moved to the address `now`: a prompt from a site it left goes away, refused,
     /// and what it was allowed this time only there is taken back.
     pub fn site_permission_tab_moved(&self, tab: &str, now: Option<&str>) {
+        if lock(&self.page_menus).cancel_tab(tab) {
+            self.page_menu_changed();
+        }
         let asked = lock(&self.page_asks).waiting().iter().any(|a| a.tab == tab);
         lock(&self.page_asks).tab_moved(tab, now);
         if asked && now.is_none() {
@@ -2495,6 +2509,18 @@ impl Bridge {
         if lock(&self.page_asks).cancel_tab(tab) {
             self.page_asks_changed();
         }
+    }
+
+    /// A page in `tab` was right-clicked: its menu shows as Mobius's own, and `pick` runs what the person chose (or
+    /// nothing, when the menu closes unpicked or the page moves on first).
+    pub fn page_menu(&self, menu: crate::page_menus::Menu, pick: crate::page_menus::Pick) {
+        lock(&self.page_menus).open(menu, pick);
+        self.page_menu_changed();
+    }
+
+    fn page_menu_changed(&self) {
+        let open = lock(&self.page_menus).to_json();
+        (self.emit)("mobius:page-menu", open);
     }
 
     fn page_asks_changed(&self) {

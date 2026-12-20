@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, SitePermissionAsk, TabsElsewhere } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, PageMenu, SitePermissionAsk, TabsElsewhere } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
@@ -959,6 +959,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
   // In the toolbar's middle, as the frame has every app's own controls (ui/AppFrame).
   return (
   <ToolbarControls label="Browser">
+  <PageMenuLayer />
   <div className="strip-middle browser-chrome">
         <div className="cap-group">
           <button type="button" className="strip-btn" aria-label="Back" title="Back (Alt+Left)" disabled={!active?.canGoBack} onClick={() => active && window.mobius.browser.back(active.id)}>
@@ -1037,6 +1038,35 @@ const PAGE_ASK_SHORT = 90;
  * password). The page waits until it is answered. Enter is the main answer and Escape cancels; "Stop this page asking"
  * (the last button) answers its further alerts and prompts at once until the tab leaves the site.
  */
+/**
+ * A web page's right-click menu, as Mobius's own (Chromium hands over its menu: what fits what was clicked). It opens
+ * where the page was clicked; like every menu, the page steps aside under it. A pick runs in the page as Chromium's own
+ * menu would; Escape or a click elsewhere closes it unpicked.
+ */
+function PageMenuLayer() {
+  const api = window.mobius.sitePermissions;
+  const [menu, setMenu] = useState<PageMenu | null>(null);
+  useEffect(() => {
+    if (!api?.pageMenu || !api.onPageMenu) return undefined;
+    let live = true;
+    void api.pageMenu().then((m) => { if (live) setMenu(m); }).catch(() => {});
+    const off = api.onPageMenu((m) => setMenu(m));
+    return () => { live = false; off(); };
+  }, [api]);
+  const answered = useRef<number | null>(null);
+  if (!menu) return null;
+  const slot = document.querySelector('[data-testid="surface-slot"]')?.getBoundingClientRect();
+  // The menu calls onClose just before a picked row runs, so a close only cancels once the pick has had its turn.
+  const answer = (command: number | null) => {
+    if (answered.current === menu.id) return;
+    answered.current = menu.id;
+    setMenu(null);
+    void api?.answerMenu?.(menu.id, command);
+  };
+  const items: ContextMenuItem[] = menu.items.map((item) => ({ label: item.label, disabled: !item.enabled, separated: item.separated, ...(item.checked ? { checked: true } : {}), run: () => answer(item.command) }));
+  return <ContextMenu key={menu.id} x={(slot?.left ?? 0) + menu.x} y={(slot?.top ?? 0) + menu.y} label="Page" items={items} onClose={() => queueMicrotask(() => answer(null))} />;
+}
+
 function PageAskPrompt({ ask, onMenu }: { ask: PageAsk; onMenu: (open: boolean) => void }) {
   const api = window.mobius.sitePermissions;
   const [text, setText] = useState(ask.default ?? '');

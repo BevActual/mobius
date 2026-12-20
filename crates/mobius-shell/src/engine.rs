@@ -148,6 +148,10 @@ pub trait PageEngine: Engine {
     fn link_bench(&self, _tab: &str, _rounds: usize) -> Value {
         Value::Null
     }
+    /// For tests: a mouse or key event sent to the page as real input (DevTools' `Input.*`), as a person's would be.
+    fn page_input(&self, _tab: &str, _method: &str, _params: Value) -> Result<Value, String> {
+        Err("this engine is driven from outside".into())
+    }
     /// For tests: runs a statement in the page itself (its own world), as if typed in its console.
     fn run_in_page(&self, _tab: &str, _code: &str) -> Result<Value, String> {
         Err("this engine is driven from outside".into())
