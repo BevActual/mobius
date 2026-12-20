@@ -22,6 +22,8 @@ import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
 import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
+import { useStartWord } from './useStartWord';
+import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
@@ -124,6 +126,12 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
+/** The main window, where Live listens (not Little Mobius or the Live bar's own window). */
+function inMainWindow(): boolean {
+  const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
+  return label === undefined || label === 'main';
+}
+
 export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
@@ -191,6 +199,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
   const talk = useTalk((said) => talkSend.current(said), onHeard);
+  // The start word, if chosen (Settings › Voice): "Hey Mobius" starts Live from the main window, listening on this
+  // computer only, and what was said after it is the first thing heard.
+  const startWord = !!preferences.value.liveStartWord && startWordCanListen(preferences.value.listenWith, preferences.value.listenFallback) && talk.status === 'off' && canType && inMainWindow();
+  useStartWord(startWord, (after) => { talk.toggle(); if (after) talkSend.current(after); });
   const talkOn = talk.status !== 'off';
   const told = useRef(onTalk);
   told.current = onTalk;

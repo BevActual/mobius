@@ -71,4 +71,10 @@ speaks.
 8. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
 9. Built: Mute on the bar, the card and over other programs. The microphone's sound is switched off at its source.
-10. Later: a hands-free start word.
+10. Built, as an option (Andrew 2026-12-19: "we can have that be a option"): the start word. It's in Settings ›
+   Voice › Listening, "Start Mobius Live by saying “Hey Mobius”", off unless chosen. While Live is off, the main
+   window keeps the microphone open. Each short stretch of speech (0.35 to 4.5 s) is written down by the listening on
+   this computer, and one that begins with Mobius's name (Hey/OK/Hi Mobius, as models write it) starts Live. What
+   followed the name is the first thing heard. Longer talk is dropped unheard, and nothing is kept. It works only when
+   both Listen with and its fallback stay on this computer (This computer or a server you run here), so nothing said
+   near the computer is sent anywhere. With other choices the switch is off and says why.

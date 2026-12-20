@@ -3511,6 +3511,8 @@ export interface PreferencesSettings {
   quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
   keepAwake: boolean;
+  /** Mobius Live starts when you say "Hey Mobius" (only with listening on this computer). Off unless chosen. */
+  liveStartWord?: boolean;
   /** The day weeks start on in calendars and date pickers; `auto` follows the computer's region. */
   weekStart: WeekStartChoice;
   /** How times are written: `12` (1:00 PM), `24` (13:00), or `auto` as the computer writes them. */
@@ -3617,7 +3619,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3629,6 +3631,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   quietFrom: (v): v is string => isClock(v),
   quietTo: (v): v is string => isClock(v),
   keepAwake: isFlag,
+  liveStartWord: isFlag,
   weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
   clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
