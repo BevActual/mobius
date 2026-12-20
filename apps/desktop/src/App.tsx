@@ -146,6 +146,8 @@ import { setRegion } from './dates';
 import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
+import { readFallbacks, searchUrl } from './launcher-fallbacks';
+import { readQuicklinks } from './launcher-commands';
 import { saveViewStateNow } from './view-state-carry';
 import { addressOf } from './web-address';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
@@ -919,7 +921,7 @@ export function App() {
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, []);
-  const trayNow = trayShown(conversation.list, finishedAway);
+  const trayNow = { ...trayShown(conversation.list, finishedAway), live: liveOn };
   const trayKey = JSON.stringify(trayNow);
   useEffect(() => { void window.mobius.tray?.set(JSON.parse(trayKey) as TrayShown).catch(() => undefined); }, [trayKey]);
   const selectConversation = conversation.select;
@@ -2046,6 +2048,7 @@ export function App() {
         else if (shortcut === 'little-mobius') toggleMini();
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
         else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
+        else if (shortcut === 'live-card') void window.mobius.liveBar?.card?.();
       }),
     [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
   );
@@ -2108,7 +2111,13 @@ export function App() {
     if (inReader) openApp('browser');
     // An address the person typed is theirs: Air Traffic Control never moves the tab for it.
     ownTab(active.id);
-    const outcome = await window.mobius.browser.navigate(active.id, typed);
+    let outcome = await window.mobius.browser.navigate(active.id, typed);
+    // Words that aren't an address: a web search with the person's engine, as other browsers do, unless they chose to
+    // ask Mobius (Settings › Launcher › Fallbacks); with no model set up yet, the notice then says how.
+    const words = readFallbacks(readQuicklinks());
+    if (outcome === 'ask' && words.addressWords !== 'ask') {
+      outcome = await window.mobius.browser.navigate(active.id, searchUrl(words, typed));
+    }
     if (outcome === 'ask' && settings?.configured && !conversation.state.busy) {
       // A question is for the agent, not the web.
       setChatOpen(true);

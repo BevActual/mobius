@@ -65,6 +65,7 @@ pub mod web;
 pub mod site_permissions;
 pub mod page_asks;
 pub mod browser_import;
+pub mod browser_sync;
 pub mod open_elsewhere;
 pub mod pages;
 pub mod database;

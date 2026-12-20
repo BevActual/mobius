@@ -21,7 +21,9 @@ import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
-import { setLive, setLiveEnder } from '../live-state';
+import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
+import { useStartWord } from './useStartWord';
+import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
@@ -124,6 +126,12 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
+/** The main window, where Live listens (not Little Mobius or the Live bar's own window). */
+function inMainWindow(): boolean {
+  const label = (window as unknown as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label;
+  return label === undefined || label === 'main';
+}
+
 export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
@@ -191,6 +199,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
   const talk = useTalk((said) => talkSend.current(said), onHeard);
+  // The start word, if chosen (Settings › Voice): "Hey Mobius" starts Live from the main window, listening on this
+  // computer only, and what was said after it is the first thing heard.
+  const startWord = !!preferences.value.liveStartWord && startWordCanListen(preferences.value.listenWith, preferences.value.listenFallback) && talk.status === 'off' && canType && inMainWindow();
+  useStartWord(startWord, (after) => { talk.toggle(); if (after) talkSend.current(after); });
   const talkOn = talk.status !== 'off';
   const told = useRef(onTalk);
   told.current = onTalk;
@@ -198,11 +210,14 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // Mobius Live: what this composer hears goes to the Live bar (live-state.ts), and the bar's End stops it here.
   const stopTalk = useRef(talk.stop);
   stopTalk.current = talk.stop;
+  const muteTalk = useRef(talk.setMuted);
+  muteTalk.current = talk.setMuted;
   useEffect(() => {
     if (!talkOn) return;
     const end = () => stopTalk.current();
     setLiveEnder(end);
-    return () => { setLiveEnder(null); setLive({ status: 'off' }); };
+    setLiveMuter((muted) => muteTalk.current(muted));
+    return () => { setLiveEnder(null); setLiveMuter(null); setLive({ status: 'off' }); };
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
@@ -936,7 +951,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M7.5 16.5h5M10 13.5v3" /></svg>
             </button>
           )}
-          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span></span>}
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : talk.status === 'muted' ? 'Talking: muted' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : talk.status === 'muted' ? 'Muted' : 'Listening'}</span></span>}
           <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>

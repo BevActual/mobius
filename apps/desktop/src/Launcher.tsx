@@ -26,7 +26,7 @@ import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targ
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
 import { DotCharacter, type CharacterState } from './ui';
 import type { LauncherWidget } from './launcher-widgets';
-import { fallbackName, onFallbacksChanged, readFallbacks, searchUrl, SEARCH_ENGINES, type FallbackSettings } from './launcher-fallbacks';
+import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
 
@@ -271,8 +271,8 @@ export function fallbackRows(list: LauncherItem[], typed: string, fallbacks: Fal
     if (c.id === 'task') return onStartTask ? [{ id: 'fallback-task', kind: 'fallback', label: `${taskWhere ? 'Start a code task' : 'Start a task'}: “${short(typed, 50)}”`, detail: `${taskWhere ?? 'In the background'} · Ctrl+↵`, run: () => onStartTask(typed) }] : [];
     if (!onOpenUrl) return [];
     if (c.id === 'web') {
-      const engine = SEARCH_ENGINES.find((e) => e.id === fallbacks.engine) ?? SEARCH_ENGINES[0]!;
-      return [{ id: 'fallback-web', kind: 'fallback', label: `Search the web for “${short(typed, 50)}”`, detail: engine.label, run: () => onOpenUrl(searchUrl(engine.id, typed)) }];
+      const engine = chosenEngine(fallbacks);
+      return [{ id: 'fallback-web', kind: 'fallback', label: `Search the web for “${short(typed, 50)}”`, detail: engine.label, run: () => onOpenUrl(searchUrl(fallbacks, typed)) }];
     }
     const link = links.find((l) => `ql:${l.id}` === c.id);
     if (!link) return [];

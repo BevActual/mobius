@@ -166,6 +166,11 @@ pub trait Host: Send + Sync {
     fn brought_in(&self, paths: &[String]);
     /// Someone editing a shared folder moved their cursor: `{path, name, color, from, to, at}`, path in the workspace.
     fn present(&self, _presence: &Value) {}
+    /// Just before a round: stores kept outside the workspace write what changed into their synced files (the
+    /// Browser's bookmarks, history and open tabs).
+    fn before_round(&self, _root: &std::path::Path) {}
+    /// Just after a round: those stores take back what came in.
+    fn after_round(&self, _root: &std::path::Path) {}
     /// A runner starts an agent job (docs/design/mobius-job-runner.md): says the checkpoint taken before it, to put the
     /// files back if the person discards what it did.
     fn start_job(&self, _id: &str, _job: &mobius_sync::job::Job) -> Res<Option<String>> {
@@ -278,7 +283,7 @@ impl ServerSync {
     pub fn status(&self) -> Value {
         let i = self.lock();
         match &i.config {
-            None => json!({ "on": false, "folders": FOLDERS }),
+            None => json!({ "on": false, "folders": &FOLDERS[..] }),
             Some(c) => json!({
                 "on": true,
                 "address": c.address,
@@ -287,7 +292,7 @@ impl ServerSync {
                 "message": i.message,
                 "lastSync": i.last_sync,
                 "retryIn": (i.state == "offline").then(|| i.next.saturating_sub(now_ms()) / 1000),
-                "folders": FOLDERS,
+                "folders": &FOLDERS[..],
             }),
         }
     }
@@ -815,7 +820,10 @@ impl ServerSync {
         }
         let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
         let opts = RoundOptions { held, invite, before_here: Some(&checkpoint) };
-        let report = device.round(&remote, &opts)?;
+        self.host.before_round(&root);
+        let report = device.round(&remote, &opts);
+        self.host.after_round(&root);
+        let report = report?;
         if !report.changed.is_empty() {
             self.host.brought_in(&report.changed);
         }
@@ -1516,6 +1524,53 @@ mod tests {
         assert_eq!(b.status()["on"], false);
         assert!(!db.path().join("server-sync").exists());
         assert!(wb.path().join("notes/Shopping.md").exists(), "files stay");
+    }
+
+    /// A host whose Browser keeps bookmarks outside the workspace, carried by browser_sync around each round.
+    struct Pages(PathBuf, PathBuf, Mutex<Vec<mobius_store::bookmarks::Bookmark>>);
+    impl Host for Pages {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn before_round(&self, root: &std::path::Path) {
+            let device = crate::browser_sync::device_id(&self.1);
+            crate::browser_sync::Sync::new(root, &self.1).send(&self.2.lock().unwrap(), None, &device, "Desk", &[("https://open.example/".into(), "Open".into())], 1).unwrap();
+        }
+        fn after_round(&self, root: &std::path::Path) {
+            let mut store = self.2.lock().unwrap();
+            *store = crate::browser_sync::Sync::new(root, &self.1).take(&store.clone(), None).unwrap().0;
+        }
+    }
+
+    #[test]
+    fn bookmarks_and_open_tabs_reach_the_other_computer_through_the_server() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("family".into()), ..Default::default() }).unwrap();
+        let server = format!("http://{addr}");
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mark = |url: &str| mobius_store::bookmarks::Bookmark { url: url.into(), title: url.into(), added: 1 };
+        let ha = Arc::new(Pages(wa.path().into(), da.path().into(), Mutex::new(vec![mark("https://from-a.example/")])));
+        let hb = Arc::new(Pages(wb.path().into(), db.path().into(), Mutex::new(vec![mark("https://from-b.example/")])));
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), ha.clone());
+        let recovery = a.set_up(&server, Some("family"), None).unwrap()["recoveryKey"].as_str().unwrap().to_string();
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), hb.clone());
+        b.set_up(&server, None, Some(&recovery)).unwrap();
+        let urls = |h: &Pages| h.2.lock().unwrap().iter().map(|m| m.url.clone()).collect::<Vec<_>>();
+        assert_eq!(urls(&hb), ["https://from-a.example/", "https://from-b.example/"], "b keeps its own and gets a's");
+        b.sync_now().unwrap();
+        a.sync_now().unwrap();
+        wait_for("b's bookmark to reach a", || urls(&ha).len() == 2);
+        // b sees a's open tabs under a's name, and not its own.
+        let seen = crate::browser_sync::Sync::new(wb.path(), db.path()).elsewhere(&crate::browser_sync::device_id(db.path()));
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].tabs, [("https://open.example/".to_string(), "Open".to_string())]);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Bringing bookmarks and history over from Chrome, Edge or Brave, read from their profile folders on this
+//! Bringing bookmarks, history, search engines and open tabs over from Chrome, Edge or Brave, read from their profile folders on this
 //! computer. Nothing is changed in the other browser: its history database is copied before it is read, since
 //! the browser keeps it locked while it runs.
 use std::path::{Path, PathBuf};
@@ -59,6 +59,9 @@ pub struct Profile {
     pub name: String,
     pub bookmarks: bool,
     pub history: bool,
+    /// It has search engines ("Web Data") and a saved session with open tabs.
+    pub search: bool,
+    pub tabs: bool,
 }
 
 /// The profiles in a browser's "User Data" folder, the way the browser itself names them.
@@ -78,11 +81,12 @@ pub fn profiles(user_data: &Path) -> Vec<Profile> {
             }
             let dir = entry.path();
             let (bookmarks, history) = (dir.join("Bookmarks").is_file(), dir.join("History").is_file());
-            if !bookmarks && !history {
+            let (search, tabs) = (dir.join("Web Data").is_file(), session_file(&dir).is_some());
+            if !bookmarks && !history && !search && !tabs {
                 return None;
             }
             let name = names.get(&folder).and_then(|p| p.get("name")).and_then(Value::as_str).map(|n| n.chars().take(80).collect()).unwrap_or_else(|| folder.clone());
-            Some(Profile { folder, name, bookmarks, history })
+            Some(Profile { folder, name, bookmarks, history, search, tabs })
         })
         .collect();
     found.sort_by(|a, b| (a.folder != "Default").cmp(&(b.folder != "Default")).then_with(|| a.folder.cmp(&b.folder)));
@@ -238,6 +242,229 @@ fn extension_name(profile: &Path, id: &str, ext: &Value) -> Option<String> {
     (!name.is_empty()).then(|| name.chars().take(80).collect())
 }
 
+/// A search engine the other browser knows, with `{query}` where the words go.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchEngine {
+    pub name: String,
+    /// What is typed before the words to use it, such as "yt"; empty when it has none.
+    pub keyword: String,
+    pub url: String,
+    pub default: bool,
+}
+
+/// Chromium's search address in Mobius's form: `{searchTerms}` becomes `{query}`, and a query part that only fills in
+/// Chromium's own `{google:…}` values is left out. None when the address needs something else Mobius doesn't have.
+pub fn engine_url(url: &str) -> Option<String> {
+    let (base, query) = url.split_once('?').map_or((url, None), |(b, q)| (b, Some(q)));
+    if base.contains('{') && !base.contains("{searchTerms}") || base.contains("{google:") || !(base.starts_with("https://") || base.starts_with("http://")) {
+        return None;
+    }
+    let kept: Vec<&str> = query.map(|q| q.split('&').filter(|part| !part.is_empty() && !(part.contains('{') && !part.contains("{searchTerms}"))).collect()).unwrap_or_default();
+    let mut out = base.to_owned();
+    if !kept.is_empty() {
+        out.push('?');
+        out.push_str(&kept.join("&"));
+    }
+    (out.contains("{searchTerms}") && out.len() <= 2048).then(|| out.replace("{searchTerms}", "{query}"))
+}
+
+/// The search engines in a profile: the default one first, then the others the person used or added. The "Web Data"
+/// database is copied to `scratch` before it is read.
+pub fn read_search_engines(profile: &Path, scratch: &Path) -> Result<Vec<SearchEngine>, String> {
+    let file = profile.join("Web Data");
+    let size = std::fs::metadata(&file).map_err(|_| "This profile has no search engines.".to_owned())?.len();
+    if size > MAX_HISTORY_FILE {
+        return Err("The search engines file is too large to read.".into());
+    }
+    let prefs = std::fs::metadata(profile.join("Preferences"))
+        .ok()
+        .filter(|m| m.len() <= MAX_PREFS_FILE)
+        .and_then(|_| std::fs::read_to_string(profile.join("Preferences")).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .unwrap_or(Value::Null);
+    let default_guid = prefs.pointer("/default_search_provider/guid").and_then(Value::as_str).unwrap_or("").to_owned();
+    let default_data = prefs.pointer("/default_search_provider_data/template_url_data").cloned();
+    std::fs::create_dir_all(scratch).map_err(|e| format!("Couldn't make a working folder: {e}"))?;
+    let copy = scratch.join("WebData.copy");
+    let rows = (|| {
+        std::fs::copy(&file, &copy).map_err(|e| format!("Couldn't copy the search engines (is the browser busy with them?): {e}"))?;
+        let db = rusqlite::Connection::open_with_flags(&copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|_| "The search engines couldn't be opened.".to_owned())?;
+        let mut q = db
+            .prepare("SELECT short_name, keyword, url, sync_guid, usage_count FROM keywords ORDER BY usage_count DESC, id LIMIT 500")
+            .map_err(|_| "The search engines aren't in a form Mobius knows.".to_owned())?;
+        let rows = q
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Option<String>>(3)?.unwrap_or_default())))
+            .map_err(|_| "The search engines couldn't be read.".to_owned())?;
+        Ok::<_, String>(rows.flatten().collect::<Vec<_>>())
+    })();
+    let _ = std::fs::remove_file(&copy);
+    let mut out: Vec<SearchEngine> = Vec::new();
+    let mut add = |name: &str, keyword: &str, url: &str, default: bool, out: &mut Vec<SearchEngine>| {
+        let Some(url) = engine_url(url) else { return };
+        if out.iter().any(|e| e.url == url) {
+            if default && let Some(e) = out.iter_mut().find(|e| e.url == url) { e.default = true; }
+            return;
+        }
+        let keyword: String = keyword.trim().chars().take(40).collect();
+        // Chromium names a site by its address when it found the search itself; those are kept as their keyword.
+        out.push(SearchEngine { name: name.trim().chars().take(80).collect(), keyword, url, default });
+    };
+    if let Some(d) = &default_data {
+        let field = |k: &str| d.get(k).and_then(Value::as_str).unwrap_or("");
+        add(field("short_name"), field("keyword"), field("url"), true, &mut out);
+    }
+    for (name, keyword, url, guid) in rows? {
+        add(&name, &keyword, &url, !default_guid.is_empty() && guid == default_guid, &mut out);
+    }
+    out.sort_by_key(|e| !e.default);
+    if out.iter().filter(|e| e.default).count() > 1 {
+        let mut seen = false;
+        for e in &mut out { if e.default { e.default = !seen; seen = true; } }
+    }
+    Ok(out)
+}
+
+/// A tab the other browser had open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenTab {
+    pub url: String,
+    pub title: String,
+    pub pinned: bool,
+    /// Which of its windows, counted from 0 in the order they were made.
+    pub window: usize,
+}
+
+/// The newest session file: `Sessions/Session_<time>` in current Chromium, `Current Session` in older ones.
+fn session_file(profile: &Path) -> Option<PathBuf> {
+    let newest = std::fs::read_dir(profile.join("Sessions"))
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with("Session_")))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .max_by_key(|(t, _)| *t)
+        .map(|(_, p)| p);
+    newest.or_else(|| Some(profile.join("Current Session")).filter(|p| p.is_file()))
+}
+
+/// Reads Chromium's pickled values, each kept to four bytes.
+struct Pickle<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Pickle<'a> {
+    fn new(payload: &'a [u8]) -> Option<Self> {
+        let size = u32::from_le_bytes(payload.get(0..4)?.try_into().ok()?) as usize;
+        Some(Self { data: payload.get(4..4 + size.min(payload.len().saturating_sub(4)))?, at: 0 })
+    }
+    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
+        let out = self.data.get(self.at..self.at.checked_add(n)?)?;
+        self.at += n.div_ceil(4) * 4;
+        Some(out)
+    }
+    fn int(&mut self) -> Option<i32> {
+        Some(i32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+    fn string(&mut self) -> Option<String> {
+        let n = usize::try_from(self.int()?).ok()?;
+        Some(String::from_utf8_lossy(self.take(n)?).into_owned())
+    }
+    fn string16(&mut self) -> Option<String> {
+        let n = usize::try_from(self.int()?).ok()?;
+        let bytes = self.take(n.checked_mul(2)?)?;
+        Some(String::from_utf16_lossy(&bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()))
+    }
+}
+
+const MAX_SESSION_FILE: u64 = 64 * 1024 * 1024;
+
+/// The tabs open in the browser's last session, window by window, from its session file. Closed tabs and windows,
+/// and pop-ups and app windows, are left out. Pages that aren't on the web (settings, new tab) are left out too.
+pub fn read_open_tabs(profile: &Path) -> Result<Vec<OpenTab>, String> {
+    let file = session_file(profile).ok_or_else(|| "This profile has no open tabs saved.".to_owned())?;
+    if std::fs::metadata(&file).map_err(|e| e.to_string())?.len() > MAX_SESSION_FILE {
+        return Err("The open tabs file is too large to read.".into());
+    }
+    let bytes = std::fs::read(&file).map_err(|e| format!("Couldn't read the open tabs: {e}"))?;
+    parse_session(&bytes)
+}
+
+#[derive(Default)]
+struct TabState {
+    window: i32,
+    index: i32,
+    pinned: bool,
+    selected: Option<i32>,
+    pages: std::collections::BTreeMap<i32, (String, String)>,
+}
+
+fn two_ints(p: &[u8]) -> Option<(i32, i32)> {
+    Some((i32::from_le_bytes(p.get(0..4)?.try_into().ok()?), i32::from_le_bytes(p.get(4..8)?.try_into().ok()?)))
+}
+
+pub fn parse_session(bytes: &[u8]) -> Result<Vec<OpenTab>, String> {
+    use std::collections::HashMap;
+    if bytes.get(0..4) != Some(b"SNSS") {
+        return Err("The open tabs aren't in a form Mobius knows.".into());
+    }
+    let version = bytes.get(4..8).and_then(|v| v.try_into().ok()).map(i32::from_le_bytes).unwrap_or(0);
+    if version != 1 && version != 3 {
+        return Err("The open tabs are kept encrypted, so Mobius can't read them.".into());
+    }
+    let mut tabs: HashMap<i32, TabState> = HashMap::new();
+    let mut window_order: Vec<i32> = Vec::new();
+    let mut normal: HashMap<i32, bool> = HashMap::new();
+    let mut at = 8;
+    while let Some(size) = bytes.get(at..at + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize) {
+        at += 2;
+        let Some(command) = bytes.get(at..at + size) else { break };
+        at += size;
+        let Some((&id, payload)) = command.split_first() else { continue };
+        match id {
+            // The tab's window.
+            0 => if let Some((window, tab)) = two_ints(payload) {
+                tabs.entry(tab).or_default().window = window;
+                if !window_order.contains(&window) { window_order.push(window); }
+            },
+            // Its place in the window.
+            2 => if let Some((tab, index)) = two_ints(payload) { tabs.entry(tab).or_default().index = index; },
+            // A page in its history.
+            6 => if let Some(mut p) = Pickle::new(payload) {
+                let (Some(tab), Some(index), Some(url), Some(title)) = (p.int(), p.int(), p.string(), p.string16()) else { continue };
+                tabs.entry(tab).or_default().pages.insert(index, (url, title));
+            },
+            // The page it shows.
+            7 => if let Some((tab, index)) = two_ints(payload) { tabs.entry(tab).or_default().selected = Some(index); },
+            // What kind of window: 0 is a normal one.
+            9 => if let Some((window, kind)) = two_ints(payload) { normal.insert(window, kind == 0); },
+            // Pinned or not.
+            12 => if let (Some(tab), Some(&on)) = (payload.get(0..4).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes), payload.get(4)) { tabs.entry(tab).or_default().pinned = on != 0; },
+            // Closed tab, closed window.
+            16 => if let Some(tab) = payload.get(0..4).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes) { tabs.remove(&tab); },
+            17 => if let Some(window) = payload.get(0..4).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes) {
+                tabs.retain(|_, t| t.window != window);
+                window_order.retain(|w| *w != window);
+            },
+            _ => {}
+        }
+    }
+    let mut out: Vec<(usize, bool, i32, OpenTab)> = tabs
+        .into_values()
+        .filter(|t| normal.get(&t.window).copied().unwrap_or(true))
+        .filter_map(|t| {
+            let window = window_order.iter().position(|w| *w == t.window)?;
+            let (url, title) = t.selected.and_then(|i| t.pages.get(&i)).or_else(|| t.pages.values().next_back())?.clone();
+            (url.starts_with("https://") || url.starts_with("http://")).then_some(())?;
+            (url.len() <= 2048).then_some(())?;
+            Some((window, !t.pinned, t.index, OpenTab { url, title: title.chars().take(200).collect(), pinned: t.pinned, window }))
+        })
+        .collect();
+    out.sort_by_key(|(w, unpinned, index, _)| (*w, *unpinned, *index));
+    Ok(out.into_iter().map(|(.., t)| t).take(500).collect())
+}
+
 /// What the window lists: each browser found on this computer with its profiles.
 pub fn sources_json() -> Value {
     Value::Array(
@@ -247,7 +474,7 @@ pub fn sources_json() -> Value {
                 let found = profiles(&b.folder);
                 (!found.is_empty()).then(|| json!({ "id": b.id, "name": b.name, "profiles": found.iter().map(|p| {
                     let extensions = read_extensions(&b.folder.join(&p.folder));
-                    json!({ "folder": p.folder, "name": p.name, "bookmarks": p.bookmarks, "history": p.history, "extensions": extensions.iter().map(|e| json!({ "id": e.id, "name": e.name, "enabled": e.enabled })).collect::<Vec<_>>() })
+                    json!({ "folder": p.folder, "name": p.name, "bookmarks": p.bookmarks, "history": p.history, "search": p.search, "tabs": p.tabs, "extensions": extensions.iter().map(|e| json!({ "id": e.id, "name": e.name, "enabled": e.enabled })).collect::<Vec<_>>() })
                 }).collect::<Vec<_>>() }))
             })
             .collect(),
@@ -332,7 +559,7 @@ mod tests {
 
         let found = profiles(&data);
         assert_eq!(found.len(), 2, "folders without bookmarks or history are left out: {found:?}");
-        assert_eq!(found[0], Profile { folder: "Default".into(), name: "Work".into(), bookmarks: true, history: false });
+        assert_eq!(found[0], Profile { folder: "Default".into(), name: "Work".into(), bookmarks: true, history: false, search: false, tabs: false });
         assert_eq!(found[1].name, "Profile 3", "no name given: the folder name");
 
         let b = read_bookmarks(&one.join("Bookmarks")).unwrap();
@@ -347,5 +574,100 @@ mod tests {
         assert_eq!(h[1].visited, 1_704_067_199_000);
         assert!(!scratch.join("History.copy").exists(), "the copy is removed");
         assert!(read_history(&one.join("History"), &scratch).is_err());
+    }
+
+    /// One session command: its size, its id, its payload.
+    fn command(out: &mut Vec<u8>, id: u8, payload: &[u8]) {
+        out.extend_from_slice(&((payload.len() + 1) as u16).to_le_bytes());
+        out.push(id);
+        out.extend_from_slice(payload);
+    }
+    fn ints(values: &[i32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+    fn navigation(tab: i32, index: i32, url: &str, title: &str) -> Vec<u8> {
+        let mut body = ints(&[tab, index, url.len() as i32]);
+        body.extend_from_slice(url.as_bytes());
+        body.resize(body.len().div_ceil(4) * 4, 0);
+        body.extend_from_slice(&(title.encode_utf16().count() as i32).to_le_bytes());
+        body.extend(title.encode_utf16().flat_map(u16::to_le_bytes));
+        body.resize(body.len().div_ceil(4) * 4, 0);
+        // What Chromium writes after the title (state, transition and so on) is not read.
+        body.extend_from_slice(&ints(&[0, 0]));
+        let mut out = (body.len() as u32).to_le_bytes().to_vec();
+        out.extend(body);
+        out
+    }
+
+    #[test]
+    fn open_tabs_come_back_window_by_window_with_pinned_ones_first() {
+        let mut f = b"SNSS".to_vec();
+        f.extend_from_slice(&3i32.to_le_bytes());
+        command(&mut f, 9, &ints(&[1, 0]));
+        command(&mut f, 9, &ints(&[2, 1]));
+        command(&mut f, 9, &ints(&[3, 0]));
+        for (window, tab, index) in [(1, 10, 0), (1, 11, 1), (1, 12, 2), (2, 20, 0), (3, 30, 0), (1, 13, 3)] {
+            command(&mut f, 0, &ints(&[window, tab]));
+            command(&mut f, 2, &ints(&[tab, index]));
+        }
+        command(&mut f, 6, &navigation(10, 0, "https://a.example/", "A"));
+        command(&mut f, 6, &navigation(11, 0, "https://old.example/", "Old"));
+        command(&mut f, 6, &navigation(11, 1, "https://b.example/", "Bé ✓"));
+        command(&mut f, 7, &ints(&[11, 1]));
+        command(&mut f, 6, &navigation(12, 0, "chrome://settings/", "Settings"));
+        command(&mut f, 6, &navigation(13, 0, "https://pinned.example/", "Pinned"));
+        command(&mut f, 12, &[13, 0, 0, 0, 1, 0, 0, 0]);
+        command(&mut f, 6, &navigation(20, 0, "https://popup.example/", "Pop-up"));
+        command(&mut f, 6, &navigation(30, 0, "https://second.example/", "Second"));
+        command(&mut f, 6, &navigation(14, 0, "https://closed.example/", "Closed"));
+        command(&mut f, 0, &ints(&[1, 14]));
+        command(&mut f, 16, &[14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let tabs = parse_session(&f).unwrap();
+        assert_eq!(
+            tabs.iter().map(|t| (t.url.as_str(), t.title.as_str(), t.pinned, t.window)).collect::<Vec<_>>(),
+            [("https://pinned.example/", "Pinned", true, 0), ("https://a.example/", "A", false, 0), ("https://b.example/", "Bé ✓", false, 0), ("https://second.example/", "Second", false, 2)]
+        );
+        // A cut-off file gives what was read before the cut.
+        assert!(parse_session(&f[..f.len() - 5]).is_ok());
+        let mut encrypted = b"SNSS".to_vec();
+        encrypted.extend_from_slice(&4i32.to_le_bytes());
+        assert!(parse_session(&encrypted).unwrap_err().contains("encrypted"));
+        assert!(parse_session(b"nope").is_err());
+    }
+
+    #[test]
+    fn search_addresses_keep_only_what_mobius_can_fill() {
+        assert_eq!(engine_url("https://duckduckgo.com/?q={searchTerms}").as_deref(), Some("https://duckduckgo.com/?q={query}"));
+        assert_eq!(
+            engine_url("{google:baseURL}search?q={searchTerms}&{google:RLZ}{google:originalQueryForSuggestion}ie={inputEncoding}").as_deref(),
+            None,
+            "Chromium's own base address can't be filled"
+        );
+        assert_eq!(engine_url("https://www.youtube.com/results?search_query={searchTerms}&page={startPage?}&utm_source=opensearch").as_deref(), Some("https://www.youtube.com/results?search_query={query}&utm_source=opensearch"));
+        assert_eq!(engine_url("https://en.wikipedia.org/wiki/Special:Search/{searchTerms}").as_deref(), Some("https://en.wikipedia.org/wiki/Special:Search/{query}"));
+        assert_eq!(engine_url("https://example.com/"), None, "no place for the words");
+        assert_eq!(engine_url("javascript:alert('{searchTerms}')"), None);
+    }
+
+    #[test]
+    fn reads_the_default_search_engine_and_site_searches() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let db = rusqlite::Connection::open(p.join("Web Data")).unwrap();
+        db.execute_batch("CREATE TABLE keywords (id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT, sync_guid TEXT, usage_count INTEGER);").unwrap();
+        db.execute_batch("INSERT INTO keywords (short_name, keyword, url, sync_guid, usage_count) VALUES
+            ('Google', 'google.com', '{google:baseURL}search?q={searchTerms}', 'g', 9),
+            ('YouTube', 'yt', 'https://www.youtube.com/results?search_query={searchTerms}', 'y', 5),
+            ('Kagi', 'k', 'https://kagi.com/search?q={searchTerms}', 'kagi', 1),
+            ('Kagi again', 'k2', 'https://kagi.com/search?q={searchTerms}', 'k2', 0);").unwrap();
+        drop(db);
+        std::fs::write(p.join("Preferences"), r#"{"default_search_provider":{"guid":"kagi"}}"#).unwrap();
+        let found = read_search_engines(p, &p.join("scratch")).unwrap();
+        assert_eq!(
+            found.iter().map(|e| (e.name.as_str(), e.keyword.as_str(), e.default)).collect::<Vec<_>>(),
+            [("Kagi", "k", true), ("YouTube", "yt", false)]
+        );
+        assert_eq!(found[0].url, "https://kagi.com/search?q={query}");
+        assert!(!p.join("scratch").join("WebData.copy").exists());
     }
 }

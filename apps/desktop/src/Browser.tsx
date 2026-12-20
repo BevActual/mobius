@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, SitePermissionAsk } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, SitePermissionAsk, TabsElsewhere } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
@@ -681,6 +681,14 @@ function HistoryList({ tabs, onClose }: { tabs: readonly BrowserTabState[]; onCl
   useEffect(() => { field.current?.focus(); }, []);
   const days = historyByDay(history.entries, new Date(), query);
   const closed = useClosedTabs().filter((c) => sidebarMatch(query, c.title, c.url) && !tabs.some((t) => t.url === c.url)).slice(0, query ? 25 : 10);
+  // Tabs open on the person's other computers, when sync carries them (Settings › Sync).
+  const [others, setOthers] = useState<TabsElsewhere[]>([]);
+  useEffect(() => {
+    let live = true;
+    void window.mobius.serverSync?.tabsElsewhere?.().then((list) => { if (live) setOthers(list); }, () => undefined);
+    return () => { live = false; };
+  }, []);
+  const elsewhere = others.map((d) => ({ ...d, tabs: d.tabs.filter((t) => sidebarMatch(query, t.title, t.url)).slice(0, query ? 25 : 10) })).filter((d) => d.tabs.length > 0);
   return (
     <div className="browser-side browser-history" onKeyDown={(e) => { if (e.key === 'Escape' && !menu && !clearing) { e.preventDefault(); if (query) setQuery(''); else onClose(); } }}>
       <div className="space-head">
@@ -711,6 +719,22 @@ function HistoryList({ tabs, onClose }: { tabs: readonly BrowserTabState[]; onCl
             </ul>
           </section>
         )}
+        {elsewhere.map((d) => (
+          <section key={d.device} className="ui-side-section">
+            <div className="side-head"><span className="side-title">{`On ${d.name}`}</span><span className="history-when">{timeLabel(d.at)}</span></div>
+            <ul className="tabs" role="list" aria-label={`Tabs open on ${d.name}`}>
+              {d.tabs.map((t) => (
+                <li key={t.url} className="tab">
+                  <button type="button" className="tab-main history-row" title={`${t.title || hostOf(t.url)}\n${t.url}`}
+                    onClick={() => visit(t.url, tabs)} onAuxClick={(ev) => { if (ev.button === 1) { ev.preventDefault(); visit(t.url, tabs, true); } }}>
+                    <SiteChip url={t.url} />
+                    <span className="tab-title">{t.title || hostOf(t.url)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         {history.enabled && days.length === 0 && closed.length === 0 && <p className="tabs-empty">{query ? 'Nothing matches.' : 'No pages visited yet.'}</p>}
         {days.map((d) => (
           <section key={d.label} className="ui-side-section">

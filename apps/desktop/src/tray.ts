@@ -1,7 +1,7 @@
 import type { ConversationInfo } from '@mobius/shared';
 
 export type TrayState = 'idle' | 'working' | 'needs' | 'done';
-export interface TrayShown { state: TrayState; tooltip: string; items: { id: string; title: string; status: string }[] }
+export interface TrayShown { state: TrayState; tooltip: string; items: { id: string; title: string; status: string }[]; /** Mobius Live is on. */ live?: boolean }
 
 /**
  * What the print in the menu bar or notification area shows: waiting for you comes first, then working, then a
