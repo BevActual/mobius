@@ -136,7 +136,17 @@ fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
 
 /// A turn's moves for the window: each moved file's old path and new one.
 /// What sync (with drives and with a Mobius server) needs from the rest of Mobius.
+/// The Browser's stores, which sync rounds carry through the workspace's `browser` folder (browser_sync.rs).
+struct BrowserPages {
+    history: Arc<Mutex<History>>,
+    bookmarks: Arc<Mutex<Bookmarks>>,
+    browser: Arc<OnceLock<Arc<Browser>>>,
+    /// What the stores held as the round began: put back after it only if they still hold that.
+    started: Mutex<Option<(Vec<mobius_store::bookmarks::Bookmark>, Option<Vec<mobius_store::history::Entry>>)>>,
+}
+
 struct SyncHost {
+    browser_pages: BrowserPages,
     data_dir: PathBuf,
     drives: Arc<crate::drives::Drives>,
     contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
@@ -272,6 +282,37 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    fn before_round(&self, root: &std::path::Path) {
+        let p = &self.browser_pages;
+        let bookmarks = lock(&p.bookmarks).list(usize::MAX);
+        let history = { let h = lock(&p.history); h.enabled().then(|| h.list(usize::MAX)) };
+        let tabs: Vec<(String, String)> = p.browser.get().map(|b| b.list().into_iter().map(|(_, url, title, _)| (url, title)).collect()).unwrap_or_default();
+        let sync = crate::browser_sync::Sync::new(root, &self.data_dir);
+        let device = crate::browser_sync::device_id(&self.data_dir);
+        match sync.send(&bookmarks, history.as_deref(), &device, &crate::browser_sync::device_name(), &tabs, now_ms()) {
+            Ok(()) => *lock(&p.started) = Some((bookmarks, history)),
+            Err(e) => eprintln!("[sync] the Browser's pages weren't written for the round: {e}"),
+        }
+    }
+    fn after_round(&self, root: &std::path::Path) {
+        let p = &self.browser_pages;
+        let Some((bookmarks_then, history_then)) = lock(&p.started).take() else { return };
+        let sync = crate::browser_sync::Sync::new(root, &self.data_dir);
+        let Ok((bookmarks, history)) = sync.take(&bookmarks_then, history_then.as_deref()) else { return };
+        // A store changed while the round ran keeps its change; the next round sends it and brings the rest.
+        {
+            let mut store = lock(&p.bookmarks);
+            if store.list(usize::MAX) == bookmarks_then && store.replace(&bookmarks) {
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+            }
+        }
+        if let (Some(history), Some(then)) = (history, history_then) {
+            let mut store = lock(&p.history);
+            if store.list(usize::MAX) == then && store.replace(&history) {
+                (self.emit)("mobius:history-changed", Value::Null);
+            }
+        }
     }
     /// Busy times from every calendar the person has here, the ones mirrored from their accounts too.
     fn busy_times(&self, name: &str, account: &str) -> Option<String> {
@@ -503,6 +544,7 @@ pub struct Bridge {
     launcher_key: Mutex<Option<QuickEntry>>,
     /// Talk from anywhere: starts or stops Talk mode in the Mobius panel, leaving Mobius where it is.
     talk_key: Mutex<Option<QuickEntry>>,
+    live_key: Mutex<Option<QuickEntry>>,
     probe: OnceLock<ProbeFn>,
     keep_awake: Mutex<Option<KeepAwake>>,
     notices: Mutex<Vec<Value>>,
@@ -517,7 +559,7 @@ pub struct Bridge {
     test_hooks: std::sync::atomic::AtomicBool,
     status_history: Mutex<Vec<String>>,
     downloads: Mutex<Downloads>,
-    browser: OnceLock<Arc<Browser>>,
+    browser: Arc<OnceLock<Arc<Browser>>>,
     dialogs: OnceLock<Arc<dyn Dialogs>>,
     core: Arc<CoreProcess>,
     agent: AgentService,
@@ -703,8 +745,8 @@ pub struct Bridge {
     appearance: Mutex<Settings>,
     preferences: Mutex<Settings>,
     bots: Mutex<Bots>,
-    history: Mutex<History>,
-    bookmarks: Mutex<Bookmarks>,
+    history: Arc<Mutex<History>>,
+    bookmarks: Arc<Mutex<Bookmarks>>,
     /// What web pages may use (camera, microphone, screen, location, notifications), per site.
     site_permissions: Mutex<crate::site_permissions::SitePermissions>,
     grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
@@ -835,7 +877,10 @@ impl Bridge {
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
         let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
         let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
+        let history = Arc::new(Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))));
+        let bookmarks = Arc::new(Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))));
+        let browser_slot: Arc<OnceLock<Arc<Browser>>> = Arc::new(OnceLock::new());
+        let sync_host = Arc::new(SyncHost { browser_pages: BrowserPages { history: history.clone(), bookmarks: bookmarks.clone(), browser: browser_slot.clone(), started: Mutex::new(None) }, data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -852,6 +897,7 @@ impl Bridge {
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
+            live_key: Mutex::new(None),
             probe: OnceLock::new(),
             keep_awake: Mutex::new(None),
             notices: Mutex::new(Vec::new()),
@@ -862,7 +908,7 @@ impl Bridge {
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
             downloads: Mutex::new(Downloads::new(data_dir.join("downloads"))),
-            browser: OnceLock::new(),
+            browser: browser_slot,
             dialogs: OnceLock::new(),
             place_watcher: Mutex::new(None),
             code_watcher: Mutex::new(None),
@@ -871,10 +917,10 @@ impl Bridge {
             appearance: Mutex::new(appearance::open(data_dir.join("appearance.json"))),
             preferences: Mutex::new(preferences::open(data_dir.join("preferences.json"))),
             bots: Mutex::new(Bots::open(data_dir.join("bots.json"), Box::new(now_ms))),
-            history: Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))),
+            history,
             site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
             grant_taker: OnceLock::new(),
-            bookmarks: Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))),
+            bookmarks,
             core,
             workspace: mobius_workspace::files::Workspace::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             pages: Arc::new(crate::pages::Pages::kept_in(data_dir.join("workspace").join(crate::pages::FOLDER), data_dir.join("pages-address.json"))),
@@ -1501,6 +1547,12 @@ impl Bridge {
             ("pdf", _) => Ok(self.notes_call(&self.pdfs, "mobius:pdf-changed", method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
+            // The tabs open on the person's other computers, from the last sync round (browser_sync.rs).
+            ("serverSync", "tabsElsewhere") => {
+                let sync = crate::browser_sync::Sync::new(&self.data_dir.join("workspace"), &self.data_dir);
+                let device = crate::browser_sync::device_id(&self.data_dir);
+                Ok(json!(sync.elsewhere(&device).iter().map(|e| json!({ "device": e.device, "name": e.name, "at": e.at, "tabs": e.tabs.iter().map(|(url, title)| json!({ "url": url, "title": title })).collect::<Vec<_>>() })).collect::<Vec<_>>()))
+            }
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
@@ -2446,6 +2498,11 @@ impl Bridge {
         let mut talk_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("talk"))));
         talk_key.set(&binding_in(&lock(&self.preferences).get(), "talkAnywhere"));
         *lock(&self.talk_key) = Some(talk_key);
+        // Mobius Live's card from anywhere, with the keyboard in it: the bar over other programs never takes the keyboard.
+        let emit = self.emit.clone();
+        let mut live_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("live-card"))));
+        live_key.set(&binding_in(&lock(&self.preferences).get(), "liveAnywhere"));
+        *lock(&self.live_key) = Some(live_key);
         let _ = self.dialogs.set(dialogs);
         let wanted = lock(&self.preferences).get().get("keepAwake").and_then(Value::as_bool).unwrap_or(false);
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
@@ -8362,6 +8419,12 @@ impl Bridge {
                     && let Some(key) = lock(&self.talk_key).as_mut()
                 {
                     key.set(&talk);
+                }
+                let live = binding_in(&value, "liveAnywhere");
+                if binding_in(&before, "liveAnywhere") != live
+                    && let Some(key) = lock(&self.live_key).as_mut()
+                {
+                    key.set(&live);
                 }
                 let launcher = launcher_binding_in(&value);
                 if launcher_binding_in(&before) != launcher

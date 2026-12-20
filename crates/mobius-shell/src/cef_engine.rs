@@ -79,6 +79,9 @@ mod chromium {
         pub muted: Option<bool>,
         /// The page has finished loading once.
         pub loaded: bool,
+        /// Mobius's own script world in the page (its execution context id), made once per document: the agent's reads
+        /// and actions then take one call into the page rather than three. Gone when the page navigates.
+        pub world: Option<Json>,
     }
 
     #[derive(Default, Clone)]
@@ -122,6 +125,8 @@ mod chromium {
         pub failed: AtomicBool,
         /// Whether Chromium's own download bubble has been turned off in the profile (see `hide_download_bubble`).
         pub bubble_off: AtomicBool,
+        /// How long each call into a page takes, per DevTools method.
+        pub link: crate::link_times::LinkTimes,
     }
 
     impl Shared {
@@ -344,6 +349,8 @@ mod chromium {
                     let mut tabs = lock(&self.shared.tabs);
                     let state = tabs.entry(self.tab.clone()).or_default();
                     state.url.clone_from(&url);
+                    // A new document has a new script world; a same-page move keeps it, but making it again is cheap.
+                    state.world = None;
                     (state.can_back, state.can_forward)
                 };
                 if let Some(bridge) = self.shared.links.bridge() {
@@ -470,6 +477,7 @@ mod chromium {
                 let id = browser.identifier();
                 lock(&self.shared.by_id).insert(id, self.tab.clone());
                 let registration = browser.host().and_then(|host| {
+                    any_size(&host);
                     let mut observer = TabDevTools::new(self.shared.clone());
                     host.add_dev_tools_message_observer(Some(&mut observer))
                 });
@@ -768,6 +776,37 @@ mod chromium {
                 }
             }
         });
+    }
+
+    /// Lets a page be as large as the Mobius window. Windows keeps every window with a frame style, Chromium's included,
+    /// to about the size of the whole desktop, so in a Mobius window larger than that the page stopped short of its
+    /// edges. Called on CEF's UI thread, which the page's windows belong to.
+    pub fn any_size(host: &BrowserHost) {
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+        use windows::Win32::UI::WindowsAndMessaging::{GW_CHILD, GW_HWNDNEXT, GetWindow, MINMAXINFO, WM_GETMINMAXINFO};
+        unsafe extern "system" fn unlimited(window: HWND, message: u32, w: WPARAM, l: LPARAM, _id: usize, _data: usize) -> LRESULT {
+            // SAFETY: passes the message on, then changes the structure Windows sent with it, which is ours to fill in.
+            unsafe {
+                let answer = DefSubclassProc(window, message, w, l);
+                if message == WM_GETMINMAXINFO && let Some(limits) = (l.0 as *mut MINMAXINFO).as_mut() {
+                    limits.ptMaxTrackSize.x = i32::from(i16::MAX);
+                    limits.ptMaxTrackSize.y = i32::from(i16::MAX);
+                }
+                answer
+            }
+        }
+        let page = HWND(host.window_handle().0.cast());
+        // A tab's window is Chromium's own; the interface's is CEF's, with Chromium's inside it.
+        // SAFETY: windows of this thread that CEF just made; Windows drops the subclass with each window.
+        unsafe {
+            let _ = SetWindowSubclass(page, Some(unlimited), 2, 0);
+            let mut inside = GetWindow(page, GW_CHILD).ok();
+            while let Some(window) = inside {
+                let _ = SetWindowSubclass(window, Some(unlimited), 2, 0);
+                inside = GetWindow(window, GW_HWNDNEXT).ok();
+            }
+        }
     }
 
     /// Closes a tab's page. CEF answers a close by telling the top-level window above the page to close, and that would be
@@ -1352,6 +1391,7 @@ impl CefEngine {
             interface: Default::default(),
             failed: AtomicBool::new(false),
             bubble_off: AtomicBool::new(false),
+            link: crate::link_times::LinkTimes::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
         let (to_start, profile, version, main) = (Arc::downgrade(&shared), cache.to_owned(), version.to_owned(), std::thread::current().id());
@@ -1433,8 +1473,17 @@ impl CefEngine {
     }
 
     fn cdp(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
-        use cef::{ImplBrowser, ImplBrowserHost};
         chromium::wake(&self.shared, tab, CDP_TIMEOUT);
+        let began = std::time::Instant::now();
+        let outcome = self.cdp_now(tab, method, params);
+        self.shared.link.record(method, began.elapsed());
+        outcome
+    }
+
+    /// One DevTools call into the page, in process (no debugging port): posted to Chromium's UI thread, answered
+    /// through the tab's message observer.
+    fn cdp_now(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
+        use cef::{ImplBrowser, ImplBrowserHost};
         let id = self.shared.next_call.fetch_add(1, Ordering::SeqCst);
         let (send, receive) = channel();
         lock(&self.shared.waiting).insert(id, send);
@@ -1448,6 +1497,39 @@ impl CefEngine {
         let outcome = receive.recv_timeout(CDP_TIMEOUT).map_err(|_| "the page did not answer".to_owned());
         lock(&self.shared.waiting).remove(&id);
         outcome?
+    }
+
+    /// Makes Mobius's script world in the tab's page and keeps it for the document.
+    fn make_world(&self, tab: &str) -> Result<Value, String> {
+        let frame = self.cdp(tab, "Page.getFrameTree", json!({}))?;
+        let frame_id = frame.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("the page has no frame")?.to_owned();
+        let world = self.cdp(tab, "Page.createIsolatedWorld", json!({ "frameId": frame_id, "worldName": "mobius" }))?;
+        let context = world.get("executionContextId").cloned().ok_or("the page could not be reached")?;
+        if let Some(state) = lock(&self.shared.tabs).get_mut(tab) {
+            state.world = Some(context.clone());
+        }
+        Ok(context)
+    }
+
+    /// For tests: how long calls into pages took, per method, and a measure of the agent's read path on `tab` (`rounds`
+    /// reads of a small script in Mobius's world, against the same number of bare calls into the page).
+    pub fn link_bench(&self, tab: &str, rounds: usize) -> Value {
+        let time = |f: &dyn Fn() -> bool| {
+            let mut times = Vec::new();
+            for _ in 0..rounds {
+                let began = std::time::Instant::now();
+                if !f() {
+                    return Err(());
+                }
+                times.push(began.elapsed());
+            }
+            Ok(crate::link_times::summarise(times))
+        };
+        let worlds = self.shared.link.count("Page.createIsolatedWorld");
+        let read = time(&|| Engine::eval(self, tab, "document.title.length").is_ok());
+        let worlds = self.shared.link.count("Page.createIsolatedWorld").saturating_sub(worlds);
+        let bare = time(&|| self.cdp(tab, "Runtime.evaluate", json!({ "expression": "1", "returnByValue": true })).is_ok());
+        json!({ "read": read.unwrap_or(Value::Null), "worldsMade": worlds, "bare": bare.unwrap_or(Value::Null), "methods": self.shared.link.summary() })
     }
 
     /// Closes every page, and shuts CEF down. Called as the application ends.
@@ -1515,6 +1597,9 @@ impl crate::engine::PageEngine for CefEngine {
     }
     fn shutdown(&self) {
         CefEngine::shutdown(self);
+    }
+    fn link_bench(&self, tab: &str, rounds: usize) -> Value {
+        CefEngine::link_bench(self, tab, rounds)
     }
     fn run_in_page(&self, tab: &str, code: &str) -> Result<Value, String> {
         let answer = self.cdp(tab, "Runtime.evaluate", json!({ "expression": code, "awaitPromise": true, "returnByValue": true, "userGesture": true }))?;
@@ -1608,12 +1693,20 @@ impl Engine for CefEngine {
     }
 
     fn eval(&self, tab: &str, script: &str) -> Result<Value, String> {
-        // A world of its own sees the page's DOM but none of the page's scripts or globals.
-        let frame = self.cdp(tab, "Page.getFrameTree", json!({}))?;
-        let frame_id = frame.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("the page has no frame")?.to_owned();
-        let world = self.cdp(tab, "Page.createIsolatedWorld", json!({ "frameId": frame_id, "worldName": "mobius" }))?;
-        let context = world.get("executionContextId").cloned().ok_or("the page could not be reached")?;
-        let answer = self.cdp(tab, "Runtime.evaluate", json!({ "expression": script, "contextId": context, "awaitPromise": true, "returnByValue": true }))?;
+        // A world of its own sees the page's DOM but none of the page's scripts or globals. It is made once per document
+        // and kept (TabState::world): one call per read, where making it each time took three and left a world behind.
+        let kept = lock(&self.shared.tabs).get(tab).and_then(|s| s.world.clone());
+        let evaluate = |context: &Value| self.cdp(tab, "Runtime.evaluate", json!({ "expression": script, "contextId": context, "awaitPromise": true, "returnByValue": true }));
+        let answer = match kept.as_ref().map(evaluate) {
+            Some(Ok(answer)) => answer,
+            // A page that did not answer in time is not asked twice.
+            Some(Err(e)) if e == "the page did not answer" => return Err(e),
+            // None kept, or the one kept is gone (the page moved on before Mobius heard): made again, once.
+            _ => {
+                let context = self.make_world(tab)?;
+                evaluate(&context)?
+            }
+        };
         if answer.get("exceptionDetails").is_some() {
             return Err("the page script failed".into());
         }
