@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched } from './harness';
+import { launch, startFixture, views, type Fixture, type Launched } from './harness';
 
 // A web page is drawn above the whole window, so a tooltip that falls over it (one under the top bar) would be hidden
-// by the page. While such a tip shows, a picture of the page stands in for it, as for menus, and the tip is seen.
+// by the page. While such a tip shows the page steps aside, with its picture in its place, as for menus.
 let fixture: Fixture;
 let mobius: Launched | undefined;
 test.beforeAll(async () => { fixture = await startFixture(); });
@@ -20,9 +20,13 @@ test('a tooltip under the top bar shows over the web page, which steps aside for
   const [tipBox, pageBox] = await Promise.all([tip.boundingBox(), shell.getByTestId('surface-slot').boundingBox()]);
   // Only meaningful when the tip falls over the page's place, as it does under the Browser's strip.
   expect(tipBox!.y + tipBox!.height).toBeGreaterThan(pageBox!.y);
-  await expect(shell.getByTestId('page-cover')).toBeVisible();
+  // The native page steps aside (its picture, when one can be taken, stands in its place), so the tip is seen.
+  const shownPages = async () => (await views(mobius!.app)).filter((view) => view.visible).length;
+  await expect.poll(shownPages).toBe(0);
+  await expect(tip).toBeVisible();
   // Gone with the tip (a key press puts tips away): the page is itself again.
   await shell.keyboard.press('Shift');
   await expect(tip).toBeHidden();
+  await expect.poll(shownPages).toBe(1);
   await expect(shell.getByTestId('page-cover')).toBeHidden();
 });
