@@ -10,7 +10,7 @@ pub const MAX_TABS: usize = 50;
 /// What to keep from the browser's published state: each web tab's address and whether it is pinned, and which was
 /// active (its place among the kept tabs).
 pub fn session_of(state: &Value) -> Value {
-    let tabs: Vec<&Value> = state["tabs"].as_array().map(|t| t.iter().filter(|t| t["url"].as_str().is_some_and(|u| !u.is_empty())).collect()).unwrap_or_default();
+    let tabs: Vec<&Value> = state["tabs"].as_array().map(|t| t.iter().filter(|t| t["private"].as_bool() != Some(true) && t["url"].as_str().is_some_and(|u| !u.is_empty())).collect()).unwrap_or_default();
     let active = tabs.iter().position(|t| t["active"].as_bool() == Some(true));
     json!({
         "tabs": tabs.iter().take(MAX_TABS).map(|t| json!({ "url": t["url"], "pinned": t["pinned"].as_bool() == Some(true) })).collect::<Vec<_>>(),

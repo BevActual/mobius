@@ -1525,6 +1525,7 @@ export function createTauriBridge(): MobiusBridge {
       onFound: (listener) => on<FindResult>('mobius:browser-found', listener),
       snapshot: () => call('browser', 'snapshot', [], () => null),
       reopenClosed: () => call('browser', 'reopenClosed', [], () => null),
+      openPrivate: (url) => call('browser', 'openPrivate', url ? [url] : [], () => null),
       duplicate: (id) => call('browser', 'duplicate', [id], () => null),
       openElsewhere: (id) => call('browser', 'openElsewhere', [id], () => ({ ok: false, message: 'Your usual browser opens only from the app.' })),
       openPage: (path) => call('browser', 'openPage', [path], () => null),

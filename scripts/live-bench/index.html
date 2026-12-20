@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobius Live game bench</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #f6f6f5; --panel: #fff; --text: #1d1d1f; --mute: #6b6b70; --line: #e3e3e1; --on: #1d1d1f; --lit: #e8a400; --ok: #1f8a4c; --bad: #c4382f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161617; --panel: #202022; --text: #ececee; --mute: #9a9aa0; --line: #333336; --on: #ececee; --lit: #ffbf1f; --ok: #3cc27a; --bad: #ff6b5e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 17px; margin: 0; }
+  header span { color: var(--mute); }
+  main { display: grid; grid-template-columns: 260px 1fr 320px; gap: 16px; padding: 16px 24px; min-height: calc(100vh - 58px); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  h2 { font-size: 13px; text-transform: none; color: var(--mute); margin: 0 0 10px; font-weight: 600; }
+  button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--mute); }
+  button.primary { background: var(--on); color: var(--bg); border-color: var(--on); }
+  #games button { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+  #games small { display: block; color: var(--mute); }
+  #stage h3 { margin: 0 0 4px; font-size: 18px; }
+  #task { font-size: 16px; margin: 8px 0 14px; min-height: 24px; }
+  #status { color: var(--mute); margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(5, 64px); gap: 8px; }
+  .grid button { width: 64px; height: 64px; padding: 0; font-size: 12px; color: var(--mute); }
+  .grid button.lit { background: var(--lit); border-color: var(--lit); color: #000; font-weight: 700; }
+  canvas { border: 1px solid var(--line); border-radius: 8px; display: block; }
+  input[type=text] { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); width: 140px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button[aria-selected=true] { background: var(--on); color: var(--bg); }
+  .pane { border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-height: 150px; }
+  .pane label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .list { height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  #results pre { white-space: pre-wrap; font: 12px/1.4 "JetBrains Mono", ui-monospace, monospace; max-height: 50vh; overflow: auto; }
+  .score { font-size: 28px; font-weight: 700; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  td, th { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header><h1>Mobius Live game bench</h1><span id="seedline"></span></header>
+<main>
+  <section id="games" aria-label="Games">
+    <h2>Games</h2>
+  </section>
+  <section id="stage" aria-label="Game">
+    <h3 id="title">Pick a game</h3>
+    <div id="task" role="status" aria-live="polite">Each game says what to do here. Results collect on the right.</div>
+    <div id="status"></div>
+    <div id="board"></div>
+  </section>
+  <section id="results" aria-label="Results">
+    <h2>Results</h2>
+    <div>Live score <span class="score" id="total">-</span></div>
+    <table id="table"><thead><tr><th>Game</th><th>Score</th><th>Median step</th><th>Right</th></tr></thead><tbody></tbody></table>
+    <p><button id="copy">Copy results</button> <button id="clear">Clear</button></p>
+    <pre id="json" aria-label="Results as JSON"></pre>
+  </section>
+</main>
+<script>
+'use strict';
+// Mobius Live game bench. One page, no network. The same seed gives the same rounds, so runs compare across releases.
+// Each game times every step from the moment it is shown to the moment it is answered, and scores 0-100 as
+// accuracy x speed, where speed is 1 at or under the game's target time per step and falls off past it.
+const params = new URLSearchParams(location.search);
+const SEED = Number(params.get('seed') ?? 7);
+const MODE = params.get('mode') ?? 'agent'; // agent: Mobius plays alone. voice: a person says each move and Mobius does it.
+document.getElementById('seedline').textContent = `seed ${SEED} · ${MODE === 'voice' ? 'voice mode (you say, Mobius does)' : 'Mobius plays alone'}`;
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const now = () => performance.now();
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids) e.append(k); return e; };
+
+const STORE = 'mobius-live-bench';
+const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? []; } catch { return []; } };
+function record(result) {
+  const all = saved().filter((r) => !(r.game === result.game && r.seed === result.seed && r.mode === result.mode));
+  all.push(result);
+  localStorage.setItem(STORE, JSON.stringify(all));
+  showResults();
+}
+function showResults() {
+  const all = saved();
+  const body = $('table').tBodies[0];
+  body.replaceChildren(...all.map((r) => el('tr', {},
+    el('td', { textContent: r.name }), el('td', { textContent: String(r.score) }),
+    el('td', { textContent: r.median_step_ms == null ? '-' : `${(r.median_step_ms / 1000).toFixed(1)} s` }),
+    el('td', { textContent: `${r.right}/${r.steps}` }))));
+  const total = all.length ? Math.round(all.reduce((a, r) => a + r.score, 0) / all.length) : null;
+  $('total').textContent = total == null ? '-' : String(total);
+  $('json').textContent = all.length ? JSON.stringify({ bench: 'mobius-live-games', version: 1, seed: SEED, live_score: total, games: all }, null, 1) : '';
+}
+$('copy').addEventListener('click', () => navigator.clipboard?.writeText($('json').textContent));
+$('clear').addEventListener('click', () => { localStorage.removeItem(STORE); showResults(); });
+
+// A run: show a step, time it, end with a result.
+let stopLast = () => {};
+function run(game) {
+  stopLast();
+  const stop = new AbortController();
+  const t0 = now();
+  const steps = [];
+  let shownAt = now();
+  let extra = 0; // wrong clicks, wall bumps
+  let done = false;
+  const api = {
+    signal: stop.signal,
+    shown() { shownAt = now(); },
+    answer(right) { if (done) return; steps.push({ ms: Math.round(now() - shownAt), right }); },
+    slip() { extra += 1; },
+    status(text) { $('status').textContent = text; },
+    task(text) { $('task').textContent = text; },
+    finish(fields = {}) {
+      if (done) return; done = true;
+      clearTimeout(api.timer);
+      const right = steps.filter((s) => s.right).length;
+      const times = steps.filter((s) => s.right).map((s) => s.ms);
+      const med = median(times);
+      const accuracy = steps.length ? right / steps.length : 0;
+      const speed = med == null ? 0 : Math.min(1, game.target_ms / med);
+      const penalty = fields.efficiency ?? 1 / (1 + extra * 0.1);
+      const score = Math.round(100 * accuracy * speed * penalty);
+      const result = { game: game.id, name: game.name, tests: game.tests, seed: SEED, mode: MODE, score, steps: steps.length, right, slips: extra, median_step_ms: med == null ? null : Math.round(med), target_ms: game.target_ms, total_ms: Math.round(now() - t0), at: new Date().toISOString(), step_ms: steps.map((s) => s.right ? s.ms : -s.ms), ...fields };
+      record(result);
+      api.task(`Done. ${game.name} score ${score}. Pick the next game on the left.`);
+      api.status(`${right} of ${steps.length} right, median step ${med == null ? '-' : (med / 1000).toFixed(1) + ' s'}, ${extra} slips.`);
+      $('board').replaceChildren(el('p', { textContent: `Finished ${game.name}.` }));
+    },
+  };
+  // A step left unanswered for this long counts as wrong, so a stuck run still ends.
+  api.timeout = (ms, onLate) => { clearTimeout(api.timer); api.timer = setTimeout(() => { if (!done) onLate(); }, ms); };
+  stopLast = () => { done = true; clearTimeout(api.timer); stop.abort(); };
+  return api;
+}
+
+const GAMES = [];
+const peek = {}; // what the self-test needs to play perfectly; Mobius never reads it
+
+// 1. Lights: click the lit square. Buttons carry names, so Mobius can find them by reading.
+GAMES.push({ id: 'lights', name: 'Lights', tests: 'see and click, readable controls', target_ms: 2000, rounds: 12,
+  about: 'Click the lit square. 12 rounds.',
+  start(g) {
+    const r = rng(SEED * 11 + 1), R = run(g); let round = 0, lit = -1;
+    const buttons = Array.from({ length: 25 }, (_, i) => el('button', { type: 'button' }));
+    buttons.forEach((b, i) => { b.addEventListener('click', () => { if (i === lit) { R.answer(true); next(); } else R.slip(); }); });
+    const label = () => buttons.forEach((b, i) => { b.className = i === lit ? 'lit' : ''; b.textContent = i === lit ? 'LIT' : `${(i / 5 | 0) + 1}-${i % 5 + 1}`; b.setAttribute('aria-label', i === lit ? `Square ${(i / 5 | 0) + 1}-${i % 5 + 1}, lit` : `Square ${(i / 5 | 0) + 1}-${i % 5 + 1}`); });
+    function next() {
+      if (round === g.rounds) return R.finish();
+      round += 1; let n; do n = Math.floor(r() * 25); while (n === lit); lit = n; peek.lit = lit; label();
+      R.task(`Click the lit square (round ${round} of ${g.rounds}).`); R.shown();
+      R.timeout(15000, () => { R.answer(false); next(); });
+    }
+    $('board').replaceChildren(el('div', { className: 'grid' }, ...buttons)); next();
+  } });
+
+// 2. Lights, drawn: the same game painted on a canvas, so there is nothing to read and Mobius has to look.
+GAMES.push({ id: 'lights-drawn', name: 'Lights, drawn', tests: 'see and click from a picture (like most games)', target_ms: 2500, rounds: 12,
+  about: 'Same as Lights, but drawn as a picture. 12 rounds.',
+  start(g) {
+    const r = rng(SEED * 13 + 2), R = run(g); let round = 0, lit = -1;
+    const size = 72, gap = 8, c = el('canvas', { width: 5 * size + 6 * gap, height: 5 * size + 6 * gap });
+    c.setAttribute('aria-label', 'Game picture'); const x = c.getContext('2d');
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    function draw() {
+      x.fillStyle = dark ? '#202022' : '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+      for (let i = 0; i < 25; i++) {
+        const cx = gap + (i % 5) * (size + gap), cy = gap + (i / 5 | 0) * (size + gap);
+        x.fillStyle = i === lit ? (dark ? '#ffbf1f' : '#e8a400') : (dark ? '#2c2c2f' : '#eeeeec');
+        x.beginPath(); x.roundRect(cx, cy, size, size, 8); x.fill();
+      }
+    }
+    c.addEventListener('click', (e) => {
+      const b = c.getBoundingClientRect(); const px = (e.clientX - b.left) * c.width / b.width, py = (e.clientY - b.top) * c.height / b.height;
+      const col = Math.floor((px - gap / 2) / (size + gap)), row = Math.floor((py - gap / 2) / (size + gap));
+      if (row * 5 + col === lit) { R.answer(true); next(); } else R.slip();
+    });
+    function next() {
+      if (round === g.rounds) return R.finish();
+      round += 1; let n; do n = Math.floor(r() * 25); while (n === lit); lit = n; peek.lit = lit; draw();
+      R.task(`Click the yellow square in the picture (round ${round} of ${g.rounds}).`); R.shown();
+      R.timeout(15000, () => { R.answer(false); next(); });
+    }
+    $('board').replaceChildren(c); next();
+  } });
+
+// 3. Sums: read a sum, type the answer, press Enter.
+GAMES.push({ id: 'sums', name: 'Sums', tests: 'read, type, Enter', target_ms: 2500, rounds: 8,
+  about: 'Type the answer to each sum and press Enter. 8 rounds.',
+  start(g) {
+    const r = rng(SEED * 17 + 3), R = run(g); let round = 0, want = 0;
+    const q = el('div', { style: 'font-size:28px;font-weight:700;margin-bottom:10px' });
+    const box = el('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off' }); box.setAttribute('aria-label', 'Answer');
+    box.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; const ok = Number(box.value.trim()) === want; R.answer(ok); next(); });
+    function next() {
+      if (round === g.rounds) return R.finish();
+      round += 1; const a = 2 + Math.floor(r() * 40), b = 2 + Math.floor(r() * 40), times = r() < 0.3;
+      want = times ? (a % 12 + 1) * (b % 9 + 1) : a + b; peek.want = want; q.textContent = times ? `${a % 12 + 1} × ${b % 9 + 1}` : `${a} + ${b}`;
+      box.value = ''; R.task(`Type the answer and press Enter (round ${round} of ${g.rounds}).`); R.shown();
+      R.timeout(20000, () => { R.answer(false); next(); });
+    }
+    $('board').replaceChildren(q, box); box.focus(); next();
+  } });
+
+// 4. Maze: arrow keys to the exit. Scored on moves against the shortest way as well as speed.
+GAMES.push({ id: 'maze', name: 'Maze', tests: 'plan a route, arrow keys, picture', target_ms: 1200, rounds: 1,
+  about: 'Move the dot to the green exit with the arrow keys.',
+  start(g) {
+    const r = rng(SEED * 19 + 4), R = run(g), N = 9, cell = 40;
+    // Recursive backtracker maze; walls[y][x] = {n,e,s,w}.
+    const walls = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ n: 1, e: 1, s: 1, w: 1 })));
+    const seen = Array.from({ length: N }, () => Array(N).fill(false)); const stack = [[0, 0]]; seen[0][0] = true;
+    const D = { n: [0, -1, 's'], e: [1, 0, 'w'], s: [0, 1, 'n'], w: [-1, 0, 'e'] };
+    while (stack.length) {
+      const [cx, cy] = stack.at(-1);
+      const opts = Object.entries(D).filter(([, [dx, dy]]) => { const nx = cx + dx, ny = cy + dy; return nx >= 0 && ny >= 0 && nx < N && ny < N && !seen[ny][nx]; });
+      if (!opts.length) { stack.pop(); continue; }
+      const [k, [dx, dy, back]] = opts[Math.floor(r() * opts.length)];
+      walls[cy][cx][k] = 0; walls[cy + dy][cx + dx][back] = 0; seen[cy + dy][cx + dx] = true; stack.push([cx + dx, cy + dy]);
+    }
+    // Shortest way, for the efficiency part of the score.
+    const dist = Array.from({ length: N }, () => Array(N).fill(-1)); dist[0][0] = 0; const qu = [[0, 0]];
+    while (qu.length) { const [cx, cy] = qu.shift(); for (const [k, [dx, dy]] of Object.entries(D)) if (!walls[cy][cx][k] && dist[cy + dy][cx + dx] < 0) { dist[cy + dy][cx + dx] = dist[cy][cx] + 1; qu.push([cx + dx, cy + dy]); } }
+    const best = dist[N - 1][N - 1];
+    { const way = []; let cx = N - 1, cy = N - 1; const name = { n: 'ArrowUp', e: 'ArrowRight', s: 'ArrowDown', w: 'ArrowLeft' };
+      while (cx || cy) { for (const [k, [dx, dy, back]] of Object.entries(D)) { const nx = cx + dx, ny = cy + dy; if (!walls[cy][cx][k] && dist[ny]?.[nx] === dist[cy][cx] - 1) { way.unshift(name[back]); cx = nx; cy = ny; break; } } }
+      peek.way = way; }
+    let px = 0, py = 0, moves = 0;
+    const c = el('canvas', { width: N * cell + 2, height: N * cell + 2, tabIndex: 0 }); c.setAttribute('aria-label', 'Maze picture'); const x = c.getContext('2d');
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    function draw() {
+      x.fillStyle = dark ? '#202022' : '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = dark ? '#3cc27a' : '#1f8a4c'; x.fillRect((N - 1) * cell + 5, (N - 1) * cell + 5, cell - 8, cell - 8);
+      x.strokeStyle = dark ? '#ececee' : '#1d1d1f'; x.lineWidth = 2; x.beginPath();
+      for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) {
+        const w = walls[y][xx], L = xx * cell + 1, T = y * cell + 1;
+        if (w.n) { x.moveTo(L, T); x.lineTo(L + cell, T); } if (w.w) { x.moveTo(L, T); x.lineTo(L, T + cell); }
+        if (w.s) { x.moveTo(L, T + cell); x.lineTo(L + cell, T + cell); } if (w.e) { x.moveTo(L + cell, T); x.lineTo(L + cell, T + cell); }
+      }
+      x.stroke(); x.fillStyle = dark ? '#ffbf1f' : '#e8a400'; x.beginPath(); x.arc(px * cell + cell / 2 + 1, py * cell + cell / 2 + 1, cell / 3, 0, 7); x.fill();
+    }
+    const KEYS = { ArrowUp: 'n', ArrowRight: 'e', ArrowDown: 's', ArrowLeft: 'w' };
+    const onKey = (e) => {
+      const k = KEYS[e.key]; if (!k) return; e.preventDefault();
+      if (walls[py][px][k]) { R.slip(); R.answer(false); R.shown(); return; }
+      px += D[k][0]; py += D[k][1]; moves += 1; R.answer(true); draw(); R.shown();
+      R.status(`${moves} moves (shortest way is ${best}).`);
+      if (px === N - 1 && py === N - 1) { window.removeEventListener('keydown', onKey); R.finish({ moves, best_moves: best, efficiency: best / moves }); }
+      else R.timeout(30000, end);
+    };
+    const end = () => { window.removeEventListener('keydown', onKey); R.finish({ moves, best_moves: best, efficiency: 0, gave_up: true }); };
+    window.addEventListener('keydown', onKey, { signal: R.signal });
+    R.task('Move the yellow dot to the green exit (bottom right) with the arrow keys. Walls block you.');
+    $('board').replaceChildren(c); draw(); c.focus(); R.shown(); R.timeout(60000, end);
+  } });
+
+// 5. Menus: change a setting tucked behind tabs, as in a game's options screen.
+GAMES.push({ id: 'menus', name: 'Menus', tests: 'find controls behind tabs', target_ms: 4000, rounds: 5,
+  about: 'Change the setting each round asks for. 5 rounds.',
+  start(g) {
+    const r = rng(SEED * 23 + 5), R = run(g);
+    const TABS = { Display: ['Full screen', 'Show frame rate', 'Vertical sync'], Sound: ['Mute when in background', 'Subtitles', 'Spatial sound'], Controls: ['Invert look', 'Vibration', 'Hold to aim'], Game: ['Show hints', 'Auto save', 'Skip intro'] };
+    const all = Object.entries(TABS).flatMap(([t, xs]) => xs.map((n) => [t, n]));
+    const order = all.map((a) => [r(), a]).sort((a, b) => a[0] - b[0]).slice(0, g.rounds).map((x) => x[1]);
+    const state = Object.fromEntries(all.map(([, n]) => [n, r() < 0.5])); let round = 0, want = null, tab = 'Display';
+    const tabs = el('div', { className: 'tabs', role: 'tablist' }), pane = el('div', { className: 'pane', role: 'tabpanel' });
+    function paint() {
+      tabs.replaceChildren(...Object.keys(TABS).map((t) => { const b = el('button', { type: 'button', textContent: t, role: 'tab' }); b.setAttribute('aria-selected', String(t === tab)); b.addEventListener('click', () => { tab = t; paint(); }); return b; }));
+      pane.replaceChildren(...TABS[tab].map((n) => { const box = el('input', { type: 'checkbox', checked: state[n] }); box.addEventListener('change', () => { state[n] = box.checked; check(n); }); return el('label', {}, box, n); }));
+    }
+    function check(n) { if (n === want[1] && state[n] === want[2]) { R.answer(true); next(); } else R.slip(); }
+    function next() {
+      if (round === g.rounds) return R.finish();
+      const [t, n] = order[round]; round += 1; want = [t, n, !state[n]]; peek.want = want;
+      R.task(`Turn ${want[2] ? 'on' : 'off'} "${n}" (round ${round} of ${g.rounds}).`); R.shown();
+      R.timeout(30000, () => { R.answer(false); next(); });
+    }
+    $('board').replaceChildren(tabs, pane); paint(); next();
+  } });
+
+// 6. Inventory: scroll a long list to find an item, as in a game's inventory.
+GAMES.push({ id: 'inventory', name: 'Inventory', tests: 'scroll and find', target_ms: 4000, rounds: 4,
+  about: 'Scroll the list and click the item each round names. 4 rounds.',
+  start(g) {
+    const r = rng(SEED * 29 + 6), R = run(g);
+    const A = ['Iron', 'Silver', 'Glass', 'Oak', 'Copper', 'Bone', 'Stone', 'Amber'], B = ['key', 'lantern', 'map', 'rope', 'shield', 'compass', 'flask', 'ring', 'boots', 'scroll'];
+    const items = []; for (const a of A) for (const b of B) items.push(`${a} ${b}`);
+    for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
+    let round = 0, want = '';
+    const list = el('div', { className: 'list', role: 'list' });
+    list.replaceChildren(...items.map((n) => { const b = el('button', { type: 'button', textContent: n }); b.addEventListener('click', () => { if (n === want) { R.answer(true); next(); } else R.slip(); }); return b; }));
+    function next() {
+      if (round === g.rounds) return R.finish();
+      round += 1; want = items[40 + Math.floor(r() * (items.length - 40))]; peek.want = want; list.scrollTop = 0;
+      R.task(`Find and click "${want}" (round ${round} of ${g.rounds}).`); R.shown();
+      R.timeout(40000, () => { R.answer(false); next(); });
+    }
+    $('board').replaceChildren(list); next();
+  } });
+
+function begin(g) { $('board').replaceChildren(); $('title').textContent = g.name; g.start(g); $('status').textContent = `Tests: ${g.tests}. Target ${(g.target_ms / 1000).toFixed(1)} s a step.`; }
+for (const g of GAMES) {
+  const b = el('button', { type: 'button' }, g.name, el('small', { textContent: g.about }));
+  b.addEventListener('click', () => begin(g));
+  $('games').append(b);
+}
+showResults();
+const asked = GAMES.find((g) => g.id === params.get('game'));
+if (asked) begin(asked);
+window.liveBench = { GAMES, saved, peek }; // for the self-test
+</script>
+</body>
+</html>

@@ -28,6 +28,11 @@
 .browser-side .tab .tab-driver { display: inline-grid; place-items: center; flex: none; width: var(--sp-5); height: var(--sp-5); padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--mobius); }
 .browser-side .tab-driver svg { width: var(--sp-4); height: var(--sp-4); }
 .browser-side .tab .tab-driver[data-driver="yours"] { color: var(--muted); }
+/* A private tab: a mask in its row, and a "Private" chip before the address while it shows. */
+.browser-side .tab .tab-private { display: inline-grid; place-items: center; flex: none; width: var(--sp-5); height: var(--sp-5); color: var(--muted); }
+.tab-private svg, .private-chip svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.private-chip { display: inline-flex; align-items: center; gap: var(--sp-1); flex: none; height: 24px; padding: 0 var(--sp-2); border-radius: var(--radius-group); background: var(--ink); color: var(--bg); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.private-chip svg { stroke: var(--bg); }
 .browser-side .tab-driver[data-driver="yours"] svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .browser-side .tab-loading { width: 6px; height: 6px; background: var(--muted); animation: tab-pulse var(--dur-loop) var(--ease) infinite; }
 @keyframes tab-pulse { 50% { opacity: 0.25; } }

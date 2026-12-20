@@ -46,6 +46,8 @@ export interface BrowserTabState {
   muted?: boolean;
   /** The screen the page is told it has (Code's Preview); null or absent, its own. */
   emulation?: BrowserEmulation | null;
+  /** A private tab (see `openPrivate`). */
+  private?: boolean;
 }
 
 /** Another screen for a page: its width in CSS pixels (200 to 3840) and what `prefers-color-scheme` answers. Only
@@ -2909,6 +2911,9 @@ export interface MobiusBridge {
     onState(listener: (state: BrowserState) => void): () => void;
     /** Only the Tauri shell provides these four; the interface offers them when they are there. */
     reopenClosed?(): Promise<string | null>;
+    /** Opens a private tab (Ctrl+Shift+N): nothing it visits is remembered, and its cookies and storage stay apart from
+     * the other tabs, in memory only, until the last private tab closes. Its tab id, or null where the engine has none. */
+    openPrivate?(url?: string): Promise<string | null>;
     duplicate?(tabId: string): Promise<string | null>;
     /** Opens the tab's page in the browser the computer uses for links (web addresses only). */
     openElsewhere?(tabId: string): Promise<{ ok: boolean; message?: string }>;

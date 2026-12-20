@@ -30,6 +30,11 @@ import { afterPaint } from './ui/frame';
  */
 
 const TAB_DRIVER = { reading: 'Mobius reading', mobius: 'Mobius', yours: 'Yours' } as const;
+/** A private tab's mark: a mask, as browsers mark their private windows. */
+const PRIVATE_ICON = (
+  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8c2.2-1.3 4.5-2 7-2s4.8.7 7 2c0 3.6-1.7 6-4 6-1.4 0-2.1-1.3-3-1.3S8.4 14 7 14c-2.3 0-4-2.4-4-6Z" /><circle cx="7" cy="9.6" r="1.1" /><circle cx="13" cy="9.6" r="1.1" /></svg>
+);
+
 const TAB_DRIVER_TITLE = { reading: 'Mobius is reading this tab', mobius: 'Mobius is using this tab', yours: 'You took over this tab from Mobius' } as const;
 
 /** One tab's row: a click shows it, a middle click closes it, a right click opens its menu, and it can be dragged. */
@@ -48,6 +53,7 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       className="tab"
       aria-current={tab.active && !reading ? 'page' : undefined}
       data-pinned={tab.pinned ? 'true' : undefined}
+      data-private={tab.private || undefined}
       data-sound={sound || undefined}
       data-split={splitNow !== null && (splitNow.first === tab.id || splitNow.second === tab.id) ? 'true' : undefined}
       data-drop={drag.over?.id === tab.id ? (drag.over.after ? 'after' : 'before') : undefined}
@@ -63,6 +69,13 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       <button type="button" className="tab-main" title={tab.url ? `${tab.title}\n${tab.url}` : tab.title} onClick={() => { window.mobius.browser.activate(tab.id); onShow?.(); }}>
         <SiteChip url={tab.url} icon={tab.icon} />
         <span className="tab-title">{tab.title}</span>
+        {tab.private && (
+          // Private tabs keep a mark of their own in the list, so one is never taken for an ordinary tab.
+          <span className="tab-private" title="Private tab: nothing it visits is remembered">
+            {PRIVATE_ICON}
+            <span className="sr-only">Private</span>
+          </span>
+        )}
         {tab.driver && (
           // A small mark, not a word, so the title keeps its room: Mobius's mark only while Mobius reads or uses the tab; once you
           // took it over it is a plain row again (the words stay for screen readers).
@@ -160,19 +173,21 @@ function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFol
     ...(api.pin ? folderItems(tab, sp, onNewFolder) : []),
     ...(api.mute ? [{ label: tab.muted ? 'Unmute tab' : 'Mute tab', run: () => api.mute?.(tab.id, !tab.muted) }] : []),
     ...(api.duplicate ? [{ label: 'Duplicate tab', run: () => void api.duplicate?.(tab.id) }] : []),
+    // A private tab, as Chrome's incognito window: this page in one, or a blank one from a private tab.
+    ...(api.openPrivate ? [{ label: tab.private || !web ? 'New private tab' : 'Open in a private tab', keys: tab.private || !web ? 'Ctrl+Shift+N' : undefined, run: () => void api.openPrivate?.(tab.private || !web ? undefined : tab.url) }] : []),
     { label: 'Reload', keys: tab.active ? 'Ctrl+R' : undefined, run: () => api.reload(tab.id), disabled: !tab.url },
     ...(api.reopenClosed ? [{ label: 'Reopen closed tab', keys: 'Ctrl+Shift+T', run: () => void api.reopenClosed?.() }] : []),
     { label: 'Copy link', run: () => void navigator.clipboard?.writeText(tab.url).catch(() => {}), disabled: !web, separated: true },
     // For a page that does not work here (a video Mobius cannot play, a site that turns away browsers it does not know).
     ...(api.openElsewhere ? [{ label: 'Open in your usual browser', run: () => void api.openElsewhere?.(tab.id).then((r) => { if (!r.ok) onSay(r.message ?? 'Your usual browser did not open.'); }), disabled: !web }] : []),
-    { label: 'Bookmark…', keys: tab.active ? 'Ctrl+D' : undefined, run: () => { api.activate(tab.id); void window.mobius.bookmarks.toggle(); }, disabled: !web || !tab.active },
+    { label: 'Bookmark…', keys: tab.active ? 'Ctrl+D' : undefined, run: () => { api.activate(tab.id); void window.mobius.bookmarks.toggle(); }, disabled: !web || !tab.active || tab.private === true },
     // Kept with the page's other ways to keep it, rather than as a second pin beside the address.
-    { label: pinnedPages.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web },
+    { label: pinnedPages.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web || tab.private === true },
     ...(api.print ? [{ label: 'Print…', keys: tab.active ? 'Ctrl+P' : undefined, run: () => pageOutput('print', tab, onSay), disabled: !web, separated: true }] : []),
     ...(api.savePdf ? [{ label: 'Save as PDF', run: () => pageOutput('pdf', tab, onSay), disabled: !web }] : []),
     ...(api.capture ? [{ label: 'Save a picture of the page', run: () => pageOutput('picture', tab, onSay), disabled: !web }] : []),
     // Favourites, kept across spaces, as Arc's: a tile above Pinned.
-    { label: isFavourite(sp, tab.url) ? 'Remove from favourites' : 'Add to favourites', run: () => setSpaces((s) => toggleFavourite(s, { url: tab.url, title: tab.title })), disabled: !web || (!isFavourite(sp, tab.url) && sp.favourites.length >= MAX_FAVOURITES) },
+    { label: isFavourite(sp, tab.url) ? 'Remove from favourites' : 'Add to favourites', run: () => setSpaces((s) => toggleFavourite(s, { url: tab.url, title: tab.title })), disabled: !web || tab.private === true || (!isFavourite(sp, tab.url) && sp.favourites.length >= MAX_FAVOURITES) },
     ...sp.spaces.filter((s) => s.id !== (sp.tabSpace[tab.id] ?? sp.current)).map((s, i) => ({ label: `Move to ${s.name}`, separated: i === 0, run: () => { setSpaces((st) => moveTab(st, tab.id, s.id)); } })),
     // Air Traffic Control, as Arc's: this site's links, opened in a new tab, go to this tab's space from now on.
     ...(sp.spaces.length > 1 && web ? [routeItem(tab, sp)] : []),
@@ -853,7 +868,7 @@ export function pageOutput(kind: 'print' | 'pdf' | 'picture', tab: BrowserTabSta
 
 /**
  * The Browser's own keys, as in every browser: Alt+Left and Alt+Right go back and forward, Ctrl+R reloads (instead of
- * reloading Mobius itself), Ctrl+Shift+T reopens the tab closed last, Ctrl+D bookmarks the page, Ctrl+Shift+B shows the
+ * reloading Mobius itself), Ctrl+Shift+T reopens the tab closed last, Ctrl+Shift+N opens a private tab, Ctrl+D bookmarks the page, Ctrl+Shift+B shows the
  * bookmarks bar, Ctrl+Shift+O opens the bookmarks manager and Ctrl+Tab (or
  * Ctrl+Page Down) and Ctrl+Shift+Tab (or Ctrl+Page Up) step through the tabs. Only while the Browser shows.
  */
@@ -896,6 +911,10 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
         if (!isWebPage(active)) return;
         e.preventDefault();
         pageOutput('print', active, say);
+      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyN' && api.openPrivate) {
+        // Ctrl+Shift+N opens a private tab, as Chrome's incognito window.
+        e.preventDefault();
+        void api.openPrivate();
       } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault();
         void api.reopenClosed?.();
@@ -912,7 +931,7 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
         window.dispatchEvent(new Event(OPEN_BOOKMARKS_MANAGER));
       } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD') {
         e.preventDefault();
-        if (active && /^https?:/.test(active.url)) void window.mobius.bookmarks.toggle();
+        if (active && /^https?:/.test(active.url) && !active.private) void window.mobius.bookmarks.toggle();
       } else if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Tab' || ((e.key === 'PageDown' || e.key === 'PageUp') && !e.shiftKey))) {
         // With the work tabs on, Ctrl+Tab goes along that row, where each page has its tab (App.tsx).
         if (e.key === 'Tab' && loadBar().work) return;
@@ -952,10 +971,16 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
           </button>
         </div>
+        {active?.private && !asking && !pageAsk && (
+          <span className="private-chip" title="A private tab: no history, nothing kept for the next start, and its cookies and site data are forgotten when the last private tab closes">
+            {PRIVATE_ICON}
+            Private
+          </span>
+        )}
         {pageAsk ? <PageAskPrompt key={pageAsk.id} ask={pageAsk} onMenu={onSuggesting} /> : asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
           star={(
             // The star inside the address's end, as Chrome and Arc keep it.
-            <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url)} onClick={() => void window.mobius.bookmarks.toggle()}>
+            <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url) || active.private === true} onClick={() => void window.mobius.bookmarks.toggle()}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.4 4.9.6-3.6 3.4.9 4.8L10 13.8 5.7 16.2l.9-4.8L3 8l4.9-.6z" /></svg>
             </button>
           )} />}
