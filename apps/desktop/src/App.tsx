@@ -1,3 +1,4 @@
+import { setAppReflexes } from './app-reflex';
 import { shellStandsDown } from './ui/keyboardClaim';
 import { plainText } from './terminal-ansi';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -3018,6 +3019,8 @@ export function App() {
     },
     ask: settings?.configured ? (question: string) => { setChatOpen(true); setFocusToken((n) => n + 1); void conversation.send(question, []); } : undefined,
   };
+  // Plain commands typed or said to Mobius run these at once, without the model (app-reflex.ts).
+  setAppReflexes({ commands: allCommands, openApp: launch.openApp });
   const launchNow = useRef(launch);
   const foundForWindow = useRef(new Map<string, () => void>());
   launchNow.current = launch;

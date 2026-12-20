@@ -59,3 +59,16 @@ export function lastWords(text: string, max = 90): string {
   const space = cut.indexOf(' ');
   return `…${space > 0 && space < 20 ? cut.slice(space + 1) : cut}`;
 }
+
+/** The read every Live message starts with: the program the person is in, with its controls (docs/design/instant.md). */
+export const LIVE_FRONT_READ = { tool: 'computer.front', arguments: {} } as const;
+
+/**
+ * The reads a message starts with. While Live is on, the program in front comes first, so the model's first step can be
+ * the action itself instead of finding the window (two or three model calls, 4 to 6 seconds, on the PC). The core skips
+ * it when computer use is off or Mobius itself is in front. At most six reads, as the core takes.
+ */
+export function withLiveReads<T extends { tool: string; arguments: Record<string, unknown> }>(reads: readonly T[], live: boolean): readonly (T | typeof LIVE_FRONT_READ)[] {
+  if (!live || reads.some((r) => r.tool === LIVE_FRONT_READ.tool)) return reads;
+  return [LIVE_FRONT_READ, ...reads].slice(0, 6);
+}

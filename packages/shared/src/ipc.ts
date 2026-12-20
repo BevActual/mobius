@@ -1007,6 +1007,9 @@ export interface MobiusBridge {
   /** Mobius using other programs (docs/design/computer-control.md): a step's window brought to the front. */
   computer?: {
     focus(app: string, window: number): Promise<void>;
+    /** A reflex (docs/design/instant.md): what was said to Mobius Live, done at once when it is one plain, safe command
+     *  in the program in front ("click Save", "scroll down"). `done: false` means it is for the model. */
+    reflex?(said: string): Promise<{ done: boolean; what?: string; why?: string }>;
   };
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {

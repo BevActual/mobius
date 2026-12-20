@@ -113,6 +113,7 @@ const COMPUTER_LABELS: Record<string, string> = {
 
 export function toolLabel(name: string, args?: unknown): string {
   if (name === 'computer.windows') return 'Looking at your windows';
+  if (name === 'computer.front') return 'Looking at the program you are in';
   if (COMPUTER_LABELS[name]) {
     const app = typeof args === 'object' && args !== null && typeof (args as { app?: unknown }).app === 'string' ? (args as { app: string }).app : '';
     return `${COMPUTER_LABELS[name]} ${programName(app)}`;

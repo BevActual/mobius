@@ -300,7 +300,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                     _ => false,
                 };
                 if by_itself {
-                    show_at(center(&control));
+                    glide_to(center(&control));
                     return Ok(());
                 }
             }
@@ -325,7 +325,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                         && value.SetValue(&BSTR::from(text.as_str())).is_ok()
                     {
                         kept_their_front(theirs, window, &before, Duration::ZERO);
-                        show_at(center(&control));
+                        glide_to(center(&control));
                         return Ok(());
                     }
                     if element.SetFocus().is_err() {
@@ -348,7 +348,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                 let before = shown_windows(window_pid(window));
                 if scroll_by_itself(&element, *lines, *sideways) {
                     kept_their_front(theirs, window, &before, Duration::ZERO);
-                    show_at(center(&control));
+                    glide_to(center(&control));
                     return Ok(());
                 }
             }
@@ -817,8 +817,16 @@ pub fn show(mark: Option<&Mark>) {
     redraw();
 }
 
-/// Move Mobius's drawn pointer to where it is about to act: it glides there from where it was drawn last.
+/// Move Mobius's drawn pointer to where it is about to act, and wait for it to arrive: a step that borrows the
+/// person's mouse or keyboard waits, so they see where Mobius is about to act before it does.
 fn show_at(point: (i32, i32)) {
+    glide_to(point);
+    std::thread::sleep(GLIDE_TIME);
+}
+
+/// Start Mobius's drawn pointer gliding to where it acted, from where it was drawn last, without waiting for it: a
+/// step done by UI Automation has already happened, so the glide plays while Mobius looks at what changed.
+fn glide_to(point: (i32, i32)) {
     {
         let mut glide = lock(&GLIDE);
         let from = glide.map(|g| g.now()).or_else(|| shown().as_ref().and_then(|(m, _)| m.point)).unwrap_or(point);
@@ -833,8 +841,6 @@ fn show_at(point: (i32, i32)) {
         let _ = unsafe { SetTimer(Some(HWND(*window as *mut core::ffi::c_void)), GLIDE_TIMER, 15, None) };
     }
     redraw();
-    // The step itself waits for the pointer to arrive, so the person sees where Mobius is about to act.
-    std::thread::sleep(GLIDE_TIME);
 }
 
 /// Mobius's drawn pointer on its way from one place to the next.
