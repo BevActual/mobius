@@ -385,7 +385,12 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
             let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
             let whole = controls.iter().find(|c| c.depth == 0 && c.bounds.2 > 0 && c.bounds.3 > 0)?;
             let (x, y) = center(whole);
-            Some(act(computer, SCROLL, &with(json!({ "x": x, "y": y, "lines": lines }))))
+            // A scroll that moved nothing (in WPF after a menu closed, 3 times of 3 on the PC) is not done: the model
+            // looks at why, rather than the Live bar saying it scrolled.
+            match act(computer, SCROLL, &with(json!({ "x": x, "y": y, "lines": lines }))) {
+                Ok(said) if said.contains(NOTHING_CHANGED) => None,
+                other => Some(other),
+            }
         }
         Reflex::Press(name) => {
             let wanted = plain(&name);
@@ -704,23 +709,28 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
     }
 }
 
-/// What a window shows, to tell whether acting changed it: its controls without where they are (scrolling moves
-/// everything), and which windows are open. `None` for controls when the window has gone.
+/// What a window shows, to tell whether acting changed it: its controls, and which windows are open. `None` for
+/// controls when the window has gone. Where the controls are (`places`) is kept only for a scroll, whose change is
+/// that things moved: without it a scroll that moved the view looked like nothing happened until the wait ran out
+/// (1.2 s on the PC). For other steps a scroll they cause is not the change looked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Snapshot {
     controls: Option<Vec<String>>,
+    places: Option<Vec<(i32, i32, i32, i32)>>,
     windows: Vec<Window>,
 }
 
-fn snapshot(computer: &dyn Computer, window: u64) -> Snapshot {
-    let controls = computer.read(window, MAX_CONTROLS).ok().map(|cs| cs.iter().map(|c| control_line(c, false)).collect());
+fn snapshot(computer: &dyn Computer, window: u64, placed: bool) -> Snapshot {
+    let read = computer.read(window, MAX_CONTROLS).ok();
+    let controls = read.as_ref().map(|cs| cs.iter().map(|c| control_line(c, false)).collect());
+    let places = read.filter(|_| placed).map(|cs| cs.iter().map(|c| c.bounds).collect());
     let windows = computer.windows().unwrap_or_default().into_iter().map(|w| Window { focused: false, ..w }).collect();
-    Snapshot { controls, windows }
+    Snapshot { controls, places, windows }
 }
 
 /// Note what the window shows, then act in it.
 fn act_watching(computer: &dyn Computer, window: &Window, action: &Action) -> Result<Snapshot, String> {
-    let before = snapshot(computer, window.id);
+    let before = snapshot(computer, window.id, matches!(action, Action::Scroll { .. }));
     computer.act(window.id, action)?;
     Ok(before)
 }
@@ -736,7 +746,7 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
     let mut moved = started;
     loop {
         std::thread::sleep(poll);
-        let now = snapshot(computer, window.id);
+        let now = snapshot(computer, window.id, before.places.is_some());
         let changed = now != *before;
         if changed && last.as_ref() == Some(&now) {
             if moved.elapsed() >= quiet {
@@ -751,15 +761,23 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
         }
     }
     match last {
-        None => format!(" Nothing in the window changed within {} seconds (if the program is slow, read it again).", most.as_secs_f32()),
+        None => format!(" {NOTHING_CHANGED} within {} seconds (if the program is slow, read it again).", most.as_secs_f32()),
         Some(after) => format!("\n{}", changes(before, &after)),
     }
 }
 
-/// What changed between two looks at a window, as short lines: windows opened and closed, controls that appeared
-/// (+) and went (-).
+/// How a step's result begins its last part when the window did not change, so a reflex can tell.
+const NOTHING_CHANGED: &str = "Nothing in the window changed";
+
+/// What changed between two looks at a window, as short lines: windows opened and closed, whether the view scrolled,
+/// controls that appeared (+) and went (-).
 fn changes(before: &Snapshot, after: &Snapshot) -> String {
     let mut lines = Vec::new();
+    if let (Some(was), Some(now)) = (&before.places, &after.places)
+        && was != now
+    {
+        lines.push("The view scrolled.".to_owned());
+    }
     for w in after.windows.iter().filter(|w| !before.windows.iter().any(|b| b.id == w.id)) {
         lines.push(format!("A window opened: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
     }
@@ -1070,6 +1088,9 @@ mod tests {
         /// What acting does to the window: controls that appear, and a window that opens.
         after_act: Option<(Vec<Control>, Option<Window>)>,
         acted: Mutex<bool>,
+        /// Whether a scroll moves the controls inside the window (10 px a line), and how far it has.
+        scrolls: bool,
+        scrolled: Mutex<i32>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1088,6 +1109,10 @@ mod tests {
                 && let Some((more, _)) = &self.after_act
             {
                 controls.extend(more.iter().cloned());
+            }
+            let by = *self.scrolled.lock().unwrap() * 10;
+            for c in controls.iter_mut().filter(|c| c.depth > 0) {
+                c.bounds.1 -= by;
             }
             Ok(controls.into_iter().take(limit).collect())
         }
@@ -1114,6 +1139,11 @@ mod tests {
         fn act(&self, window: u64, action: &Action) -> Result<(), String> {
             self.did.lock().unwrap().push(format!("act {window} {action:?}"));
             *self.acted.lock().unwrap() = true;
+            if let Action::Scroll { lines, .. } = action
+                && self.scrolls
+            {
+                *self.scrolled.lock().unwrap() += lines;
+            }
             Ok(())
         }
         fn show(&self, mark: Option<&Mark>) {
@@ -1135,6 +1165,8 @@ mod tests {
             did: Mutex::new(Vec::new()),
             after_act: None,
             acted: Mutex::new(false),
+            scrolls: false,
+            scrolled: Mutex::new(0),
         }
     }
 
@@ -1176,6 +1208,25 @@ mod tests {
         let text = reflex(&f, "click save").unwrap().unwrap();
         assert!(text.starts_with("Clicked button \"Save…\" in excel."), "{text}");
         assert!(done(&f).iter().any(|d| d.starts_with("act 11 Click")));
+    }
+
+    #[test]
+    fn a_scroll_counts_the_view_moving_and_a_reflex_scroll_that_moved_nothing_goes_to_the_model() {
+        let mut f = fake();
+        f.controls.insert(0, Control { depth: 0, role: "window".into(), name: "Budget".into(), bounds: (0, 0, 400, 300), enabled: true, ..Control::default() });
+        f.scrolls = true;
+        let said = reflex(&f, "scroll down").unwrap().unwrap();
+        assert!(said.contains("What changed:\nThe view scrolled."), "{said}");
+        assert!(!said.contains("+ "), "the same controls, only moved: {said}");
+        // Nothing moved: the Live bar doesn't say it scrolled, the model looks at why.
+        f.scrolls = false;
+        *f.scrolled.lock().unwrap() = 0;
+        assert_eq!(reflex(&f, "scroll down"), None);
+        assert_eq!(done(&f).iter().filter(|d| d.starts_with("act 11 Scroll")).count(), 2);
+        // Typing that moves the view is still nothing changed: only a scroll counts where things are.
+        let f = fake();
+        let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "text": "hi" })).unwrap();
+        assert!(said.contains(NOTHING_CHANGED), "{said}");
     }
 
     #[test]
