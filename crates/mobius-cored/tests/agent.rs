@@ -819,6 +819,11 @@ fn a_conversation_can_be_sent_with_its_own_instructions_and_model_and_bad_ones_a
     d.call(3, "agent.send", json!({ "conversation": "plain", "text": "hi" }));
     d.until_event("done");
     assert_eq!(server.bodies.lock().unwrap()[1]["model"], "fake-model");
+    // Every turn is told the day, with or without instructions of its own.
+    for body in server.bodies.lock().unwrap().iter() {
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert!(system.contains("\n\nToday is ") && system.contains("where the person is"), "{system}");
+    }
     for bad in [json!({ "model": "" }), json!({ "model": "x".repeat(201) }), json!({ "system": "s".repeat(16_001) })] {
         let mut params = json!({ "conversation": "z", "text": "hi" });
         params.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
