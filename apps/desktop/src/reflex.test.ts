@@ -9,6 +9,8 @@ describe('reflexes', () => {
     expect(mayBeReflex('Mobius, scroll down')).toBe(true);
     expect(mayBeReflex('please press enter')).toBe(true);
     expect(mayBeReflex('type a long line of words that goes on for well over ten words, all to be typed')).toBe(true);
+    expect(mayBeReflex('switch to Chrome')).toBe(true);
+    expect(mayBeReflex('snap this left')).toBe(true);
     expect(mayBeReflex('what is on my calendar today')).toBe(false);
     expect(mayBeReflex('clicking around is fun')).toBe(false);
     expect(mayBeReflex('click the third button from the left in the top toolbar of the window')).toBe(false);

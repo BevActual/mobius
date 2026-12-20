@@ -337,6 +337,25 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
 pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, String>> {
     let command = Reflex::parse(said)?;
     let windows = computer.windows().ok()?;
+    // The whole desktop: these need no program in front, as Alt+Tab and the Start menu don't.
+    match &command {
+        Reflex::Open(name) => {
+            let lower = name.to_lowercase();
+            let by_app: Vec<&Window> = windows.iter().filter(|w| same_app(&w.app, name)).collect();
+            let by_title: Vec<&Window> = windows.iter().filter(|w| w.title.to_lowercase().contains(&lower)).collect();
+            let found = if by_app.is_empty() { (by_title.len() == 1).then(|| by_title[0]) } else { Some(by_app[0]) };
+            return Some(match found {
+                Some(w) => computer.focus(w.id).map(|()| format!("Brought {} \"{}\" forward (window {}).", w.app, cut(&w.title), w.id)),
+                None => computer.open(name).map(|()| format!("Opened {name}. Use computer.windows to find its window.")),
+            });
+        }
+        Reflex::NextWindow(next) => {
+            let mut others = windows.iter().filter(|w| !w.focused && !w.minimized);
+            let w = if *next { others.next() } else { others.last() }?;
+            return Some(computer.focus(w.id).map(|()| format!("Brought {} \"{}\" forward (window {}).", w.app, cut(&w.title), w.id)));
+        }
+        _ => {}
+    }
     let window = windows.iter().find(|w| w.focused && !w.minimized)?;
     let base = json!({ "app": window.app, "window": window.id });
     let with = |more: Value| {
@@ -348,6 +367,8 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
     };
     match command {
         Reflex::Keys(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
+        Reflex::Desktop(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
+        Reflex::Open(_) | Reflex::NextWindow(_) => None,
         Reflex::Type(text) => {
             // Where the keyboard is must not be a password field: those the person types.
             let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
@@ -363,14 +384,22 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
             Some(act(computer, SCROLL, &with(json!({ "x": x, "y": y, "lines": lines }))))
         }
         Reflex::Press(name) => {
-            let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
             let wanted = plain(&name);
-            let mut fits = controls.iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted);
-            let control = fits.next()?;
-            if fits.next().is_some() || is_risky(&control.name) {
+            let fits_in = |w: &Window| -> Vec<Control> {
+                computer.read(w.id, MAX_CONTROLS).unwrap_or_default().into_iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted).collect()
+            };
+            // The program in front first; when nothing there has the name, the other windows on the screen.
+            let mut fits: Vec<(&Window, Control)> = fits_in(window).into_iter().map(|c| (window, c)).collect();
+            if fits.is_empty() {
+                for other in windows.iter().filter(|w| w.id != window.id && !w.minimized).take(REFLEX_OTHER_WINDOWS) {
+                    fits.extend(fits_in(other).into_iter().map(|c| (other, c)));
+                }
+            }
+            let [(w, control)] = fits.as_slice() else { return None };
+            if is_risky(&control.name) {
                 return None;
             }
-            Some(act(computer, CLICK, &with(json!({ "control": control.name, "role": control.role }))))
+            Some(act(computer, CLICK, &json!({ "app": w.app, "window": w.id, "control": control.name, "role": control.role })))
         }
     }
 }
@@ -391,7 +420,21 @@ enum Reflex {
     Type(String),
     /// Scroll the window in front by this many lines: positive is down.
     Scroll(i32),
+    /// Bring this program's window forward, or start it: "open Spotify", "switch to Chrome".
+    Open(String),
+    /// Bring the next window (or the one before) forward, as Alt+Tab would.
+    NextWindow(bool),
+    /// Keys for the whole desktop, pressed with the window in front: show the desktop, snap, minimise, maximise.
+    Desktop(&'static str),
 }
+
+/// What is said for the whole desktop, and the keys Windows does it with.
+const DESKTOP: &[(&str, &str)] = &[
+    ("show desktop", "win+d"), ("show the desktop", "win+d"), ("hide everything", "win+d"),
+    ("snap left", "win+left"), ("snap this left", "win+left"), ("snap it left", "win+left"), ("snap right", "win+right"), ("snap this right", "win+right"), ("snap it right", "win+right"),
+    ("minimise", "win+down"), ("minimize", "win+down"), ("minimise this", "win+down"), ("minimize this", "win+down"), ("minimise it", "win+down"), ("minimize it", "win+down"), ("minimise this window", "win+down"), ("minimize this window", "win+down"),
+    ("maximise", "win+up"), ("maximize", "win+up"), ("maximise this", "win+up"), ("maximize this", "win+up"), ("maximise it", "win+up"), ("maximize it", "win+up"), ("make it bigger", "win+up"), ("full window", "win+up"),
+];
 
 /// Keys a reflex presses when said by name, and how computer.keys names them.
 const REFLEX_KEYS: &[(&str, &str)] = &[
@@ -400,6 +443,9 @@ const REFLEX_KEYS: &[(&str, &str)] = &[
     ("home", "home"), ("end", "end"), ("f5", "f5"), ("control s", "ctrl+s"), ("ctrl s", "ctrl+s"), ("control z", "ctrl+z"), ("ctrl z", "ctrl+z"), ("undo", "ctrl+z"),
     ("control c", "ctrl+c"), ("ctrl c", "ctrl+c"), ("control v", "ctrl+v"), ("ctrl v", "ctrl+v"), ("control a", "ctrl+a"), ("ctrl a", "ctrl+a"),
 ];
+
+/// How many other windows on the screen a reflex looks in for a control named, when the program in front has none.
+const REFLEX_OTHER_WINDOWS: usize = 6;
 
 /// The most words a reflex command has: longer is a request for the model.
 const REFLEX_WORDS: usize = 8;
@@ -432,6 +478,24 @@ impl Reflex {
         // Two things at once is for the model: "click File and then Save".
         if words.iter().any(|w| matches!(*w, "and" | "then" | "after" | "before" | "until" | "if" | "every" | "all")) {
             return None;
+        }
+        let joined = words.join(" ");
+        if let Some((_, keys)) = DESKTOP.iter().find(|(said, _)| *said == joined) {
+            return Some(Reflex::Desktop(keys));
+        }
+        match joined.as_str() {
+            "next window" | "other window" | "switch windows" | "switch window" => return Some(Reflex::NextWindow(true)),
+            "previous window" | "last window" | "back to the last window" => return Some(Reflex::NextWindow(false)),
+            _ => {}
+        }
+        for lead in ["open ", "start ", "launch ", "switch to ", "go to ", "bring up "] {
+            if let Some(name) = joined.strip_prefix(lead) {
+                // A program by its name, in a word or three: not "the report" or "my last email".
+                let name = name.trim_end_matches(" app").trim();
+                let plain_name = name.split(' ').count() <= 3 && name.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '+');
+                let article = name.split(' ').next().is_some_and(|w| matches!(w, "the" | "my" | "a" | "an" | "this" | "that" | "it" | "last" | "new"));
+                return (plain_name && !article && !name.is_empty()).then(|| Reflex::Open(name.to_owned()));
+            }
         }
         match words.first().copied()? {
             "scroll" => {
@@ -1120,6 +1184,33 @@ mod tests {
         }
         assert_eq!(reflex(&f, "type 1234"), None);
         assert!(done(&f).iter().all(|d| !d.starts_with("act")), "{:?}", done(&f));
+    }
+
+    #[test]
+    fn desktop_reflexes_switch_open_and_arrange_windows() {
+        let p = |s: &str| Reflex::parse(s);
+        assert_eq!(p("Open Spotify"), Some(Reflex::Open("spotify".into())));
+        assert_eq!(p("switch to chrome"), Some(Reflex::Open("chrome".into())));
+        assert_eq!(p("open the report"), None);
+        assert_eq!(p("open my last email"), None);
+        assert_eq!(p("show desktop"), Some(Reflex::Desktop("win+d")));
+        assert_eq!(p("snap this left"), Some(Reflex::Desktop("win+left")));
+        assert_eq!(p("minimize this window"), Some(Reflex::Desktop("win+down")));
+        assert_eq!(p("next window"), Some(Reflex::NextWindow(true)));
+        // A running program comes forward, even when Mobius is in front; another one starts.
+        let mut f = fake();
+        for w in &mut f.windows {
+            w.focused = false;
+        }
+        assert!(reflex(&f, "switch to notepad").unwrap().unwrap().starts_with("Brought notepad \"todo.txt\" forward"));
+        assert!(reflex(&f, "open budget").unwrap().unwrap().starts_with("Brought excel"), "by its title");
+        assert!(reflex(&f, "open spotify").unwrap().unwrap().starts_with("Opened spotify"));
+        assert!(reflex(&f, "next window").unwrap().unwrap().contains("excel"), "the next one that isn't minimised");
+        assert_eq!(done(&f), ["focus 22", "focus 11", "open spotify", "focus 11"]);
+        // Snapping needs a program in front to snap.
+        assert_eq!(reflex(&f, "snap left"), None);
+        let f = fake();
+        assert!(reflex(&f, "snap left").unwrap().unwrap().starts_with("Pressed win+left in excel."));
     }
 
     #[test]

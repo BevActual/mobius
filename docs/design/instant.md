@@ -42,6 +42,11 @@ a longer wait feel short.
    several, a button that sends, pays, deletes or confirms, a password field, or any failure goes to the model as
    before. What reflexes did goes with the next message as a note ("Done at once by Mobius Live"), so the model knows;
    the Live bar says it at once. They run only when no turn is running (a running turn is steered as before).
+   Desktop reflexes (Andrew, 2026-12-20: "could reflexes work for a whole desktop"), also built: "open Spotify",
+   "switch to Chrome" (a running program comes forward by its name or a word of its title, else it starts), "next
+   window" / "previous window", "show desktop", "snap this left / right", "minimise", "maximise". A named button
+   not in the program in front is looked for in up to six other windows on the screen, and pressed only when exactly
+   one has it.
 4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
    launcher's commands ("New note", "Today") or asks for an app ("open Calendar", "go to my mail", "show me the chat
    app") runs it at once, as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,
@@ -60,6 +65,26 @@ a longer wait feel short.
 8. **Next: typed turns.** Fewer tools offered when the app says what the turn is about (91 tools, 29k tokens, now),
    reads chosen per app before the first round (as Triage does), and the answer said in the same round as the last
    change instead of one more round after it.
+
+9. **Next: a watch sense.** Mobius looks when the model decides to; it doesn't notice change by itself. A cheap loop
+   on this computer (window events from UI Automation, and a small picture diff for drawn programs and games) would
+   tell the turn the moment something it waits for appears, and run simple goals ("keep pressing Next until the
+   install finishes", "dodge when something comes close") without a model call per frame, waking the model only when
+   what it sees doesn't fit the goal.
+
+## What Mobius senses (2026-12-20)
+
+- Sight as structure: any window's controls through UI Automation (computer.read, computer.front). Fast and exact.
+- Sight as pictures: a window's screenshot with numbered controls (computer.look); pictures and camera shots
+  attached; web pages in its tabs; its own apps' state.
+- Hearing: the person through local speech recognition (Whisper or Parakeet; optional "Hey Mobius"), and sound
+  files and recordings through audio.analyze / picture / listen (audio-understanding.md).
+- Voice: sentence-by-sentence speech (Kokoro, Studio voice), stopping when the person talks.
+- Hands: clicks, typing, keys and scrolls, by UI Automation first and the real mouse only when it must, saying so.
+- A sense of the person: their own mouse and keyboard (it pauses when they take over), the screen they are on,
+  full screen.
+- Not yet: a continuous view of the screen (it looks when asked), sound playing on the computer (only the
+  microphone and files), and what changes between looks (the watch sense above).
 
 ## How we know
 

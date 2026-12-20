@@ -8,7 +8,7 @@ import type { ContextItem } from '@mobius/shared';
  */
 
 /** The words a reflex can start with, after "please" or "Mobius". The host checks the rest. */
-const STARTS = /^(?:(?:hey |ok )?mobius,? |please |can you |could you |now )*(?:click|press|tap|hit|select|choose|pick|scroll|type|undo)\b/i;
+const STARTS = /^(?:(?:hey |ok )?mobius,? |please |can you |could you |now )*(?:click|press|tap|hit|select|choose|pick|scroll|type|undo|open|start|launch|switch|go to|bring up|show|hide|snap|minimi[sz]e|maximi[sz]e|make it|full window|next|previous|other|last)\b/i;
 
 /** Whether what was said could be a reflex: short, and starting with one of its command words. */
 export function mayBeReflex(said: string): boolean {
