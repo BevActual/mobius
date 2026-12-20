@@ -22,10 +22,11 @@ test('a tooltip under the top bar shows over the web page, which steps aside for
       const middle = r.left + r.width / 2;
       return r.width > 0 && r.bottom <= y && r.bottom > y - 30 && middle > x + 40 && middle < x + width - 40;
     });
+    above?.setAttribute('data-e2e-tip', '');
     return above?.getAttribute('aria-label') ?? null;
   }, pageBox);
   expect(name, 'a toolbar button right above the page').not.toBeNull();
-  await shell.getByRole('button', { name: name!, exact: true }).first().hover();
+  await shell.locator('[data-e2e-tip]').hover();
   const tip = shell.locator('.ui-tooltip');
   await expect(tip).toBeVisible();
   const tipBox = (await tip.boundingBox())!;
