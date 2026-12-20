@@ -78,3 +78,7 @@ speaks.
    followed the name is the first thing heard. Longer talk is dropped unheard, and nothing is kept. It works only when
    both Listen with and its fallback stay on this computer (This computer or a server you run here), so nothing said
    near the computer is sent anywhere. With other choices the switch is off and says why.
+
+## How we measure it
+
+Games are Live's benchmark (Andrew, 2026-12-20): see live-game-bench.md for the bench page, browser games and Steam games.
