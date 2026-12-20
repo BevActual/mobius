@@ -98,3 +98,12 @@ start within 100-200 ms, a step under about 1 s).
 The stand-in floor on the dev bridge in the cloud (debug build, Linux, 2026-12-20): 11/11 right, speed score 100.
 Mobius's own time per task was 0.03-0.5 s: about 0.07 s to read a file, 0.17 s for each write (a checkpoint each),
 and writes asked for side by side ran one after the other. The PC release build is the number to track.
+
+On the PC (release build, PR 1722 at 7a123974, Launch, 2026-12-20): selftest 12/12; stand-in floor 11/11 right, speed
+97, over the window's debugging port. Qwen3.5 9B (thinking off), one run each: plain 55 (7/11), `--only-needed-tools` 67
+(8/11; sheet-question 12.4 s and 7 rounds to 6.8 s and 3), `--one-chat` 54 (7/11). Every run put "Friday" and "next
+Tuesday" in the wrong year: the date was only in clock.now. Fixed after in the same PR: each turn's instructions now
+say today's date. Checkpoint skip, before and after: computer.windows 331 to 1 ms, front 374 to about 37 ms, click by
+name 720 to about 440 ms, arrow key 727 to about 420 ms. Left: the first front of a turn is still 300-350 ms (likely
+the checkpoint before the turn), the change wait (last UIA event at 0.26-0.31 s), files.move slowing with each noted
+move (0.8 s to 19 s over 8 renames, sent to the Builder) and about 0.65 s for a write's checkpoint on Windows.
