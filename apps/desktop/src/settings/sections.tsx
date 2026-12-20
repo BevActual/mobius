@@ -58,6 +58,9 @@ import { t } from '../i18n';
 import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
 import { openWebLink } from '../web-link';
+import { bringSearch, openBroughtTabs } from '../browser-import';
+import { readFallbacks, writeFallbacks } from '../launcher-fallbacks';
+import { readQuicklinks, writeQuicklinks } from '../launcher-commands';
 import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
@@ -646,7 +649,7 @@ function BringOver({ highlight }: { highlight: string | null }) {
   const api = window.mobius.bookmarks;
   const [sources, setSources] = useState<ImportSource[] | null>(null);
   const [pick, setPick] = useState('');
-  const [what, setWhat] = useState({ bookmarks: true, history: true });
+  const [what, setWhat] = useState({ bookmarks: true, history: true, search: true, tabs: false });
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
@@ -670,8 +673,23 @@ function BringOver({ highlight }: { highlight: string | null }) {
     setBusy(true);
     setSaid(null);
     try {
-      const result = await api.importFrom(browser, profile, { bookmarks: what.bookmarks && chosen.bookmarks, history: what.history && chosen.history });
-      setSaid(result.ok ? broughtOverLine(result) : result.message);
+      const result = await api.importFrom(browser, profile, { bookmarks: what.bookmarks && chosen.bookmarks, history: what.history && chosen.history, search: what.search && !!chosen.search, tabs: what.tabs && !!chosen.tabs });
+      if (!result.ok) { setSaid(result.message); return; }
+      const more: string[] = [];
+      if (result.search) {
+        const links = readQuicklinks();
+        const brought = bringSearch(result.search, readFallbacks(links), links);
+        writeQuicklinks(brought.links);
+        // The new site searches join the launcher's fallbacks list (off, as any new quicklink).
+        writeFallbacks({ ...brought.settings, choices: readFallbacks(brought.links).choices });
+        if (brought.engine) more.push(`Searches now use ${brought.engine}.`);
+        if (brought.added) more.push(`${brought.added} site ${brought.added === 1 ? 'search is' : 'searches are'} in the launcher: type its name, then the words.`);
+      }
+      if (result.tabs) {
+        const opened = await openBroughtTabs(result.tabs, window.mobius.browser);
+        more.push(opened ? `Opened ${opened} ${opened === 1 ? 'tab' : 'tabs'}.` : 'No open tabs were found.');
+      }
+      setSaid([broughtOverLine(result), ...more].filter(Boolean).join(' '));
     } catch {
       setSaid('That didn\u2019t work. Try again in a moment.');
     } finally {
@@ -679,14 +697,16 @@ function BringOver({ highlight }: { highlight: string | null }) {
     }
   };
   return (
-    <Row path={rowPath('browser', 'bookmarks', 'bring-over')} title="Bring over from another browser" description="Copy bookmarks and history from Chrome, Edge or Brave on this computer. Nothing changes in the other browser." highlight={highlight === 'bring-over'}>
+    <Row path={rowPath('browser', 'bookmarks', 'bring-over')} title="Bring over from another browser" description="Copy bookmarks, history, the search engine and open tabs from Chrome, Edge or Brave on this computer. Nothing changes in the other browser." highlight={highlight === 'bring-over'}>
       {sources === null ? null : choices.length === 0 ? <Empty>No Chrome, Edge or Brave profile was found on this computer.</Empty> : (
         <>
           <Select label="Browser" hideLabel value={pick} onChange={(next: string) => { setPick(next); setSaid(null); }} choices={choices} />
           {chosen?.bookmarks ? <Toggle label="Bookmarks" checked={what.bookmarks} onChange={(bookmarks) => setWhat((w) => ({ ...w, bookmarks }))} /> : null}
           {chosen?.history ? <Toggle label="History" checked={what.history} onChange={(history) => setWhat((w) => ({ ...w, history }))} /> : null}
+          {chosen?.search ? <Toggle label="Search engine and site searches" checked={what.search} onChange={(search) => setWhat((w) => ({ ...w, search }))} /> : null}
+          {chosen?.tabs ? <Toggle label="Open tabs" checked={what.tabs} onChange={(tabs) => setWhat((w) => ({ ...w, tabs }))} /> : null}
           <div className="slist-tools">
-            <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
+            <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history) || (what.search && chosen.search) || (what.tabs && chosen.tabs))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
           </div>
           {said ? <p className="srow-text" role="status">{said}</p> : null}
           <p className="srow-text">Folders become one list. For passwords, export them from the other browser (Settings, Passwords, Export) and choose Import in the Passwords app. You&rsquo;ll need to sign in to sites again.</p>

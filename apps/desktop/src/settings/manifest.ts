@@ -296,6 +296,7 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'fallbacks', label: 'Fallbacks', rows: [
         row('launcher-fallbacks', 'When nothing matches', 'What the launcher offers when nothing in your apps matches what you typed: ask Mobius, search the web, or a quicklink. Turn each on or off and set the order; Enter runs the first.', 'launcher fallbacks', 'no results', 'web search', 'default action'),
         row('search-engine', 'Search engine', 'The engine Search the web uses.', 'google', 'duckduckgo', 'bing', 'brave', 'kagi', 'ecosia', 'web search'),
+        row('address-words', 'Words in the address bar', 'What Enter does with words that aren’t a web address: search the web with your engine, as other browsers do, or ask Mobius.', 'omnibox', 'address bar', 'url bar', 'search from address bar', 'ask from address bar'),
       ] },
       { id: 'clipboard', label: 'Clipboard', rows: [row('clipboard-history', 'Clipboard history', 'Text you copied lately, anywhere on this computer, found in the launcher. Kept in memory only.', 'clipboard', 'copied', 'paste', 'history', 'cb')] },
       { id: 'quicklinks', label: 'Quicklinks', rows: [row('quicklinks', 'Quicklinks', 'Web addresses under a short name, with the words typed after it put in.', 'quicklink', 'bookmark', 'search engine', 'url', 'link')] },
