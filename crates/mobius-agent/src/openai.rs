@@ -73,9 +73,14 @@ pub fn build_request_body(request: &ChatRequest) -> Value {
 
 /// The body for a server on this computer (`local`) or elsewhere. Local servers (llama.cpp, vLLM) can be told not to
 /// reason through their chat template; a provider elsewhere might refuse a field it does not know.
+///
+/// A local model working the computer does not reason unless the person chose an effort: on the PC (20 December) a
+/// 9B model thought for eight minutes, about 27k tokens, before its first step in a game. Each step there is one look
+/// and one act, and the picture after it says how it went.
 pub fn body_for(request: &ChatRequest, local: bool) -> Value {
     let mut body = build_request_body(request);
-    if local && request.effort.as_deref() == Some(crate::provider::NO_REASONING) {
+    let works_computer = request.effort.is_none() && request.tools.iter().any(|t| t.name.starts_with("computer."));
+    if local && (request.effort.as_deref() == Some(crate::provider::NO_REASONING) || works_computer) {
         body["chat_template_kwargs"] = json!({ "enable_thinking": false });
     }
     body
@@ -632,6 +637,19 @@ mod tests {
         assert!(remote.get("chat_template_kwargs").is_none(), "another provider could refuse a field it does not know");
         assert!(remote.get("reasoning_effort").is_none());
         request.effort = Some("low".into());
+        assert!(body_for(&request, true).get("chat_template_kwargs").is_none());
+    }
+
+    #[test]
+    fn a_local_model_working_the_computer_does_not_reason_unless_an_effort_was_chosen() {
+        let tool = |name: &str| crate::provider::ToolDef { name: name.into(), description: String::new(), input_schema: json!({ "type": "object" }) };
+        let mut request = ChatRequest { model: "m".into(), system: String::new(), messages: vec![Message::user("play")], tools: vec![tool("files.read"), tool("computer.look")], effort: None, max_tokens: None, format: None };
+        assert_eq!(body_for(&request, true)["chat_template_kwargs"], json!({ "enable_thinking": false }));
+        assert!(body_for(&request, false).get("chat_template_kwargs").is_none(), "only a server on this computer");
+        request.effort = Some("high".into());
+        assert!(body_for(&request, true).get("chat_template_kwargs").is_none(), "the person's choice stands");
+        request.effort = None;
+        request.tools = vec![tool("files.read")];
         assert!(body_for(&request, true).get("chat_template_kwargs").is_none());
     }
 

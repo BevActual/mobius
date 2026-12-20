@@ -375,8 +375,14 @@ pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> boo
 /// A window with this few controls or fewer reads as almost nothing: the model is told it can look instead.
 const THIN: usize = 3;
 
+/// The control's name, under `control` or a word a model might use for it instead (a small model on the PC sent
+/// `target` and `name` four times, each refused as no target at all).
+fn control_name(args: &Value) -> Option<&str> {
+    ["control", "name", "target", "element"].iter().find_map(|k| args.get(*k).and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()))
+}
+
 fn target_of(args: &Value) -> Result<Option<Target>, String> {
-    if let Some(name) = args.get("control").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
+    if let Some(name) = control_name(args) {
         let role = args.get("role").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty()).map(str::to_owned);
         let index = args.get("index").and_then(Value::as_u64).map_or(1, |i| i.max(1)) as usize;
         return Ok(Some(Target::Control { name: name.to_owned(), role, index }));
@@ -430,7 +436,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
         }
         SCROLL => {
-            let target = target.ok_or("Name the control to scroll over, or give x and y.")?;
+            let target = target.ok_or(r#"Say what to scroll over: {"control": "its name"}, or "x" and "y" on the screen."#)?;
             let lines = args.get("lines").and_then(Value::as_i64).ok_or("lines is needed")?.clamp(-50, 50) as i32;
             let sideways = args.get("sideways").and_then(Value::as_bool).unwrap_or(false);
             computer.show(Some(&Mark { point, label: "Scrolling".into() , ..Mark::default() }));
@@ -438,7 +444,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             Ok(format!("Scrolled {lines} lines over {what} {in_app}.{}", settle(computer, &window, &before)))
         }
         _ => {
-            let (target, control) = target.zip(control).ok_or("Name the control to click, or give x and y.")?;
+            let (target, control) = target.zip(control).ok_or(r#"Say what to click: {"control": "its name as computer.read or computer.look shows it"}, or "x" and "y" on the screen."#)?;
             if tool == CLICK && is_risky(&control.name) {
                 return Err(format!("{} looks like it sends, pays, deletes or confirms something. Use computer.commit for it, so the person is asked first.", described(&control)));
             }
@@ -953,6 +959,16 @@ mod tests {
         let did = done(&f);
         assert_eq!(did[0], "show Clicking button \"Open\"");
         assert!(did[1].starts_with("act 11 Click { target: Control { name: \"Open\", role: None, index: 1 }, button: Left, double: false }"));
+    }
+
+    #[test]
+    fn a_click_named_under_another_word_still_finds_its_control_and_one_with_no_target_says_how() {
+        let f = fake_with_send();
+        for key in ["name", "target"] {
+            assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, key: "Open" })).unwrap().starts_with("Clicked button \"Open\""), "{key}");
+        }
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11 })).unwrap_err();
+        assert!(said.contains(r#"{"control": "#), "{said}");
     }
 
     #[test]

@@ -67,8 +67,11 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
         Target::Control { name, role: kind, index } => {
             let wanted = name.trim().to_lowercase();
             let kind = kind.as_deref().map(str::to_lowercase);
-            let mut exact = Vec::new();
-            let mut partial = Vec::new();
+            // Every control whose name holds the words, ranked (computer_rank.rs): a button or list item before the
+            // sentence that names it, the exact name before a longer one. The walk ends early once enough controls
+            // a person acts on are found by the exact name.
+            let mut found = Vec::new();
+            let mut sure = 0usize;
             // SAFETY: COM calls on objects owned here; the walk is bounded as reading is.
             unsafe {
                 let walker = automation.ControlViewWalker().map_err(failed)?;
@@ -79,17 +82,17 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
                 let mut seen = 0usize;
                 while let Some((element, depth)) = stack.pop() {
                     seen += 1;
-                    if seen > 3000 || exact.len() >= *index {
+                    if seen > 3000 || sure >= *index || found.len() >= 200 {
                         break;
                     }
-                    if let Some(control) = control_of(&element, depth) {
-                        let its = control.name.trim().to_lowercase();
-                        let kind_ok = kind.as_deref().is_none_or(|k| control.role == k);
-                        if kind_ok && its == wanted {
-                            exact.push((element.clone(), control));
-                        } else if kind_ok && !wanted.is_empty() && its.contains(&wanted) && partial.len() < *index {
-                            partial.push((element.clone(), control));
+                    if let Some(control) = control_of(&element, depth)
+                        && kind.as_deref().is_none_or(|k| control.role == k)
+                        && let Some(rank) = crate::computer_rank::rank(&control.name, &control.role, &wanted)
+                    {
+                        if !rank.0 && !rank.1 {
+                            sure += 1;
                         }
+                        found.push((rank, element.clone(), control));
                     }
                     if depth >= MAX_DEPTH {
                         continue;
@@ -103,8 +106,9 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
                     stack.extend(children.into_iter().rev());
                 }
             }
-            let found = if exact.len() >= *index { exact } else { partial };
-            found.into_iter().nth(index - 1).ok_or_else(|| format!("There is no {} called \"{name}\" in that window{}. Read the window again to see its controls.", kind.as_deref().unwrap_or("control"), if *index > 1 { format!(" (number {index})") } else { String::new() }))
+            // Stable: controls ranked alike stay in the window's order.
+            found.sort_by_key(|(rank, _, _)| *rank);
+            found.into_iter().map(|(_, element, control)| (element, control)).nth(index - 1).ok_or_else(|| format!("There is no {} called \"{name}\" in that window{}. Read the window again to see its controls.", kind.as_deref().unwrap_or("control"), if *index > 1 { format!(" (number {index})") } else { String::new() }))
         }
     }
 }
@@ -355,7 +359,17 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
             // The wheel turns up for positive amounts; a positive `lines` scrolls down, or right sideways.
             let (flag, amount) = if *sideways { (MOUSEEVENTF_HWHEEL, lines * 120) } else { (MOUSEEVENTF_WHEEL, -lines * 120) };
             show_at(at);
-            borrow(Needs::Mouse, theirs, window, Duration::ZERO, || send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)]))
+            // One notch at a time, a moment apart: a browser glides each notch and one huge turn is cut short.
+            let notches = lines.unsigned_abs().clamp(1, 50);
+            let notch = amount.signum() * 120;
+            borrow(Needs::Mouse, theirs, window, Duration::ZERO, || {
+                send(&[move_to(at.0, at.1)])?;
+                for _ in 0..notches {
+                    send(&[mouse(flag, 0, 0, notch)])?;
+                    std::thread::sleep(Duration::from_millis(16));
+                }
+                Ok(())
+            })
         }
     }
 }
@@ -534,6 +548,24 @@ fn invoke(element: &IUIAutomationElement) -> bool {
     unsafe { element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).is_ok_and(|p| p.Invoke().is_ok()) }
 }
 
+/// Whether the place `percent` reads moves away from `before` within a moment (a smooth scroll's glide starts at once,
+/// but a busy page can take a while). False where it can't be read.
+fn moved_from(before: f64, percent: &dyn Fn() -> f64) -> bool {
+    if before < 0.0 {
+        std::thread::sleep(Duration::from_millis(30));
+        return true;
+    }
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(12));
+        if (percent() - before).abs() > f64::EPSILON {
+            // Let the glide go on a little, so the next step starts from where this one takes it.
+            std::thread::sleep(Duration::from_millis(25));
+            return true;
+        }
+    }
+    false
+}
+
 /// Scroll a control, or the nearest thing around it that scrolls, by its own Scroll pattern: a line at a time, down or
 /// right for positive `lines`. False where nothing around it scrolls that way.
 fn scroll_by_itself(element: &IUIAutomationElement, lines: i32, sideways: bool) -> bool {
@@ -548,10 +580,18 @@ fn scroll_by_itself(element: &IUIAutomationElement, lines: i32, sideways: bool) 
                 let can = if sideways { scroll.CurrentHorizontallyScrollable() } else { scroll.CurrentVerticallyScrollable() };
                 if can.is_ok_and(|c| c.as_bool()) {
                     let step = if lines >= 0 { ScrollAmount_SmallIncrement } else { ScrollAmount_SmallDecrement };
+                    let percent = || if sideways { scroll.CurrentHorizontalScrollPercent() } else { scroll.CurrentVerticalScrollPercent() }.unwrap_or(-1.0);
+                    // A browser scrolls smoothly: a step sent while the one before still glides replaces it, so 10 or
+                    // 50 lines sent at once moved about 40 px in Edge (PC, 20 December). Each step waits for the place
+                    // to change before the next; a step that changes nothing is the end.
                     for _ in 0..lines.unsigned_abs().min(50) {
+                        let before = percent();
                         let done = if sideways { scroll.Scroll(step, ScrollAmount_NoAmount) } else { scroll.Scroll(ScrollAmount_NoAmount, step) };
                         if done.is_err() {
                             return false;
+                        }
+                        if !moved_from(before, &percent) {
+                            break;
                         }
                     }
                     return true;

@@ -71,12 +71,16 @@ export type TalkAction = 'none' | 'cut' | 'drop' | 'end';
 
 export const startTalk = (now: number): TalkState => ({ began: null, lastLoud: now, spoken: 0, at: now, wait: PAUSE_MS });
 
-/** Read one level at `now`: what to do with the recording so far, and the state after. */
-export function talkStep(state: TalkState, level: number, now: number): { state: TalkState; action: TalkAction } {
+/**
+ * Read one level at `now`: what to do with the recording so far, and the state after. While Mobius `working`, the
+ * quiet that ends Talk is not counted: the person is waiting on Mobius, not gone, and the minute starts when it is done.
+ */
+export function talkStep(state: TalkState, level: number, now: number, working = false): { state: TalkState; action: TalkAction } {
   const loud = level >= SPEAKING_LEVEL;
   const since = Math.max(0, now - state.at);
   if (state.began === null) {
     if (loud) return { state: { began: now, lastLoud: now, spoken: 0, at: now, wait: PAUSE_MS }, action: 'none' };
+    if (working) return { state: { ...state, lastLoud: now, at: now }, action: 'none' };
     if (now - state.lastLoud >= QUIET_MS) return { state: { ...state, at: now }, action: 'end' };
     return { state: { ...state, at: now }, action: 'none' };
   }

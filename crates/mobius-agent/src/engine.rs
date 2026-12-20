@@ -482,6 +482,9 @@ pub struct Turn {
     /// Pictures tools gave back this turn (a window of another program), by call, newest last: the newest few go to
     /// the model after their results, and none are kept in the conversation once the turn ends.
     pictures: Vec<(String, Vec<String>)>,
+    /// The turn was stopped for its own good (going in circles, its step limit, a lot of usage) after real work: it
+    /// stays in the conversation, so the model knows next time what it did and where ("carry on" goes on from there).
+    kept: bool,
 }
 
 impl Turn {
@@ -561,6 +564,11 @@ impl Turn {
 
     pub fn into_messages(self) -> Vec<Message> {
         self.messages
+    }
+
+    /// Whether a turn that ended in failure still belongs in the conversation (it was stopped after real work).
+    pub fn kept(&self) -> bool {
+        self.kept
     }
 
     /// Events since the last call, oldest first.
@@ -682,7 +690,7 @@ impl Engine {
         } else {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new() };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -1077,8 +1085,8 @@ impl Engine {
         // the same call again and again, step after step of nothing but errors, a great deal of usage, or the
         // (high) step limit. It does not end empty-handed: the model is asked once more to answer with what it
         // found and to say what is left, so the person can say to carry on.
-        // The round just finished: each call with what it gave. The same call giving the same result again is going
-        // in circles; the same call giving something new (a window looked at again after a click) is not.
+        // The round just finished: each call with what it gave, its pictures too. The same call giving the same result
+        // again is going in circles; the same call giving something new (a window looked at again after a click) is not.
         let start = turn.messages.iter().rposition(|m| matches!(m, Message::Assistant { .. })).map_or(turn.messages.len(), |i| i + 1);
         let mut errors = Vec::new();
         if let Some(Message::Assistant { tool_calls, .. }) = start.checked_sub(1).and_then(|i| turn.messages.get(i)) {
@@ -1087,7 +1095,10 @@ impl Engine {
                     errors.push(*is_error);
                     if let Some(c) = tool_calls.iter().find(|c| &c.id == call_id) {
                         let mut h = std::collections::hash_map::DefaultHasher::new();
-                        std::hash::Hash::hash(&(c.name.as_str(), c.arguments.to_string(), content.as_str()), &mut h);
+                        // A picture is part of what the call gave: a look at a game that changed is not the same
+                        // result, even when the text beside it (the window's name) is.
+                        let pictures = turn.pictures.iter().find(|(id, _)| id == call_id).map(|(_, p)| p.as_slice()).unwrap_or_default();
+                        std::hash::Hash::hash(&(c.name.as_str(), c.arguments.to_string(), content.as_str(), pictures), &mut h);
                         *turn.seen.entry(std::hash::Hasher::finish(&h)).or_default() += 1;
                     }
                 }
@@ -1109,7 +1120,14 @@ impl Engine {
         }
         if let Some(wrap) = turn.wrapping {
             if turn.wrap_asked {
-                return self.fail(turn, wrap.stopped(self.config.max_steps));
+                // The steps it took stay, with a note of why it stopped (each call already has its result).
+                let why = wrap.stopped(self.config.max_steps);
+                for (text, at_ms) in std::mem::take(&mut turn.steers) {
+                    turn.messages.push(Message::User { text, images: Vec::new(), at_ms });
+                }
+                turn.messages.push(Message::Assistant { text: format!("(Mobius {why}.)"), tool_calls: Vec::new() });
+                turn.kept = true;
+                return self.fail(turn, why);
             }
             turn.wrap_asked = true;
         }

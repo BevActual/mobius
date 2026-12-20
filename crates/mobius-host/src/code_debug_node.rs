@@ -425,7 +425,13 @@ impl Live for NodeSession {
         if let Ok(mut s) = self.stepping.lock() {
             *s = shown;
         }
-        self.ask(method, json!({})).map(|_| ())
+        match self.ask(method, json!({})) {
+            // Let go, the program can run to its end and Node exit before its answer is read: on a busy machine the
+            // line Node prints as it waits to be let go was seen first, and the connection closed with the answer
+            // unread (CI, 20 December). The program went on, as asked; "ended" says how it finished.
+            Err(e) if e == "node has stopped" && method != "Debugger.pause" => Ok(()),
+            other => other.map(|_| ()),
+        }
     }
     fn frame(&self, frame: i64) -> Result<Value, String> {
         self.scopes(usize::try_from(frame).map_err(|_| "no such frame")?)
@@ -635,11 +641,11 @@ fn listen(session: &Arc<NodeSession>, reader: TcpStream) {
         if let Ok(mut waiting) = s.waiting.lock() {
             waiting.clear();
         }
-        // Node exits once the inspector lets go; on a busy machine that has taken over 2 s (CI, 8 December), so the
-        // exit code is waited for up to 10 s here, on this thread of its own.
+        // Node exits once the inspector lets go; on a busy machine that has taken over 2 s (CI, 8 December) and over
+        // 10 s (19 December), so the exit code is waited for up to 30 s here, on this thread of its own.
         let code = s.child.lock().ok().and_then(|mut c| {
             let c = c.as_mut()?;
-            for _ in 0..500 {
+            for _ in 0..1500 {
                 if let Ok(Some(status)) = c.try_wait() {
                     return status.code().map(i64::from);
                 }
