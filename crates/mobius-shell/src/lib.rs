@@ -35,6 +35,7 @@ mod linux_views;
 #[cfg(all(feature = "cef", windows))]
 mod cef_engine;
 mod cef_prefs;
+mod cef_settings;
 mod link_times;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;

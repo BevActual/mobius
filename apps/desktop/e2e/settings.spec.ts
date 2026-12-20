@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { choose, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
@@ -681,4 +682,39 @@ test('check-ins: staying in an app looks there once a day and leaves suggestions
   await goTo(shell(), 'Tasks');
   await shell().waitForTimeout(5000);
   expect(model!.requests.length).toBe(1);
+});
+
+test('Browser › Privacy and Downloads keep their choices, choose a folder and clear browsing data', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-dl-'));
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_DOWNLOAD_FOLDER: folder } });
+  await openSettings();
+  const search = shell().getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('third-party cookies');
+  await page().getByRole('button', { name: /Block third-party cookies/ }).click();
+  await expect(page().locator('[data-setting="browser.privacy.third-party-cookies"]')).toHaveAttribute('data-highlight', 'true');
+  const block = page().getByRole('switch', { name: 'Block third-party cookies' });
+  await expect(block).not.toBeChecked();
+  await block.click();
+  await page().getByRole('switch', { name: 'Always use secure connections' }).click();
+  await expect.poll(() => {
+    try { return JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'browser-settings.json'), 'utf8')) as Record<string, unknown>; } catch { return {}; }
+  }).toMatchObject({ blockThirdPartyCookies: true, httpsOnly: true });
+  // Clear browsing data: cookies and cached files are ticked to start with.
+  await page().getByRole('button', { name: 'Clear data' }).click();
+  await expect(page().getByRole('status').filter({ hasText: /Cleared|nothing to clear/ })).toBeVisible();
+
+  await search.fill('downloads folder');
+  await page().getByRole('button', { name: /Save downloads in/ }).click();
+  await expect(page().locator('[data-setting="browser.downloads.download-folder"]')).toHaveAttribute('data-highlight', 'true');
+  await page().getByRole('button', { name: 'Change…' }).click();
+  await expect(page().getByLabel('Download folder')).toHaveText(folder);
+  await page().getByRole('switch', { name: 'Ask where to save each file' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'browser-settings.json'), 'utf8')) as Record<string, unknown>).toMatchObject({ downloadFolder: folder, askWhereToSave: true });
+  await page().getByRole('button', { name: 'Use Downloads' }).click();
+  await expect(page().getByLabel('Download folder')).toHaveText('Your Downloads folder');
+
+  await search.fill('page zoom');
+  await page().getByRole('button', { name: /Page zoom/ }).first().click();
+  await expect(page().locator('[data-setting="browser.general.default-zoom"]')).toHaveAttribute('data-highlight', 'true');
+  await expect(page().getByRole('switch', { name: 'Check spelling in web pages' })).toBeChecked();
 });

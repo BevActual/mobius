@@ -59,6 +59,7 @@ import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
 import { openWebLink } from '../web-link';
 import { bringSearch, openBroughtTabs } from '../browser-import';
+import { BAR, OTHER, allFolders, barShown, cleanFolder, folderLabel, folderName, loadBarChoice, saveBarChoice } from '../bookmark-folders';
 import { readFallbacks, writeFallbacks } from '../launcher-fallbacks';
 import { readQuicklinks, writeQuicklinks } from '../launcher-commands';
 import { dateTimeLabel } from '../dates';
@@ -72,7 +73,8 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
+import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -749,16 +751,28 @@ export function broughtOverLine(result: Extract<ImportResult, { ok: true }>): st
   return `${added}${already}${problems}`.trim();
 }
 
+/**
+ * The bookmarks manager (Ctrl+Shift+O): every saved page by folder, as Chrome's. A page's folder can change here (or
+ * a new folder be made for it), and it can be renamed or removed; a folder can be renamed or removed with what is in
+ * it. The bookmarks bar shows the "Bookmarks bar" folder.
+ */
 function BookmarkSettings({ highlight }: { highlight: string | null }) {
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<BookmarkEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [shown, setShown] = useState<string>('*');
+  const [made, setMade] = useState<string[]>([]);
+  const [naming, setNaming] = useState<{ url: string | null; text: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ url: string; text: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [bar, setBar] = useState(() => barShown(loadBarChoice(), []));
   useEffect(() => {
     let live = true;
     const load = () => void window.mobius.bookmarks.get(query).then((next) => {
       if (live) {
         setEntries(next);
         setLoaded(true);
+        setBar(barShown(loadBarChoice(), next));
       }
     });
     load();
@@ -768,19 +782,64 @@ function BookmarkSettings({ highlight }: { highlight: string | null }) {
       off();
     };
   }, [query]);
+  const folders = useMemo(() => allFolders(entries, made), [entries, made]);
+  const api = window.mobius.bookmarks;
+  const visible = shown === '*' ? entries : entries.filter((e) => (e.folder ?? '') === shown || (shown !== '' && (e.folder ?? '').startsWith(`${shown}/`)));
+  const ordered = shown === '*' ? visible : [...visible].sort((a, b) => (a.folder ?? '').localeCompare(b.folder ?? '') || (a.order ?? 0) - (b.order ?? 0));
+  const folderChoices = [{ value: '', label: OTHER }, ...folders.map((f) => ({ value: f, label: folderLabel(f) }))];
+  const makeFolder = () => {
+    if (!naming) return;
+    const path = cleanFolder(naming.text);
+    if (!path) { setNaming(null); return; }
+    if (naming.url) void api.place?.(naming.url, path, null);
+    else setMade((m) => [...new Set([...m, path])]);
+    setShown(path);
+    setNaming(null);
+  };
+  const renameFolder = (from: string) => {
+    const to = cleanFolder(naming?.text ?? '');
+    setNaming(null);
+    if (!to || to === from) return;
+    setMade((m) => m.map((x) => (x === from ? to : x)));
+    void api.renameFolder?.(from, to).then(() => setShown(to));
+  };
+  const canEditFolder = shown !== '*' && shown !== '' && shown !== BAR;
   return (
-    <Row path={rowPath('browser', 'bookmarks', 'saved-pages')} title="Bookmarks" description="Pages you saved with the star next to the address." highlight={highlight === 'saved-pages'}>
+    <Row path={rowPath('browser', 'bookmarks', 'saved-pages')} title="Bookmarks" description="Pages you saved with the star next to the address, by folder. The bookmarks bar under the address shows the Bookmarks bar folder (Ctrl+Shift+B)." highlight={highlight === 'saved-pages'}>
+      <Toggle label="Show the bookmarks bar" checked={bar} onChange={(on) => { saveBarChoice(on); setBar(on); }} />
       <div className="slist-tools">
         <input type="search" className="input" aria-label="Search bookmarks" placeholder="Search bookmarks" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <Select label="Folder" hideLabel value={shown} onChange={(next: string) => setShown(next)} choices={[{ value: '*', label: 'All bookmarks' }, ...folderChoices]} />
+        <button type="button" className="btn" onClick={() => setNaming({ url: null, text: shown !== '*' && shown ? `${shown}/` : '' })}>New folder…</button>
+        {canEditFolder && <button type="button" className="btn" onClick={() => setNaming({ url: '\u0000rename', text: shown })}>Rename folder…</button>}
+        {canEditFolder && (removing === shown ? (
+          <>
+            <button type="button" className="btn danger" onClick={() => { const f = shown; setRemoving(null); setMade((m) => m.filter((x) => x !== f && !x.startsWith(`${f}/`))); void api.removeFolder?.(f).then(() => setShown('*')); }}>Delete {folderName(shown)} and its bookmarks</button>
+            <button type="button" className="btn" onClick={() => setRemoving(null)}>Cancel</button>
+          </>
+        ) : <button type="button" className="btn" onClick={() => setRemoving(shown)}>Delete folder…</button>)}
       </div>
-      {loaded && entries.length === 0 ? <Empty>{query ? 'Nothing matches.' : 'No bookmarks yet. Use the star next to the address.'}</Empty> : (
+      {naming && (
+        <form className="slist-tools" aria-label={naming.url === '\u0000rename' ? 'Rename folder' : 'New folder'} onSubmit={(e) => { e.preventDefault(); if (naming.url === '\u0000rename') renameFolder(shown); else makeFolder(); }}>
+          <input autoFocus className="input" aria-label="Folder name" placeholder="Folder name (a / puts it inside another)" value={naming.text} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setNaming(null); } }} />
+          <button type="submit" className="btn primary">{naming.url === '\u0000rename' ? 'Rename' : 'Make folder'}</button>
+          <button type="button" className="btn" onClick={() => setNaming(null)}>Cancel</button>
+        </form>
+      )}
+      {loaded && ordered.length === 0 ? <Empty>{query ? 'Nothing matches.' : shown === '*' ? 'No bookmarks yet. Use the star next to the address.' : 'Nothing in this folder yet. Move a bookmark here with its Folder choice.'}</Empty> : (
         <ul className="slist" aria-label="Bookmarks">
-          {entries.map((entry) => (
+          {ordered.map((entry) => (
             <li key={entry.url} className="slist-item">
               <div className="slist-main">
-                <span>{entry.title}</span>
+                {renaming?.url === entry.url ? (
+                  <form onSubmit={(e) => { e.preventDefault(); void api.rename?.(entry.url, renaming.text); setRenaming(null); }}>
+                    <input autoFocus className="input" aria-label={`New name for ${entry.title}`} value={renaming.text} onChange={(e) => setRenaming({ url: entry.url, text: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setRenaming(null); } }} />
+                  </form>
+                ) : <span>{entry.title}</span>}
                 <span className="slist-sub">{entry.url}</span>
               </div>
+              <Select label={`Folder for ${entry.title}`} hideLabel value={entry.folder ?? ''} onChange={(next: string) => { if (next === '\u0000new') setNaming({ url: entry.url, text: '' }); else void api.place?.(entry.url, next, null); }} choices={[...folderChoices, { value: '\u0000new', label: 'New folder…' }]} />
+              <button type="button" className="btn" aria-label={`Rename bookmark ${entry.title}`} onClick={() => setRenaming({ url: entry.url, text: entry.title })}>Rename</button>
               <button type="button" className="btn" aria-label={`Remove bookmark ${entry.title}`} onClick={() => window.mobius.bookmarks.remove(entry.url)}>Remove</button>
             </li>
           ))}
@@ -883,7 +942,9 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
-  if (subpage === 'general') return <DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} />;
+  if (subpage === 'general') return <><DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} /><PageLook highlight={highlight} /></>;
+  if (subpage === 'privacy') return <BrowserPrivacy highlight={highlight} />;
+  if (subpage === 'downloads') return <BrowserDownloads highlight={highlight} />;
   if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
@@ -892,6 +953,117 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
         <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
       </Row>
       <SitePermissionSettings subpage={subpage} highlight={highlight} />
+    </>
+  );
+}
+
+/** The Browser's own settings, kept up to date from the host; `change` sends a patch and says what went wrong. */
+function useBrowserSettings() {
+  const api = window.mobius.browserSettings;
+  const [settings, setSettings] = useState<BrowserSettings | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!api) return undefined;
+    let live = true;
+    void api.get().then((s) => { if (live) setSettings(s); }).catch(() => {});
+    const off = api.onChange((s) => setSettings(s));
+    return () => { live = false; off(); };
+  }, [api]);
+  const change = useCallback((patch: Partial<BrowserSettings>) => {
+    if (!api) return;
+    setSettings((s) => (s ? { ...s, ...patch } : s));
+    void api.set(patch).then((s) => { setSettings(s); setProblem(null); }, (error: { message?: string }) => setProblem(error?.message ?? String(error)));
+  }, [api]);
+  return { api, settings, change, problem };
+}
+
+const zoomLabel = (z: number) => `${Math.round(z * 100)}%`;
+
+/** Page zoom and spelling, under Browser › General. */
+function PageLook({ highlight }: { highlight?: string | null }) {
+  const { settings, change, problem } = useBrowserSettings();
+  const [languages, setLanguages] = useState<string | null>(null);
+  if (!settings) return null;
+  const typed = languages ?? settings.spellcheckLanguages.join(', ');
+  const saveLanguages = () => {
+    const tags = typed.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
+    change({ spellcheckLanguages: tags });
+    setLanguages(null);
+  };
+  return (
+    <>
+      <Row path={rowPath('browser', 'general', 'default-zoom')} title="Page zoom" description="How big pages are shown, for sites you have not zoomed yourself (Ctrl+= and Ctrl+- on a page)." highlight={highlight === 'default-zoom'}>
+        <Select label="Page zoom" hideLabel value={String(settings.defaultZoom)} onChange={(v: string) => change({ defaultZoom: Number(v) })} choices={BROWSER_ZOOMS.map((z) => ({ value: String(z), label: zoomLabel(z) }))} />
+      </Row>
+      <Row path={rowPath('browser', 'general', 'spellcheck')} title="Spelling" description="Underline misspelled words in what you type into web pages." highlight={highlight === 'spellcheck'}>
+        <Toggle label="Check spelling in web pages" checked={settings.spellcheck} onChange={(spellcheck) => change({ spellcheck })} />
+        {settings.spellcheck && (
+          <div className="slist-tools">
+            <input className="input" aria-label="Spelling languages" placeholder="Your system's language (or type en-GB, fr)" value={typed} onChange={(event) => setLanguages(event.target.value)} onBlur={saveLanguages} onKeyDown={(event) => { if (event.key === 'Enter') saveLanguages(); }} />
+          </div>
+        )}
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+    </>
+  );
+}
+
+/** Cookies, secure connections and clearing data, under Browser › Privacy. */
+function BrowserPrivacy({ highlight }: { highlight?: string | null }) {
+  const { api, settings, change, problem } = useBrowserSettings();
+  const [what, setWhat] = useState({ cookies: true, cache: true, history: false });
+  const [said, setSaid] = useState<string | null>(null);
+  if (!api || !settings) return <Empty>These settings are for the Browser in the Mobius app.</Empty>;
+  const clear = () => {
+    setSaid(null);
+    void api.clear(what).then(
+      (done) => setSaid(done ? 'Cleared.' : 'Pages are not shown by Chromium here, so there was nothing to clear.'),
+      (error: { message?: string }) => setSaid(error?.message ?? String(error)),
+    );
+  };
+  return (
+    <>
+      <Row path={rowPath('browser', 'privacy', 'third-party-cookies')} title="Block third-party cookies" description="Sites cannot use cookies inside other sites, which is how adverts follow you around the web. A few sign-ins that use another site may need it off." highlight={highlight === 'third-party-cookies'}>
+        <Toggle label="Block third-party cookies" checked={settings.blockThirdPartyCookies} onChange={(blockThirdPartyCookies) => change({ blockThirdPartyCookies })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'https-only')} title="Always use secure connections" description="Open every page over https. A site without it shows a warning first, and you choose whether to go on." highlight={highlight === 'https-only'}>
+        <Toggle label="Always use secure connections" checked={settings.httpsOnly} onChange={(httpsOnly) => change({ httpsOnly })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'clear-on-exit')} title="Clear cookies and site data when Mobius closes" description="Sign out of every site and forget what sites stored, each time you close Mobius. Bookmarks, history and passwords stay." highlight={highlight === 'clear-on-exit'}>
+        <Toggle label="Clear cookies and site data when Mobius closes" checked={settings.clearOnExit} onChange={(clearOnExit) => change({ clearOnExit })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'clear-data')} title="Clear browsing data" description="Remove what the Browser kept. Clearing cookies signs you out of sites." highlight={highlight === 'clear-data'}>
+        <div className="slist-tools" role="group" aria-label="What to clear">
+          <label className="switch-line"><input type="checkbox" checked={what.cookies} onChange={(e) => setWhat((w) => ({ ...w, cookies: e.target.checked }))} /><span>Cookies and site data</span></label>
+          <label className="switch-line"><input type="checkbox" checked={what.cache} onChange={(e) => setWhat((w) => ({ ...w, cache: e.target.checked }))} /><span>Cached files</span></label>
+          <label className="switch-line"><input type="checkbox" checked={what.history} onChange={(e) => setWhat((w) => ({ ...w, history: e.target.checked }))} /><span>Pages you visited</span></label>
+          <button type="button" className="btn danger" disabled={!what.cookies && !what.cache && !what.history} onClick={clear}>Clear data</button>
+        </div>
+        {said && <p className="srow-text" role="status">{said}</p>}
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+    </>
+  );
+}
+
+/** Where downloads go, under Browser › Downloads. */
+function BrowserDownloads({ highlight }: { highlight?: string | null }) {
+  const { api, settings, change, problem } = useBrowserSettings();
+  if (!api || !settings) return <Empty>These settings are for the Browser in the Mobius app.</Empty>;
+  const choose = () => { void api.chooseFolder().then((folder) => { if (folder) change({ downloadFolder: folder }); }); };
+  return (
+    <>
+      <Row path={rowPath('browser', 'downloads', 'download-folder')} title="Save downloads in" description="The folder files from web pages go to." highlight={highlight === 'download-folder'}>
+        <div className="slist-tools">
+          <span className="srow-text" aria-label="Download folder">{settings.downloadFolder ?? 'Your Downloads folder'}</span>
+          <button type="button" className="btn" onClick={choose}>Change…</button>
+          {settings.downloadFolder && <button type="button" className="btn" onClick={() => change({ downloadFolder: null })}>Use Downloads</button>}
+        </div>
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+      <Row path={rowPath('browser', 'downloads', 'ask-where')} title="Ask where to save each file" description="Choose the folder and name each time you download something." highlight={highlight === 'ask-where'}>
+        <Toggle label="Ask where to save each file" checked={settings.askWhereToSave} onChange={(askWhereToSave) => change({ askWhereToSave })} />
+      </Row>
     </>
   );
 }

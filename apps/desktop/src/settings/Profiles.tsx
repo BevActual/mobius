@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ProfilesState } from '@mobius/shared';
 import { Row } from './primitives';
 import { settingPath } from './manifest';
+import { PROFILES_CHANGED } from '../ui/ProfileButton';
 
 /**
  * Settings › Advanced › Profiles: separate Mobiuses for separate parts of life, each with its own conversations, notes,
@@ -16,7 +17,7 @@ export function ProfilesPane({ subpage, highlight }: { subpage: string; highligh
   useEffect(() => { void api?.list().then(setState).catch(() => setState(null)); }, [api]);
   if (!api) return <p className="srow-text">Profiles are not available here.</p>;
   const settle = (r: { ok: true; profiles: ProfilesState } | { ok: false; error: string }) => {
-    if (r.ok) { setState(r.profiles); setProblem(null); return true; }
+    if (r.ok) { setState(r.profiles); setProblem(null); window.dispatchEvent(new CustomEvent(PROFILES_CHANGED)); return true; }
     setProblem(r.error);
     return false;
   };
