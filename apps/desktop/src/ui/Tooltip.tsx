@@ -63,9 +63,9 @@ export function useTipOverPage(): boolean {
   return useSyncExternalStore(subscribeTip, () => tipOverPage, () => false);
 }
 
-/** Whether two boxes overlap by more than a hairline. */
+/** Whether two boxes overlap at all (touching edges do not). */
 export function boxesMeet(a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }): boolean {
-  return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 const DELAY_MS = 450;

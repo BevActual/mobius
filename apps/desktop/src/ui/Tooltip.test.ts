@@ -34,11 +34,11 @@ describe('tooltip placement', () => {
 });
 
 describe('a tip over a web page', () => {
-  it('counts as over the page only when the boxes really overlap', () => {
+  it('counts as over the page when the boxes overlap at all, not when they only touch', () => {
     const page = { left: 0, right: 800, top: 100, bottom: 600 };
     expect(boxesMeet({ left: 10, right: 90, top: 96, bottom: 120 }, page)).toBe(true);
     expect(boxesMeet({ left: 10, right: 90, top: 70, bottom: 100 }, page)).toBe(false);
-    expect(boxesMeet({ left: 10, right: 90, top: 70, bottom: 100.5 }, page)).toBe(false);
+    expect(boxesMeet({ left: 10, right: 90, top: 70, bottom: 100.5 }, page)).toBe(true);
     expect(boxesMeet({ left: 801, right: 900, top: 200, bottom: 220 }, page)).toBe(false);
   });
 });

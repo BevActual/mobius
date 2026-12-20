@@ -19,6 +19,7 @@ test('a tooltip under the top bar shows over the web page, which steps aside for
   await expect(tip).toContainText('Reload');
   const [tipBox, pageBox] = await Promise.all([tip.boundingBox(), shell.getByTestId('surface-slot').boundingBox()]);
   // Only meaningful when the tip falls over the page's place, as it does under the Browser's strip.
+  console.log(`[e2e tips] tip ${JSON.stringify(tipBox)} page ${JSON.stringify(pageBox)}`);
   expect(tipBox!.y + tipBox!.height).toBeGreaterThan(pageBox!.y);
   // The native page steps aside (its picture, when one can be taken, stands in its place), so the tip is seen.
   const shownPages = async () => (await views(mobius!.app)).filter((view) => view.visible).length;
