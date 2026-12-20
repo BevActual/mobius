@@ -370,7 +370,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
             }
             let controls = computer.read(window.id, MAX_CONTROLS + 1)?;
             let mut text = controls_text(&window, &controls);
-            if controls.len() <= THIN {
+            if drawn(&controls) {
                 text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
             }
             Ok(text)
@@ -608,7 +608,7 @@ fn front(computer: &dyn Computer) -> Result<String, String> {
     if controls.len() > FRONT_CONTROLS {
         text.push_str(&format!("… and more controls not shown (the first {FRONT_CONTROLS} are above): computer.read gives the rest.\n"));
     }
-    if controls.len() <= THIN {
+    if drawn(&controls) {
         text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
     }
     let others: Vec<Window> = windows.iter().filter(|w| w.id != window.id).take(8).cloned().collect();
@@ -676,6 +676,36 @@ pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> boo
 
 /// A window with this few controls or fewer reads as almost nothing: the model is told it can look instead.
 const THIN: usize = 3;
+
+/// Whether a window is mostly one drawn picture (a game, a canvas), which its outline can't describe: at most `THIN`
+/// controls besides the window itself and its title bar (whose buttons and menu every window has: on the PC a
+/// drawn game read as 10 controls, 7 of them the title bar's), or one plain area with nothing inside covering most
+/// of it.
+fn drawn(controls: &[Control]) -> bool {
+    let area = |c: &Control| i64::from(c.bounds.2.max(0)) * i64::from(c.bounds.3.max(0));
+    let whole = controls.iter().find(|c| c.depth == 0).map_or(0, area);
+    let mut own = 0;
+    let mut bar: Option<u16> = None;
+    for (i, c) in controls.iter().enumerate() {
+        if bar.is_some_and(|d| c.depth > d) {
+            continue;
+        }
+        bar = None;
+        if c.depth == 0 {
+            continue;
+        }
+        if c.role == "title bar" {
+            bar = Some(c.depth);
+            continue;
+        }
+        own += 1;
+        let empty = controls.get(i + 1).is_none_or(|next| next.depth <= c.depth);
+        if whole > 0 && empty && matches!(c.role.as_str(), "pane" | "custom" | "image" | "document" | "group") && area(c) * 10 >= whole * 6 {
+            return true;
+        }
+    }
+    own <= THIN
+}
 
 /// The control's name, under `control` or a word a model might use for it instead (a small model on the PC sent
 /// `target` and `name` four times, each refused as no target at all).
@@ -826,7 +856,7 @@ struct Snapshot {
 fn snapshot(computer: &dyn Computer, window: u64, placed: bool) -> Snapshot {
     let read = computer.read(window, MAX_CONTROLS).ok();
     let controls = read.as_ref().map(|cs| cs.iter().map(|c| control_line(c, false)).collect());
-    let thin = read.as_ref().is_some_and(|cs| cs.len() <= THIN);
+    let thin = read.as_ref().is_some_and(|cs| drawn(cs));
     let places = read.filter(|_| placed).map(|cs| cs.iter().map(|c| c.bounds).collect());
     let picture = thin.then(|| computer.capture(window).ok()).flatten().map(|shot| {
         use std::hash::{Hash, Hasher};
@@ -891,7 +921,8 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
     if let (Some(was), Some(now)) = (before.picture, after.picture)
         && was != now
     {
-        lines.push("The picture in the window changed (computer.look shows it).".to_owned());
+        // Which picture it is now, so the same key moving a game on each time is not taken for going in circles.
+        lines.push(format!("The picture in the window changed (now picture {:06x}; computer.look shows it).", now & 0xff_ffff));
     }
     for w in after.windows.iter().filter(|w| !before.windows.iter().any(|b| b.id == w.id)) {
         lines.push(format!("A window opened: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
@@ -1654,6 +1685,25 @@ mod tests {
         f.controls.truncate(1);
         let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();
         assert!(said.contains(NOTHING_CHANGED), "{said}");
+    }
+
+    #[test]
+    fn a_game_with_a_title_bar_or_one_big_canvas_is_drawn() {
+        let c = |depth: u16, role: &str, bounds: (i32, i32, i32, i32)| Control { depth, role: role.into(), bounds, enabled: true, ..Control::default() };
+        let mut game = vec![c(0, "window", (0, 0, 800, 600)), c(1, "title bar", (0, 0, 800, 30))];
+        for _ in 0..4 {
+            game.push(c(2, "button", (700, 0, 30, 30)));
+        }
+        game.push(c(2, "menu bar", (0, 0, 30, 30)));
+        game.push(c(3, "menu item", (0, 0, 30, 30)));
+        game.push(c(1, "pane", (0, 30, 400, 100)));
+        assert!(drawn(&game), "the title bar's controls don't count");
+        game.extend([c(1, "button", (0, 0, 9, 9)), c(1, "button", (0, 0, 9, 9)), c(1, "button", (0, 0, 9, 9))]);
+        assert!(!drawn(&game));
+        game.push(c(1, "pane", (0, 30, 800, 570)));
+        assert!(drawn(&game), "one empty area over most of it");
+        game.push(c(2, "button", (10, 40, 50, 20)));
+        assert!(!drawn(&game), "an area with controls inside is an ordinary window");
     }
 
     #[test]
