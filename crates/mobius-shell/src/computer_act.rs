@@ -555,7 +555,8 @@ fn moved_from(before: f64, percent: &dyn Fn() -> f64) -> bool {
         std::thread::sleep(Duration::from_millis(30));
         return true;
     }
-    for _ in 0..25 {
+    // Edge answers a later step in 445 to 482 ms (PC, 20 December): up to 0.7 s.
+    for _ in 0..58 {
         std::thread::sleep(Duration::from_millis(12));
         if (percent() - before).abs() > f64::EPSILON {
             // Let the glide go on a little, so the next step starts from where this one takes it.
@@ -581,16 +582,45 @@ fn scroll_by_itself(element: &IUIAutomationElement, lines: i32, sideways: bool) 
                 if can.is_ok_and(|c| c.as_bool()) {
                     let step = if lines >= 0 { ScrollAmount_SmallIncrement } else { ScrollAmount_SmallDecrement };
                     let percent = || if sideways { scroll.CurrentHorizontalScrollPercent() } else { scroll.CurrentVerticalScrollPercent() }.unwrap_or(-1.0);
-                    // A browser scrolls smoothly: a step sent while the one before still glides replaces it, so 10 or
-                    // 50 lines sent at once moved about 40 px in Edge (PC, 20 December). Each step waits for the place
-                    // to change before the next; a step that changes nothing is the end.
-                    for _ in 0..lines.unsigned_abs().min(50) {
-                        let before = percent();
-                        let done = if sideways { scroll.Scroll(step, ScrollAmount_NoAmount) } else { scroll.Scroll(ScrollAmount_NoAmount, step) };
-                        if done.is_err() {
-                            return false;
+                    let steps = lines.unsigned_abs().clamp(1, 50);
+                    let one = || if sideways { scroll.Scroll(step, ScrollAmount_NoAmount) } else { scroll.Scroll(ScrollAmount_NoAmount, step) };
+                    // A browser scrolls smoothly, and a step sent while the one before still glides replaces it; in
+                    // Edge each step after the first also took about half a second to answer (PC, 20 December), so
+                    // stepping 50 lines would take half a minute. One step is taken and left to settle, and the rest
+                    // of the way is gone in one jump: that step's distance times the lines asked for.
+                    let before = percent();
+                    if one().is_err() {
+                        return false;
+                    }
+                    let mut reads = Vec::new();
+                    for _ in 0..60 {
+                        std::thread::sleep(Duration::from_millis(15));
+                        reads.push(percent());
+                        if reads.last().is_some_and(|p| (p - before).abs() > 1e-6) && crate::computer_scroll::settled(&reads, 4).is_some() {
+                            break;
                         }
-                        if !moved_from(before, &percent) {
+                    }
+                    let first = reads.last().copied().unwrap_or(before);
+                    let at_end = if lines >= 0 { before >= 100.0 - 1e-6 } else { (0.0..=1e-6).contains(&before) };
+                    if before >= 0.0 && (first - before).abs() <= 1e-6 && !at_end {
+                        // The pattern took the step and nothing moved: the wheel is tried instead.
+                        return false;
+                    }
+                    if steps == 1 {
+                        return true;
+                    }
+                    if let Some(goal) = crate::computer_scroll::target(before, first, steps) {
+                        const NO_SCROLL: f64 = -1.0;
+                        let jumped = if sideways { scroll.SetScrollPercent(goal, NO_SCROLL) } else { scroll.SetScrollPercent(NO_SCROLL, goal) };
+                        if jumped.is_ok() {
+                            return true;
+                        }
+                    }
+                    // No jump: the rest a step at a time, each waiting for the place to change; one that changes
+                    // nothing is the end.
+                    for _ in 1..steps {
+                        let was = percent();
+                        if one().is_err() || !moved_from(was, &percent) {
                             break;
                         }
                     }
