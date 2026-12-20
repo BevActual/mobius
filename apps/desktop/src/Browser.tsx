@@ -16,6 +16,7 @@ import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSp
 import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import { timeLabel } from './dates';
 import { SurfaceSlot } from './SurfaceSlot';
+import { isShellShortcut } from './early-keys';
 import { BookmarksBar, OPEN_BOOKMARKS_MANAGER, useAllBookmarks, useBarShown } from './BookmarksBar';
 import { barShown, loadBarChoice, saveBarChoice } from './bookmark-folders';
 import { TOOL_ICONS } from './ui/ToolIcons';
@@ -898,7 +899,7 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
       } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault();
         void api.reopenClosed?.();
-      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyB' && !editing) {
+      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyB' && !editing && !isShellShortcut(e)) {
         // Ctrl+Shift+B shows or hides the bookmarks bar, Ctrl+Shift+O opens the bookmarks manager, as in Chrome.
         e.preventDefault();
         void window.mobius.bookmarks.get('').then((all) => {
@@ -906,7 +907,7 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
           saveBarChoice(on);
           say(on ? 'Bookmarks bar shown' : 'Bookmarks bar hidden');
         }).catch(() => {});
-      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyO' && !editing) {
+      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyO' && !editing && !isShellShortcut(e)) {
         e.preventDefault();
         window.dispatchEvent(new Event(OPEN_BOOKMARKS_MANAGER));
       } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD') {

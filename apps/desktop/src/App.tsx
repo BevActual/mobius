@@ -27,7 +27,7 @@ import { GoButton, Launcher, pinnedApps, type FoundItem } from './Launcher';
 import { Resizer } from './Resizer';
 import { useAutoHide } from './useAutoHide';
 import { UpdateNotice } from './UpdateNotice';
-import { pressOf, takeEarlyKeys } from './early-keys';
+import { pressOf, setShellBindings, takeEarlyKeys } from './early-keys';
 import { CommentButton, CommentLayer, CommentsGroup, useCommentThreads, useOpenComments, useSuggestions } from './Comments';
 import type { Side } from './resize';
 import { useAgentSettings } from './useAgentSettings';
@@ -463,6 +463,7 @@ export function App() {
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.
   const bindings = useMemo(() => settleBindings(preferences.value.keybindings), [preferences.value.keybindings]);
+  useEffect(() => { if (preferences.loaded) setShellBindings(bindings); }, [bindings, preferences.loaded]);
   // Clicking a notification brings Mobius forward; show the conversation it was about.
   useEffect(() => window.mobius.app.onOpenConversation((id) => { conversation.select(id); setChatOpen(true); }), [conversation.select]);
   // Once the saved choices are known, apply the ones that only matter at start-up, once.
