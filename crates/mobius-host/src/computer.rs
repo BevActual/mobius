@@ -868,10 +868,50 @@ fn snapshot(computer: &dyn Computer, window: u64, placed: bool) -> Snapshot {
     Snapshot { controls, places, picture, windows }
 }
 
+/// Where one computer step's own time went, for turn-timings.jsonl: reading the window before (`read_ms`), the act
+/// itself with bringing the window forward (`act_ms`), and waiting for the window to change and hold still
+/// (`wait_ms`). Kept per thread, as a tool runs on one; the host takes it after each tool (scripts/task-speed).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spent {
+    pub read_ms: u64,
+    pub act_ms: u64,
+    pub wait_ms: u64,
+}
+
+thread_local! {
+    static SPENT: std::cell::Cell<Spent> = const { std::cell::Cell::new(Spent { read_ms: 0, act_ms: 0, wait_ms: 0 }) };
+}
+
+fn spend(add: impl FnOnce(&mut Spent)) {
+    SPENT.with(|cell| {
+        let mut spent = cell.get();
+        add(&mut spent);
+        cell.set(spent);
+    });
+}
+
+fn ms_since(started: std::time::Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The time this thread's computer steps spent since the last take, and start counting again.
+#[must_use]
+pub fn take_spent() -> Spent {
+    SPENT.with(|cell| cell.replace(Spent::default()))
+}
+
 /// Note what the window shows, then act in it.
 fn act_watching(computer: &dyn Computer, window: &Window, action: &Action) -> Result<Snapshot, String> {
+    let started = std::time::Instant::now();
     let before = snapshot(computer, window.id, matches!(action, Action::Scroll { .. }));
-    computer.act(window.id, action)?;
+    let read = ms_since(started);
+    let acting = std::time::Instant::now();
+    let done = computer.act(window.id, action);
+    spend(|s| {
+        s.read_ms += read;
+        s.act_ms += ms_since(acting);
+    });
+    done?;
     Ok(before)
 }
 
@@ -900,6 +940,7 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
             break;
         }
     }
+    spend(|s| s.wait_ms += ms_since(started));
     match last {
         None => format!(" {NOTHING_CHANGED} within {} seconds (if the program is slow, read it again).", most.as_secs_f32()),
         Some(after) => format!("\n{}", changes(before, &after)),
@@ -1368,6 +1409,20 @@ mod tests {
         let text = reflex(&f, "click save").unwrap().unwrap();
         assert!(text.starts_with("Clicked button \"Save…\" in excel."), "{text}");
         assert!(done(&f).iter().any(|d| d.starts_with("act 11 Click")));
+    }
+
+    #[test]
+    fn a_step_says_where_its_time_went_and_the_count_starts_again_once_taken() {
+        let _ = take_spent();
+        let f = fake();
+        run(&f, TYPE, &json!({ "app": "excel", "window": 11, "text": "hi" })).unwrap();
+        let spent = take_spent();
+        // Nothing changed, so the step waited the whole settle time.
+        assert!(spent.wait_ms >= f.settle_times().1.as_millis() as u64 - 5, "{spent:?}");
+        assert_eq!(take_spent(), Spent::default());
+        // Reading alone acts on nothing and waits for nothing.
+        run(&f, READ, &json!({ "app": "excel", "window": 11 })).unwrap();
+        assert_eq!(take_spent(), Spent::default());
     }
 
     #[test]
