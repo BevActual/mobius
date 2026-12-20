@@ -22,6 +22,7 @@ import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
 import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
+import { mayBeReflex, noteReflex, reflexLine, takeReflexes } from '../reflex';
 import { useStartWord } from './useStartWord';
 import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
@@ -373,9 +374,21 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     if (!text || !canType) return;
     setLive({ heard: said.trim(), saying: '' });
     onDraft('');
-    if (busy && onSteer) onSteer(text);
-    else if (busy) onQueue?.(text, context, undefined);
-    else go(text, context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
+    if (busy && onSteer) { onSteer(text); return; }
+    if (busy) { onQueue?.(text, context, undefined); return; }
+    const send = () => {
+      // What reflexes did since the last message goes with it, so the model knows (docs/design/instant.md).
+      const done = takeReflexes();
+      go(text, done ? [...context, done].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
+    };
+    // A plain command ("click Save", "scroll down") is done at once on this computer, without the model.
+    const reflex = window.mobius.computer?.reflex;
+    if (!reflex || !mayBeReflex(text)) { send(); return; }
+    void reflex(text).then((r) => {
+      if (!r.done || !r.what) { send(); return; }
+      noteReflex(text, r.what);
+      setLive({ saying: reflexLine(r.what) });
+    }, send);
   };
 
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.

@@ -1135,6 +1135,24 @@ impl Bridge {
                 crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
             }
 
+            // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
+            // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.
+            ("computer", "reflex") => {
+                let Some(computer) = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)) else { return Ok(json!({ "done": false })) };
+                let said: String = arg(0).as_str().unwrap_or_default().chars().take(crate::computer::MAX_TYPED).collect();
+                let started = std::time::Instant::now();
+                let result = crate::computer::reflex(computer.as_ref(), &said);
+                if let Some(result) = &result {
+                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": result.is_ok() }));
+                }
+                Ok(match result {
+                    None => json!({ "done": false }),
+                    Some(Ok(what)) => json!({ "done": true, "what": what }),
+                    // It was meant for this program, but didn't go: the model tries, with the reason it failed.
+                    Some(Err(why)) => json!({ "done": false, "why": why }),
+                })
+            }
+
             ("appearance", "get") => Ok(lock(&self.appearance).get()),
             ("appearance", "set") => Ok(self.change(&self.appearance, "appearance", arg(0))),
             ("schedules", "list") => Ok(json!(self.schedules.list())),

@@ -10,6 +10,9 @@
 use serde_json::{Value, json};
 
 pub const WINDOWS: &str = "computer.windows";
+/// The program the person is in (the window in front, when it isn't Mobius) with its controls: read before the model
+/// is first asked in a Mobius Live turn, so the first thing the model does can be the step itself.
+pub const FRONT: &str = "computer.front";
 pub const READ: &str = "computer.read";
 pub const OPEN: &str = "computer.open";
 pub const FOCUS: &str = "computer.focus";
@@ -158,9 +161,14 @@ pub trait Computer: Send + Sync {
     fn focus(&self, window: u64) -> Result<(), String>;
 }
 
-/// After acting, the window is read again this often until it changes and holds still, for at most this long.
-const SETTLE_POLL_MS: u64 = 150;
-const SETTLE_MOST_MS: u64 = 2000;
+/// After acting, the window is read again this often until it changes and then holds still for `SETTLE_QUIET_MS`, for
+/// at most `SETTLE_MOST_MS`. Looking often, and finishing as soon as the window holds still, is a good part of what
+/// makes a step feel instant (docs/design/live-instant.md): it was 150 ms between looks, one look still and 2 s at
+/// most. A step that changes nothing the outline shows (a game drawn on a canvas) waits the whole time, so it is short.
+const SETTLE_POLL_MS: u64 = 40;
+const SETTLE_MOST_MS: u64 = 1200;
+/// How long the window must look the same, after it changed, to count as still (at least one more look).
+const SETTLE_QUIET_MS: u64 = 100;
 /// The most lines of what changed given back after acting.
 const MAX_CHANGES: usize = 12;
 /// The most controls marked and numbered on a picture.
@@ -175,7 +183,7 @@ const POINT_HOLD_SECS: u64 = 8;
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
+    matches!(name, WINDOWS | FRONT | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | STEPS | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
@@ -248,6 +256,9 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": WINDOWS, "capability": "computer.list",
             "description": "List the windows open on this computer, front first: each one's app, title and id. Use it before reading or acting in another program.",
             "input_schema": { "type": "object", "properties": {} } }),
+        json!({ "name": FRONT, "capability": "computer.read",
+            "description": "The program the person is working in now (the window in front, when it is not Mobius), with its controls as computer.read gives them, and the other windows open. Mobius Live gives it with what the person says, so you can act at once.",
+            "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": READ, "capability": "computer.read", "resource_arg": "app",
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
@@ -296,6 +307,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
             computer.open(app)?;
             Ok(format!("Opened {app}. Use computer.windows to find its window."))
         }
+        FRONT => front(computer),
         READ | FOCUS => {
             let window = find_window(computer, args)?;
             if tool == FOCUS {
@@ -315,6 +327,169 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         STEPS => steps(computer, args, &|| true),
         _ => Err("unknown tool".into()),
     }
+}
+
+/// Reflexes (docs/design/instant.md): a plain command the person says to Mobius Live ("click Save", "scroll down",
+/// "press Enter", "type hello") done at once on this computer, without asking the model, when what it means is
+/// certain: one command, aimed at the program in front, naming exactly one control there that doesn't send, pay,
+/// delete or confirm. Anything else (two steps, a name that fits several controls or none, a risky button, a password
+/// field) is `None`, and goes to the model as before. The result says what was done, for the Live bar and the model.
+pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, String>> {
+    let command = Reflex::parse(said)?;
+    let windows = computer.windows().ok()?;
+    let window = windows.iter().find(|w| w.focused && !w.minimized)?;
+    let base = json!({ "app": window.app, "window": window.id });
+    let with = |more: Value| {
+        let mut args = base.clone();
+        if let (Some(a), Some(m)) = (args.as_object_mut(), more.as_object()) {
+            a.extend(m.clone());
+        }
+        args
+    };
+    match command {
+        Reflex::Keys(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
+        Reflex::Type(text) => {
+            // Where the keyboard is must not be a password field: those the person types.
+            let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
+            if controls.iter().any(|c| c.focused && c.password) {
+                return None;
+            }
+            Some(act(computer, TYPE, &with(json!({ "text": text }))))
+        }
+        Reflex::Scroll(lines) => {
+            let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
+            let whole = controls.iter().find(|c| c.depth == 0 && c.bounds.2 > 0 && c.bounds.3 > 0)?;
+            let (x, y) = center(whole);
+            Some(act(computer, SCROLL, &with(json!({ "x": x, "y": y, "lines": lines }))))
+        }
+        Reflex::Press(name) => {
+            let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
+            let wanted = plain(&name);
+            let mut fits = controls.iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted);
+            let control = fits.next()?;
+            if fits.next().is_some() || is_risky(&control.name) {
+                return None;
+            }
+            Some(act(computer, CLICK, &with(json!({ "control": control.name, "role": control.role }))))
+        }
+    }
+}
+
+/// A name as it is compared: lower case, words only ("Save…" and "save" are the same).
+fn plain(name: &str) -> String {
+    name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+/// One plain command, as a reflex understands it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Reflex {
+    /// Click the control with this name.
+    Press(String),
+    /// Press these keys, as computer.keys takes them ("enter", "ctrl+s").
+    Keys(String),
+    /// Type this where the keyboard is.
+    Type(String),
+    /// Scroll the window in front by this many lines: positive is down.
+    Scroll(i32),
+}
+
+/// Keys a reflex presses when said by name, and how computer.keys names them.
+const REFLEX_KEYS: &[(&str, &str)] = &[
+    ("enter", "enter"), ("return", "enter"), ("tab", "tab"), ("escape", "esc"), ("esc", "esc"), ("space", "space"), ("spacebar", "space"),
+    ("backspace", "backspace"), ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("page up", "pageup"), ("page down", "pagedown"),
+    ("home", "home"), ("end", "end"), ("f5", "f5"), ("control s", "ctrl+s"), ("ctrl s", "ctrl+s"), ("control z", "ctrl+z"), ("ctrl z", "ctrl+z"), ("undo", "ctrl+z"),
+    ("control c", "ctrl+c"), ("ctrl c", "ctrl+c"), ("control v", "ctrl+v"), ("ctrl v", "ctrl+v"), ("control a", "ctrl+a"), ("ctrl a", "ctrl+a"),
+];
+
+/// The most words a reflex command has: longer is a request for the model.
+const REFLEX_WORDS: usize = 8;
+
+impl Reflex {
+    fn parse(said: &str) -> Option<Self> {
+        let said = said.trim().trim_end_matches(['.', '!', '?']).trim();
+        if said.is_empty() || said.contains('\n') {
+            return None;
+        }
+        // Typing keeps what was said as it was said ("type Hello, Sam" types those words); only "type" is matched.
+        if said.get(..5).is_some_and(|w| w.eq_ignore_ascii_case("type ")) {
+            let typed = said[5..].trim();
+            return (!typed.is_empty()).then(|| Reflex::Type(typed.to_owned()));
+        }
+        if said.contains(['\n', ',', ';']) {
+            return None;
+        }
+        let mut text = said.to_lowercase();
+        for lead in ["hey mobius ", "mobius ", "ok mobius ", "please ", "can you ", "could you ", "now "] {
+            if let Some(r) = text.strip_prefix(lead) {
+                text = r.trim().to_owned();
+            }
+        }
+        let text = text.strip_suffix(" please").unwrap_or(&text).trim().to_owned();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        if words.len() > REFLEX_WORDS {
+            return None;
+        }
+        // Two things at once is for the model: "click File and then Save".
+        if words.iter().any(|w| matches!(*w, "and" | "then" | "after" | "before" | "until" | "if" | "every" | "all")) {
+            return None;
+        }
+        match words.first().copied()? {
+            "scroll" => {
+                let rest: Vec<&str> = words[1..].iter().copied().filter(|w| !matches!(*w, "a" | "bit" | "little" | "some" | "more")).collect();
+                let lines = if words.iter().any(|w| matches!(*w, "bit" | "little")) { 3 } else { 6 };
+                match rest.as_slice() {
+                    [] | ["down"] => Some(Reflex::Scroll(lines)),
+                    ["up"] => Some(Reflex::Scroll(-lines)),
+                    _ => None,
+                }
+            }
+            "click" | "press" | "tap" | "hit" | "select" | "choose" | "pick" => {
+                let mut name: Vec<&str> = words[1..].to_vec();
+                if name.first() == Some(&"on") {
+                    name.remove(0);
+                }
+                if name.first() == Some(&"the") {
+                    name.remove(0);
+                }
+                let joined = name.join(" ");
+                if let Some((_, keys)) = REFLEX_KEYS.iter().find(|(said, _)| *said == joined || format!("{said} key") == joined) {
+                    return matches!(words[0], "press" | "hit").then(|| Reflex::Keys((*keys).to_owned()));
+                }
+                if matches!(name.last(), Some(&("button" | "tab" | "link" | "box"))) && name.len() > 1 {
+                    name.pop();
+                }
+                (!name.is_empty()).then(|| Reflex::Press(name.join(" ")))
+            }
+            "undo" if words.len() == 1 => Some(Reflex::Keys("ctrl+z".into())),
+            _ => None,
+        }
+    }
+}
+
+/// The most controls of the window in front given with what the person says: enough for most windows, and short
+/// enough that every Live turn carries it without slowing the model.
+const FRONT_CONTROLS: usize = 200;
+
+/// The window in front with its controls, and the other windows. An error when Mobius itself is in front (no other
+/// program's window has the keyboard), so a Live turn about Mobius's own apps carries nothing about other programs.
+fn front(computer: &dyn Computer) -> Result<String, String> {
+    let windows = computer.windows()?;
+    let window = windows.iter().find(|w| w.focused && !w.minimized).ok_or("Mobius itself is in front: no other program is.")?;
+    let controls = computer.read(window.id, FRONT_CONTROLS + 1)?;
+    let mut text = format!("The person is in {} now. ", window.app);
+    let shown: Vec<Control> = controls.iter().take(FRONT_CONTROLS).cloned().collect();
+    text.push_str(&controls_text(window, &shown));
+    if controls.len() > FRONT_CONTROLS {
+        text.push_str(&format!("… and more controls not shown (the first {FRONT_CONTROLS} are above): computer.read gives the rest.\n"));
+    }
+    if controls.len() <= THIN {
+        text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
+    }
+    let others: Vec<Window> = windows.iter().filter(|w| w.id != window.id).take(8).cloned().collect();
+    if !others.is_empty() {
+        text.push_str(&format!("Also open: {}", windows_text(&others).trim_start_matches("Windows, front first:\n")));
+    }
+    Ok(text)
 }
 
 /// Run computer.steps: each step as its own tool would, in order, stopping at the first that fails or when
@@ -480,13 +655,20 @@ fn act_watching(computer: &dyn Computer, window: &Window, action: &Action) -> Re
 fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String {
     let (poll, most) = computer.settle_times();
     let started = std::time::Instant::now();
+    let quiet = std::time::Duration::from_millis(SETTLE_QUIET_MS).min(most);
     let mut last: Option<Snapshot> = None;
+    // When the window last looked different from the look before.
+    let mut moved = started;
     loop {
         std::thread::sleep(poll);
         let now = snapshot(computer, window.id);
         let changed = now != *before;
         if changed && last.as_ref() == Some(&now) {
-            break;
+            if moved.elapsed() >= quiet {
+                break;
+            }
+        } else {
+            moved = std::time::Instant::now();
         }
         last = changed.then_some(now);
         if started.elapsed() >= most {
@@ -887,6 +1069,78 @@ mod tests {
     }
 
     #[test]
+    fn plain_commands_are_reflexes_and_anything_more_is_for_the_model() {
+        let p = |s: &str| Reflex::parse(s);
+        assert_eq!(p("Click Save."), Some(Reflex::Press("save".into())));
+        assert_eq!(p("hey mobius click on the Save button please"), Some(Reflex::Press("save".into())));
+        assert_eq!(p("press the play button"), Some(Reflex::Press("play".into())));
+        assert_eq!(p("Press Enter"), Some(Reflex::Keys("enter".into())));
+        assert_eq!(p("hit the escape key"), Some(Reflex::Keys("esc".into())));
+        assert_eq!(p("press control s"), Some(Reflex::Keys("ctrl+s".into())));
+        assert_eq!(p("undo"), Some(Reflex::Keys("ctrl+z".into())));
+        // "click enter" is a control called Enter, not the key.
+        assert_eq!(p("click enter"), None);
+        assert_eq!(p("scroll down"), Some(Reflex::Scroll(6)));
+        assert_eq!(p("scroll up a bit"), Some(Reflex::Scroll(-3)));
+        assert_eq!(p("Type Hello, Sam and Jo"), Some(Reflex::Type("Hello, Sam and Jo".into())));
+        // Two steps, a condition, or a request: the model.
+        assert_eq!(p("click File and then Save"), None);
+        assert_eq!(p("click save, then close it"), None);
+        assert_eq!(p("click every box"), None);
+        assert_eq!(p("scroll down until you see the total"), None);
+        assert_eq!(p("can you find the cheapest flight"), None);
+        assert_eq!(p("click the third button from the left in the top toolbar"), None);
+        assert_eq!(p(""), None);
+    }
+
+    #[test]
+    fn a_reflex_clicks_the_one_control_named_in_the_program_in_front() {
+        let mut f = fake();
+        f.controls.push(Control { depth: 2, role: "button".into(), name: "Save…".into(), value: None, bounds: (10, 110, 60, 24), enabled: true, focused: false, password: false });
+        f.after_act = Some((vec![Control { depth: 1, role: "text".into(), name: "Saved".into(), ..Control::default() }], None));
+        let text = reflex(&f, "click save").unwrap().unwrap();
+        assert!(text.starts_with("Clicked button \"Save…\" in excel."), "{text}");
+        assert!(done(&f).iter().any(|d| d.starts_with("act 11 Click")));
+    }
+
+    #[test]
+    fn a_reflex_leaves_risky_unclear_disabled_and_password_steps_to_the_model() {
+        let mut f = fake();
+        f.controls.push(Control { depth: 2, role: "button".into(), name: "Send".into(), value: None, bounds: (10, 110, 60, 24), enabled: true, focused: false, password: false });
+        f.controls.push(Control { depth: 2, role: "button".into(), name: "Copy".into(), value: None, bounds: (10, 140, 60, 24), enabled: true, focused: false, password: false });
+        f.controls.push(Control { depth: 3, role: "button".into(), name: "Copy".into(), value: None, bounds: (90, 140, 60, 24), enabled: true, focused: false, password: false });
+        assert_eq!(reflex(&f, "click send"), None, "sends: the model asks first");
+        assert_eq!(reflex(&f, "click copy"), None, "two of them: the model picks");
+        assert_eq!(reflex(&f, "click submit"), None, "disabled");
+        assert_eq!(reflex(&f, "click nothing like this"), None);
+        // Typing where a password field has the keyboard.
+        let mut f = fake();
+        for c in &mut f.controls {
+            c.focused = c.password;
+        }
+        assert_eq!(reflex(&f, "type 1234"), None);
+        assert!(done(&f).iter().all(|d| !d.starts_with("act")), "{:?}", done(&f));
+    }
+
+    #[test]
+    fn a_reflex_needs_another_program_in_front() {
+        let mut f = fake();
+        for w in &mut f.windows {
+            w.focused = false;
+        }
+        assert_eq!(reflex(&f, "press enter"), None);
+        assert!(front(&f).is_err());
+    }
+
+    #[test]
+    fn the_program_in_front_is_read_with_the_other_windows() {
+        let text = run(&fake(), FRONT, &json!({})).unwrap();
+        assert!(text.starts_with("The person is in excel now. excel \"Budget.xlsx - Excel\" window 11:"), "{text}");
+        assert!(text.contains("edit \"Amount\" = \"42.50\""));
+        assert!(text.contains("Also open: - notepad \"todo.txt\" window 22 (minimised)"), "{text}");
+    }
+
+    #[test]
     fn windows_are_listed_with_app_title_and_id() {
         let text = run(&fake(), WINDOWS, &json!({})).unwrap();
         assert!(text.contains("- excel \"Budget.xlsx - Excel\" window 11 (in front)"));
@@ -931,8 +1185,10 @@ mod tests {
 
     #[test]
     fn every_tool_but_the_list_names_its_app_so_each_app_is_asked_about_once() {
+        // computer.front reads whichever program is in front, so it has no app to name: it runs only as a Live read,
+        // and only while computer use is on, which covers every program (access.rs).
         for tool in tool_descriptions() {
-            if tool["name"] != WINDOWS {
+            if tool["name"] != WINDOWS && tool["name"] != FRONT {
                 assert_eq!(tool["resource_arg"], "app", "{}", tool["name"]);
             }
         }

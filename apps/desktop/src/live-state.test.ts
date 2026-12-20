@@ -33,3 +33,14 @@ describe('Mobius Live state', () => {
     expect(kept.length).toBeLessThanOrEqual(41);
   });
 });
+
+describe('Live reads', () => {
+  it('starts each Live message with the program in front, once, and nothing when Live is off', async () => {
+    const { withLiveReads, LIVE_FRONT_READ } = await import('./live-state');
+    const mine = { tool: 'tasks.list', arguments: {} };
+    expect(withLiveReads([mine], false)).toEqual([mine]);
+    expect(withLiveReads([mine], true)).toEqual([LIVE_FRONT_READ, mine]);
+    expect(withLiveReads([LIVE_FRONT_READ], true)).toEqual([LIVE_FRONT_READ]);
+    expect(withLiveReads(Array.from({ length: 6 }, () => mine), true)).toHaveLength(6);
+  });
+});

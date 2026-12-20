@@ -82,3 +82,4 @@ speaks.
 ## How we measure it
 
 Games are Live's benchmark (Andrew, 2026-12-20): see live-game-bench.md for the bench page, browser games and Steam games.
+What makes it feel instant, and the plan for it: instant.md.
