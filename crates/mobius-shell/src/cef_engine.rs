@@ -204,6 +204,10 @@ mod chromium {
                             line.append_switch(Some(&CefString::from(switch)));
                         }
                     }
+                    // No background calls to Google that are not about security (crate::cef_prefs::PRIVATE_SWITCHES).
+                    for switch in crate::cef_prefs::PRIVATE_SWITCHES {
+                        line.append_switch(Some(&CefString::from(switch)));
+                    }
                     // Tests of Mobius's own window ask for a made-up camera and microphone, as they do of WebView2.
                     if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
                         && let Ok(switches) = std::env::var("MOBIUS_CEF_SWITCHES")
@@ -215,8 +219,14 @@ mod chromium {
                             }
                         }
                     }
-                    // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
+                    // Features Chromium is told to leave off (crate::cef_prefs::OFF_FEATURES), added to its own list.
+                    if browser_process {
+                        let name = CefString::from("disable-features");
+                        let had = CefString::from(&line.switch_value(Some(&name))).to_string();
+                        line.append_switch_with_value(Some(&name), Some(&CefString::from(crate::cef_prefs::with_features_off(&had).as_str())));
+                    }
+                    // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     if browser_process && let Some(folder) = test_extension() {
                         line.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(folder.to_string_lossy().as_ref())));
                     }
@@ -262,6 +272,7 @@ mod chromium {
                 }
                 crate::engine_starts::settled(&self.shared.cache);
                 hide_download_bubble(&self.shared, false);
+                quiet_search_engine();
                 if let Some(bridge) = self.shared.links.bridge() {
                     set_prefs(&bridge.browser_settings().chromium_prefs());
                 }
@@ -286,6 +297,36 @@ mod chromium {
             shared.bubble_off.store(true, Ordering::SeqCst);
         } else if log {
             eprintln!("mobius: Chromium kept its download bubble on: {error}");
+        }
+    }
+
+    /// Chromium's own search engine off Google, while it runs (crate::cef_prefs::SEARCH_ENGINE_PREF says why): the file
+    /// written before start covers the next start, and this the one running now, through Chromium's own preference
+    /// service (which keeps the setting's protection in step). An engine the profile already has that is not Google stays.
+    fn quiet_search_engine() {
+        use cef::{ImplDictionaryValue as _, ImplPreferenceManager as _, ImplValue as _};
+        let name = CefString::from(format!("{}.{}", crate::cef_prefs::SEARCH_ENGINE_PREF.0, crate::cef_prefs::SEARCH_ENGINE_PREF.1).as_str());
+        let Some(context) = request_context_get_global_context() else { return };
+        let current = context.preference(Some(&name)).and_then(|v| v.dictionary()).map(|d| CefString::from(&d.string(Some(&CefString::from("url")))).to_string());
+        if current.is_some_and(|url| !url.is_empty() && !url.to_ascii_lowercase().contains("google")) {
+            return;
+        }
+        let (Some(engine), Some(mut value)) = (dictionary_value_create(), cef::value_create()) else { return };
+        let wanted = crate::cef_prefs::search_engine();
+        for (key, v) in wanted.as_object().into_iter().flatten() {
+            let key = CefString::from(key.as_str());
+            match v {
+                Json::String(text) => engine.set_string(Some(&key), Some(&CefString::from(text.as_str()))),
+                Json::Bool(b) => engine.set_bool(Some(&key), i32::from(*b)),
+                Json::Number(n) => engine.set_int(Some(&key), n.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0)),
+                _ => 0,
+            };
+        }
+        let mut engine = engine;
+        value.set_dictionary(Some(&mut engine));
+        let mut error = CefString::default();
+        if context.set_preference(Some(&name), Some(&mut value), Some(&mut error)) != 1 {
+            eprintln!("mobius: Chromium kept its own search engine: {error}");
         }
     }
 
@@ -1370,7 +1411,7 @@ mod chromium {
 
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
-        crate::cef_prefs::hide_download_bubble_on_disk(cache);
+        crate::cef_prefs::quiet_profile_on_disk(cache);
         // The Browser's settings, in the profile before Chromium reads it; and what "clear when Mobius closes" (or a
         // Clear browsing data that came while no page was open) left to remove, if Mobius closed before it could.
         if let Some(bridge) = shared.links.bridge() {
