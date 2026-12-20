@@ -281,7 +281,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Bring one window of another program to the front.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": CLICK, "capability": "computer.act", "resource_arg": "app",
-            "description": "Click a control in another program's window, named as computer.read or computer.look shows it (\"Square 3-4\", \"Save\"); add role or index when several share the name. To click a spot that has no name (a game board, a drawing, a map), use computer.click_at. Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those.",
+            "description": "Click a control in another program's window, named as computer.read or computer.look shows it (\"Square 3-4\", \"Save\"); add role or index when several share the name. To click a spot that has no name (a game board, a drawing, a map), use computer.click_at. Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those. Its result says what changed in the window, so there is no need to read or look again unless that is unclear; when you already know the next steps, do them all in one computer.steps.",
             "input_schema": { "type": "object", "properties": { "control": { "type": "string", "description": "The control's name, as computer.read shows it." }, "app": app, "window": window,
                 "role": { "type": "string", "description": "Its kind as computer.read shows it (\"button\", \"edit\"), when several share the name." },
                 "index": { "type": "integer", "description": "Which of several with that name and kind, from 1." },
