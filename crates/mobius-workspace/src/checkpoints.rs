@@ -455,13 +455,23 @@ impl Checkpoints {
         let Ok(text) = std::fs::read_to_string(&file) else { return (Vec::new(), Vec::new()) };
         let mut keep = Vec::new();
         let mut since = Vec::new();
+        // Made at or after the checkpoint being restored (and at or before `until`): the checkpoints from `target` to
+        // `until` (the branch's tip when not given), listed by one git run. Asking git about each noted move in turn
+        // took two runs a line, so on the PC every rename took longer than the one before (0.8 s to 19 s in 8 runs).
+        let Some(end) = until.map(str::to_owned).or_else(|| self.tip(folder, id)) else { return (Vec::new(), text.lines().filter(|l| !l.trim().is_empty()).map(str::to_owned).collect()) };
+        let mut between: std::collections::HashSet<String> = self
+            .git(folder, id, &["rev-list", "--ancestry-path", &format!("{target}..{end}")])
+            .map(|out| out.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect())
+            .unwrap_or_default();
+        if self.git(folder, id, &["merge-base", "--is-ancestor", target, &end]).is_ok() {
+            between.insert(target.to_owned());
+        }
+        let made = |after: &str| {
+            !after.is_empty() && (between.contains(after) || (after.len() < 40 && between.iter().any(|c| c.starts_with(after))))
+        };
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
             let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-            let after = entry["after"].as_str().unwrap_or_default();
-            // Made at or after the checkpoint being restored: `target` is that move's checkpoint or older.
-            let made = self.git(folder, id, &["merge-base", "--is-ancestor", target, after]).is_ok()
-                && until.is_none_or(|until| self.git(folder, id, &["merge-base", "--is-ancestor", after, until]).is_ok());
-            if made { since.push(entry) } else { keep.push(line.to_owned()) }
+            if made(entry["after"].as_str().unwrap_or_default()) { since.push(entry) } else { keep.push(line.to_owned()) }
         }
         (since, keep)
     }
