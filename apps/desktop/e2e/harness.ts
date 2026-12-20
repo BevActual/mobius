@@ -266,6 +266,14 @@ export const views = (app: AppHandle): Promise<ViewInfo[]> => testHook<ViewInfo[
 /** Chromium only: how long calls into `tabId`'s page take (crates/mobius-shell/src/link_times.rs), over `rounds` reads. */
 export const linkBench = <T>(app: AppHandle, tabId: string, rounds: number): Promise<T> => testHook<T>(app, 'probe', ['linkBench', { tab: tabId, rounds }]);
 
+/** Chromium only: a right-click at (x, y) in `tabId`'s page, sent as real mouse input, so Chromium opens its page menu. */
+export const rightClickInPage = async (app: AppHandle, tabId: string, x: number, y: number): Promise<void> => {
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    const answer = await testHook<{ value?: unknown; error?: string }>(app, 'probe', ['pageInput', { tab: tabId, method: 'Input.dispatchMouseEvent', params: { type, x, y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 } }]);
+    if (answer.error !== undefined) throw new Error(answer.error);
+  }
+};
+
 export const runInPage = async (app: AppHandle, tabId: string, code: string): Promise<unknown> => {
   // Chromium (CEF) runs the statement itself; the system web view says it is driven from outside, and the page is reached through the debugging port.
   const answer = await testHook<{ value?: unknown; error?: string }>(app, 'probe', ['runInPage', { tab: tabId, code }]);

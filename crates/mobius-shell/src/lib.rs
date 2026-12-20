@@ -1131,6 +1131,10 @@ pub fn run() {
                         Ok(value) => serde_json::json!({ "value": value }),
                         Err(error) => serde_json::json!({ "error": error }),
                     },
+                    "pageInput" => match probe_pages.page_input(arg["tab"].as_str().unwrap_or_default(), arg["method"].as_str().unwrap_or_default(), arg["params"].clone()) {
+                        Ok(value) => serde_json::json!({ "value": value }),
+                        Err(error) => serde_json::json!({ "error": error }),
+                    },
                     "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),

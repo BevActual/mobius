@@ -449,6 +449,54 @@ mod chromium {
             fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
                 Some(TabDialogs::new(self.shared.clone(), self.tab.clone()))
             }
+            fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
+                Some(TabMenu::new(self.shared.clone(), self.tab.clone()))
+            }
+        }
+    }
+
+    // A right-click in a page opens Mobius's own menu (mobius_host::page_menus), with the items Chromium chose for what
+    // was clicked (Back, Copy link, Save image as…, spelling suggestions…). The pick runs as Chromium's own would.
+    wrap_context_menu_handler! {
+        struct TabMenu {
+            shared: Arc<Shared>,
+            tab: String,
+        }
+        impl ContextMenuHandler {
+            fn run_context_menu(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, params: Option<&mut ContextMenuParams>, model: Option<&mut MenuModel>, callback: Option<&mut RunContextMenuCallback>) -> i32 {
+                use cef::{ImplContextMenuParams as _, ImplMenuModel as _, ImplRunContextMenuCallback as _};
+                eprintln!("mobius: page menu asked");
+                let (Some(bridge), Some(params), Some(model), Some(callback)) = (self.shared.links.bridge(), params, model, callback.cloned()) else { return 0 };
+                let mut items = Vec::new();
+                let mut line = false;
+                for at in 0..model.count() {
+                    let kind = model.type_at(at);
+                    if kind == MenuItemType::SEPARATOR {
+                        line = true;
+                        continue;
+                    }
+                    // Chromium's submenus (writing direction, spelling options) are left out: Mobius's menu is one list.
+                    if kind == MenuItemType::SUBMENU || model.is_visible_at(at) == 0 {
+                        continue;
+                    }
+                    let label = mobius_host::page_menus::plain_label(&CefString::from(&model.label_at(at)).to_string());
+                    items.push(mobius_host::page_menus::Item { command: model.command_id_at(at), label, enabled: model.is_enabled_at(at) != 0, checked: model.is_checked_at(at) != 0, separated: line });
+                    line = false;
+                }
+                let items = mobius_host::page_menus::tidy(items);
+                if items.is_empty() {
+                    callback.cancel();
+                    return 1;
+                }
+                let menu = mobius_host::page_menus::Menu { tab: self.tab.clone(), x: f64::from(params.xcoord()), y: f64::from(params.ycoord()), items };
+                bridge.page_menu(menu, Box::new(move |command| {
+                    post_to_ui(move || match command {
+                        Some(command) => callback.cont(command, EventFlags::default()),
+                        None => callback.cancel(),
+                    });
+                }));
+                1
+            }
         }
     }
 
@@ -1875,6 +1923,12 @@ impl crate::engine::PageEngine for CefEngine {
     }
     fn link_bench(&self, tab: &str, rounds: usize) -> Value {
         CefEngine::link_bench(self, tab, rounds)
+    }
+    fn page_input(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
+        if !method.starts_with("Input.") {
+            return Err("only input".into());
+        }
+        self.cdp(tab, method, params)
     }
     fn run_in_page(&self, tab: &str, code: &str) -> Result<Value, String> {
         let answer = self.cdp(tab, "Runtime.evaluate", json!({ "expression": code, "awaitPromise": true, "returnByValue": true, "userGesture": true }))?;
