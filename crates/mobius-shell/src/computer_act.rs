@@ -57,7 +57,7 @@ fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Con
                 let under = WindowFromPoint(point);
                 // On the window, or on a menu it has open.
                 if !with_menus(hwnd(window)).contains(&GetAncestor(under, GA_ROOT)) {
-                    return Err(format!("The point {x},{y} is not on that window: another window is there."));
+                    return Err(format!("The point {x},{y} on the screen is covered by another window there, or is outside this one. For computer.click_at, measure x and y on this window's picture from computer.look; don't look for another window."));
                 }
                 let element = automation.ElementFromPointBuildCache(point, &cache).map_err(failed)?;
                 let control = control_of(&element, 0).ok_or_else(|| format!("Nothing can be clicked at {x},{y}."))?;

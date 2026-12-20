@@ -133,6 +133,29 @@ pub struct Shot {
     pub rgba: Vec<u8>,
 }
 
+/// Where a picture of a window was taken on the screen, its size there, and how much smaller it was sent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Seen {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+}
+
+impl Seen {
+    /// A point on the picture, as a point on the screen.
+    fn on_screen(&self, x: i32, y: i32) -> (i32, i32) {
+        let s = if self.scale > 0.0 { self.scale } else { 1.0 };
+        (self.left + (x as f32 / s).round() as i32, self.top + (y as f32 / s).round() as i32)
+    }
+    fn holds(&self, (x, y): (i32, i32)) -> bool {
+        x >= self.left && y >= self.top && x < self.left + self.width as i32 && y < self.top + self.height as i32
+    }
+}
+
+static LOOKS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, Seen>>> = std::sync::LazyLock::new(Default::default);
+
 /// What only the window system can do. Each call can fail with words for the model ("That window has closed.").
 pub trait Computer: Send + Sync {
     /// The control a target is, in the window (the control under a point, for a point).
@@ -148,6 +171,20 @@ pub trait Computer: Send + Sync {
     /// A picture of the window as it is on the screen now.
     fn capture(&self, _window: u64) -> Result<Shot, String> {
         Err("Mobius cannot take pictures of windows on this system yet. Use computer.read.".into())
+    }
+    /// Keep where the last picture of a window was taken and how it was scaled, so a point measured on it can be put
+    /// on the screen. Kept for the whole program; a fake keeps its own.
+    fn saw(&self, window: u64, seen: Seen) {
+        if let Ok(mut looks) = LOOKS.lock() {
+            if looks.len() > 64 {
+                looks.clear();
+            }
+            looks.insert(window, seen);
+        }
+    }
+    /// The last picture of a window, as `saw` kept it.
+    fn seen(&self, window: u64) -> Option<Seen> {
+        LOOKS.lock().ok()?.get(&window).copied()
     }
     /// How often to look again after acting, and for how long at most, while waiting for the window to change.
     fn settle_times(&self) -> (std::time::Duration, std::time::Duration) {
@@ -269,7 +306,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": LOOK, "capability": "computer.read", "resource_arg": "app",
-            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the screen. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Aim later clicks with the control's name, or with x and y from the list.",
+            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the picture. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Click a marked control by its name with computer.click, and a spot without one with computer.click_at and x and y on this picture.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": POINT, "capability": "computer.read", "resource_arg": "app",
             "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
@@ -288,8 +325,10 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } },
                 "required": ["control", "app", "window"] } }),
         json!({ "name": CLICK_AT, "capability": "computer.act", "resource_arg": "app",
-            "description": "Click a point on the screen in another program's window, for something drawn without a name of its own (a spot on a game board, a canvas or a map): x and y from computer.look's list or picture. Anything with a name is clicked with computer.click instead. A point on a button that sends, pays, deletes or confirms is refused: use computer.commit.",
-            "input_schema": { "type": "object", "properties": { "app": app, "window": window, "x": { "type": "integer" }, "y": { "type": "integer" },
+            "description": "Click a spot in another program's window, for something drawn without a name of its own (a spot on a game board, a canvas or a map). x and y are measured on the window's last picture from computer.look, from its top left corner, as you see it; add \"on\": \"screen\" for a point on the screen instead. Anything with a name is clicked with computer.click. A point on a button that sends, pays, deletes or confirms is refused: use computer.commit.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window,
+                "x": { "type": "integer", "description": "Across, in pixels on the picture." }, "y": { "type": "integer", "description": "Down, in pixels on the picture." },
+                "on": { "type": "string", "enum": ["picture", "screen"], "description": "What x and y are measured on: the last picture (the default) or the screen." },
                 "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } },
                 "required": ["app", "window", "x", "y"] } }),
         json!({ "name": TYPE, "capability": "computer.act", "resource_arg": "app",
@@ -299,7 +338,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Press a key or a combination in another program's window, such as \"enter\", \"tab\", \"ctrl+s\" or \"alt+f\". Combinations that send or delete (ctrl+enter, alt+s, delete) need computer.commit.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "keys": { "type": "string" } }, "required": ["app", "window", "keys"] } }),
         json!({ "name": SCROLL, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Scroll in another program's window, over a control or a point. {aim}"),
+            "description": format!("Scroll in another program's window, over a control or a point. {aim} Name nothing to scroll the window's main list or page."),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
         json!({ "name": STEPS, "capability": "computer.act", "resource_arg": "app",
             "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
@@ -657,6 +696,42 @@ fn target_of(args: &Value) -> Result<Option<Target>, String> {
     }
 }
 
+/// Where computer.click_at clicks on the screen. Models measure on the picture they were shown (seen on the PC: every
+/// point the bench's model gave was on the picture, and a screen point there missed the window), so that is the
+/// default once the window has been looked at; "on": "screen" takes the point as it is.
+fn click_at_point(computer: &dyn Computer, window: &Window, args: &Value, (x, y): (i32, i32)) -> Result<Target, String> {
+    let on_screen = args.get("on").and_then(Value::as_str) == Some("screen");
+    let seen = computer.seen(window.id);
+    let at = match (&seen, on_screen) {
+        (Some(seen), false) => {
+            let (w, h) = ((seen.width as f32 * seen.scale).round() as i32, (seen.height as f32 * seen.scale).round() as i32);
+            if x < 0 || y < 0 || x >= w || y >= h {
+                return Err(format!("{x},{y} is off the window's picture, which is {w}x{h}: measure from its top left corner. For a point on the screen, add \"on\": \"screen\"."));
+            }
+            seen.on_screen(x, y)
+        }
+        (None, false) => return Err("Look at the window first with computer.look, then give x and y on its picture (or add \"on\": \"screen\" for a point on the screen).".into()),
+        (_, true) => (x, y),
+    };
+    if on_screen && let Some(seen) = seen.filter(|s| !s.holds(at)) {
+        return Err(format!("{x},{y} on the screen is outside that window, which is at {},{} and {}x{} there. Points on its picture need no \"on\".", seen.left, seen.top, seen.width, seen.height));
+    }
+    Ok(Target::Point { x: at.0, y: at.1 })
+}
+
+/// What a scroll with nothing named goes over: the biggest list, table, tree or document in the window, else the
+/// middle of the window. All four scrolls in the bench's Inventory game named nothing, were refused, and the turn
+/// went round in circles.
+fn main_scroll_point(computer: &dyn Computer, window: &Window) -> Option<Target> {
+    let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
+    let area = |c: &&Control| i64::from(c.bounds.2.max(0)) * i64::from(c.bounds.3.max(0));
+    let lists = controls.iter().filter(|c| c.depth > 0 && matches!(c.role.as_str(), "list" | "tree" | "table" | "data grid" | "document" | "grid") && area(c) > 0);
+    let whole = || controls.iter().find(|c| c.depth == 0 && area(c) > 0);
+    let pick = lists.max_by_key(area).or_else(whole)?;
+    let (x, y) = center(pick);
+    Some(Target::Point { x, y })
+}
+
 fn center(c: &Control) -> (i32, i32) {
     (c.bounds.0 + c.bounds.2 / 2, c.bounds.1 + c.bounds.3 / 2)
 }
@@ -667,10 +742,16 @@ fn described(c: &Control) -> String {
 
 fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
     let window = find_window(computer, args)?;
-    let target = target_of(args)?;
+    let mut target = target_of(args)?;
     // computer.click given a point still clicks it (an older chat, or a step), though it now asks for a name.
-    if tool == CLICK_AT && !matches!(target, Some(Target::Point { .. })) {
-        return Err(r#"computer.click_at clicks a point: give "x" and "y" on the screen. To click a control by its name, use computer.click with {"control": "its name"}."#.into());
+    if tool == CLICK_AT {
+        let Some(Target::Point { x, y }) = target else {
+            return Err(r#"computer.click_at clicks a spot: give "x" and "y" on the window's picture. To click a control by its name, use computer.click with {"control": "its name"}."#.into());
+        };
+        target = Some(click_at_point(computer, &window, args, (x, y))?);
+    }
+    if tool == SCROLL && target.is_none() {
+        target = main_scroll_point(computer, &window);
     }
     let in_app = format!("in {}", window.app);
     // Keys: checked, and those that send or delete go through the person.
@@ -703,7 +784,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
         }
         SCROLL => {
-            let target = target.ok_or(r#"Say what to scroll over: {"control": "its name"}, or "x" and "y" on the screen."#)?;
+            let target = target.ok_or(r#"Nothing in that window scrolls by itself: say what to scroll over, {"control": "its name"}."#)?;
             let lines = args.get("lines").and_then(Value::as_i64).ok_or("lines is needed")?.clamp(-50, 50) as i32;
             let sideways = args.get("sideways").and_then(Value::as_bool).unwrap_or(false);
             computer.show(Some(&Mark { point, label: "Scrolling".into() , ..Mark::default() }));
@@ -735,15 +816,26 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
 struct Snapshot {
     controls: Option<Vec<String>>,
     places: Option<Vec<(i32, i32, i32, i32)>>,
+    /// For a window that is mostly one drawn picture (a game, a canvas: hardly any controls), a fingerprint of its
+    /// pixels, since its controls never change: in the bench's maze every arrow key said nothing changed, and the
+    /// model decided the keys were broken.
+    picture: Option<u64>,
     windows: Vec<Window>,
 }
 
 fn snapshot(computer: &dyn Computer, window: u64, placed: bool) -> Snapshot {
     let read = computer.read(window, MAX_CONTROLS).ok();
     let controls = read.as_ref().map(|cs| cs.iter().map(|c| control_line(c, false)).collect());
+    let thin = read.as_ref().is_some_and(|cs| cs.len() <= THIN);
     let places = read.filter(|_| placed).map(|cs| cs.iter().map(|c| c.bounds).collect());
+    let picture = thin.then(|| computer.capture(window).ok()).flatten().map(|shot| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (shot.width, shot.height, &shot.rgba).hash(&mut h);
+        h.finish()
+    });
     let windows = computer.windows().unwrap_or_default().into_iter().map(|w| Window { focused: false, ..w }).collect();
-    Snapshot { controls, places, windows }
+    Snapshot { controls, places, picture, windows }
 }
 
 /// Note what the window shows, then act in it.
@@ -795,6 +887,11 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
         && was != now
     {
         lines.push("The view scrolled.".to_owned());
+    }
+    if let (Some(was), Some(now)) = (before.picture, after.picture)
+        && was != now
+    {
+        lines.push("The picture in the window changed (computer.look shows it).".to_owned());
     }
     for w in after.windows.iter().filter(|w| !before.windows.iter().any(|b| b.id == w.id)) {
         lines.push(format!("A window opened: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
@@ -861,16 +958,18 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         }
         edge = edge * 3 / 4;
     };
+    computer.saw(window.id, Seen { left: shot.left, top: shot.top, width: shot.width, height: shot.height, scale: w as f32 / shot.width as f32 });
     use base64::Engine as _;
     let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
     let mut text = format!("{} \"{}\" window {}: a picture {w}x{h} of it is attached.", window.app, cut(&window.title), window.id);
     if marks.is_empty() {
-        text.push_str(" No controls are marked on it: aim with x and y on the screen (its top left is at ");
-        text.push_str(&format!("{},{}, and the picture is scaled by {:.2}).", shot.left, shot.top, w as f32 / shot.width as f32));
+        text.push_str(" No controls are marked on it: click a spot with computer.click_at and x and y measured on this picture.");
     } else {
-        text.push_str(" Marked controls, by number, with their centres on the screen:\n");
+        text.push_str(" Marked controls, by number, with their centres on this picture (click them by name with computer.click):\n");
+        let scale = w as f32 / shot.width as f32;
         for (i, c) in marks.iter().enumerate() {
-            let (x, y) = center(c);
+            let (cx, cy) = center(c);
+            let (x, y) = (((cx - shot.left) as f32 * scale).round() as i32, ((cy - shot.top) as f32 * scale).round() as i32);
             text.push_str(&format!("#{} {} at {x},{y}{}\n", i + 1, described(c), if c.enabled { "" } else { " (disabled)" }));
         }
     }
@@ -1109,6 +1208,9 @@ mod tests {
         /// Whether a scroll moves the controls inside the window (10 px a line), and how far it has.
         scrolls: bool,
         scrolled: Mutex<i32>,
+        /// Whether acting changes the window's pixels, as a game's drawing does.
+        paints: bool,
+        looks: Mutex<std::collections::HashMap<u64, Seen>>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1138,7 +1240,14 @@ mod tests {
             (std::time::Duration::from_millis(1), std::time::Duration::from_millis(20))
         }
         fn capture(&self, _window: u64) -> Result<Shot, String> {
-            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![240; 200 * 120 * 4] })
+            let shade = if self.paints && *self.acted.lock().unwrap() { 10 } else { 240 };
+            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![shade; 200 * 120 * 4] })
+        }
+        fn saw(&self, window: u64, seen: Seen) {
+            self.looks.lock().unwrap().insert(window, seen);
+        }
+        fn seen(&self, window: u64) -> Option<Seen> {
+            self.looks.lock().unwrap().get(&window).copied()
         }
         fn open(&self, app: &str) -> Result<(), String> {
             self.did.lock().unwrap().push(format!("open {app}"));
@@ -1185,6 +1294,8 @@ mod tests {
             acted: Mutex::new(false),
             scrolls: false,
             scrolled: Mutex::new(0),
+            paints: false,
+            looks: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -1495,12 +1606,54 @@ mod tests {
         assert_eq!(schema(CLICK_AT)["required"], json!(["app", "window", "x", "y"]));
         assert!(is_acting_tool(CLICK_AT) && is_computer_tool(CLICK_AT));
         let f = fake_with_send();
-        assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 220, "y": 110 })).unwrap().starts_with("Clicked "));
+        assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 220, "y": 110, "on": "screen" })).unwrap().starts_with("Clicked "));
         assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap_err().contains("computer.click with"));
+        assert!(run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 20, "y": 10 })).unwrap_err().contains("computer.look"), "a picture point needs a picture");
         // A point still works in computer.click, for older chats and steps.
         assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "x": 220, "y": 110 })).is_ok());
-        let said = run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "click_at", "x": 220, "y": 110 }] })).unwrap();
+        let said = run(&f, STEPS, &json!({ "app": "excel", "window": 11, "steps": [{ "do": "click_at", "x": 220, "y": 110, "on": "screen" }] })).unwrap();
         assert!(said.starts_with("1. Clicked "), "{said}");
+    }
+
+    #[test]
+    fn click_at_takes_points_on_the_picture_the_model_was_shown() {
+        let f = fake_with_send();
+        f.saw(11, Seen { left: 500, top: 300, width: 400, height: 200, scale: 0.5 });
+        run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 50, "y": 20 })).unwrap();
+        assert!(done(&f).iter().any(|d| d.contains("Point { x: 600, y: 340 }")), "{:?}", done(&f));
+        let off = run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 250, "y": 20 })).unwrap_err();
+        assert!(off.contains("off the window's picture, which is 200x100"), "{off}");
+        let outside = run(&f, CLICK_AT, &json!({ "app": "excel", "window": 11, "x": 50, "y": 20, "on": "screen" })).unwrap_err();
+        assert!(outside.contains("outside that window"), "{outside}");
+        // computer.look keeps what it showed.
+        let f = fake_with_send();
+        run(&f, LOOK, &json!({ "app": "excel", "window": 11 })).unwrap();
+        assert_eq!(f.seen(11), Some(Seen { left: 0, top: 0, width: 200, height: 120, scale: 1.0 }));
+    }
+
+    #[test]
+    fn a_scroll_naming_nothing_goes_over_the_main_list() {
+        let mut f = fake();
+        f.controls.insert(0, Control { depth: 0, role: "window".into(), name: "Budget".into(), bounds: (0, 0, 400, 300), enabled: true, ..Control::default() });
+        f.controls.push(Control { depth: 1, role: "list".into(), name: "Items".into(), bounds: (100, 100, 200, 100), enabled: true, ..Control::default() });
+        run(&f, SCROLL, &json!({ "app": "excel", "window": 11, "lines": 3 })).unwrap();
+        assert!(done(&f).iter().any(|d| d.contains("Point { x: 200, y: 150 }")), "{:?}", done(&f));
+        f.controls.pop();
+        run(&f, SCROLL, &json!({ "app": "excel", "window": 11, "lines": 3 })).unwrap();
+        assert!(done(&f).iter().any(|d| d.contains("Point { x: 200, y: 150 }") && d.contains("lines: 3")), "the window's middle with no list");
+    }
+
+    #[test]
+    fn a_drawn_window_counts_its_picture_changing() {
+        let mut f = fake();
+        f.controls.truncate(1);
+        f.paints = true;
+        let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();
+        assert!(said.contains("The picture in the window changed"), "{said}");
+        let mut f = fake();
+        f.controls.truncate(1);
+        let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();
+        assert!(said.contains(NOTHING_CHANGED), "{said}");
     }
 
     #[test]

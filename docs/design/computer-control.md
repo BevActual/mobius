@@ -61,8 +61,8 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    controls and 24 levels deep, skipping off-screen ones. It never asks a password field for its value, and it leaves
    Mobius's own windows out. A picture of a window came with C3 (`computer.look`).
 2. **C2 Act.** Control patterns first, then mouse and keys. The frame and pointer overlay, and pausing when the person
-   touches the mouse or keyboard, plus global Esc twice. Built: `computer.click` (a control's name is required), `computer.click_at` (a point, for things drawn
-   without names), `computer.type`, `computer.keys`
+   touches the mouse or keyboard, plus global Esc twice. Built: `computer.click` (a control's name is required), `computer.click_at` (a point on the window's last
+   picture, or on the screen with `on: "screen"`, for things drawn without names), `computer.type`, `computer.keys`
    and `computer.scroll` (capability `computer.act`, asked once per app), and `computer.commit` (a floor in the core,
    asked every time). A click on a control whose name has a committing word (Send, Pay, Delete, Place order, Install,
    Confirm and others, as whole words), and the keys ctrl+enter, alt+s, delete and alt+f4, are refused outside
