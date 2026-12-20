@@ -276,6 +276,7 @@ fn press_keys(keys: &[String]) -> Result<(), String> {
 
 pub fn act(window: u64, action: &Action) -> Result<(), String> {
     hooks();
+    listen(window);
     // The window the person had in front, given back after a borrowed step. Acting by UI Automation needs no front:
     // only a step that borrows the mouse or keyboard (or opens a menu) brings the window forward, so the person's
     // typing never lands in it by surprise. A menu still open from the last step keeps their window to give back.
@@ -1158,6 +1159,57 @@ pub fn watch(on_person: Arc<dyn Fn(Person) + Send + Sync>) {
 
 static HOOKED: OnceLock<()> = OnceLock::new();
 
+// What the program acted in has told Windows since the last step began: Windows' accessibility events (a control
+// made, shown, hidden, renamed, its value or state changed), heard out of process for every program and kept only
+// for the one acted in. The wait after a step ends shortly after the last of them, rather than polling the window
+// tree until it holds still (on the PC an Edge click's last event came at about 0.22 s while the poll waited 0.72 s).
+static LISTEN_PID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Milliseconds after `HEARD_BASE` of the last event heard, plus one; 0 for none since the step began.
+static LAST_HEARD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static HEARD_BASE: OnceLock<Instant> = OnceLock::new();
+static HEARING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Start hearing a window's program afresh, as a step begins.
+fn listen(window: u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    LISTEN_PID.store(window_pid(window), Relaxed);
+    LAST_HEARD.store(0, Relaxed);
+}
+
+/// Whether events are being heard (the hook is in): until then the wait polls as before.
+pub fn hearing() -> bool {
+    HEARING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// When the program acted in last told Windows something changed, since its step began.
+pub fn last_heard() -> Option<Instant> {
+    let ms = LAST_HEARD.load(std::sync::atomic::Ordering::Relaxed);
+    let base = *HEARD_BASE.get()?;
+    (ms > 0).then(|| base + Duration::from_millis(ms - 1))
+}
+
+unsafe extern "system" fn heard(_hook: HWINEVENTHOOK, _event: u32, window: HWND, object: i32, _child: i32, _thread: u32, _time: u32) {
+    use std::sync::atomic::Ordering::Relaxed;
+    // The caret and the pointer move all the time and say nothing about the window changing.
+    const OBJID_CARET: i32 = -8;
+    const OBJID_CURSOR: i32 = -9;
+    if object == OBJID_CARET || object == OBJID_CURSOR {
+        return;
+    }
+    let wanted = LISTEN_PID.load(Relaxed);
+    if wanted == 0 || window.is_invalid() {
+        return;
+    }
+    let mut pid = 0u32;
+    // SAFETY: a plain query on the handle Windows passed.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(window, Some(&mut pid)) };
+    if pid != wanted {
+        return;
+    }
+    let base = HEARD_BASE.get_or_init(Instant::now);
+    LAST_HEARD.store(u64::try_from(base.elapsed().as_millis()).unwrap_or(u64::MAX - 1) + 1, Relaxed);
+}
+
 /// Start hearing the person's own mouse and keyboard, the first time Mobius acts (not before: a computer where
 /// Mobius never acts carries no hooks). They run on a thread with its own message loop (Windows calls them there)
 /// and only hand news to a worker, which tells Mobius.
@@ -1170,7 +1222,15 @@ fn hooks() {
         unsafe {
             let mouse: Option<HHOOK> = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0).ok();
             let keys: Option<HHOOK> = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0).ok();
-            if mouse.is_none() && keys.is_none() {
+            // Object events from every program but Mobius (its own frame and pointer change all the time), heard
+            // on this thread's message loop.
+            use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_CONTENTSCROLLED, EVENT_OBJECT_CREATE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
+            HEARD_BASE.get_or_init(Instant::now);
+            let events = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CONTENTSCROLLED, None, Some(heard), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            if !events.is_invalid() {
+                HEARING.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if mouse.is_none() && keys.is_none() && events.is_invalid() {
                 return;
             }
             let mut message = MSG::default();
