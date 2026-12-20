@@ -102,8 +102,8 @@ fn chromium_time_ms(us: i64) -> i64 {
     if us <= 0 { 0 } else { (us - EPOCH_GAP_US) / 1000 }
 }
 
-/// Every web page in a Bookmarks file, from the bookmarks bar, Other bookmarks and Mobile bookmarks.
-/// Folders are flattened: Mobius keeps one list.
+/// Every web page in a Bookmarks file, from the bookmarks bar, Other bookmarks and Mobile bookmarks, in their folders
+/// ("Bookmarks bar/Work"; Other bookmarks are in none) and their order.
 pub fn read_bookmarks(file: &Path) -> Result<Vec<Bookmark>, String> {
     let size = std::fs::metadata(file).map_err(|_| "This profile has no bookmarks.".to_owned())?.len();
     if size > MAX_BOOKMARKS_FILE {
@@ -113,16 +113,16 @@ pub fn read_bookmarks(file: &Path) -> Result<Vec<Bookmark>, String> {
     let data: Value = serde_json::from_str(&text).map_err(|_| "The bookmarks file couldn't be read.".to_owned())?;
     let mut out = Vec::new();
     if let Some(roots) = data.get("roots").and_then(Value::as_object) {
-        for key in ["bookmark_bar", "other", "synced"] {
+        for (key, folder) in [("bookmark_bar", mobius_store::bookmarks::BAR), ("other", ""), ("synced", "Mobile bookmarks")] {
             if let Some(root) = roots.get(key) {
-                walk(root, &mut out, 0);
+                walk(root, folder, &mut out, 0);
             }
         }
     }
     Ok(out)
 }
 
-fn walk(node: &Value, out: &mut Vec<Bookmark>, depth: usize) {
+fn walk(node: &Value, folder: &str, out: &mut Vec<Bookmark>, depth: usize) {
     if depth > 64 || out.len() >= MAX_ROWS {
         return;
     }
@@ -130,11 +130,18 @@ fn walk(node: &Value, out: &mut Vec<Bookmark>, depth: usize) {
         Some("url") => {
             let (Some(url), title) = (node.get("url").and_then(Value::as_str), node.get("name").and_then(Value::as_str).unwrap_or("")) else { return };
             let added = node.get("date_added").and_then(Value::as_str).and_then(|t| t.parse::<i64>().ok()).map_or(0, chromium_time_ms);
-            out.push(Bookmark { url: url.to_owned(), title: title.to_owned(), added });
+            out.push(Bookmark { url: url.to_owned(), title: title.to_owned(), added, folder: folder.to_owned(), order: out.len() as i64 });
+        }
+        Some("folder") if depth > 0 => {
+            let name = node.get("name").and_then(Value::as_str).unwrap_or("").replace('/', "-");
+            let inner = mobius_store::bookmarks::clean_folder(&format!("{folder}/{name}"));
+            for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
+                walk(child, &inner, out, depth + 1);
+            }
         }
         _ => {
             for child in node.get("children").and_then(Value::as_array).into_iter().flatten() {
-                walk(child, out, depth + 1);
+                walk(child, folder, out, depth + 1);
             }
         }
     }
@@ -566,6 +573,9 @@ mod tests {
         assert_eq!(b.iter().map(|b| b.url.as_str()).collect::<Vec<_>>(), ["https://docs.example/", "https://inner.example/", "https://other.example/"]);
         assert_eq!(b[0].added, 1_704_067_200_000);
         assert_eq!(b[1].added, 0);
+        // Folders and order come too: the bar's own, a folder inside it, Other bookmarks in none.
+        assert_eq!(b.iter().map(|b| b.folder.as_str()).collect::<Vec<_>>(), ["Bookmarks bar", "Bookmarks bar/Deep", ""]);
+        assert_eq!(b.iter().map(|b| b.order).collect::<Vec<_>>(), [0, 1, 2]);
 
         let scratch = dir.path().join("scratch");
         let h = read_history(&two.join("History"), &scratch).unwrap();

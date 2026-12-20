@@ -1,4 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { ProfileButton } from './ProfileButton';
 import { PanelRegistryContext, WorkSideContext, type PanelsOfApp } from './PanelLayout';
 import { PanelTabsProvider } from './PanelTabs';
 import { AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
@@ -48,6 +49,8 @@ export interface WorkTabsSpec {
   /** Makes a space, and opens the settings of the one showing: both asked from the switcher's menu. */
   newSpace?: () => void;
   spaceSettings?: () => void;
+  /** Settings › Profiles, from the profile switcher beside the space. */
+  manageProfiles?: () => void;
   /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
   space?: string;
   setSpace?: (id: string) => void;
@@ -184,11 +187,16 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
   const first = own[0] ?? 0, last = own.at(-1) ?? tabs.length - 1;
   return (
     <div className="work-tabs" data-side={side || undefined}>
-      {side && work.setSpace && (
+      {side && (work.setSpace || work.manageProfiles) && (
+        <div className="work-head">
+      {work.setSpace && (
         <button type="button" className="work-space" aria-haspopup="menu" aria-expanded={spaces !== null} aria-label={`Space: ${space?.name ?? 'Everything'}`} title="The space this list shows. Everything lists every tab, by space."
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpaces({ x: r.left, y: r.bottom + 2 }); }}>
           <span className="work-space-name">{space?.name ?? 'Everything'}</span><svg className="work-space-open" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
+      )}
+      {work.manageProfiles && <ProfileButton onManage={work.manageProfiles} />}
+        </div>
       )}
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work" aria-orientation={side ? 'vertical' : 'horizontal'}>
         {tabs.map((t, i) => (

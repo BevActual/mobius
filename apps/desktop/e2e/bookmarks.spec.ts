@@ -79,3 +79,43 @@ test('saved pages are listed in settings, can be searched and removed, and survi
     removeTestData(userData);
   }
 });
+
+test('bookmarks go in folders and on the bookmarks bar, which opens them and steps aside with Ctrl+Shift+B', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  await star().click();
+  await visit('/second', 'Second page');
+  await star().click();
+  const bar = shell().getByRole('navigation', { name: 'Bookmarks bar' });
+  await expect(bar).toHaveCount(0);
+  // Ctrl+Shift+O: the bookmarks manager. Second page goes on the bar.
+  await shell().keyboard.press('Control+Shift+O');
+  await expect(settings().getByRole('list', { name: 'Bookmarks' })).toBeVisible();
+  await settings().getByRole('combobox', { name: 'Folder for Second page' }).click();
+  await shell().getByRole('option', { name: 'Bookmarks bar', exact: true }).click();
+  // A new folder for the other page, inside the bar.
+  await settings().getByRole('combobox', { name: /^Folder for Fixture home/ }).click();
+  await shell().getByRole('option', { name: 'New folder…' }).click();
+  await settings().getByRole('textbox', { name: 'Folder name' }).fill('Bookmarks bar/Work');
+  await settings().getByRole('button', { name: 'Make folder' }).click();
+  await expect(saved()).toHaveCount(1);
+  await expect(settings().getByRole('switch', { name: 'Show the bookmarks bar' })).toBeChecked();
+  await shell().keyboard.press('Escape');
+  await expect(settings()).toHaveCount(0);
+  // The bar: the folder first, then the page; the page sits under the bar.
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Work' })).toBeVisible();
+  const slot = await shell().getByTestId('surface-slot').boundingBox();
+  const barBox = await bar.boundingBox();
+  expect(slot!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height - 1);
+  await visit('/', 'Fixture home');
+  await bar.getByRole('link', { name: /Second page/ }).click();
+  await expect(shell().locator('.tab-title').first()).toHaveText('Second page');
+  await bar.getByRole('button', { name: 'Work' }).click();
+  await shell().getByRole('menuitem', { name: /Fixture home/ }).click();
+  await expect(shell().locator('.tab-title').first()).toHaveText('Fixture home');
+  // Ctrl+Shift+B hides it, and again shows it.
+  await shell().keyboard.press('Control+Shift+B');
+  await expect(bar).toHaveCount(0);
+  await shell().keyboard.press('Control+Shift+B');
+  await expect(bar).toBeVisible();
+});

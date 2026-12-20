@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actionForPress, DEFAULT_KEYBINDINGS } from '@mobius/shared';
-import { EARLY_KEEP, EARLY_KEEP_MS, keepEarly, stillFresh } from './early-keys';
+import { EARLY_KEEP, EARLY_KEEP_MS, isShellShortcut, keepEarly, setShellBindings, stillFresh } from './early-keys';
 
 const press = (code: string, mods: Partial<{ ctrl: boolean; meta: boolean; alt: boolean; shift: boolean }> = {}) => ({ code, ctrl: false, meta: false, alt: false, shift: false, ...mods });
 
@@ -27,5 +27,15 @@ describe('shortcuts pressed before the saved ones are read', () => {
     const early = stillFresh(keepEarly(keepEarly([], press('KeyK', { ctrl: true }), 0), press('KeyJ', { ctrl: true }), 5), 10);
     expect(early.map((p) => actionForPress(saved, p))).toEqual([null, 'launcher']);
     expect(early[0]).toEqual(press('KeyK', { ctrl: true }));
+  });
+});
+
+describe('isShellShortcut', () => {
+  const key = (code: string) => ({ code, ctrlKey: true, metaKey: false, altKey: false, shiftKey: true });
+  it('says a press is the shell\'s once the person gave it to a shell shortcut, so an app\'s own key stands aside', () => {
+    setShellBindings({ ...DEFAULT_KEYBINDINGS });
+    expect(isShellShortcut(key('KeyO'))).toBe(false);
+    setShellBindings({ ...DEFAULT_KEYBINDINGS, launcher: 'mod+shift+o' });
+    expect(isShellShortcut(key('KeyO'))).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
+import type { BrowserSettings, ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseBorrowNotice, parseLauncherAnswer, parseLiveBarPress } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -1444,6 +1444,13 @@ export function createTauriBridge(): MobiusBridge {
       open: () => call('space', 'open', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       onStatus: (listener) => on<SpaceStatus>('mobius:space-status', listener),
     },
+    browserSettings: {
+      get: () => call('browserSettings', 'get', [], () => { throw new Error('no browser settings'); }),
+      set: (patch) => call('browserSettings', 'set', [patch], () => { throw new Error('no browser settings'); }),
+      chooseFolder: () => call('browserSettings', 'chooseFolder', [], () => null),
+      clear: (what) => call('browserSettings', 'clear', [what], () => false),
+      onChange: (listener) => on<BrowserSettings>('mobius:browser-settings-changed', listener),
+    },
     sitePermissions: {
       waiting: () => call('sitePermissions', 'waiting', [], () => []),
       answer: (id, allow, keep) => call('sitePermissions', 'answer', [id, allow, keep], () => false),
@@ -1456,6 +1463,11 @@ export function createTauriBridge(): MobiusBridge {
       get: (query) => call('bookmarks', 'get', [query], () => []),
       toggle: () => call('bookmarks', 'toggle', [], () => false),
       remove: (url) => fire('bookmarks', 'remove', [url]),
+      folders: () => call('bookmarks', 'folders', [], () => ['Bookmarks bar']),
+      place: (url, folder, before) => call('bookmarks', 'place', [url, folder, before ?? null], () => false),
+      rename: (url, title) => call('bookmarks', 'rename', [url, title], () => false),
+      renameFolder: (from, to) => call('bookmarks', 'renameFolder', [from, to], () => 0),
+      removeFolder: (folder) => call('bookmarks', 'removeFolder', [folder], () => 0),
       onChanged: (listener) => on<null>('mobius:bookmarks-changed', () => listener()),
       importSources: () => call('browserImport', 'sources', [], () => []),
       importFrom: (browser, profile, what) => call('browserImport', 'run', [browser, profile, what], () => ({ ok: false as const, message: 'Bringing pages over needs the desktop app.' })),

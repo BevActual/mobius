@@ -16,6 +16,9 @@ import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSp
 import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import { timeLabel } from './dates';
 import { SurfaceSlot } from './SurfaceSlot';
+import { isShellShortcut } from './early-keys';
+import { BookmarksBar, OPEN_BOOKMARKS_MANAGER, useAllBookmarks, useBarShown } from './BookmarksBar';
+import { barShown, loadBarChoice, saveBarChoice } from './bookmark-folders';
 import { TOOL_ICONS } from './ui/ToolIcons';
 import './browser.css';
 import { afterPaint } from './ui/frame';
@@ -498,7 +501,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   ];
   // The sites sent to a space (Air Traffic Control), each ticked; choosing one stops it.
   const routeEntries: MenuEntry[] = (sp.routes ?? []).map((r, i) => ({ label: `Open ${r.host} in ${sp.spaces.find((s) => s.id === r.space)?.name ?? 'a space'}`, checked: true, separated: i === 0, run: () => setSpaces((s) => removeRoute(s, r.host)) }));
-  const optionEntries: MenuEntry[] = [{ label: 'History', keys: 'Ctrl+H', run: () => setShowHistory(true) }, ...(window.mobius.browser.pin ? [{ label: 'New folder', run: () => newFolder() }] : []), ...routeEntries, ...CLEAR_AFTER.map((c) => ({ label: c.ms === null ? 'Never clear Today' : `Clear Today after ${c.label.toLowerCase()}`, checked: sp.clearAfter === c.ms, separated: c === CLEAR_AFTER[0], run: () => setSpaces((s) => ({ ...s, clearAfter: c.ms })) }))];
+  const optionEntries: MenuEntry[] = [{ label: 'History', keys: 'Ctrl+H', run: () => setShowHistory(true) }, { label: 'Bookmarks manager', keys: 'Ctrl+Shift+O', run: () => window.dispatchEvent(new Event(OPEN_BOOKMARKS_MANAGER)) }, ...(window.mobius.browser.pin ? [{ label: 'New folder', run: () => newFolder() }] : []), ...routeEntries, ...CLEAR_AFTER.map((c) => ({ label: c.ms === null ? 'Never clear Today' : `Clear Today after ${c.label.toLowerCase()}`, checked: sp.clearAfter === c.ms, separated: c === CLEAR_AFTER[0], run: () => setSpaces((s) => ({ ...s, clearAfter: c.ms })) }))];
   // Back from History, the keyboard is on the tab showing.
   const closeHistory = () => { setShowHistory(false); afterPaint(() => document.querySelector<HTMLElement>('.tab[aria-current="page"] .tab-main, .tab .tab-main')?.focus()); };
   if (showHistory) return <AppSidebar label="Tabs"><HistoryList tabs={tabs} onClose={closeHistory} /></AppSidebar>;
@@ -865,7 +868,8 @@ export function pageOutput(kind: 'print' | 'pdf' | 'picture', tab: BrowserTabSta
 
 /**
  * The Browser's own keys, as in every browser: Alt+Left and Alt+Right go back and forward, Ctrl+R reloads (instead of
- * reloading Mobius itself), Ctrl+Shift+T reopens the tab closed last, Ctrl+Shift+N opens a private tab, Ctrl+D bookmarks the page and Ctrl+Tab (or
+ * reloading Mobius itself), Ctrl+Shift+T reopens the tab closed last, Ctrl+Shift+N opens a private tab, Ctrl+D bookmarks the page, Ctrl+Shift+B shows the
+ * bookmarks bar, Ctrl+Shift+O opens the bookmarks manager and Ctrl+Tab (or
  * Ctrl+Page Down) and Ctrl+Shift+Tab (or Ctrl+Page Up) step through the tabs. Only while the Browser shows.
  */
 function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: string) => void) {
@@ -914,6 +918,17 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
       } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault();
         void api.reopenClosed?.();
+      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyB' && !editing && !isShellShortcut(e)) {
+        // Ctrl+Shift+B shows or hides the bookmarks bar, Ctrl+Shift+O opens the bookmarks manager, as in Chrome.
+        e.preventDefault();
+        void window.mobius.bookmarks.get('').then((all) => {
+          const on = !barShown(loadBarChoice(), all);
+          saveBarChoice(on);
+          say(on ? 'Bookmarks bar shown' : 'Bookmarks bar hidden');
+        }).catch(() => {});
+      } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyO' && !editing && !isShellShortcut(e)) {
+        e.preventDefault();
+        window.dispatchEvent(new Event(OPEN_BOOKMARKS_MANAGER));
       } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyD') {
         e.preventDefault();
         if (active && /^https?:/.test(active.url) && !active.private) void window.mobius.bookmarks.toggle();
@@ -1270,9 +1285,16 @@ export function BrowserPage({ onStartPage, hidden, onOpen, onRead, split = null,
       <SurfaceSlot hidden={hidden} />
     </>
   );
+  const marks = useAllBookmarks();
+  const bar = useBarShown(marks);
   return (
     <>
-      {page}
+      {bar ? (
+        <>
+          <BookmarksBar entries={marks} onOpen={onOpen} />
+          <div className="browser-under-bar">{page}</div>
+        </>
+      ) : page}
       {peek && window.mobius.surface.setPeekBounds && <PeekCard peek={peek} hidden={hidden} />}
     </>
   );
