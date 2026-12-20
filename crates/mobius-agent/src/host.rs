@@ -577,7 +577,8 @@ impl Host {
     }
 
     /// Announce what the turn did, then either keep it going or finish it. A finished turn that succeeded or was
-    /// cancelled becomes part of the history; one that failed leaves the conversation exactly as it was.
+    /// cancelled becomes part of the history, and so does one stopped after real work (going in circles, its step
+    /// limit); one that failed otherwise leaves the conversation exactly as it was.
     fn settle(&mut self, mut active: Active, step: Step, outs: &mut Vec<Out>) {
         let turn_id = active.turn.id;
         for event in active.turn.drain_events() {
@@ -606,25 +607,8 @@ impl Host {
             Step::AwaitApproval { .. } | Step::AwaitAnswer { .. } | Step::Idle => {
                 self.active.insert(turn_id, active);
             }
-            Step::Done => {
-                let now = (self.clock)();
-                let compaction = active.turn.compaction().cloned();
-                let messages = active.turn.into_messages();
-                if let Err(error) = self.store.save(&active.conversation, &messages, now) {
-                    eprintln!("mobius-agent: cannot save the conversation: {error}");
-                }
-                if compaction.as_ref() != self.compactions.get(&active.conversation) {
-                    if let Err(error) = self.store.save_compaction(&active.conversation, compaction.as_ref()) {
-                        eprintln!("mobius-agent: cannot save the conversation: {error}");
-                    }
-                    match compaction {
-                        Some(c) => self.compactions.insert(active.conversation.clone(), c),
-                        None => self.compactions.remove(&active.conversation),
-                    };
-                }
-                self.updated.insert(active.conversation.clone(), now);
-                self.histories.insert(active.conversation, messages);
-            }
+            Step::Failed { .. } if active.turn.kept() => self.keep(active),
+            Step::Done => self.keep(active),
             Step::Failed { .. } => {
                 // What it was asked stays visible as the run's title, so a failed first run is not "New conversation".
                 let asked = active.turn.messages().iter().rev().find_map(|m| match m { Message::User { text, .. } => Some(text.clone()), _ => None }).unwrap_or_default();
@@ -633,5 +617,26 @@ impl Host {
                 self.histories.entry(active.conversation).or_default();
             }
         }
+    }
+
+    /// A finished turn becomes part of the conversation's history, saved.
+    fn keep(&mut self, active: Active) {
+        let now = (self.clock)();
+        let compaction = active.turn.compaction().cloned();
+        let messages = active.turn.into_messages();
+        if let Err(error) = self.store.save(&active.conversation, &messages, now) {
+            eprintln!("mobius-agent: cannot save the conversation: {error}");
+        }
+        if compaction.as_ref() != self.compactions.get(&active.conversation) {
+            if let Err(error) = self.store.save_compaction(&active.conversation, compaction.as_ref()) {
+                eprintln!("mobius-agent: cannot save the conversation: {error}");
+            }
+            match compaction {
+                Some(c) => self.compactions.insert(active.conversation.clone(), c),
+                None => self.compactions.remove(&active.conversation),
+            };
+        }
+        self.updated.insert(active.conversation.clone(), now);
+        self.histories.insert(active.conversation, messages);
     }
 }

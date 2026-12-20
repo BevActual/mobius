@@ -284,6 +284,10 @@ fn a_model_going_in_circles_is_asked_to_say_so_and_then_stopped() {
     }
     assert_eq!(provider.requests().len(), 4, "three times, then one ask to say what keeps going wrong");
     assert!(provider.requests().last().unwrap().system.contains("going in circles"));
+    // What it did stays in the conversation, with why it stopped, so the next message goes on from there.
+    assert!(turn.kept());
+    assert_eq!(tool_messages(&turn).len(), 4);
+    assert!(matches!(turn.messages().last(), Some(Message::Assistant { text, .. }) if text.contains("repeating")));
     // Ten rounds in a row of nothing but failures, each a little different.
     allow_always(&mut w, "demo.fail");
     let failing: Vec<_> = (0..20).map(|i| calls("", vec![call(&format!("f{i}"), "demo.fail", json!({ "try": i }))])).collect();
