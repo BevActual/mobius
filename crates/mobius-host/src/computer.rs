@@ -386,8 +386,8 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
         }
         LOOK => look(computer, args),
         POINT => point(computer, args),
-        CLICK | CLICK_AT | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
-        STEPS => steps(computer, args, &|| true),
+        CLICK | CLICK_AT | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args).map(|said| with_new_picture(computer, args, said)),
+        STEPS => steps(computer, args, &|| true).map(|said| with_new_picture(computer, args, said)),
         _ => Err("unknown tool".into()),
     }
 }
@@ -966,6 +966,8 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
 
 /// How a step's result begins its last part when the window did not change, so a reflex can tell.
 const NOTHING_CHANGED: &str = "Nothing in the window changed";
+/// The line that says a drawn window's picture changed, after which the new picture is attached.
+const PICTURE_CHANGED: &str = "The picture in the window changed";
 
 /// After the program's last event, how long nothing more is heard before the window is read.
 const EVENT_QUIET_MS: u64 = 50;
@@ -1009,7 +1011,7 @@ fn changes(before: &Snapshot, after: &Snapshot) -> String {
         && was != now
     {
         // Which picture it is now, so the same key moving a game on each time is not taken for going in circles.
-        lines.push(format!("The picture in the window changed (now picture {:06x}; computer.look shows it).", now & 0xff_ffff));
+        lines.push(format!("{PICTURE_CHANGED} (now picture {:06x}).", now & 0xff_ffff));
     }
     for w in after.windows.iter().filter(|w| !before.windows.iter().any(|b| b.id == w.id)) {
         lines.push(format!("A window opened: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
@@ -1092,6 +1094,19 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         }
     }
     Ok(json!({ "text": text, "pictures": [url] }).to_string())
+}
+
+/// When acting changed a drawn window's picture, the new picture comes back with the result, as computer.look gives
+/// it: in the bench's drawn games the model looked again after every step, a model call of its own each time (5.8 s
+/// a step with the look against about 3 s without). Nothing is added when the picture can't be taken.
+fn with_new_picture(computer: &dyn Computer, args: &Value, said: String) -> String {
+    if !said.contains(PICTURE_CHANGED) {
+        return said;
+    }
+    let Some(seen) = look(computer, args).ok().and_then(|l| serde_json::from_str::<Value>(&l).ok()) else { return said };
+    let Some(url) = seen["pictures"][0].as_str() else { return said };
+    let about = seen["text"].as_str().unwrap_or_default();
+    json!({ "text": format!("{said}\nThe window now, as computer.look would show it: {about}"), "pictures": [url] }).to_string()
 }
 
 /// Ring a control (or a spot) on the screen with a label, without acting.
@@ -1796,8 +1811,11 @@ mod tests {
         let mut f = fake();
         f.controls.truncate(1);
         f.paints = true;
-        let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();
-        assert!(said.contains("The picture in the window changed"), "{said}");
+        let said: Value = serde_json::from_str(&run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap()).unwrap();
+        let text = said["text"].as_str().unwrap();
+        assert!(text.starts_with("Pressed right in excel.") && text.contains(PICTURE_CHANGED), "{text}");
+        assert!(text.contains("The window now, as computer.look would show it: excel"), "{text}");
+        assert!(said["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"), "the new picture comes with it");
         let mut f = fake();
         f.controls.truncate(1);
         let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();

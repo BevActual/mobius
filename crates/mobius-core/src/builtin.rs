@@ -32,6 +32,24 @@ fn now_json(unix_seconds: u64, local: chrono::DateTime<chrono::FixedOffset>) -> 
     })
 }
 
+/// Today where the person is, for every turn's instructions: a model that has to guess the date gets "Friday" and
+/// "next Tuesday" wrong (the task speed suite's local model put them in 2025), and one that asks clock.now spends a
+/// round on it. Only the day, so the instructions stay the same all day and the provider's prompt cache holds.
+#[must_use]
+pub fn today_line(local: chrono::DateTime<chrono::FixedOffset>) -> String {
+    format!(
+        "Today is {} where the person is (UTC{}). Work out days the person names (\"Friday\", \"next Tuesday\", \"tomorrow\") from it; use clock.now when the time of day matters.",
+        local.format("%A %Y-%m-%d"),
+        local.format("%:z")
+    )
+}
+
+/// [`today_line`] for now, on this computer's clock.
+#[must_use]
+pub fn today_line_now() -> String {
+    today_line(chrono::Local::now().fixed_offset())
+}
+
 pub fn register_builtin_tools(core: &mut Core) -> Result<(), CoreError> {
     core.register_tool(
         ToolSpec::new(
@@ -49,6 +67,14 @@ pub fn register_builtin_tools(core: &mut Core) -> Result<(), CoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_turn_is_told_the_day_where_the_person_is() {
+        let pacific = chrono::FixedOffset::west_opt(8 * 3600).unwrap();
+        let at = chrono::DateTime::from_timestamp(1_797_811_200, 0).unwrap().with_timezone(&pacific);
+        let line = today_line(at);
+        assert!(line.starts_with("Today is Sunday 2026-12-20 where the person is (UTC-08:00)."), "{line}");
+    }
 
     #[test]
     fn the_time_is_given_where_the_person_is_with_its_weekday() {
