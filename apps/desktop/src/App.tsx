@@ -923,7 +923,7 @@ export function App() {
     window.addEventListener('focus', back);
     return () => window.removeEventListener('focus', back);
   }, []);
-  const trayNow = trayShown(conversation.list, finishedAway);
+  const trayNow = { ...trayShown(conversation.list, finishedAway), live: liveOn };
   const trayKey = JSON.stringify(trayNow);
   useEffect(() => { void window.mobius.tray?.set(JSON.parse(trayKey) as TrayShown).catch(() => undefined); }, [trayKey]);
   const selectConversation = conversation.select;
@@ -2050,6 +2050,7 @@ export function App() {
         else if (shortcut === 'little-mobius') toggleMini();
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
         else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
+        else if (shortcut === 'live-card') void window.mobius.liveBar?.card?.();
       }),
     [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
   );

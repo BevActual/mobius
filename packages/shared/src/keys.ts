@@ -6,7 +6,7 @@
  * from the character it types, so Alt on a Mac or a different keyboard layout does not change it.
  */
 
-export const SHORTCUT_ACTIONS = ['launcher', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere', 'talkAnywhere'] as const;
+export const SHORTCUT_ACTIONS = ['launcher', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere', 'talkAnywhere', 'liveAnywhere'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 /** An action's binding: a combination, or '' for none. */
 export type KeyBindings = Record<ShortcutAction, string>;
@@ -25,6 +25,7 @@ export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: bool
   holdToTalk: { label: 'Hold to dictate in the message box (release to stop)', global: false },
   launcherAnywhere: { label: 'Open the launcher over any app', global: true },
   talkAnywhere: { label: 'Talk to Mobius from any app (press again to stop)', global: true },
+  liveAnywhere: { label: 'Open Little Mobius over any app, with the keyboard in it (to answer Mobius Live)', global: true },
 };
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
@@ -43,6 +44,8 @@ export const DEFAULT_KEYBINDINGS: KeyBindings = {
   launcherAnywhere: 'mod+space',
   // Talk mode from anywhere: Mobius listens while it works in another program, without coming to the front.
   talkAnywhere: 'mod+alt+m',
+  // The keyboard's way to Mobius Live's bar over other programs, which never takes the keyboard itself: its card, ready to type in.
+  liveAnywhere: 'mod+alt+o',
 };
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');

@@ -98,6 +98,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('listen-url', 'Speech server on this computer', 'Its address, in OpenAI\'s audio format, as faster-whisper serves it.', 'url', 'address', 'faster-whisper', 'speech server'),
         row('listen-fallback', 'If that cannot listen', 'What to try next.', 'fallback', 'backup', 'second'),
         row('listen-test', 'Try listening', 'Ask the chosen server whether it answers.', 'test', 'check', 'try'),
+        row('listen-start-word', 'Start Mobius Live by saying “Hey Mobius”', 'Mobius listens for its name while Live is off, on this computer only.', 'wake word', 'hey mobius', 'hands-free', 'hands free', 'start word', 'live', 'voice', 'always listening'),
       ] },
       { id: 'speaking', label: 'Speaking', rows: [
         row('speak-with', 'Speak with', 'Text to speech: Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off.', 'text to speech', 'tts', 'kokoro', 'read aloud', 'voice', 'speak', 'elevenlabs', 'local', 'listen'),

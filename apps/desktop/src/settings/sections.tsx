@@ -201,10 +201,10 @@ export function Choice<T extends string>({ label, name, value, options, onChange
   );
 }
 
-export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+export function Toggle({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
   return (
     <label className="switch-line">
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
     </label>
   );
 }
@@ -1176,6 +1176,7 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
       <Row path={path('talk-anywhere')} title="Talk from anywhere" description="Starts Talk mode while you are in another program, without bringing Mobius forward: talk, and each pause sends what you said, even while Mobius works. Press again to stop." highlight={highlight === 'talk-anywhere'}>
         <ul className="shortcut-list" aria-label="Talk from anywhere">
           <ShortcutRow action="talkAnywhere" bindings={bindings} onChange={change} />
+          <ShortcutRow action="liveAnywhere" bindings={bindings} onChange={change} />
         </ul>
       </Row>
       <Row path={path('quick-entry')} title="Quick entry from anywhere" description="A shortcut that works even when Mobius is in the background. It brings Mobius up and starts a message. It is off until you choose keys." highlight={highlight === 'quick-entry'}>

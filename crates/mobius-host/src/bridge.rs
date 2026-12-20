@@ -544,6 +544,7 @@ pub struct Bridge {
     launcher_key: Mutex<Option<QuickEntry>>,
     /// Talk from anywhere: starts or stops Talk mode in the Mobius panel, leaving Mobius where it is.
     talk_key: Mutex<Option<QuickEntry>>,
+    live_key: Mutex<Option<QuickEntry>>,
     probe: OnceLock<ProbeFn>,
     keep_awake: Mutex<Option<KeepAwake>>,
     notices: Mutex<Vec<Value>>,
@@ -896,6 +897,7 @@ impl Bridge {
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
             talk_key: Mutex::new(None),
+            live_key: Mutex::new(None),
             probe: OnceLock::new(),
             keep_awake: Mutex::new(None),
             notices: Mutex::new(Vec::new()),
@@ -2519,6 +2521,11 @@ impl Bridge {
         let mut talk_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("talk"))));
         talk_key.set(&binding_in(&lock(&self.preferences).get(), "talkAnywhere"));
         *lock(&self.talk_key) = Some(talk_key);
+        // Mobius Live's card from anywhere, with the keyboard in it: the bar over other programs never takes the keyboard.
+        let emit = self.emit.clone();
+        let mut live_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("live-card"))));
+        live_key.set(&binding_in(&lock(&self.preferences).get(), "liveAnywhere"));
+        *lock(&self.live_key) = Some(live_key);
         let _ = self.dialogs.set(dialogs);
         let wanted = lock(&self.preferences).get().get("keepAwake").and_then(Value::as_bool).unwrap_or(false);
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
@@ -8437,6 +8444,12 @@ impl Bridge {
                     && let Some(key) = lock(&self.talk_key).as_mut()
                 {
                     key.set(&talk);
+                }
+                let live = binding_in(&value, "liveAnywhere");
+                if binding_in(&before, "liveAnywhere") != live
+                    && let Some(key) = lock(&self.live_key).as_mut()
+                {
+                    key.set(&live);
                 }
                 let launcher = launcher_binding_in(&value);
                 if launcher_binding_in(&before) != launcher

@@ -35,6 +35,8 @@ pub struct Shown {
     pub state: State,
     pub tooltip: String,
     pub items: Vec<Item>,
+    /// Mobius Live is on: the menu can end it or show its card.
+    pub live: bool,
 }
 
 fn short(text: &str, max: usize) -> String {
@@ -64,7 +66,8 @@ pub fn parse(v: &Value) -> Option<Shown> {
             .collect::<Option<Vec<_>>>()?,
         Some(_) => return None,
     };
-    Some(Shown { state, tooltip, items })
+    let live = v.get("live").and_then(Value::as_bool).unwrap_or(false);
+    Some(Shown { state, tooltip, items, live })
 }
 
 fn icon(state: State) -> Option<Image<'static>> {
@@ -88,6 +91,11 @@ fn menu<R: Runtime>(app: &AppHandle<R>, shown: &Shown) -> tauri::Result<Menu<R>>
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(app, "open", "Open Mobius", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "ask", "Ask Mobius…", true, None::<&str>)?)?;
+    // Mobius Live from the tray: on or off without bringing Mobius forward, and its card over the program you are in.
+    menu.append(&CheckMenuItem::with_id(app, "live", "Mobius Live", true, shown.live, None::<&str>)?)?;
+    if shown.live {
+        menu.append(&MenuItem::with_id(app, "live-card", "Show Mobius Live", true, None::<&str>)?)?;
+    }
     if !shown.items.is_empty() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         if shown.items.iter().any(|i| i.status == "Working") {
@@ -212,7 +220,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
         eprintln!("[tray] no AppIndicator library: Mobius runs without a tray icon");
         return None;
     }
-    let shown = Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new() };
+    let shown = Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new(), live: false };
     let built = TrayIconBuilder::with_id(ID)
         .icon(icon(State::Idle)?)
         .icon_as_template(cfg!(target_os = "macos"))
@@ -228,6 +236,14 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
                     let _ = app.emit_to("main", "mobius:shortcut", json!("quick-entry"));
                 }
                 "quit" => ask_to_quit(app),
+                // As the talk-from-anywhere key does: Live starts or ends, and Mobius stays where it is.
+                "live" => {
+                    let _ = app.emit_to("main", "mobius:shortcut", json!("talk"));
+                }
+                // As its key from anywhere does: the card, ready to type in.
+                "live-card" => {
+                    let _ = app.emit_to("main", "mobius:shortcut", json!("live-card"));
+                }
                 "autostart" => {
                     if let Err(e) = crate::autostart::set(!crate::autostart::enabled()) {
                         eprintln!("[tray] {e}");
@@ -274,7 +290,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
 pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
     if let (Some(tray), Some(shell)) = (app.tray_by_id(ID), app.try_state::<crate::Shell>()) {
         let now = shell.tray.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let shown = now.unwrap_or(Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new() });
+        let shown = now.unwrap_or(Shown { state: State::Idle, tooltip: "Mobius".into(), items: Vec::new(), live: false });
         if let Ok(m) = menu(app, &shown) {
             let _ = tray.set_menu(Some(m));
         }
@@ -339,6 +355,8 @@ mod tests {
         let long = parse(&json!({ "state": "idle", "items": [{ "id": "c", "title": "x".repeat(200) }] })).unwrap();
         assert_eq!(long.items[0].title.chars().count(), MAX_TITLE);
         assert_eq!(long.tooltip, "Mobius");
+        assert!(!long.live, "Live is off unless said");
+        assert!(parse(&json!({ "state": "idle", "live": true })).unwrap().live);
         let many = parse(&json!({ "state": "working", "items": (0..20).map(|i| json!({ "id": format!("c{i}"), "title": "t" })).collect::<Vec<_>>() })).unwrap();
         assert_eq!(many.items.len(), MAX_ITEMS);
         for bad in [json!({}), json!({ "state": "busy" }), json!({ "state": "idle", "items": "x" }), json!({ "state": "idle", "items": [{ "id": "../x", "title": "t" }] }), json!({ "state": "idle", "items": [{ "id": "c" }] })] {

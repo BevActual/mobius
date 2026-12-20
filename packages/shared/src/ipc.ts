@@ -158,7 +158,7 @@ export const channels = {
 
 export type CoreStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
-export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk';
+export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
 
 export interface FindRequest { tabId: string; text: string; forward: boolean; again: boolean }
 /** How a search in the page is going: which match is shown, out of how many. */
@@ -865,6 +865,32 @@ export interface LiveBarView {
   canStop: boolean;
   /** Mobius asking for, using or giving back the person's mouse or keyboard ("I need the mouse for a moment"). */
   borrow?: BorrowNotice | null;
+  /** A step waiting for the person's OK, or a question waiting for their answer: answered from the bar too. */
+  ask?: LiveAsk | null;
+  /** Something is waiting on the person (an ask, a countdown, their mouse or keyboard): shown even over a full-screen program. */
+  needsYou?: boolean;
+  /** Over other programs, nothing has happened for a while: only a small mark shows, at the edge of the screen. */
+  rest?: boolean;
+  /** Live is on but hears nothing until unmuted (the bar's Mute). */
+  muted?: boolean;
+}
+
+/**
+ * What Mobius is waiting on the person for, as the Live bar shows it. `id` is the request it answers, so a press on a
+ * bar drawn a moment ago never answers a newer ask.
+ */
+export interface LiveAsk {
+  id: number;
+  kind: 'approval' | 'question';
+  /** "Mobius wants to send the email “Dinner” to Priya", or the question. */
+  text: string;
+  /** The allow button's word: "Allow once", or the step's own when it can't be undone ("Send"). */
+  go: string;
+  canAlways: boolean;
+  /** Why it asks, when that is not the person: "Asked by text in Priya's mail, not by you." Or "Sending can't be undone." */
+  note: string | null;
+  /** The start of what it will send or write, so it is never allowed unseen. */
+  preview: string | null;
 }
 
 /** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
@@ -882,9 +908,18 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute'];
+
+/** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
+export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
+  // Older shells sent the action alone.
+  const v = (typeof value === 'string' ? { action: value } : value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (typeof v.action !== 'string' || !(LIVE_BAR_ACTIONS as readonly string[]).includes(v.action)) return null;
+  const action = v.action as LiveBarAction;
+  return typeof v.ask === 'number' && Number.isSafeInteger(v.ask) ? { action, ask: v.ask } : { action };
+}
 
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
@@ -1031,6 +1066,8 @@ export interface MobiusBridge {
     setOnTop(onTop: boolean): Promise<void>;
     /** Says when Little Mobius opens or closes. */
     onChange(listener: (open: boolean) => void): () => void;
+    /** In Little Mobius: it was brought forward by its key from anywhere, and the message box should take the keyboard. */
+    onKeys?(listener: () => void): () => void;
   };
   /**
    * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
@@ -1042,9 +1079,13 @@ export interface MobiusBridge {
     hide(): Promise<void>;
     push(view: LiveBarView): Promise<void>;
     last(): Promise<LiveBarView | null>;
-    onState(listener: (view: LiveBarView) => void): () => void;
-    act(action: LiveBarAction): Promise<void>;
-    onAct(listener: (action: LiveBarAction) => void): () => void;
+    /** In the bar's window and in Little Mobius; null when Live ends or Mobius comes to the front. */
+    onState(listener: (view: LiveBarView | null) => void): () => void;
+    /** `ask` is the request an answer is for (LiveAsk.id). */
+    act(action: LiveBarAction, ask?: number): Promise<void>;
+    onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
+    card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
     onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
     /** The person's answer to that ask: not now, or skip this step. */
@@ -3490,6 +3531,8 @@ export interface PreferencesSettings {
   quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
   keepAwake: boolean;
+  /** Mobius Live starts when you say "Hey Mobius" (only with listening on this computer). Off unless chosen. */
+  liveStartWord?: boolean;
   /** The day weeks start on in calendars and date pickers; `auto` follows the computer's region. */
   weekStart: WeekStartChoice;
   /** How times are written: `12` (1:00 PM), `24` (13:00), or `auto` as the computer writes them. */
@@ -3596,7 +3639,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3608,6 +3651,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   quietFrom: (v): v is string => isClock(v),
   quietTo: (v): v is string => isClock(v),
   keepAwake: isFlag,
+  liveStartWord: isFlag,
   weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
   clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
