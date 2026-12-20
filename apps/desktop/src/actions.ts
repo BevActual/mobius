@@ -83,6 +83,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'computer.open': return `open ${programName(s('app'))}`;
     case 'computer.focus': return `bring ${programName(s('app'))} to the front`;
     case 'computer.click': return `click ${s('control') ? quote(s('control'), 40) : 'a spot'} in ${programName(s('app'))}`;
+    case 'computer.click_at': return `click a spot in ${programName(s('app'))}`;
     case 'computer.type': return s('text') ? `type ${quote(s('text'), 40)} in ${programName(s('app'))}` : `type in ${programName(s('app'))}`;
     case 'computer.keys': return `press ${s('keys') || 'keys'} in ${programName(s('app'))}`;
     case 'computer.scroll': return `scroll in ${programName(s('app'))}`;
