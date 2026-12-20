@@ -2682,6 +2682,14 @@ impl Bridge {
                 }
             }
             "reopenClosed" => b.reopen_closed().map_or(Value::Null, |id| json!(id)),
+            // A private tab (Ctrl+Shift+N): an address opens in it, or the start page. Null where the engine has none.
+            "openPrivate" => {
+                let url = arg(0).as_str().map(str::trim).filter(|u| !u.is_empty()).and_then(|u| match mobius_browser::address::resolve_address(u) {
+                    mobius_browser::address::Address::Url(url) => Some(url),
+                    _ => None,
+                });
+                b.open_private(url.as_deref()).map_or(Value::Null, |id| json!(id))
+            }
             "duplicate" => tab().and_then(|t| b.duplicate(t)).map_or(Value::Null, |id| json!(id)),
             "pin" => {
                 if let (Some(t), Some(on)) = (tab(), arg(1).as_bool()) {

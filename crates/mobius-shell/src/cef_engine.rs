@@ -79,6 +79,8 @@ mod chromium {
         pub muted: Option<bool>,
         /// The page has finished loading once.
         pub loaded: bool,
+        /// A private tab: its page is made in the private request context (`Shared::private`).
+        pub private: bool,
         /// Mobius's own script world in the page (its execution context id), made once per document: the agent's reads
         /// and actions then take one call into the page rather than three. Gone when the page navigates.
         pub world: Option<Json>,
@@ -125,6 +127,9 @@ mod chromium {
         pub failed: AtomicBool,
         /// Whether Chromium's own download bubble has been turned off in the profile (see `hide_download_bubble`).
         pub bubble_off: AtomicBool,
+        /// The private tabs' request context: no folder, so cookies, cache and storage live in memory only. Made with the
+        /// first private page and let go when the last private tab closes, so the next private tab starts empty.
+        pub private: Mutex<Option<RequestContext>>,
         /// How long each call into a page takes, per DevTools method.
         pub link: crate::link_times::LinkTimes,
     }
@@ -534,12 +539,13 @@ mod chromium {
         impl LifeSpanHandler {
             fn on_before_popup(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _popup_id: i32, target_url: Option<&CefString>, _target_frame_name: Option<&CefString>, target_disposition: WindowOpenDisposition, _user_gesture: i32, _popup_features: Option<&PopupFeatures>, _window_info: Option<&mut WindowInfo>, _client: Option<&mut Option<Client>>, _settings: Option<&mut BrowserSettings>, _extra_info: Option<&mut Option<DictionaryValue>>, _no_javascript_access: Option<&mut i32>) -> i32 {
                 if let Some(target) = target_url.map(CefString::to_string) {
-                    let shared = self.shared.clone();
+                    let (shared, tab) = (self.shared.clone(), self.tab.clone());
                     // Shift+click asks for a new window: it opens in a peek instead.
                     let peek = target_disposition == WindowOpenDisposition::from(sys::cef_window_open_disposition_t::CEF_WOD_NEW_WINDOW);
                     later(move || {
                         if let Some(b) = shared.links.tabs() {
-                            if peek { b.new_window_peek(&target) } else { b.new_window(&target) }
+                            // A peek's page would be an ordinary one: from a private tab, the link opens as a private tab.
+                            if peek && !b.is_private(&tab) { b.new_window_peek(&target) } else { b.new_window_from(&tab, &target) }
                         }
                     });
                 }
@@ -688,9 +694,18 @@ mod chromium {
                     later(move || b.peek(None));
                     return 1;
                 }
-                let Some(bridge) = self.shared.links.bridge() else { return 0 };
                 let (control, alt, shift) = (event.modifiers & 4 != 0, event.modifiers & 8 != 0, event.modifiers & 2 != 0);
                 let key = u32::try_from(event.windows_key_code).unwrap_or(0);
+                // Ctrl+Shift+N opens a private tab, as in Chrome (whose own incognito window it would otherwise open).
+                if control && shift && !alt && key == u32::from(b'N')
+                    && let Some(b) = self.shared.links.tabs()
+                {
+                    later(move || {
+                        b.open_private(None);
+                    });
+                    return 1;
+                }
+                let Some(bridge) = self.shared.links.bridge() else { return 0 };
                 i32::from(bridge.page_key(key, control, alt, shift))
             }
         }
@@ -1000,9 +1015,33 @@ mod chromium {
         });
     }
 
+    /// Opens a private tab: as `open`, and its page is made in the private request context.
+    pub fn open_private(shared: &Arc<Shared>, tab: &str, url: &str) {
+        lock(&shared.tabs).entry(tab.to_owned()).or_default().private = true;
+        open(shared, tab, url);
+    }
+
+    /// The private tabs' request context, made the first time (on Chromium's UI thread). An empty `cache_path` is what
+    /// makes it keep everything in memory: Chrome's off-the-record profile.
+    fn private_context(shared: &Shared) -> Option<RequestContext> {
+        let mut private = lock(&shared.private);
+        if private.is_none() {
+            *private = request_context_create_context(Some(&RequestContextSettings::default()), None::<&mut RequestContextHandler>);
+        }
+        private.clone()
+    }
+
+    /// A tab closed: once no private tab is left, the private context is let go, and with it every cookie and cache
+    /// entry the private tabs had.
+    pub fn private_closed(shared: &Shared) {
+        if !lock(&shared.tabs).values().any(|t| t.private) {
+            lock(&shared.private).take();
+        }
+    }
+
     /// Makes the page of a tab that is waiting for one (see `open`), starting Chromium first if it is not running yet.
     pub fn make_page(shared: &Arc<Shared>, tab: &str) {
-        let Some(url) = lock(&shared.tabs).get_mut(tab).and_then(|s| s.pending.take()) else { return };
+        let Some((url, private)) = lock(&shared.tabs).get_mut(tab).and_then(|s| s.pending.take().map(|u| (u, s.private))) else { return };
         let start = lock(&shared.start).take();
         if let Some(start) = start {
             start();
@@ -1013,7 +1052,13 @@ mod chromium {
             let mut client = TabClient::new(shared.clone(), tab);
             let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
             let info = WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info };
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+            let mut context = if private { private_context(&shared) } else { None };
+            if private && context.is_none() {
+                // Never an ordinary page for a private tab: it stays empty rather than keep what it visits.
+                eprintln!("mobius: the private request context could not be made");
+                return;
+            }
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, context.as_mut());
         });
     }
 
@@ -1501,6 +1546,7 @@ impl CefEngine {
             interface: Default::default(),
             failed: AtomicBool::new(false),
             bubble_off: AtomicBool::new(false),
+            private: Mutex::default(),
             link: crate::link_times::LinkTimes::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
@@ -1693,6 +1739,8 @@ impl CefEngine {
             wait_answering(Duration::from_millis(50));
         }
         self.shared.interface.forget();
+        // The private context is let go before CEF goes: held past shutdown, letting it go later would touch freed memory.
+        lock(&self.shared.private).take();
         cef::shutdown();
         // "Clear cookies and site data when Mobius closes": Chromium has let go of its files now.
         if self.shared.links.bridge().is_some_and(|b| b.browser_settings().clear_on_exit) {
@@ -1749,6 +1797,11 @@ impl crate::engine::PageEngine for CefEngine {
 impl Engine for CefEngine {
     fn open(&self, tab: &str, url: &str) {
         chromium::open(&self.shared, tab, url);
+    }
+
+    fn open_private(&self, tab: &str, url: &str) -> bool {
+        chromium::open_private(&self.shared, tab, url);
+        true
     }
 
     fn extensions(&self) -> Vec<mobius_browser::extensions::Extension> {
@@ -1812,6 +1865,9 @@ impl Engine for CefEngine {
         }
         let state = lock(&self.shared.tabs).remove(tab);
         lock(&self.shared.finds).remove(tab);
+        if state.as_ref().is_some_and(|s| s.private) {
+            chromium::private_closed(&self.shared);
+        }
         if let Some(browser) = state.and_then(|s| s.browser) {
             let (shared, id) = (self.shared.clone(), browser.identifier());
             self.shared.ui(move || {
