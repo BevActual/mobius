@@ -51,7 +51,7 @@ a longer wait feel short.
 
    First PC test (2026-12-20, debug test copy, Sonnet): switch/next window 3 ms; click File 0.3-0.4 s; type 0.5 s;
    scroll 0.6-0.7 s; "open Calendar" / "New note" in Mobius 13-34 ms, no model turn. A step that changes nothing
-   still waits about 1.3-1.6 s for a change (next to cut). Game bench: Live 41 -> 48; Lights 2.71 -> 2.21 s, Sums
+   still waited about 1.3-1.6 s for a change; the wait for a change is now 0.7 s at most (was 1.2 s). Game bench: Live 41 -> 48; Lights 2.71 -> 2.21 s, Sums
    3.22 -> 2.83 s, Menus 4.93 -> 4.12 s per step; a click 912 -> 594 ms; the model's ~2.1 s per call unchanged.
 4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
    launcher's commands ("New note", "Today") or asks for an app by its own name ("open Calendar", "go to my mail")
