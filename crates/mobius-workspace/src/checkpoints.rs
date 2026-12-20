@@ -105,7 +105,14 @@ impl Checkpoints {
     /// is replaced with the files in that folder, listed the way `add -A` lists them (its own `.gitignore` and the
     /// default excludes leave out what they leave out), a repository inside one included.
     fn add_all(&self, folder: &Path, id: &str) -> Result<(), Error> {
-        self.git(folder, id, &["add", "-A", "--", "."])?;
+        let added = self.git(folder, id, &["add", "-A", "--verbose", "--", "."])?;
+        // A repository's folder is staged as one entry, which `add` names: when it named no folder, there is none
+        // to replace and the index need not be listed. That is one git run fewer for each checkpoint (a process
+        // start, 0.2 s and more on Windows).
+        let named_folder = added.lines().filter_map(|l| l.strip_prefix("add '")?.strip_suffix('\'')).any(|p| folder.join(p).is_dir());
+        if !named_folder {
+            return Ok(());
+        }
         let staged = self.git(folder, id, &["ls-files", "-s", "-z"])?;
         let mut links: Vec<String> = staged.split('\0').filter_map(|e| e.strip_prefix("160000 ")).filter_map(|e| e.split_once('\t').map(|(_, p)| p.to_owned())).collect();
         if links.is_empty() {
