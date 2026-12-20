@@ -39,6 +39,11 @@ viewer, picture-in-picture, F12 developer tools, tab search, reopen closed windo
   own window, which needs one Mobius per profile (single instance, tray and keys per profile).
 - Words typed in the address bar search the web with that engine, as other browsers do. Settings › Launcher ›
   Fallbacks › Words in the address bar can send them to Mobius instead.
+- 4: bookmarks keep **folders** (a path, "Bookmarks bar/Work"; Chrome's folders and order come over with them) and
+  sync with them. The **bookmarks bar** under the address shows the Bookmarks bar folder (its folders as menus, then its
+  pages, dragged to reorder); Ctrl+Shift+B shows or hides it, and it shows by itself once it holds something. The
+  **bookmarks manager** (Ctrl+Shift+O, Settings › Browser › Bookmarks) lists pages by folder: move, rename, remove,
+  new folder, rename or delete a folder.
 
 ## Known gaps, said plainly
 

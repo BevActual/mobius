@@ -346,3 +346,14 @@
 /* Chrome extensions' toolbar buttons (Chromium only): their own pictures at the toolbar's icon size. */
 .browser-extensions img { width: 16px; height: 16px; display: block; }
 .browser-extension-letter { width: 16px; height: 16px; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--radius-control); background: var(--side-hover); color: var(--ink); }
+
+/* The bookmarks bar under the address (BookmarksBar.tsx): one quiet row over the page, which starts under it. */
+.bookmarks-bar { position: absolute; inset: 0 0 auto 0; height: 30px; display: flex; align-items: center; gap: 2px; padding: 0 8px; overflow: hidden; border-bottom: var(--hairline-w) solid var(--line); background: var(--bg); z-index: 1; }
+.bookmarks-bar-item { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 180px; height: 24px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-decoration: none; cursor: default; }
+.bookmarks-bar-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmarks-bar-item:hover, .bookmarks-bar-item:focus-visible { background: var(--side-hover); }
+.bookmarks-bar-item[data-dragging] { opacity: 0.5; }
+.bookmarks-bar-item svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.bookmarks-bar-chip { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--field); color: var(--muted); font-size: 9px; font-weight: 600; }
+.bookmarks-bar-empty { color: var(--muted); font-size: var(--fs-sm); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.browser-under-bar { position: absolute; inset: 30px 0 0 0; }

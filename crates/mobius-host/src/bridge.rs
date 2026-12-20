@@ -1235,8 +1235,31 @@ impl Bridge {
             ("bookmarks", "get") => {
                 let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();
                 let b = lock(&self.bookmarks);
-                let rows = if query.trim().is_empty() { b.list(500) } else { b.search(&query, 500) };
+                let rows = if query.trim().is_empty() { b.list(mobius_store::bookmarks::MAX_BOOKMARKS) } else { b.search(&query, 500) };
                 Ok(Value::Array(rows.iter().map(|e| e.to_json()).collect()))
+            }
+            // The bookmarks manager and the bookmarks bar: folders, a page's place and name.
+            ("bookmarks", "folders") => Ok(json!(lock(&self.bookmarks).folders())),
+            ("bookmarks", "place") => {
+                let (url, folder) = (arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                let placed = lock(&self.bookmarks).place(url, folder, arg(2).as_str());
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(placed))
+            }
+            ("bookmarks", "rename") => {
+                let renamed = lock(&self.bookmarks).rename(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(renamed))
+            }
+            ("bookmarks", "renameFolder") => {
+                let moved = lock(&self.bookmarks).rename_folder(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(moved))
+            }
+            ("bookmarks", "removeFolder") => {
+                let gone = lock(&self.bookmarks).remove_folder(arg(0).as_str().unwrap_or(""));
+                (self.emit)("mobius:bookmarks-changed", Value::Null);
+                Ok(json!(gone))
             }
             ("bookmarks", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.bookmarks).remove(url), "bookmarks-changed")),
             // Settings > Browser > Bring over: bookmarks and history from Chrome, Edge or Brave on this computer.

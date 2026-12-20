@@ -1,4 +1,4 @@
-import type { KeyPress } from '@mobius/shared';
+import { actionForPress, type KeyPress, type KeyBindings } from '@mobius/shared';
 
 /**
  * Shortcuts pressed while the window is still reading the person's saved ones. They are kept, then answered with the saved
@@ -28,6 +28,15 @@ export function stillFresh(kept: EarlyPress[], now: number): KeyPress[] {
 /** A key press as the shortcuts read it. */
 export function pressOf(event: { code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): KeyPress {
   return { code: event.code, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, shift: event.shiftKey };
+}
+
+// The shell's shortcuts as the person set them, kept up to date by App: an app's own key (the Browser's Ctrl+Shift+O, say)
+// stands aside for a press the person gave to a shell shortcut.
+let shellBindings: KeyBindings | null = null;
+export function setShellBindings(bindings: KeyBindings): void { shellBindings = bindings; }
+/** Whether this press is one of the shell's shortcuts as the person set them. */
+export function isShellShortcut(event: { code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
+  return shellBindings !== null && actionForPress(shellBindings, pressOf(event)) !== null;
 }
 
 // From the moment the interface loads, before React has drawn anything, presses that could be shortcuts are kept here.
