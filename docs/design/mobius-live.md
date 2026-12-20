@@ -31,7 +31,7 @@ replaces the small working pill in the title row.
   the request it answers, so a press on a bar drawn a moment ago never answers a newer one, and Mobius's own clicks are
   refused where the bar is, so it can never answer its own ask.
 - **Buttons**, only when they apply: Take over (while it works), Hand back (while you have control), Stop (Esc twice),
-  End (stop listening).
+  Mute (Live stays on but hears nothing until unmuted, and the quiet doesn't end it), End (stop listening).
 
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
@@ -70,4 +70,5 @@ speaks.
    as the talk-from-anywhere keys do. While it is on, Show Mobius Live opens the card, ready to type in.
 8. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-9. Later: a hands-free start word and the bar's own push-to-mute.
+9. Built: Mute on the bar, the card and over other programs. The microphone's sound is switched off at its source.
+10. Later: a hands-free start word.
