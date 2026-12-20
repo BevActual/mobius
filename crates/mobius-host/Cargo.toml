@@ -32,7 +32,7 @@ png = "0.18"
 percent-encoding = "2"
 url = "2"
 # Passwords (Apps lead): KeePass .kdbx vaults. MIT; its crypto crates are MIT/Apache.
-keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp"] }
+keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
 zeroize = "1"
 uuid = "1"
 # Code's project search: patterns the person types (already in the build through other crates).

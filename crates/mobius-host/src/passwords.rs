@@ -91,6 +91,9 @@ struct Pending {
     already: Vec<bool>,
 }
 
+/// The workspace folder vaults are kept in to sync (mobius_sync::round::FOLDERS).
+pub const SYNCED_FOLDER: &str = "passwords";
+
 pub struct Passwords {
     dir: PathBuf,
     open: Mutex<Option<Vault>>,
@@ -197,12 +200,74 @@ impl Passwords {
         }
         let vault = open.as_mut().ok_or(LOCKED)?;
         vault.used = Instant::now();
+        // A sync (or KeePassXC) changed the file: its changes come in first, and copies a sync kept beside it.
+        let _ = catch_up(vault);
         f(vault)
+    }
+
+    /// Where vaults that sync with the person's other computers are kept: the workspace's `passwords` folder, which
+    /// their Mobius server carries as it does every app's folder. The vaults are KeePass files, sealed by their own
+    /// main password as well as by sync.
+    fn synced_folder(&self) -> PathBuf {
+        self.dir.join("workspace").join(SYNCED_FOLDER)
+    }
+
+    /// Vaults that came from another computer through sync go on the list by themselves.
+    fn adopt_synced(&self) {
+        let Ok(dir) = fs::read_dir(self.synced_folder()) else { return };
+        let mut found: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "kdbx") && p.is_file() && copy_of(p).is_none()).collect();
+        found.sort();
+        let known: Vec<PathBuf> = self.vault_paths().iter().map(|p| fs::canonicalize(p).unwrap_or_else(|_| p.clone())).collect();
+        for p in found {
+            let real = fs::canonicalize(&p).unwrap_or(p);
+            if !known.contains(&real) {
+                let _ = self.remember(&real);
+            }
+        }
+    }
+
+    /// Moves a vault into the synced folder, so it reaches the person's other computers (it opens there with the
+    /// same main password). It keeps its place on the list; the open vault follows it.
+    pub fn sync_vault(&self, index: usize) -> Res<Value> {
+        let from = self.vault_paths().get(index).cloned().ok_or("that vault is not on the list")?;
+        let folder = self.synced_folder();
+        if from.parent().map(|d| fs::canonicalize(d).ok()) == Some(fs::canonicalize(&folder).ok()) && fs::canonicalize(&folder).is_ok() {
+            return Ok(self.vaults());
+        }
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let stem = from.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Passwords".into());
+        let mut to = folder.join(format!("{stem}.kdbx"));
+        let mut n = 2;
+        while to.exists() {
+            to = folder.join(format!("{stem} {n}.kdbx"));
+            n += 1;
+        }
+        if fs::rename(&from, &to).is_err() {
+            // Another drive: copied whole and checked, then the old one goes.
+            fs::copy(&from, &to).map_err(|e| e.to_string())?;
+            if fs::read(&from).map_err(|e| e.to_string())? != fs::read(&to).map_err(|e| e.to_string())? {
+                let _ = fs::remove_file(&to);
+                return Err("the vault could not be copied whole".into());
+            }
+            fs::remove_file(&from).map_err(|e| e.to_string())?;
+        }
+        let mut settings = self.settings();
+        if let Some(entry) = settings["vaults"].as_array_mut().and_then(|l| l.get_mut(index)) {
+            entry["path"] = json!(to.to_string_lossy().trim_start_matches(r"\\?\").to_owned());
+        }
+        self.write_settings(&settings)?;
+        if let Some(v) = self.guard().as_mut().filter(|v| v.index == index) {
+            v.path = to;
+            v.stamp = stamp(&v.path);
+        }
+        Ok(self.vaults())
     }
 
     /// The vaults, which one is open, and the lock time.
     #[must_use]
     pub fn vaults(&self) -> Value {
+        self.adopt_synced();
+        let synced = fs::canonicalize(self.synced_folder()).ok();
         let open = self.guard().as_ref().map(|v| v.index);
         let settings = self.settings();
         let list = settings["vaults"].as_array().cloned().unwrap_or_default();
@@ -214,6 +279,7 @@ impl Passwords {
                 "there": p.is_file(),
                 "keyFile": key.as_ref().map(|k| k.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
                 "keyFileThere": key.as_ref().map(|k| k.is_file()),
+                "synced": synced.is_some() && p.parent().and_then(|d| fs::canonicalize(d).ok()) == synced,
             })
         }).collect();
         json!({ "vaults": vaults, "open": open, "lockMinutes": settings["lockMinutes"].as_u64().unwrap_or(DEFAULT_LOCK_MINUTES) })
@@ -361,7 +427,9 @@ impl Passwords {
                 format!("The vault could not be opened ({e}).")
             }
         })?;
-        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None, key_file });
+        let mut vault = Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None, key_file };
+        let _ = take_copies(&mut vault);
+        *self.guard() = Some(vault);
         Ok(self.vaults())
     }
 
@@ -859,9 +927,67 @@ fn bin_ids(db: &Database) -> HashSet<GroupId> {
     }).unwrap_or_default()
 }
 
+/// The vault's file as it is on disk, opened with the open vault's key.
+fn read_disk(v: &Vault, path: &Path) -> Res<Database> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    Database::open(&mut file, key_of(&v.password, v.key_file.as_deref().map(Vec::as_slice))).map_err(|e| e.to_string())
+}
+
+/// The file changed elsewhere (another computer through sync, or KeePassXC): its version becomes the open one, with
+/// what this one had that it lacks merged in (KeePass's own merge, by entry, newest change winning). True when this
+/// one added something, so the merged vault must be written for the others to have it.
+fn merged_with_disk(v: &mut Vault) -> Res<bool> {
+    let mut theirs = read_disk(v, &v.path)?;
+    let log = theirs.merge(&v.db).map_err(|e| format!("the vault's two versions could not be merged ({e})"))?;
+    v.db = theirs;
+    v.stamp = stamp(&v.path);
+    Ok(!log.events.is_empty())
+}
+
+/// What a sync names the copy it keeps when two computers changed a file at once: `Passwords (2).kdbx`. The number.
+fn copy_of(path: &Path) -> Option<u32> {
+    let stem = path.file_stem()?.to_str()?;
+    let n = stem.strip_suffix(')')?.rsplit_once(" (")?.1;
+    n.parse().ok()
+}
+
+/// Copies a sync kept beside the vault (`Name (2).kdbx`) that open with the same key are merged in and removed.
+fn take_copies(v: &mut Vault) -> Res<bool> {
+    let (Some(dir), Some(stem)) = (v.path.parent(), v.path.file_stem().and_then(|s| s.to_str()).map(str::to_owned)) else { return Ok(false) };
+    let Ok(read) = fs::read_dir(dir) else { return Ok(false) };
+    let copies: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| {
+        p.extension().is_some_and(|x| x == "kdbx") && copy_of(p).is_some() && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.rsplit_once(" (").is_some_and(|(base, _)| base == stem))
+    }).collect();
+    let mut took = false;
+    for copy in copies {
+        // A copy that doesn't open with this key is someone else's vault: it stays.
+        let Ok(other) = read_disk(v, &copy) else { continue };
+        v.db.merge(&other).map_err(|e| format!("a copy of the vault could not be merged ({e})"))?;
+        write_vault(v, false)?;
+        fs::remove_file(&copy).map_err(|e| e.to_string())?;
+        took = true;
+    }
+    Ok(took)
+}
+
+/// Brings the open vault up to date with its file and the copies beside it.
+fn catch_up(v: &mut Vault) -> Res<()> {
+    // A sync that keeps a copy also changes the file itself, so copies are looked for only then (opening one costs a
+    // key derivation).
+    if stamp(&v.path) == v.stamp {
+        return Ok(());
+    }
+    if merged_with_disk(v)? {
+        write_vault(v, false)?;
+    }
+    take_copies(v)?;
+    Ok(())
+}
+
 fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
     if !new && stamp(&v.path) != v.stamp {
-        return Err("The vault's file changed elsewhere since it was opened. Lock it and open it again to see those changes; nothing was saved.".into());
+        // Written elsewhere since it was read here: theirs and ours are merged, and that is written.
+        merged_with_disk(v).map_err(|_| "The vault's file changed elsewhere since it was opened and the two couldn't be merged. Lock it and open it again; nothing was saved.".to_owned())?;
     }
     let part = v.path.with_extension("kdbx.part");
     {
@@ -1012,17 +1138,91 @@ mod tests {
         assert_eq!(asked.len(), 2);
     }
 
+    fn titles(p: &Passwords) -> Vec<String> {
+        let mut t: Vec<String> = p.list().unwrap()["entries"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_owned()).collect();
+        t.sort();
+        t
+    }
+
     #[test]
-    fn a_file_changed_elsewhere_is_not_written_over() {
+    fn a_file_changed_elsewhere_is_merged_with_this_one_not_written_over() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
         p.create("Work", "pw", None).unwrap();
+        p.save_entry(&json!({ "title": "Mail", "password": "a" })).unwrap();
         let file = dir.path().join("Passwords/Work.kdbx");
-        // Another program saves the vault (a newer time on the file).
+        // Another program (or computer) opens the same file and saves an entry of its own.
+        let other_dir = tempfile::tempdir().unwrap();
+        let other = Passwords::new(other_dir.path(), quiet());
+        other.add_existing(&file).unwrap();
+        other.unlock(0, "pw").unwrap();
+        other.save_entry(&json!({ "title": "Bank", "password": "b" })).unwrap();
+        // This one saves on top: both entries are kept, here and in the file.
+        p.save_entry(&json!({ "title": "Shop", "password": "c" })).unwrap();
+        assert_eq!(titles(&p), ["Bank", "Mail", "Shop"]);
+        other.lock();
+        other.unlock(0, "pw").unwrap();
+        assert_eq!(titles(&other), ["Bank", "Mail", "Shop"]);
+        // A change elsewhere shows up here without saving anything.
+        other.save_entry(&json!({ "title": "Forum", "password": "d" })).unwrap();
+        assert_eq!(titles(&p), ["Bank", "Forum", "Mail", "Shop"]);
+    }
+
+    #[test]
+    fn a_vault_moves_into_sync_and_the_copy_a_sync_kept_is_merged_in_and_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw", None).unwrap();
+        p.save_entry(&json!({ "title": "Mail", "password": "a" })).unwrap();
+        assert_eq!(p.vaults()["vaults"][0]["synced"], false);
+        let v = p.sync_vault(0).unwrap();
+        assert_eq!(v["vaults"][0]["synced"], true);
+        assert_eq!(v["vaults"].as_array().unwrap().len(), 1);
+        let file = dir.path().join("workspace/passwords/Home.kdbx");
+        assert!(file.is_file() && !dir.path().join("Passwords/Home.kdbx").exists());
+        // The open vault followed it; saving goes to the new place.
+        p.save_entry(&json!({ "title": "Bank", "password": "b" })).unwrap();
+        assert_eq!(titles(&p), ["Bank", "Mail"]);
+
+        // Two computers saved at once: sync kept the other one's change beside it as "Home (2).kdbx".
+        let other_dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("workspace/passwords/Home (2).kdbx");
+        fs::copy(&file, &copy).unwrap();
+        let other = Passwords::new(other_dir.path(), quiet());
+        other.add_existing(&copy).unwrap();
+        other.unlock(0, "pw").unwrap();
+        other.save_entry(&json!({ "title": "Shop", "password": "c" })).unwrap();
+        other.lock();
+        // The copy isn't listed as a vault of its own.
+        assert_eq!(p.vaults()["vaults"].as_array().unwrap().len(), 1);
+        p.save_entry(&json!({ "title": "Forum", "password": "d" })).unwrap();
         let later = SystemTime::now() + Duration::from_secs(5);
         fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
-        let refused = p.save_entry(&json!({ "title": "x" })).unwrap_err();
-        assert!(refused.contains("changed elsewhere"), "{refused}");
+        assert_eq!(titles(&p), ["Bank", "Forum", "Mail", "Shop"]);
+        assert!(!copy.exists());
+        p.lock();
+        p.unlock(0, "pw").unwrap();
+        assert_eq!(titles(&p), ["Bank", "Forum", "Mail", "Shop"]);
+    }
+
+    #[test]
+    fn a_vault_that_came_through_sync_goes_on_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = Passwords::new(dir.path(), quiet());
+        first.create("Home", "pw", None).unwrap();
+        first.sync_vault(0).unwrap();
+        // The other computer's workspace now has the file; its list picks it up.
+        let other_dir = tempfile::tempdir().unwrap();
+        let folder = other_dir.path().join("workspace/passwords");
+        fs::create_dir_all(&folder).unwrap();
+        fs::copy(dir.path().join("workspace/passwords/Home.kdbx"), folder.join("Home.kdbx")).unwrap();
+        fs::write(folder.join("Home (2).kdbx"), "a copy").unwrap();
+        let other = Passwords::new(other_dir.path(), quiet());
+        let v = other.vaults();
+        assert_eq!(v["vaults"].as_array().unwrap().len(), 1, "{v}");
+        assert_eq!(v["vaults"][0]["synced"], true);
+        other.unlock(0, "pw").unwrap();
+        assert_eq!(other.vaults()["vaults"].as_array().unwrap().len(), 1);
     }
 
     #[test]
