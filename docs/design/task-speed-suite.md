@@ -1,0 +1,109 @@
+# Task speed suite
+
+Andrew, 2026-12-20: "We should figure out test we can do to improve speeds for various tasks and research into how we
+can continue to improve mobius speed at accomplishing tasks." The [game bench](live-game-bench.md) measures Mobius
+Live playing games. This suite measures everyday work: a dozen tasks a person asks Mobius for, on seeded test data,
+each timed, checked and split into where the time went. It runs every release beside the bench, and every speed idea
+is tried as an A/B on it before it ships. See [instant.md](instant.md) for the speed work it measures.
+
+## The tasks
+
+`scripts/task-speed/tasks.mjs` holds each task: the files it starts from, what is said to Mobius, a target time, and a
+check that reads the workspace files Mobius left (never the model's own word that it did the work).
+
+| Task | What it tests | Said to Mobius | Target |
+| --- | --- | --- | --- |
+| answer | the model alone, no tools | What's 18% of 2,450? | 2 s |
+| note-find | find a fact in the notes | What's the phone number for Northwind Packaging? | 4 s |
+| note-new | write a note | Make a note called Launch checklist with 5 bullet points... | 6 s |
+| task-add | a task with a spoken date | Add a task to call the bank on Friday. | 4 s |
+| tasks-from-note | read one app, write another | Turn the action items in my Team sync note into tasks. | 8 s |
+| event-add | an event with a spoken date and time | Put a dentist appointment in my calendar next Tuesday at 3 pm. | 5 s |
+| sheet-question | read a sheet and answer | In my Expenses sheet, which month did I spend the most? | 5 s |
+| sheet-total | change a sheet | Add a total row at the bottom of my Expenses sheet. | 8 s |
+| files-rename | many changes at once | Rename the 20 photos in the Lisbon trip folder... | 10 s |
+| doc-summary | read a file, write a note | Summarise the Q3 review in my Reports folder into a note... | 10 s |
+| chain | several apps in one ask | Read my Offsite plan note, then put the offsite in my calendar and add a task... | 12 s |
+| web-summary (extra) | read a web page | Read https://example.com and tell me in one sentence... | 6 s |
+
+Each task is timed from the message being sent to the turn being over. Its score (0-100) is right or wrong times speed,
+where speed is 1 at or under the target and target / time past it, as in the game bench. The **speed score** is the
+average. Targets are where Mobius should feel quick, not where it is now.
+
+## Where the time goes
+
+Every task's result splits its time, from the turn's rows in `turn-timings.jsonl`:
+
+- **model**: the model rounds (start-up, thinking, writing), with rounds, tokens in/cached/out and tools offered;
+- **own**: Mobius running tools, from each call to its result, less the waiting inside them;
+- **wait**: waiting inside tools: a computer step waiting for the window to change and hold still, and questions to
+  the person (the suite answers yes at once, so it is mostly the time to ask);
+- **other**: the rest: the message getting to the core, the gaps between rounds, the window seeing the end.
+
+`steps` lists each model round and tool in order with its time. Computer steps also give `read_ms` (reading the window
+before), `act_ms` (bringing it forward and acting) and `wait_ms` (the change wait); these are new in the host's tool
+rows (`computer::take_spent`), so the game bench's jsonl splits the same way.
+
+## How a run goes
+
+Launch runs it on Andrew's PC from the repo, on a test copy with its own data folder (`MOBIUS_TEST=1`). It never
+touches his own Mobius. The data folder is made by the script and its workspace is emptied before each task.
+
+```
+node scripts/task-speed/selftest.mjs                      # the checks themselves, no Mobius, no model
+node scripts/task-speed/stand-in.mjs 18431                 # in another terminal: the instant stand-in model
+node scripts/task-speed/run.mjs --agent-url http://127.0.0.1:18431/v1 --agent-model stand-in --release 0.1.40 --variant floor
+node scripts/task-speed/run.mjs --agent-url http://127.0.0.1:8080/v1 --agent-model qwen3.5-9b --release 0.1.40
+node scripts/task-speed/compare.mjs <results.json> [more results.json ...]
+```
+
+- **The floor (free, every release).** The stand-in model does each task the shortest right way and answers at once,
+  so model time is about 0 and the run measures Mobius alone: tools, rounds, checkpoints, the window. It should score
+  100 and 11/11 right; if a task goes wrong with it, Mobius broke, not the model.
+- **Local model (free).** The local Qwen through llama-server, `--agent-url`.
+- **Claude (with Andrew's yes each time).** `--claude <path to claude.exe>` lets the test copy use Claude Code; choose
+  the model once with `--setup` (opens the test copy's window; close it when done). It uses his Claude plan, so each
+  run needs his own yes in the Launch thread.
+
+Options: `--exe` (the program, default `target/release/mobius-shell`), `--engine webview|cef`, `--bridge` (the dev
+bridge, no window; how the suite is checked in the cloud), `--only <ids>`, `--extra` (the web task), `--repeat <n>`
+(median of n runs; use 3 for A/Bs), `--timeout <s>`, `--out <file>`. Results go to `task-speed-<release>[-<variant>].json`
+in the data folder; save them in `mobius-moments\scratch\task-speed\` on the PC next to the bench results.
+
+## A/B ideas to try on it
+
+Each is tried as two runs on the same tasks (`--variant`, `--repeat 3`) and kept only if the speed score rises with
+no task going wrong. The first two can be tried with flags today; the rest need building first.
+
+| # | Idea | How it is tried | Why it may help |
+| --- | --- | --- | --- |
+| 1 | Only the tools a task needs | `--only-needed-tools` vs not | Every call sends all 44+ tools (about 29k tokens); fewer tokens in is a faster first word. Sheets tools are held back now, so a Sheets task spends one extra model round on `tools.add` (seen with the stand-in: 3 rounds, 2 with the tools offered). |
+| 2 | A fresh chat per task | default vs `--one-chat` | Launch's bench data: context grew 15k to 100k+ tokens in one chat, and calls slow down as it grows (arXiv 2506.16042). |
+| 3 | No checkpoint after looks and computer steps | 0.1.40 vs this PR | Launch measured about 0.28 s for each, after every computer step, look and focus. Built in this PR. |
+| 4 | Terse replies | a system line asking for action-only replies | Output tokens cost the most time a token; a click is about 110-125 tokens now. |
+| 5 | Several actions in one call | `computer.steps` and side-by-side tool calls | Fewer model rounds (about 4x fewer in arXiv 2611.35786). With the stand-in, two side-by-side writes still ran one after the other (175 ms each, debug): run independent writes at once. |
+| 6 | A fast model first, the chosen one when needed | a router in the engine | Small models are faster a token, but on the game bench Haiku scored 44 vs Sonnet 51 (more tokens, more reads), so it has to win here too. |
+| 7 | Speculative next action | start the likely next read while the model thinks | Up to 55% of next actions guessed right (arXiv 2510.04371). Reads only, never writes. |
+| 8 | End the change wait on UI Automation events | settle() listens instead of polling | Launch on Edge: clicks' last event at about 0.22 s while Mobius waited about 0.72 s. |
+| 9 | More reflexes | "type X and press Enter", "press Down 3 times", "find X in the list and click it" | No model call at all for plain commands (instant.md layer 2). |
+| 10 | Answer in the same round | let the last tool's result carry the answer for simple writes | Most write tasks take 2 rounds: act, then say so. A finished turn could be said by the app ("Added Call the bank, due Friday"). |
+
+Research behind these: OSWorld-Human (arXiv 2506.16042: model time is 75-94% of agent time, and later steps are up to
+3x slower as context grows), arXiv 2607.22689, 2611.35786 (several actions a call), 2603.12823 (fast model first,
+escalate), 2510.04371 (speculative actions), and [instant.md](instant.md) for what people feel as instant (a visible
+start within 100-200 ms, a step under about 1 s).
+
+## First numbers
+
+The stand-in floor on the dev bridge in the cloud (debug build, Linux, 2026-12-20): 11/11 right, speed score 100.
+Mobius's own time per task was 0.03-0.5 s: about 0.07 s to read a file, 0.17 s for each write (a checkpoint each),
+and writes asked for side by side ran one after the other. The PC release build is the number to track.
+
+On the PC (release build, PR 1722 at 7a123974, Launch, 2026-12-20): selftest 12/12; stand-in floor 11/11 right, speed
+97, over the window's debugging port. Qwen3.5 9B (thinking off), one run each: plain 55 (7/11), `--only-needed-tools` 67
+(8/11; sheet-question 12.4 s and 7 rounds to 6.8 s and 3), `--one-chat` 54 (7/11). Every run put "Friday" and "next
+Tuesday" in the wrong year: the date was only in clock.now. Fixed after in the same PR: each turn's instructions now
+say today's date. Checkpoint skip, before and after: computer.windows 331 to 1 ms, front 374 to about 37 ms, click by
+name 720 to about 440 ms, arrow key 727 to about 420 ms. Left: the first front of a turn is still 300-350 ms (likely
+the checkpoint before the turn), the change wait (last UIA event at 0.26-0.31 s), files.move slowing with each noted
+move (0.8 s to 19 s over 8 renames, sent to the Builder) and about 0.65 s for a write's checkpoint on Windows.

@@ -678,7 +678,13 @@ impl Extension for Agent {
                     return Err(ExtensionError::invalid_params("the model must be a name of 1 to 200 characters"));
                 }
                 // A turn's own instructions add to the usual ones; they never replace them (and the safety rules in them).
-                let system = p.system.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|extra| format!("{}\n\n{extra}", self.base_system));
+                // And every turn is told today's date: only the day, so the instructions stay the same all day for the prompt cache.
+                let extra = p.system.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                let today = mobius_core::builtin::today_line_now();
+                let system = (!self.base_system.is_empty()).then(|| match extra {
+                    Some(extra) => format!("{}\n\n{extra}\n\n{today}", self.base_system),
+                    None => format!("{}\n\n{today}", self.base_system),
+                });
                 if p.images.len() > mobius_agent::engine::MAX_IMAGES || !p.images.iter().all(|u| mobius_agent::engine::image_ok(u)) {
                     return Err(ExtensionError::invalid_params("pictures are at most four PNG, JPEG, WebP or GIF data URLs"));
                 }

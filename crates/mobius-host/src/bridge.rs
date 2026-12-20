@@ -376,11 +376,16 @@ struct StepMark {
 }
 
 /// Whether a tool may change the workspace, so its step gets a checkpoint of its own after it. Reading calls (named
-/// like `files.read` or `tasks.list`), the browser's, the web's and other programs' (MCP) tools do not.
+/// like `files.read` or `tasks.list`), checks and looks (`look.check`, `audio.picture`), showing things (`show.*`),
+/// the browser's, the web's, other programs' (MCP) tools and computer control do not. A checkpoint costs about 0.3 s
+/// even on a small workspace (measured on Andrew's PC), so a Live turn of twenty clicks lost six seconds to them; what
+/// another program saves into the workspace is still in the turn's own changes, which end with a checkpoint.
 fn may_change_workspace(tool: &str) -> bool {
     let verb = tool.rsplit('.').next().unwrap_or(tool);
     let reading = matches!(verb, "read" | "list" | "search" | "get" | "find" | "now" | "output" | "status" | "tabs" | "info" | "query" | "preview");
-    !(reading || tool.starts_with("browser.") || tool.starts_with("web.") || mobius_mcp::hub::is_mcp_tool(tool))
+    let looking = matches!(verb, "check" | "calc" | "analyze" | "picture" | "listen" | "free" | "suggest" | "similar" | "compare" | "everything");
+    let elsewhere = ["browser.", "web.", "computer.", "show."].iter().any(|p| tool.starts_with(p));
+    !(reading || looking || elsewhere || mobius_mcp::hub::is_mcp_tool(tool))
 }
 
 /// An app's top workspace folder as a Keep names it, such as `tasks/`.
@@ -1141,9 +1146,11 @@ impl Bridge {
                 let Some(computer) = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)) else { return Ok(json!({ "done": false })) };
                 let said: String = arg(0).as_str().unwrap_or_default().chars().take(crate::computer::MAX_TYPED).collect();
                 let started = std::time::Instant::now();
+                let _ = crate::computer::take_spent();
                 let result = crate::computer::reflex(computer.as_ref(), &said);
+                let spent = crate::computer::take_spent();
                 if let Some(result) = &result {
-                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": result.is_ok() }));
+                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": result.is_ok(), "read_ms": spent.read_ms, "act_ms": spent.act_ms, "wait_ms": spent.wait_ms }));
                 }
                 Ok(match result {
                     None => json!({ "done": false }),
@@ -2929,6 +2936,7 @@ impl Bridge {
         // How long each tool took, when it was a second or more: a turn whose reply never came can be traced to it.
         // One that is still running after a few seconds is said too, with the step it is on, as it may never end.
         let started = std::time::Instant::now();
+        let _ = crate::computer::take_spent();
         let name = params.get("tool").and_then(Value::as_str).unwrap_or("?").to_owned();
         let stage = Arc::new(std::sync::atomic::AtomicU8::new(0));
         let watched = (stage.clone(), name.clone());
@@ -2950,7 +2958,15 @@ impl Bridge {
         }
         stage.store(2, std::sync::atomic::Ordering::Relaxed);
         slow("tool", &name, started);
-        self.note_timing(json!({ "step": "tool", "conversation": params["conversation"], "name": name, "ms": started.elapsed().as_millis(), "ok": out.is_ok() }));
+        let mut row = json!({ "step": "tool", "conversation": params["conversation"], "name": name, "ms": started.elapsed().as_millis(), "ok": out.is_ok() });
+        // A computer step says where its time went: reading the window, acting (with bringing it forward), waiting for it.
+        let spent = crate::computer::take_spent();
+        if spent != crate::computer::Spent::default() {
+            row["read_ms"] = json!(spent.read_ms);
+            row["act_ms"] = json!(spent.act_ms);
+            row["wait_ms"] = json!(spent.wait_ms);
+        }
+        self.note_timing(row);
         out
     }
 
@@ -3081,10 +3097,13 @@ impl Bridge {
     }
 
     fn run_host_tool(&self, params: &Value, stage: &std::sync::atomic::AtomicU8) -> Result<Value, String> {
-        // Nothing runs before the checkpoint at the start of the turn is taken.
-        let waited = std::time::Instant::now();
-        wait_for_marks(&self.marking);
-        slow("tool", "waiting for the checkpoint before the turn", waited);
+        // Nothing that may change the workspace runs before the checkpoint at the start of the turn is taken. Reads,
+        // looks and computer steps don't wait for it: on the PC the first computer.front of a turn waited 0.3 s.
+        if params.get("tool").and_then(Value::as_str).is_none_or(may_change_workspace) {
+            let waited = std::time::Instant::now();
+            wait_for_marks(&self.marking);
+            slow("tool", "waiting for the checkpoint before the turn", waited);
+        }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
         let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
@@ -8966,6 +8985,26 @@ mod tool_schema_tests {
             empty_enums(&tool, &name, &mut found);
         }
         assert!(found.is_empty(), "empty enum values (every Antigravity turn fails with these): {found:?}");
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_tests {
+    #[test]
+    fn only_steps_that_may_change_the_workspace_take_a_checkpoint() {
+        for tool in ["files.write", "files.move", "tasks.add", "calendar.add", "sheets.write", "design.edit", "pdf.fill", "code.test"] {
+            assert!(super::may_change_workspace(tool), "{tool} changes the workspace");
+        }
+        for tool in ["files.read", "notes.search", "computer.front", "computer.windows", "computer.look", "computer.click", "computer.keys", "show.point", "show.note", "look.check", "facts.calc", "calendar.free", "sheets.analyze", "search.everything", "browser.click", "web.read"] {
+            assert!(!super::may_change_workspace(tool), "{tool} leaves the workspace as it was");
+        }
+        // Every host tool, so a new one that writes isn't named like a reading one.
+        for tool in super::host_tools() {
+            let name = tool["name"].as_str().unwrap_or_default();
+            if tool["capability"].as_str().is_some_and(|c| c.ends_with(".write")) && !name.starts_with("computer.") {
+                assert!(super::may_change_workspace(name), "{name} writes but takes no checkpoint");
+            }
+        }
     }
 }
 

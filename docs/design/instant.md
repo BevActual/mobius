@@ -103,3 +103,8 @@ The game bench (live-game-bench.md) is the measure for Live: its median step tim
 (Lights 2.0 s, Sums 2.5 s, Maze 1.2 s, Menus 4.0 s). The speed test (scripts on the PC, scratch\speed-test) is the
 measure for typed turns. turn-timings.jsonl now also records each reflex (`step: "reflex"`, its time and whether it
 worked).
+
+The task speed suite ([task-speed-suite.md](task-speed-suite.md), `scripts/task-speed`) is the measure for everyday
+work: a dozen seeded tasks (notes, tasks, calendar, sheets, files, a chain across apps), each checked from the files it
+left and split into model, own and wait time, with an instant stand-in model for Mobius's own floor. Speed ideas are
+tried there as A/Bs before they ship.
