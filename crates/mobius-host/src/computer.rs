@@ -277,7 +277,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "Bring one window of another program to the front.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": CLICK, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Click a control in another program's window: name it as computer.read shows it (best), or give a point on the screen. {aim} Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those."),
+            "description": format!("Click a control in another program's window: name it as computer.read shows it (best), or give a point on the screen. {aim} Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those. Its result says what changed in the window, so there is no need to read or look again unless that is unclear; when you already know the next steps, do them all in one computer.steps."),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } })), "required": ["app", "window"] } }),
         json!({ "name": TYPE, "capability": "computer.act", "resource_arg": "app",
             "description": format!("Type text in another program's window. Name a field to fill it (what was in it is replaced), or name none to type where the keyboard is. {aim} Never into a password field: the person types those."),

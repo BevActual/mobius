@@ -68,6 +68,11 @@ a longer wait feel short.
 7. **Next: fast hands.** A quicker model (Haiku, or a local computer-use model such as Holo3.1 9B for those who have
    the graphics card) for the click-by-click steps inside a plan, the chosen model for planning and answers. Switch
    only where the game bench (live-game-bench.md) scores it as good or better, per model and release.
+   Measured 2026-12-20 on the PC (release build of main with #1713 and #1714, seed 7, one run each): Sonnet Live
+   51, Haiku 44. Haiku was faster only on Lights (100 vs 86, 1.75 vs 2.32 s per step); elsewhere it wrote about twice
+   the output per call (397 vs 202 tokens), read the window four times as often, and gave up on Inventory. Its calls
+   took as long as Sonnet's (2.8 vs 2.6 s). So Live stays on the chosen model; a fast model only for plain clicks on
+   named buttons is still worth a try later. A Sonnet click costs 110 to 125 output tokens and about 1.6 s.
 8. **Next: typed turns.** Fewer tools offered when the app says what the turn is about (91 tools, 29k tokens, now),
    reads chosen per app before the first round (as Triage does), and the answer said in the same round as the last
    change instead of one more round after it.
