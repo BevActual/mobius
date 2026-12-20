@@ -42,6 +42,22 @@ function hostsInNetLog(text: string): string[] {
   return [...hosts].sort();
 }
 
+/** For a host the profile should not have contacted: the requests that named it, with what started each (a page's
+ * address as initiator, or none for Chromium itself), so a failure says where the call came from. */
+function whoAsked(text: string, host: string): string[] {
+  const seen = new Set<string>();
+  const escaped = host.replace(/[.]/g, '\\.');
+  for (const match of text.matchAll(new RegExp(`.{0,400}(?:https?|wss?)://${escaped}[^"]{0,160}.{0,400}`, 'gi'))) {
+    const around = match[0];
+    const url = /"url":"([^"]+)"/.exec(around)?.[1] ?? /(?:https?|wss?):\/\/[^"\s]+/i.exec(around)?.[0] ?? '';
+    const initiator = /"initiator":"([^"]+)"/.exec(around)?.[1] ?? '-';
+    const site = /"(?:network_isolation_key|network_anonymization_key)":"([^"]+)"/.exec(around)?.[1] ?? '-';
+    seen.add(`${url.slice(0, 160)} (initiator ${initiator}, key ${site.slice(0, 80)})`);
+    if (seen.size >= 4) break;
+  }
+  return [...seen];
+}
+
 test('a fresh profile contacts only the page and the security services', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's network log" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
   test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view is Edge, with its own calls home');
@@ -54,9 +70,12 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   await mobius.close({ keepUserData: false });
   mobius = undefined;
   await expect.poll(() => fs.existsSync(log) && fs.statSync(log).size > 0, { timeout: 15_000 }).toBe(true);
-  const hosts = hostsInNetLog(fs.readFileSync(log, 'utf8'));
+  const text = fs.readFileSync(log, 'utf8');
+  const hosts = hostsInNetLog(text);
   console.log(`[e2e privacy] hosts a fresh profile contacted: ${hosts.join(', ') || '(none)'}`);
   const local = new URL(fixture.origin).hostname;
-  const unexpected = hosts.filter((h) => h !== local && h !== 'localhost' && !SECURITY_HOSTS.some((r) => r.test(h)));
+  // wpad is the local network's proxy discovery (Windows' "detect settings automatically"), not a call to Google.
+  const unexpected = hosts.filter((h) => h !== local && h !== 'localhost' && h !== 'wpad' && !SECURITY_HOSTS.some((r) => r.test(h)));
+  for (const host of unexpected) console.log(`[e2e privacy] ${host}: ${whoAsked(text, host).join(' | ') || '(only named, never requested)'}`);
   expect(unexpected, 'background calls that are not the page or security').toEqual([]);
 });
