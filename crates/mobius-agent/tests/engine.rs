@@ -1198,6 +1198,24 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
 }
 
 #[test]
+fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
+    let mut w = world(10);
+    let long = "Does a thing in the app, carefully. ".repeat(120);
+    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "sheets.read", "sheets.write"] {
+        w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    }
+    let names = |r: &ChatRequest| -> Vec<String> { r.tools.iter().map(|t| t.name.clone()).collect() };
+    let photo = TurnSetup { app: Some("photo".to_owned()), ..TurnSetup::default() };
+    let (_, step) = w.engine.start_with(&w.core, vec![], "In my Expenses sheet, which month did I spend the most?", 1, photo.clone());
+    let got = names(&request_of(&step));
+    assert!(got.contains(&"sheets.read".to_owned()) && !got.contains(&"db.query".to_owned()), "{got:?}");
+    // Words in what was read or attached for the person don't count: only theirs.
+    assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
+    assert!(mobius_agent::engine::kinds_named("go\n\n<attached note>the sheet</attached>").is_empty());
+    assert!(mobius_agent::engine::kinds_named(&format!("go{}sheet", mobius_agent::engine::READS_OPEN)).is_empty());
+}
+
+#[test]
 fn a_turn_that_names_its_kinds_of_tools_is_offered_only_those_and_the_engines_own() {
     let mut w = world(10);
     w.core.register_tool(ToolSpec::new("tasks.list", "Lists tasks.", "tasks.read").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();

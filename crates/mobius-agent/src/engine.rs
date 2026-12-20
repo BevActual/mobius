@@ -347,6 +347,31 @@ const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
 /// the full set (about 29,000 tokens) made each step slower to start and dearer.
 const MANY_TOOLS_TOKENS: usize = 8_000;
 
+/// Words that name an app's tools, so a turn that says "my Expenses sheet" is offered Sheets' tools at once instead of
+/// spending a round asking for them (task speed suite: a sheet question took 7 rounds and 7.5 s, 3 and 5.2 s with
+/// them offered, on the local model).
+const NAMED_KINDS: &[(&[&str], &str)] = &[
+    (&["sheet", "sheets", "spreadsheet", "spreadsheets", "workbook", "excel", "csv", "column", "columns", "cell", "cells"], "sheets"),
+    (&["calendar", "event", "events", "meeting", "meetings", "appointment", "appointments", "schedule"], "calendar"),
+    (&["task", "tasks", "todo", "to-do", "remind", "reminder"], "tasks"),
+    (&["mail", "email", "emails", "inbox", "reply"], "mail"),
+    (&["web", "website", "online", "internet", "http", "https"], "web"),
+    (&["photo", "photos", "picture", "pictures"], "photos"),
+    (&["contact", "contacts"], "contacts"),
+    (&["database", "query", "sql"], "db"),
+    (&["chart", "graph"], "sheets"),
+];
+
+/// The kinds of tools the person's own words name (not what was read or attached for them).
+pub fn kinds_named(text: &str) -> Vec<&'static str> {
+    let own = text.split(READS_OPEN).next().unwrap_or(text);
+    let own = own.split("<attached").next().unwrap_or(own).to_lowercase();
+    let words: Vec<&str> = own.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
+    let mut kinds: Vec<&'static str> = NAMED_KINDS.iter().filter(|(names, _)| words.iter().any(|w| names.contains(w))).map(|(_, kind)| *kind).collect();
+    kinds.dedup();
+    kinds
+}
+
 /// The kinds of tools a turn from `app` is offered on a small window.
 pub fn kinds_for_app(app: Option<&str>) -> Vec<&'static str> {
     let own = app.and_then(|a| APP_TOOLS.iter().find(|(id, _)| *id == a)).map_or(HOME_TOOLS, |(_, kinds)| kinds);
@@ -1179,6 +1204,9 @@ impl Engine {
         // this keeps the conversation its room; on any model it makes each request shorter, so it starts sooner.
         let (outside, held): (Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
             let mut kinds: Vec<String> = kinds_for_app(turn.setup.app.as_deref()).into_iter().chain(ALWAYS_TOOLS.iter().copied()).map(str::to_owned).collect();
+            if let Some(Message::User { text, .. }) = turn.messages.iter().rev().find(|m| matches!(m, Message::User { .. })) {
+                kinds.extend(kinds_named(text).into_iter().map(str::to_owned));
+            }
             kinds.extend(kinds_used(&turn.messages));
             outside.into_iter().partition(|t| kinds.contains(&kind_of(&t.name)))
         } else {

@@ -419,18 +419,41 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
         }
         args
     };
+    // Typing goes only into a field, and not a password field (those the person types). After a menu closes the
+    // keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
+    let in_a_field = || -> Option<()> {
+        let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
+        let focused = controls.iter().find(|c| c.focused)?;
+        (!focused.password && matches!(focused.role.as_str(), "edit" | "document" | "combo box")).then_some(())
+    };
     match command {
         Reflex::Keys(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
+        Reflex::KeysTimes(keys, n) => {
+            let mut last = String::new();
+            for _ in 0..n {
+                last = match act(computer, KEYS, &with(json!({ "keys": keys }))) {
+                    Ok(said) => said,
+                    Err(e) => return Some(Err(e)),
+                };
+            }
+            // What the last press changed is what the person sees now.
+            let changed = last.split_once('.').map_or("", |(_, rest)| rest);
+            Some(Ok(format!("Pressed {keys} {n} times in {}.{changed}", window.app)))
+        }
+        Reflex::TypeThen(text, key) => {
+            in_a_field()?;
+            let typed = match act(computer, TYPE, &with(json!({ "text": text }))) {
+                Ok(said) => said,
+                Err(e) => return Some(Err(e)),
+            };
+            let typed_line = typed.split_once('\n').map_or(typed.as_str(), |(first, _)| first).trim_end_matches(NOTHING_CHANGED).trim();
+            Some(act(computer, KEYS, &with(json!({ "keys": key }))).map(|pressed| format!("{typed_line}\n{pressed}")))
+        }
+        Reflex::FindPress(name) => find_and_press(computer, window, &name),
         Reflex::Desktop(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
         Reflex::Open(_) | Reflex::NextWindow(_) => None,
         Reflex::Type(text) => {
-            // The keyboard must be in a field, and not a password field (those the person types). After a menu closes
-            // the keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
-            let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
-            let focused = controls.iter().find(|c| c.focused)?;
-            if focused.password || !matches!(focused.role.as_str(), "edit" | "document" | "combo box") {
-                return None;
-            }
+            in_a_field()?;
             Some(act(computer, TYPE, &with(json!({ "text": text }))))
         }
         Reflex::Scroll(lines) => {
@@ -445,26 +468,63 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
             }
         }
         Reflex::Press(name) => {
-            let wanted = plain(&name);
-            let fits_in = |w: &Window| -> Vec<Control> {
-                computer.read(w.id, MAX_CONTROLS).unwrap_or_default().into_iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted).collect()
-            };
             // Only in the program in front: "click Save" pressed Save in another window on the PC, which nobody meant.
-            // A control read twice (an open menu shows up under the window and as its own pop-up) counts once.
-            let mut fits = fits_in(window);
-            let mut seen: Vec<(String, (i32, i32, i32, i32))> = Vec::new();
-            fits.retain(|c| {
-                let key = (c.role.clone(), c.bounds);
-                let fresh = !seen.contains(&key);
-                seen.push(key);
-                fresh
-            });
+            let fits = named_controls(computer, window, &name);
             let [control] = fits.as_slice() else { return None };
-            let w = window;
             if is_risky(&control.name) {
                 return None;
             }
-            Some(act(computer, CLICK, &json!({ "app": w.app, "window": w.id, "control": control.name, "role": control.role })))
+            Some(press(computer, window, control))
+        }
+    }
+}
+
+/// The pressable, enabled controls of a window with this name (as `plain` compares names). A control read twice (an
+/// open menu shows up under the window and as its own pop-up) counts once.
+fn named_controls(computer: &dyn Computer, window: &Window, name: &str) -> Vec<Control> {
+    let wanted = plain(name);
+    let mut fits: Vec<Control> = computer.read(window.id, MAX_CONTROLS).unwrap_or_default().into_iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && c.enabled && !c.password && plain(&c.name) == wanted).collect();
+    let mut seen: Vec<(String, (i32, i32, i32, i32))> = Vec::new();
+    fits.retain(|c| {
+        let key = (c.role.clone(), c.bounds);
+        let fresh = !seen.contains(&key);
+        seen.push(key);
+        fresh
+    });
+    fits
+}
+
+fn press(computer: &dyn Computer, window: &Window, control: &Control) -> Result<String, String> {
+    act(computer, CLICK, &json!({ "app": window.app, "window": window.id, "control": control.name, "role": control.role }))
+}
+
+/// "find the rope in the list and click it": the one item with that name, scrolling the window's main list down until
+/// it shows (or the list stops moving), then clicked. More than one, a risky name, or not found is for the model.
+fn find_and_press(computer: &dyn Computer, window: &Window, name: &str) -> Option<Result<String, String>> {
+    let mut scrolls = 0;
+    loop {
+        let fits = named_controls(computer, window, name);
+        match fits.as_slice() {
+            [control] => {
+                if is_risky(&control.name) {
+                    return None;
+                }
+                let found = if scrolls == 0 { String::new() } else { format!("Found it after scrolling {scrolls} times. ") };
+                return Some(press(computer, window, control).map(|said| format!("{found}{said}")));
+            }
+            [] => {}
+            _ => return None,
+        }
+        if scrolls >= MOST_FIND_SCROLLS {
+            return None;
+        }
+        let target = main_scroll_point(computer, window)?;
+        let Target::Point { x, y } = target else { return None };
+        match act(computer, SCROLL, &json!({ "app": window.app, "window": window.id, "x": x, "y": y, "lines": 6 })) {
+            // The end of the list: it isn't there (or it is named otherwise), so the model looks.
+            Ok(said) if said.contains(NOTHING_CHANGED) => return None,
+            Ok(_) => scrolls += 1,
+            Err(_) => return None,
         }
     }
 }
@@ -491,6 +551,31 @@ enum Reflex {
     NextWindow(bool),
     /// Keys for the whole desktop, pressed with the window in front: show the desktop, snap, minimise, maximise.
     Desktop(&'static str),
+    /// Press these keys this many times: "press down 3 times".
+    KeysTimes(String, u32),
+    /// Type this, then press this key: "type 42 and press Enter".
+    TypeThen(String, String),
+    /// Find the item with this name, scrolling the main list until it shows, and click it: "find the rope in the list
+    /// and click it".
+    FindPress(String),
+}
+
+/// The most times a reflex presses a key: more is a plan for the model.
+const MOST_PRESSES: u32 = 10;
+/// The most times a reflex scrolls looking for an item.
+const MOST_FIND_SCROLLS: usize = 12;
+
+/// "3 times", "twice", "three times" at the end of what was said: the words before it and how many.
+fn times_of(words: &[&str]) -> Option<(usize, u32)> {
+    let number = |w: &str| -> Option<u32> {
+        w.parse().ok().or_else(|| ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].iter().position(|n| *n == w).and_then(|i| u32::try_from(i + 1).ok()))
+    };
+    match words {
+        [.., "once"] => Some((words.len() - 1, 1)),
+        [.., "twice"] => Some((words.len() - 1, 2)),
+        [.., n, "times" | "time"] => number(n).map(|n| (words.len() - 2, n)),
+        _ => None,
+    }
 }
 
 /// What is said for the whole desktop, and the keys Windows does it with.
@@ -504,7 +589,8 @@ const DESKTOP: &[(&str, &str)] = &[
 /// Keys a reflex presses when said by name, and how computer.keys names them.
 const REFLEX_KEYS: &[(&str, &str)] = &[
     ("enter", "enter"), ("return", "enter"), ("tab", "tab"), ("escape", "esc"), ("esc", "esc"), ("space", "space"), ("spacebar", "space"),
-    ("backspace", "backspace"), ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("page up", "pageup"), ("page down", "pagedown"),
+    ("backspace", "backspace"), ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"),
+    ("up arrow", "up"), ("down arrow", "down"), ("left arrow", "left"), ("right arrow", "right"), ("arrow up", "up"), ("arrow down", "down"), ("arrow left", "left"), ("arrow right", "right"), ("page up", "pageup"), ("page down", "pagedown"),
     ("home", "home"), ("end", "end"), ("f5", "f5"), ("control s", "ctrl+s"), ("ctrl s", "ctrl+s"), ("control z", "ctrl+z"), ("ctrl z", "ctrl+z"), ("undo", "ctrl+z"),
     ("control c", "ctrl+c"), ("ctrl c", "ctrl+c"), ("control v", "ctrl+v"), ("ctrl v", "ctrl+v"), ("control a", "ctrl+a"), ("ctrl a", "ctrl+a"),
 ];
@@ -513,6 +599,20 @@ const REFLEX_KEYS: &[(&str, &str)] = &[
 const REFLEX_WORDS: usize = 8;
 
 impl Reflex {
+    /// "find the rope in the list and click it", "scroll to Settings and click it": one item named in a few words.
+    fn find_press(text: &str) -> Option<Self> {
+        let rest = ["find ", "scroll to ", "look for ", "scroll down to "].iter().find_map(|lead| text.strip_prefix(lead))?;
+        let name = [" and click it", " and click on it", " and select it", " and pick it", " then click it", " and then click it", " and click"].iter().find_map(|tail| rest.strip_suffix(tail))?;
+        let mut name = name.trim();
+        for place in [" in the list", " on the list", " in the menu", " in the table", " on the page", " in the window"] {
+            name = name.strip_suffix(place).unwrap_or(name).trim();
+        }
+        let name = name.strip_prefix("the ").unwrap_or(name).trim();
+        let words: Vec<&str> = name.split_whitespace().collect();
+        let plain = !words.is_empty() && words.len() <= 5 && !words.iter().any(|w| matches!(*w, "and" | "then" | "every" | "all" | "first" | "last" | "cheapest" | "best"));
+        plain.then(|| Reflex::FindPress(name.to_owned()))
+    }
+
     fn parse(said: &str) -> Option<Self> {
         let said = said.trim().trim_end_matches(['.', '!', '?']).trim();
         if said.is_empty() || said.contains('\n') {
@@ -521,6 +621,18 @@ impl Reflex {
         // Typing keeps what was said as it was said ("type Hello, Sam" types those words); only "type" is matched.
         if said.get(..5).is_some_and(|w| w.eq_ignore_ascii_case("type ")) {
             let typed = said[5..].trim();
+            // "type 42 and press Enter": the words, then the key. Only Enter and Tab, the keys that finish a field.
+            let ends_with = |tail: &str| typed.len() > tail.len() && typed.is_char_boundary(typed.len() - tail.len()) && typed[typed.len() - tail.len()..].eq_ignore_ascii_case(tail);
+            for (then, key) in [("enter", "enter"), ("return", "enter"), ("tab", "tab")] {
+                for join in [", and then press ", " and then press ", ", then press ", ", and press ", " and press ", " then press ", " and hit "] {
+                    for tail in [format!("{join}the {then} key"), format!("{join}{then} key"), format!("{join}the {then}"), format!("{join}{then}")] {
+                        if ends_with(&tail) {
+                            let text = typed[..typed.len() - tail.len()].trim();
+                            return (!text.is_empty()).then(|| Reflex::TypeThen(text.to_owned(), key.to_owned()));
+                        }
+                    }
+                }
+            }
             return (!typed.is_empty()).then(|| Reflex::Type(typed.to_owned()));
         }
         if said.contains(['\n', ',', ';']) {
@@ -533,6 +645,9 @@ impl Reflex {
             }
         }
         let text = text.strip_suffix(" please").unwrap_or(&text).trim().to_owned();
+        if let Some(found) = Self::find_press(&text) {
+            return Some(found);
+        }
         let words: Vec<&str> = text.split_whitespace().collect();
         if words.len() > REFLEX_WORDS {
             return None;
@@ -578,8 +693,15 @@ impl Reflex {
                     name.remove(0);
                 }
                 let joined = name.join(" ");
-                if let Some((_, keys)) = REFLEX_KEYS.iter().find(|(said, _)| *said == joined || format!("{said} key") == joined) {
-                    return matches!(words[0], "press" | "hit").then(|| Reflex::Keys((*keys).to_owned()));
+                let key_named = |joined: &str| REFLEX_KEYS.iter().find(|(said, _)| *said == joined || format!("{said} key") == joined).map(|(_, keys)| (*keys).to_owned());
+                if let Some(keys) = key_named(&joined) {
+                    return matches!(words[0], "press" | "hit").then_some(Reflex::Keys(keys));
+                }
+                // "press down 3 times": a key, a few times.
+                if let Some((before, n)) = times_of(&name)
+                    && let Some(keys) = key_named(&name[..before].join(" "))
+                {
+                    return (matches!(words[0], "press" | "hit") && (1..=MOST_PRESSES).contains(&n)).then_some(Reflex::KeysTimes(keys, n));
                 }
                 if matches!(name.last(), Some(&("button" | "tab" | "link" | "box"))) && name.len() > 1 {
                     name.pop();
@@ -1346,7 +1468,10 @@ mod tests {
         }
         fn find(&self, _window: u64, target: &Target) -> Result<Control, String> {
             match target {
-                Target::Control { name, .. } => self.controls.iter().find(|c| c.name.eq_ignore_ascii_case(name)).cloned().ok_or_else(|| format!("No control called \"{name}\".")),
+                Target::Control { name, .. } => {
+                    let shown = self.read(0, usize::MAX)?;
+                    shown.into_iter().find(|c| c.name.eq_ignore_ascii_case(name)).ok_or_else(|| format!("No control called \"{name}\"."))
+                }
                 Target::Point { .. } => Ok(self.controls[0].clone()),
             }
         }
@@ -1414,6 +1539,56 @@ mod tests {
         assert_eq!(p("can you find the cheapest flight"), None);
         assert_eq!(p("click the third button from the left in the top toolbar"), None);
         assert_eq!(p(""), None);
+    }
+
+    #[test]
+    fn typing_then_a_key_a_key_a_few_times_and_finding_an_item_are_reflexes_too() {
+        let p = |s: &str| Reflex::parse(s);
+        assert_eq!(p("type 42 and press Enter"), Some(Reflex::TypeThen("42".into(), "enter".into())));
+        assert_eq!(p("Type Hello, Sam, then press the tab key"), Some(Reflex::TypeThen("Hello, Sam".into(), "tab".into())));
+        assert_eq!(p("Type Hello, Sam, then press tab"), Some(Reflex::TypeThen("Hello, Sam".into(), "tab".into())));
+        assert_eq!(p("type café and hit return"), Some(Reflex::TypeThen("café".into(), "enter".into())));
+        assert_eq!(p("type press enter"), Some(Reflex::Type("press enter".into())));
+        assert_eq!(p("press down 3 times"), Some(Reflex::KeysTimes("down".into(), 3)));
+        assert_eq!(p("press the down arrow twice"), Some(Reflex::KeysTimes("down".into(), 2)));
+        assert_eq!(p("hit right five times"), Some(Reflex::KeysTimes("right".into(), 5)));
+        assert_eq!(p("press down 40 times"), None, "a long run is a plan");
+        assert_eq!(p("click down 3 times"), None);
+        assert_eq!(p("find the iron rope in the list and click it"), Some(Reflex::FindPress("iron rope".into())));
+        assert_eq!(p("scroll to Settings and click it"), Some(Reflex::FindPress("settings".into())));
+        assert_eq!(p("find the cheapest flight and click it"), None);
+        assert_eq!(p("find my report"), None);
+    }
+
+    #[test]
+    fn a_reflex_scrolls_the_list_until_the_item_shows_then_clicks_it() {
+        let mut f = fake();
+        f.controls.insert(0, Control { depth: 0, role: "window".into(), name: "Shop".into(), bounds: (0, 0, 400, 300), enabled: true, ..Control::default() });
+        f.controls.push(Control { depth: 1, role: "list".into(), name: "Items".into(), bounds: (0, 40, 400, 200), enabled: true, ..Control::default() });
+        f.scrolls = true;
+        // The item is in the outline only once the list has scrolled (a long list shows what is in view).
+        f.after_act = Some((vec![Control { depth: 2, role: "list item".into(), name: "Iron rope".into(), bounds: (10, 120, 200, 20), enabled: true, ..Control::default() }], None));
+        let said = reflex(&f, "find the iron rope in the list and click it").unwrap().unwrap();
+        assert!(said.starts_with("Found it after scrolling 1 times. Clicked list item \"Iron rope\""), "{said}");
+        let did = done(&f);
+        assert!(did.iter().any(|d| d.starts_with("act 11 Scroll")) && did.last().unwrap().starts_with("act 11 Click"), "{did:?}");
+        // Not there, and the list does not move: the model looks.
+        let mut f = fake();
+        f.controls.push(Control { depth: 1, role: "list".into(), name: "Items".into(), bounds: (0, 40, 400, 200), enabled: true, ..Control::default() });
+        assert_eq!(reflex(&f, "find the iron rope and click it"), None);
+    }
+
+    #[test]
+    fn a_reflex_presses_a_key_a_few_times_and_types_then_presses_enter() {
+        let f = fake();
+        let said = reflex(&f, "press down 3 times").unwrap().unwrap();
+        assert!(said.starts_with("Pressed down 3 times in excel."), "{said}");
+        assert_eq!(done(&f).iter().filter(|d| d.starts_with("act 11 Keys")).count(), 3);
+        let f = fake();
+        let said = reflex(&f, "type 42 and press enter").unwrap().unwrap();
+        assert!(said.starts_with("Typed 2 characters") && said.contains("Pressed enter"), "{said}");
+        let did: Vec<String> = done(&f).into_iter().filter(|d| d.starts_with("act")).collect();
+        assert!(did[0].starts_with("act 11 Type") && did[1].starts_with("act 11 Keys"), "{did:?}");
     }
 
     #[test]
