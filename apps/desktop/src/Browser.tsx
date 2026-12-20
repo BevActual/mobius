@@ -1056,6 +1056,7 @@ function PageMenuLayer() {
   const answered = useRef<number | null>(null);
   if (!menu) return null;
   const slot = document.querySelector('[data-testid="surface-slot"]')?.getBoundingClientRect();
+  // The menu calls onClose just before a picked row runs, so a close only cancels once the pick has had its turn.
   const answer = (command: number | null) => {
     if (answered.current === menu.id) return;
     answered.current = menu.id;
@@ -1063,7 +1064,7 @@ function PageMenuLayer() {
     void api?.answerMenu?.(menu.id, command);
   };
   const items: ContextMenuItem[] = menu.items.map((item) => ({ label: item.label, disabled: !item.enabled, separated: item.separated, ...(item.checked ? { checked: true } : {}), run: () => answer(item.command) }));
-  return <ContextMenu key={menu.id} x={(slot?.left ?? 0) + menu.x} y={(slot?.top ?? 0) + menu.y} label="Page" items={items} onClose={() => answer(null)} />;
+  return <ContextMenu key={menu.id} x={(slot?.left ?? 0) + menu.x} y={(slot?.top ?? 0) + menu.y} label="Page" items={items} onClose={() => queueMicrotask(() => answer(null))} />;
 }
 
 function PageAskPrompt({ ask, onMenu }: { ask: PageAsk; onMenu: (open: boolean) => void }) {
