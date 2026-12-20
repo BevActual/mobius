@@ -144,6 +144,10 @@ pub trait PageEngine: Engine {
     fn shutdown(&self) {}
     /// What shows the pages, for the About page.
     fn name(&self) -> &'static str;
+    /// For tests: how long the calls into pages take (crate::link_times), measured on `tab`. Null where not measured.
+    fn link_bench(&self, _tab: &str, _rounds: usize) -> Value {
+        Value::Null
+    }
     /// For tests: runs a statement in the page itself (its own world), as if typed in its console.
     fn run_in_page(&self, _tab: &str, _code: &str) -> Result<Value, String> {
         Err("this engine is driven from outside".into())

@@ -78,6 +78,25 @@ impl History {
         added
     }
 
+    /// The visits become `rows`, as another computer left them after a sync. Returns whether anything changed.
+    pub fn replace(&mut self, rows: &[Entry]) -> bool {
+        let mut next: Vec<Entry> = Vec::new();
+        for row in rows {
+            if row.url.len() > MAX_URL || !is_web_url(&row.url) || next.iter().any(|e| e.url == row.url) {
+                continue;
+            }
+            next.push(Entry { url: row.url.clone(), title: row.title.chars().take(MAX_TITLE).collect(), visited: row.visited });
+        }
+        next.sort_by_key(|e| std::cmp::Reverse(e.visited));
+        next.truncate(MAX_ENTRIES);
+        if next == self.entries {
+            return false;
+        }
+        self.entries = next;
+        self.save();
+        true
+    }
+
     pub fn list(&self, limit: usize) -> Vec<Entry> {
         self.entries.iter().take(limit).cloned().collect()
     }

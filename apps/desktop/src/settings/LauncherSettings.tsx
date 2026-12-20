@@ -3,7 +3,7 @@ import { describeCombo, settleBindings } from '@mobius/shared';
 import { keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type Snippet } from '../launcher-commands';
 import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher-shortcuts';
 import { clipboardHistoryOn, setClipboardHistory } from '../launcher-clipboard';
-import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type FallbackSettings, type SearchEngine } from '../launcher-fallbacks';
+import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type AddressWords, type FallbackSettings, type SearchEngine } from '../launcher-fallbacks';
 import { Select } from '../ui';
 import { WIDGETS, moveWidget, readWidgets, writeWidgets, type WidgetChoice } from '../launcher-widgets';
 import { settingPath } from './manifest';
@@ -122,7 +122,10 @@ function FallbackRows({ path, highlight }: { path: (row: string) => string; high
         </ul>
       </Row>
       <Row path={path('search-engine')} title="Search engine" description="The engine Search the web opens in the Browser." highlight={highlight === 'search-engine'}>
-        <Select label="Search engine" hideLabel value={settings.engine} onChange={(engine: SearchEngine) => keep({ ...settings, engine })} choices={SEARCH_ENGINES.map((e) => ({ value: e.id, label: e.label }))} />
+        <Select label="Search engine" hideLabel value={settings.engine} onChange={(engine: SearchEngine) => keep({ ...settings, engine })} choices={[...SEARCH_ENGINES.map((e) => ({ value: e.id as SearchEngine, label: e.label })), ...(settings.custom ? [{ value: 'custom' as SearchEngine, label: settings.custom.label }] : [])]} />
+      </Row>
+      <Row path={path('address-words')} title="Words in the address bar" description="What Enter does with words that aren’t a web address. Searching uses the engine above." highlight={highlight === 'address-words'}>
+        <Select label="Words in the address bar" hideLabel value={settings.addressWords ?? 'search'} onChange={(addressWords: AddressWords) => keep({ ...settings, addressWords })} choices={[{ value: 'search' as AddressWords, label: 'Search the web' }, { value: 'ask' as AddressWords, label: 'Ask Mobius' }]} />
       </Row>
     </>
   );

@@ -17,9 +17,9 @@ export const BUILT_IN_FALLBACKS: ReadonlyArray<{ id: FallbackId; label: string; 
   { id: 'web', label: 'Search the web', description: 'Open a search for the words in the Browser, with the search engine chosen below.' },
 ];
 
-export type SearchEngine = 'duckduckgo' | 'google' | 'bing' | 'brave' | 'kagi' | 'ecosia';
+export type SearchEngine = 'duckduckgo' | 'google' | 'bing' | 'brave' | 'kagi' | 'ecosia' | 'custom';
 
-export const SEARCH_ENGINES: ReadonlyArray<{ id: SearchEngine; label: string; url: string }> = [
+export const SEARCH_ENGINES: ReadonlyArray<{ id: Exclude<SearchEngine, 'custom'>; label: string; url: string }> = [
   { id: 'duckduckgo', label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q={query}' },
   { id: 'google', label: 'Google', url: 'https://www.google.com/search?q={query}' },
   { id: 'bing', label: 'Bing', url: 'https://www.bing.com/search?q={query}' },
@@ -28,7 +28,16 @@ export const SEARCH_ENGINES: ReadonlyArray<{ id: SearchEngine; label: string; ur
   { id: 'ecosia', label: 'Ecosia', url: 'https://www.ecosia.org/search?q={query}' },
 ];
 
-export interface FallbackSettings { choices: FallbackChoice[]; engine: SearchEngine }
+/** An engine of the person's own (brought over from another browser): its name and its address with {query} in it. */
+export interface CustomEngine { label: string; url: string }
+
+/** What Enter does with words typed in the Browser's address field: search the web (the default) or ask Mobius. */
+export type AddressWords = 'search' | 'ask';
+
+export interface FallbackSettings { choices: FallbackChoice[]; engine: SearchEngine; custom?: CustomEngine; addressWords?: AddressWords }
+
+/** A web address with a place for the words: what a custom engine must be. */
+export const isEngineUrl = (url: string) => /^https?:\/\/[^\s{}]+/.test(url) && url.includes('{query}') && url.length <= 2048;
 
 const KEY = 'mobius.launcher.fallbacks';
 const EVENT = 'mobius:launcher-fallbacks';
@@ -53,12 +62,17 @@ export function settleFallbacks(kept: readonly FallbackChoice[], links: readonly
 export function readFallbacks(links: readonly Quicklink[]): FallbackSettings {
   let kept: FallbackChoice[] = [];
   let engine: SearchEngine = 'duckduckgo';
+  let custom: CustomEngine | undefined;
+  let addressWords: AddressWords = 'search';
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? '{}') as { choices?: unknown; engine?: unknown };
     if (Array.isArray(v.choices)) kept = v.choices.filter((c): c is FallbackChoice => !!c && typeof (c as FallbackChoice).id === 'string' && typeof (c as FallbackChoice).on === 'boolean');
-    if (SEARCH_ENGINES.some((e) => e.id === v.engine)) engine = v.engine as SearchEngine;
+    if ((v as { addressWords?: unknown }).addressWords === 'ask') addressWords = 'ask';
+    const c = (v as { custom?: unknown }).custom as Partial<CustomEngine> | undefined;
+    if (c && typeof c.label === 'string' && typeof c.url === 'string' && isEngineUrl(c.url)) custom = { label: c.label.slice(0, 80) || 'Search', url: c.url };
+    if (SEARCH_ENGINES.some((e) => e.id === v.engine) || (v.engine === 'custom' && custom)) engine = v.engine as SearchEngine;
   } catch { /* The default. */ }
-  return { choices: settleFallbacks(kept, links), engine };
+  return { choices: settleFallbacks(kept, links), engine, ...(custom ? { custom } : {}), ...(addressWords === 'ask' ? { addressWords } : {}) };
 }
 
 export function writeFallbacks(settings: FallbackSettings): void {
@@ -71,10 +85,27 @@ export function onFallbacksChanged(listener: () => void): () => void {
   return () => window.removeEventListener(EVENT, listener);
 }
 
+/** The engine in use, by name and address: the person's own when chosen and kept, else the built-in one. */
+export function chosenEngine(settings: Pick<FallbackSettings, 'engine' | 'custom'>): { id: SearchEngine; label: string; url: string } {
+  if (settings.engine === 'custom' && settings.custom && isEngineUrl(settings.custom.url)) return { id: 'custom', ...settings.custom };
+  return SEARCH_ENGINES.find((e) => e.id === settings.engine) ?? SEARCH_ENGINES[0]!;
+}
+
 /** The engine's address for these words. */
-export function searchUrl(engine: SearchEngine, words: string): string {
-  const url = (SEARCH_ENGINES.find((e) => e.id === engine) ?? SEARCH_ENGINES[0]!).url;
+export function searchUrl(engine: SearchEngine | Pick<FallbackSettings, 'engine' | 'custom'>, words: string): string {
+  const url = chosenEngine(typeof engine === 'string' ? { engine } : engine).url;
   return url.split('{query}').join(encodeURIComponent(words.trim()));
+}
+
+/** One of Mobius's own engines for an address another browser uses, matched by its site; null when none is. */
+export function knownEngineFor(url: string): Exclude<SearchEngine, 'custom'> | null {
+  let host = '';
+  try { host = new URL(url.replace('{query}', 'x')).hostname.replace(/^www\./, ''); } catch { return null; }
+  for (const e of SEARCH_ENGINES) {
+    const own = new URL(e.url.replace('{query}', 'x')).hostname.replace(/^www\./, '').replace(/^html\./, '');
+    if (host === own || host.endsWith(`.${own}`)) return e.id;
+  }
+  return null;
 }
 
 /** The name a fallback goes by in Settings: a built-in's, or the quicklink's own. */
