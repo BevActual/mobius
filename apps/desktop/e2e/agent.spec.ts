@@ -72,8 +72,10 @@ test('Enter sends, Shift+Enter adds a line, and a blank message cannot be sent',
   await expect(composer()).toHaveValue('');
 });
 
-test('a question typed into the address bar goes to the agent instead of the web', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+test('with "Words in the address bar" set to ask Mobius, a question goes to the agent instead of the web', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([says(['Because physics.'])]);
+  // Words search the web by default (as in other browsers); this person chose to ask Mobius instead.
+  await mobius!.shell.evaluate(() => localStorage.setItem('mobius.launcher.fallbacks', JSON.stringify({ addressWords: 'ask' })));
   const address = mobius!.shell.getByRole('textbox', { name: 'Address or question' });
   await address.fill('why is the sky blue?');
   await address.press('Enter');

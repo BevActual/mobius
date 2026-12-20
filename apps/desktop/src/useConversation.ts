@@ -12,7 +12,7 @@ const TIMED = new Set(['needs_approval', 'tool_result', 'done', 'failed', 'cance
 let turnStarted = 0;
 const turnLog = (step: string) => console.info(`[mobius] turn ${step} +${Math.round(performance.now() - turnStarted)} ms`);
 
-const STORAGE_KEY = 'mobius.conversation';
+export const STORAGE_KEY = 'mobius.conversation';
 const newId = (bot: string = MAIN_BOT_ID) => conversationIdFor(bot, crypto.randomUUID());
 
 export interface Conversation {

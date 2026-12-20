@@ -12,6 +12,8 @@ export interface VaultInfo {
   /** The key file it opens with as well as its password (its file name), and whether that file is there now. */
   keyFile?: string | null;
   keyFileThere?: boolean | null;
+  /** Kept in the workspace's synced folder, so it reaches the person's other computers. */
+  synced?: boolean;
 }
 
 export interface Vaults {

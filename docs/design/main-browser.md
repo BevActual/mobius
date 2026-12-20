@@ -19,12 +19,22 @@ zoom, site permissions, "Open in your usual browser", and a Passwords app.
 | 5 | **Settings parity** | Settings › Browser covers what people change in Chrome: search engine (and adding one), on start (new tab, continue where you left off, set pages), downloads folder and "ask where to save", cookies (block third-party), HTTPS-only, default zoom and fonts, languages and spellcheck, clear on exit. Site settings exist (#1549). **First PR (2026-12-19):** Browser › Privacy (block third-party cookies, always https, clear on exit, Clear browsing data), › Downloads (folder, ask where to save), › General (page zoom, spelling and languages); `mobius_host::browser_settings`, written into Chromium's profile before start (`cef_settings.rs`) and set while it runs. Left: search engine, on start, fonts | 2 PRs |
 | 6 | **Private windows** | Ctrl+Shift+N: a window whose tabs keep nothing (an in-memory Chromium profile), clearly marked | 1 PR |
 | 7 | **Profiles** | Mobius profiles already keep separate data. Each becomes a browser profile too (own sign-ins and extensions) with a quick switcher and a window per profile, as Chrome does | 1–2 PRs |
-| 8 | **Sync between computers** | Bookmarks, history, open tabs, passwords (end-to-end encrypted) and browser settings through the person's Mobius server; phone and web later | 3+ PRs, after the server's device sync |
+| 8 | **Sync between computers** | Bookmarks, history, open tabs, passwords (end-to-end encrypted) and browser settings through the person's Mobius server; phone and web later. **Built:** bookmarks, history and open tabs ride the sync round through the workspace's `browser` folder (browser_sync.rs: only what changed here since the last round is written, so another computer's page is never taken for one removed here); History shows "On <computer>" with its open tabs. **Passwords:** a vault's "Sync with your other computers" moves its KeePass file into the workspace's `passwords` folder (sealed by its own main password as well as by sync); other computers list it by themselves and open it with the same password. A file changed elsewhere is merged with KeePass's own merge (by entry, newest change winning) rather than refused, and the copy sync keeps when two computers saved at once (`Home (2).kdbx`) is merged in and removed. Next: settings | 3+ PRs, after the server's device sync |
 | 9 | **Security updates within days** | Chromium security releases ship in Mobius quickly ([chromium-patches.md](chromium-patches.md)): rebuilds on Andrew's PC for now | ongoing |
 
 Small things checked on the way (each a line on Launch's list, fixed where missing): print and print preview, the PDF
 viewer, picture-in-picture, F12 developer tools, tab search, reopen closed window, spellcheck, find, page translate
 (Mobius can translate a page itself where Google's service is off).
+
+## Built so far
+
+- 1: Make Mobius your default browser, and links from other programs open as tabs (#1667).
+- 2: bookmarks and history (#1668), the extensions list with their store pages and how passwords come over (#1670),
+  then the **search engine** (one of Mobius's own when it is the same site, else kept as the person's own engine),
+  **site searches** with a keyword as launcher quicklinks, and **open tabs** (pinned ones pinned, read from the
+  session file) in Settings › Browser › Bookmarks › Bring over.
+- Words typed in the address bar search the web with that engine, as other browsers do. Settings › Launcher ›
+  Fallbacks › Words in the address bar can send them to Mobius instead.
 
 ## Known gaps, said plainly
 

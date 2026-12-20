@@ -28,6 +28,7 @@ import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayWhileWaiting } from './activity';
 import { LiveBar, type LiveCountdown } from './LiveBar';
+import { askOf } from './live-ask';
 import { setLive, useLiveStatus } from './live-state';
 import { createPortal } from 'react-dom';
 import { WorkingIndicator } from './Working';
@@ -1142,6 +1143,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
               speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
+              ask={askOf(state.items, onAnswer)}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}
               onStop={stopHere}
               {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}

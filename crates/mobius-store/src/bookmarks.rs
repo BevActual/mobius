@@ -97,6 +97,26 @@ impl Bookmarks {
         added
     }
 
+    /// Everything saved becomes `rows`, as another computer left it after a sync: same rules as loading the file.
+    /// Returns whether anything changed.
+    pub fn replace(&mut self, rows: &[Bookmark]) -> bool {
+        let mut next: Vec<Bookmark> = Vec::new();
+        for row in rows {
+            if row.url.len() > MAX_URL || !is_web_url(&row.url) || next.iter().any(|e| e.url == row.url) {
+                continue;
+            }
+            next.push(Bookmark { url: row.url.clone(), title: row.title.chars().take(MAX_TITLE).collect(), added: row.added });
+        }
+        next.sort_by_key(|e| std::cmp::Reverse(e.added));
+        next.truncate(MAX_BOOKMARKS);
+        if next == self.entries {
+            return false;
+        }
+        self.entries = next;
+        self.save();
+        true
+    }
+
     pub fn list(&self, limit: usize) -> Vec<Bookmark> {
         self.entries.iter().take(limit).cloned().collect()
     }
