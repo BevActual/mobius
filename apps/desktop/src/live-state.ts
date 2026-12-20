@@ -6,8 +6,8 @@ import { useSyncExternalStore } from 'react';
  * (twenty times a second) redraws only the bar, not the conversation.
  */
 export interface LiveState {
-  /** Listening for you, or hearing you speak now; off when Live is not on. */
-  status: 'off' | 'listening' | 'hearing';
+  /** Listening for you, or hearing you speak now, or muted (on but hearing nothing); off when Live is not on. */
+  status: 'off' | 'listening' | 'hearing' | 'muted';
   /** How loud your voice is now, 0 to 1. */
   level: number;
   /** The last thing you said, as it was heard. */
@@ -44,6 +44,12 @@ export const useLiveStatus = (): LiveState['status'] => useSyncExternalStore(sub
 /** The composer that is listening says how to stop it, so the bar's End can. */
 export function setLiveEnder(end: (() => void) | null): void { ender = end; }
 export function endLive(): void { ender?.(); }
+
+let muter: ((muted: boolean) => void) | null = null;
+/** The composer that is listening says how to mute it, so the bar's Mute can. */
+export function setLiveMuter(mute: ((muted: boolean) => void) | null): void { muter = mute; }
+/** Mutes Live, or unmutes it: it stays on, hearing nothing, until unmuted. */
+export function toggleLiveMute(): void { muter?.(now.status !== 'muted'); }
 
 /** One line of what was said, short enough for the bar: the last words, from a word boundary. */
 export function lastWords(text: string, max = 90): string {

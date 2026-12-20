@@ -7,7 +7,8 @@ const TICK_MS = 50;
 /** Samples taken from the microphone at a time. */
 const BLOCK = 1024;
 
-export type TalkStatus = 'off' | 'listening' | 'hearing';
+/** `muted`: Live stays on, but the microphone hears nothing until it is unmuted (the Live bar's Mute). */
+export type TalkStatus = 'off' | 'listening' | 'hearing' | 'muted';
 
 /**
  * Talk mode: listen until it is turned off (or a minute passes with nobody speaking), and hand each stretch of speech,
@@ -15,7 +16,7 @@ export type TalkStatus = 'off' | 'listening' | 'hearing';
  * on this computer takes, and handed over as a WAV the moment a pause ends the stretch: nothing has to be decoded or
  * sent twice. `onHeard` is told when someone starts speaking (Mobius stops talking then). Nothing is kept.
  */
-export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void } {
+export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void; setMuted: (muted: boolean) => void } {
   const [status, setStatus] = useState<TalkStatus>('off');
   const [level, setLevel] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
    * `peek`: what the stretch so far was turned into during its pause, by the moment the speech before it ended, so it
    * is used only while nothing more was said; `peeking`: that moment, while its words are on their way.
    */
-  const session = useRef<{ stream: MediaStream; context: AudioContext; processor: ScriptProcessorNode; timer: number; blocks: Float32Array[]; talk: TalkState; peek: { lastLoud: number; text: string } | null; peeking: number | null } | null>(null);
+  const session = useRef<{ stream: MediaStream; context: AudioContext; processor: ScriptProcessorNode; timer: number; blocks: Float32Array[]; talk: TalkState; peek: { lastLoud: number; text: string } | null; peeking: number | null; muted?: boolean } | null>(null);
   // Words come back in the order the stretches were spoken, however long each takes to turn into text.
   const chain = useRef<Promise<void>>(Promise.resolve());
 
@@ -85,7 +86,7 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
       const preRoll = Math.ceil((PRE_ROLL_MS / 1000) * context.sampleRate / BLOCK);
       processor.onaudioprocess = (event) => {
         const now = session.current;
-        if (!now) return;
+        if (!now || now.muted) return;
         now.blocks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
         // While nobody speaks only the last moment is kept, so the start of a word isn't cut off.
         if (now.talk.began === null && now.blocks.length > preRoll) now.blocks.splice(0, now.blocks.length - preRoll);
@@ -94,7 +95,8 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
       const begun = Date.now();
       const tick = () => {
         const now = session.current;
-        if (!now) return;
+        // Muted, nothing is heard, and the quiet that would end Talk is not counted.
+        if (!now || now.muted) return;
         analyser.getByteTimeDomainData(data);
         let sum = 0;
         for (const v of data) sum += ((v - 128) / 128) ** 2;
@@ -146,7 +148,21 @@ export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): {
 
   const toggle = useCallback(() => { if (session.current) stop(); else void start(); }, [start, stop]);
 
+  /** Muted, the microphone's sound is switched off at its source and what was half said is dropped; unmuted, listening starts afresh. */
+  const setMuted = useCallback((muted: boolean) => {
+    const now = session.current;
+    if (!now || !!now.muted === muted) return;
+    now.muted = muted;
+    now.stream.getAudioTracks().forEach((track) => { track.enabled = !muted; });
+    now.blocks = [];
+    now.peek = null;
+    now.peeking = null;
+    now.talk = startTalk(Date.now());
+    setLevel(0);
+    setStatus(muted ? 'muted' : 'listening');
+  }, []);
+
   useEffect(() => () => stop(), [stop]);
 
-  return { status, level, problem, toggle, stop };
+  return { status, level, problem, toggle, stop, setMuted };
 }

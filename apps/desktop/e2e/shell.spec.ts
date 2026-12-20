@@ -55,11 +55,22 @@ test('the address field navigates, and the tab list follows the page title', { t
   await expect(mobius.shell.getByRole('button', { name: 'Forward' })).toBeEnabled();
 });
 
-test('questions are not navigated, and non-web schemes are refused', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+test('words search the web with your engine, or ask Mobius when chosen, and non-web schemes are refused', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   // Wait for the first page to finish loading, or its own request would be counted as a navigation below.
   await expect(tabTitles()).toHaveText(['Fixture home']);
-  const before = fixture.hits.length;
+  // The engine is the fixture's own page, kept as one brought over from another browser would be.
+  const engine = (extra: Record<string, unknown>) => mobius.shell.evaluate(({ url, extra }) => {
+    localStorage.setItem('mobius.launcher.fallbacks', JSON.stringify({ engine: 'custom', custom: { label: 'Fixture search', url }, ...extra }));
+  }, { url: fixture.origin + '/search?q={query}', extra });
+  await engine({});
   await address().fill('what is a webview');
+  await address().press('Enter');
+  await expect.poll(async () => (await views(mobius.app))[0]!.url).toBe(fixture.origin + '/search?q=what%20is%20a%20webview');
+  expect(fixture.hits).toContain('/search?q=what%20is%20a%20webview');
+  // Chosen to ask Mobius instead: with no model set up, it says how, and the page stays.
+  await engine({ addressWords: 'ask' });
+  const before = fixture.hits.length;
+  await address().fill('is this a question');
   await address().press('Enter');
   await expect(mobius.shell.getByRole('status').filter({ hasText: 'to ask questions' })).toBeVisible();
   for (const bad of ['javascript:alert(1)', 'file:///C:/Windows/win.ini', 'data:text/html,<b>x</b>', 'chrome://gpu']) {
@@ -67,7 +78,7 @@ test('questions are not navigated, and non-web schemes are refused', { tag: '@sh
     await address().press('Enter');
     await expect(mobius.shell.getByRole('status').filter({ hasText: 'only opens web addresses' })).toBeVisible();
   }
-  expect((await views(mobius.app))[0]!.url).toBe(fixture.origin + '/');
+  expect((await views(mobius.app))[0]!.url).toBe(fixture.origin + '/search?q=what%20is%20a%20webview');
   expect(fixture.hits.length).toBe(before);
 });
 

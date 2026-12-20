@@ -25,8 +25,13 @@ replaces the small working pill in the title row.
   control) · the current step and plan progress ("Adding the event · 2 of 4").
 - **Second line:** the last thing said, by whoever spoke last ("You 'move it to Friday'" or Mobius's sentence). During
   Auto's countdown it says what will happen and when, with Stop and Go now.
+- **When it needs your OK** (a step that asks first), the bar grows to say what it wants to do, the start of what it
+  will send or write, and why it asks, with Decline, Always allow (where allowed) and Allow once, or the step's own word
+  when it can't be undone (Send, Delete). A question shows with Answer, which opens the conversation. Each answer names
+  the request it answers, so a press on a bar drawn a moment ago never answers a newer one, and Mobius's own clicks are
+  refused where the bar is, so it can never answer its own ask.
 - **Buttons**, only when they apply: Take over (while it works), Hand back (while you have control), Stop (Esc twice),
-  End (stop listening).
+  Mute (Live stays on but hears nothing until unmuted, and the quiet doesn't end it), End (stop listening).
 
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
@@ -39,6 +44,37 @@ speaks.
    bar out (liveBarView) and hands it over; what is pressed there comes back and is done in the main window. The
    window never takes the keyboard (Mobius may be typing in the program in front), and moving the pointer onto it
    does not count as taking over.
-3. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+3. Built: the bar over other programs rests. After 8 seconds in which Mobius only listens (it isn't working,
+   speaking, hearing you or waiting on you), it shrinks to the mark alone, a small tab at the right edge of the screen
+   a third of the way down. It comes back as the bar as soon as something happens, or when the mark is pressed. While
+   a program is full screen (a film, a game, a slideshow, as Windows tells apps that would show a notification), the
+   bar or mark is put out of the way. It still shows when something waits on you: an OK, Auto's countdown, or your
+   mouse or keyboard.
+4. Built: the card. Pressing the mark (or the bar's mark) opens Little Mobius beside the program you are in, as the
+   bar's card: the conversation with its asks, a message box, and Open in Mobius. It doesn't take the keyboard until you
+   click in it. While it shows, the bar steps aside, and Live's state (with Take over, Stop and End) sits at its top.
+   Pressing the mark there puts the card away and brings the bar back. Little Mobius opened any other way does the same
+   while Live is on, so there is one floating Mobius, not two. It follows the conversation the main window is in. It
+   also works with the main window closed to the tray, which only hides it.
+5. Built: the bar, mark and card go on the screen you are working on. That is the one holding the program in front,
+   else the one with the pointer, else the one Mobius is on. They follow when you move to a program on another screen,
+   or when a screen's scale or size changes. They are placed in each screen's own pixels, so a 150% screen beside a
+   100% one gets them at the right size. That includes Live started with the talk-from-anywhere keys while Mobius is
+   on another screen.
+6. Built: the keyboard's way in. The bar and mark never take the keyboard, so Ctrl+Alt+O, from any program (Settings ›
+   Keyboard, "Open Little Mobius over any app"), brings the card forward on your screen with the message box ready.
+   From there Tab reaches the asks' buttons and everything else in the conversation, and a screen reader reads it as
+   it reads the panel. Esc, with nothing typed, puts the card away and brings the bar back. Esc twice still stops
+   Mobius anywhere.
+7. Built: Mobius Live in the tray menu. A Mobius Live check item turns it on or off without bringing Mobius forward,
+   as the talk-from-anywhere keys do. While it is on, Show Mobius Live opens the card, ready to type in.
+8. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-4. Later: a hands-free start word and the bar's own push-to-mute.
+9. Built: Mute on the bar, the card and over other programs. The microphone's sound is switched off at its source.
+10. Built, as an option (Andrew 2026-12-19: "we can have that be a option"): the start word. It's in Settings ›
+   Voice › Listening, "Start Mobius Live by saying “Hey Mobius”", off unless chosen. While Live is off, the main
+   window keeps the microphone open. Each short stretch of speech (0.35 to 4.5 s) is written down by the listening on
+   this computer, and one that begins with Mobius's name (Hey/OK/Hi Mobius, as models write it) starts Live. What
+   followed the name is the first thing heard. Longer talk is dropped unheard, and nothing is kept. It works only when
+   both Listen with and its fallback stay on this computer (This computer or a server you run here), so nothing said
+   near the computer is sent anywhere. With other choices the switch is off and says why.

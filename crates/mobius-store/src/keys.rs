@@ -1,14 +1,14 @@
 //! Keyboard shortcut bindings, checked the same way as `keys.ts` in the shared package.
 use serde_json::{Map, Value, json};
 
-pub const ACTIONS: [&str; 12] = ["launcher", "address", "newTab", "closeTab", "settings", "find", "quickEntry", "splitView", "littleMobius", "holdToTalk", "launcherAnywhere", "talkAnywhere"];
+pub const ACTIONS: [&str; 13] = ["launcher", "address", "newTab", "closeTab", "settings", "find", "quickEntry", "splitView", "littleMobius", "holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere"];
 /// Actions added later: bindings saved before them leave them out, and they get their default.
-pub const LATER_ACTIONS: [&str; 3] = ["holdToTalk", "launcherAnywhere", "talkAnywhere"];
+pub const LATER_ACTIONS: [&str; 4] = ["holdToTalk", "launcherAnywhere", "talkAnywhere", "liveAnywhere"];
 /// Hold to talk's key before the launcher took Ctrl+Space for the whole computer.
 const OLD_HOLD_TO_TALK: &str = "mod+space";
 
 pub fn defaults() -> Value {
-    json!({ "launcher": "mod+k", "address": "mod+l", "newTab": "mod+t", "closeTab": "mod+w", "settings": "mod+,", "find": "mod+f", "quickEntry": "", "splitView": "mod+shift+\\", "littleMobius": "mod+shift+m", "holdToTalk": "mod+shift+space", "launcherAnywhere": "mod+space", "talkAnywhere": "mod+alt+m" })
+    json!({ "launcher": "mod+k", "address": "mod+l", "newTab": "mod+t", "closeTab": "mod+w", "settings": "mod+,", "find": "mod+f", "quickEntry": "", "splitView": "mod+shift+\\", "littleMobius": "mod+shift+m", "holdToTalk": "mod+shift+space", "launcherAnywhere": "mod+space", "talkAnywhere": "mod+alt+m", "liveAnywhere": "mod+alt+o" })
 }
 
 /// Bindings saved before an action was added, with it at its default (or none, if another action took that key).

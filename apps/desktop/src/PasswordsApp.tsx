@@ -22,6 +22,7 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
     e.preventDefault();
     setMenu({ x: e.clientX, y: e.clientY, label: name, entries: [
       { label: 'Show the file', run: () => void window.mobius.passwords?.showFile(i) },
+      ...(v?.vaults[i]?.synced ? [] : [{ label: 'Sync with your other computers', run: () => void pw.syncVault(i) }]),
       { label: 'Take off this list', run: () => void pw.forget(i), separated: true },
     ] });
   };
@@ -53,7 +54,7 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
       )}
       {!!v?.vaults.length && <SidebarSection title="Vaults">
         {v.vaults.map((vault, i) => (
-          <SidebarRow key={vault.path} label={vault.name} sub={!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
+          <SidebarRow key={vault.path} label={vault.name} sub={`${!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'}${vault.synced ? ' · Synced' : ''}`} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
         ))}
       </SidebarSection>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
@@ -94,11 +95,13 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
     if (!got.ok) { pw.setMessage(got.message); return; }
     setBringing(got);
   };
+  const open = pw.vaults?.open;
   const menu: MenuEntry[] = [
     { label: 'New entry', run: newEntry },
     { label: 'New group…', run: () => setNaming(true) },
     { label: 'Bring in from another app…', run: () => void bringIn() },
     { label: 'Lock after…', run: () => setLockTime(true), separated: true },
+    ...(open !== null && open !== undefined && !pw.vaults?.vaults[open]?.synced ? [{ label: 'Sync with your other computers', run: () => void pw.syncVault(open) }] : []),
     { label: 'Show the vault file', run: () => { if (pw.vaults?.open !== null && pw.vaults?.open !== undefined) void window.mobius.passwords?.showFile(pw.vaults.open); } },
     { label: 'Lock', run: () => void pw.lock(), separated: true },
   ];

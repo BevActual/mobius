@@ -1,3 +1,4 @@
+import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState } from 'react';
 import { KOKORO_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
@@ -325,6 +326,10 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
       </Row>
       <Row path={path('listen-test')} title="Try listening" description="Ask the chosen server whether it answers." highlight={highlight === 'listen-test'}>
         <TestButton job="listen" label="Try listening" />
+      </Row>
+      <Row path={path('listen-start-word')} title="Start Mobius Live by saying “Hey Mobius”" description="While Live is off, Mobius keeps the microphone open and writes down short things said near it, on this computer only, to hear its name. What follows the name is the first thing it hears. Nothing is kept." highlight={highlight === 'listen-start-word'}>
+        <Toggle label="Start Mobius Live by saying Hey Mobius" checked={!!preferences.liveStartWord} disabled={!startWordCanListen(preferences.listenWith, preferences.listenFallback)} onChange={(liveStartWord) => set({ liveStartWord })} />
+        {!startWordCanListen(preferences.listenWith, preferences.listenFallback) && <p className="srow-note" role="note">Needs listening on this computer, for both Listen with and If that cannot listen, so nothing said near the computer is sent anywhere.</p>}
       </Row>
     </>
   );

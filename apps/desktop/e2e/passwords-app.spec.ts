@@ -93,6 +93,16 @@ test('a vault is made, an entry kept with a code, and the password stays hidden 
   await unlock.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await unlock.getByRole('button', { name: 'Unlock' }).click();
   await expect(view().getByRole('list', { name: 'Entries' })).toContainText('Bank');
+
+  // Sync with the person's other computers: the vault moves into the workspace folder their Mobius server carries,
+  // stays open, and keeps saving there.
+  const side = shell().getByRole('complementary', { name: 'Passwords' });
+  await side.getByRole('button', { name: /^Home/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Sync with your other computers' }).click();
+  await expect(side.getByRole('button', { name: /^Home/ })).toContainText('Synced');
+  const synced = path.join(userData, 'workspace', 'passwords', 'Home.kdbx');
+  expect(fs.existsSync(synced) && !fs.existsSync(vaultFile())).toBe(true);
+  await expect(view().getByRole('list', { name: 'Entries' })).toContainText('Bank');
 });
 
 test('sign-ins exported from another password manager come in once, and the export can then be deleted', async () => {

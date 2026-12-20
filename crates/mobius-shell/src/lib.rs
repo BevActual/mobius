@@ -35,6 +35,7 @@ mod linux_views;
 #[cfg(all(feature = "cef", windows))]
 mod cef_engine;
 mod cef_prefs;
+mod link_times;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
 #[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
@@ -340,56 +341,122 @@ fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
     mobius_store::file::write_json(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
 }
 
-fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::Path) -> Result<Value, Value> {
-    let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
-    match method {
-        "open" => {
-            if let Some(mini) = app.get_window(MINI) {
-                let _ = mini.unminimize();
-                let _ = mini.show();
-                let _ = mini.set_focus();
-                return Ok(Value::Null);
-            }
-            let kept = kept_place(app, place_file, (320.0, 380.0));
-            let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
-            // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
-            // taskbar, like a chat that pops out.
-            let place = if let Some((x, y, _, _)) = kept {
-                Some((x, y))
-            } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
-                let scale = monitor.scale_factor();
-                let area = monitor.work_area();
-                let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
-                let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
-                const MARGIN: f64 = 24.0;
-                // A title bar and frame sit outside the inner size; leave room for them.
-                const FRAME: f64 = 40.0;
-                let x = (left + across - width - MARGIN).max(left);
-                let y = (top + down - height - FRAME - MARGIN).max(top);
-                Some((x, y))
-            } else {
-                None
-            };
-            let mini = surface::interface_window!(app, MINI, String::new(), |window| {
-                let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true);
-                match place {
-                    Some((x, y)) => window.position(x, y),
-                    None => window,
-                }
-            })
-            .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
-            // Its place is kept as it is moved or resized.
-            let (placed, file) = (mini.clone(), place_file.to_path_buf());
-            mini.on_window_event(move |event| {
-                if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
-                    return;
-                }
-                let (Ok(scale), Ok(at), Ok(size)) = (placed.scale_factor(), placed.outer_position(), placed.inner_size()) else { return };
-                let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-                mobius_store::file::write_json(&file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height }));
-            });
-            Ok(Value::Null)
+/// Shows a window without making it the one in front: the keyboard stays with the program the person is in, until
+/// they click in it. Not taking focus while it is shown keeps Windows from making it the active window.
+fn show_quietly(window: &tauri::Window) {
+    let _ = window.set_focusable(false);
+    let _ = window.show();
+    let _ = window.set_focusable(true);
+}
+
+/// Little Mobius opened from Mobius Live's bar over other programs (live_float.rs): beside the program the person is
+/// in, without taking the keyboard until they click in it.
+/// With `keys`, it comes to the front with the keyboard in it (asked for by its key, from anywhere).
+pub(crate) fn open_card(app: &tauri::AppHandle, keys: bool) -> Result<Value, Value> {
+    let Some(shell) = app.try_state::<Shell>() else { return Ok(Value::Null) };
+    let result = open_little_mobius(app, &shell.mini_place, true);
+    if keys && let Some(card) = app.get_window(MINI) {
+        // Asked for by a key pressed in another program: Windows lets the program the person just used in bring a
+        // window forward only the supported ways.
+        #[cfg(windows)]
+        if let Ok(handle) = card.hwnd() {
+            let _ = computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
         }
+        let _ = card.set_focus();
+        if let Some(page) = surface::Surface::of(app, MINI) {
+            page.focus();
+        }
+        let _ = app.emit_to(MINI, "mobius:card-keys", ());
+    }
+    let _ = app.emit("mobius:mini", app.get_window(MINI).is_some());
+    result
+}
+
+/// Whether Little Mobius is on the screen: while it is, it stands in for Mobius Live's bar.
+pub(crate) fn card_showing(app: &tauri::AppHandle) -> bool {
+    app.get_window(MINI).is_some_and(|mini| mini.is_visible().unwrap_or(false) && !mini.is_minimized().unwrap_or(false))
+}
+
+pub(crate) const CARD: &str = MINI;
+
+/// Opened from Mobius Live, the card goes on the screen the person is working on: where it was last put if that is on
+/// this screen, else this screen's bottom-right corner, clear of the taskbar. In the screen's own pixels, so a screen
+/// with another scale gets it at the right place.
+fn card_to_work_screen(app: &tauri::AppHandle, card: &tauri::Window) {
+    let Some(screen) = live_float::work_monitor(app) else { return };
+    let same = |a: &tauri::Monitor, b: &tauri::Monitor| a.position() == b.position() && a.size() == b.size();
+    if card.current_monitor().ok().flatten().is_some_and(|on| same(&on, &screen)) {
+        return;
+    }
+    let (Ok(size), area, scale) = (card.outer_size(), screen.work_area(), screen.scale_factor()) else { return };
+    let margin = (24.0 * scale).round() as i32;
+    let (w, h) = (i32::try_from(size.width).unwrap_or(0), i32::try_from(size.height).unwrap_or(0));
+    let (across, down) = (i32::try_from(area.size.width).unwrap_or(0), i32::try_from(area.size.height).unwrap_or(0));
+    let x = (area.position.x + across - w - margin).max(area.position.x);
+    let y = (area.position.y + down - h - margin).max(area.position.y);
+    let _ = card.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool) -> Result<Value, Value> {
+    let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
+    if let Some(mini) = app.get_window(MINI) {
+        let _ = mini.unminimize();
+        if quiet {
+            card_to_work_screen(app, &mini);
+            show_quietly(&mini);
+        } else {
+            let _ = mini.show();
+            let _ = mini.set_focus();
+        }
+        return Ok(Value::Null);
+    }
+    let kept = kept_place(app, place_file, (320.0, 380.0));
+    let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
+    // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
+    // taskbar, like a chat that pops out.
+    let place = if let Some((x, y, _, _)) = kept {
+        Some((x, y))
+    } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
+        let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
+        const MARGIN: f64 = 24.0;
+        // A title bar and frame sit outside the inner size; leave room for them.
+        const FRAME: f64 = 40.0;
+        let x = (left + across - width - MARGIN).max(left);
+        let y = (top + down - height - FRAME - MARGIN).max(top);
+        Some((x, y))
+    } else {
+        None
+    };
+    let mini = surface::interface_window!(app, MINI, String::new(), |window| {
+        let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true).focused(!quiet);
+        match place {
+            Some((x, y)) => window.position(x, y),
+            None => window,
+        }
+    })
+    .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
+    if quiet {
+        card_to_work_screen(app, &mini);
+    }
+    // Its place is kept as it is moved or resized.
+    let (placed, file) = (mini.clone(), place_file.to_path_buf());
+    mini.on_window_event(move |event| {
+        if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+            return;
+        }
+        let (Ok(scale), Ok(at), Ok(size)) = (placed.scale_factor(), placed.outer_position(), placed.inner_size()) else { return };
+        let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+        mobius_store::file::write_json(&file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height }));
+    });
+    Ok(Value::Null)
+}
+
+fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::Path) -> Result<Value, Value> {
+    match method {
+        "open" => open_little_mobius(app, place_file, false),
         "close" => {
             if let Some(mini) = app.get_window(MINI) {
                 let _ = mini.close();
@@ -1063,6 +1130,7 @@ pub fn run() {
                         Ok(value) => serde_json::json!({ "value": value }),
                         Err(error) => serde_json::json!({ "error": error }),
                     },
+                    "linkBench" => probe_pages.link_bench(arg["tab"].as_str().unwrap_or_default(), arg["rounds"].as_u64().map_or(20, |n| usize::try_from(n.min(200)).unwrap_or(20))),
                     "clipboard" => serde_json::json!(arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default()),
                     "theme" => serde_json::json!(probe_window.theme().map(|t| if t == tauri::Theme::Dark { "dark" } else { "light" }).unwrap_or("light")),
                     "setSize" => {

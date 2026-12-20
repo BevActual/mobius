@@ -1016,6 +1016,18 @@ mod browser {
     }
 
     #[test]
+    fn mobius_live_s_card_has_a_key_from_anywhere_that_can_be_changed() {
+        let (b, spy, _d) = with_spy();
+        b.enable_test_hooks();
+        assert!(spy.keys.lock().unwrap().contains(&"CommandOrControl+Alt+O".to_owned()), "Ctrl+Alt+O from the start");
+        let mut keys = defaults_keys();
+        keys["liveAnywhere"] = json!("mod+alt+u");
+        call(&b, "preferences", "set", json!([{ "keybindings": keys }]));
+        let held = spy.keys.lock().unwrap().clone();
+        assert!(held.contains(&"CommandOrControl+Alt+U".to_owned()) && !held.contains(&"CommandOrControl+Alt+O".to_owned()), "{held:?}");
+    }
+
+    #[test]
     fn a_combination_another_program_has_leaves_quick_entry_inactive() {
         let (b, _spy, _d) = with_spy();
         b.enable_test_hooks();
