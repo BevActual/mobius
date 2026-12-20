@@ -35,11 +35,13 @@ export function appReflex(said: string): { label: string; run: () => void } | nu
   const opened = OPEN.exec(text)?.[1];
   if (opened && openApp) {
     const open = openApp;
-    const apps = APPS.filter((a) => isAvailable(a.id) && !a.modeOf && (plain(a.name) === opened || (a.also ?? '').split(/\s+/).map(plain).includes(opened)));
+    // By its own name only: the words an app is also found by are too loose ("open the form" is not PDF's forms).
+    const apps = APPS.filter((a) => isAvailable(a.id) && !a.modeOf && plain(a.name) === opened);
     if (apps.length === 1) return { label: `Opened ${apps[0]!.name}`, run: () => open(apps[0]!.id) };
   }
-  const wanted = opened ?? text;
-  const fits = commands.filter((c) => plain(c.label) === wanted);
+  // "Open the form" is about something on the screen, not a command called Form: after open, only an app counts.
+  if (opened) return null;
+  const fits = commands.filter((c) => plain(c.label) === text);
   // Two commands with that name is a choice: the model asks or picks.
   const first = fits[0];
   if (!first || fits.length > 1) return null;

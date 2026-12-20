@@ -48,8 +48,8 @@ a longer wait feel short.
    not in the program in front is looked for in up to six other windows on the screen, and pressed only when exactly
    one has it.
 4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
-   launcher's commands ("New note", "Today") or asks for an app ("open Calendar", "go to my mail", "show me the chat
-   app") runs it at once, as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,
+   launcher's commands ("New note", "Today") or asks for an app by its own name ("open Calendar", "go to my mail")
+   runs it at once (not by the other words it is found by: "open the form" once opened PDF in an e2e test), as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,
    file or picture goes with the message, or when the command deletes, sends, signs out, archives or the like, or
    when two commands share the name: those go to the model. What ran goes with the next message as a note.
 5. **Next: say what will happen at once.** As soon as a Live message is heard, the bar shows what Mobius takes it to
