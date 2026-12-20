@@ -1066,6 +1066,7 @@ export function createTauriBridge(): MobiusBridge {
     },
     serverSync: {
       status: () => call('serverSync', 'status', [], () => ({ on: false, folders: [] })),
+      tabsElsewhere: () => call('serverSync', 'tabsElsewhere', [], () => []),
       setUp: (address, invite, recovery) => call('serverSync', 'setUp', [address, invite, recovery], () => ({ ok: false as const, message: 'Sync is not available.' })),
       recoveryKey: () => call('serverSync', 'recoveryKey', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
       pairCode: () => call('serverSync', 'pairCode', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
