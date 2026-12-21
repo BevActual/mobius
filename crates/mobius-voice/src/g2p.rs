@@ -85,10 +85,10 @@ impl Lexicon {
         if let Some(s) = try_stems("es", &[]) {
             return Some(plural(&s));
         }
-        if !word.ends_with("ss") {
-            if let Some(s) = try_stems("s", &[]) {
-                return Some(plural(&s));
-            }
+        if !word.ends_with("ss")
+            && let Some(s) = try_stems("s", &[])
+        {
+            return Some(plural(&s));
         }
         if let Some(s) = word.strip_suffix("ied").filter(|b| b.chars().count() >= 2).and_then(|b| stem(&format!("{b}y"))) {
             return Some(format!("{s}d"));
@@ -249,12 +249,12 @@ pub fn sentences(lexicon: &Lexicon, text: &str) -> Vec<String> {
             }
             let word: String = chars[start..i].iter().collect();
             // "Dr. Chen" is read "Doctor Chen", without the stop of a sentence's end.
-            if chars.get(i) == Some(&'.') {
-                if let Some((_, full)) = TITLES.iter().find(|(short, _)| short.eq_ignore_ascii_case(&word)) {
-                    i += 1;
-                    say_words(&mut now, full);
-                    continue;
-                }
+            if chars.get(i) == Some(&'.')
+                && let Some((_, full)) = TITLES.iter().find(|(short, _)| short.eq_ignore_ascii_case(&word))
+            {
+                i += 1;
+                say_words(&mut now, full);
+                continue;
             }
             push_word(&mut now, &lexicon.word(&word));
             continue;

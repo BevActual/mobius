@@ -140,6 +140,7 @@ pub struct KokoroFiles {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant, reason = "one request at a time, read once and then taken apart")]
 pub enum Op {
     Ping,
     Transcribe {
@@ -409,10 +410,10 @@ impl Listener {
     }
 
     fn vad(&mut self, model: &str) -> Result<VadModelConfig, String> {
-        if let Some((path, config)) = &self.vad {
-            if path == model {
-                return Ok(config.clone());
-            }
+        if let Some((path, config)) = &self.vad
+            && path == model
+        {
+            return Ok(config.clone());
         }
         if !std::path::Path::new(model).is_file() {
             return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Models.".to_owned());
@@ -482,12 +483,12 @@ impl Listener {
             recognizer.decode(&stream);
             out.push(Segment { start: spans[group.start].0, end: spans[group.end - 1].1, text: stream.get_result().map(|r| r.text).unwrap_or_default(), speaker: None });
         }
-        if let Some(files) = speakers {
-            if out.iter().any(|s| !s.text.trim().is_empty()) {
-                let turns = self.turns(samples, files)?;
-                for segment in &mut out {
-                    segment.speaker = speaker_of(segment, &turns).map(|n| format!("Speaker {}", n + 1));
-                }
+        if let Some(files) = speakers
+            && out.iter().any(|s| !s.text.trim().is_empty())
+        {
+            let turns = self.turns(samples, files)?;
+            for segment in &mut out {
+                segment.speaker = speaker_of(segment, &turns).map(|n| format!("Speaker {}", n + 1));
             }
         }
         Ok((seconds, out))

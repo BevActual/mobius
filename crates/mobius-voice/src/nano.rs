@@ -107,16 +107,16 @@ impl Conditioning {
         }
         let mut at = 20;
         let mut floats = |n: usize| {
-            let v: Vec<f32> = bytes[at..at + n * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            let v: Vec<f32> = bytes[at..at + n * 4].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
             at += n * 4;
             v
         };
         let features = floats(frames * 768);
         let start = 20 + frames * 768 * 4;
-        let ids: Vec<i64> = bytes[start..start + tokens * 8].chunks_exact(8).map(|c| i64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]])).collect();
+        let ids: Vec<i64> = bytes[start..start + tokens * 8].as_chunks::<8>().0.iter().map(|c| i64::from_le_bytes(*c)).collect();
         let rest = &bytes[start + tokens * 8..];
-        let speaker: Vec<f32> = rest[..192 * 4].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-        let speaker_features: Vec<f32> = rest[192 * 4..].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        let speaker: Vec<f32> = rest[..192 * 4].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
+        let speaker_features: Vec<f32> = rest[192 * 4..].as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
         Ok(Self { features: (frames, features), tokens: ids, speaker, speaker_features: (speaker_frames, speaker_features) })
     }
 }
@@ -127,6 +127,8 @@ pub struct Bpe {
     ranks: HashMap<(String, String), usize>,
     added: Vec<(String, i64)>,
     bytes: [char; 256],
+    /// How many `<|endoftext|>` end the ids: two in owensong's conversion, one in exports matching the original.
+    ends: usize,
 }
 
 impl Bpe {
@@ -148,10 +150,11 @@ impl Bpe {
         let mut added: Vec<(String, i64)> = v["added_tokens"].as_array().ok_or_else(bad)?.iter().filter_map(|t| t["content"].as_str().zip(t["id"].as_i64()).map(|(c, id)| (c.to_owned(), id))).collect();
         // The longest first, so "[clear throat]" isn't read as something shorter.
         added.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
-        Ok(Self { vocab, ranks, added, bytes: byte_chars() })
+        let ends = v["post_processor"]["single"].as_array().map_or(2, |s| s.iter().filter(|p| p.get("SpecialToken").is_some()).count());
+        Ok(Self { vocab, ranks, added, bytes: byte_chars(), ends })
     }
 
-    /// The ids for `text`, ending as the tokenizer's template does: twice `<|endoftext|>`.
+    /// The ids for `text`, ending as the tokenizer's template does (`<|endoftext|>`, once or twice).
     #[must_use]
     pub fn encode(&self, text: &str) -> Vec<i64> {
         let mut ids = Vec::new();
@@ -170,7 +173,7 @@ impl Bpe {
                 }
             }
         }
-        ids.extend([END_OF_TEXT, END_OF_TEXT]);
+        ids.extend(std::iter::repeat_n(END_OF_TEXT, self.ends));
         ids
     }
 
@@ -336,6 +339,8 @@ pub struct Nano {
     encoder: Option<Session>,
     bpe: Bpe,
     voices: HashMap<String, Conditioning>,
+    /// The language model keeps its cache in f16 (owensong's q4f16) or f32 (exports with fused kernels).
+    half_cache: bool,
 }
 
 impl Nano {
@@ -348,14 +353,17 @@ impl Nano {
             builder.commit_from_file(path).map_err(err)
         };
         let words = std::fs::read_to_string(&files.tokenizer).map_err(|_| "The voice's word list could not be read.".to_owned())?;
+        let lm = open(&files.lm)?;
+        let half_cache = lm.inputs().iter().find(|i| i.name() == "past_key_values.0.key").and_then(|i| i.dtype().tensor_type()) == Some(ort::value::TensorElementType::Float16);
         Ok(Self {
             files: files.clone(),
             embed: open(&files.embed)?,
-            lm: open(&files.lm)?,
+            lm,
             decoder: open(&files.decoder)?,
             encoder: None,
             bpe: Bpe::parse(&words)?,
             voices: HashMap::new(),
+            half_cache,
         })
     }
 
@@ -462,8 +470,12 @@ impl Nano {
         embeds.extend_from_slice(&text_embeds);
         let first = voice.features.0 + ids.len();
         let mut fed = first;
+        let half = self.half_cache;
         let mut cache: Vec<DynValue> = (0..LAYERS * 2)
-            .map(|_| Tensor::from_array(([1usize, HEADS, 0, HEAD_SIZE], Vec::<f16>::new())).map(DynValue::from).map_err(err))
+            .map(|_| {
+                let shape = [1usize, HEADS, 0, HEAD_SIZE];
+                if half { Tensor::from_array((shape, Vec::<f16>::new())).map(DynValue::from) } else { Tensor::from_array((shape, Vec::<f32>::new())).map(DynValue::from) }.map_err(err)
+            })
             .collect::<Result<_, _>>()?;
         for length in (first..).take(MAX_SPEECH_TOKENS) {
             let positions: Vec<i64> = (length - fed..length).map(|p| i64::try_from(p).unwrap_or(0)).collect();
