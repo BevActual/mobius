@@ -44,6 +44,12 @@ impl Computer for SystemComputer {
     fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
         crate::computer_act::watch(on_person);
     }
+    fn hears_changes(&self) -> bool {
+        crate::computer_act::hearing()
+    }
+    fn last_change(&self, _window: u64) -> Option<std::time::Instant> {
+        crate::computer_act::last_heard()
+    }
 }
 
 pub(crate) mod win {

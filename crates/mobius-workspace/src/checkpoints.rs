@@ -466,13 +466,25 @@ impl Checkpoints {
         // `until` (the branch's tip when not given), listed by one git run. Asking git about each noted move in turn
         // took two runs a line, so on the PC every rename took longer than the one before (0.8 s to 19 s in 8 runs).
         let Some(end) = until.map(str::to_owned).or_else(|| self.tip(folder, id)) else { return (Vec::new(), text.lines().filter(|l| !l.trim().is_empty()).map(str::to_owned).collect()) };
-        let mut between: std::collections::HashSet<String> = self
-            .git(folder, id, &["rev-list", "--ancestry-path", &format!("{target}..{end}")])
-            .map(|out| out.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect())
-            .unwrap_or_default();
-        if self.git(folder, id, &["merge-base", "--is-ancestor", target, &end]).is_ok() {
-            between.insert(target.to_owned());
-        }
+        // Two checkpoints never change, so neither do those between them: worked out once. The review lists every
+        // turn of a conversation, each asking this, and each answer was two git runs (on the PC every rename after the
+        // first took 0.1 to 0.2 s more than the one before).
+        let memo = format!("{}|{target}|{end}", self.store.display());
+        let between = match memo_get(&ON_THE_WAY, &memo) {
+            Some(between) => between,
+            None => {
+                let mut between: std::collections::HashSet<String> = self
+                    .git(folder, id, &["rev-list", "--ancestry-path", &format!("{target}..{end}")])
+                    .map(|out| out.lines().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect())
+                    .unwrap_or_default();
+                if self.git(folder, id, &["merge-base", "--is-ancestor", target, &end]).is_ok() {
+                    between.insert(target.to_owned());
+                }
+                let between = std::sync::Arc::new(between);
+                memo_put(&ON_THE_WAY, memo, between.clone());
+                between
+            }
+        };
         let made = |after: &str| {
             !after.is_empty() && (between.contains(after) || (after.len() < 40 && between.iter().any(|c| c.starts_with(after))))
         };
@@ -728,6 +740,8 @@ static BETWEEN: Memo<Diff> = std::sync::Mutex::new(None);
 static SINCE: Memo<(std::time::Instant, Diff)> = std::sync::Mutex::new(None);
 /// The tree of each checkpoint made here, so the next one can tell whether anything changed without asking git.
 static TREE_OF: Memo<String> = std::sync::Mutex::new(None);
+/// The checkpoints from one to another, both included, for matching noted moves.
+static ON_THE_WAY: Memo<std::sync::Arc<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
 
 /// Said on stderr when a step took long (the e2e logs keep it), as the host says its own slow steps.
 fn slow(what: &str, started: std::time::Instant) {
