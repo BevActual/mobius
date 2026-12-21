@@ -27,8 +27,8 @@ const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/down
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.4.0-x86_64-pc-windows-msvc.gz", "PIN-WINDOWS"),
-    ("macos-aarch64", "mobius-voice-0.4.0-aarch64-apple-darwin.gz", "PIN-MACOS"),
+    ("windows-x86_64", "mobius-voice-0.4.0-x86_64-pc-windows-msvc.gz", "bfbba047d83dde03db8b96bf624d7fa8945a1a825d067099b0816350536a9716"),
+    ("macos-aarch64", "mobius-voice-0.4.0-aarch64-apple-darwin.gz", "efd6842d5992f3df78e4e77ea0128b67024feb0b705817449113d501cb477f29"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
 const PROGRAM: &str = "mobius-voice-0.4.0";
