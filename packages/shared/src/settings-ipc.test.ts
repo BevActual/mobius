@@ -217,8 +217,8 @@ describe('voice choices', () => {
     expect(parsePreferencesPatch({ listenWith: 'device', listenModel: 'small.en' })).toEqual({ listenWith: 'device', listenModel: 'small.en' });
     expect(parsePreferencesPatch({ listenModel: 'parakeet-v3' })).toEqual({ listenModel: 'parakeet-v3' });
     expect(parsePreferencesPatch({ listenModel: 'moonshine' })).toEqual({ listenModel: 'moonshine' });
-    expect(parsePreferencesPatch({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8 } })).toEqual({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8 } });
-    for (const bad of [{ speakTune: { pitch: 9 } }, { speakTune: { volume: 1 } }, { speakTune: [] }, { listenModel: 'large' }, { speakWith: 'chat' }, { listenWith: 'whisper' }, { listenUrl: 'ftp://x' }, { speakUrl: 'http://a b' }, { speakVoice: 'x'.repeat(101) }]) expect(parsePreferencesPatch(bad), JSON.stringify(bad)).toBeNull();
+    expect(parsePreferencesPatch({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8, mood: 'calm' } })).toEqual({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8, mood: 'calm' } });
+    for (const bad of [{ speakTune: { pitch: 9 } }, { speakTune: { mood: 'angry' } }, { speakTune: { volume: 1 } }, { speakTune: [] }, { listenModel: 'large' }, { speakWith: 'chat' }, { listenWith: 'whisper' }, { listenUrl: 'ftp://x' }, { speakUrl: 'http://a b' }, { speakVoice: 'x'.repeat(101) }]) expect(parsePreferencesPatch(bad), JSON.stringify(bad)).toBeNull();
   });
 });
 

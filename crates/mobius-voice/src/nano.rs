@@ -418,6 +418,9 @@ impl Nano {
     /// `[slow]`/`[fast]`: the samples, at 24 kHz. Each stretch whose delivery differs is read on its own.
     pub fn read(&mut self, text: &str, voice: &str, seed: u64, rate: f32, tune: &crate::voicebox::Tune) -> Result<Vec<f32>, String> {
         let mut who = self.voice(voice)?;
+        if let Some(mood) = &tune.mood {
+            who = Conditioning { speaker: who.speaker.clone(), ..self.voice(mood)? };
+        }
         if let Some(blend) = &tune.blend {
             who = who.blended(&self.voice(&blend.with)?, blend.amount);
         }

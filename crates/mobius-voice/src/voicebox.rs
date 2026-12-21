@@ -3,6 +3,8 @@
 //!
 //! - `expressive` (0-1): how freely Nano draws its delivery. 0.4 is the default (temperature 0.5, see
 //!   `nano::TEMPERATURE`); lower is steadier and plainer, higher livelier and riskier.
+//! - `mood`: a recording of the same voice in a mood; Nano takes its delivery (pace, energy, melody) and keeps the
+//!   voice's own print, so it is still the same person.
 //! - `blend`: another voice and how much of it (0-1), mixed into the voice's timbre (Nano's voice print).
 //! - `pitch` (semitones, -6 to 6), `warmth` (-1 brighter to 1 warmer), `breath` (0-1), `pauses` (-1 tight to 1
 //!   relaxed: the silences between phrases, half to twice as long), `room` (0 close to 1 across a room) and
@@ -33,6 +35,10 @@ pub struct Tune {
     pub presence: f32,
     #[serde(default)]
     pub expressive: Option<f32>,
+    /// A mood: a recording (or `.nanovoice`) of the same voice speaking calm, excited, friendly, serious…, whose
+    /// delivery Nano follows while the voice stays the voice's own.
+    #[serde(default)]
+    pub mood: Option<String>,
     /// Another voice (a recording or `.nanovoice`), and how much of it.
     #[serde(default)]
     pub blend: Option<Blend>,

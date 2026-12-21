@@ -112,6 +112,12 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   voice moved the match to the Studio voice from 0.78 to 0.67 and to his from 0.15 to 0.24). Samples:
   `/mnt/project-files/voice/voice-box-2026-12-21/`.
 
+- **More of the voice box** (after the research doc, "Mobius voice: expression sliders"): pitch range (TD-PSOLA:
+  spread 3.5 semitones became 1.4 flat and 5.8 animated), size (formants without pitch), pauses (silences half to
+  twice as long), presence (broadcast compression) and room. All on the sound, milliseconds, nothing to download.
+- **Mood**: the Studio voice recorded calm, excited, friendly and serious (`crates/mobius-voice/moods`); Nano follows
+  that delivery and keeps the Studio voice's print. Prompts under 5 s garble the line's start, so each is 6.6-9 s.
+
 ## Next
 
 - Voices made from a prompt: Mobius picks and blends base voices and the knobs; a design model makes a short sample

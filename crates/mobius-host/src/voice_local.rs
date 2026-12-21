@@ -104,13 +104,19 @@ pub const SUPERTONIC_DEFAULT: &str = "st_f2";
 /// …) and the voice box (`speakTune`). Its graphs (each with its weights inside), its word list, and the Studio voice
 /// as Nano describes it, so the speech encoder never needs downloading for it. About 570 MB on disk, ~770 MB loaded.
 pub const NANO_MODEL: &str = "nano";
-const NANO: [Later; 5] = [
+const NANO: [Later; 9] = [
     Later { release: RELEASE_0_5, file: File { name: "nano-embed_tokens_fp16.onnx", size: 87_306_087, sha: "612830500c9f2f6ec9a95fb6ccdb29ac9bd536ba3d5ba771e302f4d79ea86760" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-language_model_q4f16.onnx", size: 56_414_749, sha: "ff877975427364596a444d7f323884d8798c010634b038009d8e6674f0d0e6bd" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-conditional_decoder_q4.onnx", size: 248_332_597, sha: "33029fa8e2889d5de1c8500e188288c3bf6b0e845376f0858ba3f46ef05a17d8" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-tokenizer.json", size: 3_562_272, sha: "3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-studio.nanovoice", size: 468_860, sha: "1776208ca46ec1ae3c4541ad7b2b26c05f1a9c68d1c6fb81d2eac2da8bb61b33" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-calm.nanovoice", size: 468_860, sha: "bfab6343d479d88e53920ebab206e8464162dd65ba7fab71f33d20b931c283f6" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-excited.nanovoice", size: 468_860, sha: "76cc622024c0da6eb59140680897aae81ab2881c03c9e58949409c14b845efe8" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-friendly.nanovoice", size: 468_860, sha: "aee7a119f1bdd7a0186a5479dd11b77b7f39900681084f5cd860e2edcff39dd8" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-serious.nanovoice", size: 468_860, sha: "f1df3f6648624d8d8becf4980ab90f562278ef49120afc96a34505b9ca0a90e0" } },
 ];
+/// The Studio voice's moods, by the name Settings saves (`speakTune.mood`), each one of `NANO`'s files.
+pub const NANO_MOODS: [&str; 4] = ["calm", "excited", "friendly", "serious"];
 /// Mobius's voice, by name: the one voice Nano speaks in.
 pub const NANO_VOICE: &str = "mobius";
 
@@ -733,6 +739,10 @@ impl DeviceVoice {
     pub fn set_tune(&self, tune: &Value) {
         let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence"];
         let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
+        let mut kept = kept;
+        if let Some(mood) = tune.get("mood").and_then(Value::as_str).filter(|m| NANO_MOODS.contains(m)) {
+            kept.insert("mood".to_owned(), json!(mood));
+        }
         *lock(&self.tune) = if kept.is_empty() { Value::Null } else { Value::Object(kept) };
     }
 
@@ -791,6 +801,11 @@ impl DeviceVoice {
             request["nano"] = json!({ "embed": f(0), "lm": f(1), "decoder": f(2), "tokenizer": f(3) });
             request["speaker"] = json!(f(4));
             if tune.is_object() {
+                let mut tune = tune;
+                // The mood goes as its file: Nano follows that recording's delivery.
+                if let Some(mood) = tune["mood"].as_str().and_then(|m| NANO.iter().find(|l| l.file.name == format!("nano-mood-{m}.nanovoice"))) {
+                    tune["mood"] = json!(path(self.file_path(&mood.file)));
+                }
                 request["tune"] = tune;
             }
         } else if family == SUPERTONIC_MODEL {
@@ -1043,14 +1058,16 @@ mod tests {
         assert_eq!(without_tags("no tags"), "no tags");
         let dir = tempfile::tempdir().unwrap();
         let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
-        voice.set_tune(&json!({ "pitch": -2, "warmth": 0.5, "blend": "x", "other": 1 }));
-        assert_eq!(*lock(&voice.tune), json!({ "pitch": -2.0, "warmth": 0.5 }));
+        voice.set_tune(&json!({ "pitch": -2, "warmth": 0.5, "blend": "x", "other": 1, "mood": "calm" }));
+        assert_eq!(*lock(&voice.tune), json!({ "pitch": -2.0, "warmth": 0.5, "mood": "calm" }));
+        voice.set_tune(&json!({ "mood": "../../secret" }));
+        assert_eq!(*lock(&voice.tune), Value::Null, "only a mood Mobius has");
         voice.set_tune(&json!({}));
         assert_eq!(*lock(&voice.tune), Value::Null);
         assert_eq!(voice.address("nano-studio.nanovoice"), "https://x/nano-studio.nanovoice");
         let live = DeviceVoice::new(dir.path().to_path_buf(), quiet());
         assert_eq!(live.address("nano-studio.nanovoice"), format!("{RELEASE_0_5}nano-studio.nanovoice"));
-        assert!(model_bytes(NANO_MODEL) > 390_000_000 && model_bytes(NANO_MODEL) < 400_000_000, "{}", model_bytes(NANO_MODEL));
+        assert!(model_bytes(NANO_MODEL) > 390_000_000 && model_bytes(NANO_MODEL) < 400_000_000 && NANO_MOODS.iter().all(|m| NANO.iter().any(|l| l.file.name == format!("nano-mood-{m}.nanovoice"))), "{}", model_bytes(NANO_MODEL));
     }
 
     #[test]

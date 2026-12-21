@@ -1,6 +1,6 @@
 import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState } from 'react';
-import { KOKORO_VOICES, MOBIUS_VOICE, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakTune, type SpeakWith } from '@mobius/shared';
+import { KOKORO_VOICES, MOBIUS_VOICE, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -65,7 +65,7 @@ const DEVICE_VOICE_NAMES = { nano: "Mobius's voice", supertonic: 'Supertonic', k
 const DEVICE_VOICE_FIRST = { nano: MOBIUS_VOICE, supertonic: 'st_f2', kokoro: 'af_heart' } as const;
 
 /** The voice box knobs, with their ranges, the words at each end, and the group they show in. */
-type Knob = { key: keyof SpeakTune; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string };
+type Knob = { key: Exclude<keyof SpeakTune, 'mood'>; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string };
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const either = (low: string, high: string) => (v: number) => (v === 0 ? 'As made' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? high : low}`);
 const TUNE_GROUPS: ReadonlyArray<{ label: string; knobs: ReadonlyArray<Knob> }> = [
@@ -84,19 +84,24 @@ const TUNE_GROUPS: ReadonlyArray<{ label: string; knobs: ReadonlyArray<Knob> }> 
   ] },
 ];
 const TUNE_KNOBS = TUNE_GROUPS.flatMap((g) => g.knobs);
+const MOOD_LABELS: Record<SpeakMood, string> = { calm: 'Calm', friendly: 'Friendly', excited: 'Excited', serious: 'Serious' };
+const MOODS: ReadonlyArray<{ id: SpeakMood | 'none'; label: string }> = [{ id: 'none', label: 'As recorded' }, ...SPEAK_MOODS.map((id) => ({ id, label: MOOD_LABELS[id] }))];
 
 /** The voice box: each knob saved when let go, and Hear it to try the voice as tuned. Absent knobs read as their
  * resting value. */
 function VoiceBox({ tune, onTune }: { tune: SpeakTune; onTune: (tune: SpeakTune) => void }) {
   const [shown, setShown] = useState(tune);
   useEffect(() => setShown(tune), [tune]);
-  const resting = (k: keyof SpeakTune) => TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0;
-  const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k as keyof SpeakTune))) as SpeakTune);
+  const resting = (k: string) => (k === 'mood' ? undefined : TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0);
+  const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k))) as SpeakTune);
   return (
     <div className="voice-box" data-testid="voice-box">
       {TUNE_GROUPS.map((g) => (
         <div key={g.label} role="group" aria-label={g.label}>
           <p className="srow-text">{g.label}</p>
+          {g.label === 'Delivery' && (
+            <PopUp label="Mood" value={shown.mood ?? 'none'} options={MOODS} onChange={(m) => { const next = { ...shown, mood: m === 'none' ? undefined : m }; setShown(next); commit(next); }} />
+          )}
           {g.knobs.map((k) => (
             <Slider key={k.key} label={k.label} value={shown[k.key] ?? k.origin} min={k.min} max={k.max} step={k.step} bigStep={k.step * 4} origin={k.origin} reset={k.origin} format={k.format} ends={k.ends}
               onChange={(v) => setShown({ ...shown, [k.key]: v })} onCommit={(v) => commit({ ...shown, [k.key]: v })} />
@@ -330,7 +335,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
         )}
         {preferences.speakWith === 'device' && model === 'nano' && (
-          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice speaks (expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
+          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
             <VoiceBox tune={preferences.speakTune ?? {}} onTune={(speakTune) => set({ speakTune })} />
           </Row>
         )}

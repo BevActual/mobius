@@ -3529,10 +3529,14 @@ export interface SpeakTune {
   room?: number;
   /** 0 as made to 1 broadcast: even loudness, fuller lows. */
   presence?: number;
+  /** A mood of the same voice whose delivery it follows; absent for the voice as recorded. */
+  mood?: SpeakMood;
 }
-const TUNE_RANGES: Record<keyof SpeakTune, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
+export const SPEAK_MOODS = ['calm', 'friendly', 'excited', 'serious'] as const;
+export type SpeakMood = (typeof SPEAK_MOODS)[number];
+const TUNE_RANGES: Record<Exclude<keyof SpeakTune, 'mood'>, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
 export const isSpeakTune = (v: unknown): v is SpeakTune =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as keyof SpeakTune][0] && x <= TUNE_RANGES[k as keyof SpeakTune][1]);
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k === 'mood' ? (SPEAK_MOODS as readonly unknown[]).includes(x) : k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood'>][0] && x <= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood'>][1]);
 /** Supertonic 3's ten voices on this computer, by Mobius's own names. */
 export const SUPERTONIC_VOICES = [
   { id: 'st_f1', label: 'Woman 1' }, { id: 'st_f2', label: 'Woman 2' }, { id: 'st_f3', label: 'Woman 3' }, { id: 'st_f4', label: 'Woman 4' }, { id: 'st_f5', label: 'Woman 5' },
