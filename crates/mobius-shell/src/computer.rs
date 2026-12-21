@@ -50,6 +50,12 @@ impl Computer for SystemComputer {
     fn reveal(&self, window: u64, name: &str) -> Option<Control> {
         crate::computer_act::reveal(window, name)
     }
+    fn hears_changes(&self) -> bool {
+        crate::computer_act::hearing()
+    }
+    fn last_change(&self, _window: u64) -> Option<std::time::Instant> {
+        crate::computer_act::last_heard()
+    }
 }
 
 pub(crate) mod win {
