@@ -26,7 +26,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 120
+    # A cold run (no OCCT or Rust cache, as after a change to how the programs are built) takes over two hours:
+    # v0.1.41 spent 36 min on CAD's kernel before the programs.
+    timeout-minutes: 200
     # Azure trusts this environment, not a tag name (federated credentials can't match v*).
     environment: release
     steps:
