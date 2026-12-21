@@ -1035,12 +1035,17 @@ mod tests {
 
     /// Reads a line with a tag in a recorded voice with Chatterbox Nano, then writes it down with Moonshine. Needs
     /// MOBIUS_NANO (the conversion's folder, with onnx/ and tokenizer.json), MOBIUS_NANO_VOICE (a recording) and
-    /// MOBIUS_MOONSHINE + MOBIUS_VOICE_MODELS as above.
+    /// MOBIUS_MOONSHINE + MOBIUS_VOICE_MODELS as above; without MOBIUS_NANO it does nothing.
     #[test]
     #[ignore = "needs Nano and Moonshine on disk"]
     fn nano_reads_a_line_in_a_recorded_voice_that_moonshine_writes_down() {
         let var = |name: &str| std::env::var(name).unwrap_or_default();
         let (dir, speaker, ears, models) = (var("MOBIUS_NANO"), var("MOBIUS_NANO_VOICE"), var("MOBIUS_MOONSHINE"), var("MOBIUS_VOICE_MODELS"));
+        if dir.is_empty() {
+            // The Voice workflow fetches Nano (570 MB) for its Linux run only.
+            eprintln!("MOBIUS_NANO is not set: Nano is not read here.");
+            return;
+        }
         let at = |f: &str| format!("{dir}/{f}");
         let files = nano::NanoFiles {
             embed: at("onnx/embed_tokens_fp16.onnx"),
