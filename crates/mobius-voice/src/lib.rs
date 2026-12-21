@@ -1,6 +1,6 @@
-//! Listening on this computer: Whisper or Parakeet through sherpa-onnx, with Silero VAD cutting the sound into pieces
-//! of speech under Whisper's 30-second window, each written down with the time it starts, and, for a meeting, who
-//! said it (pyannote segmentation and a 3D-Speaker voice print).
+//! Listening on this computer: Moonshine v2, Whisper or Parakeet through sherpa-onnx, with Silero VAD cutting the
+//! sound into pieces of speech under 30 seconds, each written down with the time it starts, and, for a meeting, who
+//! said it (pyannote segmentation and a 3D-Speaker voice print). Speaking: Supertonic 3 or Kokoro.
 //!
 //! Mobius talks to this program one JSON object per line on stdin and stdout. Each request has an `id`, which its
 //! answer repeats.
@@ -11,11 +11,15 @@
 //!   "end":3.1,"text":"…"}]}`. `"parakeet":{"encoder":…,"decoder":…,"joiner":…,"tokens":…}` in place of `whisper`
 //!   listens with Parakeet TDT v3 (it finds the language itself). `"speakers":{"segmentation":…,"embedding":…,
 //!   "meeting":"<id>"}` labels each piece `"speaker":"Speaker 1"`; the parts of one meeting keep the same names, as
-//!   each voice is matched against the ones already heard in it.
+//!   each voice is matched against the ones already heard in it. `"moonshine":{"encoder":…,"decoder":…,"tokens":…}`
+//!   listens with Moonshine v2 (English; its work grows with the length of the speech, where Whisper's is always a
+//!   30-second window, so short pieces for Whisper are written down together).
 //!
 //! - `{"id":3,"op":"speak","text":"…","kokoro":{"model":…,"voices":…,"tokens":…,"lexicon":…},"voice":3,"speed":1.0,
 //!   "out":"<where to write the WAV>"}` answers `{"id":3,"ok":true,"seconds":4.2}`. Kokoro through sherpa-onnx, with the
-//!   words turned into its phonemes here (`g2p.rs`), so no GPL phonemizer comes with it.
+//!   words turned into its phonemes here (`g2p.rs`), so no GPL phonemizer comes with it. `"supertonic":{"duration":…,
+//!   "text_encoder":…,"estimator":…,"vocoder":…,"config":…,"indexer":…,"voices":…}` in place of `kokoro` reads with
+//!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). One voice is loaded at a time.
 //!
 //! A failure answers `{"id":…,"ok":false,"error":"…"}` in words a person can read. The models stay loaded between
 //! requests; Mobius stops the program when it has been idle a few minutes.
@@ -23,8 +27,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sherpa_onnx::{
-    GenerationConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, SpeakerEmbeddingExtractor,
-    SpeakerEmbeddingExtractorConfig, VadModelConfig, VoiceActivityDetector, Wave,
+    GenerationConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig, OfflineTtsSupertonicModelConfig,
+    SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, VadModelConfig, VoiceActivityDetector, Wave,
 };
 
 pub mod g2p;
@@ -37,6 +41,9 @@ pub const MAX_SPEAK_CHARS: usize = 4000;
 pub const SAMPLE_RATE: i32 = 16_000;
 /// A piece of speech is cut here at the latest, well inside Whisper's 30-second window.
 pub const MAX_SPEECH_SECONDS: f32 = 20.0;
+/// How much speech, gaps included, Whisper is given at once when pieces are written down together: inside its
+/// 30-second window with room for the short silences put between them.
+pub const WHISPER_FITS: f32 = 27.0;
 /// The VAD's own frame, in samples, for Silero at 16 kHz.
 const VAD_WINDOW: i32 = 512;
 /// The longest recording taken in one request: a meeting is sent in parts far shorter than this.
@@ -58,11 +65,22 @@ pub struct ParakeetFiles {
     pub tokens: String,
 }
 
+/// Moonshine v2 (Moonshine AI, MIT code and English weights), as sherpa-onnx exports it quantised: an encoder and one
+/// merged decoder. Unlike Whisper, which always works on a padded 30-second window, its work grows with the length of
+/// what was said, so a short sentence is written down in a fraction of the time and memory.
+#[derive(Debug, Deserialize, PartialEq, Eq, Clone)]
+pub struct MoonshineFiles {
+    pub encoder: String,
+    pub decoder: String,
+    pub tokens: String,
+}
+
 /// Who listens.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Ear {
     Whisper(WhisperFiles),
     Parakeet(ParakeetFiles),
+    Moonshine(MoonshineFiles),
 }
 
 /// Telling voices apart: pyannote's segmentation (MIT) and a 3D-Speaker voice print (Apache-2.0). `meeting` names the
@@ -84,6 +102,23 @@ const APART: f32 = 0.7;
 /// The most of one speaker's voice used for their print, in seconds: enough to tell them apart, quick to compute.
 const PRINT_SECONDS: usize = 20;
 
+/// Supertonic 3's files (Supertone; MIT code, OpenRAIL-M weights), int8 as sherpa-onnx exports it: about half
+/// Kokoro's memory, 31 languages, ten voices (0-4 women, 5-9 men), and it reads words itself, so no word list.
+#[derive(Debug, Deserialize, PartialEq, Eq, Clone)]
+pub struct SupertonicFiles {
+    pub duration: String,
+    pub text_encoder: String,
+    pub estimator: String,
+    pub vocoder: String,
+    pub config: String,
+    pub indexer: String,
+    pub voices: String,
+}
+
+/// Supertonic's denoising steps when Mobius names none: 6 read every test sentence right on the PC and in the
+/// cloud, where 4 now and then dropped a word at the start; each step costs about a tenth of a second a sentence.
+pub const SUPERTONIC_STEPS: i32 = 6;
+
 /// Kokoro's files, with misaki's word list (both Apache-2.0).
 #[derive(Debug, Deserialize, PartialEq, Eq, Clone)]
 pub struct KokoroFiles {
@@ -103,6 +138,8 @@ pub enum Op {
         whisper: Option<WhisperFiles>,
         #[serde(default)]
         parakeet: Option<ParakeetFiles>,
+        #[serde(default)]
+        moonshine: Option<MoonshineFiles>,
         vad: String,
         #[serde(default)]
         language: Option<String>,
@@ -111,11 +148,20 @@ pub enum Op {
     },
     Speak {
         text: String,
-        kokoro: KokoroFiles,
+        #[serde(default)]
+        kokoro: Option<KokoroFiles>,
+        #[serde(default)]
+        supertonic: Option<SupertonicFiles>,
         #[serde(default)]
         voice: i32,
         #[serde(default)]
         speed: Option<f32>,
+        /// Supertonic's denoising steps (1-16); `SUPERTONIC_STEPS` when absent.
+        #[serde(default)]
+        steps: Option<i32>,
+        /// The language Supertonic reads in, a two-letter code; English when absent.
+        #[serde(default)]
+        language: Option<String>,
         out: String,
     },
 }
@@ -174,6 +220,20 @@ pub struct Turn {
     pub start: f32,
     pub end: f32,
     pub speaker: usize,
+}
+
+/// Pieces of speech (start, end, in seconds, in order) put together into runs that each fit in `fits` seconds from
+/// the first one's start to the last one's end. A piece longer than `fits` stays on its own.
+#[must_use]
+pub fn together(spans: &[(f32, f32)], fits: f32) -> Vec<std::ops::Range<usize>> {
+    let mut groups: Vec<std::ops::Range<usize>> = Vec::new();
+    for (i, (_, end)) in spans.iter().enumerate() {
+        match groups.last_mut() {
+            Some(g) if end - spans[g.start].0 <= fits => g.end = i + 1,
+            _ => groups.push(i..i + 1),
+        }
+    }
+    groups
 }
 
 /// The speaker of each piece: whoever spoke most of it, or nobody when no turn overlaps it.
@@ -239,10 +299,32 @@ pub fn answer(id: &Value, seconds: f32, segments: &[Segment]) -> Value {
     json!({ "id": id, "ok": true, "seconds": round(seconds), "segments": pieces })
 }
 
+/// A loaded voice.
+enum Mouth {
+    Kokoro(KokoroFiles, g2p::Lexicon, OfflineTts),
+    Supertonic(SupertonicFiles, OfflineTts),
+}
+
+/// How a text is read: speed (0.5-2), Supertonic's steps and language. All optional.
+#[derive(Debug, Default, Clone)]
+pub struct Delivery {
+    pub speed: Option<f32>,
+    pub steps: Option<i32>,
+    pub language: Option<String>,
+}
+
+/// Who speaks, as Mobius names it.
+#[derive(Debug, Clone, Copy)]
+pub enum Voice<'a> {
+    Kokoro(&'a KokoroFiles),
+    Supertonic(&'a SupertonicFiles),
+}
+
 /// The loaded models, kept between requests and loaded again only when Mobius names other files.
 #[derive(Default)]
 pub struct Listener {
-    kokoro: Option<(KokoroFiles, g2p::Lexicon, OfflineTts)>,
+    /// One voice at a time: loading the other drops this one, so speaking never holds two models.
+    mouth: Option<Mouth>,
     ear: Option<(Ear, String, OfflineRecognizer)>,
     vad: Option<(String, VadModelConfig)>,
     speakers: Option<(SpeakerFiles, OfflineSpeakerDiarization, SpeakerEmbeddingExtractor)>,
@@ -263,6 +345,7 @@ impl Listener {
             let paths: Vec<&String> = match ear {
                 Ear::Whisper(f) => vec![&f.encoder, &f.decoder, &f.tokens],
                 Ear::Parakeet(f) => vec![&f.encoder, &f.decoder, &f.joiner, &f.tokens],
+                Ear::Moonshine(f) => vec![&f.encoder, &f.decoder, &f.tokens],
             };
             if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
                 return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Models.".to_owned());
@@ -281,6 +364,11 @@ impl Listener {
                     config.model_config.transducer.decoder = Some(files.decoder.clone());
                     config.model_config.transducer.joiner = Some(files.joiner.clone());
                     config.model_config.model_type = Some("nemo_transducer".to_owned());
+                    config.model_config.tokens = Some(files.tokens.clone());
+                }
+                Ear::Moonshine(files) => {
+                    config.model_config.moonshine.encoder = Some(files.encoder.clone());
+                    config.model_config.moonshine.merged_decoder = Some(files.decoder.clone());
                     config.model_config.tokens = Some(files.tokens.clone());
                 }
             }
@@ -315,8 +403,8 @@ impl Listener {
 
     /// Write down a recording: speech pieces from the VAD, each through Whisper, with their times.
     pub fn transcribe(&mut self, audio: &str, ear: &Ear, vad: &str, language: Option<&str>, speakers: Option<&SpeakerFiles>) -> Result<(f32, Vec<Segment>), String> {
-        // Parakeet finds the language itself; Whisper is told it.
-        let language = if matches!(ear, Ear::Parakeet(_)) { String::new() } else { self::language(language)? };
+        // Whisper is told the language; Parakeet finds it itself, and Moonshine's model is English only.
+        let language = if matches!(ear, Ear::Whisper(_)) { self::language(language)? } else { String::new() };
         let wave = Wave::read(audio).ok_or("The recording could not be read.")?;
         if wave.sample_rate() != SAMPLE_RATE {
             return Err(format!("The recording is at {} Hz; this program takes 16 kHz.", wave.sample_rate()));
@@ -330,26 +418,41 @@ impl Listener {
         let vad_config = self.vad(vad)?;
         let detector = VoiceActivityDetector::create(&vad_config, MAX_SPEECH_SECONDS + 10.0).ok_or("The speech detector could not be loaded.")?;
         let recognizer = self.recognizer(ear, &language)?;
-        let mut out = Vec::new();
-        let take = |detector: &VoiceActivityDetector, out: &mut Vec<Segment>| {
+        let mut pieces: Vec<(usize, Vec<f32>)> = Vec::new();
+        let take = |detector: &VoiceActivityDetector, pieces: &mut Vec<(usize, Vec<f32>)>| {
             while let Some(piece) = detector.front() {
-                let stream = recognizer.create_stream();
-                stream.accept_waveform(SAMPLE_RATE, piece.samples());
-                recognizer.decode(&stream);
-                #[allow(clippy::cast_precision_loss)]
-                let start = piece.start() as f32 / SAMPLE_RATE as f32;
-                #[allow(clippy::cast_precision_loss)]
-                let end = start + piece.samples().len() as f32 / SAMPLE_RATE as f32;
-                out.push(Segment { start, end, text: stream.get_result().map(|r| r.text).unwrap_or_default(), speaker: None });
+                pieces.push((usize::try_from(piece.start()).unwrap_or(0), piece.samples().to_vec()));
                 detector.pop();
             }
         };
         for chunk in samples.chunks(usize::try_from(VAD_WINDOW).unwrap_or(512)) {
             detector.accept_waveform(chunk);
-            take(&detector, &mut out);
+            take(&detector, &mut pieces);
         }
         detector.flush();
-        take(&detector, &mut out);
+        take(&detector, &mut pieces);
+        let rate = usize::try_from(SAMPLE_RATE).unwrap_or(16_000);
+        #[allow(clippy::cast_precision_loss)]
+        let at = |sample: usize| sample as f32 / SAMPLE_RATE as f32;
+        let spans: Vec<(f32, f32)> = pieces.iter().map(|(start, s)| (at(*start), at(start + s.len()))).collect();
+        // Whisper always works on a 30-second window, however short the piece, so short pieces are written down
+        // together. Not when speakers are asked for: each piece then needs its own times to be given a name.
+        let groups = if matches!(ear, Ear::Whisper(_)) && speakers.is_none() { together(&spans, WHISPER_FITS) } else { (0..pieces.len()).map(|i| i..i + 1).collect() };
+        let gap = vec![0.0_f32; rate / 5];
+        let mut out = Vec::new();
+        for group in groups {
+            let mut sound = Vec::new();
+            for (n, (_, piece)) in pieces[group.clone()].iter().enumerate() {
+                if n > 0 {
+                    sound.extend_from_slice(&gap);
+                }
+                sound.extend_from_slice(piece);
+            }
+            let stream = recognizer.create_stream();
+            stream.accept_waveform(SAMPLE_RATE, &sound);
+            recognizer.decode(&stream);
+            out.push(Segment { start: spans[group.start].0, end: spans[group.end - 1].1, text: stream.get_result().map(|r| r.text).unwrap_or_default(), speaker: None });
+        }
         if let Some(files) = speakers {
             if out.iter().any(|s| !s.text.trim().is_empty()) {
                 let turns = self.turns(samples, files)?;
@@ -427,43 +530,87 @@ impl Listener {
         Ok(heard.iter().filter_map(|t| names.iter().find(|(w, _)| *w == t.speaker).map(|(_, n)| Turn { start: t.start, end: t.end, speaker: *n })).collect())
     }
 
-    fn speaker(&mut self, files: &KokoroFiles) -> Result<&(KokoroFiles, g2p::Lexicon, OfflineTts), String> {
-        if !matches!(&self.kokoro, Some((f, ..)) if f == files) {
-            self.kokoro = None;
-            for path in [&files.model, &files.voices, &files.tokens, &files.lexicon] {
-                if !std::path::Path::new(path).is_file() {
-                    return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Models.".to_owned());
-                }
+    /// The voice asked for, loaded if it isn't already. Loading one drops the other first, so only one is held.
+    fn mouth(&mut self, voice: Voice<'_>) -> Result<&Mouth, String> {
+        let loaded = match (&self.mouth, voice) {
+            (Some(Mouth::Kokoro(f, ..)), Voice::Kokoro(files)) => f == files,
+            (Some(Mouth::Supertonic(f, _)), Voice::Supertonic(files)) => f == files,
+            _ => false,
+        };
+        if !loaded {
+            self.mouth = None;
+            let paths: Vec<&String> = match voice {
+                Voice::Kokoro(f) => vec![&f.model, &f.voices, &f.tokens, &f.lexicon],
+                Voice::Supertonic(f) => vec![&f.duration, &f.text_encoder, &f.estimator, &f.vocoder, &f.config, &f.indexer, &f.voices],
+            };
+            if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
+                return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Models.".to_owned());
             }
-            let words = std::fs::read_to_string(&files.lexicon).map_err(|_| "The voice's word list could not be read.".to_owned())?;
             let mut config = OfflineTtsConfig::default();
-            config.model.kokoro = OfflineTtsKokoroModelConfig { model: Some(files.model.clone()), voices: Some(files.voices.clone()), tokens: Some(files.tokens.clone()), ..OfflineTtsKokoroModelConfig::default() };
             config.model.num_threads = speaking_threads(self.cores);
             config.max_num_sentences = 1;
-            let tts = OfflineTts::create(&config).ok_or("The voice could not be loaded. Set up speaking on this computer again in Settings, Models.")?;
-            self.kokoro = Some((files.clone(), g2p::Lexicon::parse(&words), tts));
+            let failed = "The voice could not be loaded. Set up speaking on this computer again in Settings, Models.";
+            self.mouth = Some(match voice {
+                Voice::Kokoro(files) => {
+                    let words = std::fs::read_to_string(&files.lexicon).map_err(|_| "The voice's word list could not be read.".to_owned())?;
+                    config.model.kokoro =
+                        OfflineTtsKokoroModelConfig { model: Some(files.model.clone()), voices: Some(files.voices.clone()), tokens: Some(files.tokens.clone()), ..OfflineTtsKokoroModelConfig::default() };
+                    let tts = OfflineTts::create(&config).ok_or(failed)?;
+                    Mouth::Kokoro(files.clone(), g2p::Lexicon::parse(&words), tts)
+                }
+                Voice::Supertonic(files) => {
+                    config.model.supertonic = OfflineTtsSupertonicModelConfig {
+                        duration_predictor: Some(files.duration.clone()),
+                        text_encoder: Some(files.text_encoder.clone()),
+                        vector_estimator: Some(files.estimator.clone()),
+                        vocoder: Some(files.vocoder.clone()),
+                        tts_json: Some(files.config.clone()),
+                        unicode_indexer: Some(files.indexer.clone()),
+                        voice_style: Some(files.voices.clone()),
+                    };
+                    Mouth::Supertonic(files.clone(), OfflineTts::create(&config).ok_or(failed)?)
+                }
+            });
         }
-        self.kokoro.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
+        self.mouth.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
     }
 
-    /// Read a text aloud into a WAV file: its sentences as Kokoro's phonemes, one voice, at the speed asked.
-    pub fn speak(&mut self, text: &str, files: &KokoroFiles, voice: i32, speed: Option<f32>, out: &str) -> Result<f32, String> {
+    /// Read a text aloud into a WAV file in one voice, at the speed asked. Kokoro is given its phonemes, made here;
+    /// Supertonic reads the words itself, with numbers, prices and dates first said in words.
+    pub fn speak(&mut self, text: &str, voice: Voice<'_>, sid: i32, how: &Delivery, out: &str) -> Result<f32, String> {
         let text: String = text.chars().take(MAX_SPEAK_CHARS).collect();
-        let (_, lexicon, tts) = self.speaker(files)?;
-        let sentences = g2p::sentences(lexicon, &text);
-        if sentences.is_empty() {
-            return Err("There is nothing to read.".to_owned());
-        }
-        if voice < 0 || voice >= tts.num_speakers().max(1) {
-            return Err("That voice is not one this model has.".to_owned());
-        }
-        let config = GenerationConfig {
-            sid: voice,
-            speed: speed.filter(|s| s.is_finite()).unwrap_or(1.0).clamp(0.5, 2.0),
-            phoneme_codepoints: Some(sentences.iter().map(|s| s.chars().map(|c| i32::try_from(u32::from(c)).unwrap_or(0)).collect()).collect()),
-            ..GenerationConfig::default()
+        let speed = how.speed.filter(|s| s.is_finite()).unwrap_or(1.0).clamp(0.5, 2.0);
+        let (said, config) = match self.mouth(voice)? {
+            Mouth::Kokoro(_, lexicon, tts) => {
+                let sentences = g2p::sentences(lexicon, &text);
+                if sentences.is_empty() {
+                    return Err("There is nothing to read.".to_owned());
+                }
+                if sid < 0 || sid >= tts.num_speakers().max(1) {
+                    return Err("That voice is not one this model has.".to_owned());
+                }
+                let codepoints = sentences.iter().map(|s| s.chars().map(|c| i32::try_from(u32::from(c)).unwrap_or(0)).collect()).collect();
+                (String::new(), GenerationConfig { sid, speed, phoneme_codepoints: Some(codepoints), ..GenerationConfig::default() })
+            }
+            Mouth::Supertonic(_, tts) => {
+                let said = numbers::in_words(text.trim());
+                if !said.chars().any(char::is_alphanumeric) {
+                    return Err("There is nothing to read.".to_owned());
+                }
+                if sid < 0 || sid >= tts.num_speakers().max(1) {
+                    return Err("That voice is not one this model has.".to_owned());
+                }
+                let language = self::language(how.language.as_deref())?;
+                let steps = how.steps.unwrap_or(SUPERTONIC_STEPS).clamp(1, 16);
+                let extra = [("lang".to_owned(), json!(language))].into_iter().collect();
+                (said, GenerationConfig { sid, speed, num_steps: steps, extra: Some(extra), ..GenerationConfig::default() })
+            }
         };
-        let audio = tts.generate_with_config("", &config, None::<fn(&[f32], f32) -> bool>).ok_or("The voice could not read that.")?;
+        let tts = match &self.mouth {
+            Some(Mouth::Kokoro(.., tts) | Mouth::Supertonic(_, tts)) => tts,
+            None => return Err("The voice could not be loaded.".to_owned()),
+        };
+        let audio = tts.generate_with_config(&said, &config, None::<fn(&[f32], f32) -> bool>).ok_or("The voice could not read that.")?;
         if audio.samples().is_empty() || !audio.save(out) {
             return Err("The voice could not write the sound.".to_owned());
         }
@@ -474,9 +621,11 @@ impl Listener {
     /// Answer one request.
     pub fn handle(&mut self, request: Request) -> Value {
         match request.op {
-            Op::Ping => json!({ "id": request.id, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
-            Op::Transcribe { audio, whisper, parakeet, vad, language, speakers } => {
-                let Some(ear) = parakeet.map(Ear::Parakeet).or(whisper.map(Ear::Whisper)) else {
+            Op::Ping => {
+                json!({ "id": request.id, "ok": true, "version": env!("CARGO_PKG_VERSION") })
+            }
+            Op::Transcribe { audio, whisper, parakeet, moonshine, vad, language, speakers } => {
+                let Some(ear) = moonshine.map(Ear::Moonshine).or(parakeet.map(Ear::Parakeet)).or(whisper.map(Ear::Whisper)) else {
                     return failed(&request.id, "Mobius did not say which speech model to listen with.");
                 };
                 match self.transcribe(&audio, &ear, &vad, language.as_deref(), speakers.as_ref()) {
@@ -484,10 +633,21 @@ impl Listener {
                     Err(message) => failed(&request.id, &message),
                 }
             }
-            Op::Speak { text, kokoro, voice, speed, out } => match self.speak(&text, &kokoro, voice, speed, &out) {
-                Ok(seconds) => json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0 }),
-                Err(message) => failed(&request.id, &message),
-            },
+            Op::Speak { text, kokoro, supertonic, voice, speed, steps, language, out } => {
+                let chosen = match (&supertonic, &kokoro) {
+                    (Some(files), _) => Voice::Supertonic(files),
+                    (None, Some(files)) => Voice::Kokoro(files),
+                    (None, None) => {
+                        return failed(&request.id, "Mobius did not say which voice to speak with.");
+                    }
+                };
+                match self.speak(&text, chosen, voice, &Delivery { speed, steps, language }, &out) {
+                    Ok(seconds) => {
+                        json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0 })
+                    }
+                    Err(message) => failed(&request.id, &message),
+                }
+            }
         }
     }
 }
@@ -574,7 +734,8 @@ mod tests {
     #[test]
     fn a_missing_model_says_how_to_put_it_right() {
         let files = WhisperFiles { encoder: "/nowhere/e.onnx".into(), decoder: "/nowhere/d.onnx".into(), tokens: "/nowhere/t.txt".into() };
-        let got = Listener::new(2).handle(Request { id: json!(3), op: Op::Transcribe { audio: "/nowhere/a.wav".into(), whisper: Some(files), parakeet: None, vad: "/nowhere/v.onnx".into(), language: None, speakers: None } });
+        let got = Listener::new(2)
+            .handle(Request { id: json!(3), op: Op::Transcribe { audio: "/nowhere/a.wav".into(), whisper: Some(files), parakeet: None, moonshine: None, vad: "/nowhere/v.onnx".into(), language: None, speakers: None } });
         assert_eq!(got["ok"], false);
     }
 
@@ -600,7 +761,7 @@ mod tests {
         let out = std::env::temp_dir().join("mobius-voice-speak-test.wav");
         let out = out.to_string_lossy();
         let mut listener = Listener::new(4);
-        let seconds = listener.speak("Today, plant the tulips before the frost, on the 12th of May.", &files, 3, None, &out).unwrap_or_default();
+        let seconds = listener.speak("Today, plant the tulips before the frost, on the 12th of May.", Voice::Kokoro(&files), 3, &Delivery::default(), &out).unwrap_or_default();
         assert!(seconds > 1.5, "{seconds}");
         // Whisper takes 16 kHz; Kokoro writes 24 kHz, so it is resampled for the check.
         let wave = Wave::read(&out);
@@ -718,7 +879,7 @@ mod tests {
         let (mut samples, mut truth) = (Vec::new(), Vec::new());
         for (n, line) in lines.iter().enumerate() {
             let out = std::env::temp_dir().join(format!("mobius-voice-two-{n}.wav"));
-            let said = listener.speak(line, &voice, if n % 2 == 0 { 3 } else { 14 }, None, &out.to_string_lossy());
+            let said = listener.speak(line, Voice::Kokoro(&voice), if n % 2 == 0 { 3 } else { 14 }, &Delivery::default(), &out.to_string_lossy());
             assert!(said.is_ok(), "{said:?}");
             let wave = Wave::read(&out.to_string_lossy());
             let line16 = wave.and_then(|w| sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true))).unwrap_or_default();
@@ -737,7 +898,11 @@ mod tests {
             let (_, segments) = listener.transcribe(&path.to_string_lossy(), &ear, &at("silero_vad.onnx"), None, Some(&files)).unwrap_or_default();
             #[allow(clippy::cast_precision_loss)]
             let offset = if n == 0 { 0.0 } else { half as f32 / 16_000.0 };
-            heard.extend(segments.into_iter().filter(|s| !s.text.trim().is_empty()).map(|mut s| { s.start += offset; s.end += offset; s }));
+            heard.extend(segments.into_iter().filter(|s| !s.text.trim().is_empty()).map(|mut s| {
+                s.start += offset;
+                s.end += offset;
+                s
+            }));
         }
         // Each piece is matched with the line it overlaps most; every person's pieces carry one name, and the two differ.
         let mut names: [Vec<String>; 2] = [Vec::new(), Vec::new()];
@@ -773,12 +938,99 @@ mod tests {
         let ear = Ear::Parakeet(ParakeetFiles { encoder: at("encoder.int8.onnx"), decoder: at("decoder.int8.onnx"), joiner: at("joiner.int8.onnx"), tokens: at("tokens.txt") });
         // The test recording is not 16 kHz everywhere, so it is resampled first.
         let wave = Wave::read(&at("test_wavs/en.wav"));
-        let samples = wave.and_then(|w| if w.sample_rate() == SAMPLE_RATE { Some(w.samples().to_vec()) } else { sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true)) }).unwrap_or_default();
+        let samples = wave
+            .and_then(|w| if w.sample_rate() == SAMPLE_RATE { Some(w.samples().to_vec()) } else { sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true)) })
+            .unwrap_or_default();
         let wav16 = std::env::temp_dir().join("mobius-voice-parakeet-16k.wav");
         assert!(sherpa_onnx::write(&wav16.to_string_lossy(), &samples, SAMPLE_RATE));
         let got = Listener::new(4).transcribe(&wav16.to_string_lossy(), &ear, &vad, None, None);
         assert!(got.is_ok(), "{got:?}");
         let words: String = got.unwrap_or_default().1.iter().map(|s| s.text.to_lowercase()).collect::<Vec<_>>().join(" ");
         assert!(words.split_whitespace().count() >= 5, "{words}");
+    }
+
+    #[test]
+    fn short_pieces_are_written_down_together_and_a_long_one_alone() {
+        let spans = [(0.0, 3.0), (3.5, 9.0), (10.0, 26.0), (26.5, 29.0), (30.0, 58.0), (59.0, 60.0)];
+        assert_eq!(together(&spans, 27.0), vec![0..3, 3..4, 4..5, 5..6]);
+        assert_eq!(together(&[], 27.0), Vec::<std::ops::Range<usize>>::new());
+        assert_eq!(together(&spans[..2], 27.0), vec![0..2]);
+    }
+
+    #[test]
+    fn a_moonshine_request_is_read_and_supertonic_speaks_or_says_what_is_missing() {
+        let r = parse(r#"{"id":1,"op":"transcribe","audio":"a.wav","moonshine":{"encoder":"e","decoder":"d","tokens":"t"},"vad":"v"}"#);
+        assert!(matches!(r.map(|r| r.op), Ok(Op::Transcribe { moonshine: Some(MoonshineFiles { .. }), whisper: None, parakeet: None, .. })));
+        let speak = r#"{"id":5,"op":"speak","text":"Hi","supertonic":{"duration":"/nowhere/d","text_encoder":"/nowhere/t","estimator":"/nowhere/e","vocoder":"/nowhere/v","config":"/nowhere/c","indexer":"/nowhere/i","voices":"/nowhere/s"},"voice":6,"steps":4,"language":"fr","out":"/nowhere/o.wav"}"#;
+        let r = parse(speak);
+        assert!(matches!(r.as_ref().map(|r| &r.op), Ok(Op::Speak { supertonic: Some(_), kokoro: None, steps: Some(4), .. })));
+        let got = r.map(|request| Listener::new(2).handle(request)).unwrap_or_default();
+        assert_eq!(got["ok"], false);
+        assert!(got["error"].as_str().unwrap_or("").contains("Settings"), "{got}");
+        let neither = parse(r#"{"id":6,"op":"speak","text":"Hi","out":"/nowhere/o.wav"}"#).map(|request| Listener::new(2).handle(request)).unwrap_or_default();
+        assert!(neither["error"].as_str().unwrap_or("").contains("which voice"), "{neither}");
+    }
+
+    /// Writes down sherpa-onnx's test recording with Moonshine v2. Needs MOBIUS_MOONSHINE, a folder with
+    /// sherpa-onnx-moonshine-base-en-quantized-2026-02-27's files, and MOBIUS_VOICE_MODELS for the speech detector.
+    /// The build workflow runs it.
+    #[test]
+    #[ignore = "needs Moonshine on disk"]
+    fn moonshine_writes_a_recording_down() {
+        let dir = std::env::var("MOBIUS_MOONSHINE").unwrap_or_default();
+        let vad = format!("{}/silero_vad.onnx", std::env::var("MOBIUS_VOICE_MODELS").unwrap_or_default());
+        let at = |f: &str| format!("{dir}/{f}");
+        let ear = Ear::Moonshine(MoonshineFiles { encoder: at("encoder_model.ort"), decoder: at("decoder_model_merged.ort"), tokens: at("tokens.txt") });
+        // The test recording is 24 kHz, so it is resampled first.
+        let wave = Wave::read(&at("test_wavs/0.wav"));
+        let samples = wave
+            .and_then(|w| if w.sample_rate() == SAMPLE_RATE { Some(w.samples().to_vec()) } else { sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true)) })
+            .unwrap_or_default();
+        let wav16 = std::env::temp_dir().join("mobius-voice-moonshine-16k.wav");
+        assert!(sherpa_onnx::write(&wav16.to_string_lossy(), &samples, SAMPLE_RATE));
+        let got = Listener::new(4).transcribe(&wav16.to_string_lossy(), &ear, &vad, None, None);
+        assert!(got.is_ok(), "{got:?}");
+        let words: String = got.unwrap_or_default().1.iter().map(|s| s.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+        assert!(words.contains("what your country can do for you"), "{words}");
+    }
+
+    /// Reads a sentence with a number aloud with Supertonic 3, in a woman's and a man's voice, then writes it down
+    /// with Moonshine to hear every word, the date said in words too. Needs MOBIUS_SUPERTONIC, a folder with
+    /// sherpa-onnx-supertonic-3-tts-int8-2026-05-11's files, beside MOBIUS_MOONSHINE and MOBIUS_VOICE_MODELS. The
+    /// build workflow runs it.
+    #[test]
+    #[ignore = "needs Supertonic and Moonshine on disk"]
+    fn supertonic_reads_every_word_aloud() {
+        let dir = std::env::var("MOBIUS_SUPERTONIC").unwrap_or_default();
+        let moon = std::env::var("MOBIUS_MOONSHINE").unwrap_or_default();
+        let vad = format!("{}/silero_vad.onnx", std::env::var("MOBIUS_VOICE_MODELS").unwrap_or_default());
+        let at = |f: &str| format!("{dir}/{f}");
+        let m = |f: &str| format!("{moon}/{f}");
+        let voice = SupertonicFiles {
+            duration: at("duration_predictor.int8.onnx"),
+            text_encoder: at("text_encoder.int8.onnx"),
+            estimator: at("vector_estimator.int8.onnx"),
+            vocoder: at("vocoder.int8.onnx"),
+            config: at("tts.json"),
+            indexer: at("unicode_indexer.bin"),
+            voices: at("voice.bin"),
+        };
+        let ear = Ear::Moonshine(MoonshineFiles { encoder: m("encoder_model.ort"), decoder: m("decoder_model_merged.ort"), tokens: m("tokens.txt") });
+        let mut listener = Listener::new(4);
+        for sid in [1, 6] {
+            let out = std::env::temp_dir().join(format!("mobius-voice-supertonic-{sid}.wav"));
+            let seconds = listener.speak("Today, plant the tulips before the frost, on the 12th of May.", Voice::Supertonic(&voice), sid, &Delivery::default(), &out.to_string_lossy());
+            assert!(seconds.as_ref().is_ok_and(|s| *s > 1.5), "{seconds:?}");
+            let wave = Wave::read(&out.to_string_lossy());
+            let resampled = wave.and_then(|w| sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true))).unwrap_or_default();
+            let wav16 = std::env::temp_dir().join(format!("mobius-voice-supertonic-{sid}-16k.wav"));
+            assert!(sherpa_onnx::write(&wav16.to_string_lossy(), &resampled, SAMPLE_RATE));
+            let (_, segments) = listener.transcribe(&wav16.to_string_lossy(), &ear, &vad, None, None).unwrap_or_default();
+            let words: String = segments.iter().map(|s| s.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+            for heard in [&["plant", "plants"][..], &["tulips", "two lips", "tulip"], &["frost"], &["12th", "twelfth"], &["may"]] {
+                assert!(heard.iter().any(|w| words.contains(w)), "voice {sid}: {} missing from {words}", heard[0]);
+            }
+        }
+        assert!(listener.speak("Hi", Voice::Supertonic(&voice), 10, &Delivery::default(), "/nowhere/o.wav").is_err(), "ten voices, 0 to 9");
     }
 }

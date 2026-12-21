@@ -24,3 +24,12 @@ prerelease, and `scripts/check-licences.mjs` checks that each one is here.
 - `LICENSE-3d-speaker.txt`: 3D-Speaker's CAM++ English voice print model (`3dspeaker_speech_campplus_sv_en_voxceleb_16k`),
   Apache-2.0, from https://github.com/modelscope/3D-Speaker (its LICENSE, read 2026-11-27), as sherpa-onnx republishes
   it in its speaker-recongition-models release.
+- `LICENSE-moonshine.txt`: Moonshine v2 English (base, quantised) by Moonshine AI, MIT for the code and the English
+  models, from https://github.com/moonshine-ai/moonshine, as sherpa-onnx republishes it in
+  `sherpa-onnx-moonshine-base-en-quantized-2026-02-27` (the LICENSE in that archive, read 2026-12-21).
+- `LICENSE-supertonic.txt`: Supertonic 3 by Supertone, its code MIT (the LICENSE in sherpa-onnx's
+  `sherpa-onnx-supertonic-3-tts-int8-2026-05-11`, read 2026-12-21). The weights are under the BigScience OpenRAIL-M
+  licence (https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE): free to use and redistribute, with use
+  restrictions that travel with them. This session's network can't reach Hugging Face, so the Voice workflow fetches
+  that text and publishes it beside the model as `LICENSE-supertonic-model.txt`, and stops if it doesn't read as
+  OpenRAIL-M.

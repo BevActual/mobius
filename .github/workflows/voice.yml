@@ -29,6 +29,11 @@ env:
   # four-speaker test recording.
   SPEAKERS: https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models
   PRINTS: https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models
+  # Moonshine v2 English (MIT), quantised: the quick listener (docs/design/voice-models.md).
+  MOONSHINE: sherpa-onnx-moonshine-base-en-quantized-2026-02-27
+  # Supertonic 3 (code MIT, weights OpenRAIL-M), int8: the light voice.
+  SUPERTONIC: sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+  TTS_MODELS: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
 
 jobs:
   test:
@@ -70,11 +75,15 @@ jobs:
           mv sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx speakers/pyannote-segmentation.int8.onnx
           curl -sSfL -o speakers/campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
           curl -sSfL -o speakers/four-speakers.wav "$SPEAKERS/0-four-speakers-zh.wav"
+          curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf -
+          curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf -
       - name: Test, writing down a recording, telling speakers apart and reading a sentence aloud
         env:
           MOBIUS_VOICE_MODELS: ${{ runner.temp }}/models/sherpa-onnx-whisper-tiny.en
           MOBIUS_KOKORO: ${{ runner.temp }}/models/kokoro-multi-lang-v1_0
           MOBIUS_SPEAKERS: ${{ runner.temp }}/models/speakers
+          MOBIUS_MOONSHINE: ${{ runner.temp }}/models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27
+          MOBIUS_SUPERTONIC: ${{ runner.temp }}/models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11
         run: cargo test --locked --release --target ${{ matrix.target }} -- --include-ignored
       - name: Answer once
         run: |
@@ -186,6 +195,14 @@ jobs:
           mv sherpa-onnx-pyannote-segmentation-3-0/model.int8.onnx speakers-pyannote-segmentation.int8.onnx
           rmdir sherpa-onnx-pyannote-segmentation-3-0
           curl -sSfL -o speakers-campplus-en.onnx "$PRINTS/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+          # Moonshine v2: the encoder, the merged decoder and the tokens (its test recording stays behind).
+          curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf - "$MOONSHINE/encoder_model.ort" "$MOONSHINE/decoder_model_merged.ort" "$MOONSHINE/tokens.txt"
+          for f in $MOONSHINE/*; do mv "$f" "moonshine-$(basename "$f")"; done
+          rmdir $MOONSHINE
+          # Supertonic 3: its four parts, its settings, its letter table and its ten voices.
+          curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf - $(for f in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do echo "$SUPERTONIC/$f"; done)
+          for f in $SUPERTONIC/*; do mv "$f" "supertonic-$(basename "$f")"; done
+          rmdir $SUPERTONIC
           ls -la
           sha256sum *
       # Each licence goes beside what it covers, all kept in the repository (crates/mobius-voice/licences says
@@ -195,6 +212,9 @@ jobs:
         run: |
           cp crates/mobius-voice/licences/LICENSE-*.txt out/
           head -1 out/LICENSE-onnxruntime.txt | grep -qx 'MIT License'
+          # Supertonic's weights are OpenRAIL-M, whose text (with its use restrictions) must travel with them.
+          curl -sSfL -o out/LICENSE-supertonic-model.txt https://huggingface.co/Supertone/supertonic-3/raw/main/LICENSE
+          grep -q 'RAIL' out/LICENSE-supertonic-model.txt
           ls -la out/LICENSE-*
       - uses: actions/upload-artifact@v4
         with:
@@ -221,7 +241,7 @@ jobs:
           tag="voice-$version"
           cd out
           sha256sum *
-          notes="mobius-voice $version: listening on this computer with Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-voice $version: listening on this computer with Moonshine, Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Supertonic or Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The moonshine-* files are Moonshine v2 English by Moonshine AI (MIT, https://github.com/moonshine-ai/moonshine), quantised as sherpa-onnx exports it. The supertonic-* files are Supertonic 3 by Supertone (code MIT; weights BigScience OpenRAIL-M, https://huggingface.co/Supertone/supertonic-3, whose use restrictions apply to them: LICENSE-supertonic-model.txt), int8 as sherpa-onnx exports it. The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

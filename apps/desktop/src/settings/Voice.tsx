@@ -1,6 +1,6 @@
 import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState } from 'react';
-import { KOKORO_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakWith } from '@mobius/shared';
+import { KOKORO_VOICES, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -35,16 +35,29 @@ export function chatCannotListen(baseUrl: string): string | null {
 }
 
 const MODELS: ReadonlyArray<{ id: ListenModel; label: string }> = [
-  { id: 'base.en', label: 'Quick' },
-  { id: 'small.en', label: 'More accurate' },
+  { id: 'moonshine', label: 'Quick and light (Moonshine)' },
+  { id: 'base.en', label: 'Whisper base' },
+  { id: 'small.en', label: 'Whisper small' },
   { id: 'parakeet-v3', label: 'Most accurate (Parakeet)' },
 ];
 
 /** The listener's own name, as Settings shows it. */
-export const listenerName = (model: ListenModel): string => (model === 'parakeet-v3' ? 'Parakeet' : 'Whisper');
+export const listenerName = (model: ListenModel): string => (model === 'parakeet-v3' ? 'Parakeet' : model === 'moonshine' ? 'Moonshine' : 'Whisper');
 
 /** Kokoro's voice for a saved name: the name itself when it is one of Kokoro's, otherwise Heart, the default. */
 export const kokoroVoice = (saved: string): string => (KOKORO_VOICES.some((v) => v.id === saved) ? saved : 'af_heart');
+
+/** The voice model on this computer for a saved voice: Kokoro for one of Kokoro's voices, otherwise Supertonic, the
+ * lighter one and the default. The host falls back to whichever is set up. */
+export const deviceVoiceModel = (saved: string): 'kokoro' | 'supertonic' => (KOKORO_VOICES.some((v) => v.id === saved) ? 'kokoro' : 'supertonic');
+
+/** Supertonic's voice for a saved name: the name itself when it is one of Supertonic's, otherwise Woman 2, the default. */
+export const supertonicVoice = (saved: string): string => (SUPERTONIC_VOICES.some((v) => v.id === saved) ? saved : 'st_f2');
+
+const DEVICE_VOICE_MODELS: ReadonlyArray<{ id: 'kokoro' | 'supertonic'; label: string }> = [
+  { id: 'supertonic', label: 'Supertonic (lighter)' },
+  { id: 'kokoro', label: 'Kokoro' },
+];
 
 /** A model on this computer (Whisper to listen, Kokoro to speak): set up (a one-time download), its progress, and Remove. */
 function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string }) {
@@ -188,8 +201,10 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   const path = (row: string) => settingPath('model', subpage, row);
   const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
   const listening = preferences.listenWith === 'off' ? null : preferences.listenWith === 'elevenlabs' ? 'ElevenLabs Scribe' : preferences.listenWith === 'device' ? `${listenerName(preferences.listenModel)}${preferences.listenModel === 'parakeet-v3' ? '' : ` ${preferences.listenModel}`}, on this computer` : preferences.dictationModel;
-  const kokoro = KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? '';
-  const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `Kokoro, ${kokoro}, on this computer` : preferences.speakWith === 'studio' ? 'Studio voice, on this computer' : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
+  const onDevice = deviceVoiceModel(preferences.speakVoice) === 'kokoro'
+    ? `Kokoro, ${KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? ''}`
+    : `Supertonic, ${SUPERTONIC_VOICES.find((v) => v.id === supertonicVoice(preferences.speakVoice))?.label ?? ''}`;
+  const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `${onDevice}, on this computer` : preferences.speakWith === 'studio' ? 'Studio voice, on this computer' : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
   return (
     <>
       <Row path={path('listen')} title="Listen" description="Turns your speech into text when you dictate and in meetings. Its server, model and fallback are under Listening." highlight={highlight === 'listen'}>
@@ -235,13 +250,19 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
     const served = [preferences.speakWith, preferences.speakFallback].some((w) => w === 'local' || w === 'elevenlabs');
     return (
       <>
-        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
+        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Supertonic or Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
           <PopUp label="Speak with" value={preferences.speakWith} options={SPEAK} onChange={(speakWith) => set({ speakWith })} />
           {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
         </Row>
         {device && (
-          <Row path={path('speak-device')} title="Kokoro on this computer" description="Free and private: a one-time download, then nothing read aloud leaves this computer." highlight={highlight === 'speak-device'}>
-            <DeviceModelSetup model="kokoro" name="Kokoro" />
+          <Row path={path('speak-device-model')} title="Voice on this computer" description="Supertonic is the lighter: about half Kokoro's memory and a 145 MB download, and as quick. Kokoro is a 366 MB download." highlight={highlight === 'speak-device-model'}>
+            <PopUp label="Voice on this computer" value={deviceVoiceModel(preferences.speakVoice)} options={DEVICE_VOICE_MODELS} onChange={(m) => set({ speakVoice: m === 'kokoro' ? 'af_heart' : 'st_f2' })} />
+          </Row>
+        )}
+        {device && (
+          <Row path={path('speak-device')} title={`${deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? 'Kokoro' : 'Supertonic'} on this computer`} description="Free and private: a one-time download, then nothing read aloud leaves this computer." highlight={highlight === 'speak-device'}>
+            {deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? <DeviceModelSetup model="kokoro" name="Kokoro" /> : <DeviceModelSetup model="supertonic" name="Supertonic" />}
+            {deviceVoiceModel(preferences.speakVoice) === 'supertonic' && <p className="srow-text">Supertonic 3 by Supertone: its code under MIT, its voice model under OpenRAIL-M.</p>}
           </Row>
         )}
         {studio && (
@@ -254,9 +275,11 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <TextField label="Voice model" value={preferences.speakModel} valid={(v) => v.length >= 1 && v.length <= 200 && !/\n/.test(v)} problem="Use a model name of 1 to 200 characters." onSave={(speakModel) => set({ speakModel })} />
           </Row>
         )}
-        {preferences.speakWith !== 'studio' && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? "One of Kokoro's voices on this computer." : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
+        {preferences.speakWith !== 'studio' && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? `One of ${deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? "Kokoro's" : "Supertonic's"} voices on this computer.` : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
           {preferences.speakWith === 'device'
-            ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
+            ? (deviceVoiceModel(preferences.speakVoice) === 'kokoro'
+              ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
+              : <PopUp label="Voice" value={supertonicVoice(preferences.speakVoice)} options={SUPERTONIC_VOICES} onChange={(speakVoice) => set({ speakVoice })} />)
             : <TextField label="Voice" value={preferences.speakVoice} valid={(v) => v.length <= 100 && !/\n/.test(v)} problem="Up to 100 characters." placeholder="The server's own" onSave={(speakVoice) => set({ speakVoice })} />}
         </Row>}
         <Row path={path('speak-speed')} title="Speed" description={preferences.speakWith === 'studio' ? 'How fast the voice speaks. The Studio voice keeps its own pace.' : 'How fast the voice speaks. ElevenLabs goes from 0.7 to 1.2 times.'} highlight={highlight === 'speak-speed'}>
@@ -289,7 +312,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
   const served = [preferences.listenWith, preferences.listenFallback].some((w) => w === 'chat' || w === 'local');
   return (
     <>
-      <Row path={path('listen-with')} title="Listen with" description="Speech to text: Whisper on this computer for free, the chat model's server, a speech server you run, or ElevenLabs." highlight={highlight === 'listen-with'}>
+      <Row path={path('listen-with')} title="Listen with" description="Speech to text: Moonshine, Whisper or Parakeet on this computer for free, the chat model's server, a speech server you run, or ElevenLabs." highlight={highlight === 'listen-with'}>
         <PopUp label="Listen with" value={preferences.listenWith} options={LISTEN} onChange={(listenWith) => set({ listenWith })} />
         {cannot && <p className="srow-note" role="note">{cannot} Dictation will not work this way: choose This computer or ElevenLabs.</p>}
         {(preferences.listenWith === 'elevenlabs' || preferences.listenFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
@@ -298,10 +321,11 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
         <Row path={path('listen-device')} title={`${listenerName(preferences.listenModel)} on this computer`} description="Free and private: a one-time download, then nothing you say leaves this computer." highlight={highlight === 'listen-device'}>
           <DeviceModelSetup model={preferences.listenModel} name={listenerName(preferences.listenModel)} />
           {preferences.listenModel === 'parakeet-v3' && <p className="srow-text">Parakeet TDT 0.6B v3 by NVIDIA, under CC-BY-4.0. It hears 25 European languages and finds the language itself.</p>}
+          {preferences.listenModel === 'moonshine' && <p className="srow-text">Moonshine v2 by Moonshine AI, under MIT. English, about 140 MB; it writes a sentence down about four times sooner than Whisper base.</p>}
         </Row>
       )}
       {device && (
-        <Row path={path('listen-accuracy')} title="Accuracy" description="Quick suits dictation. More accurate is slower and a larger download, and suits meetings. Most accurate is Parakeet, about 670 MB." highlight={highlight === 'listen-accuracy'}>
+        <Row path={path('listen-accuracy')} title="Accuracy" description="Moonshine is the quickest and lightest, and suits dictation, Talk and meetings in English. Whisper is the older choice. Most accurate is Parakeet, about 670 MB, with 25 languages." highlight={highlight === 'listen-accuracy'}>
           <PopUp label="Accuracy" value={preferences.listenModel} options={MODELS} onChange={(listenModel) => set({ listenModel })} />
         </Row>
       )}

@@ -11,6 +11,8 @@ meeting with the same service and writes it into the page ([Notes](../apps/write
 
 **Listen with** chooses who turns speech into text:
 
+- **This computer (free)**: Moonshine, downloaded once (about 140 MB), quick and light, for English. Whisper and
+  Parakeet (the most accurate, 25 languages, about 670 MB) are under **Accuracy**.
 - **The chat model's server**, when it offers speech to text (OpenAI's does).
 - **A speech server on this computer** that speaks OpenAI's audio format, such as
   [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Give its address.
@@ -22,9 +24,10 @@ meeting with the same service and writes it into the page ([Notes](../apps/write
 
 **Speak with** chooses who reads aloud:
 
-- **This computer (free)**: Kokoro, downloaded once (about 155 MB) with **Set up**, then nothing read aloud leaves this
-  computer. Pick one of its voices, American or British, under **Voice**. New installs start here; nothing is read
-  until you press Listen or Read aloud.
+- **This computer (free)**: Supertonic or Kokoro, downloaded once with **Set up**, then nothing read aloud leaves this
+  computer. Supertonic is the lighter (about 145 MB, half Kokoro's memory, ten voices); Kokoro (about
+  366 MB) has American and British voices. Pick one under **Voice on this computer**, and its voice under **Voice**.
+  Nothing is read until you press Listen or Read aloud.
 - **A speech server on this computer** in OpenAI's audio format, such as [Kokoro](https://github.com/hexgrad/kokoro).
 - **ElevenLabs**.
 - **Off**.

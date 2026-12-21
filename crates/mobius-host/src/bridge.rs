@@ -1096,6 +1096,8 @@ impl Bridge {
             lock(&bridge.preferences).set(&first_preferences(crate::voice_local::available()));
         }
         let _ = bridge.restore_quick();
+        // A Mobius update can bring a newer voice program: it is fetched now, so voice keeps working as it was.
+        bridge.device_voice.update_program();
         // Once the local space's server answers, the person's account and the space are made (the first time) or brought
         // up to date.
         // Messages is told, so a window waiting on the space shows it without a reload. Each agent is a member, with a
@@ -4792,7 +4794,7 @@ impl Bridge {
                 "chat" => self.agent.transcribe(bytes, mime, &model),
                 // The window sends a 16 kHz WAV when this is the choice; anything else comes back with `wav` so it
                 // converts the recording and asks again.
-                "device" => self.device_voice.transcribe(bytes, &self.listen_model(None), meeting),
+                "device" => self.device_voice.transcribe(bytes, &self.listener_used(), meeting),
                 "local" => crate::voice::transcribe_local(&url, &model, bytes, mime),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::transcribe_elevenlabs(&base, &key, &model, bytes, mime),
@@ -4824,13 +4826,18 @@ impl Bridge {
         if model.is_empty() { crate::voice_local::DEFAULT_MODEL.to_owned() } else { model }
     }
 
+    /// The model that writes a recording down: the one chosen, or, when that isn't set up yet, one that is.
+    fn listener_used(&self) -> String {
+        self.device_voice.pick_listener(&self.listen_model(None))
+    }
+
     /// Read words aloud with the service chosen for speaking, then its fallback.
     /// Loads listening and speaking on this computer in the background when they are the ones chosen (first or as
     /// the fallback). Answers at once.
     fn warm_voice(&self) -> Value {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
-        let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listen_model(None));
+        let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listener_used());
         let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
@@ -4966,10 +4973,10 @@ impl Bridge {
                 if listed["ok"] == true { json!({ "ok": true, "message": "The chat model's server answers. Listening uses its speech model." }) } else { failed("The chat model's server did not answer.") }
             }
             "device" if job == "speak" => {
-                if self.device_voice.ready(crate::voice_local::SPEAK_MODEL) { json!({ "ok": true, "message": "Speaking on this computer is set up." }) } else { failed("Speaking on this computer isn't set up yet.") }
+                if self.device_voice.ready(self.device_voice.pick_voice(prefs["speakVoice"].as_str().unwrap_or("")).0) { json!({ "ok": true, "message": "Speaking on this computer is set up." }) } else { failed("Speaking on this computer isn't set up yet.") }
             }
             "device" => {
-                let model = self.listen_model(None);
+                let model = self.listener_used();
                 if self.device_voice.ready(&model) { json!({ "ok": true, "message": "Listening on this computer is set up." }) } else { failed("Listening on this computer isn't set up yet.") }
             }
             "local" => match reach(&url, None) {

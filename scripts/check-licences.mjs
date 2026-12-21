@@ -57,6 +57,8 @@ export const DOWNLOADED = [
   { name: 'Kokoro-82M v1.0 (hexgrad), int8', version: 'v1.0', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-kokoro.txt' },
   { name: 'misaki word lists (hexgrad), lexicon-us-en and lexicon-gb-en', version: 'v1.0', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-misaki.txt' },
   { name: 'Parakeet TDT 0.6B v3 (NVIDIA), int8', version: 'v3', license: 'CC-BY-4.0', file: 'crates/mobius-voice/licences/LICENSE-parakeet.txt' },
+  { name: 'Moonshine v2 English (Moonshine AI), quantised', version: '2026-02-27', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-moonshine.txt' },
+  { name: 'Supertonic 3 (Supertone), int8: code MIT, weights OpenRAIL-M (published beside them by the Voice workflow)', version: '2026-05-11', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-supertonic.txt' },
   { name: 'pyannote segmentation-3.0, int8', version: '3.0', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-pyannote.txt' },
   { name: 'Basic Pitch (Spotify), built into mobius-audio', version: 'icassp_2022', license: 'Apache-2.0', file: 'crates/mobius-audio/models/basic-pitch/LICENSE' },
   { name: 'YuNet face detector (OpenCV Zoo), built into mobius-host', version: '2023mar', license: 'MIT', file: 'crates/mobius-host/models/yunet/LICENSE' },
