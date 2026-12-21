@@ -146,6 +146,17 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   the prompt, so a conversational recording (rather than a read one) is the biggest step; VoiceDesign can make
   one to order ("speaking casually to a friend, relaxed, with natural pauses").
 
+- **Listening back** (`check.rs`, Settings "Listen back before speaking", on by default; 0.5.1). Nano's slips
+  are draws, not the voice: another seed reads the line right. So each take is written down by Moonshine (about
+  0.2 s for a 4 s line) and compared word for word with the line (numbers in words, tags and "hmm"/"ha" left out);
+  a take with a slip is read again, up to three takes, and the one with the fewest slips is kept. On the 24 designed
+  voices and two hard lines, an independent transcription found 30 of 48 lines exact against 22 of 48 without it;
+  31 of 48 needed one take, 6 two and 11 three (0.6 extra takes a line, about 1.5 s, mostly hidden while the line
+  before plays). Only when Moonshine is the listener here, so it never pushes a Whisper or Parakeet listener out
+  of memory.
+- **Designed voices so far** (24, not shipped yet): asking VoiceDesign for "casual" delivery made Nano slur more
+  (15 of 48 exact against 22 with "clear, natural speech"), so designed voices are asked for clear speech.
+
 ## Next
 
 - Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"

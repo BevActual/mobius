@@ -1,6 +1,8 @@
 //! Chatterbox Nano by hand. `nano voice <model dir> <recording>…` describes each voice into `<recording>.nanovoice` (the
 //! voice workflow makes the Studio voice's this way); `nano say <model dir> <voice> <out.wav> <seed> <text…>` reads a
-//! line with its tags twice and prints how long each took. The model dir holds `onnx/` and `tokenizer.json`.
+//! line with its tags twice and prints how long each took; `nano check <model dir> <moonshine dir> <voice> <out.wav>
+//! <seed> <text…>` reads it as Mobius does with listening back on, and prints the takes and slips. The model dir holds
+//! `onnx/` and `tokenizer.json`.
 use mobius_voice::nano::{Nano, NanoFiles, SAMPLE_RATE};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,6 +18,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         encoder: Some(f("speech_encoder_q4f16.onnx")),
     };
     let cores = std::thread::available_parallelism().map_or(2, std::num::NonZero::get);
+    if a[1] == "check" {
+        let ears = std::path::PathBuf::from(a.get(3).ok_or(usage)?);
+        let m = |n: &str| ears.join(n).to_string_lossy().into_owned();
+        let check = mobius_voice::MoonshineFiles { encoder: m("encoder_model.ort"), decoder: m("decoder_model_merged.ort"), tokens: m("tokens.txt") };
+        let (voice, out, seed, text) = (a.get(4).ok_or(usage)?, a.get(5).ok_or(usage)?, a.get(6).ok_or(usage)?.parse()?, a.get(7..).ok_or(usage)?.join(" "));
+        let mut listener = mobius_voice::Listener::new(cores);
+        let how = mobius_voice::Delivery { seed: Some(seed), check: Some(check), ..mobius_voice::Delivery::default() };
+        let t = std::time::Instant::now();
+        let reply = listener.handle_speak(&text, mobius_voice::Voice::Nano(&files, voice), &how, out)?;
+        eprintln!("{:.2} s, {reply}", t.elapsed().as_secs_f32());
+        return Ok(());
+    }
     let t = std::time::Instant::now();
     let mut nano = Nano::load(&files, (cores / 2).clamp(1, 8))?;
     eprintln!("loaded in {:.2} s", t.elapsed().as_secs_f32());
