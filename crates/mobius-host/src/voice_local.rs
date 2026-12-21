@@ -22,18 +22,18 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
 const RELEASE_0_5: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.4.0-x86_64-pc-windows-msvc.gz", "bfbba047d83dde03db8b96bf624d7fa8945a1a825d067099b0816350536a9716"),
-    ("macos-aarch64", "mobius-voice-0.4.0-aarch64-apple-darwin.gz", "efd6842d5992f3df78e4e77ea0128b67024feb0b705817449113d501cb477f29"),
+    ("windows-x86_64", "mobius-voice-0.5.0-x86_64-pc-windows-msvc.gz", "88b50be70ae91535b5f4e4a8002ae96f0cc44216cf6c1336833d8b5db1938504"),
+    ("macos-aarch64", "mobius-voice-0.5.0-aarch64-apple-darwin.gz", "cdd89e14604b67b647424d00614fcd845a6cd0e1c1158cae45f591b9e87a5b4f"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.4.0";
+const PROGRAM: &str = "mobius-voice-0.5.0";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
@@ -109,11 +109,11 @@ const NANO: [Later; 9] = [
     Later { release: RELEASE_0_5, file: File { name: "nano-language_model_q4f16.onnx", size: 56_414_749, sha: "ff877975427364596a444d7f323884d8798c010634b038009d8e6674f0d0e6bd" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-conditional_decoder_q4.onnx", size: 248_332_597, sha: "33029fa8e2889d5de1c8500e188288c3bf6b0e845376f0858ba3f46ef05a17d8" } },
     Later { release: RELEASE_0_5, file: File { name: "nano-tokenizer.json", size: 3_562_272, sha: "3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906" } },
-    Later { release: RELEASE_0_5, file: File { name: "nano-studio.nanovoice", size: 468_860, sha: "1776208ca46ec1ae3c4541ad7b2b26c05f1a9c68d1c6fb81d2eac2da8bb61b33" } },
-    Later { release: RELEASE_0_5, file: File { name: "nano-mood-calm.nanovoice", size: 468_860, sha: "bfab6343d479d88e53920ebab206e8464162dd65ba7fab71f33d20b931c283f6" } },
-    Later { release: RELEASE_0_5, file: File { name: "nano-mood-excited.nanovoice", size: 468_860, sha: "76cc622024c0da6eb59140680897aae81ab2881c03c9e58949409c14b845efe8" } },
-    Later { release: RELEASE_0_5, file: File { name: "nano-mood-friendly.nanovoice", size: 468_860, sha: "aee7a119f1bdd7a0186a5479dd11b77b7f39900681084f5cd860e2edcff39dd8" } },
-    Later { release: RELEASE_0_5, file: File { name: "nano-mood-serious.nanovoice", size: 468_860, sha: "f1df3f6648624d8d8becf4980ab90f562278ef49120afc96a34505b9ca0a90e0" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-studio.nanovoice", size: 468_860, sha: "3282d75f076476ebef65d35005a523c04a053c26dfe728aaf35d305f1acad6cf" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-calm.nanovoice", size: 468_860, sha: "c2667beb3bcf2f8b2d1fd350aa11e1bbc31322689807dba87fb5f74a7df9a711" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-excited.nanovoice", size: 468_860, sha: "239e9acd919399eda939fdbf880b2a589346d67a0104e6c16f2d13b1e731b675" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-friendly.nanovoice", size: 468_860, sha: "81592a40f4e8e5b5a836ac2e9d05c6f213273f1808ecf043203b104dc4ffb9b2" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-mood-serious.nanovoice", size: 468_860, sha: "67412df990272b94f8f8de8c0a0df201f81cf0a62c81f500a37ff5f779907cf5" } },
 ];
 /// The Studio voice's moods, by the name Settings saves (`speakTune.mood`), each one of `NANO`'s files.
 pub const NANO_MOODS: [&str; 4] = ["calm", "excited", "friendly", "serious"];
@@ -129,25 +129,25 @@ pub struct BaseVoice {
     file: File,
 }
 pub const NANO_VOICES: [BaseVoice; 19] = [
-    BaseVoice { id: "af_heart", label: "Heart", woman: true, british: false, traits: "warm", file: File { name: "nano-voice-af_heart.nanovoice", size: 468_860, sha: "793ff9ef658f4d4ca19e2ad43aa11cf51775cedbc42c19817a7401b8d287ceaa" } },
-    BaseVoice { id: "af_bella", label: "Bella", woman: true, british: false, traits: "bright lively", file: File { name: "nano-voice-af_bella.nanovoice", size: 468_860, sha: "b2b715931b1851bc80af9ec0e830964faa0d9e449caf3dd0290d1c587d6bc1b4" } },
-    BaseVoice { id: "af_nicole", label: "Nicole", woman: true, british: false, traits: "soft breathy", file: File { name: "nano-voice-af_nicole.nanovoice", size: 468_860, sha: "be2890b048f068d6ca3003d7a4041c494e1654eae5702242b047d3b4ab773a06" } },
-    BaseVoice { id: "af_sarah", label: "Sarah", woman: true, british: false, traits: "clear mature", file: File { name: "nano-voice-af_sarah.nanovoice", size: 468_860, sha: "521b6a87bee71802a16d74459de9adda0d8def842148064c982733d20501b452" } },
-    BaseVoice { id: "af_sky", label: "Sky", woman: true, british: false, traits: "light young", file: File { name: "nano-voice-af_sky.nanovoice", size: 468_860, sha: "0b5fa4e4cbcac04547b58a961f929850df6a5b9080fac4354747d2866cffb9d5" } },
-    BaseVoice { id: "af_nova", label: "Nova", woman: true, british: false, traits: "crisp professional", file: File { name: "nano-voice-af_nova.nanovoice", size: 468_860, sha: "99182b2621f123b9e32cca70f92af1e28ff932524dd3c4dae755f6332d0189f4" } },
-    BaseVoice { id: "am_michael", label: "Michael", woman: false, british: false, traits: "warm friendly", file: File { name: "nano-voice-am_michael.nanovoice", size: 468_860, sha: "2d828b97dda28c8594358ad179f41860948a26cdc1ae159ac77810f60bc27ebd" } },
-    BaseVoice { id: "am_fenrir", label: "Fenrir", woman: false, british: false, traits: "strong", file: File { name: "nano-voice-am_fenrir.nanovoice", size: 468_860, sha: "f6b26761b7be2f3448b15ab400fb73a28654aa3c474e6b916e17908c9cf8e858" } },
-    BaseVoice { id: "am_puck", label: "Puck", woman: false, british: false, traits: "lively young", file: File { name: "nano-voice-am_puck.nanovoice", size: 468_860, sha: "f1675f268dc8e5cfd2b7c2ce16cf11d9688246c2583cdf5665e1d5df1118733a" } },
-    BaseVoice { id: "am_echo", label: "Echo", woman: false, british: false, traits: "soft calm", file: File { name: "nano-voice-am_echo.nanovoice", size: 468_860, sha: "3bff5d4994dff6f55499ae2ced46b180abc2cca6f53d8174bf069bbdf4dde001" } },
-    BaseVoice { id: "am_onyx", label: "Onyx", woman: false, british: false, traits: "deep low", file: File { name: "nano-voice-am_onyx.nanovoice", size: 468_860, sha: "3767fdfe39ef899f1ca5b08cb24468b2c81ec3dca712a99d0383abcc27afd96d" } },
-    BaseVoice { id: "am_eric", label: "Eric", woman: false, british: false, traits: "plain professional", file: File { name: "nano-voice-am_eric.nanovoice", size: 468_860, sha: "3bf6d43a029c9832dfa1f86944691b869132fea917c2e7dccd3969908a3d79f8" } },
-    BaseVoice { id: "bf_emma", label: "Emma", woman: true, british: true, traits: "warm", file: File { name: "nano-voice-bf_emma.nanovoice", size: 468_860, sha: "4b2d93e18503c3ab2f7d0bd6cf4c3b4b5e8962391cec6e111fe111fc04ffd1fd" } },
-    BaseVoice { id: "bf_isabella", label: "Isabella", woman: true, british: true, traits: "clear polished", file: File { name: "nano-voice-bf_isabella.nanovoice", size: 468_860, sha: "4a5daab9f36e1595a7c6ae746a32a37bf5f4763c29b493669cc06a565afd259c" } },
-    BaseVoice { id: "bf_lily", label: "Lily", woman: true, british: true, traits: "soft young", file: File { name: "nano-voice-bf_lily.nanovoice", size: 468_860, sha: "050a27783f7adae4c64ab559bd2e499c353705eb1f752b4bf0bce39090966450" } },
-    BaseVoice { id: "bm_george", label: "George", woman: false, british: true, traits: "deep mature", file: File { name: "nano-voice-bm_george.nanovoice", size: 468_860, sha: "b6c62e8616c3303612c8494206509fca10eba69aa0961d12d4bcdbfdce853ada" } },
-    BaseVoice { id: "bm_fable", label: "Fable", woman: false, british: true, traits: "storyteller lively", file: File { name: "nano-voice-bm_fable.nanovoice", size: 468_860, sha: "4bc1232f52ba8f7d07aa29f1e5070a8724849c53a43f072615ec74d8010d0102" } },
-    BaseVoice { id: "bm_lewis", label: "Lewis", woman: false, british: true, traits: "deep calm", file: File { name: "nano-voice-bm_lewis.nanovoice", size: 468_860, sha: "3e84671a8bf7bd3bc609aef2206f84902940fd25740aa5eb4c9be9a42c662799" } },
-    BaseVoice { id: "bm_daniel", label: "Daniel", woman: false, british: true, traits: "calm professional", file: File { name: "nano-voice-bm_daniel.nanovoice", size: 468_860, sha: "1166aab278c7d7ed19a9612b67011002a45f74196e74d81465d09543dcfe2c60" } },
+    BaseVoice { id: "af_heart", label: "Heart", woman: true, british: false, traits: "warm", file: File { name: "nano-voice-af_heart.nanovoice", size: 468_860, sha: "9711ae70ca3a902ae822fa79b344ebc70173a054067f8bb1e885dba8eb55439c" } },
+    BaseVoice { id: "af_bella", label: "Bella", woman: true, british: false, traits: "bright lively", file: File { name: "nano-voice-af_bella.nanovoice", size: 468_860, sha: "4fa4cfd5971e3c8e8b4e6aac342d9b4e5109835aaa20db93bffca8329caab8bc" } },
+    BaseVoice { id: "af_nicole", label: "Nicole", woman: true, british: false, traits: "soft breathy", file: File { name: "nano-voice-af_nicole.nanovoice", size: 468_860, sha: "eff5a1a39115b2cfde41d7c5b39e562f9b00468a359f1c8d906a5d9bad29d118" } },
+    BaseVoice { id: "af_sarah", label: "Sarah", woman: true, british: false, traits: "clear mature", file: File { name: "nano-voice-af_sarah.nanovoice", size: 468_860, sha: "ec531ff028cc9b05305ebbea82a1bc6a2785ce3398d943cf429ecbf676ff66c8" } },
+    BaseVoice { id: "af_sky", label: "Sky", woman: true, british: false, traits: "light young", file: File { name: "nano-voice-af_sky.nanovoice", size: 468_860, sha: "d93ef9011c6ef30f3513dd2df3ba324b7fc437ed52e1d5ca5cda6d27b373befb" } },
+    BaseVoice { id: "af_nova", label: "Nova", woman: true, british: false, traits: "crisp professional", file: File { name: "nano-voice-af_nova.nanovoice", size: 468_860, sha: "c968dcbad9e1e952d07d9f572c0669fd89c2bfe31aade6f36166b46a1a8398a2" } },
+    BaseVoice { id: "am_michael", label: "Michael", woman: false, british: false, traits: "warm friendly", file: File { name: "nano-voice-am_michael.nanovoice", size: 468_860, sha: "545eeb622fc2be23111f67cf1c90ee9319dce17af5bb2cf960bfe91948f137d8" } },
+    BaseVoice { id: "am_fenrir", label: "Fenrir", woman: false, british: false, traits: "strong", file: File { name: "nano-voice-am_fenrir.nanovoice", size: 468_860, sha: "02b52b2638dbf5731c560f105e4d32eeb74458db541c548c2fe6fde1e6354e83" } },
+    BaseVoice { id: "am_puck", label: "Puck", woman: false, british: false, traits: "lively young", file: File { name: "nano-voice-am_puck.nanovoice", size: 468_860, sha: "609d9b56b8af5d9057e49c41f7d3211fb2734c52fb32687e93a3f3570e272ede" } },
+    BaseVoice { id: "am_echo", label: "Echo", woman: false, british: false, traits: "soft calm", file: File { name: "nano-voice-am_echo.nanovoice", size: 468_860, sha: "7f8489805faf216b0ce08f0db79cdf8b9de381c8713af8054adc604685e5a5f3" } },
+    BaseVoice { id: "am_onyx", label: "Onyx", woman: false, british: false, traits: "deep low", file: File { name: "nano-voice-am_onyx.nanovoice", size: 468_860, sha: "2c46e302f633b504dab5b4506d50bc808317d1efd454f3027273fe86e7db2307" } },
+    BaseVoice { id: "am_eric", label: "Eric", woman: false, british: false, traits: "plain professional", file: File { name: "nano-voice-am_eric.nanovoice", size: 468_860, sha: "47104960e4d8ca65eb72c7785d7422ef64014af1a650e9c8446b22c52ca7dac7" } },
+    BaseVoice { id: "bf_emma", label: "Emma", woman: true, british: true, traits: "warm", file: File { name: "nano-voice-bf_emma.nanovoice", size: 468_860, sha: "65533246c15be034eb3de4412368906c672bed7f501b8180ac51e1576871d49b" } },
+    BaseVoice { id: "bf_isabella", label: "Isabella", woman: true, british: true, traits: "clear polished", file: File { name: "nano-voice-bf_isabella.nanovoice", size: 468_860, sha: "7e1e491d95f4d0458e88b257e726b0cf23221756fe7d9ff713cd9c14ae9ddd53" } },
+    BaseVoice { id: "bf_lily", label: "Lily", woman: true, british: true, traits: "soft young", file: File { name: "nano-voice-bf_lily.nanovoice", size: 468_860, sha: "d5325383fd1a1f92d50d517241e1d5d731d708354e02b78cecc3f69bb65f0426" } },
+    BaseVoice { id: "bm_george", label: "George", woman: false, british: true, traits: "deep mature", file: File { name: "nano-voice-bm_george.nanovoice", size: 468_860, sha: "c7e63be2b3ef454d287f25212cdca036912a9491b4d2607c6bf99127636d1dad" } },
+    BaseVoice { id: "bm_fable", label: "Fable", woman: false, british: true, traits: "storyteller lively", file: File { name: "nano-voice-bm_fable.nanovoice", size: 468_860, sha: "cd4ffd3b13b52be72014ea4071c51266680e460b59052d5d70c834bc8089a322" } },
+    BaseVoice { id: "bm_lewis", label: "Lewis", woman: false, british: true, traits: "deep calm", file: File { name: "nano-voice-bm_lewis.nanovoice", size: 468_860, sha: "11408665d7e918b628c6c47cbe7b93ae56aba77ebacd6807b3d8bba8dd102ff1" } },
+    BaseVoice { id: "bm_daniel", label: "Daniel", woman: false, british: true, traits: "calm professional", file: File { name: "nano-voice-bm_daniel.nanovoice", size: 468_860, sha: "3fefb96385d9da0f1bcc3b44c43dfa8312f60874dbb9e96590b53fa67faa9ca1" } },
 ];
 
 /// Mobius's voice, by name: the Studio voice, which Nano speaks in unless another is chosen (`nano:<base voice>`).
