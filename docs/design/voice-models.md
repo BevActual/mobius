@@ -127,9 +127,30 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   British man, very deep, a bit husky" gave bm_lewis, pitch -3.75, breath 0.23, mood calm. Instant, nothing
   downloaded; the Studio voice stays unless a man or an accent is asked for.
 
+## New kinds of voices and a more natural sound (research, 2026-12-21)
+
+- **Voices from a description: Qwen3-TTS 1.7B VoiceDesign** (Apache-2.0) is the open model that best follows a
+  description of a voice (InstructTTSEval EN 78/79/72, against MOSS-VoiceGenerator's 68/82/69; OmniVoice is
+  CC-BY-NC, so it is out). Eight descriptions (an old storyteller, a Scottish woman, a late-night radio host, a soft
+  near-whisper, a posh butler, a nerdy teen, a news anchor, a bubbly young woman), one 8-13 s line each: about 30 s
+  per line on 4 cloud cores in Python bf16 (the community GGUF port: about 1.8 GB, RTF 1.3 on CPU and 0.35 on a small
+  GPU). Nano then spoke two other lines in each: 13 of 16 read exactly, and the CAM++ match to the designed clip was
+  0.52-0.78, where the designed voices match each other at 0.23-0.53. So a designed voice is made once, slowly,
+  and Nano speaks it quickly from then on. Samples: `/mnt/project-files/voice/designed-2026-12-21/`.
+- **A cleaner Nano: KitsuMate's v2 export** (MIT, from the original FP32 weights, fused GPT-2 kernels, layers 0-3
+  kept FP32). It reads the same `.nanovoice` files (the runner now takes its one end token and f32 cache). Same 18
+  lines as above: 3 with a slip against 5 for owensong's q4f16, about 8% quicker (0.70 against 0.76 s per second
+  of speech), but 700 MB to download against 391 and 750 MB in use against 570. A candidate for the next release
+  after a bigger word test.
+- **What makes Nano sound natural is mostly the recording it copies.** It copies the pace, pauses and pitch of
+  the prompt, so a conversational recording (rather than a read one) is the biggest step; VoiceDesign can make
+  one to order ("speaking casually to a friend, relaxed, with natural pauses").
+
 ## Next
 
-- A design model for voices no base voice is near: makes a short sample once, which Nano then speaks in.
+- Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"
+  sends the description to VoiceDesign (an optional download) once and saves the result as a Nano voice.
+- The Studio voice recorded again, conversationally, and the v2 export after a bigger word test.
 - Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
