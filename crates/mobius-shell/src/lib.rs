@@ -43,6 +43,7 @@ mod cef_settings;
 mod link_times;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
+mod hang_watch;
 #[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
 mod engine_starts;
 mod mp4_writer;
@@ -940,6 +941,12 @@ pub fn run() {
                 // Which set of data is open, so the window keeps its view state apart for each profile.
                 serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
             );
+            // A hung window leaves a dump to read afterwards (hang_watch.rs). Tests start and kill the app hundreds of times
+            // on busy runners; they go without one unless they ask for it.
+            if !test_mode || std::env::var("MOBIUS_HANG_DUMPS").is_ok_and(|v| v == "1") {
+                let main = app.handle().clone();
+                hang_watch::start(move |work| { let _ = main.run_on_main_thread(work); }, &data_dir);
+            }
             app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), ui_state: data_dir.join("ui-state.json"), data_dir: data_dir.clone(), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));

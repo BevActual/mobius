@@ -112,6 +112,10 @@ jobs:
         env:
           # No source maps in what ships (vite.config.ts): they are ~21 MB inside the shell otherwise.
           MOBIUS_SOURCEMAP: '0'
+          # Line tables for the programs, kept apart in PDBs (the programs carry only their names): a dump from a person's
+          # PC (a hang, crates/mobius-shell/src/hang_watch.rs) then names its frames. The PDBs go in the symbols zip below.
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_STRIP: none
           MOBIUS_DROPBOX_APP_KEY: ${{ vars.MOBIUS_DROPBOX_APP_KEY }}
           MOBIUS_MICROSOFT_CLIENT_ID: ${{ vars.MOBIUS_MICROSOFT_CLIENT_ID }}
           MOBIUS_GOOGLE_CLIENT_ID: ${{ vars.MOBIUS_GOOGLE_CLIENT_ID }}
@@ -120,6 +124,21 @@ jobs:
           MOBIUS_TELEGRAM_API_ID: ${{ vars.MOBIUS_TELEGRAM_API_ID }}
           MOBIUS_TELEGRAM_API_HASH: ${{ secrets.MOBIUS_TELEGRAM_API_HASH }}
         run: npm run package -- --version ${{ steps.version.outputs.value }} --stage build
+
+      # The programs' symbols, beside the installer in the release (never inside it): what a debugger needs to read a dump
+      # of this version. Only PDBs, which hold names and line numbers, not secrets.
+      - name: Gather the symbols
+        id: symbols
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $pdbs = @(Get-ChildItem target\release -Filter *.pdb -File) + @(Get-ChildItem crates\mobius-plugins\target\release -Filter *.pdb -File -ErrorAction SilentlyContinue)
+          if (-not ($pdbs | Where-Object Name -eq 'mobius_shell_lib.pdb')) { throw 'No mobius_shell_lib.pdb in target\release: the shell was built without its symbols.' }
+          $zip = Join-Path (Get-Location) "Mobius_$($env:VERSION)_symbols.zip"
+          Compress-Archive -Path $pdbs.FullName -DestinationPath $zip -Force
+          Write-Host "Symbols: $($pdbs.Name -join ', ') ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+          "path=$zip" >> $env:GITHUB_OUTPUT
 
       # The dev bridge (crates/mobius-host/src/dev_bridge.rs) must never ship: no program built here may carry its mark.
       - name: The programs hold no dev bridge
@@ -295,9 +314,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.value }}
           SETUP: ${{ steps.setup.outputs.path }}
           NAME: ${{ steps.setup.outputs.name }}
+          SYMBOLS: ${{ steps.symbols.outputs.path }}
           UPDATER_SIGNED: ${{ steps.updater.outputs.signed }}
         run: |
-          $files = @($env:SETUP)
+          $files = @($env:SETUP, $env:SYMBOLS)
           if ($env:UPDATER_SIGNED -eq 'true') {
             $sig = "$env:SETUP.sig"
             # latest.json: what the in-app updater reads, at releases/latest/download/latest.json.
