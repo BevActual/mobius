@@ -580,7 +580,7 @@ pub struct Bridge {
     runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
     /// For each conversation, the checkpoint after each step of its last turn that may have changed the workspace, so
     /// each step's changes can be listed and put back on their own.
-    step_marks: Mutex<std::collections::HashMap<String, Vec<StepMark>>>,
+    step_marks: Arc<Mutex<std::collections::HashMap<String, Vec<StepMark>>>>,
     /// While the person had control of a turn (took over, or typed in the app Mobius worked in): what they change then
     /// is theirs, never the turn's to list or put back.
     yours: Mutex<std::collections::HashMap<String, Vec<Yours>>>,
@@ -959,7 +959,7 @@ impl Bridge {
             job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             runner,
             turn_marks: Arc::new(Mutex::new(mobius_store::file::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
-            step_marks: Mutex::new(std::collections::HashMap::new()),
+            step_marks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             yours: Mutex::new(std::collections::HashMap::new()),
             marking: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             ending: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
@@ -2972,6 +2972,11 @@ impl Bridge {
 
     /// After a call that may have changed the workspace: a checkpoint, so what that one step changed can be listed and
     /// put back on its own. Reading calls, the browser's and the web's change nothing there and take none.
+    ///
+    /// The checkpoint is taken in the background, beside the model's next answer: on the PC each took about half a
+    /// second, and every write waited for it before its result went back. The step is noted at once, in order; its
+    /// checkpoint is filled in when taken. Whatever needs it waits for it as for the turn's first (`wait_for_marks`):
+    /// the next call that may change the workspace, the turn's end, the changes window and the person taking over.
     fn mark_step(&self, params: &Value, tool: &str) {
         let (Some(conversation), Some(call)) = (params["conversation"].as_str(), params["call_id"].as_str()) else {
             return;
@@ -2981,9 +2986,25 @@ impl Bridge {
         };
         // Every call is noted, a reading one without a checkpoint, so a call is told apart from an earlier one with the
         // same id (some models number their calls afresh in each answer) by how many came before it.
-        let after = if may_change_workspace(tool) {
+        let nth = {
+            let mut steps = lock(&self.step_marks);
+            let list = steps.entry(conversation.to_owned()).or_default();
+            // Only the last turn's steps are kept.
+            list.retain(|s| s.turn == turn);
+            let nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
+            list.push(StepMark { turn: turn.clone(), call: call.to_owned(), tool: tool.to_owned(), nth, after: None, undone: false, put_back: Vec::new() });
+            nth
+        };
+        if !may_change_workspace(tool) {
+            return;
+        }
+        *lock(&self.marking.0) += 1;
+        let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        let (steps, marking) = (Arc::clone(&self.step_marks), Arc::clone(&self.marking));
+        let (conversation, call, tool) = (conversation.to_owned(), call.to_owned(), tool.to_owned());
+        let spawned = std::thread::Builder::new().name("mobius-step-mark".into()).spawn(move || {
             let started = std::time::Instant::now();
-            let after = match self.workspace.mark("after a step of the assistant's turn") {
+            let after = match workspace.mark("after a step of the assistant's turn") {
                 Ok(after) => after,
                 Err(error) => {
                     eprintln!("[changes] no mark after {tool}: {error}");
@@ -2991,16 +3012,20 @@ impl Bridge {
                 }
             };
             slow("tool", "checkpoint after the step", started);
-            after
-        } else {
-            None
-        };
-        let mut steps = lock(&self.step_marks);
-        let list = steps.entry(conversation.to_owned()).or_default();
-        // Only the last turn's steps are kept.
-        list.retain(|s| s.turn == turn);
-        let nth = list.iter().filter(|s| s.call == call && s.tool == tool).count();
-        list.push(StepMark { turn, call: call.to_owned(), tool: tool.to_owned(), nth, after, undone: false, put_back: Vec::new() });
+            if let Some(step) = lock(&steps).get_mut(&conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn && s.call == call && s.tool == tool && s.nth == nth)) {
+                step.after = after;
+            }
+            let (count, done) = &*marking;
+            let mut n = lock(count);
+            *n = n.saturating_sub(1);
+            done.notify_all();
+        });
+        if spawned.is_err() {
+            let (count, done) = &*self.marking;
+            let mut n = lock(count);
+            *n = n.saturating_sub(1);
+            done.notify_all();
+        }
     }
 
     /// How many of the last turn's steps took a checkpoint so far.
@@ -3012,6 +3037,8 @@ impl Bridge {
     /// closes their stretch of the turn.
     fn control_mark(&self, conversation: &str, theirs: bool) -> Option<String> {
         lock(&self.turn_marks).get(conversation)?;
+        // A step's checkpoint still being taken comes first, so the person's stretch starts (or ends) after it.
+        wait_for_marks(&self.marking);
         match self.workspace.mark(if theirs { "the person took over" } else { "the person handed back" }) {
             Ok(at) => at,
             Err(error) => {
