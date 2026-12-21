@@ -1,6 +1,6 @@
 import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState } from 'react';
-import { KOKORO_VOICES, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakWith } from '@mobius/shared';
+import { KOKORO_VOICES, MOBIUS_VOICE, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -47,17 +47,47 @@ export const listenerName = (model: ListenModel): string => (model === 'parakeet
 /** Kokoro's voice for a saved name: the name itself when it is one of Kokoro's, otherwise Heart, the default. */
 export const kokoroVoice = (saved: string): string => (KOKORO_VOICES.some((v) => v.id === saved) ? saved : 'af_heart');
 
-/** The voice model on this computer for a saved voice: Kokoro for one of Kokoro's voices, otherwise Supertonic, the
- * lighter one and the default. The host falls back to whichever is set up. */
-export const deviceVoiceModel = (saved: string): 'kokoro' | 'supertonic' => (KOKORO_VOICES.some((v) => v.id === saved) ? 'kokoro' : 'supertonic');
+/** The voice model on this computer for a saved voice: Kokoro or Supertonic for one of their voices, otherwise
+ * Mobius's own voice (Nano), the default. The host falls back to whichever is set up. */
+export const deviceVoiceModel = (saved: string): 'nano' | 'kokoro' | 'supertonic' =>
+  KOKORO_VOICES.some((v) => v.id === saved) ? 'kokoro' : SUPERTONIC_VOICES.some((v) => v.id === saved) ? 'supertonic' : 'nano';
 
 /** Supertonic's voice for a saved name: the name itself when it is one of Supertonic's, otherwise Woman 2, the default. */
 export const supertonicVoice = (saved: string): string => (SUPERTONIC_VOICES.some((v) => v.id === saved) ? saved : 'st_f2');
 
-const DEVICE_VOICE_MODELS: ReadonlyArray<{ id: 'kokoro' | 'supertonic'; label: string }> = [
+const DEVICE_VOICE_MODELS: ReadonlyArray<{ id: 'nano' | 'kokoro' | 'supertonic'; label: string }> = [
+  { id: 'nano', label: "Mobius's voice (expressive)" },
   { id: 'supertonic', label: 'Supertonic (lighter)' },
   { id: 'kokoro', label: 'Kokoro' },
 ];
+
+const DEVICE_VOICE_NAMES = { nano: "Mobius's voice", supertonic: 'Supertonic', kokoro: 'Kokoro' } as const;
+const DEVICE_VOICE_FIRST = { nano: MOBIUS_VOICE, supertonic: 'st_f2', kokoro: 'af_heart' } as const;
+
+/** The voice box knobs, with their ranges and the words at each end. */
+const TUNE_KNOBS: ReadonlyArray<{ key: keyof SpeakTune; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string }> = [
+  { key: 'pitch', label: 'Pitch', min: -6, max: 6, step: 0.5, origin: 0, ends: ['Lower', 'Higher'], format: (v) => `${v > 0 ? '+' : ''}${v} semitones` },
+  { key: 'warmth', label: 'Tone', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Brighter', 'Warmer'], format: (v) => (v === 0 ? 'As recorded' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? 'warmer' : 'brighter'}`) },
+  { key: 'breath', label: 'Breath', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Clear', 'Airy'], format: (v) => `${Math.round(v * 100)}%` },
+  { key: 'expressive', label: 'Expression', min: 0, max: 1, step: 0.05, origin: 0.4, ends: ['Steady', 'Lively'], format: (v) => `${Math.round(v * 100)}%` },
+];
+
+/** The voice box: each knob saved when let go, and Hear it to try the voice as tuned. Absent knobs read as their
+ * resting value. */
+function VoiceBox({ tune, onTune }: { tune: SpeakTune; onTune: (tune: SpeakTune) => void }) {
+  const [shown, setShown] = useState(tune);
+  useEffect(() => setShown(tune), [tune]);
+  const resting = (k: keyof SpeakTune) => TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0;
+  const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k as keyof SpeakTune))) as SpeakTune);
+  return (
+    <div className="voice-box" data-testid="voice-box">
+      {TUNE_KNOBS.map((k) => (
+        <Slider key={k.key} label={k.label} value={shown[k.key] ?? k.origin} min={k.min} max={k.max} step={k.step} bigStep={k.step * 4} origin={k.origin} reset={k.origin} format={k.format} ends={k.ends}
+          onChange={(v) => setShown({ ...shown, [k.key]: v })} onCommit={(v) => commit({ ...shown, [k.key]: v })} />
+      ))}
+    </div>
+  );
+}
 
 /** A model on this computer (Whisper to listen, Kokoro to speak): set up (a one-time download), its progress, and Remove. */
 function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string }) {
@@ -87,7 +117,7 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
   return (
     <div className="inline-form device-voice">
       {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading ${name}`} />}
-      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : 'voice-device'}>{deviceText(status)}</p>
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' ? 'voice-device-nano' : 'voice-device'}>{deviceText(status)}</p>
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {status.available && (status.state === 'absent' || failed) && (
         <button type="button" className="btn" onClick={() => void setUp()}>{failed ? 'Try again' : `Set up (${megabytes(status.bytes)})`}</button>
@@ -201,7 +231,9 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   const path = (row: string) => settingPath('model', subpage, row);
   const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
   const listening = preferences.listenWith === 'off' ? null : preferences.listenWith === 'elevenlabs' ? 'ElevenLabs Scribe' : preferences.listenWith === 'device' ? `${listenerName(preferences.listenModel)}${preferences.listenModel === 'parakeet-v3' ? '' : ` ${preferences.listenModel}`}, on this computer` : preferences.dictationModel;
-  const onDevice = deviceVoiceModel(preferences.speakVoice) === 'kokoro'
+  const deviceModel = deviceVoiceModel(preferences.speakVoice);
+  const onDevice = deviceModel === 'nano' ? "Mobius's voice"
+    : deviceModel === 'kokoro'
     ? `Kokoro, ${KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? ''}`
     : `Supertonic, ${SUPERTONIC_VOICES.find((v) => v.id === supertonicVoice(preferences.speakVoice))?.label ?? ''}`;
   const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `${onDevice}, on this computer` : preferences.speakWith === 'studio' ? 'Studio voice, on this computer' : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
@@ -248,21 +280,25 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
     const device = preferences.speakWith === 'device' || preferences.speakFallback === 'device';
     const studio = preferences.speakWith === 'studio' || preferences.speakFallback === 'studio';
     const served = [preferences.speakWith, preferences.speakFallback].some((w) => w === 'local' || w === 'elevenlabs');
+    const model = deviceVoiceModel(preferences.speakVoice);
+    // One voice: the Studio voice is now Mobius's own voice on this computer, so it is offered only to whoever chose it.
+    const speakOptions = SPEAK.filter((o) => o.id !== 'studio' || studio);
     return (
       <>
-        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Supertonic or Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
-          <PopUp label="Speak with" value={preferences.speakWith} options={SPEAK} onChange={(speakWith) => set({ speakWith })} />
+        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Mobius's own voice on this computer for free, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
+          <PopUp label="Speak with" value={preferences.speakWith} options={speakOptions} onChange={(speakWith) => set({ speakWith })} />
           {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
         </Row>
         {device && (
-          <Row path={path('speak-device-model')} title="Voice on this computer" description="Supertonic is the lighter: about half Kokoro's memory and a 145 MB download, and as quick. Kokoro is a 366 MB download." highlight={highlight === 'speak-device-model'}>
-            <PopUp label="Voice on this computer" value={deviceVoiceModel(preferences.speakVoice)} options={DEVICE_VOICE_MODELS} onChange={(m) => set({ speakVoice: m === 'kokoro' ? 'af_heart' : 'st_f2' })} />
+          <Row path={path('speak-device-model')} title="Voice on this computer" description="Mobius's voice laughs, sighs and pauses where a reply asks it to, and can be tuned: a 396 MB download, about 800 MB in use. Supertonic is lighter (145 MB) and Kokoro the plainest; neither reads expressions." highlight={highlight === 'speak-device-model'}>
+            <PopUp label="Voice on this computer" value={model} options={DEVICE_VOICE_MODELS} onChange={(m) => set({ speakVoice: DEVICE_VOICE_FIRST[m] })} />
           </Row>
         )}
         {device && (
-          <Row path={path('speak-device')} title={`${deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? 'Kokoro' : 'Supertonic'} on this computer`} description="Free and private: a one-time download, then nothing read aloud leaves this computer." highlight={highlight === 'speak-device'}>
-            {deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? <DeviceModelSetup model="kokoro" name="Kokoro" /> : <DeviceModelSetup model="supertonic" name="Supertonic" />}
-            {deviceVoiceModel(preferences.speakVoice) === 'supertonic' && <p className="srow-text">Supertonic 3 by Supertone: its code under MIT, its voice model under OpenRAIL-M.</p>}
+          <Row path={path('speak-device')} title={`${DEVICE_VOICE_NAMES[model]} on this computer`} description="Free and private: a one-time download, then nothing read aloud leaves this computer." highlight={highlight === 'speak-device'}>
+            <DeviceModelSetup key={model} model={model} name={DEVICE_VOICE_NAMES[model]} />
+            {model === 'nano' && <p className="srow-text">Chatterbox Nano by Resemble AI (MIT), speaking in Mobius's Studio voice.</p>}
+            {model === 'supertonic' && <p className="srow-text">Supertonic 3 by Supertone: its code under MIT, its voice model under OpenRAIL-M.</p>}
           </Row>
         )}
         {studio && (
@@ -275,9 +311,14 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <TextField label="Voice model" value={preferences.speakModel} valid={(v) => v.length >= 1 && v.length <= 200 && !/\n/.test(v)} problem="Use a model name of 1 to 200 characters." onSave={(speakModel) => set({ speakModel })} />
           </Row>
         )}
-        {preferences.speakWith !== 'studio' && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? `One of ${deviceVoiceModel(preferences.speakVoice) === 'kokoro' ? "Kokoro's" : "Supertonic's"} voices on this computer.` : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
+        {preferences.speakWith === 'device' && model === 'nano' && (
+          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice sounds: pitch, tone, breath, and how lively its delivery is. Hear it below to try it." highlight={highlight === 'speak-tune'}>
+            <VoiceBox tune={preferences.speakTune ?? {}} onTune={(speakTune) => set({ speakTune })} />
+          </Row>
+        )}
+        {preferences.speakWith !== 'studio' && !(preferences.speakWith === 'device' && model === 'nano') && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? `One of ${model === 'kokoro' ? "Kokoro's" : "Supertonic's"} voices on this computer.` : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
           {preferences.speakWith === 'device'
-            ? (deviceVoiceModel(preferences.speakVoice) === 'kokoro'
+            ? (model === 'kokoro'
               ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
               : <PopUp label="Voice" value={supertonicVoice(preferences.speakVoice)} options={SUPERTONIC_VOICES} onChange={(speakVoice) => set({ speakVoice })} />)
             : <TextField label="Voice" value={preferences.speakVoice} valid={(v) => v.length <= 100 && !/\n/.test(v)} problem="Up to 100 characters." placeholder="The server's own" onSave={(speakVoice) => set({ speakVoice })} />}
@@ -295,7 +336,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           <SayAs rules={preferences.speakSayAs ?? []} off={preferences.speakWith === 'off'} onRules={(speakSayAs) => set({ speakSayAs })} />
         </Row>
         <Row path={path('speak-fallback')} title="If that cannot speak" description="What to try next." highlight={highlight === 'speak-fallback'}>
-          <PopUp label="If that cannot speak" value={preferences.speakFallback} options={SPEAK} onChange={(speakFallback) => set({ speakFallback })} />
+          <PopUp label="If that cannot speak" value={preferences.speakFallback} options={speakOptions} onChange={(speakFallback) => set({ speakFallback })} />
         </Row>
         <Row path={path('read-aloud')} title="Read replies aloud" description="Each new reply is read as it arrives. Esc, or a new message, stops it. Off, nothing is read until you press Read aloud or Listen." highlight={highlight === 'read-aloud'}>
           <Toggle label="Read replies aloud" checked={preferences.readAloud} onChange={(readAloud) => set({ readAloud })} />

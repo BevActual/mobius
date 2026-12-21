@@ -25,6 +25,8 @@ const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voi
 const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
+/// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
+const RELEASE_0_5: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
     ("windows-x86_64", "mobius-voice-0.4.0-x86_64-pc-windows-msvc.gz", "bfbba047d83dde03db8b96bf624d7fa8945a1a825d067099b0816350536a9716"),
@@ -98,6 +100,20 @@ pub const SUPERTONIC_VOICES: &[(&str, i32)] = &[
 /// Supertonic's voice when none is chosen.
 pub const SUPERTONIC_DEFAULT: &str = "st_f2";
 
+/// Mobius's voice: Chatterbox Nano (Resemble AI, MIT) speaking in the Studio voice, with tags (`[laugh]`, `[pause]`,
+/// …) and the voice box (`speakTune`). Its graphs (each with its weights inside), its word list, and the Studio voice
+/// as Nano describes it, so the speech encoder never needs downloading for it. About 570 MB on disk, ~770 MB loaded.
+pub const NANO_MODEL: &str = "nano";
+const NANO: [Later; 5] = [
+    Later { release: RELEASE_0_5, file: File { name: "nano-embed_tokens_fp16.onnx", size: 87_306_087, sha: "612830500c9f2f6ec9a95fb6ccdb29ac9bd536ba3d5ba771e302f4d79ea86760" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-language_model_q4f16.onnx", size: 56_414_749, sha: "ff877975427364596a444d7f323884d8798c010634b038009d8e6674f0d0e6bd" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-conditional_decoder_q4.onnx", size: 248_332_597, sha: "33029fa8e2889d5de1c8500e188288c3bf6b0e845376f0858ba3f46ef05a17d8" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-tokenizer.json", size: 3_562_272, sha: "3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906" } },
+    Later { release: RELEASE_0_5, file: File { name: "nano-studio.nanovoice", size: 468_860, sha: "1776208ca46ec1ae3c4541ad7b2b26c05f1a9c68d1c6fb81d2eac2da8bb61b33" } },
+];
+/// Mobius's voice, by name: the one voice Nano speaks in.
+pub const NANO_VOICE: &str = "mobius";
+
 /// Telling the voices in a meeting apart: pyannote segmentation-3.0 int8 (MIT) and 3D-Speaker's CAM++ English voice
 /// print (Apache-2.0). (segmentation, voice print)
 pub const SPEAKERS_MODEL: &str = "speakers";
@@ -161,6 +177,7 @@ fn files(model: &str) -> Vec<&'static File> {
     match model {
         SPEAK_MODEL => KOKORO.iter().collect(),
         SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
+        NANO_MODEL => NANO.iter().map(|l| &l.file).collect(),
         SPEAKERS_MODEL => SPEAKERS.iter().collect(),
         PARAKEET_MODEL => std::iter::once(&VAD).chain(PARAKEET.iter()).collect(),
         MOONSHINE_MODEL => std::iter::once(&VAD).chain(MOONSHINE.iter().map(|l| &l.file)).collect(),
@@ -170,7 +187,7 @@ fn files(model: &str) -> Vec<&'static File> {
 
 /// The release a file is published in, when it is a later one than `RELEASE`.
 fn later_release(name: &str) -> Option<&'static str> {
-    MOONSHINE.iter().chain(SUPERTONIC.iter()).find(|l| l.file.name == name).map(|l| l.release)
+    MOONSHINE.iter().chain(SUPERTONIC.iter()).chain(NANO.iter()).find(|l| l.file.name == name).map(|l| l.release)
 }
 
 /// Whether `model` is one Mobius listens with.
@@ -186,6 +203,9 @@ pub const LISTEN_MODELS: [&str; 4] = [MOONSHINE_MODEL, "base.en", "small.en", PA
 /// or unknown name is the default voice of `default_model`.
 #[must_use]
 pub fn voice_of(name: &str, default_model: &str) -> (&'static str, &'static str, i32) {
+    if name == NANO_VOICE || (name.is_empty() && default_model == NANO_MODEL) {
+        return (NANO_MODEL, NANO_VOICE, 0);
+    }
     if let Some((n, sid)) = SUPERTONIC_VOICES.iter().find(|(n, _)| *n == name) {
         return (SUPERTONIC_MODEL, n, *sid);
     }
@@ -209,6 +229,27 @@ const SLOWEST: u64 = 256 * 1024;
 /// file. A minute, and the file at the slowest connection: Parakeet's 652 MB encoder gets about 43 minutes.
 fn body_time(size: u64) -> Duration {
     Duration::from_secs(60 + size / SLOWEST)
+}
+
+/// `text` without tags in square brackets (`[laugh]`, `[long pause]`), which only Nano reads: for the other voices.
+#[must_use]
+pub fn without_tags(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after.find(']') {
+            // A Markdown link's text ([text](address)) is words, not a tag.
+            Some(close) if close <= 24 && after[..close].chars().all(|c| c.is_alphabetic() || c == ' ') && !after[close + 1..].starts_with('(') => rest = &after[close + 1..],
+            _ => {
+                out.push('[');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// What a model takes on disk, with the speech detector; the program comes on top.
@@ -263,6 +304,8 @@ pub struct DeviceVoice {
     /// Short lines already read aloud, by (text, voice, speed): said again at once instead of made again. Mobius
     /// says the same few short lines often ("Ready.", "Looking at Excel.").
     spoken: Mutex<VecDeque<((String, String, u32), String)>>,
+    /// The voice box for Nano (Settings' `speakTune`: pitch, warmth, breath, expressive), as JSON.
+    tune: Mutex<Value>,
 }
 
 /// The longest line kept in `spoken`, in characters, and how many are kept.
@@ -290,7 +333,7 @@ impl DeviceVoice {
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
-        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
+        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()), tune: Mutex::new(Value::Null) }
     }
 
     /// Where `name` is downloaded from: a whole address as it is, or a file of the release (a later one for the
@@ -344,7 +387,7 @@ impl DeviceVoice {
         if self.program.is_none() || self.program_path().is_file() {
             return;
         }
-        let here = LISTEN_MODELS.iter().chain([SUPERTONIC_MODEL, SPEAK_MODEL].iter()).find(|m| self.models_here(m));
+        let here = LISTEN_MODELS.iter().chain([NANO_MODEL, SUPERTONIC_MODEL, SPEAK_MODEL].iter()).find(|m| self.models_here(m));
         if let Some(model) = here {
             let _ = self.setup(model);
         }
@@ -510,13 +553,14 @@ impl DeviceVoice {
         let taken: Vec<&File> = match model {
             SPEAK_MODEL => KOKORO.iter().collect(),
             SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
+            NANO_MODEL => NANO.iter().map(|l| &l.file).collect(),
             SPEAKERS_MODEL => SPEAKERS.iter().collect(),
             _ => listening,
         };
         for f in taken {
             result = result.and(gone(&self.file_path(f)));
         }
-        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
+        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, NANO_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
         if !any_left {
             result = result.and(gone(&self.program_path()));
         }
@@ -684,15 +728,23 @@ impl DeviceVoice {
         }
     }
 
-    /// The voice that reads: the one named when its model is set up; otherwise the default voice of whichever model
-    /// is (Supertonic first, being the lighter), so a voice chosen before another model was set up still speaks.
+    /// The voice box Nano reads with from now on (`speakTune`); lines already made in another tune are made again.
+    pub fn set_tune(&self, tune: &Value) {
+        let knobs = ["pitch", "warmth", "breath", "expressive"];
+        let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
+        *lock(&self.tune) = if kept.is_empty() { Value::Null } else { Value::Object(kept) };
+    }
+
+    /// The voice that reads: the one named when its model is set up (none named is Mobius's voice, Nano); otherwise
+    /// the default voice of whichever model is (Nano first, then the lighter Supertonic), so a voice chosen before
+    /// another model was set up still speaks.
     #[must_use]
     pub fn pick_voice(&self, name: &str) -> (&'static str, &'static str, i32) {
-        let named = voice_of(name, SUPERTONIC_MODEL);
-        if self.ready(named.0) && (!name.is_empty() || named.0 == SUPERTONIC_MODEL) {
+        let named = voice_of(name, NANO_MODEL);
+        if self.ready(named.0) {
             return named;
         }
-        for family in [SUPERTONIC_MODEL, SPEAK_MODEL] {
+        for family in [NANO_MODEL, SUPERTONIC_MODEL, SPEAK_MODEL] {
             if self.ready(family) {
                 return if family == named.0 { named } else { voice_of("", family) };
             }
@@ -720,7 +772,11 @@ impl DeviceVoice {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
         }
         let british = VOICES.iter().any(|(n, _, b)| *n == name && *b);
-        let key = (text.to_owned(), name.to_owned(), speed.to_bits());
+        let tune = if family == NANO_MODEL { lock(&self.tune).clone() } else { Value::Null };
+        // Only Nano reads tags; the other voices would say them as words.
+        let text = if family == NANO_MODEL { text.to_owned() } else { without_tags(text) };
+        let text = text.as_str();
+        let key = (text.to_owned(), format!("{name}{tune}"), speed.to_bits());
         let short = text.chars().count() <= SPOKEN_CHARS;
         if short && let Some(audio) = lock(&self.spoken).iter().find(|(k, _)| *k == key).map(|(_, a)| a.clone()) {
             return json!({ "ok": true, "audio": audio });
@@ -729,7 +785,14 @@ impl DeviceVoice {
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
         let mut request = json!({ "id": id, "op": "speak", "text": text, "voice": sid, "speed": speed, "out": path(out.clone()) });
-        if family == SUPERTONIC_MODEL {
+        if family == NANO_MODEL {
+            let f = |n: usize| path(self.file_path(&NANO[n].file));
+            request["nano"] = json!({ "embed": f(0), "lm": f(1), "decoder": f(2), "tokenizer": f(3) });
+            request["speaker"] = json!(f(4));
+            if tune.is_object() {
+                request["tune"] = tune;
+            }
+        } else if family == SUPERTONIC_MODEL {
             let f = |n: usize| path(self.file_path(&SUPERTONIC[n].file));
             request["supertonic"] = json!({ "duration": f(0), "text_encoder": f(1), "estimator": f(2), "vocoder": f(3), "config": f(4), "indexer": f(5), "voices": f(6) });
         } else {
@@ -949,7 +1012,7 @@ mod tests {
         let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
         // Nothing set up: the choice stands, so Settings can offer to set it up.
         assert_eq!(voice.pick_listener(MOONSHINE_MODEL), MOONSHINE_MODEL);
-        assert_eq!(voice.pick_voice("").0, SUPERTONIC_MODEL);
+        assert_eq!(voice.pick_voice("").0, NANO_MODEL, "Mobius's voice is the one offered");
         // Someone who set up Whisper base and Kokoro before Moonshine and Supertonic were the defaults keeps them.
         set_up(&voice, "base.en");
         set_up(&voice, SPEAK_MODEL);
@@ -964,6 +1027,29 @@ mod tests {
         assert_eq!(voice.pick_listener("small.en"), MOONSHINE_MODEL, "a chosen model that isn't here falls to one that is");
         assert_eq!(voice.pick_voice(""), (SUPERTONIC_MODEL, SUPERTONIC_DEFAULT, 1));
         assert_eq!(voice.pick_voice("bf_emma"), (SPEAK_MODEL, "bf_emma", 21));
+        // With Nano here, it is the voice unless another is chosen; chosen while it is still downloading, the voice
+        // that is here reads meanwhile.
+        assert_eq!(voice.pick_voice(NANO_VOICE), (SUPERTONIC_MODEL, SUPERTONIC_DEFAULT, 1));
+        set_up(&voice, NANO_MODEL);
+        assert_eq!(voice.pick_voice(""), (NANO_MODEL, NANO_VOICE, 0));
+        assert_eq!(voice.pick_voice(NANO_VOICE), (NANO_MODEL, NANO_VOICE, 0));
+        assert_eq!(voice.pick_voice("st_m2"), (SUPERTONIC_MODEL, "st_m2", 6));
+    }
+
+    #[test]
+    fn only_nano_is_given_tags_and_the_voice_box_keeps_only_its_knobs() {
+        assert_eq!(without_tags("Okay [laugh] I found it. [long pause] Open [it]? A [link](x) and [1] stay."), "Okay I found it. Open ? A [link](x) and [1] stay.");
+        assert_eq!(without_tags("no tags"), "no tags");
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
+        voice.set_tune(&json!({ "pitch": -2, "warmth": 0.5, "blend": "x", "other": 1 }));
+        assert_eq!(*lock(&voice.tune), json!({ "pitch": -2.0, "warmth": 0.5 }));
+        voice.set_tune(&json!({}));
+        assert_eq!(*lock(&voice.tune), Value::Null);
+        assert_eq!(voice.address("nano-studio.nanovoice"), "https://x/nano-studio.nanovoice");
+        let live = DeviceVoice::new(dir.path().to_path_buf(), quiet());
+        assert_eq!(live.address("nano-studio.nanovoice"), format!("{RELEASE_0_5}nano-studio.nanovoice"));
+        assert!(model_bytes(NANO_MODEL) > 390_000_000 && model_bytes(NANO_MODEL) < 400_000_000, "{}", model_bytes(NANO_MODEL));
     }
 
     #[test]

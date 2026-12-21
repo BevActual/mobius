@@ -4841,6 +4841,7 @@ impl Bridge {
         let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
+        self.device_voice.set_tune(&prefs["speakTune"]);
         if listen.is_some() || speak.is_some() {
             let voice = Arc::clone(&self.device_voice);
             let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref(), speed));
@@ -4878,14 +4879,17 @@ impl Bridge {
         }
         let prefs = lock(&self.preferences).get();
         let text = crate::voice::say_as(&text, &prefs["speakSayAs"]);
+        // Tags ([laugh], [pause]) are for Mobius's own voice; every other speaker gets the words alone.
+        let plain = crate::voice_local::without_tags(&text);
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model, voice) = (s("speakWith"), s("speakFallback"), s("speakUrl"), s("speakModel"), s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
+        self.device_voice.set_tune(&prefs["speakTune"]);
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
         let order = crate::voice::order(&first, &fallback);
         let alone = order.len() == 1;
-        let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&text) {
+        let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&plain) {
             Ok(wav) => {
                 use base64::Engine as _;
                 json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav)) })
@@ -4907,9 +4911,9 @@ impl Bridge {
                     studio_loading = true;
                     continue;
                 }
-                "local" => crate::voice::speak_local(&url, &model, &voice, &text, speed),
+                "local" => crate::voice::speak_local(&url, &model, &voice, &plain, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
-                    (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &text, speed),
+                    (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &plain, speed),
                     _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to speak with it.", "setup": true }),
                 },
                 _ => continue,

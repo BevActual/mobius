@@ -90,7 +90,33 @@ sentences. Talk already sends sentences one at a time, so the effect is small.
 - **A new default never leaves someone without voice.** When the chosen listener or voice isn't set up, Mobius uses
   one that is: Whisper base stays in use until Moonshine is set up, and Kokoro until Supertonic is.
 
+## One voice: Chatterbox Nano in the Studio voice (0.5.0)
+
+Andrew (2026-12-21): something like ElevenLabs voices, as efficient as possible; one voice, not a Studio one and a
+regular one; more tags; a voice box to tune it or make one from a prompt.
+
+- **The voice.** Chatterbox Nano (Resemble AI, MIT; owensong's ONNX at 4a66d7da) clones a short recording, so it
+  speaks in the Studio voice (studio-voice-0.1.0's `ref.wav`) on any computer, CPU only. It runs in mobius-voice through
+  the `ort` crate on the onnxruntime sherpa-onnx already links (`crates/mobius-voice/src/nano.rs`). 396 MB download
+  (graphs with weights inside, the Studio voice described once by the workflow), about 770 MB in use.
+- **Speed** (cloud, 4 cores): a 3.7 s line in about 2.0-2.3 s, the same as the conversion's own Python. The decoder
+  carries the voice prompt in every line, so the prompt is cut to its last 5 s: about 25% quicker, same likeness
+  (CAM++ voice-print match 0.77 against 0.78; 3 s lost the words). Turbo's int8 and fp32 decoders were no faster.
+- **Steadier.** At the conversion's temperature 0.8, Moonshine heard a wrong word in 9 of 18 lines (6 sentences, 3
+  seeds); at 0.5 in 3 of 18, with no flatter pitch (3.4 against 3.7 semitones of spread).
+- **Tags** (`tags.rs`): Nano's 19 (`[laugh]`, `[sigh]`, `[whispering]`, `[happy]`, …), 35 other words for them
+  (`[laughs]`, `[excited]`, `[whispers]`, `[annoyed]`, …), and Mobius's own on the sound: `[pause]`, `[short pause]`,
+  `[long pause]`, `[slow]`, `[fast]`, `[quiet]`, `[loud]`, `[normal]`. Other voices get the words without tags.
+- **Voice box** (`voicebox.rs`, Settings `speakTune`): pitch (±6 semitones, length kept), tone (warmer/brighter tilt),
+  breath, expression (Nano's temperature 0.25-0.85) and, in the program, blending another voice's print (60% of a man's
+  voice moved the match to the Studio voice from 0.78 to 0.67 and to his from 0.15 to 0.24). Samples:
+  `/mnt/project-files/voice/voice-box-2026-12-21/`.
+
 ## Next
+
+- Voices made from a prompt: Mobius picks and blends base voices and the knobs; a design model makes a short sample
+  once, which Nano then speaks in.
+- Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
   were names.

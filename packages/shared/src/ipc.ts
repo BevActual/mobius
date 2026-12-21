@@ -3506,7 +3506,23 @@ export type ListenModel = (typeof LISTEN_MODELS)[number];
  * label who spoke in a meeting's transcript. */
 /** `studio` is the Studio voice: MOSS on this computer's NVIDIA card. */
 /** `supertonic` is Supertonic 3, the light voice; `kokoro` is Kokoro. */
-export type DeviceModel = ListenModel | 'kokoro' | 'supertonic' | 'speakers' | 'studio';
+export type DeviceModel = ListenModel | 'kokoro' | 'supertonic' | 'nano' | 'speakers' | 'studio';
+/** Mobius's own voice on this computer (Chatterbox Nano speaking in the Studio voice), by its name in speakVoice. */
+export const MOBIUS_VOICE = 'mobius';
+/** The voice box for Mobius's voice: each knob 0 (or absent) leaves the voice as it is. */
+export interface SpeakTune {
+  /** Semitones, -6 to 6. */
+  pitch?: number;
+  /** -1 brighter to 1 warmer. */
+  warmth?: number;
+  /** Air in the voice, 0 to 1. */
+  breath?: number;
+  /** How freely it delivers lines, 0 steady to 1 lively; 0.4 when absent. */
+  expressive?: number;
+}
+const TUNE_RANGES: Record<keyof SpeakTune, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1] };
+export const isSpeakTune = (v: unknown): v is SpeakTune =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as keyof SpeakTune][0] && x <= TUNE_RANGES[k as keyof SpeakTune][1]);
 /** Supertonic 3's ten voices on this computer, by Mobius's own names. */
 export const SUPERTONIC_VOICES = [
   { id: 'st_f1', label: 'Woman 1' }, { id: 'st_f2', label: 'Woman 2' }, { id: 'st_f3', label: 'Woman 3' }, { id: 'st_f4', label: 'Woman 4' }, { id: 'st_f5', label: 'Woman 5' },
@@ -3663,6 +3679,8 @@ export interface PreferencesSettings {
   speakSpeed: number;
   /** Words and names the voice says wrongly, each with how to say it, whatever voice speaks. */
   speakSayAs: { word: string; say: string }[];
+  /** The voice box for Mobius's voice on this computer. */
+  speakTune: SpeakTune;
   /** Install a downloaded update by itself, the next time Mobius quits. */
   autoUpdate: boolean;
   /** Read new replies aloud with the service chosen for speaking. */
@@ -3723,7 +3741,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], speakTune: {}, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3763,6 +3781,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   checkInApps: (v): v is boolean => typeof v === 'boolean',
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,
   speakSayAs: (v): v is { word: string; say: string }[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['word', 40], ['say', 80]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
+  speakTune: isSpeakTune,
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
   quickModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
