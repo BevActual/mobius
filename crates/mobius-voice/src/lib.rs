@@ -1,6 +1,6 @@
 //! Listening on this computer: Moonshine v2, Whisper or Parakeet through sherpa-onnx, with Silero VAD cutting the
 //! sound into pieces of speech under 30 seconds, each written down with the time it starts, and, for a meeting, who
-//! said it (pyannote segmentation and a 3D-Speaker voice print). Speaking: Supertonic 3 or Kokoro.
+//! said it (pyannote segmentation and a 3D-Speaker voice print). Speaking: Supertonic 3, Kokoro or Chatterbox Nano.
 //!
 //! Mobius talks to this program one JSON object per line on stdin and stdout. Each request has an `id`, which its
 //! answer repeats.
@@ -19,7 +19,9 @@
 //!   "out":"<where to write the WAV>"}` answers `{"id":3,"ok":true,"seconds":4.2}`. Kokoro through sherpa-onnx, with the
 //!   words turned into its phonemes here (`g2p.rs`), so no GPL phonemizer comes with it. `"supertonic":{"duration":…,
 //!   "text_encoder":…,"estimator":…,"vocoder":…,"config":…,"indexer":…,"voices":…}` in place of `kokoro` reads with
-//!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). One voice is loaded at a time.
+//!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). `"nano":{"embed":…,"lm":…,"decoder":…,
+//!   "tokenizer":…,"encoder":…},"speaker":"<recording or .nanovoice>","seed":7` reads with Chatterbox Nano in the
+//!   voice of that recording, with tags such as `[laugh]` and `[sigh]` (24 kHz). One voice is loaded at a time.
 //!
 //! A failure answers `{"id":…,"ok":false,"error":"…"}` in words a person can read. The models stay loaded between
 //! requests; Mobius stops the program when it has been idle a few minutes.
@@ -32,6 +34,7 @@ use sherpa_onnx::{
 };
 
 pub mod g2p;
+pub mod nano;
 pub mod numbers;
 
 /// The most text read in one request: the host sends a long page in parts, so the first is heard soon.
@@ -115,6 +118,9 @@ pub struct SupertonicFiles {
     pub voices: String,
 }
 
+/// Nano's seed when Mobius names none: a fixed one, so a line already heard sounds the same again.
+pub const NANO_SEED: u64 = 7;
+
 /// Supertonic's denoising steps when Mobius names none: 6 read every test sentence right on the PC and in the
 /// cloud, where 4 now and then dropped a word at the start; each step costs about a tenth of a second a sentence.
 pub const SUPERTONIC_STEPS: i32 = 6;
@@ -152,6 +158,15 @@ pub enum Op {
         kokoro: Option<KokoroFiles>,
         #[serde(default)]
         supertonic: Option<SupertonicFiles>,
+        /// Chatterbox Nano, which speaks in the voice of `speaker` and reads tags such as `[laugh]`.
+        #[serde(default)]
+        nano: Option<nano::NanoFiles>,
+        /// Nano's voice: a recording, or the `.nanovoice` made from one.
+        #[serde(default)]
+        speaker: Option<String>,
+        /// Nano draws its sound: the same seed reads a text the same way.
+        #[serde(default)]
+        seed: Option<u64>,
         #[serde(default)]
         voice: i32,
         #[serde(default)]
@@ -303,12 +318,15 @@ pub fn answer(id: &Value, seconds: f32, segments: &[Segment]) -> Value {
 enum Mouth {
     Kokoro(KokoroFiles, g2p::Lexicon, OfflineTts),
     Supertonic(SupertonicFiles, OfflineTts),
+    Nano(Box<nano::Nano>),
 }
 
 /// How a text is read: speed (0.5-2), Supertonic's steps and language. All optional.
 #[derive(Debug, Default, Clone)]
 pub struct Delivery {
     pub speed: Option<f32>,
+    /// Nano's seed; a fixed one when absent.
+    pub seed: Option<u64>,
     pub steps: Option<i32>,
     pub language: Option<String>,
 }
@@ -318,6 +336,8 @@ pub struct Delivery {
 pub enum Voice<'a> {
     Kokoro(&'a KokoroFiles),
     Supertonic(&'a SupertonicFiles),
+    /// Nano's files and the voice it speaks in.
+    Nano(&'a nano::NanoFiles, &'a str),
 }
 
 /// The loaded models, kept between requests and loaded again only when Mobius names other files.
@@ -535,6 +555,7 @@ impl Listener {
         let loaded = match (&self.mouth, voice) {
             (Some(Mouth::Kokoro(f, ..)), Voice::Kokoro(files)) => f == files,
             (Some(Mouth::Supertonic(f, _)), Voice::Supertonic(files)) => f == files,
+            (Some(Mouth::Nano(n)), Voice::Nano(files, _)) => n.files() == files,
             _ => false,
         };
         if !loaded {
@@ -542,6 +563,7 @@ impl Listener {
             let paths: Vec<&String> = match voice {
                 Voice::Kokoro(f) => vec![&f.model, &f.voices, &f.tokens, &f.lexicon],
                 Voice::Supertonic(f) => vec![&f.duration, &f.text_encoder, &f.estimator, &f.vocoder, &f.config, &f.indexer, &f.voices],
+                Voice::Nano(f, _) => vec![&f.embed, &f.lm, &f.decoder, &f.tokenizer],
             };
             if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
                 return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Models.".to_owned());
@@ -570,6 +592,7 @@ impl Listener {
                     };
                     Mouth::Supertonic(files.clone(), OfflineTts::create(&config).ok_or(failed)?)
                 }
+                Voice::Nano(files, _) => Mouth::Nano(Box::new(nano::Nano::load(files, usize::try_from(speaking_threads(self.cores)).unwrap_or(1)).map_err(|_| failed.to_owned())?)),
             });
         }
         self.mouth.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
@@ -580,6 +603,20 @@ impl Listener {
     pub fn speak(&mut self, text: &str, voice: Voice<'_>, sid: i32, how: &Delivery, out: &str) -> Result<f32, String> {
         let text: String = text.chars().take(MAX_SPEAK_CHARS).collect();
         let speed = how.speed.filter(|s| s.is_finite()).unwrap_or(1.0).clamp(0.5, 2.0);
+        if let Voice::Nano(_, speaker) = voice {
+            let said = numbers::in_words(text.trim());
+            if !said.chars().any(char::is_alphanumeric) {
+                return Err("There is nothing to read.".to_owned());
+            }
+            self.mouth(voice)?;
+            let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
+            let samples = nano.speak(&said, speaker, how.seed.unwrap_or(NANO_SEED))?;
+            if samples.is_empty() || !sherpa_onnx::write(out, &samples, nano::SAMPLE_RATE) {
+                return Err("The voice could not write the sound.".to_owned());
+            }
+            #[allow(clippy::cast_precision_loss)]
+            return Ok(samples.len() as f32 / nano::SAMPLE_RATE as f32);
+        }
         let (said, config) = match self.mouth(voice)? {
             Mouth::Kokoro(_, lexicon, tts) => {
                 let sentences = g2p::sentences(lexicon, &text);
@@ -592,6 +629,7 @@ impl Listener {
                 let codepoints = sentences.iter().map(|s| s.chars().map(|c| i32::try_from(u32::from(c)).unwrap_or(0)).collect()).collect();
                 (String::new(), GenerationConfig { sid, speed, phoneme_codepoints: Some(codepoints), ..GenerationConfig::default() })
             }
+            Mouth::Nano(_) => return Err("The voice could not be loaded.".to_owned()),
             Mouth::Supertonic(_, tts) => {
                 let said = numbers::in_words(text.trim());
                 if !said.chars().any(char::is_alphanumeric) {
@@ -608,7 +646,7 @@ impl Listener {
         };
         let tts = match &self.mouth {
             Some(Mouth::Kokoro(.., tts) | Mouth::Supertonic(_, tts)) => tts,
-            None => return Err("The voice could not be loaded.".to_owned()),
+            Some(Mouth::Nano(_)) | None => return Err("The voice could not be loaded.".to_owned()),
         };
         let audio = tts.generate_with_config(&said, &config, None::<fn(&[f32], f32) -> bool>).ok_or("The voice could not read that.")?;
         if audio.samples().is_empty() || !audio.save(out) {
@@ -633,15 +671,19 @@ impl Listener {
                     Err(message) => failed(&request.id, &message),
                 }
             }
-            Op::Speak { text, kokoro, supertonic, voice, speed, steps, language, out } => {
-                let chosen = match (&supertonic, &kokoro) {
-                    (Some(files), _) => Voice::Supertonic(files),
-                    (None, Some(files)) => Voice::Kokoro(files),
-                    (None, None) => {
+            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, voice, speed, steps, language, out } => {
+                let chosen = match (&nano, &supertonic, &kokoro) {
+                    (Some(files), ..) => match speaker.as_deref() {
+                        Some(speaker) => Voice::Nano(files, speaker),
+                        None => return failed(&request.id, "Mobius did not say whose voice to speak in."),
+                    },
+                    (None, Some(files), _) => Voice::Supertonic(files),
+                    (None, None, Some(files)) => Voice::Kokoro(files),
+                    (None, None, None) => {
                         return failed(&request.id, "Mobius did not say which voice to speak with.");
                     }
                 };
-                match self.speak(&text, chosen, voice, &Delivery { speed, steps, language }, &out) {
+                match self.speak(&text, chosen, voice, &Delivery { speed, seed, steps, language }, &out) {
                     Ok(seconds) => {
                         json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0 })
                     }
@@ -969,6 +1011,54 @@ mod tests {
         assert!(got["error"].as_str().unwrap_or("").contains("Settings"), "{got}");
         let neither = parse(r#"{"id":6,"op":"speak","text":"Hi","out":"/nowhere/o.wav"}"#).map(|request| Listener::new(2).handle(request)).unwrap_or_default();
         assert!(neither["error"].as_str().unwrap_or("").contains("which voice"), "{neither}");
+    }
+
+    #[test]
+    fn a_nano_request_names_its_voice_and_says_what_is_missing() {
+        let files = r#""nano":{"embed":"/nowhere/e","lm":"/nowhere/l","decoder":"/nowhere/d","tokenizer":"/nowhere/t"}"#;
+        let r = parse(&format!(r#"{{"id":1,"op":"speak","text":"Hi [laugh]",{files},"speaker":"/nowhere/v.wav","seed":3,"out":"/nowhere/o.wav"}}"#));
+        assert!(matches!(r.as_ref().map(|r| &r.op), Ok(Op::Speak { nano: Some(nano::NanoFiles { encoder: None, .. }), seed: Some(3), .. })));
+        let got = r.map(|request| Listener::new(2).handle(request)).unwrap_or_default();
+        assert!(got["error"].as_str().unwrap_or("").contains("Settings"), "{got}");
+        let nobody = parse(&format!(r#"{{"id":2,"op":"speak","text":"Hi",{files},"out":"/nowhere/o.wav"}}"#)).map(|request| Listener::new(2).handle(request)).unwrap_or_default();
+        assert!(nobody["error"].as_str().unwrap_or("").contains("whose voice"), "{nobody}");
+    }
+
+    /// Reads a line with a tag in a recorded voice with Chatterbox Nano, then writes it down with Moonshine. Needs
+    /// MOBIUS_NANO (the conversion's folder, with onnx/ and tokenizer.json), MOBIUS_NANO_VOICE (a recording) and
+    /// MOBIUS_MOONSHINE + MOBIUS_VOICE_MODELS as above.
+    #[test]
+    #[ignore = "needs Nano and Moonshine on disk"]
+    fn nano_reads_a_line_in_a_recorded_voice_that_moonshine_writes_down() {
+        let var = |name: &str| std::env::var(name).unwrap_or_default();
+        let (dir, speaker, ears, models) = (var("MOBIUS_NANO"), var("MOBIUS_NANO_VOICE"), var("MOBIUS_MOONSHINE"), var("MOBIUS_VOICE_MODELS"));
+        let at = |f: &str| format!("{dir}/{f}");
+        let files = nano::NanoFiles {
+            embed: at("onnx/embed_tokens_fp16.onnx"),
+            lm: at("onnx/language_model_q4f16.onnx"),
+            decoder: at("onnx/conditional_decoder_q4.onnx"),
+            tokenizer: at("tokenizer.json"),
+            encoder: Some(at("onnx/speech_encoder_q4f16.onnx")),
+        };
+        let tmp = std::env::temp_dir().join(format!("mobius-nano-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let voice = tmp.join("voice.wav");
+        let _ = std::fs::copy(&speaker, &voice);
+        let out = tmp.join("said.wav");
+        let mut listener = Listener::new(4);
+        let seconds = listener.speak("Okay, I found 3 files from last week. [chuckle] Want me to open the newest one?", Voice::Nano(&files, &voice.to_string_lossy()), 0, &Delivery::default(), &out.to_string_lossy());
+        assert!(seconds.as_ref().is_ok_and(|s| *s > 2.0 && *s < 12.0), "{seconds:?}");
+        assert!(tmp.join("voice.wav.nanovoice").is_file(), "the voice is described once and kept");
+        let wave = sherpa_onnx::Wave::read(&out.to_string_lossy());
+        let line16 = wave.and_then(|w| sherpa_onnx::LinearResampler::create(w.sample_rate(), SAMPLE_RATE).map(|r| r.resample(w.samples(), true))).unwrap_or_default();
+        let at16 = tmp.join("said16.wav");
+        assert!(sherpa_onnx::write(&at16.to_string_lossy(), &line16, SAMPLE_RATE));
+        let ear = Ear::Moonshine(MoonshineFiles { encoder: format!("{ears}/encoder_model.ort"), decoder: format!("{ears}/decoder_model_merged.ort"), tokens: format!("{ears}/tokens.txt") });
+        let heard = listener.transcribe(&at16.to_string_lossy(), &ear, &format!("{models}/silero_vad.onnx"), None, None).map(|(_, s)| s.iter().map(|p| p.text.to_lowercase()).collect::<String>()).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&tmp);
+        for word in ["three", "files", "last week", "open", "newest"] {
+            assert!(heard.contains(word), "{word} in {heard}");
+        }
     }
 
     /// Writes down sherpa-onnx's test recording with Moonshine v2. Needs MOBIUS_MOONSHINE, a folder with
