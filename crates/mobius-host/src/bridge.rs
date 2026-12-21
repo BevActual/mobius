@@ -134,6 +134,14 @@ fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
     }
 }
 
+/// One less checkpoint being taken.
+fn marked(marking: &(Mutex<u32>, std::sync::Condvar)) {
+    let (count, done) = marking;
+    let mut n = lock(count);
+    *n = n.saturating_sub(1);
+    done.notify_all();
+}
+
 /// A turn's moves for the window: each moved file's old path and new one.
 /// What sync (with drives and with a Mobius server) needs from the rest of Mobius.
 /// The Browser's stores, which sync rounds carry through the workspace's `browser` folder (browser_sync.rs).
@@ -586,6 +594,9 @@ pub struct Bridge {
     yours: Mutex<std::collections::HashMap<String, Vec<Yours>>>,
     /// Checkpoints being taken before a turn: the turn's tools wait for them, so the model is asked at once.
     marking: Arc<(Mutex<u32>, std::sync::Condvar)>,
+    /// The turns' checkpoints (a turn's start, each step, its end), taken one after another in the order they were
+    /// asked for, on one thread of their own. Each is counted in `marking` until taken.
+    mark_queue: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
     /// Turns whose end checkpoint is still being taken. What a turn changed is read once it is saved: from the two
     /// saved states, a quick comparison, rather than a second look at the whole folder racing the first for git.
     ending: Arc<(Mutex<u32>, std::sync::Condvar)>,
@@ -962,6 +973,15 @@ impl Bridge {
             step_marks: Arc::new(Mutex::new(std::collections::HashMap::new())),
             yours: Mutex::new(std::collections::HashMap::new()),
             marking: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
+            mark_queue: {
+                let (queue, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+                let _ = std::thread::Builder::new().name("mobius-marks".into()).spawn(move || {
+                    for job in jobs {
+                        job();
+                    }
+                });
+                queue
+            },
             ending: Arc::new((Mutex::new(0), std::sync::Condvar::new())),
             mcp: {
                 let mcp = Arc::new(crate::mcp::McpState::default());
@@ -2998,11 +3018,10 @@ impl Bridge {
         if !may_change_workspace(tool) {
             return;
         }
-        *lock(&self.marking.0) += 1;
         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
-        let (steps, marking) = (Arc::clone(&self.step_marks), Arc::clone(&self.marking));
+        let steps = Arc::clone(&self.step_marks);
         let (conversation, call, tool) = (conversation.to_owned(), call.to_owned(), tool.to_owned());
-        let spawned = std::thread::Builder::new().name("mobius-step-mark".into()).spawn(move || {
+        self.queue_mark(move || {
             let started = std::time::Instant::now();
             let after = match workspace.mark("after a step of the assistant's turn") {
                 Ok(after) => after,
@@ -3015,16 +3034,20 @@ impl Bridge {
             if let Some(step) = lock(&steps).get_mut(&conversation).and_then(|l| l.iter_mut().find(|s| s.turn == turn && s.call == call && s.tool == tool && s.nth == nth)) {
                 step.after = after;
             }
-            let (count, done) = &*marking;
-            let mut n = lock(count);
-            *n = n.saturating_sub(1);
-            done.notify_all();
         });
-        if spawned.is_err() {
-            let (count, done) = &*self.marking;
-            let mut n = lock(count);
-            *n = n.saturating_sub(1);
-            done.notify_all();
+    }
+
+    /// Takes a turn's checkpoint after the ones asked for before it, counted in `marking` until it is taken.
+    fn queue_mark(&self, job: impl FnOnce() + Send + 'static) {
+        *lock(&self.marking.0) += 1;
+        let marking = Arc::clone(&self.marking);
+        let job: Box<dyn FnOnce() + Send> = Box::new(move || {
+            job();
+            marked(&marking);
+        });
+        // The queue's thread could not start: taken here instead.
+        if let Err(std::sync::mpsc::SendError(job)) = self.mark_queue.send(job) {
+            job();
         }
     }
 
@@ -8258,11 +8281,11 @@ impl Bridge {
                         // Saved before the turn changes anything, so everything it changes can be reviewed and undone at
                         // once. Taken beside the model's first answer rather than before asking it (a checkpoint is a few
                         // runs of git, slow on some computers); the turn's tools wait for it (`host_request`).
-                        *lock(&self.marking.0) += 1;
+                        // After the checkpoints asked for before it (the last turn's steps and end), in order.
                         let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
-                        let (marks, history, marking, data_dir) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), Arc::clone(&self.marking), self.data_dir.clone());
+                        let (marks, history, data_dir) = (Arc::clone(&self.turn_marks), Arc::clone(&self.turn_history), self.data_dir.clone());
                         let (conversation, text) = (r.conversation.clone(), r.text.clone());
-                        std::thread::spawn(move || {
+                        self.queue_mark(move || {
                             let started = std::time::Instant::now();
                             let mut marked = workspace.mark("before the agent's turn");
                             // Nothing changed since this conversation's last turn began (it changed no files): this turn
@@ -8283,10 +8306,6 @@ impl Bridge {
                                 // The turn still goes ahead; it just cannot be reviewed or undone as one.
                                 Err(error) => eprintln!("[changes] no mark before the turn: {error}"),
                             }
-                            let (count, done) = &*marking;
-                            let mut n = lock(count);
-                            *n = n.saturating_sub(1);
-                            done.notify_all();
                         });
                         let bot = self.bot_for(&r.conversation);
                         self.antigravity.set_run_everything(&r.conversation, r.run_everything);
@@ -8562,19 +8581,22 @@ impl Bridge {
             if let Some(conversation) = n["params"]["conversation"].as_str().filter(|_| matches!(kind, "done" | "cancelled" | "failed")) {
                 // The task ended: the tabs it used are plain tabs again.
                 self.hand_tabs(conversation, TabChange::End);
-                let (history, conversation, marking, ending) = (self.turn_history.clone(), conversation.to_owned(), Arc::clone(&self.marking), Arc::clone(&self.ending));
+                let (history, conversation, ending) = (self.turn_history.clone(), conversation.to_owned(), Arc::clone(&self.ending));
                 let server_sync = Arc::clone(&self.server_sync);
                 let (messages, emit) = (Arc::clone(&self.messages), self.emit.clone());
                 let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
                 // Counted before the turn's end is told to the window, so a read it makes then waits for this.
                 *lock(&ending.0) += 1;
-                std::thread::spawn(move || {
-                    wait_for_marks(&marking);
+                // The checkpoint at the end comes after the turn's steps' and before the next turn's start, in the queue;
+                // the rest (answers in Messages, the job list) goes on a thread of its own once it is taken.
+                let (changed_tx, changed_rx) = std::sync::mpsc::channel::<Vec<String>>();
+                let (marks_history, marks_conversation) = (history.clone(), conversation.clone());
+                self.queue_mark(move || {
                     let mut turn_changed = Vec::new();
-                    if let Some(start) = history.running_start(&conversation) {
+                    if let Some(start) = marks_history.running_start(&marks_conversation) {
                         let started = std::time::Instant::now();
                         if let Ok(Some(end)) = workspace.mark("after the agent's turn") {
-                            history.ended_turn(&conversation, &start, &end);
+                            marks_history.ended_turn(&marks_conversation, &start, &end);
                             // What the turn changed in a remote project (code_remote.rs) goes to its remote too.
                             if let Ok(changed) = workspace.changed_between(&start, &end) {
                                 crate::code_remote::send_changes(workspace.root(), &changed);
@@ -8583,6 +8605,10 @@ impl Bridge {
                         }
                         slow("turn", "checkpoint after the turn", started);
                     }
+                    let _ = changed_tx.send(turn_changed);
+                });
+                std::thread::spawn(move || {
+                    let turn_changed = changed_rx.recv().unwrap_or_default();
                     // "@Mobius" in a Messages conversation: the answer goes to its thread, saying what waits.
                     if let Some(turn) = room_ended {
                         let said = crate::room_ask::answer(&turn.1, &turn.0.last, turn_changed.len(), &turn.0.asker);

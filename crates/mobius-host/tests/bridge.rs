@@ -2100,6 +2100,38 @@ fn a_turn_after_one_that_changed_no_files_starts_from_a_checkpoint_of_its_own() 
     assert_eq!(second["files"], json!(["tasks/Inbox.md"]), "{second}");
 }
 
+/// A turn sent the moment the last one ended keeps its own changes: the last turn's checkpoints (its steps' are taken
+/// in the background) are taken before the next turn's start, in order, and each turn ends with its own.
+#[test]
+fn a_turn_sent_right_after_the_last_keeps_its_own_changes() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(dir.path().join("workspace/notes")).unwrap();
+    let wait = |what: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !what() {
+            assert!(start.elapsed() < Duration::from_secs(20), "timed out");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let turns = |b: &Bridge| call(b, "changes", "turns", json!(["c-1"]))["turns"].as_array().cloned().unwrap_or_default();
+    let write = |turn: u32, path: &str| {
+        let wrote = b.host_request("host.tool", &json!({ "call_id": format!("w{turn}"), "tool": "files.write", "arguments": { "path": path, "content": "# Note\n" }, "conversation": "c-1" }));
+        assert!(wrote.is_ok(), "{wrote:?}");
+        b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": turn, "event": { "kind": "done" } }));
+    };
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "write A"]))["ok"], true);
+    write(1, "notes/A.md");
+    // No wait: the window sends the next turn as soon as it hears the last one is done.
+    assert_eq!(call(&b, "agent", "send", json!(["c-1", "write B"]))["ok"], true);
+    write(2, "notes/B.md");
+    wait(&|| turns(&b).len() == 2 && turns(&b).iter().all(|t| t["ended"] == true));
+    let last = call(&b, "changes", "lastTurn", json!(["c-1"]));
+    assert_eq!(last["files"], json!(["notes/B.md"]), "the second turn changed B only: {last}");
+    let steps = call(&b, "changes", "steps", json!(["c-1"]));
+    assert_eq!(steps["steps"].as_array().map(Vec::len), Some(1), "{steps}");
+    assert_eq!(steps["steps"][0]["files"], json!(["notes/B.md"]), "{steps}");
+}
+
 /// A tidy is discarded in one go: every file back where it was, archives included, and no folder it made left behind.
 /// The window lists each move once, an archive's too, and can put an archive's move back on its own.
 #[test]
