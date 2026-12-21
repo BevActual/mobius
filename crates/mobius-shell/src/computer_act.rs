@@ -1241,3 +1241,96 @@ fn hooks() {
         }
     });
 }
+/// The control that has the keyboard, when it is in the window's program: UI Automation's own answer, not the
+/// focused flag read from the tree, which in Edge marks the page rather than the box being typed in (PC, 20 December).
+pub fn focused(window: u64) -> Option<Control> {
+    let automation = automation().ok()?;
+    let cache = cache_request(&automation).ok()?;
+    // SAFETY: COM calls on objects owned here.
+    unsafe {
+        let element = automation.GetFocusedElementBuildCache(&cache).ok()?;
+        let pid = u32::try_from(element.CurrentProcessId().ok()?).ok()?;
+        if pid == 0 || pid != window_pid(window) {
+            return None;
+        }
+        let mut control = control_of(&element, 1)?;
+        control.focused = true;
+        Some(control)
+    }
+}
+
+/// The one control in the window named `name` (any case), found even where it is scrolled out of view or not yet
+/// made (a long list makes only the rows it shows), scrolled into view and read again. `None` when there is not
+/// exactly one, or it can't be brought into view: on the bench's Inventory, a row 68 down was never found because
+/// reading leaves out what is off the screen.
+pub fn reveal(window: u64, name: &str) -> Option<Control> {
+    let wanted = name.trim().to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    let automation = automation().ok()?;
+    let cache = cache_request(&automation).ok()?;
+    // SAFETY: COM calls on objects owned here; the walk is bounded; the VARIANT made here is cleared before it goes.
+    unsafe {
+        let walker = automation.ControlViewWalker().ok()?;
+        let root = automation.ElementFromHandleBuildCache(hwnd(window), &cache).ok()?;
+        let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+        let mut found: Vec<IUIAutomationElement> = Vec::new();
+        let mut lists: Vec<IUIAutomationElement> = Vec::new();
+        let mut seen = 0usize;
+        while let Some((element, depth)) = stack.pop() {
+            seen += 1;
+            if seen > 5000 || found.len() > 1 {
+                break;
+            }
+            if element.CachedName().is_ok_and(|n| n.to_string().trim().to_lowercase() == wanted) {
+                found.push(element.clone());
+            }
+            // Only lists are asked for their item finder: each ask is a call into the other program.
+            let kind = element.CachedControlType().unwrap_or_default();
+            if [UIA_ListControlTypeId, UIA_DataGridControlTypeId, UIA_TreeControlTypeId, UIA_TableControlTypeId, UIA_ComboBoxControlTypeId].contains(&kind)
+                && element.GetCurrentPatternAs::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId).is_ok()
+            {
+                lists.push(element.clone());
+            }
+            if depth >= MAX_DEPTH {
+                continue;
+            }
+            let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
+            while let Some(c) = child {
+                child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
+                stack.push((c, depth + 1));
+            }
+        }
+        // Not made yet: a list that makes its rows as they show can still find one by name (exactly as written).
+        if found.is_empty() && !lists.is_empty() {
+            let mut value = windows::Win32::System::Variant::VARIANT::default();
+            (*value.Anonymous.Anonymous).vt = windows::Win32::System::Variant::VT_BSTR;
+            (*value.Anonymous.Anonymous).Anonymous.bstrVal = std::mem::ManuallyDrop::new(BSTR::from(name.trim()));
+            for list in &lists {
+                let Ok(items) = list.GetCurrentPatternAs::<IUIAutomationItemContainerPattern>(UIA_ItemContainerPatternId) else { continue };
+                if let Ok(item) = items.FindItemByProperty(None, UIA_NamePropertyId, &value) {
+                    if let Ok(made) = item.GetCurrentPatternAs::<IUIAutomationVirtualizedItemPattern>(UIA_VirtualizedItemPatternId) {
+                        let _ = made.Realize();
+                    }
+                    found.push(item);
+                }
+            }
+            let _ = windows::Win32::System::Variant::VariantClear(&mut value);
+        }
+        let [element] = found.as_slice() else { return None };
+        if let Ok(scroll) = element.GetCurrentPatternAs::<IUIAutomationScrollItemPattern>(UIA_ScrollItemPatternId) {
+            let _ = scroll.ScrollIntoView();
+        }
+        // Read again once it shows (a list glides into place).
+        for _ in 0..8 {
+            if let Ok(fresh) = element.BuildUpdatedCache(&cache)
+                && let Some(control) = control_of(&fresh, 1)
+            {
+                return Some(control);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        None
+    }
+}

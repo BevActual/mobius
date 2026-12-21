@@ -720,7 +720,8 @@ impl Reflex {
             }
         }
         let text = text.strip_suffix(" please").unwrap_or(&text).trim().to_owned();
-        if let Some(Reflex::FindPress(name)) = Self::find_press(&text) {
+        if let Some(found) = Self::find_press(&text) {
+            let Reflex::FindPress(name) = found else { return Some(found) };
             // The name as it was said: Windows finds a row of a long list (WPF's) only by its exact casing.
             let lower = said.to_lowercase();
             let as_said = (lower.len() == said.len()).then(|| lower.find(&name).map(|at| said[at..at + name.len()].to_owned())).flatten();
