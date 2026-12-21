@@ -472,15 +472,15 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   await go('Models', 'Listening');
   // The chat model's server in these tests is a plain OpenAI-format one, so listening through it is offered.
   await expect(page().getByRole('combobox', { name: 'Listen with' })).toHaveText('Chat server');
-  // Whisper on this computer: the one-time download and the accuracy, and no speech model to name.
+  // Listening on this computer: the one-time download and the accuracy (Moonshine first), and no speech model to name.
   await choose(page(), 'Listen with', 'This computer (free)');
   await expect(page().getByTestId('voice-device')).toBeVisible();
-  await expect(page().getByRole('combobox', { name: 'Accuracy' })).toHaveText('Quick');
+  await expect(page().getByRole('combobox', { name: 'Accuracy' })).toHaveText('Quick and light (Moonshine)');
   // Parakeet, the most accurate, credits NVIDIA; who spoke in meetings is its own small download.
   await choose(page(), 'Accuracy', 'Most accurate (Parakeet)');
   await expect(page().getByText('Parakeet TDT 0.6B v3 by NVIDIA', { exact: false })).toBeVisible();
   await expect(page().getByTestId('voice-device-speakers')).toBeVisible();
-  await choose(page(), 'Accuracy', 'Quick');
+  await choose(page(), 'Accuracy', 'Quick and light (Moonshine)');
   await expect(page().getByRole('textbox', { name: 'Speech model' })).toHaveCount(0);
   await choose(page(), 'Listen with', 'Speech server on this computer');
   const address = page().getByRole('textbox', { name: 'Listening server address' });
