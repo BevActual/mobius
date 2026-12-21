@@ -64,13 +64,26 @@ const DEVICE_VOICE_MODELS: ReadonlyArray<{ id: 'nano' | 'kokoro' | 'supertonic';
 const DEVICE_VOICE_NAMES = { nano: "Mobius's voice", supertonic: 'Supertonic', kokoro: 'Kokoro' } as const;
 const DEVICE_VOICE_FIRST = { nano: MOBIUS_VOICE, supertonic: 'st_f2', kokoro: 'af_heart' } as const;
 
-/** The voice box knobs, with their ranges and the words at each end. */
-const TUNE_KNOBS: ReadonlyArray<{ key: keyof SpeakTune; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string }> = [
-  { key: 'pitch', label: 'Pitch', min: -6, max: 6, step: 0.5, origin: 0, ends: ['Lower', 'Higher'], format: (v) => `${v > 0 ? '+' : ''}${v} semitones` },
-  { key: 'warmth', label: 'Tone', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Brighter', 'Warmer'], format: (v) => (v === 0 ? 'As recorded' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? 'warmer' : 'brighter'}`) },
-  { key: 'breath', label: 'Breath', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Clear', 'Airy'], format: (v) => `${Math.round(v * 100)}%` },
-  { key: 'expressive', label: 'Expression', min: 0, max: 1, step: 0.05, origin: 0.4, ends: ['Steady', 'Lively'], format: (v) => `${Math.round(v * 100)}%` },
+/** The voice box knobs, with their ranges, the words at each end, and the group they show in. */
+type Knob = { key: keyof SpeakTune; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string };
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+const either = (low: string, high: string) => (v: number) => (v === 0 ? 'As made' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? high : low}`);
+const TUNE_GROUPS: ReadonlyArray<{ label: string; knobs: ReadonlyArray<Knob> }> = [
+  { label: 'Delivery', knobs: [
+    { key: 'expressive', label: 'Expression', min: 0, max: 1, step: 0.05, origin: 0.4, ends: ['Steady', 'Lively'], format: percent },
+    { key: 'range', label: 'Pitch range', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Flat', 'Animated'], format: either('flatter', 'more animated') },
+    { key: 'pauses', label: 'Pauses', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Tight', 'Relaxed'], format: either('tighter', 'more relaxed') },
+  ] },
+  { label: 'Sound', knobs: [
+    { key: 'pitch', label: 'Pitch', min: -6, max: 6, step: 0.5, origin: 0, ends: ['Lower', 'Higher'], format: (v) => `${v > 0 ? '+' : ''}${v} semitones` },
+    { key: 'size', label: 'Size', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Smaller', 'Bigger'], format: either('smaller', 'bigger') },
+    { key: 'warmth', label: 'Tone', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Brighter', 'Warmer'], format: either('brighter', 'warmer') },
+    { key: 'breath', label: 'Breath', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Clear', 'Airy'], format: percent },
+    { key: 'presence', label: 'Presence', min: 0, max: 1, step: 0.05, origin: 0, ends: ['As made', 'Broadcast'], format: percent },
+    { key: 'room', label: 'Room', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Close', 'In a room'], format: percent },
+  ] },
 ];
+const TUNE_KNOBS = TUNE_GROUPS.flatMap((g) => g.knobs);
 
 /** The voice box: each knob saved when let go, and Hear it to try the voice as tuned. Absent knobs read as their
  * resting value. */
@@ -81,9 +94,14 @@ function VoiceBox({ tune, onTune }: { tune: SpeakTune; onTune: (tune: SpeakTune)
   const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k as keyof SpeakTune))) as SpeakTune);
   return (
     <div className="voice-box" data-testid="voice-box">
-      {TUNE_KNOBS.map((k) => (
-        <Slider key={k.key} label={k.label} value={shown[k.key] ?? k.origin} min={k.min} max={k.max} step={k.step} bigStep={k.step * 4} origin={k.origin} reset={k.origin} format={k.format} ends={k.ends}
-          onChange={(v) => setShown({ ...shown, [k.key]: v })} onCommit={(v) => commit({ ...shown, [k.key]: v })} />
+      {TUNE_GROUPS.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label}>
+          <p className="srow-text">{g.label}</p>
+          {g.knobs.map((k) => (
+            <Slider key={k.key} label={k.label} value={shown[k.key] ?? k.origin} min={k.min} max={k.max} step={k.step} bigStep={k.step * 4} origin={k.origin} reset={k.origin} format={k.format} ends={k.ends}
+              onChange={(v) => setShown({ ...shown, [k.key]: v })} onCommit={(v) => commit({ ...shown, [k.key]: v })} />
+          ))}
+        </div>
       ))}
     </div>
   );
@@ -312,7 +330,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
         )}
         {preferences.speakWith === 'device' && model === 'nano' && (
-          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice sounds: pitch, tone, breath, and how lively its delivery is. Hear it below to try it." highlight={highlight === 'speak-tune'}>
+          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice speaks (expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
             <VoiceBox tune={preferences.speakTune ?? {}} onTune={(speakTune) => set({ speakTune })} />
           </Row>
         )}

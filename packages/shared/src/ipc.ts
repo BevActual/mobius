@@ -3519,8 +3519,18 @@ export interface SpeakTune {
   breath?: number;
   /** How freely it delivers lines, 0 steady to 1 lively; 0.4 when absent. */
   expressive?: number;
+  /** How far its pitch moves, -1 flat to 1 animated. */
+  range?: number;
+  /** -1 a smaller to 1 a bigger-sounding person, at the same pitch. */
+  size?: number;
+  /** Silences between phrases, -1 tight to 1 relaxed. */
+  pauses?: number;
+  /** 0 close up to 1 across a room. */
+  room?: number;
+  /** 0 as made to 1 broadcast: even loudness, fuller lows. */
+  presence?: number;
 }
-const TUNE_RANGES: Record<keyof SpeakTune, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1] };
+const TUNE_RANGES: Record<keyof SpeakTune, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
 export const isSpeakTune = (v: unknown): v is SpeakTune =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as keyof SpeakTune][0] && x <= TUNE_RANGES[k as keyof SpeakTune][1]);
 /** Supertonic 3's ten voices on this computer, by Mobius's own names. */

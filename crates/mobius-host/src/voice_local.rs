@@ -304,7 +304,8 @@ pub struct DeviceVoice {
     /// Short lines already read aloud, by (text, voice, speed): said again at once instead of made again. Mobius
     /// says the same few short lines often ("Ready.", "Looking at Excel.").
     spoken: Mutex<VecDeque<((String, String, u32), String)>>,
-    /// The voice box for Nano (Settings' `speakTune`: pitch, warmth, breath, expressive), as JSON.
+    /// The voice box for Nano (Settings' `speakTune`: pitch, warmth, breath, expressive, range, size, pauses, room,
+    /// presence), as JSON.
     tune: Mutex<Value>,
 }
 
@@ -730,7 +731,7 @@ impl DeviceVoice {
 
     /// The voice box Nano reads with from now on (`speakTune`); lines already made in another tune are made again.
     pub fn set_tune(&self, tune: &Value) {
-        let knobs = ["pitch", "warmth", "breath", "expressive"];
+        let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence"];
         let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
         *lock(&self.tune) = if kept.is_empty() { Value::Null } else { Value::Object(kept) };
     }
