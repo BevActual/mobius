@@ -22,18 +22,18 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.1/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
 const RELEASE_0_5: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.5.0-x86_64-pc-windows-msvc.gz", "88b50be70ae91535b5f4e4a8002ae96f0cc44216cf6c1336833d8b5db1938504"),
-    ("macos-aarch64", "mobius-voice-0.5.0-aarch64-apple-darwin.gz", "cdd89e14604b67b647424d00614fcd845a6cd0e1c1158cae45f591b9e87a5b4f"),
+    ("windows-x86_64", "mobius-voice-0.5.1-x86_64-pc-windows-msvc.gz", "6b6776d5f478b17b4270711c296692c85478ce27f541963ee22a288e40239c6a"),
+    ("macos-aarch64", "mobius-voice-0.5.1-aarch64-apple-darwin.gz", "d9a60f9823cc6740e11bba93eed0313540c803b824c79cb6973bed0289d76132"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.5.0";
+const PROGRAM: &str = "mobius-voice-0.5.1";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
