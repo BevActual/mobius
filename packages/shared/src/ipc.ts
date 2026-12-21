@@ -1460,6 +1460,8 @@ export interface MobiusBridge {
     speak?(text: string): Promise<{ ok: true; audio: string } | { ok: false; error: string; setup?: boolean }>;
     /** Starts loading listening and speaking on this computer (when they are chosen), so the first answer isn't kept waiting. */
     warm?(): Promise<{ ok: true }>;
+    /** Mobius's voice from a description: the base voice, voice box and speed it reads as. Nothing is saved. */
+    design?(description: string): Promise<{ ok: true; speakVoice: string; speakTune: SpeakTune; speakSpeed?: number; summary: string } | { ok: false; error: string }>;
     /** Listening on this computer, for free: whether the program and a Whisper model (the chosen one when none is named) are here. */
     deviceStatus?(model?: DeviceModel): Promise<DeviceVoiceStatus | { ok: false; error: string }>;
     /** Downloads the program and the model, checked against their pinned SHA-256s; progress comes through `onDevice`. */
@@ -3531,12 +3533,27 @@ export interface SpeakTune {
   presence?: number;
   /** A mood of the same voice whose delivery it follows; absent for the voice as recorded. */
   mood?: SpeakMood;
+  /** A base voice mixed into its sound, and how much (0 to 1). */
+  blend?: { with: NanoBaseVoice; amount: number };
 }
 export const SPEAK_MOODS = ['calm', 'friendly', 'excited', 'serious'] as const;
+/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. */
+export const NANO_BASE_VOICES = [
+  { id: 'af_heart', label: 'Heart (American woman, warm)' }, { id: 'af_bella', label: 'Bella (American woman, bright)' }, { id: 'af_nicole', label: 'Nicole (American woman, soft)' },
+  { id: 'af_sarah', label: 'Sarah (American woman, clear)' }, { id: 'af_sky', label: 'Sky (American woman, light)' }, { id: 'af_nova', label: 'Nova (American woman, crisp)' },
+  { id: 'am_michael', label: 'Michael (American man, warm)' }, { id: 'am_fenrir', label: 'Fenrir (American man, strong)' }, { id: 'am_puck', label: 'Puck (American man, lively)' },
+  { id: 'am_echo', label: 'Echo (American man, soft)' }, { id: 'am_onyx', label: 'Onyx (American man, deep)' }, { id: 'am_eric', label: 'Eric (American man, plain)' },
+  { id: 'bf_emma', label: 'Emma (British woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (British woman, clear)' }, { id: 'bf_lily', label: 'Lily (British woman, soft)' },
+  { id: 'bm_george', label: 'George (British man, deep)' }, { id: 'bm_fable', label: 'Fable (British man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (British man, deep, calm)' },
+  { id: 'bm_daniel', label: 'Daniel (British man, calm)' },
+] as const;
+export type NanoBaseVoice = (typeof NANO_BASE_VOICES)[number]['id'];
 export type SpeakMood = (typeof SPEAK_MOODS)[number];
-const TUNE_RANGES: Record<Exclude<keyof SpeakTune, 'mood'>, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
+const TUNE_RANGES: Record<Exclude<keyof SpeakTune, 'mood' | 'blend'>, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
+const isBlend = (x: unknown): boolean =>
+  typeof x === 'object' && x !== null && Object.keys(x).length === 2 && NANO_BASE_VOICES.some((b) => b.id === (x as { with?: unknown }).with) && typeof (x as { amount?: unknown }).amount === 'number' && Number.isFinite((x as { amount: number }).amount) && (x as { amount: number }).amount >= 0 && (x as { amount: number }).amount <= 1;
 export const isSpeakTune = (v: unknown): v is SpeakTune =>
-  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k === 'mood' ? (SPEAK_MOODS as readonly unknown[]).includes(x) : k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood'>][0] && x <= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood'>][1]);
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k === 'mood' ? (SPEAK_MOODS as readonly unknown[]).includes(x) : k === 'blend' ? isBlend(x) : k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood' | 'blend'>][0] && x <= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood' | 'blend'>][1]);
 /** Supertonic 3's ten voices on this computer, by Mobius's own names. */
 export const SUPERTONIC_VOICES = [
   { id: 'st_f1', label: 'Woman 1' }, { id: 'st_f2', label: 'Woman 2' }, { id: 'st_f3', label: 'Woman 3' }, { id: 'st_f4', label: 'Woman 4' }, { id: 'st_f5', label: 'Woman 5' },

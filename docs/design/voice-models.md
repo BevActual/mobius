@@ -118,10 +118,18 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
 - **Mood**: the Studio voice recorded calm, excited, friendly and serious (`crates/mobius-voice/moods`); Nano follows
   that delivery and keeps the Studio voice's print. Prompts under 5 s garble the line's start, so each is 6.6-9 s.
 
+- **Base voices**: one line read by each of Kokoro's 19 English voices (US and British, women and men), described for
+  Nano by the workflow (`nano-voice-*`, 469 KB each). Nano read the test line exactly in 17 of 19 (af_sarah dropped
+  an "Okay", am_onyx changed a word); CAM++ likeness to the Kokoro original 0.40 (bm_george) to 0.80 (af_sky), so
+  they are new voices near the originals rather than copies. Base voice and "Blend in" are in the voice box.
+- **Describe a voice** (`voice_design.rs`, `voice.design`): words in the description pick a base voice (woman/man,
+  British/American, deep/bright, calm/lively) and move the knobs ("a bit" half as far, "very" half again). "Calm
+  British man, very deep, a bit husky" gave bm_lewis, pitch -3.75, breath 0.23, mood calm. Instant, nothing
+  downloaded; the Studio voice stays unless a man or an accent is asked for.
+
 ## Next
 
-- Voices made from a prompt: Mobius picks and blends base voices and the knobs; a design model makes a short sample
-  once, which Nano then speaks in.
+- A design model for voices no base voice is near: makes a short sample once, which Nano then speaks in.
 - Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here

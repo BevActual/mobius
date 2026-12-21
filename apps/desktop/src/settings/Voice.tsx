@@ -1,6 +1,6 @@
 import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState } from 'react';
-import { KOKORO_VOICES, MOBIUS_VOICE, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
+import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -52,6 +52,11 @@ export const kokoroVoice = (saved: string): string => (KOKORO_VOICES.some((v) =>
 export const deviceVoiceModel = (saved: string): 'nano' | 'kokoro' | 'supertonic' =>
   KOKORO_VOICES.some((v) => v.id === saved) ? 'kokoro' : SUPERTONIC_VOICES.some((v) => v.id === saved) ? 'supertonic' : 'nano';
 
+/** Mobius's base voice for a saved name: `nano:<id>` for a base voice, otherwise its own (the Studio voice). */
+const BASE_VOICES: ReadonlyArray<{ id: string; label: string }> = [{ id: MOBIUS_VOICE, label: "Mobius's Studio voice" }, ...NANO_BASE_VOICES.map((v) => ({ id: `nano:${v.id}`, label: v.label }))];
+const baseVoice = (saved: string): string => (BASE_VOICES.some((v) => v.id === saved) ? saved : MOBIUS_VOICE);
+const BLEND_WITH: ReadonlyArray<{ id: NanoBaseVoice | 'none'; label: string }> = [{ id: 'none', label: 'Nobody' }, ...NANO_BASE_VOICES];
+
 /** Supertonic's voice for a saved name: the name itself when it is one of Supertonic's, otherwise Woman 2, the default. */
 export const supertonicVoice = (saved: string): string => (SUPERTONIC_VOICES.some((v) => v.id === saved) ? saved : 'st_f2');
 
@@ -65,7 +70,7 @@ const DEVICE_VOICE_NAMES = { nano: "Mobius's voice", supertonic: 'Supertonic', k
 const DEVICE_VOICE_FIRST = { nano: MOBIUS_VOICE, supertonic: 'st_f2', kokoro: 'af_heart' } as const;
 
 /** The voice box knobs, with their ranges, the words at each end, and the group they show in. */
-type Knob = { key: Exclude<keyof SpeakTune, 'mood'>; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string };
+type Knob = { key: Exclude<keyof SpeakTune, 'mood' | 'blend'>; label: string; min: number; max: number; step: number; origin: number; ends: [string, string]; format: (v: number) => string };
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const either = (low: string, high: string) => (v: number) => (v === 0 ? 'As made' : `${Math.round(Math.abs(v) * 100)}% ${v > 0 ? high : low}`);
 const TUNE_GROUPS: ReadonlyArray<{ label: string; knobs: ReadonlyArray<Knob> }> = [
@@ -89,13 +94,34 @@ const MOODS: ReadonlyArray<{ id: SpeakMood | 'none'; label: string }> = [{ id: '
 
 /** The voice box: each knob saved when let go, and Hear it to try the voice as tuned. Absent knobs read as their
  * resting value. */
-function VoiceBox({ tune, onTune }: { tune: SpeakTune; onTune: (tune: SpeakTune) => void }) {
+function VoiceBox({ voice, tune, onChange }: { voice: string; tune: SpeakTune; onChange: (change: Partial<PreferencesSettings>) => void }) {
   const [shown, setShown] = useState(tune);
   useEffect(() => setShown(tune), [tune]);
-  const resting = (k: string) => (k === 'mood' ? undefined : TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0);
+  const [description, setDescription] = useState('');
+  const [made, setMade] = useState<string | null>(null);
+  const onTune = (speakTune: SpeakTune) => onChange({ speakTune });
+  const describe = async () => {
+    const r = await window.mobius.voice?.design?.(description.trim()).catch(() => null);
+    if (!r) { setMade('Making a voice from a description is not available here.'); return; }
+    if (!r.ok) { setMade(r.error); return; }
+    onChange({ speakVoice: r.speakVoice, speakTune: r.speakTune, ...(r.speakSpeed ? { speakSpeed: r.speakSpeed } : {}) });
+    setMade(r.summary);
+  };
+  const resting = (k: string) => (k === 'mood' || k === 'blend' ? undefined : TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0);
   const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k))) as SpeakTune);
   return (
     <div className="voice-box" data-testid="voice-box">
+      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (description.trim()) void describe(); }}>
+        <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm British woman, low and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
+        <button type="submit" className="btn" disabled={!description.trim()}>Make it</button>
+      </form>
+      {made && <p className="srow-text" role="status">{made}</p>}
+      <PopUp label="Base voice" value={baseVoice(voice)} options={BASE_VOICES} onChange={(speakVoice) => onChange({ speakVoice })} />
+      <PopUp label="Blend in" value={shown.blend?.with ?? 'none'} options={BLEND_WITH} onChange={(w) => { const next = { ...shown, blend: w === 'none' ? undefined : { with: w, amount: shown.blend?.amount ?? 0.4 } }; setShown(next); commit(next); }} />
+      {shown.blend && (
+        <Slider label="Blend amount" value={shown.blend.amount} min={0} max={1} step={0.05} bigStep={0.2} origin={0} reset={0.4} format={percent} ends={['A little', 'Mostly']}
+          onChange={(amount) => setShown({ ...shown, blend: shown.blend && { ...shown.blend, amount } })} onCommit={(amount) => commit({ ...shown, blend: shown.blend && { ...shown.blend, amount } })} />
+      )}
       {TUNE_GROUPS.map((g) => (
         <div key={g.label} role="group" aria-label={g.label}>
           <p className="srow-text">{g.label}</p>
@@ -335,8 +361,8 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
         )}
         {preferences.speakWith === 'device' && model === 'nano' && (
-          <Row path={path('speak-tune')} title="Voice box" description="Tune how Mobius's voice speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
-            <VoiceBox tune={preferences.speakTune ?? {}} onTune={(speakTune) => set({ speakTune })} />
+          <Row path={path('speak-tune')} title="Voice box" description="Describe a voice, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
+            <VoiceBox voice={preferences.speakVoice} tune={preferences.speakTune ?? {}} onChange={set} />
           </Row>
         )}
         {preferences.speakWith !== 'studio' && !(preferences.speakWith === 'device' && model === 'nano') && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? `One of ${model === 'kokoro' ? "Kokoro's" : "Supertonic's"} voices on this computer.` : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>

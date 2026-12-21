@@ -1935,6 +1935,8 @@ impl Bridge {
             ("voice", "speak") => Ok(self.speak(arg(0).as_str().unwrap_or(""))),
             // Talk was turned on: the models on this computer load now, so the first answer isn't kept waiting for them.
             ("voice", "warm") => Ok(self.warm_voice()),
+            // Settings, Voice box: a voice from a description, as settings for the window to save (nothing is saved here).
+            ("voice", "design") => Ok(crate::voice_design::design(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
             ("comments", "list" | "all" | "set") => {
                 let store = mobius_workspace::comments::Comments::new(self.data_dir.join("workspace"));
