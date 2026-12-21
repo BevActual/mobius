@@ -5,6 +5,7 @@
 //! thread's stack, with the release's symbols zip it names the frames; dbghelp ships with Windows) is written once per
 //! hang to the `hangs` folder of Mobius's data, and stderr says so. The newest `KEEP` dumps are kept. Nothing is sent
 //! anywhere. A computer that slept is not a hang: a probe that itself came back far too late starts the count again.
+//! Chromium's log from the start before is kept too (`keep_previous_log`), for a hang that was restarted first.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -123,6 +124,25 @@ pub fn start(ask: impl Fn(Box<dyn FnOnce() + Send>) + Send + 'static, data_dir: 
     });
 }
 
+/// Chromium's log, in its profile folder: written fresh each start.
+pub const CHROMIUM_LOG: &str = "chrome_debug.log";
+/// The last start's log, kept so a hang that was restarted before anyone looked still leaves it.
+pub const CHROMIUM_LOG_BEFORE: &str = "chrome_debug.prev.log";
+
+/// Moves the last start's Chromium log aside (over the one before) and gives where this start's goes.
+#[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+pub fn keep_previous_log(profile: &Path) -> PathBuf {
+    let log = profile.join(CHROMIUM_LOG);
+    if log.is_file() {
+        let before = profile.join(CHROMIUM_LOG_BEFORE);
+        let _ = std::fs::remove_file(&before);
+        if let Err(e) = std::fs::rename(&log, &before) {
+            eprintln!("[hang] the last start's Chromium log was not kept: {e}");
+        }
+    }
+    log
+}
+
 /// A minidump of this process: every thread's stack and the loaded modules, not the whole of its memory.
 #[cfg(windows)]
 fn write_dump(path: &Path) -> Result<(), String> {
@@ -163,6 +183,18 @@ mod tests {
         assert!(!overslept(PROBE, Duration::from_millis(3200)));
         assert_eq!(w.step(Duration::from_secs(600), true), Step::Fine);
         assert_eq!(w.step(Duration::from_secs(1), false), Step::Fine);
+    }
+
+    #[test]
+    fn the_last_starts_chromium_log_is_kept_beside_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(keep_previous_log(dir.path()), dir.path().join(CHROMIUM_LOG), "nothing to keep the first time");
+        std::fs::write(dir.path().join(CHROMIUM_LOG), "run 1").unwrap();
+        keep_previous_log(dir.path());
+        std::fs::write(dir.path().join(CHROMIUM_LOG), "run 2").unwrap();
+        keep_previous_log(dir.path());
+        assert_eq!(std::fs::read_to_string(dir.path().join(CHROMIUM_LOG_BEFORE)).unwrap(), "run 2");
+        assert!(!dir.path().join(CHROMIUM_LOG).exists());
     }
 
     #[test]

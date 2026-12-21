@@ -1545,6 +1545,8 @@ mod chromium {
             }
         }
         let cache_text = cache.to_string_lossy().into_owned();
+        // Its log, in the profile; the last start's is kept beside it (a hang restarted before anyone looked).
+        let log = crate::hang_watch::keep_previous_log(cache).to_string_lossy().into_owned();
         let sandbox = super::sandbox_info();
         let settings = Settings {
             // Pages run in Chromium's sandbox when Mobius was started through CEF's bootstrap program (the installed
@@ -1554,6 +1556,7 @@ mod chromium {
             remote_debugging_port: std::env::var("MOBIUS_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(0),
             root_cache_path: CefString::from(cache_text.as_str()),
             cache_path: CefString::from(cache_text.as_str()),
+            log_file: CefString::from(log.as_str()),
             ..Default::default()
         };
         let env = std::env::var("MOBIUS_CEF_GPU").ok();
