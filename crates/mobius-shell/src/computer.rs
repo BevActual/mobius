@@ -44,6 +44,12 @@ impl Computer for SystemComputer {
     fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
         crate::computer_act::watch(on_person);
     }
+    fn focused(&self, window: u64) -> Option<Control> {
+        crate::computer_act::focused(window)
+    }
+    fn reveal(&self, window: u64, name: &str) -> Option<Control> {
+        crate::computer_act::reveal(window, name)
+    }
 }
 
 pub(crate) mod win {
