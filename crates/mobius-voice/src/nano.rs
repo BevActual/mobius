@@ -66,6 +66,19 @@ pub struct Conditioning {
 const MAGIC: &[u8; 8] = b"NANOVOIC";
 
 impl Conditioning {
+    /// This voice with `amount` (0-1) of `other`'s timbre: the voice prints mixed (and kept at this one's length),
+    /// the delivery prompt kept as this voice's.
+    #[must_use]
+    pub fn blended(&self, other: &Conditioning, amount: f32) -> Conditioning {
+        let t = if amount.is_finite() { amount.clamp(0.0, 1.0) } else { 0.0 };
+        let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+        let length = norm(&self.speaker);
+        let mut speaker: Vec<f32> = self.speaker.iter().zip(&other.speaker).map(|(a, b)| a * (1.0 - t) + b * t).collect();
+        let now = norm(&speaker);
+        speaker.iter_mut().for_each(|x| *x *= length / now);
+        Conditioning { speaker, ..self.clone() }
+    }
+
     /// `NANOVOIC`, then u32 little-endian counts (feature frames, tokens, speaker-feature frames) and the values:
     /// features f32 x frames x 768, tokens i64, speaker f32 x 192, speaker features f32 x frames x 80.
     #[must_use]
@@ -267,7 +280,8 @@ impl Rng {
 }
 
 /// The next speech token: repetition penalty, temperature, top-k, top-p, then a draw.
-fn sample(logits: &[f32], seen: &[i64], rng: &mut Rng) -> i64 {
+fn sample(logits: &[f32], seen: &[i64], rng: &mut Rng, temperature: f64) -> i64 {
+    let temperature = temperature.clamp(0.05, 2.0);
     let mut scores: Vec<f64> = logits.iter().map(|v| f64::from(*v)).collect();
     let mut once = seen.to_vec();
     once.sort_unstable();
@@ -280,8 +294,8 @@ fn sample(logits: &[f32], seen: &[i64], rng: &mut Rng) -> i64 {
     let mut order: Vec<usize> = (0..scores.len()).collect();
     order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]));
     order.truncate(1000);
-    let top = scores[order[0]] / TEMPERATURE;
-    let mut probs: Vec<f64> = order.iter().map(|i| (scores[*i] / TEMPERATURE - top).exp()).collect();
+    let top = scores[order[0]] / temperature;
+    let mut probs: Vec<f64> = order.iter().map(|i| (scores[*i] / temperature - top).exp()).collect();
     let total: f64 = probs.iter().sum();
     probs.iter_mut().for_each(|p| *p /= total);
     let mut sum = 0.0;
@@ -400,9 +414,42 @@ impl Nano {
         Ok(Conditioning { features: (frames(&fs), features), tokens: tokens.to_vec(), speaker, speaker_features: (frames(&ss), speaker_features) })
     }
 
+    /// Reads a line with its tags (`tags.rs`) in `voice`, at `rate` (Mobius's speed, 0.5-2) on top of any
+    /// `[slow]`/`[fast]`: the samples, at 24 kHz. Each stretch whose delivery differs is read on its own.
+    pub fn read(&mut self, text: &str, voice: &str, seed: u64, rate: f32, tune: &crate::voicebox::Tune) -> Result<Vec<f32>, String> {
+        let mut who = self.voice(voice)?;
+        if let Some(blend) = &tune.blend {
+            who = who.blended(&self.voice(&blend.with)?, blend.amount);
+        }
+        let heat = tune.temperature();
+        let mut out = Vec::new();
+        for (n, piece) in crate::tags::plan(text).into_iter().enumerate() {
+            match piece {
+                crate::tags::Piece::Rest(seconds) => {
+                    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                    out.extend(std::iter::repeat_n(0.0, (seconds / rate.max(0.5) * SAMPLE_RATE as f32) as usize));
+                }
+                crate::tags::Piece::Say(words, manner) => {
+                    let said = self.speak_as(&words, &who, seed.wrapping_add(n as u64), heat)?;
+                    let said = crate::tags::stretch(&said, manner.rate * rate, SAMPLE_RATE);
+                    out.extend(crate::tags::loudness(&said, manner.gain));
+                }
+            }
+        }
+        if !out.iter().any(|s| *s != 0.0) {
+            return Err("There is nothing to read.".to_owned());
+        }
+        Ok(tune.shape(&out, SAMPLE_RATE))
+    }
+
     /// Reads `text` in `voice` (a path, see `voice`), drawing with `seed`: the samples, at 24 kHz.
     pub fn speak(&mut self, text: &str, voice: &str, seed: u64) -> Result<Vec<f32>, String> {
         let voice = self.voice(voice)?;
+        self.speak_as(text, &voice, seed, TEMPERATURE)
+    }
+
+    /// Reads `text` in a voice already described, drawing at `temperature`.
+    pub fn speak_as(&mut self, text: &str, voice: &Conditioning, seed: u64, temperature: f64) -> Result<Vec<f32>, String> {
         let ids = self.bpe.encode(text);
         let mut rng = Rng(seed.max(1));
         let mut generated: Vec<i64> = vec![START_SPEECH];
@@ -430,7 +477,7 @@ impl Nano {
             let (shape, logits) = out.get("logits").ok_or_else(|| err("logits"))?.try_extract_tensor::<f32>().map_err(err)?;
             let vocab = shape.last().and_then(|v| usize::try_from(*v).ok()).unwrap_or(0);
             let last = &logits[logits.len() - vocab..];
-            let next = sample(last, &generated, &mut rng);
+            let next = sample(last, &generated, &mut rng, temperature);
             generated.push(next);
             if next == STOP_SPEECH {
                 break;
@@ -494,8 +541,8 @@ mod tests {
     fn the_same_seed_draws_the_same_token_and_the_likeliest_wins_when_it_is_sure() {
         let mut logits = vec![0.0f32; 6563];
         logits[42] = 50.0;
-        assert_eq!(sample(&logits, &[START_SPEECH], &mut Rng(7)), 42);
+        assert_eq!(sample(&logits, &[START_SPEECH], &mut Rng(7), TEMPERATURE), 42);
         let flat = vec![0.0f32; 6563];
-        assert_eq!(sample(&flat, &[], &mut Rng(9)), sample(&flat, &[], &mut Rng(9)));
+        assert_eq!(sample(&flat, &[], &mut Rng(9), TEMPERATURE), sample(&flat, &[], &mut Rng(9), TEMPERATURE));
     }
 }

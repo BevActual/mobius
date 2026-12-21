@@ -21,7 +21,9 @@
 //!   "text_encoder":…,"estimator":…,"vocoder":…,"config":…,"indexer":…,"voices":…}` in place of `kokoro` reads with
 //!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). `"nano":{"embed":…,"lm":…,"decoder":…,
 //!   "tokenizer":…,"encoder":…},"speaker":"<recording or .nanovoice>","seed":7` reads with Chatterbox Nano in the
-//!   voice of that recording, with tags such as `[laugh]` and `[sigh]` (24 kHz). One voice is loaded at a time.
+//!   voice of that recording, with tags such as `[laugh]`, `[sigh]` and `[pause]` (`tags.rs`), at 24 kHz; `"tune":
+//!   {"pitch":-2,"warmth":0.5,"breath":0.2,"expressive":0.6,"blend":{"with":"<voice>","amount":0.3}}` shapes it
+//!   (`voicebox.rs`). One voice is loaded at a time.
 //!
 //! A failure answers `{"id":…,"ok":false,"error":"…"}` in words a person can read. The models stay loaded between
 //! requests; Mobius stops the program when it has been idle a few minutes.
@@ -35,6 +37,8 @@ use sherpa_onnx::{
 
 pub mod g2p;
 pub mod nano;
+pub mod tags;
+pub mod voicebox;
 pub mod numbers;
 
 /// The most text read in one request: the host sends a long page in parts, so the first is heard soon.
@@ -167,6 +171,9 @@ pub enum Op {
         /// Nano draws its sound: the same seed reads a text the same way.
         #[serde(default)]
         seed: Option<u64>,
+        /// Nano's voice box: pitch, warmth, breath, expressiveness, another voice blended in (`voicebox.rs`).
+        #[serde(default)]
+        tune: Option<voicebox::Tune>,
         #[serde(default)]
         voice: i32,
         #[serde(default)]
@@ -327,6 +334,8 @@ pub struct Delivery {
     pub speed: Option<f32>,
     /// Nano's seed; a fixed one when absent.
     pub seed: Option<u64>,
+    /// Nano's voice box.
+    pub tune: voicebox::Tune,
     pub steps: Option<i32>,
     pub language: Option<String>,
 }
@@ -610,7 +619,7 @@ impl Listener {
             }
             self.mouth(voice)?;
             let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
-            let samples = nano.speak(&said, speaker, how.seed.unwrap_or(NANO_SEED))?;
+            let samples = nano.read(&said, speaker, how.seed.unwrap_or(NANO_SEED), speed, &how.tune)?;
             if samples.is_empty() || !sherpa_onnx::write(out, &samples, nano::SAMPLE_RATE) {
                 return Err("The voice could not write the sound.".to_owned());
             }
@@ -671,7 +680,7 @@ impl Listener {
                     Err(message) => failed(&request.id, &message),
                 }
             }
-            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, voice, speed, steps, language, out } => {
+            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, tune, voice, speed, steps, language, out } => {
                 let chosen = match (&nano, &supertonic, &kokoro) {
                     (Some(files), ..) => match speaker.as_deref() {
                         Some(speaker) => Voice::Nano(files, speaker),
@@ -683,7 +692,7 @@ impl Listener {
                         return failed(&request.id, "Mobius did not say which voice to speak with.");
                     }
                 };
-                match self.speak(&text, chosen, voice, &Delivery { speed, seed, steps, language }, &out) {
+                match self.speak(&text, chosen, voice, &Delivery { speed, seed, tune: tune.unwrap_or_default(), steps, language }, &out) {
                     Ok(seconds) => {
                         json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0 })
                     }
