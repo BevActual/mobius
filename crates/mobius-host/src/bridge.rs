@@ -1149,8 +1149,12 @@ impl Bridge {
                 let _ = crate::computer::take_spent();
                 let result = crate::computer::reflex(computer.as_ref(), &said);
                 let spent = crate::computer::take_spent();
+                let miss = crate::computer::take_reflex_miss();
                 if let Some(result) = &result {
                     self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": result.is_ok(), "read_ms": spent.read_ms, "act_ms": spent.act_ms, "wait_ms": spent.wait_ms }));
+                } else if let Some(why) = &miss {
+                    // A command that looked like a reflex and went to the model after all: why, and what trying cost.
+                    self.note_timing(json!({ "step": "reflex", "ms": started.elapsed().as_millis() as u64, "ok": false, "handed_on": why, "read_ms": spent.read_ms, "act_ms": spent.act_ms, "wait_ms": spent.wait_ms }));
                 }
                 Ok(match result {
                     None => json!({ "done": false }),

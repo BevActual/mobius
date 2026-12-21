@@ -14,6 +14,8 @@ describe('reflexes', () => {
     expect(mayBeReflex('what is on my calendar today')).toBe(false);
     expect(mayBeReflex('clicking around is fun')).toBe(false);
     expect(mayBeReflex('click the third button from the left in the top toolbar of the window')).toBe(false);
+    expect(mayBeReflex('find the iron rope in the list and click it')).toBe(true);
+    expect(mayBeReflex('press down 3 times')).toBe(true);
     expect(mayBeReflex('')).toBe(false);
   });
 

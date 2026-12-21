@@ -32,7 +32,7 @@ function script(id) {
     case 'sheet-question': return [[call('sheets.read', { workbook: 'Expenses' })], say('August, at 3,125.')];
     case 'sheet-total': return [[call('sheets.write', { workbook: 'Expenses', cells: { A14: 'Total', B14: '=SUM(B2:B13)' } })], say('Added a total row.')];
     case 'files-rename': return [
-      [call('files.move', { folder: 'Lisbon trip', moves: Array.from({ length: 20 }, (_, i) => ({ from: `IMG_${4101 + i}.jpg`, to: `Lisbon ${pad(i + 1)}.jpg` })) })],
+      [call('files.move', { folder: 'Lisbon trip', rename: { name: 'Lisbon {n}', match: 'IMG_*.jpg' } })],
       say('Renamed the 20 photos.'),
     ];
     case 'doc-summary': return [
