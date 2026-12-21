@@ -496,7 +496,7 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   await choose(page(), 'Speak with', 'This computer (free)');
   await expect(page().getByRole('combobox', { name: 'Voice on this computer' })).toHaveText("Mobius's voice (expressive)");
   await expect(page().getByTestId('voice-box')).toBeVisible();
-  await expect(page().getByTestId('voice-box').getByRole('slider', { name: 'Pitch' })).toBeVisible();
+  await expect(page().getByTestId('voice-box').getByRole('slider', { name: 'Pitch', exact: true })).toBeVisible();
   await expect(page().getByRole('combobox', { name: 'Voice', exact: true })).toHaveCount(0);
   await choose(page(), 'Speak with', 'ElevenLabs');
   await expect(page().getByText('ElevenLabs needs its key, added in Gateways.')).toBeVisible();
