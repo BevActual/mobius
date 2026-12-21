@@ -190,6 +190,15 @@ pub trait Computer: Send + Sync {
     fn settle_times(&self) -> (std::time::Duration, std::time::Duration) {
         (std::time::Duration::from_millis(SETTLE_POLL_MS), std::time::Duration::from_millis(SETTLE_MOST_MS))
     }
+    /// Whether this computer hears programs say they changed (Windows' accessibility events), so the wait after a
+    /// step can end soon after the last of them instead of polling the window until it holds still.
+    fn hears_changes(&self) -> bool {
+        false
+    }
+    /// When the program acted in last said something in it changed, since the last step began.
+    fn last_change(&self, _window: u64) -> Option<std::time::Instant> {
+        None
+    }
     /// Start telling `on_person` when the person's own mouse or keyboard is used while Mobius acts.
     fn watch(&self, _on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {}
     /// The windows a person could switch to, front first.
@@ -920,6 +929,14 @@ fn act_watching(computer: &dyn Computer, window: &Window, action: &Action) -> Re
 fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String {
     let (poll, most) = computer.settle_times();
     let started = std::time::Instant::now();
+    // Where the program says what changed, the wait ends on that (a scroll's moving and a drawn window's picture
+    // raise no events worth trusting, so those poll).
+    if computer.hears_changes() && before.places.is_none() && before.picture.is_none()
+        && let Some(said) = settle_on_events(computer, window, before, started, most)
+    {
+        spend(|s| s.wait_ms += ms_since(started));
+        return said;
+    }
     let quiet = std::time::Duration::from_millis(SETTLE_QUIET_MS).min(most);
     let mut last: Option<Snapshot> = None;
     // When the window last looked different from the look before.
@@ -951,6 +968,35 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
 const NOTHING_CHANGED: &str = "Nothing in the window changed";
 /// The line that says a drawn window's picture changed, after which the new picture is attached.
 const PICTURE_CHANGED: &str = "The picture in the window changed";
+
+/// After the program's last event, how long nothing more is heard before the window is read.
+const EVENT_QUIET_MS: u64 = 50;
+/// How long a step that changes nothing waits for a first event.
+const NO_EVENT_MS: u64 = 200;
+const EVENT_POLL_MS: u64 = 10;
+
+/// Wait on the program's own events: read the window once they have been quiet a moment, or once none came at all.
+/// `None` hands back to polling: when the events came but the window doesn't look changed yet (focus moving, a
+/// window brought forward, then the real change later), or the window changed without saying so.
+fn settle_on_events(computer: &dyn Computer, window: &Window, before: &Snapshot, started: std::time::Instant, most: std::time::Duration) -> Option<String> {
+    let quiet = std::time::Duration::from_millis(EVENT_QUIET_MS);
+    let none = std::time::Duration::from_millis(NO_EVENT_MS).min(most);
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(EVENT_POLL_MS));
+        match computer.last_change(window.id) {
+            Some(at) if at.elapsed() >= quiet => {
+                let now = snapshot(computer, window.id, false);
+                return (now != *before).then(|| format!("\n{}", changes(before, &now)));
+            }
+            None if started.elapsed() >= none => {
+                let now = snapshot(computer, window.id, false);
+                return (now == *before).then(|| format!(" {NOTHING_CHANGED} within {} seconds (if the program is slow, read it again).", none.as_secs_f32()));
+            }
+            _ if started.elapsed() >= most => return None,
+            _ => {}
+        }
+    }
+}
 
 /// What changed between two looks at a window, as short lines: windows opened and closed, whether the view scrolled,
 /// controls that appeared (+) and went (-).
@@ -1298,6 +1344,10 @@ mod tests {
         /// Whether acting changes the window's pixels, as a game's drawing does.
         paints: bool,
         looks: Mutex<std::collections::HashMap<u64, Seen>>,
+        /// Hearing the program's events: how long after acting its event comes (`None`: none comes), and when it did.
+        hears: Option<Option<u64>>,
+        heard: Mutex<Option<std::time::Instant>>,
+        most_ms: u64,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1324,7 +1374,13 @@ mod tests {
             Ok(controls.into_iter().take(limit).collect())
         }
         fn settle_times(&self) -> (std::time::Duration, std::time::Duration) {
-            (std::time::Duration::from_millis(1), std::time::Duration::from_millis(20))
+            (std::time::Duration::from_millis(1), std::time::Duration::from_millis(self.most_ms))
+        }
+        fn hears_changes(&self) -> bool {
+            self.hears.is_some()
+        }
+        fn last_change(&self, _window: u64) -> Option<std::time::Instant> {
+            self.heard.lock().unwrap().filter(|at| *at <= std::time::Instant::now())
         }
         fn capture(&self, _window: u64) -> Result<Shot, String> {
             let shade = if self.paints && *self.acted.lock().unwrap() { 10 } else { 240 };
@@ -1353,6 +1409,9 @@ mod tests {
         fn act(&self, window: u64, action: &Action) -> Result<(), String> {
             self.did.lock().unwrap().push(format!("act {window} {action:?}"));
             *self.acted.lock().unwrap() = true;
+            if let Some(Some(after)) = self.hears {
+                *self.heard.lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_millis(after));
+            }
             if let Action::Scroll { lines, .. } = action
                 && self.scrolls
             {
@@ -1383,6 +1442,9 @@ mod tests {
             scrolled: Mutex::new(0),
             paints: false,
             looks: Mutex::new(std::collections::HashMap::new()),
+            hears: None,
+            heard: Mutex::new(None),
+            most_ms: 20,
         }
     }
 
@@ -1758,6 +1820,42 @@ mod tests {
         f.controls.truncate(1);
         let said = run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "right" })).unwrap();
         assert!(said.contains(NOTHING_CHANGED), "{said}");
+    }
+
+    #[test]
+    fn the_wait_ends_soon_after_the_programs_last_event() {
+        let shown = || Control { depth: 1, role: "text".into(), name: "Saved".into(), enabled: true, ..Control::default() };
+        // An event, then the change: read once it has been quiet, long before the most the wait may take.
+        let mut f = fake_with_send();
+        f.most_ms = 2000;
+        f.hears = Some(Some(30));
+        f.after_act = Some((vec![shown()], None));
+        let started = std::time::Instant::now();
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
+        assert!(said.contains("What changed:\n+ text \"Saved\""), "{said}");
+        assert!(started.elapsed() < std::time::Duration::from_millis(600), "{:?}", started.elapsed());
+        // No event and no change: nothing changed, said after a short wait.
+        let mut f = fake_with_send();
+        f.most_ms = 2000;
+        f.hears = Some(None);
+        let started = std::time::Instant::now();
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
+        assert!(said.contains("Nothing in the window changed within 0.2 seconds"), "{said}");
+        assert!(started.elapsed() < std::time::Duration::from_millis(600), "{:?}", started.elapsed());
+        // A change with no event (a program that doesn't say): seen by polling.
+        let mut f = fake_with_send();
+        f.most_ms = 300;
+        f.hears = Some(None);
+        f.after_act = Some((vec![shown()], None));
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap().contains("+ text \"Saved\""));
+        // An event with nothing to show for it (focus moving): polling carries on to the end.
+        let mut f = fake_with_send();
+        f.most_ms = 300;
+        f.hears = Some(Some(0));
+        let started = std::time::Instant::now();
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
+        assert!(said.contains("Nothing in the window changed within 0.3 seconds"), "{said}");
+        assert!(started.elapsed() >= std::time::Duration::from_millis(290));
     }
 
     #[test]
