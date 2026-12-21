@@ -200,6 +200,32 @@ pub trait Computer: Send + Sync {
     fn open(&self, app: &str) -> Result<(), String>;
     /// Bring a window to the front.
     fn focus(&self, window: u64) -> Result<(), String>;
+    /// The control with the keyboard in the window. The outline's own focused flag can point at the page around a
+    /// field (Edge, on the PC), so a shell that can ask Windows for the focused element says so here.
+    fn focused(&self, window: u64) -> Option<Control> {
+        self.read(window, MAX_CONTROLS).ok()?.into_iter().find(|c| c.focused)
+    }
+    /// The control with this exact name, found even where it is scrolled out of view, scrolled into view and read
+    /// again (UI Automation's ScrollItem pattern). `None` when the shell can't, or there isn't exactly one: a reflex
+    /// then scrolls the list itself.
+    fn reveal(&self, _window: u64, _name: &str) -> Option<Control> {
+        None
+    }
+}
+
+thread_local! {
+    /// Why the last reflex on this thread went to the model, for its turn-timings row.
+    static REFLEX_MISS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+fn missed(why: impl Into<String>) {
+    REFLEX_MISS.with(|m| *m.borrow_mut() = Some(why.into()));
+}
+
+/// Why the last reflex on this thread was handed to the model, once.
+#[must_use]
+pub fn take_reflex_miss() -> Option<String> {
+    REFLEX_MISS.with(|m| m.borrow_mut().take())
 }
 
 /// After acting, the window is read again this often until it changes and then holds still for `SETTLE_QUIET_MS`, for
@@ -389,6 +415,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
 /// delete or confirm. Anything else (two steps, a name that fits several controls or none, a risky button, a password
 /// field) is `None`, and goes to the model as before. The result says what was done, for the Live bar and the model.
 pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, String>> {
+    let _ = take_reflex_miss();
     let command = Reflex::parse(said)?;
     let windows = computer.windows().ok()?;
     // The whole desktop: these need no program in front, as Alt+Tab and the Start menu don't.
@@ -422,20 +449,38 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
     // Typing goes only into a field, and not a password field (those the person types). After a menu closes the
     // keyboard can sit on the menu bar, where typing opens menus: that is for the model (seen on the PC).
     let in_a_field = || -> Option<()> {
-        let controls = computer.read(window.id, MAX_CONTROLS).ok()?;
-        let focused = controls.iter().find(|c| c.focused)?;
-        (!focused.password && matches!(focused.role.as_str(), "edit" | "document" | "combo box")).then_some(())
+        let Some(focused) = computer.focused(window.id) else {
+            missed("no control has the keyboard");
+            return None;
+        };
+        let ok = !focused.password && matches!(focused.role.as_str(), "edit" | "document" | "combo box");
+        if !ok {
+            missed(format!("the keyboard is on {} {:?}, not a field", focused.role, focused.name));
+        }
+        ok.then_some(())
     };
     match command {
         Reflex::Keys(keys) => Some(act(computer, KEYS, &with(json!({ "keys": keys })))),
         Reflex::KeysTimes(keys, n) => {
-            let mut last = String::new();
-            for _ in 0..n {
-                last = match act(computer, KEYS, &with(json!({ "keys": keys }))) {
-                    Ok(said) => said,
-                    Err(e) => return Some(Err(e)),
-                };
+            // The presses go one after another; only the last waits for the window to settle (waiting after each cost
+            // 1.2 s of 1.76 s for three on the PC).
+            let parsed = match parse_keys(&keys) {
+                Ok(k) => k,
+                Err(e) => return Some(Err(e)),
+            };
+            for _ in 1..n {
+                let acting = std::time::Instant::now();
+                let pressed = computer.act(window.id, &Action::Keys { keys: parsed.clone() });
+                spend(|s| s.act_ms += ms_since(acting));
+                if let Err(e) = pressed {
+                    return Some(Err(e));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(30));
             }
+            let last = match act(computer, KEYS, &with(json!({ "keys": keys }))) {
+                Ok(said) => said,
+                Err(e) => return Some(Err(e)),
+            };
             // What the last press changed is what the person sees now.
             let changed = last.split_once('.').map_or("", |(_, rest)| rest);
             Some(Ok(format!("Pressed {keys} {n} times in {}.{changed}", window.app)))
@@ -501,30 +546,51 @@ fn press(computer: &dyn Computer, window: &Window, control: &Control) -> Result<
 /// "find the rope in the list and click it": the one item with that name, scrolling the window's main list down until
 /// it shows (or the list stops moving), then clicked. More than one, a risky name, or not found is for the model.
 fn find_and_press(computer: &dyn Computer, window: &Window, name: &str) -> Option<Result<String, String>> {
+    if is_risky(name) {
+        missed("a risky name");
+        return None;
+    }
+    // Asked of Windows first: the item even out of view, scrolled to in one step.
+    if let Some(control) = computer.reveal(window.id, name).filter(|c| plain(&c.name) == plain(name) && is_pressable(&c.role) && c.enabled && !c.password && !is_risky(&c.name)) {
+        return Some(press(computer, window, &control).map(|said| format!("Scrolled to it. {said}")));
+    }
     let mut scrolls = 0;
     loop {
         let fits = named_controls(computer, window, name);
         match fits.as_slice() {
             [control] => {
                 if is_risky(&control.name) {
+                    missed("a risky name");
                     return None;
                 }
                 let found = if scrolls == 0 { String::new() } else { format!("Found it after scrolling {scrolls} times. ") };
                 return Some(press(computer, window, control).map(|said| format!("{found}{said}")));
             }
             [] => {}
-            _ => return None,
+            more => {
+                missed(format!("{} controls have that name", more.len()));
+                return None;
+            }
         }
         if scrolls >= MOST_FIND_SCROLLS {
+            missed(format!("not found in {MOST_FIND_SCROLLS} scrolls"));
             return None;
         }
-        let target = main_scroll_point(computer, window)?;
-        let Target::Point { x, y } = target else { return None };
+        let Some(Target::Point { x, y }) = main_scroll_point(computer, window) else {
+            missed("no list to scroll");
+            return None;
+        };
         match act(computer, SCROLL, &json!({ "app": window.app, "window": window.id, "x": x, "y": y, "lines": 6 })) {
             // The end of the list: it isn't there (or it is named otherwise), so the model looks.
-            Ok(said) if said.contains(NOTHING_CHANGED) => return None,
+            Ok(said) if said.contains(NOTHING_CHANGED) => {
+                missed(format!("not found; the list stopped moving after {scrolls} scrolls (at {x},{y})"));
+                return None;
+            }
             Ok(_) => scrolls += 1,
-            Err(_) => return None,
+            Err(e) => {
+                missed(format!("scrolling failed: {e}"));
+                return None;
+            }
         }
     }
 }
@@ -1420,6 +1486,8 @@ mod tests {
         /// Whether acting changes the window's pixels, as a game's drawing does.
         paints: bool,
         looks: Mutex<std::collections::HashMap<u64, Seen>>,
+        /// Controls out of view, which only `reveal` finds.
+        hidden: Vec<Control>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1469,7 +1537,8 @@ mod tests {
         fn find(&self, _window: u64, target: &Target) -> Result<Control, String> {
             match target {
                 Target::Control { name, .. } => {
-                    let shown = self.read(0, usize::MAX)?;
+                    let mut shown = self.read(0, usize::MAX)?;
+                    shown.extend(self.hidden.iter().cloned());
                     shown.into_iter().find(|c| c.name.eq_ignore_ascii_case(name)).ok_or_else(|| format!("No control called \"{name}\"."))
                 }
                 Target::Point { .. } => Ok(self.controls[0].clone()),
@@ -1487,6 +1556,13 @@ mod tests {
         }
         fn show(&self, mark: Option<&Mark>) {
             self.did.lock().unwrap().push(format!("show {}", mark.map_or("none", |m| m.label.as_str())));
+        }
+        fn reveal(&self, _window: u64, name: &str) -> Option<Control> {
+            let found = self.hidden.iter().find(|c| c.name.eq_ignore_ascii_case(name)).cloned();
+            if found.is_some() {
+                self.did.lock().unwrap().push(format!("reveal {name}"));
+            }
+            found
         }
     }
 
@@ -1508,6 +1584,7 @@ mod tests {
             scrolled: Mutex::new(0),
             paints: false,
             looks: Mutex::new(std::collections::HashMap::new()),
+            hidden: Vec::new(),
         }
     }
 
@@ -1572,10 +1649,20 @@ mod tests {
         assert!(said.starts_with("Found it after scrolling 1 times. Clicked list item \"Iron rope\""), "{said}");
         let did = done(&f);
         assert!(did.iter().any(|d| d.starts_with("act 11 Scroll")) && did.last().unwrap().starts_with("act 11 Click"), "{did:?}");
-        // Not there, and the list does not move: the model looks.
+        // Not there, and the list does not move: the model looks, and the timing row says why.
         let mut f = fake();
         f.controls.push(Control { depth: 1, role: "list".into(), name: "Items".into(), bounds: (0, 40, 400, 200), enabled: true, ..Control::default() });
         assert_eq!(reflex(&f, "find the iron rope and click it"), None);
+        let why = take_reflex_miss().unwrap();
+        assert!(why.starts_with("not found; the list stopped moving after 0 scrolls"), "{why}");
+        // Windows finds it out of view (the bench's Inventory, 68 rows down): one step, no scrolling of our own.
+        f.hidden.push(Control { depth: 2, role: "list item".into(), name: "Copper boots".into(), bounds: (10, 120, 200, 20), enabled: true, ..Control::default() });
+        f.after_act = Some((f.hidden.clone(), None));
+        let said = reflex(&f, "find Copper boots in the list and click it").unwrap().unwrap();
+        assert!(said.starts_with("Scrolled to it. Clicked list item \"Copper boots\""), "{said}");
+        let did = done(&f);
+        let from = did.iter().position(|d| d.starts_with("reveal")).unwrap();
+        assert!(!did[from..].iter().any(|d| d.starts_with("act 11 Scroll")), "{did:?}");
     }
 
     #[test]
