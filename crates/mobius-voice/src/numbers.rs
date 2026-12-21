@@ -348,8 +348,8 @@ fn number(all: &[char], i: usize) -> Option<(String, usize)> {
         }
         // "the 1990s", "the 80s": a decade. "30s" on its own is seconds.
         let after_the = i >= 4 && all[i - 4..i].iter().collect::<String>().eq_ignore_ascii_case("the ");
-        if c.get(at) == Some(&'s') && ends(c, at + 1) && value % 10 == 0 && ((n == 4 && (1100..=2090).contains(&value)) || (n == 2 && value >= 20 && after_the)) {
-            let said = if value % 1000 == 0 { count_words(value) } else { number_words(&whole) };
+        if c.get(at) == Some(&'s') && ends(c, at + 1) && value.is_multiple_of(10) && ((n == 4 && (1100..=2090).contains(&value)) || (n == 2 && value >= 20 && after_the)) {
+            let said = if value.is_multiple_of(1000) { count_words(value) } else { number_words(&whole) };
             return Some((said.strip_suffix('y').map_or_else(|| format!("{said}s"), |s| format!("{s}ies")), at + 1));
         }
         if c.get(at) == Some(&'/') && n == 1 && ends(c, at + 2) && c.get(at + 2) != Some(&'/') {
@@ -379,12 +379,14 @@ fn number(all: &[char], i: usize) -> Option<(String, usize)> {
         said.push_str(&part_said);
     }
     // "10-20" and "10–20": a range, but not a code of several parts ("12-34-56").
-    if lead.is_empty() && points <= 1 && matches!(c.get(at), Some('-' | '–')) && (i == 0 || !matches!(all[i - 1], '-' | '–' | '/')) {
-        if let Some((_, n, _)) = digits(rest(at + 1)) {
-            if !matches!(c.get(at + 1 + n), Some('-' | '–' | '/')) {
-                return Some((format!("{said} to"), at + 1));
-            }
-        }
+    if lead.is_empty()
+        && points <= 1
+        && matches!(c.get(at), Some('-' | '–'))
+        && (i == 0 || !matches!(all[i - 1], '-' | '–' | '/'))
+        && let Some((_, n, _)) = digits(rest(at + 1))
+        && !matches!(c.get(at + 1 + n), Some('-' | '–' | '/'))
+    {
+        return Some((format!("{said} to"), at + 1));
     }
     if let Some((name, used)) = unit(rest(at), value == 1 && points == 0) {
         said.push(' ');

@@ -33,3 +33,7 @@ prerelease, and `scripts/check-licences.mjs` checks that each one is here.
   restrictions that travel with them. This session's network can't reach Hugging Face, so the Voice workflow fetches
   that text and publishes it beside the model as `LICENSE-supertonic-model.txt`, and stops if it doesn't read as
   OpenRAIL-M.
+- `LICENSE-chatterbox.txt`: Chatterbox Nano by Resemble AI, MIT, from https://github.com/resemble-ai/chatterbox (its
+  LICENSE, read 2026-12-21) and https://huggingface.co/ResembleAI/chatterbox-nano (model card: mit), as converted to
+  ONNX by https://huggingface.co/owensong/chatterbox-nano-ONNX (mit; revision 4a66d7da). The workflow puts each graph's
+  weights inside it (one file per graph) and changes nothing else.

@@ -1,0 +1,141 @@
+//! A voice from a description: "a calm British woman, low and a bit husky" picks the base voice for Mobius's voice
+//! (the Studio voice, or one of `NANO_VOICES`) and sets the voice box (`speakTune`) and speed. Words, not a model: it
+//! answers at once, offline, and the same description always makes the same voice. The agent can go further with
+//! the same settings; this is what Settings' "Describe a voice" uses.
+
+use crate::voice_local::{NANO_VOICE, NANO_VOICES};
+use serde_json::{Map, Value, json};
+
+/// A word that sets a knob: the words, the knob, and how far (scaled by "a bit" or "very" before it).
+const KNOBS: &[(&[&str], &str, f64)] = &[
+    (&["deep", "low", "lower", "bass", "baritone"], "pitch", -2.5),
+    (&["high", "higher", "squeaky"], "pitch", 2.5),
+    (&["husky", "raspy", "breathy", "airy", "smoky", "gravelly"], "breath", 0.45),
+    (&["warm", "warmer", "rich", "mellow"], "warmth", 0.5),
+    (&["bright", "crisp", "sharp", "clear"], "warmth", -0.4),
+    (&["monotone", "flat", "deadpan", "robotic"], "range", -0.7),
+    (&["animated", "expressive", "melodic", "sing-song", "dramatic"], "range", 0.5),
+    (&["lively", "energetic", "upbeat", "bubbly", "playful"], "expressive", 0.75),
+    (&["steady", "even", "measured", "controlled"], "expressive", 0.2),
+    (&["unhurried", "relaxed", "thoughtful", "laid-back"], "pauses", 0.5),
+    (&["snappy", "brisk", "punchy"], "pauses", -0.5),
+    (&["radio", "broadcast", "announcer", "podcast", "newsreader", "presenter"], "presence", 0.7),
+    (&["big", "large", "older", "mature", "elderly", "grand"], "size", 0.4),
+    (&["small", "young", "younger", "youthful", "little", "child-like"], "size", -0.4),
+    (&["distant", "echoey", "hall", "room", "roomy"], "room", 0.45),
+];
+
+/// Words for a mood of the Studio voice's delivery.
+const MOODS: &[(&[&str], &str)] = &[
+    (&["calm", "gentle", "soothing", "soft", "quiet", "peaceful", "relaxed"], "calm"),
+    (&["excited", "enthusiastic", "cheerful", "happy", "joyful", "energetic", "upbeat"], "excited"),
+    (&["friendly", "kind", "welcoming", "smiling", "approachable", "warm-hearted"], "friendly"),
+    (&["serious", "firm", "authoritative", "stern", "commanding", "formal", "professional"], "serious"),
+];
+
+const WOMAN: &[&str] = &["woman", "female", "girl", "lady", "she", "her", "feminine"];
+const MAN: &[&str] = &["man", "male", "guy", "boy", "gentleman", "he", "him", "masculine"];
+const BRITISH: &[&str] = &["british", "english", "uk", "london", "posh", "england"];
+const AMERICAN: &[&str] = &["american", "us", "usa", "states", "california", "new-york"];
+
+/// The voice described: `speakVoice` (Mobius's own, or `nano:<base voice>`), `speakTune`, `speakSpeed` when it was
+/// asked for, and a line saying what was chosen.
+#[must_use]
+pub fn design(description: &str) -> Value {
+    let lower = description.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
+    let has = |set: &[&str]| words.iter().any(|w| set.contains(w));
+    let (woman, man, british, american) = (has(WOMAN), has(MAN), has(BRITISH), has(AMERICAN));
+    let mut tune = Map::new();
+    let mut said = Vec::new();
+    for (n, word) in words.iter().enumerate() {
+        // "a bit husky", "slightly deep": half; "very deep", "really husky": half again as much.
+        let before = |back: usize| n.checked_sub(back).and_then(|i| words.get(i)).copied().unwrap_or("");
+        let scale = if ["bit", "slightly", "little", "somewhat"].contains(&before(1)) && word != &"little" {
+            0.5
+        } else if ["very", "really", "extremely", "super"].contains(&before(1)) {
+            1.5
+        } else {
+            1.0
+        };
+        if let Some((_, knob, by)) = KNOBS.iter().find(|(set, ..)| set.contains(word)) {
+            if !tune.contains_key(*knob) {
+                let range = if *knob == "pitch" { 6.0 } else { 1.0 };
+                let low = if ["breath", "room", "presence", "expressive"].contains(knob) { 0.0 } else { -range };
+                tune.insert((*knob).to_owned(), json!(((by * scale * 100.0).round() / 100.0).clamp(low, range)));
+                said.push(format!("{knob} {}", word));
+            }
+        }
+        if let Some((_, mood)) = MOODS.iter().find(|(set, _)| set.contains(word))
+            && !tune.contains_key("mood")
+        {
+            tune.insert("mood".to_owned(), json!(mood));
+        }
+    }
+    let speed = if has(&["fast", "quick", "quickly", "rapid"]) {
+        Some(1.15)
+    } else if has(&["slow", "slowly", "leisurely"]) {
+        Some(0.88)
+    } else {
+        None
+    };
+    // The base voice: the Studio voice unless a man or an accent is asked for, then the base voice that best fits
+    // what was asked (sex and accent first, then the traits named).
+    let studio = !man && !british && !american;
+    let base = if studio {
+        None
+    } else {
+        NANO_VOICES
+            .iter()
+            .max_by_key(|v| {
+                let sex = if woman { i32::from(v.woman) } else if man { i32::from(!v.woman) } else { 0 };
+                let accent = if british { i32::from(v.british) } else if american { i32::from(!v.british) } else { 0 };
+                let traits = v.traits.split(' ').filter(|t| words.contains(t)).count();
+                sex * 100 + accent * 10 + i32::try_from(traits).unwrap_or(0)
+            })
+    };
+    let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({} {})", v.label, if v.british { "British" } else { "American" }, if v.woman { "woman" } else { "man" })));
+    let mut summary = format!("Starting from {name}");
+    if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
+        summary.push_str(&format!(", {mood}"));
+    }
+    if !said.is_empty() {
+        summary.push_str(&format!(", with {}", said.iter().map(|s| s.split(' ').nth(1).unwrap_or("")).collect::<Vec<_>>().join(", ")));
+    }
+    summary.push('.');
+    let mut out = json!({ "ok": true, "speakVoice": voice, "speakTune": Value::Object(tune), "summary": summary });
+    if let Some(speed) = speed {
+        out["speakSpeed"] = json!(speed);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_description_picks_the_base_voice_and_the_knobs() {
+        let d = design("A calm British man, very deep and a bit husky");
+        assert_eq!(d["speakVoice"], "nano:bm_lewis", "deep and calm, as Lewis is: {d}");
+        assert_eq!(d["speakTune"], json!({ "pitch": -3.75, "breath": 0.23, "mood": "calm" }), "{d}");
+        assert!(d["summary"].as_str().unwrap_or("").starts_with("Starting from Lewis (British man), calm"), "{d}");
+        let w = design("friendly, lively woman with a warm radio voice, speaking fast");
+        assert_eq!(w["speakVoice"], NANO_VOICE, "a woman with no accent asked is the Studio voice: {w}");
+        assert_eq!(w["speakTune"]["mood"], "friendly");
+        assert_eq!(w["speakTune"]["presence"], 0.7);
+        assert_eq!(w["speakTune"]["expressive"], 0.75);
+        assert_eq!(w["speakSpeed"], 1.15);
+        let a = design("young American woman, bright");
+        assert_eq!(a["speakVoice"], "nano:af_sky", "{a}");
+        assert_eq!(a["speakTune"]["size"], -0.4);
+    }
+
+    #[test]
+    fn nothing_recognised_leaves_the_studio_voice_as_it_is() {
+        let d = design("something nice");
+        assert_eq!(d["speakVoice"], NANO_VOICE);
+        assert_eq!(d["speakTune"], json!({}));
+        assert!(d.get("speakSpeed").is_none());
+    }
+}

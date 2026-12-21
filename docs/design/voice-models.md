@@ -90,7 +90,68 @@ sentences. Talk already sends sentences one at a time, so the effect is small.
 - **A new default never leaves someone without voice.** When the chosen listener or voice isn't set up, Mobius uses
   one that is: Whisper base stays in use until Moonshine is set up, and Kokoro until Supertonic is.
 
+## One voice: Chatterbox Nano in the Studio voice (0.5.0)
+
+Andrew (2026-12-21): something like ElevenLabs voices, as efficient as possible; one voice, not a Studio one and a
+regular one; more tags; a voice box to tune it or make one from a prompt.
+
+- **The voice.** Chatterbox Nano (Resemble AI, MIT; owensong's ONNX at 4a66d7da) clones a short recording, so it
+  speaks in the Studio voice (studio-voice-0.1.0's `ref.wav`) on any computer, CPU only. It runs in mobius-voice through
+  the `ort` crate on the onnxruntime sherpa-onnx already links (`crates/mobius-voice/src/nano.rs`). 396 MB download
+  (graphs with weights inside, the Studio voice described once by the workflow), about 770 MB in use.
+- **Speed** (cloud, 4 cores): a 3.7 s line in about 2.0-2.3 s, the same as the conversion's own Python. The decoder
+  carries the voice prompt in every line, so the prompt is cut to its last 5 s: about 25% quicker, same likeness
+  (CAM++ voice-print match 0.77 against 0.78; 3 s lost the words). Turbo's int8 and fp32 decoders were no faster.
+- **Steadier.** At the conversion's temperature 0.8, Moonshine heard a wrong word in 9 of 18 lines (6 sentences, 3
+  seeds); at 0.5 in 3 of 18, with no flatter pitch (3.4 against 3.7 semitones of spread).
+- **Tags** (`tags.rs`): Nano's 19 (`[laugh]`, `[sigh]`, `[whispering]`, `[happy]`, …), 35 other words for them
+  (`[laughs]`, `[excited]`, `[whispers]`, `[annoyed]`, …), and Mobius's own on the sound: `[pause]`, `[short pause]`,
+  `[long pause]`, `[slow]`, `[fast]`, `[quiet]`, `[loud]`, `[normal]`. Other voices get the words without tags.
+- **Voice box** (`voicebox.rs`, Settings `speakTune`): pitch (±6 semitones, length kept), tone (warmer/brighter tilt),
+  breath, expression (Nano's temperature 0.25-0.85) and, in the program, blending another voice's print (60% of a man's
+  voice moved the match to the Studio voice from 0.78 to 0.67 and to his from 0.15 to 0.24). Samples:
+  `/mnt/project-files/voice/voice-box-2026-12-21/`.
+
+- **More of the voice box** (after the research doc, "Mobius voice: expression sliders"): pitch range (TD-PSOLA:
+  spread 3.5 semitones became 1.4 flat and 5.8 animated), size (formants without pitch), pauses (silences half to
+  twice as long), presence (broadcast compression) and room. All on the sound, milliseconds, nothing to download.
+- **Mood**: the Studio voice recorded calm, excited, friendly and serious (`crates/mobius-voice/moods`); Nano follows
+  that delivery and keeps the Studio voice's print. Prompts under 5 s garble the line's start, so each is 6.6-9 s.
+
+- **Base voices**: one line read by each of Kokoro's 19 English voices (US and British, women and men), described for
+  Nano by the workflow (`nano-voice-*`, 469 KB each). Nano read the test line exactly in 17 of 19 (af_sarah dropped
+  an "Okay", am_onyx changed a word); CAM++ likeness to the Kokoro original 0.40 (bm_george) to 0.80 (af_sky), so
+  they are new voices near the originals rather than copies. Base voice and "Blend in" are in the voice box.
+- **Describe a voice** (`voice_design.rs`, `voice.design`): words in the description pick a base voice (woman/man,
+  British/American, deep/bright, calm/lively) and move the knobs ("a bit" half as far, "very" half again). "Calm
+  British man, very deep, a bit husky" gave bm_lewis, pitch -3.75, breath 0.23, mood calm. Instant, nothing
+  downloaded; the Studio voice stays unless a man or an accent is asked for.
+
+## New kinds of voices and a more natural sound (research, 2026-12-21)
+
+- **Voices from a description: Qwen3-TTS 1.7B VoiceDesign** (Apache-2.0) is the open model that best follows a
+  description of a voice (InstructTTSEval EN 78/79/72, against MOSS-VoiceGenerator's 68/82/69; OmniVoice is
+  CC-BY-NC, so it is out). Eight descriptions (an old storyteller, a Scottish woman, a late-night radio host, a soft
+  near-whisper, a posh butler, a nerdy teen, a news anchor, a bubbly young woman), one 8-13 s line each: about 30 s
+  per line on 4 cloud cores in Python bf16 (the community GGUF port: about 1.8 GB, RTF 1.3 on CPU and 0.35 on a small
+  GPU). Nano then spoke two other lines in each: 13 of 16 read exactly, and the CAM++ match to the designed clip was
+  0.52-0.78, where the designed voices match each other at 0.23-0.53. So a designed voice is made once, slowly,
+  and Nano speaks it quickly from then on. Samples: `/mnt/project-files/voice/designed-2026-12-21/`.
+- **A cleaner Nano: KitsuMate's v2 export** (MIT, from the original FP32 weights, fused GPT-2 kernels, layers 0-3
+  kept FP32). It reads the same `.nanovoice` files (the runner now takes its one end token and f32 cache). Same 18
+  lines as above: 3 with a slip against 5 for owensong's q4f16, about 8% quicker (0.70 against 0.76 s per second
+  of speech), but 700 MB to download against 391 and 750 MB in use against 570. A candidate for the next release
+  after a bigger word test.
+- **What makes Nano sound natural is mostly the recording it copies.** It copies the pace, pauses and pitch of
+  the prompt, so a conversational recording (rather than a read one) is the biggest step; VoiceDesign can make
+  one to order ("speaking casually to a friend, relaxed, with natural pauses").
+
 ## Next
+
+- Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"
+  sends the description to VoiceDesign (an optional download) once and saves the result as a Nano voice.
+- The Studio voice recorded again, conversationally, and the v2 export after a bigger word test.
+- Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
   were names.
