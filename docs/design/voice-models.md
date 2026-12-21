@@ -60,6 +60,23 @@ designer, not for everyday speaking.
 OpenRAIL-M lets anyone use and pass on the weights. Its use restrictions (no impersonating people without consent,
 and others) travel with them, so the Voice workflow publishes its text beside the model.
 
+## On Andrew's PC (i9-14900HX, 2026-12-21)
+
+The same bench, with peak memory read from PowerShell:
+
+| | Load | Peak memory | Typical sentence | 9-11 s answer |
+| --- | --- | --- | --- | --- |
+| Kokoro, 8 threads | 0.91 s | 598 MB | 0.80-0.84 s | 1.87 s (first sound at 0.67 s) |
+| Supertonic, 6 steps | 0.90 s | 291 MB | 0.94-1.18 s | 1.88 s |
+| Supertonic, 4 steps | 0.68 s | 290 MB | 0.75 s | 1.41 s |
+| Moonshine (listening) | 0.79 s with first file | 356 MB | 97-111 ms | 248 ms |
+| Whisper base.en | 0.68 s | 401 MB | 273-300 ms | 727 ms |
+| Parakeet v3 | 1.57 s | 828 MB | 226-262 ms | 579 ms |
+
+Moonshine got every word on the PC but one "The". Whisper misheard "Quarterly" and added a made-up "(buzzer)".
+Supertonic reads a sentence in one piece, so a long sentence's first sound waits for all of it. Kokoro splits long
+sentences. Talk already sends sentences one at a time, so the effect is small.
+
 ## Other changes in 0.4.0
 
 - **One voice in memory at a time.** Loading Supertonic drops Kokoro, and loading Kokoro drops Supertonic.
