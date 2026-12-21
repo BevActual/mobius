@@ -91,8 +91,8 @@ const SECTIONS: readonly SettingsSection[] = [
       ] },
       { id: 'listening', label: 'Listening', rows: [
         row('listen-with', 'Listen with', 'Speech to text: Whisper on this computer for free, the chat model\'s server, a speech server you run, or ElevenLabs.', 'dictation', 'dictate', 'speech to text', 'stt', 'whisper', 'faster-whisper', 'transcribe', 'microphone', 'mic', 'elevenlabs', 'local'),
-        row('listen-device', 'Listening on this computer', 'Free and private: a one-time download, then nothing you say leaves this computer.', 'whisper', 'parakeet', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove'),
-        row('listen-accuracy', 'Accuracy', 'Quick suits dictation. More accurate is slower and a larger download, and suits meetings.', 'whisper', 'base', 'small', 'parakeet', 'model', 'meetings', 'quality', 'languages'),
+        row('listen-device', 'Listening on this computer', 'Free and private: a one-time download, then nothing you say leaves this computer.', 'moonshine', 'whisper', 'parakeet', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove'),
+        row('listen-accuracy', 'Accuracy', 'Moonshine is the quickest and lightest. Most accurate is Parakeet, with 25 languages.', 'moonshine', 'whisper', 'base', 'small', 'parakeet', 'model', 'meetings', 'quality', 'languages'),
         row('listen-speakers', 'Who spoke, in meeting notes', 'A meeting\'s transcript reads in turns, Speaker 1, Speaker 2 and on.', 'speakers', 'speaker labels', 'diarization', 'who said what', 'meeting', 'transcript', 'pyannote'),
         row('listen-model', 'Speech model', 'The model asked for when you dictate.', 'whisper', 'whisper-1', 'model', 'dictation model'),
         row('listen-url', 'Speech server on this computer', 'Its address, in OpenAI\'s audio format, as faster-whisper serves it.', 'url', 'address', 'faster-whisper', 'speech server'),
@@ -101,8 +101,9 @@ const SECTIONS: readonly SettingsSection[] = [
         row('listen-start-word', 'Start Mobius Live by saying “Hey Mobius”', 'Mobius listens for its name while Live is off, on this computer only.', 'wake word', 'hey mobius', 'hands-free', 'hands free', 'start word', 'live', 'voice', 'always listening'),
       ] },
       { id: 'speaking', label: 'Speaking', rows: [
-        row('speak-with', 'Speak with', 'Text to speech: Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off.', 'text to speech', 'tts', 'kokoro', 'read aloud', 'voice', 'speak', 'elevenlabs', 'local', 'listen'),
-        row('speak-device', 'Kokoro on this computer', 'Free and private: a one-time download, then nothing read aloud leaves this computer.', 'kokoro', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove', 'read aloud'),
+        row('speak-with', 'Speak with', 'Text to speech: Supertonic or Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off.', 'text to speech', 'tts', 'kokoro', 'read aloud', 'voice', 'speak', 'elevenlabs', 'local', 'listen'),
+        row('speak-device-model', 'Voice on this computer', 'Supertonic is the lighter; Kokoro is the other.', 'supertonic', 'kokoro', 'voice', 'model', 'memory', 'languages'),
+        row('speak-device', 'Voice on this computer, set up', 'Free and private: a one-time download, then nothing read aloud leaves this computer.', 'supertonic', 'kokoro', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove', 'read aloud'),
         row('speak-studio', 'Studio voice on this computer', 'One natural voice, made for Mobius, on an NVIDIA card. It loads when first used and rests after two quiet minutes.', 'studio', 'moss', 'natural', 'realistic', 'high quality', 'nvidia', 'gpu', 'on device', 'free', 'private', 'download'),
         row('speak-model', 'Voice model', 'The model asked for when speaking.', 'kokoro', 'model', 'tts model'),
         row('speak-voice', 'Voice', 'The voice to speak with: one of Kokoro\'s on this computer, or a name the server knows.', 'voice', 'speaker', 'narrator', 'british', 'american', 'accent'),

@@ -54,7 +54,7 @@ fn is_voice_name(v: &Value) -> bool {
 /// format, as faster-whisper and Kokoro speak it), or ElevenLabs.
 pub const LISTEN_WITH: [&str; 5] = ["device", "chat", "local", "elevenlabs", "off"];
 /// The models for listening on this computer: Whisper quick, Whisper more accurate, or Parakeet v3, the most accurate.
-pub const LISTEN_MODELS: [&str; 3] = ["base.en", "small.en", "parakeet-v3"];
+pub const LISTEN_MODELS: [&str; 4] = ["moonshine", "base.en", "small.en", "parakeet-v3"];
 /// `studio` is the Studio voice: MOSS on this computer's NVIDIA card, Kokoro (`device`) being the everyday one.
 pub const SPEAK_WITH: [&str; 5] = ["device", "studio", "local", "elevenlabs", "off"];
 
@@ -138,7 +138,7 @@ static FIELDS: [Field; 45] = [
     Field { name: "dictationModel", default: || json!("whisper-1"), check: is_model_name },
     Field { name: "listenWith", default: || json!("chat"), check: |v| one_of(v, &LISTEN_WITH) },
     Field { name: "listenFallback", default: || json!("off"), check: |v| one_of(v, &LISTEN_WITH) },
-    Field { name: "listenModel", default: || json!("base.en"), check: |v| one_of(v, &LISTEN_MODELS) },
+    Field { name: "listenModel", default: || json!("moonshine"), check: |v| one_of(v, &LISTEN_MODELS) },
     Field { name: "listenUrl", default: || json!("http://127.0.0.1:8000/v1"), check: is_voice_url },
     Field { name: "speakWith", default: || json!("off"), check: |v| one_of(v, &SPEAK_WITH) },
     Field { name: "speakFallback", default: || json!("off"), check: |v| one_of(v, &SPEAK_WITH) },
@@ -294,7 +294,7 @@ mod voice_tests {
         assert_eq!(again.get()["speakVoice"], "Rachel");
         assert!(!is_voice_url(&json!("ftp://x")) && !is_voice_url(&json!("http://a b")) && is_voice_url(&json!("https://api.example/v1")));
         assert!(!one_of(&json!("whisper"), &LISTEN_WITH));
-        assert_eq!(again.get()["listenModel"], "base.en");
+        assert_eq!(again.get()["listenModel"], "moonshine");
         let mut p = open(dir.path().join("device.json"));
         p.set(&json!({ "listenWith": "device", "listenModel": "small.en" }));
         assert_eq!((p.get()["listenWith"].as_str(), p.get()["listenModel"].as_str()), (Some("device"), Some("small.en")));

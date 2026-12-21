@@ -22,19 +22,27 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.2/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
+/// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
+const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.3.2-x86_64-pc-windows-msvc.gz", "5ff83749e5620cc68021a0d291981e1b13b3d63f816276c9288517e5189993d7"),
-    ("macos-aarch64", "mobius-voice-0.3.2-aarch64-apple-darwin.gz", "567833eae5a3e72de08600838af75f8088a7c4d6bca78be384e12190a718335f"),
+    ("windows-x86_64", "mobius-voice-0.4.0-x86_64-pc-windows-msvc.gz", "PIN-WINDOWS"),
+    ("macos-aarch64", "mobius-voice-0.4.0-aarch64-apple-darwin.gz", "PIN-MACOS"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.3.2";
+const PROGRAM: &str = "mobius-voice-0.4.0";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
     size: u64,
     sha: &'static str,
+}
+
+/// A file published in a later release than `RELEASE`.
+struct Later {
+    release: &'static str,
+    file: File,
 }
 const VAD: File = File { name: "silero_vad.onnx", size: 643_854, sha: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6" };
 /// The Whisper models to choose from: (`listenModel`, encoder, decoder, tokens). The English ones only, for now.
@@ -61,6 +69,35 @@ const PARAKEET: [File; 4] = [
     File { name: "parakeet-v3-joiner.int8.onnx", size: 6_355_277, sha: "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98" },
     File { name: "parakeet-v3-tokens.txt", size: 93_939, sha: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d" },
 ];
+/// The quick listener: Moonshine v2 English (Moonshine AI, MIT), quantised as sherpa-onnx exports it. Its work grows
+/// with the length of what was said, where Whisper always works on a 30-second window: in the timing on 123
+/// recordings (docs/design/voice-models.md) it wrote a sentence down about four times sooner than Whisper base.en
+/// with less memory, and its published accuracy is better than Whisper small.en's. (encoder, merged decoder, tokens)
+pub const MOONSHINE_MODEL: &str = "moonshine";
+const MOONSHINE: [Later; 3] = [
+    Later { release: RELEASE_0_4, file: File { name: "moonshine-encoder_model.ort", size: 31_326_816, sha: "7c66495948d0d08ec1af454cd4b5514862ae6511e94712a60e6d83eaec8dc8cf" } },
+    Later { release: RELEASE_0_4, file: File { name: "moonshine-decoder_model_merged.ort", size: 109_424_400, sha: "d9d7b333af34bc552580576ddcf248a1c6c839e0d3b43b09afb9376ed009899d" } },
+    Later { release: RELEASE_0_4, file: File { name: "moonshine-tokens.txt", size: 549_350, sha: "2870d843e14c1e187bf1913a521562a63b53933814bd7f2145120468f494a049" } },
+];
+/// The light voice: Supertonic 3 (Supertone; MIT code, OpenRAIL-M weights), int8. About half Kokoro's memory, as
+/// quick, 31 languages, ten voices. (duration, text encoder, estimator, vocoder, settings, letter table, voices)
+pub const SUPERTONIC_MODEL: &str = "supertonic";
+const SUPERTONIC: [Later; 7] = [
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-duration_predictor.int8.onnx", size: 3_700_147, sha: "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-text_encoder.int8.onnx", size: 36_416_150, sha: "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-vector_estimator.int8.onnx", size: 78_400_833, sha: "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-vocoder.int8.onnx", size: 25_991_073, sha: "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-tts.json", size: 8_253, sha: "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-unicode_indexer.bin", size: 262_144, sha: "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30" } },
+    Later { release: RELEASE_0_4, file: File { name: "supertonic-voice.bin", size: 517_168, sha: "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8" } },
+];
+/// Supertonic's ten voices: Mobius's name, its number in the model, and what it is called in Settings.
+pub const SUPERTONIC_VOICES: &[(&str, i32)] = &[
+    ("st_f1", 0), ("st_f2", 1), ("st_f3", 2), ("st_f4", 3), ("st_f5", 4), ("st_m1", 5), ("st_m2", 6), ("st_m3", 7), ("st_m4", 8), ("st_m5", 9),
+];
+/// Supertonic's voice when none is chosen.
+pub const SUPERTONIC_DEFAULT: &str = "st_f2";
+
 /// Telling the voices in a meeting apart: pyannote segmentation-3.0 int8 (MIT) and 3D-Speaker's CAM++ English voice
 /// print (Apache-2.0). (segmentation, voice print)
 pub const SPEAKERS_MODEL: &str = "speakers";
@@ -88,10 +125,11 @@ pub const VOICES: &[(&str, i32, bool)] = &[
 /// The voice when none is chosen.
 pub const DEFAULT_VOICE: &str = "af_heart";
 
-/// The model chosen when none is: quick enough for dictation on most computers.
-pub const DEFAULT_MODEL: &str = "base.en";
-/// The program is stopped once it has had nothing to do for this long.
-const IDLE: Duration = Duration::from_secs(5 * 60);
+/// The model chosen when none is: Moonshine, quick enough for dictation and Talk on any computer.
+pub const DEFAULT_MODEL: &str = MOONSHINE_MODEL;
+/// The program is stopped once it has had nothing to do for this long, so its memory comes back. Turning Talk on
+/// loads it again ahead of the first sentence (`warm`).
+const IDLE: Duration = Duration::from_secs(2 * 60);
 /// The longest one recording may take to write down before the program is stopped.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
 /// Larger than any file here (the largest is Parakeet's encoder, about 652 MB); a download past this is stopped.
@@ -117,21 +155,48 @@ fn whisper(model: &str) -> Option<&'static (&'static str, File, File, File)> {
     WHISPER.iter().find(|(m, ..)| *m == model)
 }
 
-/// Every file a model needs: a Whisper model or Parakeet with the speech detector, Kokoro, or the speaker models. None
-/// for a name Mobius doesn't know.
+/// Every file a model needs: a listening model with the speech detector, a voice, or the speaker models. None for a
+/// name Mobius doesn't know.
 fn files(model: &str) -> Vec<&'static File> {
     match model {
         SPEAK_MODEL => KOKORO.iter().collect(),
+        SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
         SPEAKERS_MODEL => SPEAKERS.iter().collect(),
         PARAKEET_MODEL => std::iter::once(&VAD).chain(PARAKEET.iter()).collect(),
+        MOONSHINE_MODEL => std::iter::once(&VAD).chain(MOONSHINE.iter().map(|l| &l.file)).collect(),
         _ => whisper(model).map_or_else(Vec::new, |(_, e, d, t)| vec![&VAD, e, d, t]),
     }
+}
+
+/// The release a file is published in, when it is a later one than `RELEASE`.
+fn later_release(name: &str) -> Option<&'static str> {
+    MOONSHINE.iter().chain(SUPERTONIC.iter()).find(|l| l.file.name == name).map(|l| l.release)
 }
 
 /// Whether `model` is one Mobius listens with.
 #[must_use]
 pub fn is_listen_model(model: &str) -> bool {
-    model == PARAKEET_MODEL || whisper(model).is_some()
+    model == PARAKEET_MODEL || model == MOONSHINE_MODEL || whisper(model).is_some()
+}
+
+/// Every model Mobius listens with, quickest first.
+pub const LISTEN_MODELS: [&str; 4] = [MOONSHINE_MODEL, "base.en", "small.en", PARAKEET_MODEL];
+
+/// The voice family a voice name belongs to (`SPEAK_MODEL` for Kokoro, `SUPERTONIC_MODEL`), and its number. An empty
+/// or unknown name is the default voice of `default_model`.
+#[must_use]
+pub fn voice_of(name: &str, default_model: &str) -> (&'static str, &'static str, i32) {
+    if let Some((n, sid)) = SUPERTONIC_VOICES.iter().find(|(n, _)| *n == name) {
+        return (SUPERTONIC_MODEL, n, *sid);
+    }
+    if let Some((n, sid, _)) = VOICES.iter().find(|(n, ..)| *n == name) {
+        return (SPEAK_MODEL, n, *sid);
+    }
+    if default_model == SUPERTONIC_MODEL {
+        (SUPERTONIC_MODEL, SUPERTONIC_DEFAULT, SUPERTONIC_VOICES.iter().find(|(n, _)| *n == SUPERTONIC_DEFAULT).map_or(1, |(_, s)| *s))
+    } else {
+        (SPEAK_MODEL, DEFAULT_VOICE, VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE).map_or(3, |(_, s, _)| *s))
+    }
 }
 
 /// About what the packed program takes to download (it is counted before its size is known).
@@ -228,9 +293,16 @@ impl DeviceVoice {
         DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
     }
 
-    /// Where `name` is downloaded from: a whole address as it is, or a file of the release.
+    /// Where `name` is downloaded from: a whole address as it is, or a file of the release (a later one for the
+    /// files added since, unless a test serves every file itself).
     fn address(&self, name: &str) -> String {
-        if name.contains("://") { name.to_owned() } else { format!("{}{name}", self.release) }
+        if name.contains("://") {
+            return name.to_owned();
+        }
+        match later_release(name) {
+            Some(later) if self.release == RELEASE => format!("{later}{name}"),
+            _ => format!("{}{name}", self.release),
+        }
     }
 
     fn program_path(&self) -> PathBuf {
@@ -244,8 +316,38 @@ impl DeviceVoice {
     /// Whether the program and this model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self, model: &str) -> bool {
+        self.program_path().is_file() && self.models_here(model)
+    }
+
+    /// Whether this model's files are all here, whatever the program.
+    fn models_here(&self, model: &str) -> bool {
         let needed = files(model);
-        !needed.is_empty() && self.program_path().is_file() && needed.iter().all(|f| std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size))
+        !needed.is_empty() && needed.iter().all(|f| std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size))
+    }
+
+    /// Earlier builds of the program, left behind by an update: about 15 MB each.
+    fn remove_old_programs(&self) {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
+        let current = self.program_path();
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("mobius-voice-") && !name.ends_with(".part") && entry.path() != current {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    /// After Mobius updates, a newer voice program is needed while the models are still here: it is fetched in
+    /// the background (the models are not downloaded again), so listening and speaking carry on without anyone
+    /// setting them up again. Does nothing when the program is here or nothing is set up.
+    pub fn update_program(self: &Arc<Self>) {
+        if self.program.is_none() || self.program_path().is_file() {
+            return;
+        }
+        let here = LISTEN_MODELS.iter().chain([SUPERTONIC_MODEL, SPEAK_MODEL].iter()).find(|m| self.models_here(m));
+        if let Some(model) = here {
+            let _ = self.setup(model);
+        }
     }
 
     /// The voice print model of "Who spoke" (CAM++), when it is here: Mobius's own hearing (`audio.analyze`) runs it
@@ -337,6 +439,7 @@ impl DeviceVoice {
                 std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).map_err(|e| Failure(format!("Mobius could not unpack the listening program: {e}"), false))?;
             }
             std::fs::rename(&part, self.program_path()).map_err(|e| Failure(format!("Mobius could not unpack the listening program: {e}"), false))?;
+            self.remove_old_programs();
         }
         for file in files {
             let part = self.dir.join("models").join(format!("{}.part", file.name));
@@ -403,16 +506,17 @@ impl DeviceVoice {
             Err(e) => Err(e),
         };
         let mut result = Ok(());
-        let listening: Vec<&File> = WHISPER.iter().flat_map(|(_, e, d, t)| [e, d, t]).chain(PARAKEET.iter()).chain([&VAD]).collect();
+        let listening: Vec<&File> = WHISPER.iter().flat_map(|(_, e, d, t)| [e, d, t]).chain(PARAKEET.iter()).chain(MOONSHINE.iter().map(|l| &l.file)).chain([&VAD]).collect();
         let taken: Vec<&File> = match model {
             SPEAK_MODEL => KOKORO.iter().collect(),
+            SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
             SPEAKERS_MODEL => SPEAKERS.iter().collect(),
             _ => listening,
         };
         for f in taken {
             result = result.and(gone(&self.file_path(f)));
         }
-        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, SPEAK_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
+        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
         if !any_left {
             result = result.and(gone(&self.program_path()));
         }
@@ -542,6 +646,9 @@ impl DeviceVoice {
         let mut request = json!({ "id": id, "op": "transcribe", "audio": path(file.clone()), "vad": path(self.file_path(&VAD)), "language": "en" });
         if let Some((_, e, d, t)) = whisper(model) {
             request["whisper"] = json!({ "encoder": path(self.file_path(e)), "decoder": path(self.file_path(d)), "tokens": path(self.file_path(t)) });
+        } else if model == MOONSHINE_MODEL {
+            let f = |n: usize| path(self.file_path(&MOONSHINE[n].file));
+            request["moonshine"] = json!({ "encoder": f(0), "decoder": f(1), "tokens": f(2) });
         } else {
             let [e, d, j, t] = &PARAKEET;
             request["parakeet"] = json!({ "encoder": path(self.file_path(e)), "decoder": path(self.file_path(d)), "joiner": path(self.file_path(j)), "tokens": path(self.file_path(t)) });
@@ -570,22 +677,49 @@ impl DeviceVoice {
         if let Some(model) = listen.filter(|m| is_listen_model(m) && self.ready(m)) {
             let _ = self.transcribe(&silence(LISTEN_RATE / 2), model, None);
         }
-        if let Some(voice) = speak.filter(|_| self.ready(SPEAK_MODEL)) {
+        if let Some(voice) = speak.filter(|v| self.ready(self.pick_voice(v).0)) {
             for line in READY_LINES {
                 let _ = self.speak(line, voice, speed);
             }
         }
     }
 
-    /// Reads `text` aloud with Kokoro in `voice` (one of `VOICES`; the default otherwise), as a WAV data: URL.
+    /// The voice that reads: the one named when its model is set up; otherwise the default voice of whichever model
+    /// is (Supertonic first, being the lighter), so a voice chosen before another model was set up still speaks.
+    #[must_use]
+    pub fn pick_voice(&self, name: &str) -> (&'static str, &'static str, i32) {
+        let named = voice_of(name, SUPERTONIC_MODEL);
+        if self.ready(named.0) && (!name.is_empty() || named.0 == SUPERTONIC_MODEL) {
+            return named;
+        }
+        for family in [SUPERTONIC_MODEL, SPEAK_MODEL] {
+            if self.ready(family) {
+                return if family == named.0 { named } else { voice_of("", family) };
+            }
+        }
+        named
+    }
+
+    /// The listening model used: the one asked for when it is set up; otherwise the first set-up one, quickest
+    /// first, so changing the default never leaves someone with no listener.
+    #[must_use]
+    pub fn pick_listener(&self, asked: &str) -> String {
+        if self.ready(asked) {
+            return asked.to_owned();
+        }
+        LISTEN_MODELS.iter().find(|m| self.ready(m)).map_or_else(|| asked.to_owned(), |m| (*m).to_owned())
+    }
+
+    /// Reads `text` aloud in `voice` (one of `VOICES` or `SUPERTONIC_VOICES`; see `pick_voice`), as a WAV data: URL.
     pub fn speak(&self, text: &str, voice: &str, speed: f32) -> Value {
         if self.program.is_none() {
             return failed("Speaking on this computer isn't available on this computer yet.");
         }
-        if !self.ready(SPEAK_MODEL) {
+        let (family, name, sid) = self.pick_voice(voice);
+        if !self.ready(family) {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
         }
-        let (name, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let british = VOICES.iter().any(|(n, _, b)| *n == name && *b);
         let key = (text.to_owned(), name.to_owned(), speed.to_bits());
         let short = text.chars().count() <= SPOKEN_CHARS;
         if short && let Some(audio) = lock(&self.spoken).iter().find(|(k, _)| *k == key).map(|(_, a)| a.clone()) {
@@ -594,11 +728,14 @@ impl DeviceVoice {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
-        let [model, voices, tokens, us, gb] = &KOKORO;
-        let request = json!({
-            "id": id, "op": "speak", "text": text, "voice": sid, "speed": speed, "out": path(out.clone()),
-            "kokoro": { "model": path(self.file_path(model)), "voices": path(self.file_path(voices)), "tokens": path(self.file_path(tokens)), "lexicon": path(self.file_path(if british { gb } else { us })) },
-        });
+        let mut request = json!({ "id": id, "op": "speak", "text": text, "voice": sid, "speed": speed, "out": path(out.clone()) });
+        if family == SUPERTONIC_MODEL {
+            let f = |n: usize| path(self.file_path(&SUPERTONIC[n].file));
+            request["supertonic"] = json!({ "duration": f(0), "text_encoder": f(1), "estimator": f(2), "vocoder": f(3), "config": f(4), "indexer": f(5), "voices": f(6) });
+        } else {
+            let [model, voices, tokens, us, gb] = &KOKORO;
+            request["kokoro"] = json!({ "model": path(self.file_path(model)), "voices": path(self.file_path(voices)), "tokens": path(self.file_path(tokens)), "lexicon": path(self.file_path(if british { gb } else { us })) });
+        }
         let answer = self.ask(&request);
         let sound = std::fs::read(&out);
         let _ = std::fs::remove_file(&out);
@@ -751,7 +888,8 @@ mod tests {
                 assert!(f.name.starts_with(&format!("whisper-{name}-")));
             }
         }
-        assert!(whisper(DEFAULT_MODEL).is_some());
+        assert_eq!(DEFAULT_MODEL, MOONSHINE_MODEL);
+        assert!(LISTEN_MODELS.iter().all(|m| is_listen_model(m)), "every listener is one");
         assert!(model_bytes("base.en") > 150_000_000 && model_bytes("base.en") < 170_000_000);
         assert_eq!(model_bytes("large"), 0);
         for f in &KOKORO {
@@ -769,6 +907,82 @@ mod tests {
         assert!(is_listen_model(PARAKEET_MODEL) && !is_listen_model(SPEAKERS_MODEL) && !is_listen_model(SPEAK_MODEL));
         assert!(model_bytes(PARAKEET_MODEL) > 660_000_000 && model_bytes(PARAKEET_MODEL) < 680_000_000);
         assert!(model_bytes(SPEAKERS_MODEL) > 30_000_000 && model_bytes(SPEAKERS_MODEL) < 32_000_000);
+        for (prefix, list) in [("moonshine-", &MOONSHINE[..]), ("supertonic-", &SUPERTONIC[..])] {
+            for l in list {
+                assert_eq!(l.file.sha.len(), 64, "{}", l.file.name);
+                assert!(l.file.sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+                assert!(l.file.name.starts_with(prefix) && l.file.size > 0 && l.file.size < MAX_BYTES);
+                assert_eq!(later_release(l.file.name), Some(RELEASE_0_4));
+            }
+        }
+        // Moonshine, with the speech detector, is a smaller download than Whisper base; Supertonic than Kokoro.
+        assert!(model_bytes(MOONSHINE_MODEL) > 140_000_000 && model_bytes(MOONSHINE_MODEL) < model_bytes("base.en"));
+        assert!(model_bytes(SUPERTONIC_MODEL) > 140_000_000 && model_bytes(SUPERTONIC_MODEL) < model_bytes(SPEAK_MODEL) / 2);
+        assert!(is_listen_model(MOONSHINE_MODEL) && !is_listen_model(SUPERTONIC_MODEL));
+        for (_, sha) in PROGRAMS.iter().map(|(_, f, s)| (f, s)) {
+            assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()), "the program's pin is a SHA-256");
+        }
+        assert!(PROGRAMS.iter().all(|(_, f, _)| f.starts_with(PROGRAM)));
+    }
+
+    #[test]
+    fn a_voice_name_says_its_model_and_number_and_an_unknown_one_is_the_default() {
+        assert_eq!(voice_of("st_m1", SPEAK_MODEL), (SUPERTONIC_MODEL, "st_m1", 5));
+        assert_eq!(voice_of("bf_emma", SUPERTONIC_MODEL), (SPEAK_MODEL, "bf_emma", 21));
+        assert_eq!(voice_of("", SUPERTONIC_MODEL), (SUPERTONIC_MODEL, SUPERTONIC_DEFAULT, 1));
+        assert_eq!(voice_of("Rachel", SPEAK_MODEL), (SPEAK_MODEL, DEFAULT_VOICE, 3));
+        assert_eq!(SUPERTONIC_VOICES.len(), 10);
+    }
+
+    /// Writes each file of `model` at its size (and the program), as if it had been set up.
+    fn set_up(voice: &DeviceVoice, model: &str) {
+        std::fs::create_dir_all(voice.dir.join("models")).unwrap();
+        std::fs::write(voice.program_path(), b"program").unwrap();
+        for f in files(model) {
+            std::fs::File::create(voice.file_path(f)).unwrap().set_len(f.size).unwrap();
+        }
+    }
+
+    #[test]
+    fn what_is_set_up_listens_and_speaks_when_the_chosen_model_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
+        // Nothing set up: the choice stands, so Settings can offer to set it up.
+        assert_eq!(voice.pick_listener(MOONSHINE_MODEL), MOONSHINE_MODEL);
+        assert_eq!(voice.pick_voice("").0, SUPERTONIC_MODEL);
+        // Someone who set up Whisper base and Kokoro before Moonshine and Supertonic were the defaults keeps them.
+        set_up(&voice, "base.en");
+        set_up(&voice, SPEAK_MODEL);
+        assert_eq!(voice.pick_listener(MOONSHINE_MODEL), "base.en");
+        assert_eq!(voice.pick_voice(""), (SPEAK_MODEL, DEFAULT_VOICE, 3));
+        assert_eq!(voice.pick_voice("st_m2").0, SPEAK_MODEL, "a Supertonic voice with only Kokoro here speaks with Kokoro");
+        assert_eq!(voice.pick_voice("bf_emma"), (SPEAK_MODEL, "bf_emma", 21));
+        // Once Supertonic and Moonshine are set up, they are used, and a chosen Kokoro voice stays Kokoro.
+        set_up(&voice, MOONSHINE_MODEL);
+        set_up(&voice, SUPERTONIC_MODEL);
+        assert_eq!(voice.pick_listener(MOONSHINE_MODEL), MOONSHINE_MODEL);
+        assert_eq!(voice.pick_listener("small.en"), MOONSHINE_MODEL, "a chosen model that isn't here falls to one that is");
+        assert_eq!(voice.pick_voice(""), (SUPERTONIC_MODEL, SUPERTONIC_DEFAULT, 1));
+        assert_eq!(voice.pick_voice("bf_emma"), (SPEAK_MODEL, "bf_emma", 21));
+    }
+
+    #[test]
+    fn the_models_added_later_come_from_their_own_release_and_old_programs_are_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = DeviceVoice::new(dir.path().to_path_buf(), quiet());
+        assert_eq!(live.address("moonshine-tokens.txt"), format!("{RELEASE_0_4}moonshine-tokens.txt"));
+        assert_eq!(live.address("whisper-base.en-tokens.txt"), format!("{RELEASE}whisper-base.en-tokens.txt"));
+        let test = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), None);
+        assert_eq!(test.address("moonshine-tokens.txt"), "http://127.0.0.1:9/moonshine-tokens.txt", "a test serves every file itself");
+        for old in ["mobius-voice-0.3.1", "mobius-voice-0.3.2.exe"] {
+            std::fs::write(dir.path().join(old), b"old").unwrap();
+        }
+        std::fs::write(live.program_path(), b"new").unwrap();
+        std::fs::write(dir.path().join("voice.log"), b"").unwrap();
+        live.remove_old_programs();
+        let mut left: Vec<String> = std::fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, vec![live.program_path().file_name().unwrap().to_string_lossy().into_owned(), "voice.log".to_owned()]);
     }
 
     #[test]
@@ -946,6 +1160,52 @@ mod tests {
         assert_eq!(voice.speak("Ready.", "bf_emma", 1.0), first);
         assert!(started.elapsed() < Duration::from_millis(50));
         assert!(std::fs::read_dir(dir.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with("spoken-")));
+    }
+
+    /// The whole way with the real program and the models added in 0.4: Supertonic reads a sentence and Moonshine
+    /// writes it down again, each in the folder layout Mobius sets up. `MOBIUS_VOICE_PROGRAM` is the built program,
+    /// `MOBIUS_MOONSHINE` and `MOBIUS_SUPERTONIC` sherpa-onnx's folders, `MOBIUS_VOICE_MODELS` the one with
+    /// silero_vad.onnx.
+    #[test]
+    #[ignore = "needs the program, Moonshine and Supertonic"]
+    fn supertonic_speaks_and_moonshine_hears_it_with_the_real_program() {
+        let var = |k: &str| std::env::var_os(k).map(std::path::PathBuf::from);
+        let (Some(program), Some(moon), Some(tonic), Some(vad)) = (var("MOBIUS_VOICE_PROGRAM"), var("MOBIUS_MOONSHINE"), var("MOBIUS_SUPERTONIC"), var("MOBIUS_VOICE_MODELS")) else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("prog.gz".into(), "0".repeat(64))));
+        std::fs::create_dir_all(dir.path().join("models")).unwrap();
+        std::fs::copy(program, voice.program_path()).unwrap();
+        std::fs::copy(vad.join("silero_vad.onnx"), voice.file_path(&VAD)).unwrap();
+        for l in MOONSHINE.iter() {
+            std::fs::copy(moon.join(l.file.name.trim_start_matches("moonshine-")), voice.file_path(&l.file)).unwrap();
+        }
+        for l in SUPERTONIC.iter() {
+            std::fs::copy(tonic.join(l.file.name.trim_start_matches("supertonic-")), voice.file_path(&l.file)).unwrap();
+        }
+        assert!(voice.ready(MOONSHINE_MODEL) && voice.ready(SUPERTONIC_MODEL));
+        let got = voice.speak("Your meeting with Dana moved to 3:30 on Thursday.", "", 1.0);
+        assert_eq!(got["ok"], true, "{got}");
+        use base64::Engine as _;
+        let wav = base64::engine::general_purpose::STANDARD.decode(got["audio"].as_str().unwrap().trim_start_matches("data:audio/wav;base64,")).unwrap();
+        // Supertonic writes 44.1 kHz; listening takes 16 kHz, so it is brought down here as the window does.
+        let rate = u32::from_le_bytes(wav[24..28].try_into().unwrap());
+        let samples: Vec<i16> = wav[44..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let step = f64::from(rate) / f64::from(LISTEN_RATE);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
+        let down: Vec<i16> = (0..(samples.len() as f64 / step) as usize).map(|i| samples[((i as f64) * step) as usize]).collect();
+        let mut sixteen = silence(0);
+        for s in &down {
+            sixteen.extend_from_slice(&s.to_le_bytes());
+        }
+        let bytes = u32::try_from(down.len() * 2).unwrap();
+        sixteen[4..8].copy_from_slice(&(36 + bytes).to_le_bytes());
+        sixteen[40..44].copy_from_slice(&bytes.to_le_bytes());
+        let heard = voice.transcribe(&sixteen, MOONSHINE_MODEL, None);
+        assert_eq!(heard["ok"], true, "{heard}");
+        let text = heard["text"].as_str().unwrap().to_lowercase();
+        for word in ["meeting", "dana", "thursday"] {
+            assert!(text.contains(word), "{word} missing from {text}");
+        }
     }
 
     #[test]

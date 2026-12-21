@@ -3497,15 +3497,21 @@ export type MeetingEvent =
   | { kind: 'part'; index: number; start: number; seconds: number }
   | { kind: 'problem'; message: string }
   | { kind: 'ended'; seconds?: number; error?: string };
-/** The models for listening on this computer: Whisper quick, Whisper more accurate, or Parakeet v3, the most accurate
- * (25 European languages, found by itself) and the largest download. */
-export const LISTEN_MODELS = ['base.en', 'small.en', 'parakeet-v3'] as const;
+/** The models for listening on this computer: Moonshine v2, the quickest and lightest (English); Whisper base.en and
+ * small.en; or Parakeet v3, the most accurate (25 European languages, found by itself) and the largest download. */
+export const LISTEN_MODELS = ['moonshine', 'base.en', 'small.en', 'parakeet-v3'] as const;
 export type ListenModel = (typeof LISTEN_MODELS)[number];
 /** Listening on this computer: not set up, downloading, ready, or failed (`offline` when GitHub couldn't be reached). */
 /** A model Mobius runs in its own voice program: one to listen with, Kokoro to speak with, or the speaker models that
  * label who spoke in a meeting's transcript. */
 /** `studio` is the Studio voice: MOSS on this computer's NVIDIA card. */
-export type DeviceModel = ListenModel | 'kokoro' | 'speakers' | 'studio';
+/** `supertonic` is Supertonic 3, the light voice; `kokoro` is Kokoro. */
+export type DeviceModel = ListenModel | 'kokoro' | 'supertonic' | 'speakers' | 'studio';
+/** Supertonic 3's ten voices on this computer, by Mobius's own names. */
+export const SUPERTONIC_VOICES = [
+  { id: 'st_f1', label: 'Woman 1' }, { id: 'st_f2', label: 'Woman 2' }, { id: 'st_f3', label: 'Woman 3' }, { id: 'st_f4', label: 'Woman 4' }, { id: 'st_f5', label: 'Woman 5' },
+  { id: 'st_m1', label: 'Man 1' }, { id: 'st_m2', label: 'Man 2' }, { id: 'st_m3', label: 'Man 3' }, { id: 'st_m4', label: 'Man 4' }, { id: 'st_m5', label: 'Man 5' },
+] as const;
 /** Kokoro's English voices on this computer: its own names, American (a…) and British (b…). */
 export const KOKORO_VOICES = [
   { id: 'af_heart', label: 'Heart (American)' }, { id: 'af_bella', label: 'Bella (American)' }, { id: 'af_nicole', label: 'Nicole (American)' },
@@ -3717,7 +3723,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
