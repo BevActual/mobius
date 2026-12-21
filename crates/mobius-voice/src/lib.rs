@@ -35,6 +35,7 @@ use sherpa_onnx::{
     SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig, VadModelConfig, VoiceActivityDetector, Wave,
 };
 
+pub mod check;
 pub mod g2p;
 pub mod nano;
 pub mod tags;
@@ -175,6 +176,9 @@ pub enum Op {
         /// Nano's voice box: pitch, warmth, breath, expressiveness, another voice blended in (`voicebox.rs`).
         #[serde(default)]
         tune: Option<voicebox::Tune>,
+        /// Moonshine, to listen back to each Nano take and read again one with a slip (`check.rs`).
+        #[serde(default)]
+        check: Option<MoonshineFiles>,
         #[serde(default)]
         voice: i32,
         #[serde(default)]
@@ -339,6 +343,8 @@ pub struct Delivery {
     pub tune: voicebox::Tune,
     pub steps: Option<i32>,
     pub language: Option<String>,
+    /// Nano's takes are listened back to with this, and one with a slip read again.
+    pub check: Option<MoonshineFiles>,
 }
 
 /// Who speaks, as Mobius names it.
@@ -360,6 +366,8 @@ pub struct Listener {
     speakers: Option<(SpeakerFiles, OfflineSpeakerDiarization, SpeakerEmbeddingExtractor)>,
     voices: Voices,
     cores: usize,
+    /// The last line's takes, and the slips heard in the one kept.
+    takes: (usize, usize),
 }
 
 impl Listener {
@@ -618,9 +626,25 @@ impl Listener {
             if !said.chars().any(char::is_alphanumeric) {
                 return Err("There is nothing to read.".to_owned());
             }
-            self.mouth(voice)?;
-            let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
-            let samples = nano.read(&said, speaker, how.seed.unwrap_or(NANO_SEED), speed, &how.tune)?;
+            let seed = how.seed.unwrap_or(NANO_SEED);
+            let mut best: Option<(usize, Vec<f32>)> = None;
+            self.takes = (0, 0);
+            for take in 0..if how.check.is_some() { check::TAKES } else { 1 } {
+                self.mouth(voice)?;
+                let Some(Mouth::Nano(nano)) = self.mouth.as_mut() else { return Err("The voice could not be loaded.".to_owned()) };
+                let samples = nano.read(&said, speaker, seed.wrapping_add(7919 * take as u64), speed, &how.tune)?;
+                self.takes.0 = take + 1;
+                // A take that can't be listened to is kept as it is.
+                let slips = how.check.as_ref().and_then(|ear| self.heard(ear, &samples)).map_or(0, |heard| check::slips(&text, &heard));
+                if best.as_ref().is_none_or(|(fewest, _)| slips < *fewest) {
+                    best = Some((slips, samples));
+                }
+                if slips == 0 {
+                    break;
+                }
+            }
+            let (slips, samples) = best.unwrap_or_default();
+            self.takes.1 = slips;
             if samples.is_empty() || !sherpa_onnx::write(out, &samples, nano::SAMPLE_RATE) {
                 return Err("The voice could not write the sound.".to_owned());
             }
@@ -666,6 +690,22 @@ impl Listener {
         Ok(audio.samples().len() as f32 / audio.sample_rate().max(1) as f32)
     }
 
+    /// `speak`, then the seconds, the takes and the slips heard in the one kept, as the reply gives them.
+    pub fn handle_speak(&mut self, text: &str, voice: Voice<'_>, how: &Delivery, out: &str) -> Result<String, String> {
+        let seconds = self.speak(text, voice, 0, how, out)?;
+        Ok(format!("{seconds:.2} s of sound, {} takes, {} slips", self.takes.0, self.takes.1))
+    }
+
+    /// What the listening model hears in a take of Nano's (24 kHz).
+    fn heard(&mut self, ear: &MoonshineFiles, samples: &[f32]) -> Option<String> {
+        let sound = sherpa_onnx::LinearResampler::create(nano::SAMPLE_RATE, SAMPLE_RATE)?.resample(samples, true);
+        let recognizer = self.recognizer(&Ear::Moonshine(ear.clone()), "").ok()?;
+        let stream = recognizer.create_stream();
+        stream.accept_waveform(SAMPLE_RATE, &sound);
+        recognizer.decode(&stream);
+        stream.get_result().map(|r| r.text)
+    }
+
     /// Answer one request.
     pub fn handle(&mut self, request: Request) -> Value {
         match request.op {
@@ -681,7 +721,7 @@ impl Listener {
                     Err(message) => failed(&request.id, &message),
                 }
             }
-            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, tune, voice, speed, steps, language, out } => {
+            Op::Speak { text, kokoro, supertonic, nano, speaker, seed, tune, check, voice, speed, steps, language, out } => {
                 let chosen = match (&nano, &supertonic, &kokoro) {
                     (Some(files), ..) => match speaker.as_deref() {
                         Some(speaker) => Voice::Nano(files, speaker),
@@ -693,9 +733,9 @@ impl Listener {
                         return failed(&request.id, "Mobius did not say which voice to speak with.");
                     }
                 };
-                match self.speak(&text, chosen, voice, &Delivery { speed, seed, tune: tune.unwrap_or_default(), steps, language }, &out) {
+                match self.speak(&text, chosen, voice, &Delivery { speed, seed, tune: tune.unwrap_or_default(), steps, language, check }, &out) {
                     Ok(seconds) => {
-                        json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0 })
+                        json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0, "takes": self.takes.0, "slips": self.takes.1 })
                     }
                     Err(message) => failed(&request.id, &message),
                 }

@@ -349,6 +349,8 @@ pub struct DeviceVoice {
     /// The voice box for Nano (Settings' `speakTune`: pitch, warmth, breath, expressive, range, size, pauses, room,
     /// presence), as JSON.
     tune: Mutex<Value>,
+    /// Whether Mobius's voice listens back to each line with Moonshine and reads a slip again (`set_check`).
+    check: AtomicBool,
 }
 
 /// The longest line kept in `spoken`, in characters, and how many are kept.
@@ -376,7 +378,7 @@ impl DeviceVoice {
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
-        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()), tune: Mutex::new(Value::Null) }
+        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()), tune: Mutex::new(Value::Null), check: AtomicBool::new(false) }
     }
 
     /// Where `name` is downloaded from: a whole address as it is, or a file of the release (a later one for the
@@ -772,6 +774,12 @@ impl DeviceVoice {
     }
 
     /// The voice box Nano reads with from now on (`speakTune`); lines already made in another tune are made again.
+    /// Listening back: on when asked and Moonshine is the listener here, so checking never swaps a Whisper or
+    /// Parakeet listener out of memory.
+    pub fn set_check(&self, wanted: bool, listener: &str) {
+        self.check.store(wanted && listener == MOONSHINE_MODEL && self.ready(MOONSHINE_MODEL), Ordering::Relaxed);
+    }
+
     pub fn set_tune(&self, tune: &Value) {
         let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence"];
         let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
@@ -842,6 +850,10 @@ impl DeviceVoice {
             // The Studio voice, or the base voice chosen (its number, from 1, in `NANO_VOICES`).
             let speaker = usize::try_from(sid).ok().and_then(|n| n.checked_sub(1)).and_then(|n| NANO_VOICES.get(n)).map_or_else(|| f(4), |v| path(self.file_path(&v.file)));
             request["speaker"] = json!(speaker);
+            if self.check.load(Ordering::Relaxed) {
+                let m = |n: usize| path(self.file_path(&MOONSHINE[n].file));
+                request["check"] = json!({ "encoder": m(0), "decoder": m(1), "tokens": m(2) });
+            }
             if tune.is_object() {
                 let mut tune = tune;
                 // The mood goes as its file: Nano follows that recording's delivery.
@@ -1116,6 +1128,10 @@ mod tests {
         assert_eq!(*lock(&voice.tune), Value::Null, "only a mood Mobius has");
         voice.set_tune(&json!({}));
         assert_eq!(*lock(&voice.tune), Value::Null);
+        voice.set_check(true, MOONSHINE_MODEL);
+        assert!(!voice.check.load(Ordering::Relaxed), "not until Moonshine is set up");
+        voice.set_check(true, "base.en");
+        assert!(!voice.check.load(Ordering::Relaxed), "never with another listener, which it would push out of memory");
         assert_eq!(voice.address("nano-studio.nanovoice"), "https://x/nano-studio.nanovoice");
         let live = DeviceVoice::new(dir.path().to_path_buf(), quiet());
         assert_eq!(live.address("nano-studio.nanovoice"), format!("{RELEASE_0_5}nano-studio.nanovoice"));

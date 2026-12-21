@@ -365,6 +365,11 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <VoiceBox voice={preferences.speakVoice} tune={preferences.speakTune ?? {}} onChange={set} />
           </Row>
         )}
+        {preferences.speakWith === 'device' && model === 'nano' && (
+          <Row path={path('speak-check')} title="Listen back before speaking" description="Mobius listens to each line before playing it and reads it again if a word came out wrong. Uses Moonshine, when Mobius listens on this computer with it; a corrected line takes a second or two longer." highlight={highlight === 'speak-check'}>
+            <Toggle label="Listen back before speaking" checked={preferences.speakCheck ?? true} onChange={(speakCheck) => set({ speakCheck })} />
+          </Row>
+        )}
         {preferences.speakWith !== 'studio' && !(preferences.speakWith === 'device' && model === 'nano') && <Row path={path('speak-voice')} title="Voice" description={preferences.speakWith === 'device' ? `One of ${model === 'kokoro' ? "Kokoro's" : "Supertonic's"} voices on this computer.` : "The voice to speak with. Empty uses the server's own."} highlight={highlight === 'speak-voice'}>
           {preferences.speakWith === 'device'
             ? (model === 'kokoro'
