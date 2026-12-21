@@ -45,7 +45,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence. Defaults to false." } }, "required": ["path", "old", "new"] } }),
         json!({ "name": "files.move", "description": "Move or rename files and folders inside one folder of the workspace, all in one go (to tidy it: into folders by kind or date, or to clearer names). Paths are relative to that folder; folders are made as needed; nothing is ever replaced. A checkpoint is taken first, so the person sees every move and can undo them all. Answers what moved and `files`, how many files that is (counting those inside moved folders).", "capability": "files.write", "resource_arg": "folder",
-            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. Leave out with plan.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
+            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "rename": { "type": "object", "description": "Instead of moves: rename many loose files of the folder in one go, in name order (IMG_9 before IMG_10). `name` is the new name with {n} for the number (padded to the count, at least 2 digits: 01, 02), {name} for the old name without its ending and {ext} for its ending; the ending is kept when name has none. `match` picks the files, with * and ? (\"IMG_*.jpg\"; every loose file when left out); `start` is the first number (1).", "properties": { "name": { "type": "string" }, "match": { "type": "string" }, "start": { "type": "integer", "minimum": 0 } }, "required": ["name"] }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. Leave out with plan or rename.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
     ]
 }
 
@@ -1117,9 +1117,15 @@ impl Workspace {
                 if let Some(kinds) = kinds.as_ref().filter(|k| k.moves.is_empty()) {
                     return Ok(json!({ "moved": [], "files": 0, "checkpoint": false, "lines": kinds.lines(folder, 0) }).to_string());
                 }
-                let moves = match &kinds {
-                    Some(kinds) => &kinds.moves,
-                    None => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\"")?,
+                // rename: a numbered rename of many files, worked out here, so twenty photos are one short round.
+                let renames = match args.get("rename") {
+                    Some(rename) if !by_kind => Some(self.plan_rename(folder, rename)?),
+                    _ => None,
+                };
+                let moves = match (&kinds, &renames) {
+                    (Some(kinds), _) => &kinds.moves,
+                    (None, Some(renames)) => renames,
+                    (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or rename must be given")?,
                 };
                 if moves.len() > MAX_MOVES {
                     return Err(format!("at most {MAX_MOVES} moves at once"));
@@ -1183,6 +1189,53 @@ impl Workspace {
             }
             _ => Err("unknown tool".into()),
         }
+    }
+
+    /// The moves of a numbered rename (`files.move`'s `rename`): the folder's loose files that match, in natural name
+    /// order, each to `name` with {n}, {name} and {ext} filled in.
+    fn plan_rename(&self, folder: &str, rename: &Value) -> Res<Vec<Value>> {
+        let template = rename.get("name").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).ok_or("rename needs name, such as \"Lisbon {n}\"")?;
+        if template.contains('/') || template.contains('\\') {
+            return Err("rename's name is a file name, without folders".into());
+        }
+        let pattern = rename.get("match").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).unwrap_or("*");
+        let start = rename.get("start").and_then(Value::as_u64).unwrap_or(1);
+        let dir = self.inside(folder)?;
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .map_err(|_| "that folder is not there".to_owned())?
+            .filter_map(Result::ok)
+            .filter(|e| e.metadata().is_ok_and(|m| m.is_file()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.') && glob_matches(pattern, n))
+            .collect();
+        if names.is_empty() {
+            return Err(format!("no files in that folder match {pattern}"));
+        }
+        if names.len() > MAX_MOVES {
+            return Err(format!("{} files match: at most {MAX_MOVES} at once", names.len()));
+        }
+        names.sort_by(|a, b| natural_order(a, b));
+        let last = start + names.len() as u64 - 1;
+        let width = last.to_string().len().max(2);
+        let mut moves = Vec::with_capacity(names.len());
+        for (i, old) in names.iter().enumerate() {
+            let (stem, ext) = match old.rsplit_once('.') {
+                Some((stem, ext)) if !stem.is_empty() => (stem, ext),
+                _ => (old.as_str(), ""),
+            };
+            let n = format!("{:0width$}", start + i as u64);
+            let mut new = template.replace("{n}", &n).replace("{name}", stem).replace("{ext}", ext);
+            if !template.contains("{ext}") && !ext.is_empty() && !new.contains('.') {
+                new = format!("{new}.{ext}");
+            }
+            if !template.contains("{n}") && names.len() > 1 {
+                return Err("rename's name needs {n}, so each file gets its own name".into());
+            }
+            if new != *old {
+                moves.push(json!({ "from": old, "to": new }));
+            }
+        }
+        Ok(moves)
     }
 
     /// The moves that tidy `folder` by kind: each loose file into the folder for its kind, keeping its name. Folders
@@ -1252,6 +1305,59 @@ fn kind_of(name: &str) -> Option<&'static str> {
 }
 
 /// A tidy by kind, worked out before anything moves.
+/// Whether a file name fits a pattern with `*` (any run) and `?` (one character), case ignored.
+fn glob_matches(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let n: Vec<char> = name.to_lowercase().chars().collect();
+    let (mut pi, mut ni, mut star, mut mark) = (0, 0, None, 0);
+    while ni < n.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == n[ni]) {
+            pi += 1;
+            ni += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ni;
+            pi += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            ni = mark;
+        } else {
+            return false;
+        }
+    }
+    p[pi..].iter().all(|c| *c == '*')
+}
+
+/// Names in the order a person reads numbers in them: IMG_9 before IMG_10.
+fn natural_order(a: &str, b: &str) -> std::cmp::Ordering {
+    fn parts(s: &str) -> Vec<(bool, String)> {
+        let mut out: Vec<(bool, String)> = Vec::new();
+        for c in s.to_lowercase().chars() {
+            let digit = c.is_ascii_digit();
+            match out.last_mut() {
+                Some((d, run)) if *d == digit => run.push(c),
+                _ => out.push((digit, c.to_string())),
+            }
+        }
+        out
+    }
+    let (pa, pb) = (parts(a), parts(b));
+    for (x, y) in pa.iter().zip(pb.iter()) {
+        let order = match (x, y) {
+            ((true, x), (true, y)) => {
+                let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+                x.len().cmp(&y.len()).then_with(|| x.cmp(y))
+            }
+            ((_, x), (_, y)) => x.cmp(y),
+        };
+        if order != std::cmp::Ordering::Equal {
+            return order;
+        }
+    }
+    pa.len().cmp(&pb.len()).then_with(|| a.cmp(b))
+}
+
 #[derive(Default)]
 struct KindPlan {
     moves: Vec<Value>,
@@ -1848,6 +1954,28 @@ mod tests {
         assert!(lines.contains("2 files stayed where they were. Nothing was renamed or deleted"), "{lines}");
         let again: Value = serde_json::from_str(&ws.run("files.move", &json!({ "folder": "Downloads", "plan": "kind" })).unwrap()).unwrap();
         assert_eq!((again["files"].as_u64(), again["lines"].as_str()), (Some(0), Some("Downloads is already tidy: nothing needed moving.")));
+    }
+
+    #[test]
+    fn a_numbered_rename_is_planned_here_in_the_order_a_person_reads_the_names() {
+        let (_dir, ws) = setup();
+        let root = ws.root().join("Lisbon trip");
+        fs::create_dir_all(&root).unwrap();
+        for i in [9, 10, 1, 2] {
+            fs::write(root.join(format!("IMG_{i}.JPG")), format!("photo {i}")).unwrap();
+        }
+        fs::write(root.join("notes.txt"), "keep").unwrap();
+        let got: Value = serde_json::from_str(&ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "Lisbon {n}", "match": "img_*.jpg" } })).unwrap()).unwrap();
+        assert_eq!(got["files"], 4, "{got}");
+        for (n, i) in [("01", 1), ("02", 2), ("03", 9), ("04", 10)] {
+            assert_eq!(fs::read_to_string(root.join(format!("Lisbon {n}.JPG"))).unwrap(), format!("photo {i}"));
+        }
+        assert_eq!(fs::read_to_string(root.join("notes.txt")).unwrap(), "keep", "only the files that match");
+        // Every file one name: refused, as is a name with a folder in it or one that matches nothing.
+        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "Same" } })).is_err());
+        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "x/{n}" } })).is_err());
+        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "{n}", "match": "*.png" } })).is_err());
+        assert!(super::glob_matches("IMG_?.jpg", "img_1.JPG") && !super::glob_matches("IMG_?.jpg", "img_10.jpg") && super::glob_matches("*", "a"));
     }
 
     #[test]

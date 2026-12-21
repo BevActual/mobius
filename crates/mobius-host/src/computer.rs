@@ -711,8 +711,11 @@ impl Reflex {
             }
         }
         let text = text.strip_suffix(" please").unwrap_or(&text).trim().to_owned();
-        if let Some(found) = Self::find_press(&text) {
-            return Some(found);
+        if let Some(Reflex::FindPress(name)) = Self::find_press(&text) {
+            // The name as it was said: Windows finds a row of a long list (WPF's) only by its exact casing.
+            let lower = said.to_lowercase();
+            let as_said = (lower.len() == said.len()).then(|| lower.find(&name).map(|at| said[at..at + name.len()].to_owned())).flatten();
+            return Some(Reflex::FindPress(as_said.unwrap_or(name)));
         }
         let words: Vec<&str> = text.split_whitespace().collect();
         if words.len() > REFLEX_WORDS {
@@ -1632,7 +1635,8 @@ mod tests {
         assert_eq!(p("press down 40 times"), None, "a long run is a plan");
         assert_eq!(p("click down 3 times"), None);
         assert_eq!(p("find the iron rope in the list and click it"), Some(Reflex::FindPress("iron rope".into())));
-        assert_eq!(p("scroll to Settings and click it"), Some(Reflex::FindPress("settings".into())));
+        assert_eq!(p("Find Copper boots in the list and click it"), Some(Reflex::FindPress("Copper boots".into())), "as said, for Windows");
+        assert_eq!(p("scroll to Settings and click it"), Some(Reflex::FindPress("Settings".into())));
         assert_eq!(p("find the cheapest flight and click it"), None);
         assert_eq!(p("find my report"), None);
     }
