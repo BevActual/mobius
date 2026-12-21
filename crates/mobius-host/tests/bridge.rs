@@ -1655,7 +1655,7 @@ fn a_command_mobius_started_is_listed_read_and_stopped() {
 fn listening_on_this_computer_before_it_is_set_up_points_to_settings_and_says_what_it_would_download() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     let status = call(&b, "voice", "deviceStatus", json!([]));
-    assert_eq!((status["state"].as_str(), status["model"].as_str()), (Some("absent"), Some("base.en")), "{status}");
+    assert_eq!((status["state"].as_str(), status["model"].as_str()), (Some("absent"), Some("moonshine")), "{status}");
     assert!(status["bytes"].as_u64().unwrap() > 150_000_000);
     call(&b, "preferences", "set", json!([{ "listenWith": "device", "listenFallback": "off", "listenModel": "small.en" }]));
     assert_eq!(call(&b, "voice", "deviceStatus", json!([]))["model"], "small.en");
