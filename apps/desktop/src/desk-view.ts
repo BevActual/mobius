@@ -1,5 +1,6 @@
 import type { ScheduleInfo } from '@mobius/shared';
-import { dayLabel, daysFrom, longDateLabel, nearDayLabel, timeLabel, weekdayLabel } from './dates';
+import { localDate } from './calendar-view';
+import { dayLabel, daysFrom, nearDayLabel, timeLabel, weekdayLabel } from './dates';
 
 /** The words for the time of day the desk is read at. */
 export const partOfDay = (hour: number): string => (hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening');
@@ -10,14 +11,11 @@ export const deskGreeting = (now: Date): string => {
   return part === 'morning' ? 'Good morning' : part === 'afternoon' ? 'Good afternoon' : 'Good evening';
 };
 
-/** The line under the greeting: the date as the computer writes it, then only the counts that are not zero. */
-export function deskTitle(now: Date, counts: { waiting: number; working: number; changed: number }): string[] {
-  return [
-    longDateLabel(now, { year: false }),
-    counts.waiting > 0 ? `${counts.waiting} waiting for you` : '',
-    counts.working > 0 ? (counts.working === 1 ? 'Mobius is working' : `Mobius is working on ${counts.working}`) : '',
-    counts.changed > 0 ? `${counts.changed} ${counts.changed === 1 ? 'app' : 'apps'} changed` : '',
-  ].filter(Boolean);
+/** When an event of today is: "All day", "Now" once it has begun, or its time as the computer keeps its clock. */
+export function eventWhen(event: { start: string; allDay?: boolean }, now: Date): string {
+  if (event.allDay) return 'All day';
+  const start = localDate(event.start);
+  return start.getTime() <= now.getTime() ? 'Now' : timeLabel(start);
 }
 
 /** When a conversation was last active, in words: "Just now", "25 min ago", "3 hr ago" (as relative-time.ts says it), "Yesterday", "Monday", "2 Nov" (in the system's order). */

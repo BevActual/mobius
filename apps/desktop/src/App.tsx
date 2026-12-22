@@ -130,7 +130,7 @@ import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
-import { deskAppRows } from './desk-apps';
+import { deskAppRows, restOfToday } from './desk-apps';
 import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } from './launcher-widgets';
 import { useSame } from './use-same';
 import { dayOf } from './settings/usage-data';
@@ -1401,14 +1401,14 @@ export function App() {
         const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
         handoffs.start(result.id, title, undefined, undefined, `${CODE_TASK_ITEM}${task.project}`);
-        setToast(`Started on ${task.branch}, in a worktree of ${base}. It lands in your Inbox to review when done.`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on Home to review when done.`);
       })();
       return;
     }
     void conversation.assign(ask, [], 'home').then((result) => {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
-      setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
+      setToast('Started. Its progress is in the launcher, and it will be on Home when done.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
@@ -1475,7 +1475,7 @@ export function App() {
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
               setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
               handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, undefined, run.item);
-              setToast('Mobius is fixing the checks. It lands in your Inbox to commit and push.');
+              setToast('Mobius is fixing the checks. It will be on Home to commit and push.');
             }, true)
             : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
           {remove}
@@ -2565,7 +2565,7 @@ export function App() {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, undefined, key);
-      setToast(`Assigned to ${who}. It will be in your Inbox when done.`);
+      setToast(`Assigned to ${who}. It will be on Home when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any
@@ -3484,8 +3484,9 @@ export function App() {
             desk={(starters) => (
               <Desk
                 starters={starters}
-                // Tasks due are in the Inbox, each with Done and Later, so In your apps does not say them again.
+                // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
                 rows={deskAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
+                today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
                 onOpenTarget={openTarget}
                 changed={changed}
                 activity={activity}
@@ -3553,7 +3554,7 @@ export function App() {
                       const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
                       if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
                       handoffs.start(result.id, `Ability from ${run.ask}`, undefined, undefined, `${ABILITY_ITEM}${run.conversation}`);
-                      setToast('Mobius is writing it as an Ability. It will be in your Inbox to keep.');
+                      setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),
                   onDone: (run) => handoffs.drop(run.conversation),

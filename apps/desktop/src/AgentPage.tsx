@@ -95,7 +95,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
               <input type="text" value={draft.mailFrom ?? ''} maxLength={MAX_MAIL_FROM} spellCheck={false} placeholder="An address or a name, such as billing@ or Acme" onChange={(e) => setDraft({ ...draft, mailFrom: e.target.value })} />
             </label>
           )}
-          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you in the Inbox, and it never sends anything without asking.</span>}
+          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you on Home, and it never sends anything without asking.</span>}
           {starts === 'schedule' && (
             <span className="botform-when">
               <Segmented label="Which days" value={days} choices={DAYS} onChange={setDays} />

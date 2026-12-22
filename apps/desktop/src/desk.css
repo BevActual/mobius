@@ -1,6 +1,6 @@
 /* The desk: the Agent app's home in place of an empty conversation's greeting. One large title on the left with the
-   date and what is in flight under it, the suggestions as chips, then short sections of rows. It spans the message
-   box's column. */
+   date under it, then a few cards of rows: what needs the person, today, what Mobius is doing, then the rest. It spans
+   the message box's column. */
 .desk { display: none; }
 .chat.full[data-empty] .desk { display: block; container-type: inline-size; margin: 0; padding: 0 4px; text-align: left; }
 /* The desk is a size container, so it is given the message box's width rather than left to shrink inside the centred column. */
@@ -14,92 +14,95 @@
 /* The suggestions are chips: a hairline pill that fills on hover, each a button in the tab order. */
 .desk .starter { background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); color: var(--ink); }
 .desk .starter:hover { background: var(--soft); box-shadow: inset 0 0 0 var(--hairline-w) transparent; }
-.desk-group + .desk-group { margin-top: var(--sp-6); }
-/* Section headers in the sidebars' style: small, semibold, grey, sentence case. */
-.desk-head { margin: 0 0 var(--sp-1); padding-left: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: 0.01em; color: var(--muted); }
-/* Plain rows with a hairline between them, as in Mail's list: no card per row. */
-.desk-rows { list-style: none; margin: 0 -8px; padding: 0; display: flex; flex-direction: column; }
-.desk-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: none; box-shadow: none; color: var(--ink); text-align: left; transition: background var(--dur-fast) var(--ease); }
-button.desk-row:hover:not(:disabled) { background: var(--line-soft, var(--soft)); }
-button.desk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.desk-group + .desk-aside { margin-top: var(--sp-2); }
+.desk-group + .desk-group:not(.desk-aside) { margin-top: var(--sp-6); }
+/* A small grey heading over each card, as in Settings. */
+.desk-head { margin: 0 0 var(--sp-2); padding-left: 2px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: 0.01em; color: var(--muted); }
+/* One card per group, its rows parted by a hairline that starts at the words. */
+.desk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--card, var(--bg)); box-shadow: inset 0 0 0 var(--hairline-w) var(--hairline); }
+.desk-rows > li { position: relative; }
+.desk-rows > li + li::before { content: ""; position: absolute; top: 0; left: 50px; right: 0; height: var(--hairline-w); background: var(--hairline); }
+/* A row: the app's tile, what it is, a quieter line under it, and when at the end. */
+.desk-row { box-sizing: border-box; width: 100%; min-height: 50px; padding: 7px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); text-align: left; transition: background var(--dur-fast) var(--ease); }
+li.desk-row { display: flex; align-items: center; gap: var(--sp-2); }
+:is(button.desk-row, .desk-open) { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; grid-auto-rows: auto; align-content: center; column-gap: 12px; }
+.desk-open { flex: 1; min-width: 0; align-self: stretch; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; text-align: left; font: inherit; }
+:is(button.desk-row, .desk-open) > .desk-glyph { grid-row: 1 / span 2; grid-column: 1; align-self: center; }
+:is(button.desk-row, .desk-open) > .desk-name { grid-column: 2; }
+:is(button.desk-row, .desk-open) > .desk-text { grid-column: 2; }
+:is(button.desk-row, .desk-open) > :is(.desk-when, .desk-answer) { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+:is(button.desk-row, li.desk-row:has(.desk-open)):hover:not(:disabled) { background: var(--line-soft, var(--soft)); }
+button.desk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+.desk-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-control); }
 button.desk-row:disabled { opacity: 1; cursor: default; }
-/* Line icons, muted: an app is known by its shape, never a coloured tile. */
-.desk-row > svg.desk-glyph { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 0; background: none; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.desk-name { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); }
-.desk-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.desk-row[data-needs] .desk-text, .desk-row[data-working] .desk-text { text-align: left; }
-/* The one thing in an app worth a look ("Standup", "Ana Lopes"), between the app's name and its detail. */
-.desk-item { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); color: var(--ink); }
-.desk-item + .desk-text { flex: none; max-width: 45%; }
-/* The app's name is the meta, smaller and grey, so the item reads first. */
-.desk-row:has(.desk-item) .desk-name { width: 84px; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-regular); }
+/* The app's tile, as in the launcher and the tabs; Mobius's own mark and the clock stay plain. */
+.desk-glyph { box-sizing: border-box; flex: none; width: 24px; height: 24px; padding: 2px; color: var(--ink); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.desk-glyph[data-app]:not([data-app="agent"]) { padding: 4px; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; stroke-width: 1.8; }
+.desk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: 1.35; }
+.desk-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); line-height: 1.35; color: var(--muted); }
+.desk-when { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* "Show 3 more", under a card. */
+.desk-fold { margin: var(--sp-1) 0 0 2px; font-size: var(--fs-sm); color: var(--muted); }
 /* Answering in place: quiet buttons with a hairline; Allow is the one filled. */
-.desk-act { flex: none; height: 26px; padding: 0 10px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink); background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
+.desk-answer { display: inline-flex; align-items: center; border-radius: var(--radius-control); }
+:is(.desk-act, .desk-answer) { flex: none; height: 26px; padding: 0 10px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--ink); background: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .desk-act:hover:not(:disabled) { background: var(--line-soft, var(--soft)); }
-.desk-act[data-primary] { color: var(--on-accent); background: var(--accent); box-shadow: none; }
+:is(.desk-act[data-primary], .desk-answer) { color: var(--on-accent); background: var(--accent); box-shadow: none; }
 .desk-act[data-primary]:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
 /* An app Mobius changed carries the dashed Mobius edge until you look, as Mail marks a suggestion. */
-.desk-row[data-changed] { outline: 1px dashed var(--mobius); outline-offset: -3px; border-radius: var(--row-radius, 6px); }
+.desk-row[data-changed] { outline: 1px dashed var(--mobius); outline-offset: -4px; border-radius: 12px; }
+/* Later and Done come up with the row (hover, or the keyboard in it), so a list at rest is only what it lists. */
+@media (hover: hover) {
+  .desk-row[data-kind] > .desk-act { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .desk-row[data-kind]:is(:hover, :focus-within, :has([aria-expanded="true"])) > .desk-act { opacity: 1; }
+}
 .desk-row[data-changed] .desk-text, .desk-row[data-needs] .desk-text, .desk-row[data-working] .desk-text { color: var(--mobius); }
 /* The Agent app's message box: one hairline, as the Mobius panel's composer, not a double outline. */
 .chat.full .composer, html .chat.full .composer { border: 0; border-radius: var(--radius-panel); background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 .chat.full .composer:focus-within { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .chat.full .composer[data-working="agent"] { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--mobius) 55%, var(--line)); }
-/* The desk's last line on a short day: plain and warm, the same grey as the date line. */
-.desk-end { margin: var(--sp-6) 0 0; font-size: var(--fs-md); color: var(--muted); }
 
-/* Home is a reading page (Instrument, density): a column at most 680px wide, 15px body and 44px rows. The full
+/* Home is a reading page (Instrument, density): a column at most 680px wide. The full
    conversation, its composer and the strips above it share the column. */
 .chat.full[data-empty] .desk { max-width: var(--reading-w); }
 html .chat.full :is(.chat-scroll, .composer, .review-strip, .chat-sees, .turn-summary, .turn-history) { max-width: var(--reading-w); }
 .chat.full .turn-history { width: 100%; margin-left: auto; margin-right: auto; box-sizing: border-box; }
-.desk-row { min-height: 36px; }
-.desk-name, .desk-item, .desk .starter, .desk-end { font-size: var(--fs-reading); }
+.desk .starter { font-size: var(--fs-reading); }
 
-/* One row style in every section: 36px, no hairlines, the whole row one press, and a quiet word at its end on hover
-   that says what the press does (Open, Answer). Rows that answer in place (Now) keep their Allow or Stop beside it. */
-.desk-open { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; align-self: stretch; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; text-align: left; font: inherit; }
-li.desk-row:has(.desk-open) { padding-right: 4px; }
-li.desk-row:has(.desk-open:hover) { background: var(--line-soft, var(--soft)); }
-.desk-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-control); }
-.desk-open > svg.desk-glyph { flex: none; width: 16px; height: 16px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-:is(button.desk-row, .desk-open) { position: relative; }
-.desk-go { position: absolute; right: 8px; top: 50%; translate: 0 -50%; font-size: var(--fs-sm); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
-.desk-open .desk-go { right: 0; }
-/* The detail makes room for the word only while it shows, so the column lines up with the buttons at rest. */
-:is(button.desk-row, .desk-open) .desk-text { transition: margin-right var(--dur-fast) var(--ease); }
-:is(button.desk-row, .desk-open):is(:hover, :focus-visible) .desk-text { margin-right: 52px; }
-:is(button.desk-row, .desk-open):is(:hover, :focus-visible) .desk-go { opacity: 1; }
+/* What a press does ("Open"), at the row's end on hover; the time makes room for it only while it shows. */
+.desk-go { position: absolute; right: 14px; top: 50%; translate: 0 -50%; font-size: var(--fs-sm); color: var(--muted); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.desk-open .desk-go { right: 4px; }
+:is(button.desk-row, .desk-open) > .desk-when { transition: margin-right var(--dur-fast) var(--ease); }
+button.desk-row:is(:hover, :focus-visible):not(:disabled) > .desk-when { margin-right: 48px; }
+button.desk-row:is(:hover, :focus-visible):not(:disabled) > .desk-go, .desk-open:is(:hover, :focus-visible) > .desk-go { opacity: 1; }
+.desk-open:is(:hover, :focus-visible) > .desk-text { margin-right: 48px; }
 /* Get started: what to do, then why on a second line, then the buttons. */
 .desk-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 .desk-stack .desk-name { max-width: 100%; }
 .desk-sub { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk-moved .desk-sub, .desk-moved .desk-name { white-space: normal; max-width: none; }
-.desk-moved .desk-row { align-items: flex-start; }
-/* In your apps: the first thing, then how many more, quietly on the same line so every row is one line tall. */
+/* In your apps: the first thing, then how many more, quietly after it. */
 .desk-more { color: var(--muted); }
 .desk-more::before { content: " · "; }
 /* More below than fits above the message box: the page fades at its foot, so it reads as more to scroll to. */
 .chat.full[data-empty] .chat-scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 
-/* A two-line row (Get started): the icon sits on the first line, as every other row's does, not between the lines. */
-.desk-row[data-connect] { align-items: flex-start; padding-block: var(--sp-2); }
-.desk-row[data-connect] > svg.desk-glyph { margin-top: calc((1lh - 16px) / 2); font-size: var(--fs-reading); }
-.desk-row[data-connect] > .desk-act { align-self: center; }
+/* Get started: its words can run to a second line, so the row grows with them. */
+.desk-row[data-connect] { padding-block: var(--sp-2); }
+.desk-row[data-connect] > .desk-stack { margin-left: 4px; }
 /* Home's quick starts, just above the message box and lined up with it. */
 .chat.full .desk-starters { width: 100%; max-width: 760px; margin: 0 auto 8px; padding: 0 2px; }
-.desk-count { margin-left: var(--sp-1); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 
-/* The Inbox's own items: an overdue task says so in red; what is set aside folds under a quiet link. */
+/* An overdue task says so in red; what is set aside folds under a quiet link. */
 .desk-text[data-late] { color: var(--danger); }
-.desk-later-toggle { margin: var(--sp-1) 0 0 var(--sp-2); font-size: var(--fs-sm); }
+.desk-later-toggle { margin: var(--sp-1) 0 0 2px; font-size: var(--fs-sm); color: var(--muted); }
 .desk-row[data-later] .desk-name { color: var(--muted); }
 
 /* The morning brief: its row, then what it wrote, as a few plain lines under it. */
 .desk-row.desk-brief { flex-wrap: wrap; padding-bottom: 6px; }
-.desk-brief-text { flex-basis: 100%; margin: 0; padding: 0 8px 0 34px; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.desk-brief-text { flex-basis: 100%; margin: 0; padding: 0 8px 0 36px; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .desk-brief-text li { margin: 0; }
-.desk-brief-problem { flex-basis: 100%; padding-left: 34px; }
+.desk-brief-problem { flex-basis: 100%; padding-left: 36px; }
 /* The space the window is in, first on Home: its name, where its goal stands, and the way back to everything. */
 .desk-space .desk-head { display: flex; align-items: baseline; gap: var(--sp-2); }
 .desk-space-name { color: var(--ink); }

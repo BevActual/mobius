@@ -628,7 +628,7 @@ const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Mode
 export async function goToSection(shell: Page, name: string): Promise<void> {
   const under = UNDER_SECTION[name];
   await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: under ?? name, exact: true }).click();
-  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button', { name, exact: true }).click();
+  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').filter({ has: shell.getByText(name, { exact: true }) }).click();
 }
 
 /** Waits for the turn that is running to end, as a person must before the next message: while Mobius works the
