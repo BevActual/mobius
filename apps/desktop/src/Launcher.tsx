@@ -14,6 +14,11 @@ import { findSystemApps, findSystemCommands, folderOf, type LauncherSystem } fro
 import type { SystemFile } from '@mobius/shared';
 import { searchSettings, type SearchHit } from './settings/manifest';
 
+/** Whether a command's name, or the other words it is found by, start with what was typed. */
+export function commandStarts(command: { label: string; also?: string }, q: string): boolean {
+  return command.label.toLowerCase().startsWith(q) || (command.also ?? '').toLowerCase().startsWith(q);
+}
+
 /** Whether a settings hit is close enough to show in the launcher: a phrase of two or more words, or one word found in
  *  the setting's own name or where it is (not only in its description or search words). */
 export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: string): boolean {
@@ -108,7 +113,7 @@ interface Props {
   /** Ask Mobius with nothing typed: open the Mobius panel. */
   onOpenMobius?: () => void;
   /** Everything the menus can do now, to find by name. */
-  commands?: readonly { id: string; label: string; detail?: string; run: () => void }[];
+  commands?: readonly { id: string; label: string; detail?: string; also?: string; run: () => void }[];
   /** The pinned apps, in order (the person's choice). Ctrl+1 to Ctrl+9 open the first nine. */
   /** As saved: a name no longer an app (Search, folded into Ctrl+K) is left out. */
   pinned?: readonly string[];
@@ -723,15 +728,16 @@ export function Launcher({
       })),
       // The open app's own tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
       ...(tools?.(typed) ?? []).map<LauncherItem>(itemRow),
+      // A command whose name starts with what was typed comes before settings, pages and items that only mention it, so
+      // "set up" and Enter opens setup, not a setting about it, and typing
+      // "Save page to Read later" and Enter runs it, not the article saved there.
+      ...commands.filter((command) => q.length >= 4 && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
       // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
       // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
       // that is no app) is not taken for Docs' Typeface.
       ...(onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).slice(0, 4).map<LauncherItem>((hit) => ({
         id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
       })) : []),
-      // A command whose name starts with what was typed comes before pages and items that only mention it, so typing
-      // "Save page to Read later" and Enter runs it, not the article saved there.
-      ...commands.filter((command) => q.length >= 4 && command.label.toLowerCase().startsWith(q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
       // The computer's own apps, then its commands: below Mobius's apps, so "notes" still opens Notes.
       ...(system ? [
         ...findSystemApps(system.apps, typed).filter((a) => !APPS.some((m) => m.name.toLowerCase() === a.name.toLowerCase())).map<LauncherItem>((a) => ({ id: `sys-app-${a.id}`, kind: 'system', label: a.name, detail: 'App', run: () => system.open(a.id) })),
@@ -749,7 +755,7 @@ export function Launcher({
         run: () => onActivateTab(tab.id),
       })),
       ...(commands.length > 0
-        ? commands.filter((command) => has(`${command.label} ${command.detail ?? ''}`) && !(q.length >= 4 && command.label.toLowerCase().startsWith(q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
+        ? commands.filter((command) => has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
         : [{ id: 'new-tab', label: 'New tab', detail: 'Ctrl+T' }]
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),

@@ -205,6 +205,8 @@ test('a new person is set up in six screens, and setup does not come back once f
   await next.click();
   await setup.getByRole('button', { name: 'Start using Mobius' }).click();
   await expect(setup).toHaveCount(0);
+  // Home is where a new person starts.
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
   await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
 
   // With no AI chosen, the panel asks for one, and leads back to setup.
