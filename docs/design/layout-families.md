@@ -5,7 +5,8 @@ how other products that hold very different tools in one window answer that, mea
 rule: **share the system, let the layout come from the kind of work.** Photo is the first app changed to it
 (see "The pilot").
 
-Status: research, an audit and one pilot. Nothing else changes until the pilot has been judged.
+Status: the rule is in use. The list steps aside in Photo, Slides, Canvas and Design; what is left is under
+[If the pilot is liked](#if-the-pilot-is-liked).
 
 ## The question
 

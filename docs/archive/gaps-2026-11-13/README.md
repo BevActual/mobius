@@ -2,8 +2,8 @@
 
 > Copied from the claude.ai page "Mobius Design Gaps" on 14 November 2026, when the project moved to the repo. It is a
 > record of the review that drove the frame and app redesigns on 13 November. Since then every app has passed its
-> Instrument round, so don't work from it: the source of truth is [Instrument](../instrument.md) and the
-> [design rules](../rules.md).
+> Instrument round, so don't work from it: the source of truth is [Instrument](../../design/instrument.md) and the
+> [design rules](../design-rules.md).
 
 I compared main (13 November, after the flat frame, themes and panels stage 1) with the adopted mocks. I checked the daily
 apps in Light, Mid grey, Dark and Cool dark. In every picture the mock is on the left and main is on the right. The plan was

@@ -1,8 +1,9 @@
 # Adding an app
 
 What it takes to add an app to Mobius, from the first screen to the README picture. Whether something should be an
-app at all is decided first, by the test in the build plan ([A new app, or part of one that
-exists](../reference/build-plan.md)). This page starts once the answer is yes.
+app at all is decided first, by [the rule: app or
+feature](../design/shaping-mobius.md#the-rule-app-or-feature), and adding one is the owner's call. This page starts
+once the answer is yes.
 
 An app is spread over more places than its own file: the shell needs to know its name and icon, the agent needs to
 know its folder and what it may touch, and Review, Rewind and Search need to know how to name its files. Reader
@@ -11,8 +12,7 @@ and `reading/` to see every place below in a working app.
 
 ## Before you start
 
-- [ ] The new-app test is passed and recorded in the build plan, with a row in the
-  [Apps roadmap](../reference/apps-roadmap.md).
+- [ ] The rule says it is an app, the owner has agreed to it, and it has a page in [Design pages](../design/README.md).
 - [ ] Shared data goes in the core, not in the app. If the app holds something another app also needs (people,
   messages, events), the store lives in a crate and the app is one view of it.
 - [ ] It uses [Instrument](../design/instrument.md) from the first screen and only the [shared

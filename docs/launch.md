@@ -1,8 +1,7 @@
 # Launch checklist
 
-What has to be true before Mobius is shared beyond a few testers, and who does each part. The order and the reasons
-are in the [build plan](reference/build-plan.md#launch); this page only tracks the steps. Tick a box in the same pull
-request that makes it true. Nothing is posted publicly until Andrew says so.
+What has to be true before Mobius is shared beyond a few testers, and who does each part. This page only tracks
+the steps. Tick a box in the same pull request that makes it true. Nothing is posted publicly until Andrew says so.
 
 ## In order
 

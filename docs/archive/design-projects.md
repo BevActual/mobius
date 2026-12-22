@@ -1,5 +1,7 @@
 # Projects: status, target day, progress and updates
 
+> **History.** Projects was an app until 15 December 2026. A project is now a [space](../design/spaces.md).
+
 Projects follow Linear's projects (linear.app/docs/projects, "Project status", "Project progress", "Target dates"):
 each project says where the work stands, when it should be done, and how far it has come, set in place on its page.
 

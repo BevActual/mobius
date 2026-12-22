@@ -11,8 +11,10 @@ kept as written; a later ADR that changes an earlier one says so at the top of b
 | [0004](0004-conversation-and-agent-host.md) | The conversation, the agent host, and where the key lives | Accepted |
 | [0005](0005-tools-run-by-the-application.md) | Tools run by the application, and the browser tools | Accepted |
 | [0006](0006-local-models.md) | Finding, downloading and running local models | Accepted |
-| [0007](0007-tauri-shell-and-rust-apps.md) | Tauri shell, Rust apps, CEF for the browser | Accepted; current shell decision |
+| [0007](0007-tauri-shell-and-rust-apps.md) | Tauri shell, Rust apps, CEF for the browser | Accepted; which engine draws the window is changed by 0009 |
 | [0008](0008-shared-controls-on-base-ui.md) | Shared controls on Base UI, styled with tokens | Accepted |
+| [0009](0009-chromium-draws-the-window.md) | Chromium draws Mobius's own window; Tauri goes later | Accepted |
+| [0010](0010-a-server-people-run-themselves.md) | A server people run themselves, and optional accounts | Accepted |
 
 For how these fit together today, read [Architecture](../developers/architecture.md).
 

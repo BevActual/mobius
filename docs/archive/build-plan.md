@@ -1,8 +1,13 @@
 # Build plan
 
+> **History.** This was the plan of November 2026, last changed on 24 November. The threads and leads it names, its
+> queues and several of its decisions have been replaced since: accounts and a Mobius server, for example, now exist.
+> Direction is in the [roadmap](../roadmap.md), how to work on Mobius in [Contributing](../../CONTRIBUTING.md), and what
+> is an app and what is a feature in [Shaping Mobius](../design/shaping-mobius.md#the-rule-app-or-feature).
+
 The one plan above every other plan: what Mobius is working on now, in what order, who owns each part and what waits
 on what. The orchestrator keeps this page. The public direction is the [Roadmap](../roadmap.md); the detail for each
-app is the [Apps roadmap](apps-roadmap.md) and, for Music, the [Music roadmap](music-roadmap.md). When those pages and
+app is the [Apps roadmap](apps-roadmap.md) and, for Music, the [Music roadmap](../reference/music-roadmap.md). When those pages and
 this one disagree about order or ownership, this page wins and the other page gets corrected.
 
 ## Direction
@@ -13,7 +18,7 @@ this one disagree about order or ownership, this page wins and the other page ge
 - **Connect to what people already run.** Each app works with the services and the infrastructure a person or a team
   already has, their own servers included, through open standards first. Mobius never requires a Mobius account or a
   Mobius server. See [Connections](#connections).
-- **One look.** [Instrument](../design/instrument.md) and the [design rules](../design/rules.md) decide how everything
+- **One look.** [Instrument](../design/instrument.md) and the [design rules](design-rules.md) decide how everything
   looks. Apps never hand-build the panel, the composer, slots, cards, drawings or controls.
 - **The Mobius panel is just Mobius.** It has no tabs and holds only Mobius: the chat, its cards and slots, and the
   composer. An app's own panels (Format, Device, Inspector, Outline, Highlights) live elsewhere in the frame.
@@ -60,7 +65,7 @@ Work is taken in this order. A lower line never holds up a higher one.
 2. **Build the product.** Finishing apps, the shell and connections comes first (Andrew, 18 November 2026: "focus on
    getting it done instead of constantly running a demo"). Features are tested directly with unit and end-to-end tests;
    there is no scripted demo story, made-up team or per-app demo moment to keep working (Andrew, 22 November 2026:
-   "we can just test things without that"). The old demo plan is in the [archive](../archive/demo-plan.md).
+   "we can just test things without that"). The old demo plan is in the [archive](demo-plan.md).
 3. **One wording and one set of controls everywhere.** The Permission names, shared selects and shared date fields
    replace what is left of the old ones, in the apps and in the docs.
 4. **The shell pieces apps are waiting on,** in the order under [Shell queue](#shell-queue).
@@ -80,14 +85,14 @@ Teams chats and Telegram (#537, #548, #583 to #591), the tray (#589), an install
 
 | Item | Owner | Status |
 | --- | --- | --- |
-| **Current focus: the panel look** (Andrew approved 22 November 2026, "we will need to design mobius around this"): [spec](../design/panel-look.md). 1. Design lead: library pieces (icon tool group with key tooltips, panel header, floating change bar, Waiting-for-you card), then mocks for Home, Calendar, Tasks, Notes, Docs, then the rest. 2. Builder: the shared frame (panels on the frame, centred tool row, Mobius and Comments icons, dark tokens, indigo only for Mobius). 3. Apps lead: one pull request per app on top, Mail first, then Music's browser, Browser, Settings | Design lead, Builder, Apps lead | Starting |
+| **Current focus: the panel look** (Andrew approved 22 November 2026, "we will need to design mobius around this"): [spec](design-panel-look.md). 1. Design lead: library pieces (icon tool group with key tooltips, panel header, floating change bar, Waiting-for-you card), then mocks for Home, Calendar, Tasks, Notes, Docs, then the rest. 2. Builder: the shared frame (panels on the frame, centred tool row, Mobius and Comments icons, dark tokens, indigo only for Mobius). 3. Apps lead: one pull request per app on top, Mail first, then Music's browser, Browser, Settings | Design lead, Builder, Apps lead | Starting |
 | Messages becomes Mobius's own Slack or Teams on Matrix (Andrew agreed 22 November 2026; plan in the project files, `design/messages-plan.md`): 1. the rail and one list of every chat (Apps lead); 2. a local Mobius space on an embedded Conduit-family homeserver, MIT or Apache code only, never Synapse, Element or Element Call, with a licence check in CI (Builder); 3. agents as members; 4. one-to-one calls; 5. teams, which waits on Andrew (solo accounts only for now) | Apps lead, Builder | Next, after the panel look's first apps and the engine milestone |
 | Polish each app's UI and UX, one app at a time: the Design lead reviews the app on `main` and sends findings, the Apps lead fixes them in one pull request | Design lead, Apps lead | First pass done 21 November 2026: all 17 apps, #649 to #669. Left: a tooltip on Files' sidebar counts |
 | Fixes from Andrew using the installed build every day | Apps lead, Builder for the shell | Ongoing, ahead of the polish pass |
 | The Builder's queue below: speed, then accessibility | Builder | Next |
 | Launcher step 7, and the first-run screens' look | Design lead | Building |
-| Music parity with Ableton, native engine first (Andrew, 21 November 2026): [plan](music-parity.md). The Builder builds a Rust audio engine (first milestone: play what Music plays today); the Apps lead does the layout, real clips in the song format and note tools; the Design lead the meters and Music controls | Builder, Apps lead, Design lead | Starting |
-| Sign-in for Google, Microsoft (with Teams chats) and Dropbox; Telegram keys | Builder | Built; waits on Andrew ([drive sign-in](drive-sign-in.md), [messages sign-in](messages-sign-in.md)) |
+| Music parity with Ableton, native engine first (Andrew, 21 November 2026): [plan](../reference/music-parity.md). The Builder builds a Rust audio engine (first milestone: play what Music plays today); the Apps lead does the layout, real clips in the song format and note tools; the Design lead the meters and Music controls | Builder, Apps lead, Design lead | Starting |
+| Sign-in for Google, Microsoft (with Teams chats) and Dropbox; Telegram keys | Builder | Built; waits on Andrew ([drive sign-in](../reference/drive-sign-in.md), [messages sign-in](../reference/messages-sign-in.md)) |
 | Clips and the reel | Launch | At launch, after one real-model run of each moment |
 
 ## Shell queue
@@ -100,7 +105,7 @@ minimise to tray (#688), the language setting (#692)) is on `main`.
 | Order | Piece | Who waits | Status |
 | --- | --- | --- | --- |
 | 1 | Shell fixes from Andrew's daily use | Andrew | Ongoing, ahead of everything |
-| 2 | Music's native audio engine in Rust: see [Music parity](music-parity.md) | Music | Next |
+| 2 | Music's native audio engine in Rust: see [Music parity](../reference/music-parity.md) | Music | Next |
 | 2b | Messages: a local Mobius space on an embedded Conduit-family homeserver, with the licence check in CI | Messages | After the current engine milestone |
 | 3 | Unstable tests in [testing](../developers/testing.md): three sightings makes one a blocker | Every pull request | Ongoing |
 | 4 | Video: a first cut | Video's moment | Waits on footage |
@@ -258,7 +263,7 @@ failure came from pull requests that passed apart; it comes back if one does.
 
 | Page | What is out of date | Owner |
 | --- | --- | --- |
-| [The bar for each app](app-bar.md) | Polish is described as "feels like an Apple app". It should point at Instrument. | Design lead, fixed in #242 |
+| [The bar for each app](../reference/app-bar.md) | Polish is described as "feels like an Apple app". It should point at Instrument. | Design lead, fixed in #242 |
 
 ## Launch
 
@@ -273,7 +278,7 @@ What has to be true before Mobius is shared widely. The Launch lead keeps the ch
 | The name: Mobius Workspace at mobiusworkspace.com ([below](#the-name)) | Launch | Andrew: registering the domain; a trademark attorney's clearance before any filing or branding spend |
 | Signed Windows installer | Builder | Andrew: the SignPath application |
 | v0.1.0 published | Builder | Andrew: Publish on the draft release |
-| Google and Microsoft calendar sign-in | Builder | Both built, tested against a pretend Google and a pretend Microsoft Graph. Both wait on Andrew registering Mobius ([what it needs](calendar-sign-in.md)) |
+| Google and Microsoft calendar sign-in | Builder | Both built, tested against a pretend Google and a pretend Microsoft Graph. Both wait on Andrew registering Mobius ([what it needs](../reference/calendar-sign-in.md)) |
 
 ### The name
 
@@ -294,8 +299,8 @@ Nextcloud, a home machine. Open standards come before one-off integrations, so o
 
 | App | Connects today | Next, in this order | Owner |
 | --- | --- | --- | --- |
-| Mail | Any provider over IMAP and SMTP, with ready-made settings for the common ones | Sign-in for Google and Microsoft accounts, waiting on Andrew registering Mobius ([steps](drive-sign-in.md)) | Builder |
-| Calendar | CalDAV (iCloud, Fastmail, Nextcloud, any server), subscribed links, its own files | Google and Microsoft sign-in | Builder, waiting on Andrew registering Mobius with each ([steps](drive-sign-in.md)) |
+| Mail | Any provider over IMAP and SMTP, with ready-made settings for the common ones | Sign-in for Google and Microsoft accounts, waiting on Andrew registering Mobius ([steps](../reference/drive-sign-in.md)) | Builder |
+| Calendar | CalDAV (iCloud, Fastmail, Nextcloud, any server), subscribed links, its own files | Google and Microsoft sign-in | Builder, waiting on Andrew registering Mobius with each ([steps](../reference/drive-sign-in.md)) |
 | Files | The workspace folder on this computer; WebDAV, S3-style, Dropbox, OneDrive and SharePoint drives you browse, open from and copy to; two-way sync of chosen folders with any of them. Dropbox, OneDrive and SharePoint work once Andrew registers Mobius with each | See [Drives](#drives) below | Builder for the connection, Apps lead for Files |
 | Tasks | Its own files | Task lists over CalDAV, so tasks sync with the same servers as Calendar (next after contacts) | Builder, Apps lead |
 | Models | A dozen services, sign-in with ChatGPT or Claude, OpenRouter, local models, and any server that speaks the common chat format | Nothing scheduled | Builder |
@@ -314,9 +319,9 @@ Mobius reads a drive freely and asks before every change on one. In order:
 | 1 | WebDAV: Nextcloud, ownCloud, a NAS, Fastmail Files | A server address and an app password | Have |
 | 2 | Two-way sync of chosen workspace folders with a drive, so Notes, Docs and the rest can live on a server. The local folder stays the working copy; a conflict keeps both. | Nothing | Have: on `main` since 15 November 2026, soaked nightly against Nextcloud and wsgidav |
 | 3 | S3-style storage (Amazon S3, Backblaze B2, Cloudflare R2, MinIO) | Keys the person pastes; no registration | Have: browse, copy and sync, with multipart upload for big files |
-| 4 | Dropbox | Andrew registering Mobius with Dropbox ([steps](drive-sign-in.md#dropbox)) | Built: browse, copy and sync, tested against a pretend Dropbox. Says it isn't set up until the app key is in the build |
-| 5 | OneDrive and SharePoint | Andrew registering Mobius with Microsoft, the same registration Calendar sign-in needs ([steps](drive-sign-in.md#microsoft)) | Built: browse, copy and sync, SharePoint libraries from their link, tested against a pretend Microsoft Graph. Says it isn't set up until the client id is in the build |
-| 6 | Google Drive: the files people pick (`drive.file`, Andrew's choice on 16 November 2026), opened through Google's picker; no folder browsing or sync. Whole-Drive access is a later decision, because Google requires a paid security assessment every year for it | Andrew registering Mobius with Google ([steps](drive-sign-in.md#google)). Testing works now; publishing needs a domain | Waiting on the registration; the picker flow is built after the contacts store |
+| 4 | Dropbox | Andrew registering Mobius with Dropbox ([steps](../reference/drive-sign-in.md#dropbox)) | Built: browse, copy and sync, tested against a pretend Dropbox. Says it isn't set up until the app key is in the build |
+| 5 | OneDrive and SharePoint | Andrew registering Mobius with Microsoft, the same registration Calendar sign-in needs ([steps](../reference/drive-sign-in.md#microsoft)) | Built: browse, copy and sync, SharePoint libraries from their link, tested against a pretend Microsoft Graph. Says it isn't set up until the client id is in the build |
+| 6 | Google Drive: the files people pick (`drive.file`, Andrew's choice on 16 November 2026), opened through Google's picker; no folder browsing or sync. Whole-Drive access is a later decision, because Google requires a paid security assessment every year for it | Andrew registering Mobius with Google ([steps](../reference/drive-sign-in.md#google)). Testing works now; publishing needs a domain | Waiting on the registration; the picker flow is built after the contacts store |
 | 7 | Network shares (SMB) | Nothing | Later |
 
 Cloud drives sign in on the service's own page and Mobius keeps only the token, in the system's secret store. Sync is

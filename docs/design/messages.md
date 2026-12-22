@@ -1,7 +1,7 @@
 # Messages
 
-Messages is Mobius's own Slack or Teams, built on Matrix (Andrew agreed 22 November 2026; see the
-[build plan](../reference/build-plan.md)). This page is its design: how the app looks and behaves in the
+Messages is Mobius's own Slack or Teams, built on Matrix (Andrew agreed 22 November 2026; how chat
+and calls are built is in [our own chat and calls](own-chat-and-calls.md)). This page is its design: how the app looks and behaves in the
 [design guide](guide.md). The model is Slack ([help](https://slack.com/help)) for the shape and Linear for the
 calm; where this page and the guide disagree, the guide wins.
 
