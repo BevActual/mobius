@@ -59,6 +59,8 @@
 .sheet-page .sheet-table td[data-b] { font-weight: var(--fw-semibold); }
 .sheet-page .sheet-table td[data-i] { font-style: italic; }
 .sheet-page .sheet-table td[data-u] { text-decoration: underline; text-underline-offset: 2px; }
+/* On a protected sheet, the cells left open to fill in. */
+.sheet-page .sheet-table td[data-open] { background: color-mix(in srgb, var(--c-blue) 9%, transparent); }
 .sheet-page .sheet-table td[data-fill] { background: var(--cell-fill); }
 .sheet-page .sheet-table td[data-ink] { color: var(--cell-ink); }
 .sheet-page .sheet-table td[data-align='left'] { text-align: left; }

@@ -7,11 +7,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
+import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Checkbox, Dialog, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   FORM_TEMPLATES, KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
@@ -93,13 +93,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     lastEdit.current = typing ?? null;
     notes.edit(text);
   }, [notes, history]);
-  const historyNow = useRef(history);
-  historyNow.current = history;
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { lastEdit.current = null; historyNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { lastEdit.current = null; historyNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.forms-view', () => { lastEdit.current = null; history.undo(); }, () => { lastEdit.current = null; history.redo(); });
 
   if (!notes.page || !path) {
     return (

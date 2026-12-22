@@ -6,10 +6,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
-import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
+import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
@@ -81,13 +81,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   const [databases, setDatabases] = useState<string[]>([]);
   const [books, setBooks] = useState<string[]>([]);
   const history = useUndo('notebook', path, notes.text, notes.edit);
-  const historyNow = useRef(history);
-  historyNow.current = history;
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.notebook-view', () => history.undo(), () => history.redo());
   // The databases SQL cells can read, for the Ask dialog and a cell's "which database?".
   useEffect(() => { void window.mobius.databases?.list().then((l) => setDatabases(l.map((d) => d.name))).catch(() => setDatabases([])); }, [path]);
   useEffect(() => { if (window.mobius.sheets?.sql) void workbooks().then(setBooks); }, [path]);

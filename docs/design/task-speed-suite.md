@@ -117,7 +117,7 @@ were offered a different set of tools, and the model server's log shows it read 
 whole prompt again (11,000 to 13,600 tokens in 2.8 to 3.4 s), even the half that was the same. A round that only added to
 the prompt read 24 tokens in 83 ms.
 
-What changed, still to be measured on the PC:
+What changed (PR 1739):
 
 - `files.rename` is a tool of its own: a folder, a name with {n} and which files.
 - `files.list` says how many things each folder holds and its first names; a path that is not there is answered with
@@ -130,3 +130,26 @@ What changed, still to be measured on the PC:
 - On Home, with a window of 32,000 tokens or more, Sheets' tools are always offered (2,300 tokens), and photos named
   together with a file, folder, rename or move do not bring in the photo editing tool. Every task of the suite is now
   offered the same tools.
+
+Measured on the PC (6767446, median of 3): score 100, 11 of 11 right in all 33 runs. Only the warm-up read the whole
+prompt; no later request read more than 1,500 tokens again.
+
+| Task | 0.1.41 | PR 1739 | New target |
+|---|---|---|---|
+| answer | 1.1 s | 1.3 s | 1.0 s |
+| note-find | 1.4 s | 1.8 s | 1.5 s |
+| note-new | 2.8 s | 2.2 s | 2.0 s |
+| task-add | 2.1 s | 2.1 s | 1.5 s |
+| tasks-from-note | 6.4 s | 5.8 s | 3.0 s |
+| event-add | 2.3 s | 1.9 s | 1.5 s |
+| sheet-question | 4.1 s | 1.5 s | 1.5 s |
+| sheet-total | 4.3 s | 4.4 s | 2.5 s |
+| files-rename | 15.3 s | 3.6 s | 2.5 s |
+| doc-summary | 7.1 s | 4.8 s | 3.0 s |
+| chain | 7.7 s | 5.3 s | 3.5 s |
+
+With every task at 100 the old targets could no longer show a gain, so they are tighter from here on. A score printed
+by an earlier run is not comparable with a new one; `compare.mjs` scores every run again with today's targets.
+
+The server held 65,536 tokens while Mobius planned for 128,000. After a first reply, a server on this computer is now
+asked how much its model holds (`/props` of llama.cpp, `max_model_len` of vLLM, `context_length` of Ollama).
