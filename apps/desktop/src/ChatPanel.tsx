@@ -519,7 +519,7 @@ export interface ChatPanelProps {
   /** Little Mobius: the chat in a small window of its own. */
   onPopOut?: () => void;
   /** Settings, Voice: where listening and speaking are chosen. */
-  onOpenVoice?: () => void;
+  onOpenVoice?: (at?: 'listening') => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
   /** The space this chat will join at its first message (Home in a space): the Permission control shows its rules. */

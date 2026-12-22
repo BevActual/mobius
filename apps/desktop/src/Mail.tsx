@@ -27,7 +27,7 @@ import './mail.css';
 import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
-import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
+import { earlierIn, fileKind, previewFor, sizeWords, type Thread, toneOf } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
@@ -162,7 +162,6 @@ export const BOX_NAMES: Record<MailBox, string> = { inbox: 'Inbox', sent: 'Sent'
 
 const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 /** One of eight colors for a person, always the same one: their face in the list and on their mail. */
-const toneOf = (email: string) => { const n = [...email.toLowerCase()].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0; return (n ^ (n >>> 15)) % 8; };
 const shownName = (p: { name: string; email: string }) => p.name || p.email;
 
 

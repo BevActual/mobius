@@ -74,3 +74,6 @@ export function previewFor(subject: string, preview: string): string {
   if (said.length < 4 || !text.toLowerCase().startsWith(said.toLowerCase())) return preview;
   return text.slice(said.length).replace(/^[\s.:;,!?|·—–-]+/, '');
 }
+
+/** Which of the eight face colors (mail.css) a sender has: always the same one, 0 to 7. */
+export const toneOf = (email: string) => { const n = [...email.toLowerCase()].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0; return ((n ^ (n >>> 15)) >>> 0) % 8; };

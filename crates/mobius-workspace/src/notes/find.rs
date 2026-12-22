@@ -49,10 +49,13 @@ pub(crate) fn words_of(query: &str) -> Vec<String> {
         .collect()
 }
 
+/// The longest note given whole, in characters: about 400 tokens.
+const WHOLE_CHARS: usize = 1_500;
+
 impl Notes {
     /// The notes that hold the most of `query`'s words, a word in the title counting for more, the newest first among
     /// equals; at most `most`. Each with its path in the workspace (for files.read), title, notebook, the words it
-    /// holds and up to three lines with them, by number.
+    /// holds and up to three lines with them, by number. A short first note has its whole text instead of lines.
     pub fn find(&self, query: &str, most: usize) -> Res<Value> {
         let words = words_of(query);
         if words.is_empty() {
@@ -111,6 +114,16 @@ impl Notes {
         }
         found.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
         let total = found.len();
+        // The best one is what the model reads next nearly every time. A short one comes whole, which saves that step.
+        if let Some((_, _, best)) = found.first_mut()
+            && let Some(text) = best["path"].as_str().and_then(|p| fs::read_to_string(self.root.parent()?.join(p)).ok())
+            && text.chars().count() <= WHOLE_CHARS
+        {
+            best["whole"] = json!(text);
+            if let Some(best) = best.as_object_mut() {
+                best.remove("lines");
+            }
+        }
         Ok(json!({
             "words": words,
             "notes": found.into_iter().take(most.clamp(1, MOST)).map(|f| f.2).collect::<Vec<_>>(),
@@ -150,7 +163,7 @@ mod tests {
         write(
             &notes,
             "Work/Pricing.md",
-            "# Pricing\n\nWe decided on $12 a month.\n\nOld idea: $10.\n",
+            &format!("# Pricing\n\nWe decided on $12 a month.\n\nOld idea: $10.\n\n{}\n", "More about it. ".repeat(120)),
         );
         write(
             &notes,
@@ -174,7 +187,12 @@ mod tests {
             found[0]["lines"][1],
             json!({ "line": 3, "text": "We decided on $12 a month." })
         );
+        assert!(found[0].get("whole").is_none(), "a long note is read with files.read");
         assert_eq!(found[1]["title"], "Standup");
+        assert!(found[1].get("whole").is_none(), "only the first comes whole");
+        let oats = notes.find("oats", 5).unwrap();
+        assert_eq!(oats["notes"][0]["whole"], "# Groceries\n\n- Oats\n");
+        assert!(oats["notes"][0].get("lines").is_none());
         assert!(notes.find("  ?  ", 5).is_err());
         assert_eq!(notes.find("pricing", 1).unwrap()["more"], 1);
     }

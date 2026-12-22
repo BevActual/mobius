@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { WorkTabsSpec } from './AppFrame';
 import { PointMenu, useMenuCounted } from './Menu';
 import { WorkHead, WorkSpaceRest, spaceOf, tabEntries } from './work-menus';
-import { tileGoes, tileName, tilesOf, type WorkTile } from './work-tiles';
+import { tileGoes, tileMoves, tileName, tilesOf, type WorkTile } from './work-tiles';
 
 /**
  * Open work at the left, on the one-row bar (docs/design/guide.md, Open work): one icon for each app with something
  * open, with a count when that is more than one. A click goes to the app where it was left; resting the pointer on an
- * icon, or a click on the app already showing, lists what it has open by name.
+ * icon, or a click on the app already showing, lists what it has open by name. An icon is dragged to its place among the
+ * others, or moved with Alt and the arrows.
  */
 const OPEN_MS = 320;
 const CLOSE_MS = 220;
+/** From one icon to the next with a list open: long enough to cross an icon on the way down to the list. */
+const NEXT_MS = 160;
 
 export function WorkTiles({ work }: { work: WorkTabsSpec }) {
   const space = spaceOf(work);
@@ -30,12 +33,54 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
   const open = (app: string, from: HTMLElement, keys: boolean) => {
     window.clearTimeout(timer.current);
     const r = from.getBoundingClientRect(), edge = row.current?.getBoundingClientRect();
-    setList({ app, x: edge?.left ?? r.left, y: r.bottom + 6, keys });
+    // Under the last row of icons, so the list never stands over one of them.
+    setList({ app, x: edge?.left ?? r.left, y: (edge?.bottom ?? r.bottom) + 2, keys });
   };
   const shown = list ? tiles.find((t) => t.app === list.app) ?? null : null;
   useMenuCounted(shown !== null);
 
+  const move = (app: string, to: number) => { for (const m of tileMoves(work.tabs, tiles, app, to)) work.move(m.id, m.to); };
+  // The window hears the drag, with the order as it is now: a pointer leaves a small icon within a few pixels.
+  const now = useRef({ tiles, move });
+  now.current = { tiles, move };
+  const [dragging, setDragging] = useState<string | null>(null);
+  const dragged = useRef(false);
+  const letGo = useRef<(() => void) | null>(null);
+  useEffect(() => () => letGo.current?.(), []);
+  const hold = (app: string, e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    letGo.current?.();
+    dragged.current = false;
+    const from = { x: e.clientX, y: e.clientY };
+    const pull = (ev: PointerEvent) => {
+      if (!dragged.current) {
+        if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 6) return;
+        dragged.current = true;
+        window.clearTimeout(timer.current);
+        setList(null);
+        setDragging(app);
+      }
+      const over = [...(row.current?.querySelectorAll('[role="tab"]') ?? [])].findIndex((el) => { const r = el.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; });
+      const { tiles, move } = now.current;
+      if (over >= 0 && tiles[over] && tiles[over].app !== app) move(app, over);
+    };
+    const done = () => {
+      window.removeEventListener('pointermove', pull);
+      window.removeEventListener('pointerup', done);
+      window.removeEventListener('pointercancel', done);
+      letGo.current = null;
+      setDragging(null);
+      // The click that ends a drag does not choose the app; one let go elsewhere brings no click to swallow.
+      window.setTimeout(() => { dragged.current = false; }, 0);
+    };
+    letGo.current = done;
+    window.addEventListener('pointermove', pull);
+    window.addEventListener('pointerup', done);
+    window.addEventListener('pointercancel', done);
+  };
+
   const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number, tile: WorkTile) => {
+    if (e.altKey) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); move(tile.app, at + (e.key === 'ArrowRight' ? 1 : -1)); } return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); open(tile.app, e.currentTarget, true); return; }
     if (e.key === 'Delete') { e.preventDefault(); work.close(tileGoes(tile, work.active, last.current.get(tile.app)).id); return; }
     const to = e.key === 'ArrowRight' ? (at + 1) % tiles.length : e.key === 'ArrowLeft' ? (at + tiles.length - 1) % tiles.length : e.key === 'Home' ? 0 : e.key === 'End' ? tiles.length - 1 : -1;
@@ -44,6 +89,7 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
     row.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
   const menuTab = menu ? tabs.find((t) => t.id === menu.id) : undefined;
+  const menuTile = menuTab ? tiles.findIndex((t) => t.tabs.includes(menuTab)) : -1;
   return (
     <div className="work-tiles">
       <WorkHead work={work} quiet />
@@ -51,13 +97,14 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
         <div role="tablist" aria-label="Open work" className="work-tiles-list">
           {tiles.map((tile, i) => {
             const goes = tileGoes(tile, work.active, last.current.get(tile.app));
-            const now = goes.id === work.active;
+            const showing = goes.id === work.active;
             const mark = tile.tabs.some((t) => t.mark === 'working') ? 'working' : tile.tabs.some((t) => t.mark === 'waiting') ? 'waiting' : undefined;
             return (
-              <button key={tile.app} type="button" role="tab" className="work-tile" aria-selected={now} aria-label={tileName(tile)} aria-keyshortcuts="ArrowDown" tabIndex={now || (!active && i === 0) ? 0 : -1} data-mark={mark}
-                onPointerEnter={(e) => { const el = e.currentTarget; if (e.pointerType !== 'touch') soon(() => open(tile.app, el, false), list ? 60 : OPEN_MS); }}
+              <button key={tile.app} type="button" role="tab" className="work-tile" aria-selected={showing} aria-label={tileName(tile)} aria-keyshortcuts="ArrowDown Alt+ArrowLeft Alt+ArrowRight" data-dragging={dragging === tile.app || undefined} tabIndex={showing || (!active && i === 0) ? 0 : -1} data-mark={mark}
+                onPointerEnter={(e) => { const el = e.currentTarget; if (e.pointerType !== 'touch' && !dragging) soon(() => open(tile.app, el, false), list ? NEXT_MS : OPEN_MS); }}
+                onPointerDown={(e) => hold(tile.app, e)}
                 onPointerLeave={() => soon(() => setList(null), CLOSE_MS)}
-                onClick={(e) => { if (now && tile.tabs.length > 1) open(tile.app, e.currentTarget, false); else { window.clearTimeout(timer.current); setList(null); work.choose(goes.id); } }}
+                onClick={(e) => { if (dragged.current) return; if (showing && tile.tabs.length > 1) open(tile.app, e.currentTarget, false); else { window.clearTimeout(timer.current); setList(null); work.choose(goes.id); } }}
                 onAuxClick={(e) => { if (e.button === 1 && tile.tabs.length === 1) { e.preventDefault(); work.close(goes.id); } }}
                 onContextMenu={(e) => { e.preventDefault(); window.clearTimeout(timer.current); setList(null); setMenu({ id: goes.id, x: e.clientX, y: e.clientY }); }}
                 onKeyDown={(e) => onKey(e, i, tile)}>
@@ -73,7 +120,7 @@ export function WorkTiles({ work }: { work: WorkTabsSpec }) {
       <WorkSpaceRest work={work} />
       {list && shown && <Names tile={shown} at={list} work={work} onClose={(back) => { window.clearTimeout(timer.current); setList(null); if (back) row.current?.querySelectorAll<HTMLElement>('[role="tab"]')[tiles.indexOf(shown)]?.focus(); }}
         onStay={() => window.clearTimeout(timer.current)} onLeave={() => soon(() => setList(null), CLOSE_MS)} onMenu={(id, x, y) => { setList(null); setMenu({ id, x, y }); }} />}
-      {menu && menuTab && <PointMenu x={menu.x} y={menu.y} label={`Tab ${menuTab.label}`} onClose={() => setMenu(null)} entries={tabEntries(work, menuTab, true)} />}
+      {menu && menuTab && <PointMenu x={menu.x} y={menu.y} label={`Tab ${menuTab.label}`} onClose={() => setMenu(null)} entries={tabEntries(work, menuTab, true, menuTile < 0 ? undefined : { at: menuTile, first: 0, last: tiles.length - 1, count: tiles.length, move: (to) => move(tiles[menuTile]!.app, to), right: false })} />}
     </div>
   );
 }
