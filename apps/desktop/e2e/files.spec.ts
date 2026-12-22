@@ -361,6 +361,49 @@ test('several files are picked with Ctrl, Shift and Ctrl+A; Duplicate, Copy and 
   expect(fs.readdirSync(path.join(work, 'Archive')).sort()).toEqual(['Budget.md', 'Notes.md']);
 });
 
+test('a box dragged from empty space picks the items it touches, Ctrl adds to them, and a click on empty space picks nothing', async () => {
+  const work = path.join(userData, 'workspace', 'notes', 'Work');
+  for (const n of ['Budget', 'Notes']) fs.writeFileSync(path.join(work, `${n}.md`), `# ${n}\n`);
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  const row = (name: string) => page.getByRole('row', { name, exact: true });
+  const picked = page.locator('[role=row][aria-selected="true"]');
+  await expect(row('Plan.md')).toBeVisible();
+  const mouse = shell().mouse;
+  const at = async (name: string) => (await row(name).boundingBox())!;
+
+  // Up from under the list, over the last two.
+  const last = await at('Plan.md');
+  const under = { x: last.x + last.width / 2, y: last.y + last.height + 60 };
+  await mouse.move(under.x, under.y);
+  await mouse.down();
+  const notes = await at('Notes.md');
+  await mouse.move(under.x - 80, notes.y + 10, { steps: 6 });
+  await expect(shell().locator('.files-box')).toBeVisible();
+  await expect(picked).toHaveCount(2);
+  await mouse.up();
+  await expect(shell().locator('.files-box')).toHaveCount(0);
+  await expect(picked).toHaveCount(2);
+  await expect(shell().getByLabel('About 2 items')).toContainText('2 items');
+
+  // With Ctrl, from the empty part of a row that is not picked: the row joins them.
+  const budget = await at('Budget.md');
+  await shell().keyboard.down('Control');
+  await mouse.move(budget.x + budget.width / 2, budget.y + 8);
+  await mouse.down();
+  await mouse.move(budget.x + budget.width / 2 + 30, budget.y + 20, { steps: 4 });
+  await mouse.up();
+  await shell().keyboard.up('Control');
+  await expect(picked).toHaveCount(3);
+
+  // The keyboard works on what was picked, and a click on empty space lets it all go.
+  await mouse.click(under.x, under.y);
+  await expect(picked).toHaveCount(0);
+});
+
 test('Rename 3 Items: words replaced in every name with the extension kept, a clash said before anything changes, and names swapped safely', async () => {
   const work = path.join(userData, 'workspace', 'notes', 'Work');
   for (const n of ['IMG_01.md', 'IMG_02.md', 'IMG_03.md']) fs.writeFileSync(path.join(work, n), `# ${n}\n`);
