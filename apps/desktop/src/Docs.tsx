@@ -32,7 +32,7 @@ import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from '
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { tidyMarkdown } from './note-insert';
-import { fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
+import { fileAddress, fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from './NoteComments';
 import { NoteHistory, dayOf } from './NoteHistory';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
@@ -49,6 +49,8 @@ import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
+import { docPictures } from './publish-layout';
+import { picturesForOffice } from './drawn-picture';
 import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
 import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
@@ -1226,7 +1228,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (docs.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
     const html = how === 'html' ? await pageAsHtml(docTitle(), editor?.getHTML() ?? '', page, 'docs') : undefined;
     // The Word copy is on the same paper, with the same page numbers and title, as the printed one.
-    const done = await exportIt(page, how, html, how === 'docx' ? setup : undefined).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    // Drawings and other pictures Word can't be counted on to show go drawn.
+    const look = how === 'docx' ? { ...setup, pictures: await picturesForOffice(docPictures(docs.text), (ref) => fileAddress(page, ref, 'docs')) } : undefined;
+    const done = await exportIt(page, how, html, look).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
     setNote('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
 
