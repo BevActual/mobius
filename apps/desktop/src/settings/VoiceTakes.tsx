@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { soundUrl } from '../useSpeech';
 import { TAKES, voiceTakes, type Take } from './voice-takes';
 
 /** The takes of a new voice: press one to hear it, and Keep the one to have. */
@@ -11,10 +12,13 @@ export function VoiceTakes({ onKeep }: { onKeep: (take: Take, asked: string) => 
   const hear = (take: Take) => {
     audio.current?.pause();
     if (playing === take.voice) { setPlaying(null); return; }
-    const player = new Audio(take.sample);
+    // The window's content rules let sound play from blob: but not data: addresses.
+    const url = soundUrl(take.sample);
+    const player = new Audio(url);
     audio.current = player;
-    const done = () => { if (audio.current === player) setPlaying(null); };
+    const done = () => { if (url.startsWith('blob:')) URL.revokeObjectURL(url); if (audio.current === player) setPlaying(null); };
     player.onended = done;
+    player.onpause = done;
     setPlaying(take.voice);
     player.play().catch(done);
   };
