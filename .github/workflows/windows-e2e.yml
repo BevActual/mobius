@@ -5,7 +5,8 @@ name: Windows end-to-end
 on:
   pull_request:
   push:
-    branches: [main]
+    # release/* holds a release candidate that needed a fix after main moved on (docs/developers/releasing.md).
+    branches: [main, 'release/**']
   workflow_dispatch:
     inputs:
       spec:

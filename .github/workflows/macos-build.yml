@@ -15,7 +15,8 @@ on:
       - '.cargo/**'
       - '.github/workflows/macos-build.yml'
   push:
-    branches: [main]
+    # release/* holds a release candidate that needed a fix after main moved on (docs/developers/releasing.md).
+    branches: [main, 'release/**']
   workflow_dispatch:
 
 # A newer push to a pull request replaces its run. On main every merge is tested on its own: each commit gets its own
