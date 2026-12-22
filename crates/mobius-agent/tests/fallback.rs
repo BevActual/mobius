@@ -82,6 +82,18 @@ fn a_mistake_on_our_side_is_shown_and_not_hidden_by_a_second_model() {
 }
 
 #[test]
+fn a_request_the_quick_model_refuses_goes_to_the_chat_model_as_it_was() {
+    for status in [400, 413] {
+        let quick = Arc::new(ScriptedProvider::new(vec![http(status)]));
+        let chat = Arc::new(ScriptedProvider::new(vec![ok("from the chat model")]));
+        let provider = FallbackProvider::quick(quick.clone(), chat.clone(), "chat-model", true);
+        assert_eq!(provider.complete(&request(), &mut |_| true).unwrap().text, "from the chat model", "{status}");
+        assert_eq!(quick.requests()[0].effort.as_deref(), Some("none"), "a model on this computer answers at once");
+        assert_eq!((chat.requests()[0].model.as_str(), chat.requests()[0].effort.clone()), ("chat-model", None));
+    }
+}
+
+#[test]
 fn being_stopped_is_not_a_failure_to_work_around() {
     let w = world(vec![Err(ProviderError::Cancelled)], vec![ok("from the second")]);
     let (result, _) = ask(&w);

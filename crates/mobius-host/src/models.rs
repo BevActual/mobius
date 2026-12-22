@@ -317,7 +317,17 @@ impl Models {
         }
     }
 
+    /// Run a model and point the agent at it once it has loaded.
     pub fn start(self: &Arc<Self>, id: &Value, context: &Value) -> Value {
+        self.start_for(id, context, true)
+    }
+
+    /// Run a model for quick jobs: the chat keeps the model it has.
+    pub fn start_for_quick(self: &Arc<Self>, id: &Value, context: &Value) -> Value {
+        self.start_for(id, context, false)
+    }
+
+    fn start_for(self: &Arc<Self>, id: &Value, context: &Value, chat: bool) -> Value {
         let Some(model_id) = parse_model_id(id) else { return json!({ "ok": false, "error": "That is not a model on this computer." }) };
         let Some(size) = parse_context_size(context) else { return json!({ "ok": false, "error": "That context size is not one Mobius offers." }) };
         self.stop_watching();
@@ -337,7 +347,7 @@ impl Models {
             s.configured_for = None;
             s.configure_problem = None;
         }
-        self.watching(base_url.to_owned(), model.to_owned());
+        self.watching(base_url.to_owned(), model.to_owned(), chat);
         json!({ "ok": true })
     }
 
@@ -410,7 +420,7 @@ impl Models {
     }
 
     /// Look at the model until it has loaded (or failed), telling the window each time something changes.
-    fn watching(self: &Arc<Self>, base_url: String, model: String) {
+    fn watching(self: &Arc<Self>, base_url: String, model: String, chat: bool) {
         let token = {
             let mut s = lock(&self.state);
             s.watch_token += 1;
@@ -432,7 +442,7 @@ impl Models {
                     let s = lock(&me.state);
                     (s.configured_for.as_deref() == Some(base_url.as_str()), s.configure_problem.is_some())
                 };
-                if state == "ready" && !configured && !problem {
+                if chat && state == "ready" && !configured && !problem {
                     let result = (me.use_for_assistant)(&base_url, &model);
                     if lock(&me.state).watch_token != token {
                         return;

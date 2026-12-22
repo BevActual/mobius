@@ -20,7 +20,7 @@ use mobius_store::settings::Settings;
 use mobius_store::{appearance, preferences};
 use serde_json::{Value, json};
 
-use crate::agent::{self, AgentService, is_conversation_id, is_model_name};
+use crate::agent::{self, AgentService, QuickModel, is_conversation_id, is_model_name};
 use crate::process::{CoreProcess, Status};
 use crate::secrets::Secrets;
 
@@ -476,6 +476,15 @@ fn ok(extra: Value) -> Value {
 /// A Model call that could not be done, as notes calls say it (`message`), so the window shows why.
 fn cad_failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "message": message.into() })
+}
+
+/// The quick model as the agent is told it, when the model running on this computer is the one chosen and has loaded.
+fn quick_from(runtime: &Value, id: &str) -> Option<QuickModel> {
+    if runtime["modelId"] != id || runtime["state"] != "ready" {
+        return None;
+    }
+    let text = |k: &str| runtime[k].as_str().map(str::to_owned);
+    Some(QuickModel { base_url: text("baseUrl")?, model: text("model")?, key: None, here: true })
 }
 
 fn failed(message: impl Into<String>) -> Value {
@@ -2271,7 +2280,16 @@ impl Bridge {
     /// through the bridge.
     pub fn start_models(self: &Arc<Self>) {
         let (emit, weak) = (self.emit.clone(), Arc::downgrade(self));
-        let events: crate::models::Emit = Arc::new(move |event| emit("mobius:models-event", event));
+        let watcher = weak.clone();
+        let events: crate::models::Emit = Arc::new(move |event| {
+            // The quick model may be the one that has just loaded, stopped or been replaced.
+            if event["kind"] == "runtime"
+                && let Some(bridge) = watcher.upgrade()
+            {
+                bridge.follow_quick(&event["snapshot"]["runtime"]);
+            }
+            emit("mobius:models-event", event);
+        });
         let assistant: crate::models::UseForAssistant = Arc::new(move |base_url, model| {
             let bridge = weak.upgrade().ok_or("The agent is not available.")?;
             let current = bridge.agent.settings();
@@ -2301,6 +2319,7 @@ impl Bridge {
     fn start_local_model_again(&self) {
         let saved = self.local_model();
         if saved.get("startWithMobius") != Some(&Value::Bool(true)) {
+            self.start_quick_model_again();
             return;
         }
         let (Some(models), Some(id)) = (self.models.get().cloned(), saved.get("modelId").filter(|v| v.is_string()).cloned()) else { return };
@@ -2311,6 +2330,69 @@ impl Bridge {
         std::thread::spawn(move || {
             models.start(&id, &context);
         });
+    }
+
+    /// The model on this computer chosen for quick jobs, if that is what was chosen.
+    fn quick_here(&self) -> Option<String> {
+        let prefs = lock(&self.preferences).get();
+        prefs["quickModel"].as_str().and_then(|q| q.strip_prefix("local|")).map(str::to_owned)
+    }
+
+    /// The window a model gets when it runs for quick jobs. The tools alone take about 14,000 tokens.
+    fn quick_context(&self) -> Value {
+        json!(lock(&self.preferences).get()["localContext"].as_u64().unwrap_or(0).max(32_768))
+    }
+
+    /// Run the quick model again when Mobius opens. The chat model does the quick jobs until it has loaded.
+    fn start_quick_model_again(&self) {
+        let (Some(models), Some(id)) = (self.models.get().cloned(), self.quick_here()) else { return };
+        let context = self.quick_context();
+        std::thread::spawn(move || {
+            if models.status()["runtime"].is_null() {
+                models.start_for_quick(&json!(id), &context);
+            }
+        });
+    }
+
+    /// Give the agent the quick model run on this computer while it is ready, and take it away when it is not.
+    fn follow_quick(&self, runtime: &Value) {
+        let Some(id) = self.quick_here() else { return };
+        let now = quick_from(runtime, &id);
+        if self.agent.quick() != now {
+            self.agent.set_quick(now);
+        }
+    }
+
+    /// Choose a model on this computer for quick jobs, running it if it is not. Only one runs at a time, so one the
+    /// chat is using is not replaced.
+    fn use_quick_here(&self, id: &str) -> Result<(), String> {
+        let models = self.models.get().ok_or("Models are not ready yet.")?;
+        let status = models.status();
+        let runtime = &status["runtime"];
+        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting"));
+        if runs && runtime["modelId"] == id {
+            return Ok(());
+        }
+        if runs && self.chat_is_at(&runtime["baseUrl"]) {
+            return Err("Your chat is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
+        }
+        let started = models.start_for_quick(&json!(id), &self.quick_context());
+        if started["ok"] == true { Ok(()) } else { Err(started["error"].as_str().unwrap_or("That model could not be started.").to_owned()) }
+    }
+
+    fn chat_is_at(&self, address: &Value) -> bool {
+        let chat = self.agent.settings();
+        let trim = |v: &Value| v.as_str().unwrap_or("").trim_end_matches('/').to_ascii_lowercase();
+        !trim(address).is_empty() && trim(&chat["baseUrl"]) == trim(address)
+    }
+
+    /// Stop the model that ran for quick jobs once another is chosen, unless the chat uses it.
+    fn stop_quick_here(&self, id: &str) {
+        let Some(models) = self.models.get() else { return };
+        let status = models.status();
+        if status["runtime"]["modelId"] == id && !self.chat_is_at(&status["runtime"]["baseUrl"]) {
+            models.stop();
+        }
     }
 
     fn models_call(&self, method: &str, args: &[Value]) -> Out {
@@ -4339,16 +4421,20 @@ impl Bridge {
     pub fn restore_quick(&self) -> Value {
         let choice = lock(&self.preferences).get()["quickModel"].as_str().unwrap_or("").to_owned();
         let quick = choice.split_once('|').and_then(|(id, model)| {
+            if id == "local" {
+                return quick_from(&self.models.get()?.status()["runtime"], model);
+            }
+            let elsewhere = |base_url: String, key| QuickModel { base_url, model: model.to_owned(), key, here: false };
             // A plan's sign-in is the plan's own (its app, or a token the agent asks for when it calls).
             if let Some(plan) = crate::providers::find_subscription(id) {
-                return Some((plan.address.to_owned(), model.to_owned(), None));
+                return Some(elsewhere(plan.address.to_owned(), None));
             }
             let provider = crate::providers::find(id)?;
             let key = self.providers.key(id);
             if provider.needs_key && key.is_none() {
                 return None;
             }
-            Some((self.providers.address(id)?, model.to_owned(), key))
+            Some(elsewhere(self.providers.address(id)?, key))
         });
         self.agent.set_quick(quick)
     }
@@ -5122,9 +5208,17 @@ impl Bridge {
             }
             // The model for quick jobs (the Act mode's reviewer, Triage's sorting): a gateway's model, a model of a
             // plan signed in to (Haiku on the Claude subscription), or 'none' for the chat model.
+            // One run on this computer is started, and the chat model stands in until it has loaded.
             "useQuick" => {
+                let before = self.quick_here();
                 let choice = match (text(0), text(1).map(str::trim)) {
                     (Some("none"), _) => String::new(),
+                    (Some("local"), Some(model)) if agent::is_model_name(model) => {
+                        if let Err(e) = self.use_quick_here(model) {
+                            return failed(e);
+                        }
+                        format!("local|{model}")
+                    }
                     (Some(id), Some(model)) if !model.is_empty() && crate::providers::find_subscription(id).is_some() => {
                         let plan = crate::providers::find_subscription(id).map_or(&[][..], crate::providers::subscription_models);
                         if !plan.iter().any(|(m, _)| *m == model) {
@@ -5144,8 +5238,11 @@ impl Bridge {
                     }
                     _ => return failed("Choose a model."),
                 };
-                if !lock(&self.preferences).set(&json!({ "quickModel": choice })) {
+                if !lock(&self.preferences).set(&json!({ "quickModel": choice.as_str() })) {
                     return failed("That model cannot be used.");
+                }
+                if let Some(id) = before.filter(|id| choice != format!("local|{id}")) {
+                    self.stop_quick_here(&id);
                 }
                 let result = self.restore_quick();
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());

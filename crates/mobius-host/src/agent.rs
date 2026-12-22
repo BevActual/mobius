@@ -27,6 +27,15 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The model for quick jobs: where it answers, its name and key, and whether Mobius runs it on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuickModel {
+    pub base_url: String,
+    pub model: String,
+    pub key: Option<String>,
+    pub here: bool,
+}
+
 pub fn is_model_name(v: &str) -> bool {
     !v.is_empty() && v.chars().count() <= 200 && !v.chars().any(char::is_control)
 }
@@ -376,7 +385,7 @@ pub struct AgentService {
     /// the window offers the model choice again instead of waiting.
     setup_failed: AtomicBool,
     /// The model for quick jobs (address, name and key), from a gateway. Kept by the bridge in the preferences.
-    quick: Mutex<Option<(String, String, Option<String>)>>,
+    quick: Mutex<Option<QuickModel>>,
 }
 
 fn ok() -> Value {
@@ -545,9 +554,14 @@ impl AgentService {
         self.apply_request(&Configure { base_url: s.base_url, model: s.model, api_key: None, clear_key: true, system: Some(s.system), max_steps: Some(s.max_steps), fallback }, true);
     }
 
+    /// The model for quick jobs in use now.
+    pub fn quick(&self) -> Option<QuickModel> {
+        lock(&self.quick).clone()
+    }
+
     /// The model for quick jobs, or `None` for the chat model. Applied at once when a chat model is set up.
-    pub fn set_quick(&self, quick: Option<(String, String, Option<String>)>) -> Value {
-        if quick.as_ref().is_some_and(|(_, model, _)| !is_model_name(model)) {
+    pub fn set_quick(&self, quick: Option<QuickModel>) -> Value {
+        if quick.as_ref().is_some_and(|q| !is_model_name(&q.model)) {
             return failed("That model cannot be used.");
         }
         *lock(&self.quick) = quick;
@@ -566,8 +580,11 @@ impl AgentService {
 
     fn params(&self, s: &Saved) -> Result<Value, String> {
         let mut p = core_params(s);
-        if let Some((base_url, model, key)) = lock(&self.quick).clone() {
+        if let Some(QuickModel { base_url, model, key, here }) = lock(&self.quick).clone() {
             p["quick"] = json!({ "base_url": base_url, "model": model });
+            if here {
+                p["quick"]["here"] = json!(true);
+            }
             // A plan signed in to in the browser (ChatGPT, Copilot) gives its token the way it does for chat.
             let signed_in = || lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(base_url.trim())).map(|(_, f)| f.clone()).and_then(|f| f().ok().flatten());
             if let Some(k) = key.or_else(signed_in) {

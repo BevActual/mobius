@@ -63,7 +63,20 @@ struct ConfigureParams {
     fallback: Option<FallbackParams>,
     /// A model for quick jobs (the Act mode's reviewer), instead of the chat model.
     #[serde(default)]
-    quick: Option<FallbackParams>,
+    quick: Option<QuickParams>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QuickParams {
+    base_url: String,
+    #[serde(default)]
+    api_key: Option<String>,
+    model: String,
+    /// A model run on this computer. It takes quick questions, but not the Act mode's reviews: those decide what runs
+    /// without asking, so the chat model keeps them.
+    #[serde(default)]
+    here: bool,
 }
 
 #[derive(Deserialize)]
@@ -186,6 +199,8 @@ pub struct Agent {
     fallback: Option<(Arc<dyn Provider>, String)>,
     /// The model for quick jobs, if one is chosen; the chat model answers when it cannot.
     quick: Option<(Arc<dyn Provider>, String)>,
+    /// The quick model runs on this computer.
+    quick_here: bool,
     /// Turns Best fit sent to the quick model, each with the rounds it has had.
     quick_turns: VecDeque<(u64, u32)>,
     model: Option<String>,
@@ -362,7 +377,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -463,11 +478,11 @@ impl Agent {
                     if let Some((second, second_model)) = self.fallback.clone() {
                         provider = Arc::new(FallbackProvider::new(provider, second, second_model, Box::new(|_, _| {})));
                     }
-                    // The quick model reviews when there is one, and the chat model when it cannot.
+                    // The quick model reviews when there is one elsewhere, and the chat model when it cannot.
                     let mut request = request;
-                    if let Some((quick, quick_model)) = self.quick.clone() {
+                    if let Some((quick, quick_model)) = self.quick.clone().filter(|_| !self.quick_here) {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
-                        provider = Arc::new(FallbackProvider::new(quick, provider, chat_model, Box::new(|_, _| {})));
+                        provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, false));
                     }
                     std::thread::spawn(move || {
                         let result = catch_unwind(AssertUnwindSafe(|| provider.complete(&request, &mut |_| !cancel.load(Ordering::SeqCst))))
@@ -493,7 +508,7 @@ impl Agent {
                     let on_quick = self.quick_turns.iter().any(|(id, _)| *id == turn_id) && self.quick.is_some();
                     if on_quick && let Some((quick, quick_model)) = self.quick.clone() {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
-                        provider = Arc::new(FallbackProvider::new(quick, provider, chat_model, Box::new(|_, _| {})));
+                        provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
                     }
                     if let Some((second, second_model)) = self.fallback.clone() {
                         let told = inbox.clone();
@@ -601,7 +616,7 @@ impl Agent {
         // The quick model answers when there is one (and the caller wants it); the chat model when it cannot.
         let (model, kind) = match self.quick.clone().filter(|_| p.quick) {
             Some((quick, quick_model)) => {
-                provider = Arc::new(FallbackProvider::new(quick, provider, chat_model, Box::new(|_, _| {})));
+                provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
                 (quick_model, "quick")
             }
             None => (chat_model, "chat"),
@@ -677,6 +692,7 @@ impl Agent {
                 Some((backup, name.to_owned()))
             }
         };
+        let quick_here = params.quick.as_ref().is_some_and(|q| q.here);
         let quick = match params.quick {
             None => None,
             Some(q) => {
@@ -690,6 +706,7 @@ impl Agent {
         self.provider = Some(provider);
         self.fallback = fallback;
         self.quick = quick;
+        self.quick_here = quick_here;
         self.model = Some(model.to_owned());
         self.max_steps = max_steps;
         self.setup += 1;
