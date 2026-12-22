@@ -23,6 +23,9 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
+const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
+/** The tools in the bar, by name, in order. */
+const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
 const page = (): Locator => shell().locator('.tasks-page');
 /** A shared pop-up in Details (Repeat, List): open it and pick a choice by its words. */
 async function choose(scope: Locator, label: string, choice: string): Promise<void> {
@@ -196,8 +199,8 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
   const details = shell().getByRole('complementary', { name: 'Details' });
   await details.getByRole('textbox', { name: 'Notes' }).fill('White, not grey.');
-  await details.getByRole('switch', { name: 'Flagged' }).click();
-  await expect(details.getByRole('switch', { name: 'Flagged' })).toBeChecked();
+  await bar().getByRole('button', { name: 'Flag' }).click();
+  await expect(bar().getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
   await details.getByRole('textbox', { name: 'New subtask' }).fill('Buy brushes');
   await details.getByRole('textbox', { name: 'New subtask' }).press('Enter');
   await expect(details.getByRole('checkbox', { name: 'Buy brushes' })).toBeVisible();
@@ -208,7 +211,8 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
   // Open in the details, the row shows its tools where the flag and date were: Unflag says it is flagged.
   await expect(row.getByRole('button', { name: 'Unflag Paint the door' })).toHaveAttribute('aria-pressed', 'true');
   await expect(row.locator('.task-subcount')).toHaveText('0/1');
-  await choose(details, 'List', 'Garden');
+  await bar().getByRole('button', { name: 'Move to a list' }).click();
+  await shell().getByRole('menuitem', { name: 'Garden', exact: true }).click();
   await expect.poll(() => fs.readFileSync(file('Garden'), 'utf8')).toBe('# Garden\n\n- [ ] Paint the door (flagged)\n  White, not grey.\n  - [ ] Buy brushes\n');
   // The move writes the new list, then takes the task out of the old one: two writes, so wait for the second.
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] Fix the tap\n');
@@ -237,7 +241,7 @@ test('a date said in words becomes the due date, and a deleted task or list come
   // The row's tools show on hover, after its date and flag.
   await page().getByRole('button', { name: 'Paint the door', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
-  await details().getByRole('button', { name: 'Delete task' }).click();
+  await bar().getByRole('button', { name: 'Delete the task' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Paint the door');
   await page().getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Paint the door\n  White, not grey.\n- [ ] Fix the tap\n');
@@ -270,9 +274,9 @@ test('Upcoming sorts by day, a task has a right-click menu, and the keyboard mov
   await expect(page().getByRole('checkbox', { name: 'Pay the gas bill' })).toHaveCount(0);
   await expect(page().getByRole('region', { name: 'Tomorrow' }).getByRole('checkbox', { name: 'Paint the door' })).toBeVisible();
   await expect(page().locator('.tasks-day').nth(1).getByRole('checkbox', { name: 'Sand the shelf' })).toBeVisible();
-  // A deadline says it is one, so it never reads as the planned day; the main tools carry their names.
+  // A deadline says it is one, so it never reads as the planned day; how the list shows stands beside its name, in words.
   await expect(page().locator('.task', { hasText: 'Sand the shelf' })).toContainText(/Due \w+/);
-  await expect(shell().locator('.bar-tool-btn', { hasText: 'Filter' })).toBeVisible();
+  await expect(page().getByRole('button', { name: 'Show: All tasks' })).toHaveText('All tasks');
   // Its deadline is another day, so the row still says it.
   await expect(page().locator('.task', { hasText: 'Sand the shelf' }).locator('.task-meta .task-due')).toBeVisible();
 
@@ -347,7 +351,8 @@ test('a task can have a time and repeat: typed in words, set in Details, and tic
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Fix the tap (due ${day(1)} 09:30)`);
   await choose(details, 'Repeat', 'Every Month');
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Fix the tap (due ${day(1)} 09:30) (every month)`);
-  await details.getByRole('button', { name: 'No deadline', exact: true }).click();
+  await details.getByRole('button', { name: /^Deadline/ }).click();
+  await shell().getByRole('group', { name: 'Quick picks' }).getByRole('button', { name: /^No date/ }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Fix the tap (every month)\n');
 });
 
@@ -360,7 +365,8 @@ test('When and Deadline: Today, Someday and the Logbook, set from Details, the m
   // Details: When is apart from the deadline; Today plans it for today and Today lists it, deadline and all.
   await page().getByRole('button', { name: 'Plan the trip', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Plan the trip' }).click();
-  await details().getByRole('group', { name: 'When' }).getByRole('button', { name: 'Today', exact: true }).click();
+  await bar().getByRole('button', { name: 'Date: choose when' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Today', exact: true }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain(`- [ ] Plan the trip (when ${day(0)}) (due ${day(9)})`);
   await lists().getByRole('button', { name: /^Today/ }).click();
   await expect(todo().getByRole('checkbox', { name: 'Plan the trip' })).toBeVisible();
@@ -428,12 +434,10 @@ test('a list shown beside stays as a piece in other apps: tick and add there, op
   await piece.getByRole('checkbox', { name: 'Post the parcel' }).click();
   await expect(piece.getByRole('checkbox', { name: 'Post the parcel' })).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Errands'), 'utf8')).toBe(`# Errands\n\n- [x] Post the parcel (done ${isoToday()})\n- [ ] Buy stamps\n`);
-  // It is listed in the View menu with the app's panels, and kept across a restart of the window's layout.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await expect(shell().getByRole('menu', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: 'Errands' })).toBeChecked();
+  // It is listed under the open file's name with the app's panels, and kept across a restart of the window's layout.
+  await shell().locator('.one-bar').getByRole('button', { name: /^File/ }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Errands' })).toBeChecked();
   await shell().keyboard.press('Escape');
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   // Open in Tasks goes to the list; Put away takes the piece off every app.
   await piece.getByRole('button', { name: 'Open in Tasks' }).click();
   await expect(shell().locator('.toolbar-sub')).toHaveText('Errands');
@@ -634,23 +638,26 @@ test('asked to, Mobius shows a list beside the work, and it stays as the person\
   await expect(piece).toBeVisible();
 });
 
-test('the top bar’s tabs: a picked task’s When, flag and delete are in the bar', async () => {
+test('a picked task’s done, date, flag, list and delete are in the bar', async () => {
   fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
   fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Sweep the yard\n- [ ] Learn the banjo\n');
   await start();
   await lists().getByRole('button', { name: /^Home/ }).click();
-  const task = shell().locator('.context-strip').getByRole('group', { name: 'Task', exact: true });
-  await expect(task).toHaveCount(0);
+  await expect.poll(inBar).toEqual(['Add a task']);
   await page().getByRole('button', { name: 'Sweep the yard', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Sweep the yard' }).click();
-  await task.getByRole('button', { name: 'Flag' }).click();
+  await expect.poll(inBar).toEqual(['Add a task', 'Mark done', 'Date: choose when', 'Flag', 'Move to a list', 'Delete the task']);
+  await bar().getByRole('button', { name: 'Flag' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toMatch(/- \[ \] Sweep the yard.*flag/i);
-  await expect(task.getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar().getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
+  await bar().getByRole('button', { name: 'Date: choose when' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Someday' }).click();
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toMatch(/- \[ \] Sweep the yard.*someday/i);
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-task.png') });
   }
-  await task.getByRole('button', { name: 'Delete' }).click();
+  await bar().getByRole('button', { name: 'Delete the task' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Sweep the yard');
 });
 
@@ -822,7 +829,7 @@ test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of 
   // Move two to Work.
   await rowOf('Three').getByRole('button', { name: 'Three', exact: true }).click({ modifiers: ['ControlOrMeta'] });
   await rowOf('Five').getByRole('button', { name: 'Five', exact: true }).click({ modifiers: ['ControlOrMeta'] });
-  await shell().getByRole('button', { name: 'Move to…' }).click();
+  await shell().getByRole('button', { name: 'Move to a list' }).click();
   await shell().getByRole('menuitem', { name: 'Work', exact: true }).click();
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).toContain('- [ ] Report\n');
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');
@@ -834,7 +841,7 @@ test('choose many tasks with Ctrl- and Shift-click, then do one thing to all of 
   await expect(page().locator('.task[data-chosen]')).toHaveCount(0);
   await rowOf('One').getByRole('button', { name: 'One', exact: true }).click({ modifiers: ['ControlOrMeta'] });
   await rowOf('Four').getByRole('button', { name: 'Four', exact: true }).click({ modifiers: ['Shift'] });
-  await shell().getByRole('button', { name: 'Delete', exact: true }).click();
+  await shell().getByRole('button', { name: /^Delete \d+ tasks$/ }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n');
   await shell().locator('.ui-undo', { hasText: 'Deleted 3 tasks' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] One\n- [ ] Two (flagged)\n- [ ] Four (flagged)\n');

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goTo, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, barTools, goTo, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'Notes is built in the Tauri shell');
@@ -39,24 +39,17 @@ const side = (): Locator => shell().getByRole('complementary', { name: 'Notebook
 /** The page as formatted text; `source()` is the Markdown view, the file itself in a text box. */
 const text = (): Locator => shell().getByRole('textbox', { name: 'Note text' });
 const source = (): Locator => shell().getByRole('textbox', { name: 'Page text' });
-const format = (): Locator => shell().getByRole('toolbar', { name: 'Format' });
-/** Chooses an item in the Notes menu, under the toolbar's Menu button. */
-const notesMenu = async (item: string): Promise<void> => {
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Notes', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Notes' }).getByRole('menuitem', { name: item }).click();
+/** The note's tools in the one-row bar. */
+const tools = (): Locator => barTools(shell());
+/** The menu under the app's name, which holds what is done to a whole note. */
+const nameMenu = async (item: string, role: 'menuitem' | 'menuitemcheckbox'): Promise<void> => {
+  await shell().locator('.one-bar').getByRole('button', { name: /^File: / }).click();
+  await shell().locator('.ui-menu').last().getByRole(role, { name: item }).click();
 };
+const notesMenu = (item: string): Promise<void> => nameMenu(item, 'menuitem');
 const viewMenu = async (item: string): Promise<void> => {
-  // The sort orders are the Notes menu's, in the Home tab; the panels are View's.
-  if (item.startsWith('Sort notes by')) {
-    await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Notes', exact: true }).click();
-    // A choice that is ticked or not is a menuitemcheckbox, as the sort orders are.
-    await shell().getByRole('menu', { name: 'Notes' }).getByRole('menuitemcheckbox', { name: item }).click();
-    return;
-  }
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: item }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  // A choice that is ticked or not is a menuitemcheckbox, as the sort orders and panels are.
+  await nameMenu(item, 'menuitemcheckbox');
 };
 const status = (): Locator => shell().locator('.note-status');
 const file = (...parts: string[]) => path.join(userData, 'workspace', 'notes', ...parts);
@@ -91,7 +84,7 @@ test('a first notebook and page are real files, and typing is saved as Markdown'
   // with the notebook beside it.
   await expect(side().getByRole('button', { name: 'Launch plan', exact: true })).toBeVisible();
   await expect(side().getByRole('button', { name: 'Launch plan', exact: true })).toContainText('Ship Notes this week.');
-  await expect(shell().locator('.strip-title')).toHaveText('Notes');
+  await expect(shell().locator('.strip-title')).toHaveText('Launch plan');
   await expect(shell().locator('.toolbar-sub')).toContainText('Work');
 });
 
@@ -325,13 +318,13 @@ test('if the agent changes the page while the person is typing, nothing is lost 
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan mine!\n');
 });
 
-test('the format bar makes a checklist you tick, and More clips a web page where the cursor is', async () => {
+test('the bar makes a checklist you tick, and clips a web page where the cursor is', async () => {
   await start();
   await newNotebook('Trip');
   await retitle('Offsite');
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
-  await format().getByRole('button', { name: 'Checklist' }).click();
+  await tools().getByRole('button', { name: 'Checklist' }).click();
   await shell().keyboard.type('Book flights');
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Pack');
@@ -344,8 +337,7 @@ test('the format bar makes a checklist you tick, and More clips a web page where
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
   await shell().keyboard.press('Enter');
-  // Clipping is in the Notes menu (Menu in the toolbar).
-  await notesMenu('Clip a web page…');
+  await runTool(shell(), 'Clip a web page…');
   await shell().getByRole('textbox', { name: 'Address to clip' }).fill(`${fixture.origin}/casa-amora`);
   await shell().getByRole('button', { name: 'Clip', exact: true }).click();
   await expect(text().locator('blockquote')).toContainText('Nine rooms in Príncipe Real.');
@@ -354,21 +346,19 @@ test('the format bar makes a checklist you tick, and More clips a web page where
   await expect.poll(() => onDisk('Trip', 'Untitled.md')).toMatch(/- \[ \] Pack\n\n> Nine rooms in Príncipe Real\.\n>\n> Breakfast included\.\n\n— \[Casa Amora\]\(/);
 });
 
-test('the tool row sets the text style and bold, and undo takes it back', async () => {
+test('Style sets the paragraph style, and undo takes it back', async () => {
   await start();
   await newNotebook('Ideas');
   await retitle('Garden');
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Beds');
-  await format().getByRole('button', { name: 'Text style: Body' }).click();
-  await shell().getByRole('menu', { name: 'Text style' }).getByRole('menuitemcheckbox', { name: 'Heading', exact: true }).click();
-  await shell().keyboard.press('Escape');
-  await expect(format().getByRole('button', { name: 'Text style: Heading' })).toBeVisible();
+  await runTool(shell(), /^Heading$/);
+  await expect(text().getByRole('heading', { name: 'Beds', level: 2 })).toBeVisible();
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toBe('# Garden\n\n## Beds\n');
   // Undo is the bar's own, pinned at the start of the tools.
   await shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo' }).click();
-  await expect(format().getByRole('button', { name: 'Text style: Heading' })).toHaveCount(0);
+  await expect(text().getByRole('heading', { level: 2 })).toHaveCount(0);
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).not.toContain('## ');
 });
 
@@ -401,9 +391,11 @@ test('/ on an empty line opens the insert menu, and words can be highlighted and
   // Highlight and underline on chosen words, kept as ==words== and ++words++.
   await shell().keyboard.type('Book early');
   await shell().keyboard.press('Shift+Home');
-  await format().getByRole('button', { name: 'Highlight' }).click();
+  const marks = shell().getByRole('toolbar', { name: 'Selected text' });
+  await marks.getByRole('button', { name: 'Highlight' }).click();
+  await expect(marks.getByRole('button', { name: 'Highlight' })).toHaveAttribute('aria-pressed', 'true');
   await expect(text().locator('mark')).toHaveText('Book early');
-  await format().getByRole('button', { name: 'Underline' }).click();
+  await marks.getByRole('button', { name: 'Underline' }).click();
   await expect.poll(() => onDisk('Ideas', 'Untitled.md')).toMatch(/(==\+\+Book early\+\+==|\+\+==Book early==\+\+)\n$/);
   if (process.env.MOBIUS_SCREENS) {
     // Off the chosen words first (the editor reads the moved caret a moment after the key).
@@ -513,7 +505,7 @@ test('the Markdown view shows the file as it is kept, and typing there is saved'
   await expect(status()).toHaveText('Saved');
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan\n\n- [ ] Call Sam\n- [x] Book the sled\n');
   // Back to the formatted page, which shows what was typed; the choice is kept for the next page.
-  await format().getByRole('button', { name: 'Markdown' }).click();
+  await shell().locator('.one-bar').getByRole('button', { name: 'Markdown', exact: true }).click();
   await expect(text().getByRole('checkbox', { name: 'Task item checkbox for Book the sled' })).toBeChecked();
 });
 
@@ -829,12 +821,12 @@ test('Share exports the page as Markdown, with its pictures, and as one web page
   await side().getByRole('button', { name: 'Battery', exact: true }).click();
   await expect(text().locator('img')).toHaveJSProperty('naturalWidth', 4);
   const exports = path.join(userData, 'workspace', 'Exports');
-  await format().getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Markdown' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Battery.md' })).toBeVisible();
   expect(fs.readFileSync(path.join(exports, 'Battery.md'), 'utf8')).toBe('# Battery\n\n![cell](Battery%20files/cell.png)\n');
   expect(fs.readFileSync(path.join(exports, 'Battery files', 'cell.png'))).toEqual(DOT);
-  await format().getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as web page' }).click();
   await expect.poll(() => fs.existsSync(path.join(exports, 'Battery.html'))).toBe(true);
   const html = fs.readFileSync(path.join(exports, 'Battery.html'), 'utf8');
@@ -913,7 +905,9 @@ test('Edit templates puts the kept ones in Templates to change, and Today\'s not
   await notesMenu('Edit templates…');
   await expect.poll(() => fs.readdirSync(file('Templates')).sort()).toEqual(['Daily.md', 'Meeting.md', 'Project.md']);
   expect(onDisk('Templates', 'Meeting.md')).toContain('## Next steps');
+  await expect(text().locator('h1')).toHaveText('Daily');
   await notesMenu("Today’s note");
+  await expect(text().locator('h1')).not.toHaveText('Daily');
   await expect(text()).toContainText('Top three');
 });
 
@@ -988,28 +982,31 @@ test('asked to, Mobius shows a page of notes beside the work, and it stays as th
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
 });
 
-test('the top bar’s tabs: Home formats, Insert adds a checklist and a table', async () => {
+test('Add puts a table in the note, and its rows and columns are changed from the bar', async () => {
   await start();
   await newNotebook('Work');
   await expect(text()).toBeFocused();
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Home', 'Insert', 'View']);
-  const bar = shell().locator('.context-strip');
-  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
-  await expect(format()).toBeHidden();
-  await bar.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Checklist' }).click();
-  await shell().keyboard.type('Book the room');
-  await expect.poll(() => onDisk('Work', 'Untitled.md')).toContain('- [ ] Book the room');
+  await expect(tools().getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
+  await runTool(shell(), 'Table');
+  await expect(text().locator('table')).toBeVisible();
+  await expect(text().locator('tr')).toHaveCount(3);
+  // The caret is in the table, so its own tool stands in the bar.
+  const table = async (item: string): Promise<void> => {
+    await expect(shell().locator('.ui-menu')).toHaveCount(0);
+    await tools().getByRole('button', { name: 'Table', exact: true }).click();
+    await shell().getByRole('menuitem', { name: item }).click();
+  };
+  await table('Add a row below');
+  await expect(text().locator('tr')).toHaveCount(4);
+  await table('Add a column after');
+  await expect(text().locator('tr').first().locator('th, td')).toHaveCount(3);
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
-    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-insert.png') });
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-table.png') });
   }
-  await shell().keyboard.press('Enter');
-  await shell().keyboard.press('Enter');
-  await bar.getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Table' }).click();
-  await expect(text().locator('table')).toBeVisible();
-  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
-  await expect(format().getByRole('button', { name: 'Bold' })).toBeVisible();
+  await table('Delete the table');
+  await expect(text().locator('table')).toHaveCount(0);
+  await expect(tools().getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
 });

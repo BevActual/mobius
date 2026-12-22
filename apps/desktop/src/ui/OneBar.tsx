@@ -154,9 +154,9 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   const id = useRef(Symbol('bar')).current;
   useEffect(() => {
     // The app's own first, then what the shell knows about the whole file that the app did not list (Save as template,
-    // Open a Word file…), without its New rows: those are Add's.
+    // Open a Word file…), without its New rows: those are Add's (New from a template stays).
     const named = new Set(name.map((e) => e.label));
-    const rest = name.length ? shell.name.filter((e) => !named.has(e.label) && !omit.includes(e.label) && !/^New /.test(e.label)) : [];
+    const rest = name.length ? shell.name.filter((e) => !named.has(e.label) && !omit.includes(e.label) && !/^New (?!from )/.test(e.label)) : [];
     const file = name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name;
     const own: ToolList[] = [...(add.length ? [{ label: 'Add', entries: add }] : []), ...(file.length ? [{ label: 'File', entries: file }] : []), ...tools];
     const listed = new Set(file.map((e) => e.label));

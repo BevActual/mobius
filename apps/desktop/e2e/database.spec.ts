@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -72,7 +72,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await expect(casaRooms()).toHaveText('12');
   await page.getByRole('status').filter({ hasText: 'Changed Rooms' }).getByRole('button', { name: 'Undo' }).click();
   await expect(casaRooms()).toHaveText('9');
-  await shell.getByRole('button', { name: 'Add row' }).click();
+  await runTool(shell, 'Row');
   await expect(grid.getByRole('row')).toHaveCount(5);
   await cell.fill('Pestana');
   await cell.press('Enter');
@@ -98,10 +98,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await cell.press('Enter');
   await expect(casaPrice()).toContainText('180.5');
   // Record, the right panel, shows the active row one column to a line; a change there changes the cell.
-  await shell.getByRole('tab', { name: 'View', exact: true }).click();
-  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell.getByRole('menuitemcheckbox', { name: 'Record' }).click();
-  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell, 'Record');
   const record = shell.getByRole('region', { name: 'Record' });
   await expect(record.getByRole('textbox', { name: 'Rooms' })).toHaveValue('9');
   await record.getByRole('textbox', { name: 'Rooms' }).fill('10');
@@ -111,10 +108,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   await shell.getByRole('radio', { name: 'Structure' }).click();
   await expect(page.getByRole('table', { name: 'Columns' }).getByRole('row', { name: /Rooms/ })).toContainText('INTEGER');
   // Query, the bottom panel, runs a statement under the table's columns.
-  await shell.getByRole('tab', { name: 'View', exact: true }).click();
-  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell.getByRole('menuitemcheckbox', { name: 'Query' }).click();
-  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell, 'Query');
   const query = shell.getByRole('region', { name: 'Query' });
   await query.getByRole('textbox', { name: 'SQL' }).fill('SELECT COUNT(*) AS n FROM hotels');
   await query.getByRole('button', { name: 'Run' }).click();
@@ -228,7 +222,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await expect(grid.getByRole('row')).toHaveCount(5);
 
   // Columns: added from the toolbar with a kind, renamed and deleted from a heading's menu.
-  await shell.getByRole('button', { name: 'Add column' }).click();
+  await runTool(shell, 'Column');
   await grid.getByRole('textbox', { name: 'Column name' }).fill('Stars');
   await grid.getByRole('combobox', { name: 'Column kind' }).selectOption('INTEGER');
   await grid.getByRole('button', { name: 'Add column' }).click();
@@ -527,10 +521,7 @@ test('a column links to another table’s rows: picked by name, shown as chips, 
   await shot('links-grid');
 
   // The Record panel shows the link by name; on Memmo's row it lists the two trips that link to it.
-  await shell.getByRole('tab', { name: 'View', exact: true }).click();
-  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell.getByRole('menuitemcheckbox', { name: 'Record' }).click();
-  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell, 'Record');
   const record = shell.getByRole('region', { name: 'Record' });
   await grid.getByRole('row', { name: /Porto weekend/ }).getByRole('gridcell').first().click();
   await expect(record.locator('.db-link')).toHaveText('LX Hotel');

@@ -276,7 +276,8 @@ pub fn watch(places: Vec<(String, PathBuf)>, changed: Arc<dyn Fn(&str, &str) + S
     }
     let (send, receive) = std::sync::mpsc::channel::<PathBuf>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if let Ok(event) = event {
+        // Opening or reading something there (Linux tells of that too) is not a change.
+        if let Some(event) = event.ok().filter(|e| !e.kind.is_access()) {
             for path in event.paths {
                 let _ = send.send(path);
             }

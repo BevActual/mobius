@@ -11,7 +11,7 @@ import {
   addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf,
   type Album, type Library, type MediaItem, type Podcast, type Shelf,
 } from './media-format';
-import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
+import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
 import './media-app.css';
 
 const SHELVES: { place: MediaPlace; label: string }[] = [
@@ -149,6 +149,7 @@ function Tile({ title, sub, cover, onOpen, onMenu, progress }: { title: string; 
 const progressOf = (lib: Library, key: string) => { const p = lib.places[key]; return p?.length && !p.done ? p.at / p.length : undefined; };
 
 export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt: string, catalogue: string) => void }) {
+  const one = useOneBar();
   const [following, setFollowing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [naming, setNaming] = useState<string[] | null>(null);
@@ -194,6 +195,13 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
 
   return (
     <section className="media-view" aria-label="Media" onKeyDown={keys}>
+      {one && <OneBarTools app="media" add={[{ label: 'Folder…', run: () => void media.addFolder() }, { label: 'Podcast…', run: () => setFollowing(true) }]}
+        name={[
+          { label: 'Look for new files', run: () => void media.refresh() },
+          { label: 'Check podcasts for new episodes', run: () => void media.checkFeeds() },
+          ...(onAsk ? [{ label: 'Media with Mobius…', run: () => setAsking(true) }] : []),
+        ]} />}
+      {!one && <>
       <ToolbarControls label="Add">
         <button type="button" className="strip-btn bar-tool-btn" title="Add a folder of films, music or audiobooks" onClick={() => void media.addFolder()}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5Z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>Folder</span>
@@ -206,6 +214,7 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
         <button type="button" className="strip-btn bar-text-btn" title="Mobius makes playlists and finds things in your library" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Media" entries={entries} />
+      </>}
 
       {media.playing?.kind === 'video' && <Screen media={media} />}
       <div className="media-main" data-under-film={media.playing?.kind === 'video' || undefined}>

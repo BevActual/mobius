@@ -11,7 +11,7 @@ import {
   DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, issueChip, issueRank, issuesOf, siteOf, strengthBits, strengthWords,
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
-import { AppMenu, AppSidebar, Button, Checkbox, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
+import { AppMenu, AppSidebar, barIcon, Button, Checkbox, Confirm, Dialog, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
 import './passwords-app.css';
 
 export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
@@ -62,9 +62,11 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
   );
 }
 
+const LOCK_ICON = barIcon('M7 9V6.500a3 3 0 0 1 6 0V9', <rect x="4.500" y="9" width="11" height="7.500" rx="1.500" />);
 const LOCK_CHOICES = [1, 5, 10, 15, 30, 60, 240];
 
 export function PasswordsView({ pw }: { pw: PasswordsState }) {
+  const one = useOneBar();
   const [editing, setEditing] = useState<EntryChange | null>(null);
   const [naming, setNaming] = useState(false);
   const [lockTime, setLockTime] = useState(false);
@@ -108,6 +110,10 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
 
   return (
     <section className="pw-view" aria-label={`Passwords: ${c.name}`}>
+      {one && <OneBarTools app="passwords" add={[{ label: 'Entry', run: newEntry }, { label: 'Group…', run: () => setNaming(true) }]}
+        fixed={[{ label: 'Lock', name: 'Lock the vault', title: 'Lock the vault now', icon: LOCK_ICON, run: () => void pw.lock() }]}
+        name={menu.filter((m) => !['New entry', 'New group…', 'Lock'].includes(m.label)).map((m, i) => (i === 0 ? { ...m, separated: false } : m))} />}
+      {!one && <>
       <ToolbarControls label="Add">
         <button type="button" className="strip-btn bar-tool-btn" title="Add an entry to this vault" onClick={newEntry}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Entry</span>
@@ -120,6 +126,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
         </button>
       </ToolbarControls>
       <AppMenu label="Passwords" entries={menu} />
+      </>}
       {pw.place === 'check' && (
         <div className="pw-check-head" role="region" aria-label="Security check">
           <p>
@@ -166,7 +173,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
         <div className="pw-detail">
           {editing ? <EntryForm pw={pw} start={editing} groups={c.groups} onDone={(id) => { setEditing(null); if (id) pw.setChosen(id); }} />
             : chosen ? <EntryCard key={chosen.id} pw={pw} entry={chosen} groups={c.groups} onEdit={() => setEditing({ id: chosen.id, title: chosen.title, username: chosen.username, url: chosen.url, notes: chosen.notes, tags: chosen.tags, group: chosen.group })} />
-            : <p className="pw-empty pw-pick">{pw.place === 'check' ? 'Choose an entry to see what the check found.' : 'Choose an entry, or add one with Entry.'}</p>}
+            : <p className="pw-empty pw-pick">{pw.place === 'check' ? 'Choose an entry to see what the check found.' : 'Choose an entry to see it.'}</p>}
         </div>
       </div>
       )}

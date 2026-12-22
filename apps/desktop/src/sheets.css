@@ -285,3 +285,19 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-spark rect[data-low] { fill: var(--danger); }
 /* A protected sheet's tab carries a small lock (Data › Protect sheet). */
 .sheet-tab-lock { width: 12px; height: 12px; margin-left: 5px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; color: var(--muted); }
+
+/* The new look (new-look.css): what Mobius changed has its colored edge. */
+.app[data-one] .sheet-page .sheet-table td[data-changed] { outline: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
+.app[data-one] .sheet-page .sheet-chart[data-proposed] { outline: 0; box-shadow: inset 3px 0 0 #7480ff; }
+/* The sheet starts under the bar, functions open from beside the formula, and Style's colors. */
+.app[data-one] .stage .sheet-page { padding-top: var(--bar-h); }
+.sheet-page button.sheet-fx { align-self: stretch; border: 0; background: none; cursor: default; font: inherit; font-style: italic; }
+.sheet-page button.sheet-fx:is(:hover, [data-popup-open]) { background: var(--sel); color: var(--ink); }
+.sheet-style { width: 268px; }
+.sheet-style .doc-style-kinds { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.sheet-style-line { display: grid; grid-template-columns: 44px 1fr; align-items: start; padding: 2px 4px 2px 8px; }
+.sheet-style-line > span { padding-top: 5px; color: var(--muted); font-size: var(--fs-sm); }
+.sheet-style-line > div { display: flex; flex-wrap: wrap; gap: 2px; }
+.sheet-style-line button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; }
+.sheet-style-line .sheet-tone-dot { width: 16px; height: 16px; }
+.sheet-style-none { width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 50%; background: linear-gradient(135deg, transparent 46%, var(--red) 46% 54%, transparent 54%); }

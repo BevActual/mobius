@@ -3385,3 +3385,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .discard-why-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .discard-why-off { color: var(--muted); font-weight: var(--fw-regular); }
 .discard-why .ui-undo-btn:disabled { opacity: 0.45; }
+/* Database in the new look (new-look.css): how the table shows, and which of its rows, over the table. */
+.app[data-one] .stage .db-page { padding-top: var(--bar-h); }
+.db-over { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-2) var(--sp-3); }
+.db-over > .ui-view-switch { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.db-over-own { margin-left: auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-1); }

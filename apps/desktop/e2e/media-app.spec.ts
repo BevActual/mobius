@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -187,7 +187,7 @@ test('a podcast is followed by its feed and an episode downloaded into the libra
   await new Promise<void>((done) => feeds!.listen(0, '127.0.0.1', done));
   const port = (feeds.address() as { port: number }).port;
   await start();
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Podcast' }).click();
+  await runTool(shell(), 'Podcast…');
   await shell().getByRole('textbox', { name: 'Feed address' }).fill(`http://127.0.0.1:${port}/feed.xml`);
   await shell().getByRole('button', { name: 'Follow', exact: true }).click();
   await view().getByRole('button', { name: /^Small Things/ }).click();

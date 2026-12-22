@@ -46,9 +46,10 @@ export function CalendarGlance({ calendar }: { calendar: CalendarState }) {
 import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
+import { CalendarBar, CalendarOver } from './CalendarBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { onPrintKey } from './ui/find-box';
-import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
 import { useFolderSharing } from './folder-sharing';
@@ -1429,6 +1430,7 @@ const barText = (label: string, title: string, onClick: () => void) => (
 );
 
 export function CalendarPage({ calendar, newToken = 0, review = null, working = false, onMeeting, show = null, me = [], onJoinCall }: { calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
+  const one = useOneBar();
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
   // Person (right, hidden until someone on an event is picked): who they are, and their coming meetings.
@@ -1629,31 +1631,50 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   }, []);
 
   const pickedEvent = editing ? undefined : find(selected);
+  const steps = (
+    <div className="cal-step" role="group" aria-label="Go to">
+      <button type="button" className="btn cal-today" title="Today (T)" onClick={() => calendar.setAnchor(new Date())}>Today</button>
+      <button type="button" className="strip-btn" aria-label={`Previous ${calendar.mode}`} title="Back (←)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, -1))}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
+      </button>
+      <button type="button" className="strip-btn" aria-label={`Next ${calendar.mode}`} title="Forward (→)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, 1))}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+      </button>
+    </div>
+  );
+  const views = <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />;
+  const quickEntry = quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} />;
   return (
     <section className="calendar-page" aria-label="Calendar" ref={page}>
+      {one ? (
+        <>
+          <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
+            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent))), onDuplicate: () => void duplicate(pickedEvent),
+            calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
+            onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
+            call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
+          } : null} />
+          <CalendarOver>{steps}{views}{quickEntry}</CalendarOver>
+        </>
+      ) : (
+        <>
       <ToolbarControls label="Calendar">
         <div className="cal-tools">
           <div className="cal-tools-row">
-          <div className="cal-step" role="group" aria-label="Go to">
-            <button type="button" className="btn cal-today" title="Today (T)" onClick={() => calendar.setAnchor(new Date())}>Today</button>
-            <button type="button" className="strip-btn" aria-label={`Previous ${calendar.mode}`} title="Back (←)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, -1))}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-            </button>
-            <button type="button" className="strip-btn" aria-label={`Next ${calendar.mode}`} title="Forward (→)" onClick={() => calendar.setAnchor(step(calendar.mode, calendar.anchor, 1))}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-            </button>
-          </div>
-          <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />
+          {steps}
+          {views}
           <button type="button" className="strip-btn bar-tool-btn cal-new" aria-label="New event" title="New event (Q): say it in words" aria-expanded={quick} onClick={() => setQuick(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Event</span></button>
-          {quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} />}
+          {quickEntry}
           </div>
         </div>
       </ToolbarControls>
       <CalendarTabs />
+        </>
+      )}
       {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
       {printing && <CalendarPrint mode={calendar.mode} anchor={calendar.anchor} events={calendar.events} colors={(name) => calendarColor(calendar.calendars, name)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
-      {pickedEvent && !pickedEvent.suggestion && (
+      {!one && pickedEvent && !pickedEvent.suggestion && (
         <ToolbarControls label="Event">
           {barText(movable(calendar, pickedEvent) ? 'Open' : 'Details', 'Open the event (Enter)', () => open(pickedEvent, rectOf(keyOf(pickedEvent))))}
           {barText('Duplicate', 'Duplicate the event (Ctrl+D)', () => void duplicate(pickedEvent))}

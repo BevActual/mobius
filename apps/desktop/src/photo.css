@@ -38,10 +38,10 @@
 .context-strip .photo-tab:hover { color: var(--ink); background: transparent; }
 .context-strip .photo-tab[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 .context-strip .photo-tab:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.context-strip .photo-zoom { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
-.context-strip .photo-zoom svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-.context-strip .photo-zoom svg:last-of-type { width: 16px; height: 16px; }
-.context-strip .photo-zoom input { width: 96px; }
+:is(.context-strip, .photo-over) .photo-zoom { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-1) 0 var(--sp-2); color: var(--muted); }
+:is(.context-strip, .photo-over) .photo-zoom svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+:is(.context-strip, .photo-over) .photo-zoom svg:last-of-type { width: 16px; height: 16px; }
+:is(.context-strip, .photo-over) .photo-zoom input { width: 96px; }
 
 /* Photo's toolbar controls are separate items, so the shell's toolbar fit moves the least used into the ⋯ menu when
    room is short. Revert and Export are words; the edit switch never leaves. */
@@ -71,7 +71,8 @@
 /* One photo on the content surface, in Light and Dark alike; the frame around it stays neutral. The stage has the
    content to itself: the Adjust panel is a tab of the right panel. */
 .photo-page .photo-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.photo-page .photo-stage { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--sp-4) var(--sp-4) calc(var(--info-h) + var(--sp-4)); background: var(--photo-stage); }
+/* The photo is never taller than the room there is, whatever panels are open under it. */
+.photo-page .photo-stage { container-type: size; position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--sp-4) var(--sp-4) calc(var(--row-h) + var(--sp-4)); background: var(--photo-stage); }
 /* The stage is a neutral grey with no tint, as a darkroom wall is: colour and brightness are judged against it, not
    against the theme's paper (docs/design/layout-families.md, studio). The step buttons keep room at the sides. */
 .photo-page { --photo-stage: #d4d4d4; }
@@ -82,7 +83,7 @@
 .photo-page .photo-stage[data-zoomed] .photo-frame { max-width: none; max-height: none; margin: auto; }
 .photo-page .photo-stage[data-zoomed] .photo-canvas { max-width: none; max-height: none; cursor: zoom-out; }
 .photo-page .photo-frame { position: relative; display: inline-flex; max-width: 100%; max-height: 100%; overflow: visible; }
-.photo-page .photo-canvas { display: block; max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; box-shadow: 0 0 0 var(--hairline-w) var(--line); cursor: zoom-in; }
+.photo-page .photo-canvas { display: block; max-width: 100%; max-height: 100cqh; object-fit: contain; box-shadow: 0 0 0 var(--hairline-w) var(--line); cursor: zoom-in; }
 .photo-page .photo-stage[data-cropping] { padding-left: var(--sp-8); padding-right: var(--sp-8); }
 .photo-page .photo-stage[data-cropping] .photo-canvas { cursor: default; }
 .photo-page .photo-step { position: absolute; top: 50%; z-index: 2; width: 32px; height: 32px; margin-top: -16px; display: grid; place-items: center; border-radius: var(--radius-pill); background: var(--raised); box-shadow: 0 0 0 var(--hairline-w) var(--line); color: var(--ink); opacity: 0; transition: opacity var(--dur-med) var(--ease); }
@@ -224,16 +225,16 @@
 /* The Adjust sliders are the shared Slider (ui/Slider.tsx), held to one row. The toolbar's zoom keeps the same tick on a
    plain track, since it has no origin to fill from. */
 .photo-page .photo-slider { height: var(--row-h); min-height: 0; }
-.context-strip .photo-zoom input { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: default; }
-.context-strip .photo-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
+:is(.context-strip, .photo-over) .photo-zoom input { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: default; }
+:is(.context-strip, .photo-over) .photo-zoom input::-webkit-slider-runnable-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
 /* The thumb is a slim ink tick, like a fader, inside a 24px square that takes the pointer (a transparent border); keyboard
    focus rings that square. */
-.context-strip .photo-zoom input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 24px; height: 24px; margin-top: -9px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
-.context-strip .photo-zoom input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ink); }
-.context-strip .photo-zoom input:focus-visible { outline: none; }
-.context-strip .photo-zoom input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
-.context-strip .photo-zoom input::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
-.context-strip .photo-zoom input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--ink); }
+:is(.context-strip, .photo-over) .photo-zoom input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 24px; height: 24px; margin-top: -9px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
+:is(.context-strip, .photo-over) .photo-zoom input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ink); }
+:is(.context-strip, .photo-over) .photo-zoom input:focus-visible { outline: none; }
+:is(.context-strip, .photo-over) .photo-zoom input::-moz-range-track { height: 6px; border-radius: var(--radius-pill); background: var(--line); }
+:is(.context-strip, .photo-over) .photo-zoom input::-moz-range-thumb { box-sizing: border-box; width: 24px; height: 24px; border: solid transparent; border-width: 4px 10px; border-radius: var(--radius-control); background: var(--ink); background-clip: content-box; }
+:is(.context-strip, .photo-over) .photo-zoom input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--ink); }
 
 /* Buttons in the panel: Auto, the aspect choices, Rotate left, Flip and Reset are secondary buttons; a chosen one has
    the grey fill with ink text. Done is the panel's one primary button. */
@@ -512,3 +513,17 @@
 /* On Survey's dark ground the marks are light whatever the theme. */
 .photo-survey { --faint: rgb(255 255 255 / 0.32); --muted: rgb(255 255 255 / 0.6); --text: #fff; --sel: rgb(255 255 255 / 0.1); --bg: #111; }
 .photo-survey .photo-marks button[aria-pressed="true"].photo-star { color: #f5c518; }
+
+/* Over the photos, in the one-row bar's look: where you are, how many, and how large they show. */
+.photo-over { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+.photo-over .photo-meta { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.photo-over > :last-child:not(:first-child) { margin-left: auto; }
+.photo-over-back { display: inline-flex; align-items: center; gap: var(--sp-1); height: 30px; margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-3) 0 var(--sp-1); border: 0; border-radius: 15px; background: none; color: var(--ink); font: inherit; font-weight: var(--fw-medium); }
+.photo-over-back:hover { background: var(--sel); }
+.photo-over-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.app[data-one] .photo-page .photo-grid { padding-top: var(--sp-1); }
+.photo-over-end { display: inline-flex; align-items: center; gap: var(--sp-1); }
+/* The page runs up under the bar, so what stands over the photos starts below it. */
+.app[data-one] .stage .photo-page { padding-top: var(--bar-h); }
+/* Too narrow for all the photo's facts: they keep their size and scroll sideways. */
+@container (max-width: 700px) { .photo-page .photo-info { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .photo-page .photo-info > * { flex: none; } }

@@ -100,7 +100,7 @@ test('a tab Mobius drives says so, becomes Yours on Take over, and is Mobius’s
   await expect(tab.locator('.tab-driver')).toHaveCount(0);
 });
 
-test('typing in the note Mobius is working in pauses it; Resume on its pill carries on', async () => {
+test('typing in the note Mobius is working in pauses it; Resume in the Ask box carries on', async () => {
   test.setTimeout(90_000);
   // It writes a note beside the plan, then takes its time over the next one: meanwhile the person types in the plan.
   const slowStep = { chunks: [
@@ -146,23 +146,27 @@ test('typing in the note Mobius is working in pauses it; Resume on its pill carr
   await expect(log.locator('.tool-status', { hasText: 'Paused' })).toHaveCount(1, { timeout: 8000 });
   await expect(log.locator('.tool-status', { hasText: 'Running' })).toHaveCount(0);
 
-  // With the panel closed, its pill says Paused and offers Resume.
-  await shell.getByRole('button', { name: 'Hide Mobius' }).click();
-  const pill = shell.locator('.working-pill');
-  await expect(pill).toContainText('Paused');
-  await expect(pill.getByRole('button', { name: 'Pause Mobius' })).toHaveCount(0);
+  // With the panel closed, Ask says Paused in the bar, and its box offers Resume.
+  await shell.getByRole('button', { name: 'Paused. Close Mobius' }).click();
+  const ask = shell.locator('.one-ask');
+  await expect(ask).toHaveAccessibleName(/^Mobius: Paused at step \d/);
+  await expect(ask).toContainText('Paused');
   await shell.waitForTimeout(3000);
   expect(model.requests).toHaveLength(2);
-  await expect(pill).toContainText(/at step \d/);
   // While paused, the note is theirs to write in; resumed straight after, before the note would save on its own.
   await text.click();
   await shell.keyboard.type('Booked the venue myself');
-  // From the keyboard, Resume hands the focus to the pill rather than to nothing.
-  await pill.getByRole('button', { name: 'Resume' }).focus();
+  // From the keyboard, Resume leaves the focus on Stop in the same box rather than on nothing.
+  await ask.focus();
   await shell.keyboard.press('Enter');
-  await expect(pill.filter({ hasText: 'Paused' })).toHaveCount(0);
-  await expect.poll(() => shell.evaluate(() => document.activeElement?.closest('.working-pill, .strip-mobius') != null)).toBe(true);
-  await shell.getByRole('button', { name: 'Show Mobius' }).click();
+  const box = shell.getByRole('dialog', { name: 'Ask Mobius' });
+  await box.getByRole('button', { name: 'Resume' }).focus();
+  await shell.keyboard.press('Enter');
+  await expect(ask).not.toContainText('Paused');
+  await expect(box.getByRole('button', { name: 'Resume' })).toHaveCount(0);
+  await expect.poll(() => shell.evaluate(() => document.activeElement?.closest('.ask-box, .one-ask') != null)).toBe(true);
+  if (!(await box.isVisible())) await ask.click();
+  await box.getByRole('button', { name: /^(Keep talking|Open the side panel)$/ }).click();
   await expect(log.locator('.msg.assistant')).toContainText('Carried on.');
   const system = (model.requests[2]!.messages as Array<{ role: string; content: string }>)[0]!.content;
   expect(system).toContain('The person took over for a while');

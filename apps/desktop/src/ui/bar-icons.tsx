@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 export const barIcon = (d: string, extra?: ReactNode) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} />{extra}</svg>;
 /** The one-row bar's icons: one for each everyday action, the same in every app. */
 export const BAR_ICONS = {
+  add: barIcon('M10 4v12M4 10h12'),
   comment: barIcon('M4 4.500h12v8.500H9L6 15.500V13H4z'),
   share: barIcon('M10 3.500v9M6.500 7 10 3.500 13.500 7M5.500 9.500h-1v7h11v-7h-1'),
   review: barIcon('M4 5.500h12M4 9.500h7M4 13.500h4M11 13.500l2 2 4-4.500'),

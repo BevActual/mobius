@@ -8,7 +8,8 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useToolbarTabs } from './ui';
+import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from './ui';
+import { NoteMarks, NotesBar } from './NotesBar';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
@@ -372,6 +373,10 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   focusOnOpen.current = autoFocus;
   const [source, setSource] = useState(readSource);
   // Find (Ctrl+F) and Replace (Ctrl+H) in the page; not in the Markdown source, which is a plain text area.
+  const one = useOneBar();
+  // Read aloud, from Ctrl+K: its button stands in the bar while it reads, to stop it.
+  const [reading, setReading] = useState(false);
+  useEffect(() => setReading(false), [path]);
   const [finding, setFinding] = useState<{ replacing: boolean; token: number } | null>(null);
   const sourceNow = useRef(source);
   sourceNow.current = source;
@@ -1146,6 +1151,28 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       { label: 'Clip a web page…', run: () => setClipping(''), separated: true },
     ]} trigger={<button type="button" className="doc-tool" aria-label="Insert" title="Dictate, record a meeting or clip a page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>} />
   );
+  const listening = recording.state !== 'idle' || meeting.state !== 'idle';
+  const shares: MenuEntry[] = [
+    { label: 'Copy', run: () => void share('formatted') },
+    { label: 'Copy as Markdown', run: () => void share('markdown') },
+    ...(window.mobius.notes?.export ? [
+      { label: 'Export as web page', run: () => void share('html'), separated: true },
+      { label: 'Export as Markdown', run: () => void share('md') },
+    ] : []),
+    { label: 'Print or save as PDF…', run: () => void share('print'), separated: true },
+    { label: 'Save to PDFs', run: () => void share('pdf') },
+  ];
+  // Add in the one-row bar: what goes in the page, then what Mobius writes down in it.
+  const adds: MenuEntry[] = [
+    ...(window.mobius.notes?.attach ? [{ label: adding > 0 ? 'Adding…' : 'Picture or file…', disabled: adding > 0, run: () => picker.current?.click() }] : []),
+    { label: 'Table', icon: TABLE_ICON, run: insertTable },
+    ...(!source && editor ? [{ label: 'Divider', run: () => { editor.chain().focus().setHorizontalRule().run(); } }, { label: 'Link…', keys: `${MOD()}+K`, run: () => setLinking('') }] : []),
+    { label: 'Clip a web page…', run: () => setClipping('') },
+    { label: 'Dictate', separated: true, disabled: listening, run: dictate },
+    { label: 'Record a meeting', disabled: listening, run: startMeeting },
+  ];
+  const checklist = () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); };
+  const filePicker = window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />;
   // While Mobius listens, the way to stop it stays in sight, on Home and Insert alike.
   const stops = (
     <>
@@ -1195,7 +1222,13 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
         </div>
       )}
       {history && path && <NoteHistory path={path} text={notes.text} onRestore={restore} onClose={() => setHistory(false)} />}
-      {diff === null && !history && (
+      {one && diff === null && !history && <>
+        {filePicker}
+        <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+          comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
+          stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
+      </>}
+      {!one && diff === null && !history && (
         // The page's controls sit in the window's toolbar (ui/AppFrame), not in a row of their own above the page.
         <ToolbarControls label="Notes">
         <div className="note-format" role="toolbar" aria-label="Format">
@@ -1203,18 +1236,9 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
           {source && <button type="button" className="doc-tool text" onPointerDown={keep} onClick={() => put(CHECKLIST)}>Checklist</button>}
           {insertMenu}
           {stops}
-          {window.mobius.notes?.attach && <input ref={picker} type="file" multiple hidden aria-label="Choose files to add" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />}
+          {filePicker}
           <ListenButton id={`note:${path ?? ''}`} text={() => notes.text} />
-          <Menu label="Share" align="end" entries={[
-            { label: 'Copy', run: () => void share('formatted') },
-            { label: 'Copy as Markdown', run: () => void share('markdown') },
-            ...(window.mobius.notes?.export ? [
-              { label: 'Export as web page', run: () => void share('html'), separated: true },
-              { label: 'Export as Markdown', run: () => void share('md') },
-            ] : []),
-            { label: 'Print or save as PDF…', run: () => void share('print'), separated: true },
-            { label: 'Save to PDFs', run: () => void share('pdf') },
-          ]} trigger={
+          <Menu label="Share" align="end" entries={shares} trigger={
             <button type="button" className="doc-tool" aria-label="Share" title="Share">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.5V3.5M6.8 6.5 10 3.3l3.2 3.2M6.5 9H5.5A1.5 1.5 0 0 0 4 10.5v5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 14.5 9h-1" /></svg>
             </button>
@@ -1223,14 +1247,14 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
         </div>
         </ToolbarControls>
       )}
-      {diff === null && !history && (
+      {!one && diff === null && !history && (
         <>
         <NoteTabs />
         <ToolbarControls label="Add" tab="insert">
           {barText('Table', 'A table', insertTable)}
           {!source && editor && barText('Link', `Link (${MOD()}+K)`, () => setLinking(''))}
           {!source && editor && barText('Divider', 'A line across the note', () => editor.chain().focus().setHorizontalRule().run())}
-          {barText('Checklist', 'A checklist', () => { if (source || !editor) put(CHECKLIST); else editor.chain().focus().toggleTaskList().run(); })}
+          {barText('Checklist', 'A checklist', checklist)}
           {window.mobius.notes?.attach && barText(adding > 0 ? 'Adding…' : 'Picture or file…', 'Attach a picture or file', () => picker.current?.click(), adding > 0)}
           {barText('Clip a web page…', 'The words of a web page, kept in this note', () => setClipping(''))}
         </ToolbarControls>
@@ -1345,6 +1369,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       </div>
       {selection && onSelection && (
         <div className="selection-bar" role="toolbar" aria-label="Selected text" style={{ top: selection.top, left: selection.left }}>
+          {one && editor && !source && <NoteMarks editor={editor} mod={MOD()} onLink={() => setLinking('')} />}
           {commentState.available && (
             <button type="button" className="selection-btn" data-action="comment" title="Comment on these words"
               onPointerDown={(e) => e.preventDefault()}

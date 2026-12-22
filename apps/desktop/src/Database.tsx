@@ -1,7 +1,7 @@
 import { FromMobius } from './FromMobius';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { onCommand } from './commands';
+import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
@@ -12,7 +12,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
-import { Button, Checkbox, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
+import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import './database.css';
 import { afterPaint } from './ui/frame';
@@ -58,6 +58,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [asList, setAsList] = useState(false);
+  const one = useOneBar();
   // Sharing is a folder's: a list in a folder shares that folder; one beside the others first moves into a folder of
   // its own name, which is then shared.
   const sharing = useFolderSharing();
@@ -135,8 +136,8 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   const rowsIn = (d: string) => db.list.find((x) => x.name === d)?.tables.reduce((n, t) => n + Math.max(0, t.rows), 0) ?? 0;
   return (
     <aside className="side db-side" aria-label="Tables">
-      {/* In Views the list holds its own New row (the frame gives Database's); then the search every app's list has. */}
-      {views && onDatabase && <SideNew item="view" onNew={views.onNew} />}
+      {/* In Views, and with the one-row bar, the list holds its own New row (else the frame gives Database's); then the search every app's list has. */}
+      {views && onDatabase ? <SideNew item="view" onNew={views.onNew} /> : one && <SideNew item="database" onNew={() => setNaming(true)} />}
       <SidebarSearch label={views ? 'Search databases, tables and views' : 'Search databases and tables'} value={query} onChange={setQuery} />
       <div className="side-head">
         <span className="side-title">Databases</span>
@@ -486,6 +487,7 @@ function RecordPanel({ row }: { row: RecordRow | null }) {
 }
 
 function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: RecordRow | null) => void }) {
+  const one = useOneBar();
   const [filter, setFilter] = useState(db.browse.filter);
   const [editing, setEditing] = useState<At | null>(null);
   const [active, setActive] = useState<At>({ row: 0, col: 0 });
@@ -662,15 +664,15 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   useEffect(() => () => onRecord?.(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <DbTools db={db}>
+      <DbTools db={db} add={hasId ? [{ label: 'Row', run: () => void db.addRow().then((id) => setFresh(id)) }, { label: 'Column', run: () => setAdding(true) }] : NO_ADD}>
         <Conditions db={db} columns={columns} />
         <input className="side-search db-filter" type="search" aria-label="Filter rows" placeholder="Filter rows" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }} />
-        {hasId && (
+        {!one && hasId && (
           <button type="button" className="strip-btn db-add" aria-label="Add row" title="Add a row at the end" onClick={() => void db.addRow().then((id) => setFresh(id))}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
         )}
-        {hasId && (
+        {!one && hasId && (
           <button type="button" className="strip-btn db-add" aria-label="Add column" title="Add a column at the end" aria-pressed={adding} onClick={() => setAdding((a) => !a)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4" width="8" height="12" rx="1.5" /><path d="M15 7.5v5M12.5 10h5" /></svg>
           </button>
@@ -1328,8 +1330,23 @@ function SavedViews({ db }: { db: DatabasesState }) {
   );
 }
 
-function DbTools({ db, children }: { db: DatabasesState; children?: ReactNode }) {
+const NO_ADD: readonly MenuEntry[] = [];
+function DbTools({ db, children, add = NO_ADD }: { db: DatabasesState; children?: ReactNode; /** What Add makes here, first: a row, a column. */ add?: readonly MenuEntry[] }) {
+  const one = useOneBar();
   const rows = db.view === 'data' || db.view === 'board' || db.view === 'gallery' || db.view === 'calendar';
+  // The one-row bar has Add and Share; how the table shows, and what of it, stands over the table.
+  if (one) {
+    const send = (format: 'csv' | 'xlsx') => () => { if (db.open && db.table) void db.exportTable(db.open, db.table, format); };
+    const share: MenuEntry[] = [{ label: 'Export as Excel', run: send('xlsx') }, { label: 'Export as CSV', run: send('csv') }];
+    return <>
+      {db.table && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export this table', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
+      <OneBarTools app="database" add={[...add, { label: 'Table…', separated: add.length > 0, run: () => sendCommand('new-table') }, { label: 'Import a CSV file…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }]} tools={[{ label: 'View', entries: VIEWS.map((v) => ({ label: `${v.name} view`, checked: db.view === v.id, run: () => db.show(v.id) })) }]} />
+      <div className="db-over" role="group" aria-label="How the table shows">
+        <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />
+        <span className="db-over-own">{children}{db.table && rows && db.canSaveViews && <SavedViews db={db} />}</span>
+      </div>
+    </>;
+  }
   return (
     <ToolbarControls label="Database">
       {children}

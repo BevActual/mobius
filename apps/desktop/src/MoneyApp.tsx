@@ -9,7 +9,7 @@ import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndoKeys } from './undo-keys';
-import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, type Subscription } from './money-logic';
@@ -138,6 +138,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const undo = useCallback(() => { const s = stack.current.undo.pop(); if (s) { stack.current.redo.push(s); apply(s, true); } }, [apply]);
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
   useUndoKeys('.money-view', undo, redo);
+  const one = useOneBar();
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -222,9 +223,18 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
   ];
 
+  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />;
   return (
     <section className="money-view" aria-label={`Money: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} />
+      {one && <OneBarTools app="money" add={[{ label: 'Transaction…', run: () => setAdding(true) }, { label: 'Bank file…', run: () => picker.current?.click() }]}
+        name={[
+          { label: 'Accounts and currency…', run: () => setEditingAccounts(true) },
+          { label: 'File what is not filed', run: fileAllNow },
+          { label: 'Budgets from the last 3 months', run: budgetsFromSpending },
+          ...(onAsk ? [{ label: 'Money with Mobius…', run: () => setAsking(true) }] : []),
+        ]} />}
+      {!one && <>
       <ToolbarControls label="Bring in">
         <button type="button" className="strip-btn bar-tool-btn" title="Bring in a bank export: CSV, OFX or QFX" onClick={() => picker.current?.click()}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></svg><span>Bring in</span>
@@ -234,12 +244,13 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         </button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />
+        {views}
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Money" entries={menu} />
+      </>}
       {bankFile}
 
       <aside className="money-accounts" aria-label="Accounts">
@@ -257,6 +268,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       </aside>
 
       <div className="money-main">
+        {one && <OverViews>{views}</OverViews>}
         {txns === null ? null
           : all.length === 0 && view !== 'budget' && view !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding(true)} />
           : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} />

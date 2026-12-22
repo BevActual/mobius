@@ -13,7 +13,7 @@ import { FormPreview } from './StartChoices';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
-import { AppMenu, Button, Checkbox, Dialog, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Checkbox, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   FORM_TEMPLATES, KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
   CHECK_WORDS, answersWhere, checksFor, filterable, scaleEnds, score, shuffled, stamp, summarise, type Check, type CheckKind, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table,
@@ -99,6 +99,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     lastEdit.current = typing ?? null;
     notes.edit(text);
   }, [notes, history]);
+  const one = useOneBar();
   useUndoKeys('.forms-view', () => { lastEdit.current = null; history.undo(); }, () => { lastEdit.current = null; history.redo(); });
 
   if (!notes.page || !path) {
@@ -221,6 +222,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     { label: 'Show results to whoever answers', checked: !!form.poll, run: () => change(form.poll ? (({ poll: _p, ...rest }) => rest)(form) as Form : { ...form, poll: true }), separated: true },
     { label: form.quiz ? 'Make it a plain form' : 'Make it a quiz', run: () => change(form.quiz ? (({ quiz: _q, ...rest }) => rest)(form) as Form : { ...form, quiz: true }), separated: true },
   ];
+  const shares: MenuEntry[] = [{ label: 'Save as a web page', run: () => void saveWebPage() }, { label: 'Send answers to…', run: () => setSending(true) }];
   const kinds: MenuEntry[] = KINDS.map((k) => ({ label: KIND_WORDS[k], run: () => add(k), separated: k === 'section' }));
   const folder = path.split('/')[0] ?? FORMS_WORDS.defaultGroup ?? 'Forms';
   const newPoll = (kind: 'one' | 'times' | 'rank', name: string) => void notes.createPage(folder, name, writeForm(pollStarter(kind))).then((made) => { if (made) setView('edit'); });
@@ -231,9 +233,21 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     { label: 'Ranking', detail: 'Put choices in order; the points pick a winner', run: () => newPoll('rank', 'Ranking') },
   ];
 
+  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />;
   return (
     <section className="forms-view" aria-label={`Forms: ${title}`}>
       <ToolbarUndoFrom undo={() => { lastEdit.current = null; history.undo(); }} redo={() => { lastEdit.current = null; history.redo(); }} />
+      {one && <>
+        <OneBarTools app="forms" add={kinds.map((k) => ({ ...k, run: () => { setView('edit'); k.run(); } }))} name={[
+          { label: 'Bring in answers…', run: () => picker.current?.click() },
+          ...menu.filter((m) => m.checked !== undefined || /quiz|plain form/.test(m.label)).map((m, i) => ({ ...m, separated: i === 0 })),
+          ...templates.map((t, i) => ({ label: `New from ${t.label}`, run: t.run, separated: i === 0 })),
+          ...polls.map((t) => ({ label: `New poll: ${t.label}`, run: t.run })),
+          ...(onAsk ? [{ label: 'Forms with Mobius…', run: () => setAsking(true), separated: true }] : []),
+        ]} tools={[{ label: 'Share', entries: shares }]} />
+        <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: a page to fill in, and where answers go', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>
+      </>}
+      {!one && <>
       <ToolbarControls label="Add">
         <Menu label="Add a question" entries={kinds}
           trigger={<button type="button" className="strip-btn bar-tool-btn" title="Add a question after the one chosen"><Icon><path d="M10 4v12M4 10h12" /></Icon><span>Question</span></button>} />
@@ -249,15 +263,17 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
         </button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'edit', label: 'Edit' }, { value: 'fill', label: 'Fill in' }, { value: 'answers', label: `Answers${table.rows.length ? ` ${table.rows.length}` : ''}` }]} />
+        {views}
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Say what the form is for; Mobius writes or changes the questions, or sums up the answers" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Forms" entries={menu} />
+      </>}
       <input ref={picker} type="file" hidden multiple aria-label="Answer files to bring in" accept=".json,application/json" onChange={(e) => { void bringIn(e.target.files); e.target.value = ''; }} />
 
       <div className="forms-main">
+        {one && <OverViews>{views}</OverViews>}
         {view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
           : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
           : <AnswersView form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}

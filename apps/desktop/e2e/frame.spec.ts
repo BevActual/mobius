@@ -42,7 +42,7 @@ test('no glass anywhere: Mobius beside the page is a panel on the frame, the too
   expect(`${flat.panel?.blur} ${flat.panel?.shadow}`).toBe('none none');
 });
 
-test('corners are small and plain: a selected sidebar row has the control radius', async () => {
+test('corners are small and plain: a selected row in the left panel is rounded 9 px, a control 6 px', async () => {
   mobius = await launch(fixture.origin + '/');
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
@@ -54,5 +54,5 @@ test('corners are small and plain: a selected sidebar row has the control radius
     return { expected, row: row ? parseFloat(getComputedStyle(row).borderTopLeftRadius) : -1 };
   });
   expect(radii.expected).toBe(6);
-  expect(radii.row).toBe(radii.expected);
+  expect(radii.row).toBe(9);
 });

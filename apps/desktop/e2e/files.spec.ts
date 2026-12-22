@@ -239,6 +239,17 @@ test('a new folder is named in place, a file renamed with F2, and Delete moves i
   await expect(renamed).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Build plan.md'), 'utf8')).toBe('# Plan\n');
 
+  // Ctrl+Z does the same, one step back at a time, also once the notice has gone.
+  await renamed.click();
+  await renamed.press('Delete');
+  await page.getByRole('status').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(renamed).toHaveCount(0);
+  await shell().keyboard.press('Control+z');
+  await expect(renamed).toBeVisible();
+  await shell().keyboard.press('Control+z');
+  await expect(plan).toBeVisible();
+  await expect(renamed).toHaveCount(0);
+
   // An app's own folder cannot be renamed or thrown away from Files.
   await over().getByRole('button', { name: 'Back' }).click();
   await over().getByRole('button', { name: 'Back' }).click();

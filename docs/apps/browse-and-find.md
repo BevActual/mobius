@@ -92,12 +92,12 @@ Mobius never sends mail itself. It writes drafts; you press Send.
 Everyone you know in one address book: the same one Mail offers names from and Calendar invites from.
 
 - **People**: everyone, A to Z with a letter for each, and the chosen person's card beside the list: emails, phones,
-  addresses, websites, birthday, groups and a note, with their photo. **Email** starts a message to them; below the card
-  are their coming **Meetings** and their latest **Mail**.
-- **Person** (toolbar, Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
+  addresses, websites, birthday, groups and a note, with their photo. **Email** starts a message to them; their
+  coming **Meetings** and latest **Mail** are at the top of the card.
+- **Add** (Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
   save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
 - **Address books**: each is a folder; **+** makes a new one. A CardDAV account (iCloud, Fastmail and others, in Settings
-  › Accounts) syncs each of its books. Right-click someone, or use **⋯**, to move them to another book.
+  › Accounts) syncs each of its books. **Move**, or a right-click, puts someone in another book.
 - **Groups**: type groups on a card ("Family, Book club"); each group is listed in the sidebar.
 - **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
   assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
@@ -109,8 +109,8 @@ Everyone you know in one address book: the same one Mail offers names from and C
   also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
   adds everything the others have.
-- **Bring in** a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
-  whose name is already in that book, is left out, so the same file twice adds nobody. **Export** saves the chosen
+- **Bring in contacts**, under the name Contacts at the top, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
+  whose name is already in that book, is left out, so the same file twice adds nobody. **Export**, in the same menu, saves the chosen
   people (Ctrl or Shift click to choose more), or everyone shown, as one `.vcf` in `Exports`.
 - **Undo** puts back any change: an edit, a delete, a move, a merge or a bring in.
 
@@ -206,7 +206,7 @@ Your whole workspace as a drive.
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
-  at the foot of the page. The Trash is
+  at the foot of the page. **Ctrl+Z** takes back a delete, rename, move or copy too, one step at a time. The Trash is
   `workspace/.trash/`, hidden from Files' folders and from Mobius.
 - **Drag** a file or folder onto a folder row, a folder in the Places panel, or a folder in the path bar to move it there, with
   Undo in a toast. The folder it would land in is ringed while you hover. From the keyboard, **Cut** (Ctrl+X) and then
@@ -261,7 +261,7 @@ Your whole workspace as a drive.
 Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in
 the folders they are in; Media only reads them.
 
-- **Add a folder** (**Folder** in the toolbar, or + by Folders in the sidebar) for each place your files are. Media
+- **Add a folder** (**Folder…** under Add, or + by Folders at the left) for each place your files are. Media
   lists every audio and video file in it and reads their own tags (title, artist, album, track, year and picture).
   Right-click a folder to stop watching it; its files stay where they are.
 - **Shelves**: **Films** and **Shows** are told apart by their names (`Show S01E02`, `Film (1999)`), **Music** is in
@@ -277,9 +277,9 @@ the folders they are in; Media only reads them.
   chapter, or at the end of what is playing.
 - **Where you stopped** is kept for every file; a show's **Play next episode** and a book's **Go on listening** pick
   up from there.
-- **Podcasts**: **Podcast** in the toolbar follows a show by its feed address. An episode is downloaded when you play
+- **Podcasts**: **Podcast…** under Add follows a show by its feed address. An episode is downloaded when you play
   it, into Media's Podcasts folder. **Check for new episodes** reads the feeds again.
-- **Playlists**: right-click a song, album, film or episode to add it to a playlist. **With Mobius…** makes playlists
+- **Playlists**: right-click a song, album, film or episode to add it to a playlist. **Media with Mobius…** (under **Media**) makes playlists
   from what is in your library ("music for a long drive").
 
 **Kept in:** `workspace/media/library.json` (podcasts, where you stopped, playlists); downloaded episodes in
@@ -293,13 +293,13 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
 
 - **Make a vault** with one main password. Nobody can get it back for you, Mobius included. **Open a KeePass
   vault…** adds one you already have, where it is.
-- **Entries** have a title, user name, password, website, notes, tags and a group. **Entry** in the toolbar adds one
+- **Entries** have a title, user name, password, website, notes, tags and a group. **Entry**, under Add, makes one
   with a strong password already made; **Generate** makes another, as characters or as words, as long as you like.
 - **Show** a password to read it (it hides again by itself); the copy button puts it on the clipboard straight from
   the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
-- **Bring in** (toolbar) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
+- **Bring in from another app…** (under **Passwords** at the top left) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
   Firefox, Safari, Bitwarden, 1Password, LastPass, KeePassXC, Dashlane, Proton Pass or NordPass) and choose the file.
   The list is read by Mobius's own process, not the page: you see each sign-in's name, user name, site and folder,
   never a password. They come in to a new group **From <app>**, with a group for each of its folders, and ones already
@@ -324,12 +324,12 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   without it the vault cannot be opened. For a vault made elsewhere, **It needs a key file too…** shows under the password
   when the password alone does not open it, and chooses its key file; Passwords remembers where it is.
 - **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
-  under ⋯ > **Lock after…**), and when Mobius quits.
+  with **Lock after…** under **Passwords**), and when Mobius quits.
 - If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over
   it and asks you to lock and open it again.
 
 **Mobius never sees a password.** It has no tools for Passwords and nothing from this app is sent to it.
 
-**Kept in:** new vaults in `Passwords/` in Mobius's own data folder (⋯ > **Show the vault file**), outside the
+**Kept in:** new vaults in `Passwords/` in Mobius's own data folder (**Show the vault file** under **Passwords**), outside the
 workspace; the list of vaults and the lock time in `passwords.json` beside it. See the plan,
 [new-apps.md](../design/new-apps.md).

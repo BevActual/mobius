@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } from '@mobius/shared';
 import { FilesRecent } from './FilesRecent';
 import { RichText } from './RichText';
+import { useUndoKeys } from './undo-keys';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
@@ -120,9 +121,22 @@ export function useFiles(conversation: string, busy: boolean) {
   const [notice, setNotice] = useState<string | null>(null);
   const [trashed, setTrashed] = useState<{ held: string; path: string }[] | null>(null);
   const trashedTags = useRef(new Map<string, Tagged>());
+  // The folder showing by now: an undo pressed later lists that one, not the one it was made in.
+  const listNow = useRef(list);
+  listNow.current = list;
+  // What was done here, newest last, for Ctrl+Z: it outlives the notice, whose own Undo takes back the same step.
+  const steps = useRef<{ what: object; undo: () => Promise<void> }[]>([]);
+  const did = (what: object, undo: () => Promise<void>) => { steps.current = [...steps.current.slice(-19), { what, undo }]; };
+  const takeBack = async (what: object | null | undefined) => {
+    const step = steps.current.find((s) => s.what === what);
+    if (!step) return;
+    steps.current = steps.current.filter((s) => s !== step);
+    await step.undo();
+  };
+  const undoLast = () => { void takeBack(steps.current.at(-1)?.what); };
   const after = async (done: Promise<FilesActionResult> | undefined): Promise<string | null> => {
     const result = await done?.catch(() => null);
-    void list(); void listRoots();
+    void listNow.current(); void listRoots();
     if (!result) { setNotice('That could not be done here.'); return null; }
     if (!result.ok) { setNotice(`${result.error.charAt(0).toUpperCase()}${result.error.slice(1)}.`); return null; }
     setNotice(null);
@@ -135,9 +149,10 @@ export function useFiles(conversation: string, busy: boolean) {
     return after(window.mobius.files?.newFolder?.(folder, name));
   };
   // A copy of a drive's file keeps its link to that file when renamed or moved, and loses it in the Trash.
+  const renamed = (from: string, to: string) => { moveLink(from, to); setTags((t) => movedTags(t, from, to)); };
   const rename = async (path: string, name: string) => {
     const to = await after(window.mobius.files?.rename?.(path, name));
-    if (to) { moveLink(path, to); setTags((t) => movedTags(t, path, to)); }
+    if (to) { renamed(path, to); did({ path: to }, async () => { const back = await after(window.mobius.files?.rename?.(to, path.split('/').pop()!)); if (back) renamed(to, back); }); }
     return to;
   };
   /** To the Trash, one or many at once; Undo puts all of them back. */
@@ -152,7 +167,7 @@ export function useFiles(conversation: string, busy: boolean) {
       done.push({ held, path });
     }
     setTrashed(done.length > 0 ? done : null);
-    if (done.length > 0) { setMoved(null); setCopied(null); setClip((c) => (c && c.paths.some((p) => done.some((d) => d.path === p)) ? null : c)); }
+    if (done.length > 0) { did(done, () => putBackAll(done)); setMoved(null); setCopied(null); setClip((c) => (c && c.paths.some((p) => done.some((d) => d.path === p)) ? null : c)); }
   };
   // Moving into another folder, by dragging or by Cut and Paste. Undo moves them back where they were.
   const [moved, setMoved] = useState<{ items: { path: string; from: string }[]; to: string } | null>(null);
@@ -162,22 +177,21 @@ export function useFiles(conversation: string, busy: boolean) {
       if (!canMoveInto(path, into)) continue;
       const to = await after(window.mobius.files?.move?.(path, into));
       if (!to) break;
-      moveLink(path, to);
-      setTags((t) => movedTags(t, path, to));
+      renamed(path, to);
       items.push({ path: to, from: parentOf(path) });
     }
-    if (items.length > 0) { setTrashed(null); setCopied(null); setMoved({ items, to: into }); }
+    if (items.length > 0) { const made = { items, to: into }; did(made, () => moveBack(made)); setTrashed(null); setCopied(null); setMoved(made); }
     return items.map((i) => i.path);
   };
   const moveTo = async (path: string, into: string): Promise<string | null> => (await moveAll([path], into))[0] ?? null;
-  const undoMove = async () => {
-    if (!moved) return;
-    for (const item of moved.items) {
+  const moveBack = async (made: { items: { path: string; from: string }[] }) => {
+    for (const item of made.items) {
       const back = await after(window.mobius.files?.move?.(item.path, item.from));
-      if (back) { moveLink(item.path, back); setTags((t) => movedTags(t, item.path, back)); }
+      if (back) renamed(item.path, back);
     }
     setMoved(null);
   };
+  const undoMove = () => takeBack(moved);
   // Copies, by Copy and Paste or Duplicate, as Explorer makes them ("name - Copy.ext" beside the first). Undo moves
   // the copies to the Trash quietly: nothing the person had is lost.
   const [copied, setCopied] = useState<{ paths: string[]; to: string } | null>(null);
@@ -188,15 +202,15 @@ export function useFiles(conversation: string, busy: boolean) {
       if (!to) break;
       made.push(to);
     }
-    if (made.length > 0) { setTrashed(null); setMoved(null); setCopied({ paths: made, to: into ?? parentOf(paths[0]!) }); }
+    if (made.length > 0) { const copies = { paths: made, to: into ?? parentOf(paths[0]!) }; did(copies, () => takeAway(made)); setTrashed(null); setMoved(null); setCopied(copies); }
     return made;
   };
-  const undoCopy = async () => {
-    if (!copied) return;
-    for (const path of copied.paths) await window.mobius.files?.trash?.(path)?.catch(() => null);
-    setCopied(null);
-    void list(); void listRoots();
+  const takeAway = async (paths: readonly string[]) => {
+    for (const path of paths) await window.mobius.files?.trash?.(path)?.catch(() => null);
+    setCopied(null); setAdded(null);
+    void listNow.current(); void listRoots();
   };
+  const undoCopy = () => takeBack(copied);
   // What is being dragged (the row under the pointer, and every row picked with it), and the folder it hovers over:
   // a drag's data cannot be read until the drop.
   const [dragging, setDragging] = useState<string | null>(null);
@@ -241,15 +255,15 @@ export function useFiles(conversation: string, busy: boolean) {
     if (to.length > 0) setClip(null);
     return to;
   };
-  const putBack = async () => {
-    if (!trashed) return;
-    for (const t of trashed) {
+  const putBackAll = async (gone: readonly { held: string; path: string }[]) => {
+    for (const t of gone) {
       const back = await after(window.mobius.files?.putBack?.(t.held, t.path));
       const kept = trashedTags.current.get(t.path);
       if (back && kept) { trashedTags.current.delete(t.path); setTags((cur) => movedTags({ ...cur, ...kept }, t.path, back)); }
     }
     setTrashed(null);
   };
+  const putBack = () => takeBack(trashed);
   // The Trash: what it holds, putting one thing back where it was, and deleting for good once the person confirms.
   const [trashItems, setTrashItems] = useState<TrashEntry[]>([]);
   const loadTrash = useCallback(async () => {
@@ -267,6 +281,8 @@ export function useFiles(conversation: string, busy: boolean) {
     if (!result) setNotice('That could not be done here.');
     else if (!result.ok) setNotice(`${result.error.charAt(0).toUpperCase()}${result.error.slice(1)}.`);
     else setNotice(null);
+    // Deleted for good: there is nothing left for Ctrl+Z to put back.
+    steps.current = steps.current.filter((s) => !(Array.isArray(s.what) && (!held || (s.what as { held: string }[]).some((t) => t.held === held))));
     if (trashed && (!held || trashed.some((t) => t.held === held))) setTrashed(null);
     void loadTrash();
   };
@@ -359,15 +375,10 @@ export function useFiles(conversation: string, busy: boolean) {
       const path = await after(window.mobius.files?.addFile?.(into, file.name, data));
       if (path) made.push(path);
     }
-    if (made.length > 0) setAdded({ paths: made, to: into });
+    if (made.length > 0) { const files = { paths: made, to: into }; did(files, () => takeAway(made)); setAdded(files); }
     return made;
   };
-  const undoAdd = async () => {
-    if (!added) return;
-    for (const path of added.paths) await window.mobius.files?.trash?.(path)?.catch(() => null);
-    setAdded(null);
-    void list(); void listRoots();
-  };
+  const undoAdd = () => takeBack(added);
   // A .zip made from what is picked, beside it, and a .zip unpacked into a folder of its name.
   const compress = async (paths: string[], into: string): Promise<string | null> => after(window.mobius.files?.compress?.(paths, into));
   const extract = async (path: string): Promise<string | null> => after(window.mobius.files?.extract?.(path));
@@ -378,7 +389,7 @@ export function useFiles(conversation: string, busy: boolean) {
     place, setPlace, back, forward, canBack: trail.at > 0, canForward: trail.at < trail.places.length - 1,
     entries, listedFor, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
     drives, sync, syncDialog, setSyncDialog, compare, reveal,
-    newFolder, rename, trash, putBack, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
+    newFolder, rename, trash, putBack, undoLast, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
     favourites, toggleFavourite, tags, tagAll, everywhere, setEverywhere, searching, found, foundMore, loadFound, added, addFiles, undoAdd, dismissAdded: () => setAdded(null), compress, extract,
     available: window.mobius.files !== undefined,
   };
@@ -882,6 +893,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     if (!listShown || (on && on !== document.body && !on.matches('main.stage'))) return;
     listRef.current?.querySelector<HTMLElement>('[role=row][tabindex="0"]')?.focus({ preventScroll: true });
   }, [listShown, here, rows[0]?.path, files.listedFor]);
+  useUndoKeys('.files-page', files.undoLast, () => undefined);
   // The folder whose sync is about to be stopped. Before the return below, as every hook must be.
   const [stopping, setStopping] = useState<string | null>(null);
   if (!files.available) return <section className="skills-page empty" aria-label="Files"><p className="note-empty">Files are not available here.</p></section>;

@@ -4,7 +4,7 @@
  * Knowledge app's look is scoped to .wiki-page and .wiki-side.
  */
 .wiki-private { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.wiki-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.wiki-lines { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .wiki-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); }
 .wiki-line[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: calc(var(--hairline-w) * -1); }
 .wiki-line-text { flex: 1; min-width: 12em; }

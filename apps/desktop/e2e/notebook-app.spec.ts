@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Cell = { id: string; cell_type: string; source: string[]; metadata: { mobius?: { chart?: { kind: string; x: string; y: string[] } } }; outputs?: { output_type: string; data?: Record<string, unknown>; text?: string[] }[] };
@@ -51,7 +51,6 @@ const shot = async (name: string) => {
   await shell().waitForTimeout(400);
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
-const tool = (name: string) => shell().locator('.strip-btn').getByText(name, { exact: true });
 
 async function start(): Promise<void> {
   model = await startModel([]);
@@ -69,7 +68,7 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await expect(cell(1)).toContainText('What sold, month by month.');
 
   // Run all: Python runs in the notebook's folder, so it reads the CSV beside it; the last value shows.
-  await tool('Run all').click();
+  await runTool(shell(), 'Run all');
   await expect(output(2)).toContainText('3 months', { timeout: 30_000 });
   await expect(output(2)).toContainText('355');
   await expect(cell(2).getByLabel('Run number')).toHaveText('[1]');
@@ -94,7 +93,7 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
     await db.query('shop', 'CREATE TABLE orders (item TEXT, price REAL)');
     await db.query('shop', "INSERT INTO orders VALUES ('Lamp', 40), ('Desk', 210), ('Lamp', 45)");
   });
-  await tool('SQL').click();
+  await runTool(shell(), 'SQL cell');
   const sqlCell = cell(4);
   await expect(sqlCell.getByRole('textbox', { name: 'Code' })).toBeFocused();
   await shell().keyboard.press('End');
@@ -128,7 +127,7 @@ test('a SQL cell reads a workbook from Sheets: a sheet as a table, a range as a 
     const rows = [['Item', 'Kind', 'Cost'], ['Rent', 'Home', '1200'], ['Food', 'Home', '=300+10.5'], ['Bus', 'Travel', '45']];
     await s.set('Budget', 'Spending', rows.flatMap((r, row) => r.map((text, col) => ({ row, col, text }))), null);
   });
-  await tool('SQL').click();
+  await runTool(shell(), 'SQL cell');
   await expect(cell(4).getByRole('textbox', { name: 'Code' })).toBeFocused();
   await shell().keyboard.press('End');
   await shell().keyboard.type('sheet:Budget\nSELECT Kind, SUM(Cost) AS total FROM Spending GROUP BY Kind ORDER BY total DESC');
@@ -158,11 +157,11 @@ test('a SQL cell reads a workbook from Sheets: a sheet as a table, a range as a 
 
 test('a notebook in JavaScript runs in Node.js and keeps its names between cells', async () => {
   await start();
-  await shell().getByRole('radio', { name: 'JavaScript', exact: true }).click();
+  await runTool(shell(), 'Write in JavaScript');
   await expect.poll(() => saved().metadata.kernelspec.name).toBe('javascript');
   await cell(2).getByRole('textbox', { name: 'Code' }).fill('const y = 5;\nconsole.log("y is", y)');
   await cell(3).getByRole('textbox', { name: 'Code' }).fill('[1, 2, 3].map((n) => ({ n, times: n * y }))');
-  await tool('Run all').click();
+  await runTool(shell(), 'Run all');
   await expect(output(2)).toContainText('y is 5', { timeout: 30_000 });
   await expect(output(3).getByRole('table')).toContainText('15');
   await shot('03-javascript.png');
@@ -189,7 +188,7 @@ test("Jupyter's keys choose, add, turn and delete cells; variables, run times, c
   await shell().keyboard.press('c');
   await shell().keyboard.press('v');
   await expect.poll(() => saved().cells.map((c) => c.source.join('')).filter((s) => s.includes("'months'")).length).toBe(2);
-  await expect(shell().getByRole('button', { name: 'Comments', exact: true })).not.toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().locator('.comment-layer[data-on]')).toHaveCount(0);
   await shell().getByRole('button', { name: 'Undo' }).first().click();
   await expect.poll(() => saved().cells.length).toBe(3);
   // Enter goes back into the text.
@@ -198,10 +197,10 @@ test("Jupyter's keys choose, add, turn and delete cells; variables, run times, c
   await expect(cell(2).getByRole('textbox', { name: 'Code' })).toBeFocused();
 
   // Variables: empty until a cell runs, then what each name holds; each cell says how long it took.
-  await tool('Variables').click();
+  await runTool(shell(), 'Variables');
   const vars = view().getByRole('complementary', { name: 'Variables' });
   await expect(vars).toContainText('No variables yet');
-  await tool('Run all').click();
+  await runTool(shell(), 'Run all');
   await expect(output(3).getByRole('table')).toBeVisible({ timeout: 30_000 });
   const row = vars.getByRole('row').filter({ hasText: /^rows/ });
   await expect(row).toContainText('list');
@@ -231,7 +230,7 @@ test("Jupyter's keys choose, add, turn and delete cells; variables, run times, c
   });
   const exported = async (item: RegExp) => {
     await shell().evaluate(() => { (window as unknown as { exported?: unknown }).exported = null; });
-    await shell().getByRole('menuitem', { name: 'Notebook', exact: true }).click();
+    await barShare(shell()).click();
     await shell().getByRole('menuitem', { name: item }).click();
     await expect.poll(() => shell().evaluate(() => (window as unknown as { exported?: unknown }).exported)).toBeTruthy();
     return shell().evaluate(() => (window as unknown as { exported: { name: string; text: string } }).exported);
@@ -250,7 +249,7 @@ test('Contents lists the headings and goes to a part', async () => {
   nb.cells.push({ id: 'later', cell_type: 'markdown', metadata: {}, source: lines('## What comes next\nPlans.') });
   fs.writeFileSync(file(), JSON.stringify(nb, null, 1));
   await start();
-  await tool('Contents').click();
+  await runTool(shell(), 'Contents');
   const contents = view().getByRole('navigation', { name: 'Contents' });
   await expect(contents.getByRole('listitem')).toHaveText(['Sales', 'What comes next']);
   await contents.getByRole('button', { name: 'What comes next' }).click();
@@ -262,7 +261,7 @@ test('Contents lists the headings and goes to a part', async () => {
 
 test('Find and replace renames a word in every cell at once, goes to a cell, and Undo puts it back', async () => {
   await start();
-  await tool('Find').click();
+  await runTool(shell(), 'Find and replace…');
   const dialog = shell().getByRole('dialog', { name: 'Find and replace' });
   await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('rows');
   await expect(dialog.getByRole('status')).toHaveText('4 matches in 2 cells');
@@ -282,7 +281,7 @@ test('Find and replace renames a word in every cell at once, goes to a cell, and
   await expect(cell(2)).toContainText('print(len(rows)');
 
   // A row in the list goes to that cell.
-  await tool('Find').click();
+  await runTool(shell(), 'Find and replace…');
   await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('total');
   await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').click();
   await expect(cell(3)).toBeFocused();

@@ -71,3 +71,14 @@
 .ct-suggest-list { list-style: none; margin: 0; padding: 0; max-width: 760px; }
 .ct-suggest-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: var(--hairline-w) solid var(--hairline); }
 .ct-nickname { margin-top: 0; }
+
+/* ---- The new look (new-look.css): the people and the open card stand side by side with a hairline between them, and
+   both run up under the bar. */
+.app[data-one] .ct-body { gap: 0; }
+.app[data-one] .ct-body > :is(.ct-list, .ct-pane) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.app[data-one] .ct-body > .ct-pane { border-left: 1px solid var(--one-line); }
+.app[data-one] .ct-row { border-radius: 12px; }
+.app[data-one] .ct-row[aria-selected="true"] { background: var(--pick); }
+.ct-lately { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); }
+.ct-lately > .ct-with { min-width: 0; padding: var(--sp-3) var(--sp-2); border-radius: 14px; background: color-mix(in srgb, var(--soft) 45%, transparent); }
+.ct-lately h3 { padding: 0 var(--sp-2); }

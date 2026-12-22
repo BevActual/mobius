@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { webPage, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, barTools, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Form = { quiz?: boolean; send?: unknown; questions: { id: string; kind: string; title: string; choices?: string[]; go?: Record<string, string> }[] };
@@ -67,7 +67,6 @@ const shot = async (name: string) => {
   await shell().waitForTimeout(400);
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
-const tool = (name: string) => shell().locator('.strip-btn').getByText(name, { exact: true });
 
 async function start(name: string): Promise<void> {
   model = await startModel([]);
@@ -85,8 +84,8 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   const questions = view('Beach clean-up').getByRole('list', { name: 'Questions' });
   await expect(questions.getByRole('listitem')).toHaveCount(5);
 
-  // A one-choice question added from the toolbar opens to edit; typing its words is one step of Undo.
-  await tool('Question').click();
+  // A one-choice question added from Add opens to edit; typing its words is one step of Undo.
+  await barTools(shell()).getByRole('button', { name: 'Add' }).click();
   await shell().getByRole('menuitem', { name: 'One choice' }).click();
   const title = view('Beach clean-up').getByRole('textbox', { name: 'Question', exact: true });
   await expect(title).toBeFocused();
@@ -123,7 +122,8 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   expect(rows('Beach clean-up')[1]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,Ann,No,,Sunday,4,Large$/);
 
   // The web page: saved to Exports, filled in an ordinary browser, its answer file brought back in once.
-  await tool('Web page').click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save as a web page' }).click();
   await expect(view('Beach clean-up').getByRole('status')).toContainText('Exports/Beach clean-up.html');
   const page = path.join(userData, 'workspace', 'Exports', 'Beach clean-up.html');
   expect(fs.existsSync(page)).toBe(true);
@@ -155,7 +155,7 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   expect(answer.answers).toEqual({ q1: 'Bo', q2: 'Yes', q3: '3' });
 
   for (const again of [false, true]) {
-    const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), tool('Bring in').click()]);
+    const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), runTool(shell(), 'Bring in answers…')]);
     await chooser.setFiles(path.join(files, 'bo.json'));
     await expect(view('Beach clean-up').getByRole('status')).toHaveText(again ? 'Brought in 0 answers (1 already here).' : 'Brought in 1 answer.');
   }
@@ -259,7 +259,8 @@ test('answers are checked, narrowed by a choice, read one by one, and a test ans
   expect(rows('Workshop').join('\n')).not.toContain('test@test.test');
 
   // The web page checks the same way.
-  await tool('Web page').click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save as a web page' }).click();
   const page = path.join(userData, 'workspace', 'Exports', 'Workshop.html');
   await expect.poll(() => fs.existsSync(page)).toBe(true);
   const tab = await webPage(mobius!.app);

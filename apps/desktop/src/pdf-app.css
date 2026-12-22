@@ -79,3 +79,9 @@
 .pdf-contents-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-contents-page { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pdf-contents-none { margin: 0 var(--sp-2); color: var(--muted); }
+
+/* The new look (new-look.css): where you are, how large, and Read or Pages stand in one row over the pages. */
+.app[data-one] .pdf-status { position: relative; min-height: 48px; padding: 0 var(--sp-4); }
+.app[data-one] .pdf-status > .over-views { position: absolute; inset: 0; margin: auto; width: max-content; overflow: visible; background: none; }
+.app[data-one] .pdf-find { top: 52px; }
+.pdf-zooms { display: inline-flex; align-items: center; }
