@@ -53,6 +53,7 @@ const LABELS: Record<string, string> = {
   'files.write': 'Writing a file',
   'files.edit': 'Changing a file',
   'files.move': 'Moving files',
+  'files.rename': 'Renaming files',
   'tasks.list': 'Reading your tasks',
   'show.list': 'Showing a list beside you',
   'show.day': 'Showing a day beside you',

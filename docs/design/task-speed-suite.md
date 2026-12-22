@@ -107,3 +107,26 @@ say today's date. Checkpoint skip, before and after: computer.windows 331 to 1 m
 name 720 to about 440 ms, arrow key 727 to about 420 ms. Left: the first front of a turn is still 300-350 ms (likely
 the checkpoint before the turn), the change wait (last UIA event at 0.26-0.31 s), files.move slowing with each noted
 move (0.8 s to 19 s over 8 renames, sent to the Builder) and about 0.65 s for a write's checkpoint on Windows.
+
+## Round 5: what the recording showed (0.1.42 build, Qwen3.5 9B, thinking off, one run)
+
+`files-rename` took 17.3 s in 6 rounds. Three listings looked for a folder at a guessed path, and one step of 9.6 s
+wrote out all 20 moves (571 tokens): the `rename` option inside `files.move` was not used. The first rounds of
+`files-rename`, `doc-summary` and `sheet-question` took 3.9 to 4.6 s where most later ones took under 1 s; those tasks
+were offered a different set of tools, and the model server's log shows it read the
+whole prompt again (11,000 to 13,600 tokens in 2.8 to 3.4 s), even the half that was the same. A round that only added to
+the prompt read 24 tokens in 83 ms.
+
+What changed, still to be measured on the PC:
+
+- `files.rename` is a tool of its own: a folder, a name with {n} and which files.
+- `files.list` says how many things each folder holds and its first names; a path that is not there is answered with
+  where one of that name is.
+- Tools keep one order: those every turn has, the engine's own, the kinds the conversation named, called or added in
+  the order they came up, and last the list of what is held back.
+- `due` and `when` of a task can be today or tomorrow. A refusal had cost the task in `tasks-from-note`.
+- `sheets.write` says to read the sheet first when the change depends on it, and `web.search` to look in the notes first
+  for what the person may have kept. Both tasks were wrong in that run.
+- On Home, with a window of 32,000 tokens or more, Sheets' tools are always offered (2,300 tokens), and photos named
+  together with a file, folder, rename or move do not bring in the photo editing tool. Every task of the suite is now
+  offered the same tools.

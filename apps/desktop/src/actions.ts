@@ -27,6 +27,7 @@ export function previewArguments(name: string, args: unknown): { label: string; 
       const shown = moves.slice(0, 12).map((m) => `${m.from} → ${m.to}`);
       return { label: 'The moves', text: moves.length > 12 ? `${shown.join('\n')}\n… ${moves.length - 12} more` : shown.join('\n'), mono: true };
     }
+    case 'files.rename': return s('name') ? { label: 'The new names', text: `${s('match') || 'Every file'} → ${s('name')}`, mono: true } : null;
     case 'db.query': case 'db.execute': case 'db.analyze': case 'db.chart': case 'sheets.analyze': case 'sheets.chart': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
     case 'code.run': case 'code.start': return s('command') ? { label: 'The command', text: s('command'), mono: true } : null;
     case 'web.search': return s('query') ? { label: 'Searching for', text: s('query'), mono: false } : null;
@@ -110,6 +111,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'files.edit': return `change ${place(s('path'))}`;
     // No count: the title can be drawn while the moves still stream in, and a moved folder carries files of its own.
     case 'files.move': { const n = Array.isArray(a.moves) ? a.moves.length : 0; return `move ${n === 1 ? 'one file or folder' : 'files and folders'} in ${s('folder') ? quote(s('folder')) : 'your workspace'}`; }
+    case 'files.rename': return `rename files in ${s('folder') ? quote(s('folder')) : 'your workspace'}`;
     case 'show.list': return `show your ${quote(s('list'))} list beside your work`;
     case 'show.day': return `show ${s('date') === 'today' || !s('date') ? 'today' : s('date')} beside your work`;
     case 'show.thread': return 'show a mail conversation beside your work';
@@ -244,6 +246,7 @@ export function groupSummary(name: string, argsList: readonly unknown[]): string
     case 'files.write': return `Wrote ${n} files`;
     case 'files.edit': return `Changed ${n} files`;
     case 'files.move': return `Moved files ${n} times${same('folder') ? ` in “${same('folder')}”` : ''}`;
+    case 'files.rename': return `Renamed files ${n} times${same('folder') ? ` in “${same('folder')}”` : ''}`;
     case 'files.read': return `Read ${n} files`;
     case 'sheets.write': return `Changed ${n} parts of ${same('workbook') ? `“${same('workbook')}”` : 'your sheets'}`;
     case 'mail.draft': return `Drafted ${n} emails`;

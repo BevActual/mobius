@@ -158,18 +158,31 @@ fn kind_of(name: &str) -> &str {
     name.split_once('.').map_or("", |(kind, _)| kind)
 }
 
-/// The kinds of tools the conversation called or added, so a later step or turn is offered them again.
-fn kinds_used(messages: &[Message]) -> Vec<String> {
-    let mut kinds = Vec::new();
-    for call in messages.iter().filter_map(|m| match m { Message::Assistant { tool_calls, .. } => Some(tool_calls), _ => None }).flatten() {
-        if call.name == MORE_TOOLS {
-            kinds.extend(call.arguments.get("kinds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
-        } else {
-            kinds.push(kind_of(&call.name).to_owned());
+/// The kinds of tools the conversation named (`kinds_named`), called or added, so a later step or turn is offered them
+/// again. In the order they first came up: a kind that comes later goes after those already offered, so what the
+/// model has read before stays word for word as it was.
+fn kinds_so_far(messages: &[Message]) -> Vec<String> {
+    let mut kinds: Vec<String> = Vec::new();
+    let mut add = |kind: &str| {
+        if !kinds.iter().any(|k| k == kind) {
+            kinds.push(kind.to_owned());
+        }
+    };
+    for message in messages {
+        match message {
+            Message::User { text, .. } => kinds_named(text).into_iter().for_each(&mut add),
+            Message::Assistant { tool_calls, .. } => {
+                for call in tool_calls {
+                    if call.name == MORE_TOOLS {
+                        call.arguments.get("kinds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).for_each(&mut add);
+                    } else {
+                        add(kind_of(&call.name));
+                    }
+                }
+            }
+            _ => {}
         }
     }
-    kinds.sort();
-    kinds.dedup();
     kinds
 }
 
@@ -334,6 +347,11 @@ pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("contacts", &["contacts", "mail", "messages"]),
 ];
 const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
+/// Offered on Home as well when the window has room (`ROOMY_WINDOW`). Bringing them in only when a message names a
+/// sheet costs more than having them: a model on this computer may read its whole request again when the tools
+/// change (13,600 tokens, 3.3 s on Qwen3.5 9B), and reads tools that stay the same only once.
+const ROOMY_HOME_TOOLS: &[&str] = &["sheets"];
+const ROOMY_WINDOW: usize = 32_000;
 /// Offered in every app: the workspace's files (notes, docs, slides and boards are files), the search of the notes,
 /// what to remember, and checking what was made (look.check, facts.check).
 pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts"];
@@ -362,6 +380,10 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["chart", "graph"], "sheets"),
 ];
 
+/// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are
+/// always offered.
+const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
+
 /// The kinds of tools the person's own words name (not what was read or attached for them).
 pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let own = text.split(READS_OPEN).next().unwrap_or(text);
@@ -369,6 +391,9 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let words: Vec<&str> = own.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
     let mut kinds: Vec<&'static str> = NAMED_KINDS.iter().filter(|(names, _)| words.iter().any(|w| names.contains(w))).map(|(_, kind)| *kind).collect();
     kinds.dedup();
+    if words.iter().any(|w| FILE_WORDS.contains(w)) {
+        kinds.retain(|k| *k != "photos");
+    }
     kinds
 }
 
@@ -1202,15 +1227,21 @@ impl Engine {
         // Many tools (the application has about ninety): the turn is offered the tools of the app it was sent from, the
         // everyday ones and those the conversation used or added, and adds others as it needs them. On a small window
         // this keeps the conversation its room; on any model it makes each request shorter, so it starts sooner.
-        let (outside, held): (Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
-            let mut kinds: Vec<String> = kinds_for_app(turn.setup.app.as_deref()).into_iter().chain(ALWAYS_TOOLS.iter().copied()).map(str::to_owned).collect();
-            if let Some(Message::User { text, .. }) = turn.messages.iter().rev().find(|m| matches!(m, Message::User { .. })) {
-                kinds.extend(kinds_named(text).into_iter().map(str::to_owned));
-            }
-            kinds.extend(kinds_used(&turn.messages));
-            outside.into_iter().partition(|t| kinds.contains(&kind_of(&t.name)))
+        let (outside, extra, held): (Vec<_>, Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
+            let app = turn.setup.app.as_deref();
+            let at_home = !APP_TOOLS.iter().any(|(id, _)| Some(*id) == app);
+            let roomy = if at_home && self.budget.context_tokens >= ROOMY_WINDOW { ROOMY_HOME_TOOLS } else { &[] };
+            let base: Vec<&str> = kinds_for_app(app).into_iter().chain(ALWAYS_TOOLS.iter().copied()).chain(roomy.iter().copied()).collect();
+            let (outside, rest): (Vec<_>, Vec<_>) = outside.into_iter().partition(|t| base.contains(&kind_of(&t.name).as_str()));
+            // A model on this computer reads its request again when what it read before has changed: from there on, or,
+            // for some, all of it. So what every turn has comes first, then the kinds this conversation brought in, and last the list of what is held back.
+            let so_far = kinds_so_far(&turn.messages);
+            let place = |t: &mobius_core::core::ToolSpec| so_far.iter().position(|k| *k == kind_of(&t.name));
+            let (mut extra, held): (Vec<_>, Vec<_>) = rest.into_iter().partition(|t| place(t).is_some());
+            extra.sort_by_key(place);
+            (outside, extra, held)
         } else {
-            (outside, Vec::new())
+            (outside, Vec::new(), Vec::new())
         };
         let system = if system.is_empty() { untrusted::ENVELOPE_RULE.to_owned() } else { format!("{system}\n\n{}", untrusted::ENVELOPE_RULE) };
         let system = if turn.reread { format!("{system}\n\n{HANDED_BACK}") } else { system };
@@ -1224,11 +1255,12 @@ impl Engine {
             None => system,
         };
         let system = if turn.setup.finish_on_changes { format!("{system}\n\n{FINISH_ON_CHANGES}") } else { system };
+        let def = |t: mobius_core::core::ToolSpec| ToolDef { name: t.name, description: t.description, input_schema: t.input_schema };
         ChatRequest {
             model: self.model_of(turn),
             system,
             messages: with_pictures(compaction::view(&turn.messages, turn.compaction.as_ref()), &turn.pictures),
-            tools: outside.into_iter().map(|t| ToolDef { name: t.name, description: t.description, input_schema: t.input_schema }).chain(own_tools()).chain(more_tools(&held)).collect(),
+            tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
             effort: turn.setup.effort.clone().or_else(|| self.effort.clone()),
             max_tokens: None,
             format: None,

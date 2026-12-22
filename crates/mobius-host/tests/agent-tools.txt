@@ -13,6 +13,7 @@ search.everything
 search.similar
 files.write
 files.edit
+files.rename
 files.move
 tasks.list
 tasks.add
