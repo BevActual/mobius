@@ -68,8 +68,8 @@ App modes such as Triage always use the chat model. Each reply names the model t
 ### A quick model on this computer
 
 **For quick jobs** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
-it again each time Mobius opens, and leaves your chat model as it is. While it loads, or when a question is too long for
-it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
+it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets ready, or when a question is
+too long for it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
 **This computer**. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
 your chat uses one too, both have to be the same one.
 

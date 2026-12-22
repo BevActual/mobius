@@ -285,6 +285,15 @@ impl Host {
         Ok((turn_id, outs))
     }
 
+    /// What the model would be sent for a first message in a new chat, without starting one: a model on this computer
+    /// reads it ahead of time.
+    pub fn first_request(&self, core: &Core, setup: TurnSetup) -> Option<ChatRequest> {
+        match self.engine.as_ref()?.start_with(core, Vec::new(), "Hello", 0, setup).1 {
+            Step::CallModel(request) => Some(request),
+            _ => None,
+        }
+    }
+
     /// As `send_with`, doing the turn's first reads (`TurnSetup::reads`) before the model is asked.
     pub fn send_reading(&mut self, core: &mut Core, conversation: &str, text: &str, setup: TurnSetup) -> Result<(u64, Vec<Out>), HostError> {
         let (turn_id, mut outs) = self.send_with(core, conversation, text, setup)?;
