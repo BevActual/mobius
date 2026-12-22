@@ -268,15 +268,15 @@
 .settings-page .theme-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .settings-page .theme-tile { position: relative; display: grid; justify-items: center; gap: 6px; cursor: pointer; }
 .settings-page .theme-tile input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.settings-page .theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: 8px; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
-.settings-page .theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: 3px; }
-.settings-page .theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: 3px; }
-.settings-page .theme-pic i { display: block; height: 2px; border-radius: 1px; opacity: 0.55; }
-.settings-page .theme-pic-page i:first-child { width: 60%; opacity: 0.85; }
-.settings-page .theme-pic-page i:last-child { width: 80%; }
-.settings-page .theme-pic-split { gap: 0; padding: 0; }
-.settings-page .theme-pic-split > .theme-pic { position: absolute; inset: 0; border-radius: 0; box-shadow: none; }
-.settings-page .theme-pic-split > .theme-pic:last-child { clip-path: inset(0 0 0 50%); }
+.theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: 8px; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: 3px; }
+.theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: 3px; }
+.theme-pic i { display: block; height: 2px; border-radius: 1px; opacity: 0.55; }
+.theme-pic-page i:first-child { width: 60%; opacity: 0.85; }
+.theme-pic-page i:last-child { width: 80%; }
+.theme-pic-split { gap: 0; padding: 0; }
+.theme-pic-split > .theme-pic { position: absolute; inset: 0; border-radius: 0; box-shadow: none; }
+.theme-pic-split > .theme-pic:last-child { clip-path: inset(0 0 0 50%); }
 .settings-page .theme-tile[data-checked="true"] .theme-pic, .settings-page .theme-tile[data-checked="true"] > .theme-pic-split { box-shadow: 0 0 0 2px var(--ink); }
 .settings-page .theme-tile:has(input:focus-visible) .theme-pic { outline: var(--focus-w) solid var(--ink); outline-offset: 3px; }
 .settings-page .theme-tile-name { font-size: var(--fs-xs); color: var(--muted); }

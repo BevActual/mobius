@@ -15,7 +15,7 @@ Back to [Shared controls](../shared-controls.md). Pictures: light theme, comfort
 
 ```tsx
 <ChoiceMenu label="Permission" value={permission} onChange={setPermission} trigger={<Button kind="quiet">{name}</Button>}
-  choices={[{ value: 'review', label: 'Review changes', meaning: 'Changes show dashed until you keep them' }, …]} />
+  choices={[{ value: 'review', label: 'Review changes', meaning: 'You see each change, then keep it or not' }, …]} />
 ```
 
 ![Content tabs, a dialog and a confirm](img/dialogs.png)

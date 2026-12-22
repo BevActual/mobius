@@ -4,7 +4,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { MobiusMark } from './MobiusMark';
 import { pageIn } from './motion';
 import { TRY_ANOTHER_ASK } from './ReviewBar';
-import { Welcome } from './Welcome';
 import { describeAction, finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from './actions';
 import type { HubTarget } from './search-hub';
 import { APPS } from './apps';
@@ -481,6 +480,8 @@ export interface ChatPanelProps {
   /** Answer a question the model asked. Resolves with an explanation when it could not be sent. */
   onReply: (callId: string, text: string) => Promise<string | null>;
   onSaveSettings: (request: AgentConfigureRequest) => Promise<AgentResult>;
+  /** Opens setup's six screens (the main window only). */
+  onSetup?: (() => void) | undefined;
   /** Text to place in the composer, for example from elsewhere in the window. Each value is used once. */
   focusToken?: number;
   /** Each new value starts or stops Talk mode in the message box (talk from anywhere). */
@@ -719,7 +720,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1026,7 +1027,11 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
       {/* What Mobius sees is the chip in the message box (Instrument: context lives in one place). */}
       {showSettings && settings ? (
         <div className="chat-scroll">
-          <Welcome />
+          <section className="choose-ai" aria-labelledby="choose-ai-title">
+            <MobiusMark size={44} className="empty-mark" />
+            <h2 id="choose-ai-title" className="greeting">Choose the AI behind Mobius</h2>
+            {onSetup && <button type="button" className="btn" onClick={onSetup}>Set up Mobius</button>}
+          </section>
           <FirstRunModels settings={settings} onSave={onSaveSettings} />
         </div>
       ) : (

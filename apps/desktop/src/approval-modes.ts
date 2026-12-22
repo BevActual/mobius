@@ -3,7 +3,7 @@ import type { ApprovalModeChoice } from '@mobius/shared';
 export interface ModeInfo {
   id: Exclude<ApprovalModeChoice, 'off'>;
   name: string;
-  /** One line, for the message box's menu and Welcome. */
+  /** One line, for the message box's menu and setup. */
   hint: string;
   /** The longer account, for Settings › Safety. */
   help: string;
@@ -23,7 +23,7 @@ export const MODES: readonly ModeInfo[] = [
     help: 'Mobius asks before it uses each tool, and you can choose to always allow one. Running commands, deleting files, reading secrets and clicking or typing on a web page are asked about every time.',
   },
   {
-    id: 'propose', name: 'Review changes', hint: 'Changes show dashed until you keep them',
+    id: 'propose', name: 'Review changes', hint: 'You see each change, then keep it or not',
     greeting: 'Mobius reads and changes your workspace without asking, and what it changes waits for you to keep. Browsing, mail and commands still ask.',
     help: 'Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. What a turn changed shows dashed until you Keep it, Discard it or ask it to Try another way. Browsing, mail, running commands and deleting files still ask.',
   },
