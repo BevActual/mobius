@@ -5,7 +5,7 @@ export interface ModeInfo {
   name: string;
   /** One line, for the message box's menu and setup. */
   hint: string;
-  /** The longer account, for Settings › Safety. */
+  /** The longer account, for Settings › What Mobius can do. */
   help: string;
   /** One sentence for an empty conversation, saying what Mobius will do in this mode. */
   greeting: string;

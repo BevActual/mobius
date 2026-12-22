@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch, openSettings, startFixture, type Fixture, type Launched } from './harness';
+import { launch, openSettings, startFixture, type Fixture, type Launched, goToSection } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -132,6 +132,6 @@ test('the launcher fades out as it closes, the focus already back, and a Setting
   await expect(shell.locator('.launcher[open]')).toBeVisible();
   await shell.keyboard.press('Escape');
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance' }).click();
+  await goToSection(shell, 'Appearance');
   expect(await motionOn(shell, '.settings-content')).toEqual([{ props: ['opacity', 'transform'], duration: 150 }]);
 });

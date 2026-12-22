@@ -324,7 +324,7 @@ struct NotAModel;
 
 impl Provider for NotAModel {
     fn complete(&self, _: &ChatRequest, _: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
-        Err(ProviderError::Http { status: 400, message: "Antigravity answers only in the Mobius panel, as its own agent. Choose another model for this in Settings, Models.".into() })
+        Err(ProviderError::Http { status: 400, message: "Antigravity answers only in the Mobius panel, as its own agent. Choose another model for this in Settings, AI model.".into() })
     }
 }
 

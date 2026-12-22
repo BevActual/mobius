@@ -1,5 +1,5 @@
 //! Listening on this computer, for free: `mobius-voice` (crates/mobius-voice) with Whisper and Silero VAD. Neither the
-//! program nor the models are in the installer. When the person sets it up in Settings, Models, Mobius downloads the
+//! program nor the models are in the installer. When the person sets it up in Settings, Voice, Mobius downloads the
 //! program for this computer and the models from its own `voice-0.1.0` prerelease (`.github/workflows/voice.yml`),
 //! checks each file against the SHA-256 pinned below (never against anything fetched), and keeps them in Mobius's
 //! folder. The program runs only while it's used: it is started on the first recording and stopped after a few idle
@@ -804,7 +804,7 @@ impl DeviceVoice {
             return failed("Listening on this computer isn't available on this computer yet.");
         }
         if !self.ready(model) {
-            return json!({ "ok": false, "error": "Listening on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
+            return json!({ "ok": false, "error": "Listening on this computer isn't set up yet. Set it up in Settings, Voice.", "setup": true });
         }
         if !is_listening_wav(wav) {
             return json!({ "ok": false, "error": "Listening on this computer takes a 16 kHz recording.", "wav": true });
@@ -1027,7 +1027,7 @@ impl DeviceVoice {
         }
         let (family, name, sid) = self.pick_voice(voice);
         if !self.ready(family) {
-            return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
+            return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Voice.", "setup": true });
         }
         let british = VOICES.iter().any(|(n, _, b)| *n == name && *b);
         let tune = if family == NANO_MODEL { lock(&self.tune).clone() } else { Value::Null };

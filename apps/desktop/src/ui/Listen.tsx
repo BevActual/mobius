@@ -6,7 +6,7 @@ export const OPEN_SPEAKING_SETTINGS = 'mobius:open-speaking-settings';
 
 /**
  * Listen: reads what is open aloud (a note, a document, a letter, an article), with whoever is chosen to speak in
- * Settings, Models. Pressed again, or Esc, it stops. Nothing is read until it is pressed. When speaking isn't set up,
+ * Settings, Voice. Pressed again, or Esc, it stops. Nothing is read until it is pressed. When speaking isn't set up,
  * it says so beside the button, with the way to set it up.
  */
 export function ListenButton({ id, text, className = 'doc-tool' }: { id: string; text: () => string; /** The look of the toolbar it sits in: `ui-icon-button` draws its icon in a span, as IconButton does. */ className?: string }) {

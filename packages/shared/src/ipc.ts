@@ -1440,11 +1440,11 @@ export interface MobiusBridge {
     useFallback?(id: string, model?: string): Promise<AgentResult>;
     /** The model for quick jobs, from a gateway (its address and key stay in the core); 'none' gives them to the chat model. */
     useQuick?(id: string, model?: string): Promise<AgentResult>;
-    /** The image models on gateways with a key (Settings, Models, Images), and the one chosen (`gateway|model` or ''). */
+    /** The image models on gateways with a key (Settings, AI model, Pictures), and the one chosen (`gateway|model` or ''). */
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
-    /** The models that can listen to recordings, on gateways with a key (Settings, Models, Hearing), and the one chosen. */
+    /** The models that can listen to recordings, on gateways with a key (Settings, AI model, Hearing), and the one chosen. */
     hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
     useHearing?(id: string, model?: string): Promise<AgentResult>;
@@ -1459,7 +1459,7 @@ export interface MobiusBridge {
     restart(): Promise<{ ok: false; error: string } | null>;
     onChange(listener: (info: UpdateInfo) => void): () => void;
   };
-  /** Settings, Models: try the server chosen for listening or speaking. */
+  /** Settings, Voice: try the server chosen for listening or speaking. */
   voice?: {
     test(job: 'listen' | 'speak'): Promise<{ ok: true; message: string } | { ok: false; error: string }>;
     /** Whether a speech server answers at the address saved for this computer. Nothing is installed or started. */
@@ -2267,7 +2267,7 @@ export interface MobiusBridge {
     /** `data` is the picture as base64. */
     add(album: string, name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
-     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, Models, Images; `data` is its picture. */
+     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, AI model, Pictures; `data` is its picture. */
     fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
     /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
      *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */

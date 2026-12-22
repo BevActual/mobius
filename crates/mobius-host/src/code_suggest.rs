@@ -72,7 +72,7 @@ pub fn answer(status: u16, body: &str) -> Value {
     }
     let message = parsed.pointer("/error/message").and_then(Value::as_str).unwrap_or("").to_owned();
     if status == 501 || message.to_ascii_lowercase().contains("infill") || message.to_ascii_lowercase().contains("fim") {
-        return json!({ "ok": false, "reason": "no-fill", "message": "The local model cannot fill in code. Start a coder model, such as Qwen2.5-Coder, in Settings, Models." });
+        return json!({ "ok": false, "reason": "no-fill", "message": "The local model cannot fill in code. Start a coder model, such as Qwen2.5-Coder, in Settings, AI model." });
     }
     json!({ "ok": false, "reason": "failed", "message": if message.is_empty() { format!("The local model answered {status}.") } else { message.chars().take(300).collect() } })
 }
