@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
+import { findSetting, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -67,6 +67,7 @@ test('the conversation font and text direction change how messages are drawn', a
   await page().locator('.settings-group[aria-label="Typography"]').getByRole('radio', { name: 'System' }).check();
   await expect.poll(() => styleOfMessage('font-family')).not.toMatch(/mono|Georgia/i);
   await page().locator('.settings-group[aria-label="Conversation"]').scrollIntoViewIfNeeded();
+  await findSetting(shell(), 'Text direction');
   await page().getByRole('radio', { name: 'Right to left' }).check();
   await expect.poll(() => styleOfMessage('direction')).toBe('rtl');
   await page().getByRole('radio', { name: 'Left to right' }).check();

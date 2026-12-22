@@ -803,6 +803,25 @@ fn a_quick_model_on_this_computer_answers_at_once_but_does_not_review() {
 }
 
 #[test]
+fn a_quick_model_on_this_computer_reads_the_instructions_ahead_and_the_chat_model_answers_meanwhile() {
+    let chat = fake(vec![says(&["From the chat model."], 0)]);
+    let quick = fake(vec![says(&["H"], 1500), says(&["Noon."], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model", "system": "Be brief.", "quick": { "base_url": quick.url(), "model": "quick-model", "here": true } }));
+    assert_eq!(d.call(2, "agent.warm_quick", json!({ "system": "The person is Dana." }))["result"], json!({}));
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "what time is it", "quick": true, "system": "The person is Dana." }));
+    d.until_event("done");
+    assert_eq!(chat.bodies.lock().unwrap().len(), 1, "the chat model answers while the quick one reads");
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    d.call(4, "agent.send", json!({ "conversation": "c2", "text": "what time is it", "quick": true, "system": "The person is Dana." }));
+    d.until_event("done");
+    let asked = quick.bodies.lock().unwrap().clone();
+    assert_eq!(asked.len(), 2, "and the quick one after");
+    assert_eq!(asked[0]["max_tokens"], 1);
+    assert_eq!((&asked[0]["messages"][0], &asked[0]["tools"]), (&asked[1]["messages"][0], &asked[1]["tools"]), "it read just what a new chat starts with");
+}
+
+#[test]
 fn a_deny_from_the_reviewer_reaches_the_person_as_a_once_only_question() {
     let server = fake(vec![calls("demo-echo", "{}"), says(&["DENY"], 0), says(&["Done."], 0)]);
     let mut d = Daemon::start(&["--demo-tools"]);
