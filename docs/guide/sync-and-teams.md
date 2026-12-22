@@ -9,7 +9,7 @@ run by us, and no Mobius account. Setting one up takes some experience with serv
 
 ## Keep your computers in step
 
-1. On the first computer, open **Settings › Sync**, choose **Set up…** and **First computer**, then type the server's
+1. On the first computer, open **Settings › Sync and backup**, choose **Set up…** and **First computer**, then type the server's
    address and the invite code from whoever runs it.
 2. Mobius shows a **recovery key** once. Write it down: it is the only way back in if you lose your computers.
 3. On that computer, choose **Add a computer** to show a pairing code. It works once, for ten minutes.
@@ -28,7 +28,7 @@ History…** for its files and **Activity…** for what changed.
 ## Work as a team
 
 A team is a group of people with accounts on your server. Make one, join one from an invitation, or sign in under
-**Settings › Sync › Team**. Then:
+**Settings › Sync and backup › Team**. Then:
 
 - **Files**: share a folder with someone by name, or with a group.
 - **Messages**: if the server has chat turned on, the team gets channels and direct messages, encrypted from end to
@@ -40,8 +40,8 @@ A team is a group of people with accounts on your server. Make one, join one fro
 ## Let the server do a job
 
 If the server also has a runner, the message box's **+** menu shows **Run on my server**. Mobius works on that request
-there, even with your computer shut. The result lands in Home's Inbox to keep or discard, and a step that needs your OK
+there, even with your computer shut. The result waits on Home to keep or discard, and a step that needs your OK
 waits for you.
 
-**Settings:** **Settings › Sync** (the server, your team, shared folders, adding a computer, the recovery key, and
+**Settings:** **Settings › Sync and backup** (the server, your team, shared folders, adding a computer, the recovery key, and
 turning sync off).

@@ -168,23 +168,57 @@ test('reloading the window brings the conversation back, including a question st
   await expect(log().locator('.msg.user')).toHaveText('time please');
 });
 
-test('a new person is welcomed, and chooses how much Mobius does before choosing a model', async () => {
+test('a new person is set up in six screens, and setup does not come back once finished', async () => {
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', newPerson: true });
-  await expect(mobius.shell.getByRole('heading', { name: 'Hello.' })).toBeVisible({ timeout: 15_000 });
-  const levels = mobius.shell.getByRole('radiogroup', { name: 'How much should Mobius do?' });
-  // Review changes is where a new person starts: Mobius changes the workspace, and the changes wait to be kept.
-  await expect(levels.getByRole('radio', { name: /^Review changes/ })).toHaveAttribute('aria-checked', 'true');
-  await levels.getByRole('radio', { name: /^Auto/ }).click();
-  await expect(levels.getByRole('radio', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true');
-  expect((await mobius.shell.evaluate(() => window.mobius.preferences.get())).approvalMode).toBe('smart');
-  // Then a model, with no address to know: plans to sign in to, services by name, and servers on this computer, each one
-  // press away; the form for an address of your own waits behind Custom server.
-  const choose = mobius.shell.getByRole('group', { name: 'Choose a model' });
-  await expect(choose.getByRole('list', { name: 'Online services' })).toBeVisible();
-  await expect(choose.getByRole('list', { name: 'Servers on this computer' })).toBeVisible();
-  await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toHaveCount(0);
-  await choose.getByRole('button', { name: 'Custom server…' }).click();
-  await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toBeVisible();
+  const { shell } = mobius;
+  const setup = shell.getByRole('dialog');
+  const next = setup.getByRole('button', { name: 'Continue' });
+  await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible({ timeout: 15_000 });
+  await setup.getByRole('button', { name: 'Get started' }).click();
+
+  await expect(setup.getByRole('heading', { name: 'Pick a look' })).toBeFocused();
+  await setup.getByRole('radio', { name: 'Dark' }).click();
+  await expect(shell.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await next.click();
+
+  // Connecting an account opens Settings with setup put aside, and the way back returns to the same screen.
+  await setup.getByRole('button', { name: 'Connect mail and calendar' }).click();
+  await expect(setup).toHaveCount(0);
+  await shell.getByRole('button', { name: 'Back to setup' }).click();
+  await expect(setup.getByRole('heading', { name: 'Bring your things' })).toBeVisible();
+  await next.click();
+
+  // The AI: services by name, with no address to know (already open, as nothing else is found here), or not now.
+  await expect(setup.getByRole('group', { name: 'Choose a model' }).getByRole('list', { name: 'Online services' })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await setup.getByRole('button', { name: 'Not now' }).click();
+
+  // Show me first is where a new person starts: Mobius changes the workspace, and the changes wait to be kept.
+  await expect(setup.getByRole('radio', { name: /^Show me first/ })).toHaveAttribute('aria-checked', 'true');
+  await setup.getByRole('radio', { name: /^Auto/ }).click();
+  await expect(setup.getByRole('radio', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true');
+  await next.click();
+  // With no AI yet, the last screen leads back to choosing one.
+  await setup.getByRole('button', { name: 'Choose one now' }).click();
+  await expect(setup.getByRole('heading', { name: 'Choose the AI behind Mobius' })).toBeVisible();
+  await setup.getByRole('button', { name: 'Not now' }).click();
+  await next.click();
+  await setup.getByRole('button', { name: 'Start using Mobius' }).click();
+  await expect(setup).toHaveCount(0);
+  await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
+
+  // With no AI chosen, the panel asks for one, and leads back to setup.
+  await showMobius(shell);
+  await shell.getByRole('button', { name: 'Set up Mobius' }).click();
+  await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible();
+  await setup.getByRole('button', { name: 'Close setup' }).click();
+  await expect(shell.getByRole('group', { name: 'Choose a model' })).toBeVisible();
+
+  const userData = mobius.userData;
+  await mobius.close({ keepUserData: true });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
+  await expect(mobius.shell.getByRole('group', { name: 'Choose a model' })).toBeVisible({ timeout: 15_000 });
+  await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
 test('a saved model that cannot be set up offers the model choice, not a Connecting that never ends', async () => {
@@ -257,7 +291,7 @@ test('if the core restarts, the agent is set up again by itself', async () => {
 test('a web page cannot reach the agent, and the shell cannot call the core directly', async () => {
   await start([says(['x'])]);
   const keys = await mobius!.shell.evaluate(() => Object.keys(window.mobius).sort());
-  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'forms', 'googleDrive', 'history', 'launcherWindow', 'live', 'liveBar', 'mail', 'media', 'meeting', 'memory', 'menu', 'messages', 'mini', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'passwords', 'pdf', 'photos', 'pieces', 'platform', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'wiki', 'window', 'windows']);
+  expect(keys).toEqual(['accounts', 'agent', 'app', 'appearance', 'boards', 'bookmarks', 'bots', 'browser', 'browserSettings', 'cad', 'calendar', 'cards', 'changes', 'clipboard', 'code', 'comments', 'computer', 'contacts', 'context', 'core', 'databases', 'defaultBrowser', 'designs', 'docs', 'downloads', 'drives', 'extensions', 'files', 'forms', 'googleDrive', 'history', 'launcherWindow', 'live', 'liveBar', 'mail', 'media', 'meeting', 'memory', 'menu', 'messages', 'mini', 'models', 'money', 'motion', 'mp4', 'music', 'notebooks', 'notes', 'notices', 'paint', 'passwords', 'pdf', 'photos', 'pieces', 'platform', 'preferences', 'profiles', 'projects', 'providers', 'publish', 'reading', 'research', 'rooms', 'scene', 'schedules', 'serverSync', 'settingsByMobius', 'share', 'sheets', 'signins', 'sitePermissions', 'skills', 'slides', 'songs', 'space', 'startup', 'surface', 'system', 'tasks', 'terminal', 'tray', 'type', 'uiEngine', 'uiState', 'updates', 'usage', 'video', 'views', 'voice', 'wiki', 'window', 'windows']);
   const coreKeys = await mobius!.shell.evaluate(() => Object.keys(window.mobius.core).sort());
   expect(coreKeys).toEqual(['getStatus', 'onStatus']);
   const outcomes = await mobius!.shell.evaluate(async () => ({

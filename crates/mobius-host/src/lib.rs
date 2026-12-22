@@ -46,6 +46,7 @@ pub mod code_failures;
 pub mod code_watch;
 pub mod code_git;
 pub mod code_processes;
+pub mod settings_tools;
 pub mod show;
 pub mod code_lsp;
 pub mod code_suggest;

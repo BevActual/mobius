@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 
@@ -21,7 +21,7 @@ test.afterEach(async () => {
 test('the server in use can be saved under a name, switched away from and back to, and removed', async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell, 'AI services');
   await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await sheet.getByRole('textbox', { name: 'Name for this server' }).fill('Bench');
@@ -31,7 +31,8 @@ test('the server in use can be saved under a name, switched away from and back t
   await expect(list.getByText('Bench')).toBeVisible();
   await expect(list.getByText(/chat-model/)).toBeVisible();
   await shell.getByRole('button', { name: 'Use Bench' }).click();
-  await expect(shell.getByRole('alert')).toHaveCount(0);
+  // The plans on the same page may say what is not installed here; the server says nothing went wrong.
+  await expect(shell.getByRole('alert').filter({ hasNotText: 'not installed' })).toHaveCount(0);
   await shell.getByRole('button', { name: 'Remove Bench' }).click();
   await expect(list).toHaveCount(0);
 });
@@ -39,7 +40,7 @@ test('the server in use can be saved under a name, switched away from and back t
 test('an empty name cannot be saved', async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell, 'AI services');
   await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await expect(sheet.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();

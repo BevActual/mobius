@@ -4,7 +4,7 @@ import type { ApprovalModeChoice } from '@mobius/shared';
 /**
  * The composer's two controls (Instrument, "Modes, permissions, model and tools"): Mode is the kind of help, Permission
  * is how much runs without asking. Mode is kept on this computer; Permission is the approval mode in the preferences,
- * with Apply changes as Review changes whose turns are kept at once.
+ * with Go ahead as Show me first whose turns are kept at once.
  */
 export type SharedMode = 'agent' | 'ask' | 'plan' | 'research';
 /** An app's own mode: a preset whose instructions the host holds (crates/mobius-host/src/agent.rs, APP_MODES). */
@@ -101,9 +101,9 @@ export type Permission = 'each' | 'review' | 'apply' | 'auto';
 export interface PermissionInfo { id: Permission; name: string; short: string; hint: string; approval: Exclude<ApprovalModeChoice, 'off'> }
 
 export const PERMISSIONS: readonly PermissionInfo[] = [
-  { id: 'each', name: 'Ask each time', short: 'Each time', hint: 'Mobius asks before every step', approval: 'manual' },
-  { id: 'review', name: 'Review changes', short: 'Review', hint: 'Changes show dashed until you keep them', approval: 'propose' },
-  { id: 'apply', name: 'Apply changes', short: 'Apply', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
+  { id: 'each', name: 'Ask me first', short: 'Ask me', hint: 'Mobius asks before every step', approval: 'manual' },
+  { id: 'review', name: 'Show me first', short: 'Show me', hint: 'You see each change, then keep it or not', approval: 'propose' },
+  { id: 'apply', name: 'Go ahead', short: 'Go ahead', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
   { id: 'auto', name: 'Auto', short: 'Auto', hint: 'Runs on its own in apps you switched on', approval: 'smart' },
 ];
 
@@ -126,7 +126,7 @@ export function setRunsEverything(conversation: string, on: boolean): void {
   } catch { /* Not kept. */ }
 }
 
-/** Sent when Apply changes is turned on or off, so a waiting change block can keep itself. */
+/** Sent when Go ahead is turned on or off, so a waiting change block can keep itself. */
 export const APPLY_EVENT = 'mobius:apply-changes';
 
 /** The permission a saved approval mode stands for. */
@@ -139,11 +139,14 @@ export function permissionOf(approval: ApprovalModeChoice, apply: boolean): Perm
 /** Best fit (Instrument, Control 3): the model picker's default, which sends a short question to the quick model chosen
  * in Settings and everything else to the chat model. Kept on this computer. */
 const BEST_FIT_KEY = 'mobius.bestFit';
+/** Said when Best fit is turned on or off, so the message box and Settings agree. */
+export const BEST_FIT_EVENT = 'mobius:best-fit';
 export function loadBestFit(): boolean {
   try { return window.localStorage.getItem(BEST_FIT_KEY) !== '0'; } catch { return true; }
 }
 export function saveBestFit(on: boolean): void {
   try { window.localStorage.setItem(BEST_FIT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ }
+  window.dispatchEvent(new Event(BEST_FIT_EVENT));
 }
 
 /** The longest message Best fit still counts as a short question. */

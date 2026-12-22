@@ -96,7 +96,7 @@ same entry back. A running one stops at once.
 
 ### Mobius for other apps
 
-The other direction works too. **Settings › Advanced › Other apps › Let other apps use Mobius** turns on an MCP server
+The other direction works too. **Settings › General › Advanced › Other apps › Let other apps use Mobius** turns on an MCP server
 inside Mobius, so agents such as Claude Code or Hermes can read the files in your workspace. It listens on this
 computer only, needs a token, and is off until you turn it on. **Let them change files** also allows them to create
 and edit files; each change is checkpointed, so it can be undone.

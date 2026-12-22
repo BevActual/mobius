@@ -58,7 +58,10 @@ export function readBackup(text: string): ReadBackup | { error: string } {
   let skipped = 0;
   const preferences: Partial<PreferencesSettings> = {};
   if (file.preferences && typeof file.preferences === 'object') {
-    for (const [key, value] of Object.entries(file.preferences as Record<string, unknown>)) {
+    // Keeping the computer awake was on or off before stayAwake: on carries over as always, as it does when Mobius opens.
+    const { keepAwake, ...saved } = file.preferences as Record<string, unknown>;
+    if (keepAwake === true && !('stayAwake' in saved)) saved.stayAwake = 'always';
+    for (const [key, value] of Object.entries(saved)) {
       const check = (PREFERENCES_CHECKS as Record<string, (v: unknown) => boolean>)[key];
       if (check && check(value)) (preferences as Record<string, unknown>)[key] = value;
       else skipped += 1;

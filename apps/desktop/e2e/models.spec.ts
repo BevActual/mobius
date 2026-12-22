@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { choose, findSetting, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { fakeLlama, patterned, startHub, type FakeHub, type FakeRepo } from './hub-fixture';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
@@ -47,8 +47,8 @@ const shell = () => mobius!.shell;
 const page = (): Locator => shell().getByRole('region', { name: 'Settings' });
 const openLocal = async () => {
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  await page().locator('.settings-group[aria-label="This computer"]').scrollIntoViewIfNeeded();
+  await goToSection(shell(), 'Models on this computer');
+  await page().locator('.settings-group[aria-label="Models on this computer"]').scrollIntoViewIfNeeded();
 };
 const closeSettings = () => shell().keyboard.press('Escape');
 const results = () => page().getByRole('list', { name: 'Model results' });
@@ -149,8 +149,8 @@ test('a downloaded model is run, loaded, used by the agent, and stopped', async 
   await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('hello', { timeout: 15_000 });
 
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  await page().locator('.settings-group[aria-label="This computer"]').scrollIntoViewIfNeeded();
+  await goToSection(shell(), 'Models on this computer');
+  await page().locator('.settings-group[aria-label="Models on this computer"]').scrollIntoViewIfNeeded();
   await page().getByRole('button', { name: 'Stop Tiny-1B-Q8_0' }).click();
   await expect(page().getByText('Nothing is running.')).toBeVisible();
 });
@@ -181,7 +181,7 @@ test('switching to a model on this computer mid-chat keeps the conversation goin
   await expect(replies).toHaveText(['From the first model.', 'hello'], { timeout: 15_000 });
 
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage', exact: true }).click();
+  await goToSection(shell(), 'Usage');
   await expect(page().getByRole('region', { name: 'Totals' })).toContainText(/Requests\s*2(?!\d)/, { timeout: 10_000 });
   const byModel = page().getByRole('table', { name: 'Usage by model' });
   await expect(byModel).toContainText('fake-model');
@@ -196,6 +196,7 @@ test('the context size chosen in settings is the one the model is started with',
   await suggest();
   await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
   await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+  await findSetting(shell(), 'Context size');
   await choose(page(), 'Context size', '32,768 tokens');
   await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => p?.localContext))).toBe(32768);
   await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();
@@ -265,21 +266,17 @@ test('a model can start again by itself when Mobius opens', async () => {
   }
 });
 
-test('Capabilities has a row for each job: chat, quick, listen and speak, and Speaking below follows the same choice', async () => {
+test('AI model says which model answers, what steps in, and what does quick jobs', async () => {
   await start();
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  for (const title of ['Chat model', 'Quick model', 'Listen', 'Speak']) await expect(page().getByRole('heading', { name: title, exact: true }).or(page().getByText(title, { exact: true })).first()).toBeVisible();
-  await choose(page(), 'Speak runs on', 'ElevenLabs');
-  await expect(page().getByText('Voice: ElevenLabs')).toBeVisible();
-  await expect(page().getByRole('combobox', { name: 'Speak with' })).toHaveText('ElevenLabs');
-  await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).speakWith).toBe('elevenlabs');
+  await goToSection(shell(), 'AI model');
+  for (const title of ['Model Mobius uses', 'If it is unavailable', 'For quick jobs', 'Effort']) await expect(page().getByRole('heading', { name: title, exact: true })).toBeVisible();
 });
 
-test('Images offers nothing until a gateway that makes pictures has a key', async () => {
+test('Pictures offers nothing until a gateway that makes pictures has a key', async () => {
   await start();
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell(), 'AI model');
   await expect(page().getByRole('combobox', { name: 'Image model' })).toHaveText('None');
   await expect(page().getByText(/Add a key for OpenAI, OpenRouter/)).toBeVisible();
 });

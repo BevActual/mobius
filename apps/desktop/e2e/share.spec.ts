@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'Sharing tools over MCP is built in the Tauri shell');
 
@@ -43,7 +43,7 @@ test('another agent can read the workspace over MCP once allowed, and change fil
   await shell().evaluate((p) => (window as unknown as { mobius: { share: { set(c: object): Promise<unknown> } } }).mobius.share.set({ port: p }), port);
 
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Advanced', exact: true }).click();
+  await goToSection(shell(), 'Advanced');
   await page().locator('.settings-group[aria-label="Other apps"]').scrollIntoViewIfNeeded();
   await expect(page().getByLabel('Connect an app')).toHaveCount(0);
   await page().getByRole('switch', { name: 'Let other apps use Mobius' }).click();

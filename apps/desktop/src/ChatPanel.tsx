@@ -4,7 +4,6 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { MobiusMark } from './MobiusMark';
 import { pageIn } from './motion';
 import { TRY_ANOTHER_ASK } from './ReviewBar';
-import { Welcome } from './Welcome';
 import { describeAction, finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from './actions';
 import type { HubTarget } from './search-hub';
 import { APPS } from './apps';
@@ -133,7 +132,7 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
             <li key={i} className="plan-step" data-status={step.status} aria-label={`${step.text}: ${STEP_STATUS[step.status]}`}>
               {proposal ? <span className="plan-num" aria-hidden="true">{i + 1}</span> : <span className="plan-mark" aria-hidden="true" />}
               <span className="plan-text">{step.text}</span>
-              {proposal && (() => { const t = stepTag(step.text, preferences.value.appAccess, preferences.value.approvalMode); return t ? <span className="plan-tag" data-tag={t.tag.startsWith('Asks') ? 'ask' : t.tag === 'Off' ? 'off' : 'act'} title={`${t.app}: ${t.tag.toLowerCase()}, from Settings › Approvals and safety. Clicking, typing and deleting always ask.`}>{t.tag}</span> : null; })()}
+              {proposal && (() => { const t = stepTag(step.text, preferences.value.appAccess, preferences.value.approvalMode); return t ? <span className="plan-tag" data-tag={t.tag.startsWith('Asks') ? 'ask' : t.tag === 'Off' ? 'off' : 'act'} title={`${t.app}: ${t.tag.toLowerCase()}, from Settings › What Mobius can do. Clicking, typing and deleting have stricter rules.`}>{t.tag}</span> : null; })()}
             </li>
           ))}
         </ol>
@@ -481,6 +480,8 @@ export interface ChatPanelProps {
   /** Answer a question the model asked. Resolves with an explanation when it could not be sent. */
   onReply: (callId: string, text: string) => Promise<string | null>;
   onSaveSettings: (request: AgentConfigureRequest) => Promise<AgentResult>;
+  /** Opens setup's six screens (the main window only). */
+  onSetup?: (() => void) | undefined;
   /** Text to place in the composer, for example from elsewhere in the window. Each value is used once. */
   focusToken?: number;
   /** Each new value starts or stops Talk mode in the message box (talk from anywhere). */
@@ -516,7 +517,7 @@ export interface ChatPanelProps {
   onHide?: () => void;
   /** Little Mobius: the chat in a small window of its own. */
   onPopOut?: () => void;
-  /** Settings, Models: where listening and speaking are chosen. */
+  /** Settings, Voice: where listening and speaking are chosen. */
   onOpenVoice?: () => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
@@ -719,14 +720,14 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const [chatsToken, setChatsToken] = useState(0);
   const preferences = usePreferences();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
-  // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Models, each new reply by itself.
+  // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
   const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
@@ -1026,7 +1027,11 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
       {/* What Mobius sees is the chip in the message box (Instrument: context lives in one place). */}
       {showSettings && settings ? (
         <div className="chat-scroll">
-          <Welcome />
+          <section className="choose-ai" aria-labelledby="choose-ai-title">
+            <MobiusMark size={44} className="empty-mark" />
+            <h2 id="choose-ai-title" className="greeting">Choose the AI behind Mobius</h2>
+            {onSetup && <button type="button" className="btn" onClick={onSetup}>Set up Mobius</button>}
+          </section>
           <FirstRunModels settings={settings} onSave={onSaveSettings} />
         </div>
       ) : (
@@ -1172,7 +1177,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!desk && configured && state.items.length === 0} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}

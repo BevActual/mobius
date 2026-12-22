@@ -83,10 +83,10 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - **The product's name:** **Mobius Workspace** where the full name helps a newcomer (the README title, the docs home,
   the installer and store listings). Everywhere else, and always for the agent, it is **Mobius**.
 - **Things in the app:** the names people see, in bold the first time on a page: **Music** (not Studio), **Knowledge**
-  (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **Gateways** (not Providers), **Home** (the name people see for the Agent
+  (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **AI services** (not Gateways or Providers), **Home** (the name people see for the Agent
   app; its section heading stays `## Agent` so Learn can find it). Code names appear only
   in `developers/` and `adr/`, in `code` style.
-- **Menu paths:** with `›`, in bold: **Settings › Models › Capabilities**.
+- **Menu paths:** with `›`, in bold: **Settings › AI model › Usage**.
 - **Keys:** as written on a Windows keyboard: Ctrl+K, Shift+Tab, Esc.
 
 ## Style

@@ -23,7 +23,7 @@ Quick pages, saved as you type.
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
-  in a chat of its own, in the background, and what it did lands in Home's Inbox. Docs and Projects have it too.
+  in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
 
@@ -163,7 +163,7 @@ Your calendars by day, week or month.
 - **Going?** in an invitation someone sent you: **Yes**, **No** or **Maybe**, as Google Calendar, kept at once (a
   repeating event asks which times it is for). You are known by your mail and calendar account addresses. Your answer is
   kept in the calendar file and on CalDAV servers; Mobius sends no reply mail of its own. **Answer** on an invitation in
-  Home's Inbox opens the event here.
+  Home opens the event here.
 - **Record meeting** (right-click an event, or in its details) opens the event's page in the **Meetings** notebook,
   named for its day and title and saying which event it was and who is on it, and starts listening as Notes' Record a meeting does.
   The same event opens the same page again.
@@ -468,7 +468,7 @@ memory and files. Nothing moved on disk: `projects.json`, the folder under `proj
 under Projects in Knowledge keep their names.
 
 - **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
-  its **Rules** (how much Mobius may do in each app there: Ask each time, Review changes or Auto;
+  its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
 - **Home in a space** shows what it holds, what waits on you, its **threads** (move a conversation in and the space's

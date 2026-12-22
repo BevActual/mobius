@@ -51,7 +51,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 
 ![The Mail app in Mobius](../readme/apps/mail.png)
 
-- **Accounts** are on Mail's page in **Settings › All apps**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
+- **Accounts** are on Mail's page in **Settings › Apps**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.

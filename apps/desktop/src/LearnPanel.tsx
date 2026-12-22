@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { RichText } from './RichText';
 import { appName, isAvailable, type AppId } from './apps';
 import { TOPICS, editUrl, searchLessons, type LearnTopic, type Lesson } from './learn';
@@ -38,11 +38,13 @@ export function LearnPanel({ lessons, app, onClose, onOpenApp, onOpenSetting, on
   const siblings = lesson ? lessons.filter((l) => l.topic === lesson.topic) : [];
   const at = lesson ? siblings.indexOf(lesson) : -1;
 
-  // After a frame: opened from the launcher or a menu, those put focus back where it was as they close, and Learn
-  // should have it.
-  useEffect(() => {
-    const cancel = afterPaint(() => root.current?.querySelector<HTMLElement>(lesson || task ? '.learn-lesson h2' : 'input[type="search"]')?.focus());
-    return cancel;
+  // As it opens, after a frame: opened from the launcher or a menu, those put focus back where it was as they close, and
+  // the Guide should have it. Inside it, at once: what was focused has gone, and Escape pressed again was lost.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    const take = () => root.current?.querySelector<HTMLElement>(lesson || task ? '.learn-lesson h2' : 'input[type="search"]')?.focus();
+    if (opened.current) { take(); return undefined; }
+    return afterPaint(() => { opened.current = true; take(); });
   }, [lesson, task]);
   useEffect(() => { reading.current?.scrollTo?.({ top: 0 }); }, [openId, taskId]);
 

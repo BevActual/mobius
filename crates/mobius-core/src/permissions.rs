@@ -200,7 +200,7 @@ impl Policy {
             // deliberate exception to a floor. Anything else a command does is still asked about each time.
             Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Smart && !floor && principal.kind == PrincipalKind::Agent && is_workspace_reading(capability) {
-            // Auto: reading the person's own workspace changes nothing and needs no review (Review changes allows it
+            // Auto: reading the person's own workspace changes nothing and needs no review (Show me first allows it
             // too); what reads the outside world (a web page) is still reviewed.
             Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Off && !floor {
@@ -217,9 +217,11 @@ impl Policy {
 /// person to keep, change and send it; what always asks is paying, sending, deleting and running commands), and read
 /// the person's chats (Messages only reads; the person sends), and read what only says something about this computer (the time, the schedules, which browser tabs are open). Deleting files
 /// is a floor, and sending, browsing and running commands are not here, so they still ask.
-const REVERSIBLE: [&str; 22] = [
+const REVERSIBLE: [&str; 24] = [
     "clock.read", "schedules.read", "files.read", "notes.read", "files.list", "files.write", "tasks.read", "tasks.write", "sheets.read", "sheets.write", "db.read", "db.write",
     "calendar.read", "calendar.write", "contacts.read", "contacts.write", "skills.read", "document.write", "mail.read", "mail.draft", "messages.read", "browser.list",
+    // Mobius's own looks, notifications and voice, from a short list the host keeps (settings_tools.rs), each shown with Undo.
+    "settings.read", "settings.change",
 ];
 
 /// Of what Propose allows, what only reads (or lists) the person's own workspace and computer.

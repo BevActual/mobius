@@ -13,6 +13,7 @@ import {
   type AgentNotification,
   type AgentSettings,
   type AppearanceSettings,
+  type SettingByMobius,
   type BotsState,
   type PreferencesSettings,
   type Shortcut,
@@ -364,6 +365,9 @@ export function createTauriBridge(): MobiusBridge {
       get: () => call('appearance', 'get', [], () => DEFAULT_APPEARANCE),
       set: (change) => call('appearance', 'set', [change], () => DEFAULT_APPEARANCE),
       onChange: (listener) => on<AppearanceSettings>('mobius:appearance-changed', listener, () => call('appearance', 'get', [], () => DEFAULT_APPEARANCE)),
+    },
+    settingsByMobius: {
+      onChanged: (listener) => on<SettingByMobius[]>('mobius:settings-changed-by-mobius', listener),
     },
     models: {
       hardware: () => call('models', 'hardware', [], () => null),

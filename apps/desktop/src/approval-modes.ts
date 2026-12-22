@@ -3,27 +3,27 @@ import type { ApprovalModeChoice } from '@mobius/shared';
 export interface ModeInfo {
   id: Exclude<ApprovalModeChoice, 'off'>;
   name: string;
-  /** One line, for the message box's menu and Welcome. */
+  /** One line, for the message box's menu and setup. */
   hint: string;
-  /** The longer account, for Settings › Safety. */
+  /** The longer account, for Settings › What Mobius can do. */
   help: string;
   /** One sentence for an empty conversation, saying what Mobius will do in this mode. */
   greeting: string;
 }
 
 /**
- * The three stored approval modes, named as the composer's Permission names them (Apply changes is Review changes kept
+ * The three stored approval modes, named as the composer's Permission names them (Go ahead is Show me first kept
  * at once, chat-mode.ts), in the order Shift+Tab goes through them. In every one, paying, sending, deleting and
  * running commands are asked about each time, and what you blocked stays blocked.
  */
 export const MODES: readonly ModeInfo[] = [
   {
-    id: 'manual', name: 'Ask each time', hint: 'Mobius asks before every step',
+    id: 'manual', name: 'Ask me first', hint: 'Mobius asks before every step',
     greeting: 'Mobius asks before it uses a tool.',
     help: 'Mobius asks before it uses each tool, and you can choose to always allow one. Running commands, deleting files, reading secrets and clicking or typing on a web page are asked about every time.',
   },
   {
-    id: 'propose', name: 'Review changes', hint: 'Changes show dashed until you keep them',
+    id: 'propose', name: 'Show me first', hint: 'You see each change, then keep it or not',
     greeting: 'Mobius reads and changes your workspace without asking, and what it changes waits for you to keep. Browsing, mail and commands still ask.',
     help: 'Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. What a turn changed shows dashed until you Keep it, Discard it or ask it to Try another way. Browsing, mail, running commands and deleting files still ask.',
   },

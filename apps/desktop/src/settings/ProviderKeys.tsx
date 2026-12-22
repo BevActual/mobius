@@ -2,20 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountInfo, AccountStatus, AgentSettings, ProviderInfo } from '@mobius/shared';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath } from './manifest';
-import type { SectionProps } from './sections';
+import { SavedServers, type SectionProps } from './sections';
 import { SettingsForm } from './ModelForm';
 import { LocalQuickSetup } from './LocalModels';
 import { chatModels } from './first-run';
 
 /**
- * Settings > Gateways: the services Mobius is connected to, each with its key (kept in the system's secret store, never
- * shown again, only ever sent to its own service), and Add gateway… for the others. Which model does what is in Models.
+ * Settings > AI model > AI services: the services Mobius is connected to, each with its key (kept in the system's secret store, never
+ * shown again, only ever sent to its own service), and Add an AI service… for the others. Which model does what is in AI model.
  */
 export function ProvidersSection({ highlight, settings, onSaveSettings }: SectionProps) {
   const [custom, setCustom] = useState(highlight !== null && ['provider', 'endpoint', 'model-name', 'api-key', 'fallback', 'instructions'].includes(highlight));
   return (
     <>
-    <Row path={settingPath('providers', 'keys', 'provider-keys')} title="Your gateways" description="The services Mobius can reach. Each key is kept in your system's secret store, never shown again, and only ever sent to its own service." highlight={highlight === 'provider-keys'}>
+    <Row path={settingPath('providers', 'keys', 'provider-keys')} title="Your AI services" description="The services Mobius can reach. Each key is kept in your system's secret store, never shown again, and only ever sent to its own service." highlight={highlight === 'provider-keys'}>
       <ProviderList />
     </Row>
     <Row path={settingPath('providers', 'keys', 'custom-server')} title="Custom server" description="Any server that speaks the OpenAI chat format, at an address you give, with its key, instructions and a second model." highlight={highlight === 'custom-server' || custom && highlight !== null}>
@@ -28,6 +28,11 @@ export function ProvidersSection({ highlight, settings, onSaveSettings }: Sectio
         </div>
       ) : <Placeholder />}
     </Row>
+    {settings && window.mobius.agent.savedServers && (
+      <Row path={settingPath('providers', 'keys', 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
+        <SavedServers current={`${settings.baseUrl}|${settings.model}`} />
+      </Row>
+    )}
     </>
   );
 }
@@ -56,11 +61,11 @@ function ProviderList({ open = false }: { /** Start with every gateway listed (f
   const reload = useCallback(() => void api?.list().then((got) => setProviders(Array.isArray(got) ? got : [])), [api]);
   useEffect(() => { reload(); return api?.onChanged(reload); }, [api, reload]);
   const [adding, setAdding] = useState(open);
-  if (!api) return <Empty>Gateways are available in the desktop app.</Empty>;
+  if (!api) return <Empty>AI services are available in the desktop app.</Empty>;
   const list = Array.isArray(providers) ? providers : [];
   // First run keeps each row where it is as it connects, so the model choice that opens after a key is saved stays open.
   const connected = open ? [] : list.filter((p) => p.hasKey || p.active);
-  // First run is for a model to talk to: a voice-only service (ElevenLabs) waits in Settings › Models.
+  // First run is for a model to talk to: a voice-only service (ElevenLabs) waits in Settings › Voice.
   const hosted = list.filter((p) => p.needsKey && !connected.includes(p) && !(open && p.voiceOnly));
   const local = list.filter((p) => !p.needsKey && !connected.includes(p));
   return (
@@ -68,16 +73,16 @@ function ProviderList({ open = false }: { /** Start with every gateway listed (f
       <Accounts onChanged={reload} hideMissing={open} />
       {open && <LocalQuickSetup />}
       {open ? null : connected.length > 0 ? (
-        <ul className="plist" role="list" aria-label="Connected gateways">
+        <ul className="plist" role="list" aria-label="Connected services">
           {connected.map((p) => <ProviderRow key={p.id} provider={p} onChanged={reload} />)}
         </ul>
       ) : (
         <div className="gateways-empty">
-          <p className="gateways-empty-title">No gateways yet</p>
+          <p className="gateways-empty-title">No AI services yet</p>
           <p className="srow-desc">Connect a service with its key, sign in to a plan, or use a server on this computer.</p>
         </div>
       )}
-      {!open && <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{adding ? 'Done adding' : 'Add gateway…'}</button>}
+      {!open && <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{adding ? 'Done adding' : 'Add an AI service…'}</button>}
       {adding && <>
       <h4 className="plist-head">With an API key</h4>
       <ul className="plist" role="list" aria-label="Online services">

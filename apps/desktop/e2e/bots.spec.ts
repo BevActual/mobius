@@ -353,7 +353,7 @@ test('a job sent to the server shows under Mobius in Agents and comes back to Ho
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
 
   await goToPlace(shell(), 'Home');
-  const inbox = shell().getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('group', { name: 'Needs you' });
   await expect(inbox).toContainText('Tidy the meeting notes');
   await expect(inbox).not.toContainText('Summarise this week’s mail');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-inbox.png') }); }

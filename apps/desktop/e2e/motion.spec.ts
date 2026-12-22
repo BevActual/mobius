@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch, openSettings, startFixture, type Fixture, type Launched } from './harness';
+import { launch, openSettings, startFixture, type Fixture, type Launched, goToSection } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -85,6 +85,8 @@ const dockMotion = (shell: Page) => shell.evaluate(() => document.querySelector(
 
 test('a dock of panels slides back into its edge as it closes and out again as it opens', async () => {
   const shell = mobius!.shell;
+  // With the open work shown, it shares the left dock and stays still; hidden, the app's own panel has the dock to itself.
+  await shell.getByRole('button', { name: 'Hide open work' }).click();
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell.keyboard.press('Enter');
@@ -132,6 +134,6 @@ test('the launcher fades out as it closes, the focus already back, and a Setting
   await expect(shell.locator('.launcher[open]')).toBeVisible();
   await shell.keyboard.press('Escape');
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance' }).click();
+  await goToSection(shell, 'Appearance');
   expect(await motionOn(shell, '.settings-content')).toEqual([{ props: ['opacity', 'transform'], duration: 150 }]);
 });

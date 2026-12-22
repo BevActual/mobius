@@ -251,7 +251,7 @@ function AccountPage({ account, onGo, onOpenApp, onBack, reload }: { account: Ac
   const apps = appsFor(account);
   return (
     <div className="acct-page" data-setting="connections.accounts.account">
-      <p className="settings-crumb">Connections › Accounts › {account.address}</p>
+      <p className="settings-crumb">Accounts › {account.address}</p>
       <div className="acct-head">
         <Mark provider={account.provider} size="large" />
         <div className="acct-head-text">
@@ -305,12 +305,12 @@ function AccountRow({ account, onOpen }: { account: Account; onOpen: () => void 
   );
 }
 
-const EMPTY: Record<AccountsCard, string> = { accounts: 'No accounts yet.', plans: 'No model plans or keys yet.', connectors: 'No connectors yet.' };
-const LISTS: Record<AccountsCard, string> = { accounts: 'Accounts', plans: 'Model plans', connectors: 'Connectors' };
+const EMPTY: Record<AccountsCard, string> = { accounts: 'No accounts yet.', plans: 'No AI plans or keys yet.', connectors: 'No connectors yet.' };
+const LISTS: Record<AccountsCard, string> = { accounts: 'Accounts', plans: 'AI plans and keys', connectors: 'Connectors' };
 
 /**
- * Settings › Connections › Accounts. Three cards, one per page: Accounts (one row per account, Add account… last; a row
- * opens the account's own page), Model Plans (a row opens Gateways at that service) and Connectors (a row opens Store).
+ * Settings › Accounts. Three cards, one per page: Accounts (one row per account, Add account… last; a row
+ * opens the account's own page), AI plans and keys (a row opens AI services at that one) and Connectors (a row opens Store).
  */
 export function ConnectionsList({ card = 'accounts', onGo, onOpenApp, detail = null, onOpen = () => {} }: { card?: AccountsCard; onGo: (section: SectionId, subpage?: string, row?: string) => void; onOpenApp?: (id: 'skills' | 'files') => void; detail?: string | null; onOpen?: (key: string | null) => void }) {
   const { sources, loaded, reload } = useAccounts(detail ? 'accounts' : card);

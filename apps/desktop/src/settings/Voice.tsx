@@ -346,38 +346,6 @@ function LocalStatus({ job, url }: { job: 'listen' | 'speak'; url: string }) {
   );
 }
 
-/**
- * Models by task, for voice: who listens and who speaks, beside the chat and quick models. The servers, voices and
- * fallbacks stay in Voice; these are the same choices.
- */
-export function VoiceModelRows({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
-  const path = (row: string) => settingPath('model', subpage, row);
-  const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
-  const listening = preferences.listenWith === 'off' ? null : preferences.listenWith === 'elevenlabs' ? 'ElevenLabs Scribe' : preferences.listenWith === 'device' ? `${listenerName(preferences.listenModel)}${preferences.listenModel === 'parakeet-v3' ? '' : ` ${preferences.listenModel}`}, on this computer` : preferences.dictationModel;
-  const chosen = deviceVoiceModel(preferences.speakVoice);
-  const [status] = useDeviceModel(chosen);
-  // The voice heard: the one chosen, or the one that speaks until it is set up.
-  const deviceModel = status?.meanwhile ?? chosen;
-  const onDevice = deviceModel === 'nano' ? "Mobius's voice"
-    : deviceModel === 'kokoro'
-    ? `Kokoro, ${KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? ''}`
-    : `Supertonic, ${SUPERTONIC_VOICES.find((v) => v.id === supertonicVoice(preferences.speakVoice))?.label ?? ''}`;
-  const speaking = preferences.speakWith === 'off' ? null : preferences.speakWith === 'elevenlabs' ? 'ElevenLabs' : preferences.speakWith === 'device' ? `${onDevice}, on this computer` : preferences.speakWith === 'studio' ? 'Studio voice, on this computer' : `${preferences.speakModel}${preferences.speakVoice ? `, ${preferences.speakVoice}` : ''}`;
-  return (
-    <>
-      <Row path={path('listen')} title="Listen" description="Turns your speech into text when you dictate and in meetings. Its server, model and fallback are under Listening." highlight={highlight === 'listen'}>
-        <PopUp label="Listen runs on" value={preferences.listenWith} options={LISTEN} onChange={(listenWith) => void onPreferences({ listenWith })} />
-        {listening && <p className="srow-text">Model: {listening}</p>}
-        {cannot && <p className="srow-note" role="note">{cannot} Choose This computer or ElevenLabs.</p>}
-      </Row>
-      <Row path={path('speak')} title="Speak" description="Reads replies and pages aloud when you press Listen. Its voice and fallback are under Speaking." highlight={highlight === 'speak'}>
-        <PopUp label="Speak runs on" value={preferences.speakWith} options={SPEAK} onChange={(speakWith) => void onPreferences({ speakWith })} />
-        {speaking && <p className="srow-text">Voice: {speaking}</p>}
-      </Row>
-    </>
-  );
-}
-
 /** What "Hear it" reads: short, with a question and a list, so the voice's pace and turns can be judged. */
 const PREVIEW = "Hi, I'm Mobius. I've read your three new messages: two can wait, and one needs an answer today. Shall I draft it?";
 
@@ -398,7 +366,7 @@ function SpeedAndPreview({ speed, off, onSpeed }: { speed: number; off: boolean;
 
 /** Who listens when you dictate, and who speaks answers aloud: each with its own service and a fallback. */
 export function VoiceSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
-  const path = (row: string) => settingPath('model', subpage, row);
+  const path = (row: string) => settingPath('voice', subpage, row);
   const set = (change: Partial<PreferencesSettings>) => void onPreferences(change);
   const [voiceStatus] = useDeviceModel(deviceVoiceModel(preferences.speakVoice));
   const urlProblem = 'Use an address starting with http:// or https://, with no spaces.';
@@ -416,7 +384,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
       <>
         <Row path={path('speak-with')} title="Speak with" description="Text to speech: Mobius's own voice on this computer for free, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
           <PopUp label="Speak with" value={preferences.speakWith} options={speakOptions} onChange={(speakWith) => set({ speakWith })} />
-          {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
+          {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in AI model, AI services.</p>}
         </Row>
         {device && (
           <Row path={path('speak-device-model')} title="Voice on this computer" description="Mobius's voice laughs, sighs and pauses where a reply asks it to, and can be tuned; it takes about 600 MB of memory while it speaks. Supertonic is lighter and Kokoro the plainest; neither reads expressions." highlight={highlight === 'speak-device-model'}>
@@ -490,7 +458,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
       <Row path={path('listen-with')} title="Listen with" description="Speech to text: Moonshine, Whisper or Parakeet on this computer for free, the chat model's server, a speech server you run, or ElevenLabs." highlight={highlight === 'listen-with'}>
         <PopUp label="Listen with" value={preferences.listenWith} options={LISTEN} onChange={(listenWith) => set({ listenWith })} />
         {cannot && <p className="srow-note" role="note">{cannot} Dictation will not work this way: choose This computer or ElevenLabs.</p>}
-        {(preferences.listenWith === 'elevenlabs' || preferences.listenFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
+        {(preferences.listenWith === 'elevenlabs' || preferences.listenFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in AI model, AI services.</p>}
       </Row>
       {device && (
         <Row path={path('listen-device')} title={`${listenerName(preferences.listenModel)} on this computer`} description="Free and private: a one-time download, then nothing you say leaves this computer." highlight={highlight === 'listen-device'}>

@@ -378,6 +378,7 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["contact", "contacts"], "contacts"),
     (&["database", "query", "sql"], "db"),
     (&["chart", "graph"], "sheets"),
+    (&["setting", "settings", "theme", "font", "zoom", "bigger", "smaller", "notifications", "notification", "sounds", "clock"], "settings"),
 ];
 
 /// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are

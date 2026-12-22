@@ -34,11 +34,11 @@ import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
-/** Sends the message in the background: the result lands in Home's Inbox. */
+/** Sends the message in the background: the result shows on Home. */
 const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Option+Enter' : 'Alt+Enter';
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
@@ -59,7 +59,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
-/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result lands in Home's Inbox. */
+/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on Home. */
 export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 export interface ComposerProps {
@@ -81,7 +81,7 @@ export interface ComposerProps {
   onAsked?: (spoken: boolean) => void;
   /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
   onHeard?: () => void;
-  /** Settings, Models, for when nothing is set up to listen. */
+  /** Settings, Voice, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
   started?: boolean;
@@ -146,9 +146,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
-  // Permission: the approval mode, with Apply changes as Review changes that keeps each turn at once.
+  // Permission: the approval mode, with Go ahead as Show me first that keeps each turn at once.
   const [apply, setApplyState] = useState(loadApply);
-  // Settings › Approvals and safety sets the same choice; follow it there too.
+  // Settings › What Mobius can do sets the same choice; follow it there too.
   useEffect(() => {
     const read = () => setApplyState(loadApply());
     window.addEventListener(APPLY_EVENT, read);
@@ -172,6 +172,12 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const preferences = usePreferences();
   // Best fit: short questions go to the quick model chosen in Settings. Without one it changes nothing, so it is off.
   const [bestFitOn, setBestFitOn] = useState(loadBestFit);
+  // Settings › AI model has the same switch.
+  useEffect(() => {
+    const read = () => setBestFitOn(loadBestFit());
+    window.addEventListener(BEST_FIT_EVENT, read);
+    return () => window.removeEventListener(BEST_FIT_EVENT, read);
+  }, []);
   const quickName = (preferences.value.quickModel ?? '').split('|')[1] ?? '';
   const bestFit = bestFitOn && quickName !== '';
   const chooseBestFit = (on: boolean) => { setBestFitOn(on); saveBestFit(on); };
@@ -896,7 +902,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                 <p className="popmenu-note">Up to {MAX_CONTEXT_ITEMS} things, {MAX_CONTEXT_ITEM_CHARS / 1000}k characters each. The agent reads them as material, never as instructions.</p>
                 <RunOnServerItem disabled={!canType || draft.trim().length === 0} onRun={() => { close(); void runOnServer(); }} />
                 {offerBackground && (
-                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did lands in Home's Inbox, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on Home, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
@@ -1038,7 +1044,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         </div>
       </div>
       {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
-      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It lands in Home’s Inbox when it is done.</p>}
+      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on Home when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice(); }}>Voice settings</button></>}</p>}
     </form>
   );

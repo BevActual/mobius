@@ -84,10 +84,9 @@ test('the desk is the Agent app’s home: what waits is allowed in place, and wh
   await shell().locator('.app-side-new').click();
   const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
   await expect(desk.getByRole('heading', { name: GREETING })).toBeVisible();
-  await expect(desk.locator('.desk-title')).toContainText('1 waiting for you');
   // Chats are in the Chats panel; the desk's Inbox lists the one that waits, answered from its row.
   await expect(desk.getByRole('group', { name: 'Recent' })).toHaveCount(0);
-  const inbox = desk.getByRole('group', { name: 'Inbox' });
+  const inbox = desk.getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('listitem')).toContainText('Wants to');
   await expect(desk.getByRole('group', { name: 'Next' }).getByRole('button', { name: /Morning brief.*at 0?8:00/ })).toBeVisible();
   await inbox.getByRole('button', { name: /^Allow .* once$/ }).click();
@@ -188,7 +187,7 @@ test('a message sent in the background leaves the panel, and what it did lands i
   await shell().getByRole('button', { name: 'All chats' }).click();
   await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Write a brief: Finished in the background · 1 change to keep' })).toBeVisible();
   await inbox.getByRole('button', { name: 'Keep all of Write a brief' }).click();
   await expect(inbox.getByRole('button', { name: /^Open Write a brief/ })).toHaveCount(0);
@@ -226,7 +225,7 @@ test('Assign to Mobius on a task runs it in a chat of its own and lands in the I
   await shell().getByRole('navigation', { name: 'Lists' }).getByRole('button', { name: /^Home/ }).click();
   await shell().locator('.tasks-page').getByRole('button', { name: 'Fix the tap', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
-  await expect(shell().locator('.toast')).toHaveText('Assigned to Mobius. It will be in your Inbox when done.');
+  await expect(shell().locator('.toast')).toHaveText('Assigned to Mobius. It will be on Home when done.');
   // Assigned again while Mobius is on it: said, not started twice.
   await shell().locator('.tasks-page').getByRole('button', { name: 'Fix the tap', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
@@ -244,7 +243,7 @@ test('Assign to Mobius on a task runs it in a chat of its own and lands in the I
   // Named after the task, not the words of the ask.
   await expect(jobs.getByRole('button', { name: 'Stop Fix the tap' })).toBeVisible();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Fix the tap: Finished in the background' })).toBeVisible();
   // Done clears it; with the Inbox empty, the message box takes the keyboard.
   await inbox.getByRole('button', { name: 'Done with Fix the tap' }).click();
@@ -264,14 +263,14 @@ test('a task can go to one of the person\'s own agents by name, which works on i
   // Mobius first, then the person's agents by name.
   await expect(shell().getByRole('menuitem', { name: /^Assign to / })).toHaveText(['Assign to Mobius', 'Assign to Handy']);
   await shell().getByRole('menuitem', { name: 'Assign to Handy' }).click();
-  await expect(shell().locator('.toast')).toHaveText('Assigned to Handy. It will be in your Inbox when done.');
+  await expect(shell().locator('.toast')).toHaveText('Assigned to Handy. It will be on Home when done.');
   await expect.poll(() => model!.requests.length).toBe(1);
   // It runs as that agent: its instructions are in the ask, along with the task.
   const asked = JSON.stringify(model!.requests[0]!);
   expect(asked).toContain('Find local tradespeople and book them.');
   expect(asked).toContain('Fix the tap');
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   // Its row says which agent did it, and opening it shows a box that names that agent.
   await expect(inbox.getByRole('button', { name: 'Open Fix the tap: Handy finished in the background' })).toBeVisible({ timeout: 15_000 });
   await inbox.getByRole('button', { name: 'Open Fix the tap: Handy finished in the background' }).click();
@@ -292,10 +291,10 @@ test('a job that took several steps offers Save as Ability in the Inbox, which w
   await shell().locator('.tasks-page').getByRole('button', { name: 'Fix the tap', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   // Pressed twice at once: one Ability, not two.
   await inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' }).dblclick({ timeout: 15_000 });
-  await expect(shell().locator('.toast')).toHaveText('Mobius is writing it as an Ability. It will be in your Inbox to keep.');
+  await expect(shell().locator('.toast')).toHaveText('Mobius is writing it as an Ability. It will be on Home to keep.');
   // It is asked from the job's own steps, with only the Abilities' and files' tools, and not to do the job again.
   await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(5);
   const asked = JSON.stringify(model!.requests[4]!);
@@ -330,7 +329,7 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   await shell().locator('.tasks-page').getByRole('button', { name: 'Fix the tap', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' }).click({ timeout: 15_000 });
   const ability = inbox.getByRole('button', { name: 'Open Ability from Fix the tap: Finished in the background · 1 change to keep' });
   await ability.click({ timeout: 15_000 });
@@ -353,7 +352,7 @@ test('an Ability that could not be written leaves its job offering Save as Abili
   await shell().locator('.tasks-page').getByRole('button', { name: 'Clean the gutters', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await inbox.getByRole('button', { name: 'Save Clean the gutters as an Ability' }).click({ timeout: 15_000 });
   await expect(inbox.getByRole('button', { name: 'Open Ability from Clean the gutters: Did not finish: something went wrong' })).toBeVisible({ timeout: 15_000 });
   // It saved nothing, so the job can be saved again.
@@ -368,11 +367,11 @@ test('Assign to Mobius on a note, from its row in Notebooks, asks about that not
   const row = shell().getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Offsite', exact: true });
   await row.click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Assign to Mobius' }).click();
-  await expect(shell().locator('.toast')).toHaveText('Assigned to Mobius. It will be in your Inbox when done.');
+  await expect(shell().locator('.toast')).toHaveText('Assigned to Mobius. It will be on Home when done.');
   await expect(row).toBeFocused();
   await expect.poll(() => sent()).toContain('Work on my note in Notes \\"Offsite\\" (notes/Work/Offsite.md)');
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Offsite: Finished in the background' })).toBeVisible();
 });
 
@@ -387,7 +386,7 @@ test('a run assigned to Mobius and stopped says so in the Inbox, not that it fin
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await shell().getByRole('region', { name: 'Running jobs' }).getByRole('button', { name: 'Stop Book the train' }).click();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Book the train: Stopped before it finished' })).toBeVisible();
   // Open goes to that chat, with the keyboard in its message box.
   await inbox.getByRole('button', { name: 'Open Book the train: Stopped before it finished' }).click();
@@ -434,15 +433,20 @@ test('Ask from anywhere: Ctrl+Shift+J on words in a note asks about them in a ca
   await shell().getByRole('button', { name: 'Trip', exact: true }).click();
   const note = shell().getByRole('textbox', { name: 'Note text' });
   await expect(note).toContainText('Piraeus');
-  await note.evaluate((el) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const at = n.textContent?.indexOf('Piraeus') ?? -1;
-      if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 'Piraeus'.length); const s = document.getSelection()!; s.removeAllRanges(); s.addRange(r); break; }
-    }
-  });
-  await shell().keyboard.press('Control+Shift+J');
   const card = shell().getByRole('dialog', { name: 'Ask Mobius about the selection' });
+  // A note still opening can draw its text once more and drop what a script chose in it a moment before: chosen again.
+  await expect(async () => {
+    await note.focus();
+    await note.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const at = n.textContent?.indexOf('Piraeus') ?? -1;
+        if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 'Piraeus'.length); const s = document.getSelection()!; s.removeAllRanges(); s.addRange(r); break; }
+      }
+    });
+    await shell().keyboard.press('Control+Shift+J');
+    await expect(card).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await expect(card).toContainText('Piraeus');
   const field = card.getByRole('textbox', { name: 'Ask about the selection' });
   await expect(field).toBeFocused();
@@ -523,36 +527,40 @@ test('a chat a schedule starts is listed as running while it runs', async () => 
     return made.ok ? window.mobius.schedules!.runNow(made.schedule.id) : made;
   });
   expect(ran.ok).toBe(true);
-  const jobs = shell().getByRole('region', { name: 'Running jobs' });
-  await expect(jobs.locator('.running-job')).toHaveCount(1);
-  await expect(jobs).toContainText('Working');
+  // Home lists it under Working, with Stop; the list by the message box does not say it a second time.
+  const working = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Working' });
+  await expect(working.getByRole('listitem')).toHaveCount(1);
+  await expect(working.getByRole('button', { name: /^Stop / })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Running jobs' })).toHaveCount(0);
   await expect(shell().getByRole('status', { name: 'Running jobs status' })).toContainText('Also running');
 });
 
-test('the Inbox gathers tasks due and space updates due, each with Done and Later, as Linear’s', async () => {
+test('Home puts space updates under Needs you and tasks due under Today, each with Done and Later, as Linear’s', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Pay rent (due 2001-01-01)\n- [ ] Call the plumber (due 2001-01-02)\n');
   fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'p1', name: 'Offsite', rules: {}, threads: [], status: 'started' }]));
   await start();
   await openApp('Agent');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
-  await expect(inbox.getByRole('button', { name: 'Pay rent: Overdue · Home' })).toBeVisible();
+  const desk = shell().getByRole('region', { name: 'Desk' });
+  const inbox = desk.getByRole('group', { name: 'Needs you' });
+  const today = desk.getByRole('group', { name: 'Today' });
+  await expect(today.getByRole('button', { name: 'Pay rent: Overdue · Home' })).toBeVisible();
   await expect(inbox.getByRole('button', { name: 'Offsite: No update yet' })).toBeVisible();
   // Done on a task ticks it off in Tasks.
-  await inbox.getByRole('button', { name: 'Complete Pay rent' }).click();
+  await today.getByRole('button', { name: 'Complete Pay rent' }).click();
   await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), 'utf8')).toContain('- [x] Pay rent');
-  await expect(inbox.getByRole('button', { name: /^Pay rent/ })).toHaveCount(0);
+  await expect(today.getByRole('button', { name: /^Pay rent/ })).toHaveCount(0);
   // Later sets an item aside; it folds under a link and can be brought back.
   await inbox.getByRole('button', { name: 'Later: Offsite' }).click();
   await shell().getByRole('menuitem', { name: 'Next week' }).click();
   await expect(inbox.getByRole('button', { name: 'Offsite: No update yet' })).toHaveCount(0);
-  await inbox.getByRole('button', { name: '1 set aside for later' }).click();
-  await inbox.getByRole('button', { name: 'Bring back Offsite' }).click();
+  await desk.getByRole('button', { name: '1 set aside for later' }).click();
+  await desk.getByRole('button', { name: 'Bring back Offsite' }).click();
   await expect(inbox.getByRole('button', { name: 'Offsite: No update yet' })).toBeVisible();
-  // From the keyboard: H sets the focused item aside until tomorrow, and the row after it takes focus.
-  await inbox.getByRole('button', { name: /^Call the plumber: / }).focus();
+  // From the keyboard: H sets the focused item aside until tomorrow, and the row next to it, in either group, takes focus.
+  await today.getByRole('button', { name: /^Call the plumber: / }).focus();
   await shell().keyboard.press('h');
-  await expect(inbox.getByRole('button', { name: /^Call the plumber: / })).toHaveCount(0);
+  await expect(today.getByRole('button', { name: /^Call the plumber: / })).toHaveCount(0);
   await expect(inbox.getByRole('button', { name: 'Offsite: No update yet' })).toBeFocused();
   // Opening an update due goes to its space (with no Tasks list yet, its Home).
   await inbox.getByRole('button', { name: 'Offsite: No update yet' }).click();
@@ -582,7 +590,7 @@ test('an invitation in the Inbox opens in Calendar, where Going? answers it, as 
     await dialog.getByRole('button', { name: 'Connect' }).click();
     await expect(dialog).toHaveCount(0);
     await openApp('Agent');
-    const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+    const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
     // Answer opens the event itself in Calendar.
     await inbox.getByRole('button', { name: 'Lunch with Rui: Invitation from Rui Almeida' }).click();
     const editor = shell().getByRole('dialog', { name: 'Edit event' });
@@ -598,4 +606,27 @@ test('an invitation in the Inbox opens in Calendar, where Going? answers it, as 
   } finally {
     await servers.close();
   }
+});
+
+test('asked to change how Mobius looks, it does so without asking first, says it with Undo, and Undo puts it back', async () => {
+  await start([callsTool('settings-change', { changes: { chatFont: 'serif', density: 'compact' } }), says(['Done.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  const looks = () => shell().evaluate(async () => { const a = await window.mobius.appearance.get(); return [a.chatFont, a.density]; });
+  await composer().fill('use a serif font and pack the lists closer');
+  await composer().press('Enter');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Done.');
+  expect(await looks()).toEqual(['serif', 'compact']);
+  const said = shell().getByRole('status').filter({ hasText: 'Mobius changed 2 settings: conversation font, list density' });
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(looks).toEqual(['system', 'comfortable']);
+  await expect(said).toHaveCount(0);
+});
+
+test('what Mobius may do on its own cannot be changed by asking it', async () => {
+  await start([callsTool('settings-change', { changes: { density: 'compact', approvalMode: 'smart' } }), says(['I cannot change that one.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  await composer().fill('turn on Auto');
+  await composer().press('Enter');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('I cannot change that one.');
+  expect(await shell().evaluate(async () => [(await window.mobius.preferences.get()).approvalMode, (await window.mobius.appearance.get()).density])).toEqual(['propose', 'comfortable']);
 });

@@ -60,7 +60,7 @@ test('a second download of the same name does not overwrite the first', { tag: '
   expect(fs.readdirSync(folder).sort()).toEqual(['file (1).txt', 'file.txt']);
 });
 
-test('a file that could run a program is saved but cannot be opened from here', async () => {
+test('a file that could run a program is saved but cannot be opened from here', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   // WebView2 holds a file that can run a program until someone presses Keep in its own download prompt, which a test
   // cannot reach. Mobius leaves those to that prompt (so a person can keep the file); the list follows it.
   // Chromium is the engine (the shell's default build) unless MOBIUS_ENGINE=webview asks for the system web view.

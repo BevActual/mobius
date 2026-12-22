@@ -41,7 +41,7 @@ An app's areas are **panels**, each named for what it holds: Notes' **Notebooks*
   presses it.
 - In a narrow window an app's list steps aside while Mobius is open, so the page keeps its room. **View › Panels**
   brings it back.
-- Settings › Appearance › Layout has **Panels on the frame**: turn it off to put the panels flush, for more room.
+- For more room, search Settings for **Panels on the frame** and turn it off to put the panels flush.
 
 ### The inspector
 

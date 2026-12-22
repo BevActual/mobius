@@ -418,6 +418,9 @@ export function Launcher({
       const back = returnTo.current;
       returnTo.current = null;
       if (focusWasInside && back?.isConnected) back.focus({ preventScroll: true });
+      // Where it was may be gone, as after going to another app: still, no key may go to a launcher on its way out (its own
+      // key again, pressed quickly, was lost there).
+      else if (focusWasInside && document.activeElement instanceof HTMLElement) document.activeElement.blur();
       element.dataset.leaving = '';
       void popOut(element, 'translateX(-50%)').then(() => {
         if (element.dataset.leaving === undefined) return;

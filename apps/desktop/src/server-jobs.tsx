@@ -27,7 +27,7 @@ export function useJobsAvailable(): boolean {
 export function RunOnServerItem({ disabled, onRun }: { disabled: boolean; onRun: () => void }) {
   if (!useJobsAvailable()) return null;
   return (
-    <button type="button" role="menuitem" className="popmenu-item popmenu-separated" disabled={disabled} title="Your server does it, even with this computer shut; it lands in Home's Inbox to keep or discard" onClick={onRun}>
+    <button type="button" role="menuitem" className="popmenu-item popmenu-separated" disabled={disabled} title="Your server does it, even with this computer shut; it shows on Home to keep or discard" onClick={onRun}>
       <span>Run on my server</span>
     </button>
   );

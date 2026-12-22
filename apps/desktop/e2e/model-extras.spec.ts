@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { choose, launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { choose, findSetting, launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -17,7 +17,7 @@ const page = (): Locator => shell().getByRole('region', { name: 'Settings' });
 const open = async (tab: string) => {
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell(), 'Models on this computer');
   await page().locator(`.settings-group[aria-label="${tab}"]`).scrollIntoViewIfNeeded();
 };
 
@@ -25,7 +25,7 @@ test('choosing a provider fills in its address and says where to get a key', asy
   mobius = await launch(fixture.origin + '/');
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Gateways', exact: true }).click();
+  await goToSection(shell(), 'AI services');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   const address = page().getByLabel('Server address');
   await choose(page(), 'Service', 'OpenRouter');
@@ -42,7 +42,8 @@ test('choosing a provider fills in its address and says where to get a key', asy
 
 test('the context size for local models is chosen from a list and remembered', async () => {
   mobius = await launch(fixture.origin + '/');
-  await open('This computer');
+  await open('Models on this computer');
+  await findSetting(shell(), 'Context size');
   const size = page().getByRole('combobox', { name: 'Context size' });
   await expect(size).toHaveText('16,384 tokens');
   await choose(page(), 'Context size', '32,768 tokens');

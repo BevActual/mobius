@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { SETTINGS, findSection, searchSettings, settingPath } from './manifest';
+import { SETTINGS, findSection, placeOf, searchSettings, sectionsUnder, settingPath } from './manifest';
 
 describe('the settings map', () => {
   it('has the sections in a fixed order, each with at least one subpage', () => {
-    expect(SETTINGS.map((s) => s.id)).toEqual(['general', 'appearance', 'notifications', 'keyboard', 'launcher', 'sessions', 'schedules', 'model', 'providers', 'usage', 'memory', 'apps', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'connections', 'sync', 'extensions', 'safety', 'privacy', 'advanced', 'about']);
-    // Under headings, as in System Settings.
-    expect([...new Set(SETTINGS.map((s) => s.group))]).toEqual(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
+    expect(SETTINGS.filter((s) => !s.parent).map((s) => s.id)).toEqual(['general', 'appearance', 'notifications', 'keyboard', 'model', 'safety', 'voice', 'memory', 'connections', 'apps', 'browser', 'sync', 'privacy', 'about']);
+    // Every other section is a row on one of those pages, never deeper.
+    for (const section of SETTINGS.filter((s) => s.parent)) expect(findSection(section.parent!)?.group, section.id).toBeDefined();
+    expect(sectionsUnder('model', () => true).map((s) => s.id)).toEqual(['providers', 'local', 'usage']);
+    expect(sectionsUnder('apps', (app) => app !== 'mail').map((s) => s.id)).toEqual(['extensions', 'mail']);
     for (const section of SETTINGS) {
       expect(section.label).not.toBe('');
       expect(section.subpages.length).toBeGreaterThan(0);
@@ -23,8 +25,8 @@ describe('the settings map', () => {
   });
 
   it('finds a section by id and says nothing for an unknown one', () => {
-    expect(findSection('model')?.label).toBe('Models');
-    expect(findSection('providers')?.label).toBe('Gateways');
+    expect(findSection('model')?.label).toBe('AI model');
+    expect(findSection('providers')?.label).toBe('AI services');
     expect(findSection('nope')).toBeUndefined();
   });
 
@@ -43,10 +45,10 @@ describe('searching settings', () => {
     expect(top('api key')).toMatchObject({ section: 'providers', row: 'api-key' });
     expect(top('shortcuts')).toMatchObject({ section: 'keyboard' });
     expect(top('delete conversation')).toMatchObject({ section: 'sessions' });
-    expect(top('gguf')).toMatchObject({ section: 'model', subpage: 'local' });
-    expect(top('vram')).toMatchObject({ section: 'model', subpage: 'local', row: 'hardware' });
-    expect(top('download model')).toMatchObject({ section: 'model', subpage: 'local' });
-    expect(top('llama.cpp')).toMatchObject({ section: 'model', subpage: 'local' });
+    expect(top('gguf')).toMatchObject({ section: 'local', subpage: 'local' });
+    expect(top('vram')).toMatchObject({ section: 'local', subpage: 'local', row: 'hardware' });
+    expect(top('download model')).toMatchObject({ section: 'local', subpage: 'local' });
+    expect(top('llama.cpp')).toMatchObject({ section: 'local', subpage: 'local' });
     expect(top('provider keys')).toMatchObject({ section: 'providers', subpage: 'keys', row: 'provider-keys' });
     expect(top('credentials')).toMatchObject({ section: 'providers' });
     expect(top('ollama')).toMatchObject({ section: 'providers', row: 'provider' });
@@ -56,18 +58,17 @@ describe('searching settings', () => {
     expect(top('compact')).toMatchObject({ section: 'appearance', row: 'density' });
     expect(top('hide tool steps')).toMatchObject({ section: 'appearance', row: 'tool-steps' });
     expect(top('reopen last conversation')).toMatchObject({ section: 'general', row: 'resume-last' });
-    // Voice is folded into Models: Listening and Speaking are its pages, beside Capabilities.
-    expect(top('whisper')).toMatchObject({ section: 'model', subpage: 'listening' });
-    expect(top('kokoro')).toMatchObject({ section: 'model', subpage: 'speaking' });
-    expect(top('read aloud')).toMatchObject({ section: 'model' });
-    expect(findSection('model')?.subpages.map((p) => p.label)).toEqual(['Capabilities', 'Listening', 'Speaking', 'This computer']);
+    expect(top('whisper')).toMatchObject({ section: 'voice', subpage: 'listening' });
+    expect(top('kokoro')).toMatchObject({ section: 'voice', subpage: 'speaking' });
+    expect(top('read aloud')).toMatchObject({ section: 'voice' });
+    expect(findSection('voice')?.subpages.map((p) => p.label)).toEqual(['Listening', 'Speaking']);
     expect(top('elevenlabs')).toBeDefined();
-    // Gateways is still found by its old name.
+    // AI services is still found by its old names.
     expect(searchSettings('providers').some((h) => h.section === 'providers')).toBe(true);
-    expect(top('context size')).toMatchObject({ section: 'model', subpage: 'local', row: 'context-size' });
-    expect(top('context length')).toMatchObject({ section: 'model', subpage: 'local', row: 'context-size' });
+    expect(top('context size')).toMatchObject({ section: 'local', subpage: 'local', row: 'context-size' });
+    expect(top('context length')).toMatchObject({ section: 'local', subpage: 'local', row: 'context-size' });
     expect(searchSettings('provider').some((h) => h.section === 'providers' && h.row === 'provider-keys')).toBe(true);
-    // A service's name finds Gateways (to connect it) first, then the model picker.
+    // A service's name finds AI services (to connect it) first, then the model picker.
     expect(searchSettings('openrouter').every((h) => h.section === 'providers')).toBe(true);
     expect(top('local network')).toMatchObject({ section: 'browser', subpage: 'network', row: 'private-addresses' });
     expect(top('localhost')).toMatchObject({ section: 'browser', row: 'private-addresses' });
@@ -78,8 +79,8 @@ describe('searching settings', () => {
     expect(top('resize')).toMatchObject({ section: 'appearance', row: 'sidebar-size' });
     expect(top('rebind')).toMatchObject({ section: 'keyboard', row: 'shortcut-list' });
     expect(top('global shortcut')).toMatchObject({ section: 'keyboard', row: 'quick-entry' });
-    expect(top('second model')).toMatchObject({ section: 'providers', row: 'fallback' });
-    expect(top('fallback')).toMatchObject({ section: 'providers', row: 'fallback' });
+    expect(top('second model')).toMatchObject({ section: 'model', row: 'second-model' });
+    expect(top('fallback')).toMatchObject({ section: 'model', row: 'second-model' });
     expect(top('notify me')).toMatchObject({ section: 'notifications', subpage: 'alerts' });
     expect(top('do not disturb')).toMatchObject({ section: 'notifications' });
     expect(top('mute sounds')).toMatchObject({ section: 'notifications', subpage: 'sounds' });
@@ -87,6 +88,24 @@ describe('searching settings', () => {
     expect(top('prevent sleep')).toMatchObject({ section: 'general', row: 'keep-awake' });
     expect(top('bookmarks')).toMatchObject({ section: 'browser', subpage: 'bookmarks' });
     expect(top('clear history')).toMatchObject({ section: 'browser', subpage: 'history' });
+  });
+
+  it('still finds pages by the names they had', () => {
+    const sections = (query: string) => searchSettings(query).map((h) => h.section);
+    expect(sections('gateways')).toContain('providers');
+    expect(sections('models')).toContain('model');
+    expect(sections('approvals and safety')).toContain('safety');
+    expect(sections('memory')).toContain('memory');
+    expect(sections('all apps').length).toBeGreaterThan(0);
+    expect(searchSettings('ollama')[0]!.where).toBe('AI model › AI services');
+  });
+
+  it('sends links to pages that moved to where they are now', () => {
+    const at = (section: 'model' | 'advanced', subpage: string) => placeOf(section, subpage, undefined, undefined, () => true);
+    expect(at('model', 'speaking')).toMatchObject({ section: 'voice', subpage: 'speaking' });
+    expect(at('model', 'local')).toMatchObject({ section: 'local' });
+    expect(at('advanced', 'backup')).toMatchObject({ section: 'sync', subpage: 'backup' });
+    expect(at('model', 'main')).toMatchObject({ section: 'model', subpage: 'main' });
   });
 
   it('finds a setting by what it is about, not only by its name', () => {

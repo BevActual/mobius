@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius } from './harness';
+import { launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, openSettings, showMobius, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'The plan and questions are built in the Tauri shell');
@@ -165,7 +165,7 @@ test('Mobius asks before remembering, uses what it remembers next time, and it c
   expect(JSON.stringify(model!.requests.at(-1))).toContain('Prefers boutique hotels');
   await openSettings(shell());
   const page = shell().getByRole('region', { name: 'Settings' });
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Memory', exact: true }).click();
+  await goToSection(shell(), 'What Mobius remembers');
   const list = page.getByRole('list', { name: 'What Mobius remembers' });
   await expect(list).toContainText('Prefers boutique hotels');
   await list.getByRole('button', { name: 'Forget: Prefers boutique hotels' }).click();
@@ -177,7 +177,7 @@ test('a schedule is made in Settings, kept, and Run now starts it as a conversat
   await start([says(['Start with the invoices.'])]);
   await openSettings(shell());
   const page = shell().getByRole('region', { name: 'Settings' });
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Schedules', exact: true }).click();
+  await goToSection(shell(), 'Schedules');
   await page.getByRole('button', { name: 'New schedule…' }).click();
   const form = page.getByRole('form', { name: 'Schedule' });
   await form.getByLabel('Name').fill('Morning brief');
@@ -215,7 +215,7 @@ test('profiles: Personal is there, a new one can be made in Settings, and the op
   await start([]);
   await openSettings(shell());
   const page = shell().getByRole('region', { name: 'Settings' });
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Advanced', exact: true }).click();
+  await goToSection(shell(), 'Advanced');
   await page.locator('.settings-group[aria-label="Profiles"]').scrollIntoViewIfNeeded();
   const list = page.getByRole('list', { name: 'Profiles' });
   await expect(list).toContainText('PersonalOpen now');

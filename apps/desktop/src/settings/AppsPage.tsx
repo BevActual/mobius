@@ -96,7 +96,7 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
         <section className="settings-group" aria-label="Mobius in this app">
           <h3 className="settings-group-title">Mobius in {app.name}</h3>
           <div className="settings-card">
-            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands ask in every mode." highlight={highlight === 'access'}>
+            <Row path={settingPath('apps', app.id, 'access')} title="What Mobius may do" description="Follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules." highlight={highlight === 'access'}>
               <AppAccessChoice app={app.id} preferences={preferences} onPreferences={onPreferences} />
             </Row>
           </div>
