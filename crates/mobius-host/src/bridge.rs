@@ -2359,7 +2359,11 @@ impl Bridge {
         let Some(id) = self.quick_here() else { return };
         let now = quick_from(runtime, &id);
         if self.agent.quick() != now {
+            let ready = now.is_some();
             self.agent.set_quick(now);
+            if ready {
+                self.agent.warm_quick(&self.instructions());
+            }
         }
     }
 
@@ -4439,7 +4443,12 @@ impl Bridge {
             }
             Some(elsewhere(self.providers.address(id)?, key))
         });
-        self.agent.set_quick(quick)
+        let newly_here = quick.as_ref().is_some_and(|q| q.here) && self.agent.quick() != quick;
+        let result = self.agent.set_quick(quick);
+        if newly_here {
+            self.agent.warm_quick(&self.instructions());
+        }
+        result
     }
 
     /// Sign in to OpenRouter at this pretend site. Does nothing unless the test hooks are on.

@@ -98,6 +98,10 @@ type Log = Arc<Mutex<VecDeque<String>>>;
 
 pub struct Runtime {
     child: Option<Child>,
+    /// Windows ends the server when this closes, so one never outlives a Mobius that was killed or crashed, holding
+    /// the graphics memory. Elsewhere the next start stops it (`reap_stale`).
+    #[cfg(windows)]
+    _job: Option<win32job::Job>,
     readers: Vec<JoinHandle<()>>,
     log: Log,
     port: u16,
@@ -119,6 +123,16 @@ fn pump(stream: impl std::io::Read + Send + 'static, log: Log) -> JoinHandle<()>
             }
         }
     })
+}
+
+/// A job that ends the process when the last hold on it closes, which Windows does for a program that is gone.
+#[cfg(windows)]
+fn end_with_us(child: &Child) -> Option<win32job::Job> {
+    use std::os::windows::io::AsRawHandle;
+    let mut limits = win32job::ExtendedLimitInfo::new();
+    limits.limit_kill_on_job_close();
+    let tied = win32job::Job::create_with_limit_info(&limits).and_then(|job| job.assign_process(child.as_raw_handle() as isize).map(|()| job));
+    tied.inspect_err(|e| eprintln!("[models] the server is not tied to Mobius: {e}")).ok()
 }
 
 fn validate(spec: &LaunchSpec) -> Result<(), RuntimeError> {
@@ -166,7 +180,11 @@ impl Runtime {
             readers.push(pump(err, log.clone()));
         }
         let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).timeout_global(Some(Duration::from_millis(800))).build().into();
-        Ok(Runtime { child: Some(child), readers, log, port: spec.port, state: State::Starting, started: Instant::now(), load_timeout: DEFAULT_LOAD_TIMEOUT, agent })
+        Ok(Runtime {
+            #[cfg(windows)]
+            _job: end_with_us(&child),
+            child: Some(child), readers, log, port: spec.port, state: State::Starting, started: Instant::now(), load_timeout: DEFAULT_LOAD_TIMEOUT, agent
+        })
     }
 
     /// The operating system's number for the process, while it runs.
