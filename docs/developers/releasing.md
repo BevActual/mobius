@@ -23,8 +23,9 @@ puts them beside the shell. The rest of the window stays on the system web view 
 
 Finished work keeps merging while a release is checked:
 
-1. The candidate is one commit on `main`, named by its full hash. **Checks**, **Windows end-to-end** and **macOS build**
-   must all pass on that commit.
+1. The candidate is one commit on `main`, named by its full hash. **Checks** and **Windows end-to-end** must pass on that
+   commit. **macOS build** runs only when something macOS compiles changed, so its newest run up to that commit must have
+   passed.
 2. Hold merges only until the candidate's Windows run has begun its jobs, not just been created. `main` runs one Windows
    run at a time: one that has begun always finishes, but one waiting behind an older run is replaced by the next
    merge's. After that, merge as usual: the tag goes on the candidate, not on the newest commit.

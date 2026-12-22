@@ -1,0 +1,599 @@
+//! Models: the quick and local ones, which models there are, and the calls about them.
+use super::*;
+
+impl Bridge {
+    /// Starts the models service. Needs the bridge to be shared, because pointing the agent at a model it has loaded goes back
+    /// through the bridge.
+    pub fn start_models(self: &Arc<Self>) {
+        let (emit, weak) = (self.emit.clone(), Arc::downgrade(self));
+        let watcher = weak.clone();
+        let events: crate::models::Emit = Arc::new(move |event| {
+            // The quick model may be the one that has just loaded, stopped or been replaced.
+            if event["kind"] == "runtime"
+                && let Some(bridge) = watcher.upgrade()
+            {
+                bridge.follow_quick(&event["snapshot"]["runtime"]);
+            }
+            emit("mobius:models-event", event);
+        });
+        let assistant: crate::models::UseForAssistant = Arc::new(move |base_url, model| {
+            let bridge = weak.upgrade().ok_or("The agent is not available.")?;
+            let current = bridge.agent.settings();
+            let request = agent::Configure {
+                base_url: base_url.to_owned(),
+                model: model.to_owned(),
+                system: current.get("system").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned),
+                max_steps: current.get("maxSteps").and_then(Value::as_u64),
+                ..agent::Configure::default()
+            };
+            let result = bridge.agent.configure(&request);
+            (bridge.emit)("mobius:agent-settings", bridge.agent.settings());
+            if result.get("ok") == Some(&Value::Bool(true)) { Ok(()) } else { Err(result.get("error").and_then(Value::as_str).unwrap_or("The agent could not be set up.").to_owned()) }
+        });
+        let _ = self.models.set(crate::models::Models::new(self.core.clone(), events, assistant));
+    }
+
+    /// The local model last run, and whether to run it again when Mobius opens.
+    pub(super) fn local_model(&self) -> Value {
+        match mobius_store::file::read_json(&self.data_dir.join("local-model.json")) {
+            Some(v @ Value::Object(_)) => v,
+            _ => json!({}),
+        }
+    }
+
+    /// Run the model from last time again, if the person asked for that.
+    pub(super) fn start_local_model_again(&self) {
+        let saved = self.local_model();
+        if saved.get("startWithMobius") != Some(&Value::Bool(true)) {
+            self.start_quick_model_again();
+            return;
+        }
+        let (Some(models), Some(id)) = (self.models.get().cloned(), saved.get("modelId").filter(|v| v.is_string()).cloned()) else { return };
+        let context = saved.get("context").cloned().unwrap_or(Value::Null);
+        if models.status().pointer("/runtime/modelId") == Some(&id) {
+            return;
+        }
+        std::thread::spawn(move || {
+            models.start(&id, &context);
+        });
+    }
+
+    /// The model on this computer chosen for quick jobs, if that is what was chosen.
+    pub(super) fn quick_here(&self) -> Option<String> {
+        let prefs = lock(&self.preferences).get();
+        prefs["quickModel"].as_str().and_then(|q| q.strip_prefix("local|")).map(str::to_owned)
+    }
+
+    /// The window a model gets when it runs for quick jobs. The tools alone take about 14,000 tokens.
+    pub(super) fn quick_context(&self) -> Value {
+        json!(lock(&self.preferences).get()["localContext"].as_u64().unwrap_or(0).max(32_768))
+    }
+
+    /// Run the quick model again when Mobius opens. The chat model does the quick jobs until it has loaded.
+    pub(super) fn start_quick_model_again(&self) {
+        let (Some(models), Some(id)) = (self.models.get().cloned(), self.quick_here()) else { return };
+        let context = self.quick_context();
+        std::thread::spawn(move || {
+            if models.status()["runtime"].is_null() {
+                models.start_for_quick(&json!(id), &context);
+            }
+        });
+    }
+
+    /// Give the agent the quick model run on this computer while it is ready, and take it away when it is not.
+    pub(super) fn follow_quick(&self, runtime: &Value) {
+        let Some(id) = self.quick_here() else { return };
+        let now = quick_from(runtime, &id);
+        if self.agent.quick() != now {
+            let ready = now.is_some();
+            self.agent.set_quick(now);
+            if ready {
+                self.agent.warm_quick(&self.instructions());
+            }
+        }
+    }
+
+    /// Choose a model on this computer for quick jobs, running it if it is not. Only one runs at a time, so one the
+    /// chat is using is not replaced.
+    pub(super) fn use_quick_here(&self, id: &str) -> Result<(), String> {
+        let models = self.models.get().ok_or("Models are not ready yet.")?;
+        let status = models.status();
+        let runtime = &status["runtime"];
+        let runs = matches!(runtime["state"].as_str(), Some("ready" | "starting"));
+        if runs && runtime["modelId"] == id {
+            return Ok(());
+        }
+        if runs && self.chat_is_at(&runtime["baseUrl"]) {
+            return Err("Your chat is using another model on this computer, and only one runs at a time. Choose that one here, or change the chat model first.".to_owned());
+        }
+        let started = models.start_for_quick(&json!(id), &self.quick_context());
+        if started["ok"] == true { Ok(()) } else { Err(started["error"].as_str().unwrap_or("That model could not be started.").to_owned()) }
+    }
+
+    pub(super) fn chat_is_at(&self, address: &Value) -> bool {
+        let chat = self.agent.settings();
+        let trim = |v: &Value| v.as_str().unwrap_or("").trim_end_matches('/').to_ascii_lowercase();
+        !trim(address).is_empty() && trim(&chat["baseUrl"]) == trim(address)
+    }
+
+    /// Stop the model that ran for quick jobs once another is chosen, unless the chat uses it.
+    pub(super) fn stop_quick_here(&self, id: &str) {
+        let Some(models) = self.models.get() else { return };
+        let status = models.status();
+        if status["runtime"]["modelId"] == id && !self.chat_is_at(&status["runtime"]["baseUrl"]) {
+            models.stop();
+        }
+    }
+
+    pub(super) fn models_call(&self, method: &str, args: &[Value]) -> Out {
+        let Some(models) = self.models.get() else { return Err(BridgeError::NotAvailable("Models are not ready yet.".into())) };
+        let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+        Ok(match method {
+            "hardware" => models.hardware(),
+            "local" => models.local(),
+            "status" => models.status(),
+            "discover" => models.discover(arg(0)),
+            "download" => models.download(arg(0), arg(1)),
+            "cancelDownload" => {
+                models.cancel_download();
+                Value::Null
+            }
+            "start" => {
+                let result = models.start(arg(0), arg(1));
+                if result.get("ok") == Some(&Value::Bool(true)) {
+                    let mut saved = self.local_model();
+                    saved["modelId"] = arg(0).clone();
+                    saved["context"] = arg(1).clone();
+                    mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved);
+                }
+                result
+            }
+            "autostart" => {
+                let saved = self.local_model();
+                json!({ "enabled": saved.get("startWithMobius") == Some(&Value::Bool(true)), "modelId": saved.get("modelId").cloned().unwrap_or(Value::Null) })
+            }
+            "setAutostart" => match arg(0).as_bool() {
+                Some(on) => {
+                    let mut saved = self.local_model();
+                    saved["startWithMobius"] = json!(on);
+                    if mobius_store::file::write_json_checked(&self.data_dir.join("local-model.json"), &saved) { json!({ "ok": true }) } else { failed("That could not be saved.") }
+                }
+                None => failed("That could not be saved."),
+            },
+            "stop" => models.stop(),
+            "engine" => models.engine(),
+            "installEngine" => models.install_engine(),
+            "cancelEngine" => {
+                models.cancel_engine();
+                Value::Null
+            }
+            _ => return Err(BridgeError::NotAvailable(format!("models.{method} is not available in this build yet."))),
+        })
+    }
+
+    /// The image model chosen in Settings, AI model, Pictures: its gateway's address, its key and its name.
+    pub(super) fn image_model(&self) -> Result<(String, Option<String>, String), String> {
+        let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
+        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
+        let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
+        let key = self.providers.key(id);
+        if provider.needs_key && key.is_none() {
+            return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
+        }
+        Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+    }
+
+    /// Mobius making a picture and keeping it in Photo.
+    pub(super) fn image_tool(&self, args: &Value) -> Result<String, String> {
+        let text = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty());
+        let prompt = text("prompt").filter(|p| p.len() <= 4000).ok_or("prompt must describe the picture")?;
+        let (address, key, model) = self.image_model()?;
+        let picture = crate::images::generate(&address, key.as_deref(), &model, prompt, text("shape").unwrap_or("square"))?;
+        let album = mobius_workspace::notes::file_name_for(text("album").unwrap_or("Made by Mobius"));
+        let known = self.photos.albums()?.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == album.as_str()));
+        if !known {
+            self.photos.create_album(&album)?;
+        }
+        let made = self.photos.add(&album, &crate::images::file_name(text("name"), prompt), &picture)?;
+        let path = made["path"].as_str().unwrap_or("").to_owned();
+        (self.emit)("mobius:photos-changed", json!({ "path": path, "by": "assistant" }));
+        Ok(format!("Made the picture and kept it in Photo as photos/{path}."))
+    }
+
+    /// Point a provider at a local fake server. Does nothing unless the test hooks are on.
+    pub fn redirect_provider_for_tests(&self, id: &str, url: &str) {
+        if self.test_hooks.load(std::sync::atomic::Ordering::SeqCst) {
+            self.providers.redirect_for_tests(id, url);
+        }
+    }
+
+    /// Hand the agent the quick model kept in the preferences, with its gateway's address and key. A gateway whose
+    /// key has gone leaves the chat model to do the quick jobs.
+    pub fn restore_quick(&self) -> Value {
+        let choice = lock(&self.preferences).get()["quickModel"].as_str().unwrap_or("").to_owned();
+        let quick = choice.split_once('|').and_then(|(id, model)| {
+            if id == "local" {
+                return quick_from(&self.models.get()?.status()["runtime"], model);
+            }
+            let elsewhere = |base_url: String, key| QuickModel { base_url, model: model.to_owned(), key, here: false };
+            // A plan's sign-in is the plan's own (its app, or a token the agent asks for when it calls).
+            if let Some(plan) = crate::providers::find_subscription(id) {
+                return Some(elsewhere(plan.address.to_owned(), None));
+            }
+            let provider = crate::providers::find(id)?;
+            let key = self.providers.key(id);
+            if provider.needs_key && key.is_none() {
+                return None;
+            }
+            Some(elsewhere(self.providers.address(id)?, key))
+        });
+        let newly_here = quick.as_ref().is_some_and(|q| q.here) && self.agent.quick() != quick;
+        let result = self.agent.set_quick(quick);
+        if newly_here {
+            self.agent.warm_quick(&self.instructions());
+        }
+        result
+    }
+
+    pub fn provider_address(&self, id: &str) -> Option<String> {
+        self.providers.address(id)
+    }
+
+    /// Everything the composer's model picker offers, grouped by where it runs: plans you are signed in to,
+    /// providers with a key, the models on this computer, and the server in use when it is none of those. Each
+    /// provider's list is asked for at the same time; one that does not answer shows its problem instead.
+    pub(super) fn model_catalog(&self) -> Value {
+        let base = self.agent.base_url();
+        let (_, current_model, _) = self.agent.current_server();
+        let p = &self.providers;
+        let claude_command = lock(&self.claude_command).clone();
+        let antigravity_command = self.antigravity.command();
+        let chatgpt = lock(&self.chatgpt).clone();
+        let local_runtime = self.models.get().map(|m| m.status()).unwrap_or(Value::Null);
+        let local = self.models.get().map(|m| m.local()).unwrap_or_else(|| json!([]));
+        let keyed: Vec<(&'static str, &'static str, String, Option<String>)> = crate::providers::CATALOG
+            .iter()
+            .filter(|prov| !prov.voice_only)
+            .filter_map(|prov| {
+                let address = p.address(prov.id)?;
+                let key = p.key(prov.id);
+                let active = p.id_for_address(&base) == Some(prov.id);
+                (key.is_some() || (!prov.needs_key && active)).then_some((prov.id, prov.name, address, key))
+            })
+            .collect();
+        let (subscriptions, providers) = std::thread::scope(|scope| {
+            let subs: Vec<_> = crate::providers::SUBSCRIPTIONS
+                .iter()
+                .map(|s| {
+                    let (command, chatgpt, copilot, antigravity_command) = (claude_command.clone(), chatgpt.clone(), self.copilot.clone(), antigravity_command.clone());
+                    scope.spawn(move || {
+                        let signed_in = match s.address {
+                            crate::providers::CHATGPT_ADDRESS => chatgpt.status()["signedIn"] == true,
+                            crate::providers::COPILOT_ADDRESS => copilot.token().is_some(),
+                            // Asking the CLI starts it, so the picker only checks that it is installed.
+                            crate::providers::ANTIGRAVITY_ADDRESS => mobius_claude::antigravity::find(antigravity_command.as_deref()).is_some(),
+                            _ => mobius_claude::cli::status(command.as_deref())["signedIn"] == true,
+                        };
+                        (s, signed_in)
+                    })
+                })
+                .collect();
+            let provs: Vec<_> = keyed.iter().map(|(id, name, address, key)| scope.spawn(move || (*id, *name, address.clone(), AgentService::models_at(address, key)))).collect();
+            (subs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>(), provs.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>())
+        });
+        let mut groups = Vec::new();
+        let mut matched = false;
+        for (s, signed_in) in subscriptions {
+            let active = base.eq_ignore_ascii_case(s.address);
+            matched |= active;
+            if signed_in || active {
+                let models: Vec<Value> = crate::providers::subscription_models(s).iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
+                groups.push(json!({ "kind": "subscription", "id": s.id, "name": s.name, "address": s.address, "active": active, "models": models, "error": if signed_in { Value::Null } else { json!("Signed out. Sign in again in Settings > Providers.") } }));
+            }
+        }
+        for (id, name, address, listed) in providers {
+            let active = p.id_for_address(&base) == Some(id);
+            matched |= active;
+            let ok = listed.get("ok") == Some(&Value::Bool(true));
+            let models: Vec<Value> = if ok { listed["models"].as_array().cloned().unwrap_or_default().into_iter().map(|m| json!({ "id": m, "label": m })).collect() } else { Vec::new() };
+            groups.push(json!({ "kind": "provider", "id": id, "name": name, "address": address, "active": active, "models": models, "error": if ok { Value::Null } else { listed.get("error").cloned().unwrap_or(Value::Null) } }));
+        }
+        let running_base = local_runtime.pointer("/runtime/baseUrl").and_then(Value::as_str).unwrap_or("");
+        let running_id = local_runtime.pointer("/runtime/modelId").and_then(Value::as_str).unwrap_or("");
+        let local_active = !running_base.is_empty() && running_base.trim_end_matches('/').eq_ignore_ascii_case(base.trim_end_matches('/'));
+        matched |= local_active;
+        let local_models: Vec<Value> = local
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e.pointer("/assessment/fit").and_then(Value::as_str) != Some("too_big"))
+            .filter_map(|e| {
+                let id = e.pointer("/model/id")?.as_str()?;
+                let file = e.pointer("/model/file")?.as_str()?;
+                Some(json!({ "id": id, "label": file.trim_end_matches(".gguf"), "current": local_active && id == running_id }))
+            })
+            .collect();
+        if !local_models.is_empty() {
+            groups.push(json!({ "kind": "local", "id": "local", "name": "This computer", "active": local_active, "models": local_models, "error": null }));
+        }
+        if !matched && !base.is_empty() {
+            let listed = self.agent.models();
+            let ok = listed.get("ok") == Some(&Value::Bool(true));
+            let models: Vec<Value> = if ok { listed["models"].as_array().cloned().unwrap_or_default().into_iter().map(|m| json!({ "id": m, "label": m })).collect() } else { Vec::new() };
+            groups.push(json!({ "kind": "server", "id": "server", "name": "This server", "active": true, "models": models, "error": if ok { Value::Null } else { listed.get("error").cloned().unwrap_or(Value::Null) } }));
+        }
+        // The model in use is always shown, even when its provider cannot list its models right now.
+        for group in &mut groups {
+            if group["active"] == true && group["kind"] != "local" && !current_model.is_empty() && !group["models"].as_array().is_some_and(|m| m.iter().any(|m| m["id"] == current_model.as_str())) {
+                if let Some(list) = group["models"].as_array_mut() {
+                    list.insert(0, json!({ "id": current_model, "label": current_model }));
+                }
+            }
+        }
+        json!({ "current": current_model, "groups": groups })
+    }
+
+    pub(super) fn providers_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let p = &self.providers;
+        let changed = || (self.emit)("mobius:providers-changed", Value::Null);
+        // Subscriptions (sign in, no key) go first, but the quick model is chosen the same way for plans and gateways.
+        if let Some(sub) = text(0).and_then(crate::providers::find_subscription).filter(|_| method != "useQuick") {
+            if sub.address == crate::providers::CHATGPT_ADDRESS {
+                return self.chatgpt_call(method, sub, text(1));
+            }
+            if sub.address == crate::providers::COPILOT_ADDRESS {
+                return self.copilot_call(method, sub, text(1));
+            }
+            if sub.address == crate::providers::ANTIGRAVITY_ADDRESS {
+                return self.antigravity_call(method, sub);
+            }
+            return match method {
+                "accountStatus" => {
+                    let command = lock(&self.claude_command).clone();
+                    let mut status = mobius_claude::cli::status(command.as_deref());
+                    status["active"] = json!(self.agent.base_url().eq_ignore_ascii_case(sub.address));
+                    status
+                }
+                "signIn" => self.sign_in(sub.id),
+                "models" => json!({ "ok": true, "models": mobius_claude::frames::MODELS.iter().map(|(id, _)| *id).collect::<Vec<_>>() }),
+                "use" => {
+                    let Some(model) = text(1).map(str::trim).filter(|m| !m.is_empty()) else { return failed("Choose a model.") };
+                    if !mobius_claude::frames::MODELS.iter().any(|(id, _)| *id == model) && !model.starts_with("claude-") {
+                        return failed("That is not a Claude model.");
+                    }
+                    let result = self.agent.use_endpoint(sub.address, model, None);
+                    changed();
+                    (self.emit)("mobius:agent-settings", self.agent.settings());
+                    result
+                }
+                // A plan you sign in to as the second model: its own app keeps the sign-in, so there is no key here.
+                "useFallback" => {
+                    let Some(model) = text(1).map(str::trim).filter(|m| !m.is_empty()) else { return failed("Choose a model.") };
+                    let result = self.agent.use_fallback(Some((sub.address, model, None)));
+                    (self.emit)("mobius:agent-settings", self.agent.settings());
+                    result
+                }
+                _ => failed("unknown"),
+            };
+        }
+        match method {
+            "catalog" => self.model_catalog(),
+            "accounts" => Value::Array(crate::providers::SUBSCRIPTIONS.iter().map(|s| json!({ "id": s.id, "name": s.name, "note": s.note, "active": self.agent.base_url().eq_ignore_ascii_case(s.address), "kind": s.kind, "models": crate::providers::subscription_models(s).iter().map(|(id, label)| json!({ "id": id, "label": label })).collect::<Vec<_>>() })).collect()),
+            "list" => {
+                let mut listed = p.list(&self.agent.base_url());
+                let hf = lock(&self.hf_sign_in).available();
+                for row in listed.as_array_mut().into_iter().flatten() {
+                    if row["id"] == "huggingface" {
+                        row["canSignIn"] = json!(hf);
+                    }
+                }
+                listed
+            }
+            // Sign in on the service's own page instead of pasting a key: the key it gives is kept like a pasted one.
+            "keySignIn" => {
+                let Some(id) = text(0).filter(|id| *id == crate::providers::KEY_SIGN_IN || *id == "huggingface") else {
+                    return failed("That gateway has no sign-in. Add its key instead.");
+                };
+                let id = id.to_owned();
+                let (providers, emit) = (self.providers.clone(), self.emit.clone());
+                let done: crate::key_sign_in::Done = Arc::new(move |result| {
+                    if let Ok(key) = result
+                        && let Err(e) = providers.set_key(&id, &key)
+                    {
+                        eprintln!("[providers] the signed-in key could not be kept: {e}");
+                    }
+                    emit("mobius:providers-changed", Value::Null);
+                });
+                if text(0) == Some("huggingface") {
+                    return match lock(&self.hf_sign_in).clone().start(done) {
+                        Ok((url, code)) => json!({ "ok": true, "url": url, "code": code }),
+                        Err(e) => failed(e),
+                    };
+                }
+                match lock(&self.key_sign_in).clone().start(done) {
+                    Ok(url) => json!({ "ok": true, "url": url }),
+                    Err(e) => failed(e),
+                }
+            }
+            "keySignInStatus" => {
+                if text(0) == Some("huggingface") { lock(&self.hf_sign_in).status() } else { lock(&self.key_sign_in).status() }
+            }
+            // The model for quick jobs (the Act mode's reviewer, Triage's sorting): a gateway's model, a model of a
+            // plan signed in to (Haiku on the Claude subscription), or 'none' for the chat model.
+            // One run on this computer is started, and the chat model stands in until it has loaded.
+            "useQuick" => {
+                let before = self.quick_here();
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some("local"), Some(model)) if agent::is_model_name(model) => {
+                        if let Err(e) = self.use_quick_here(model) {
+                            return failed(e);
+                        }
+                        format!("local|{model}")
+                    }
+                    (Some(id), Some(model)) if !model.is_empty() && crate::providers::find_subscription(id).is_some() => {
+                        let plan = crate::providers::find_subscription(id).map_or(&[][..], crate::providers::subscription_models);
+                        if !plan.iter().any(|(m, _)| *m == model) {
+                            return failed("That model isn't offered on that plan.");
+                        }
+                        format!("{id}|{model}")
+                    }
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.voice_only {
+                            return failed(format!("{} is for voice only.", provider.name));
+                        }
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "quickModel": choice.as_str() })) {
+                    return failed("That model cannot be used.");
+                }
+                if let Some(id) = before.filter(|id| choice != format!("local|{id}")) {
+                    self.stop_quick_here(&id);
+                }
+                let result = self.restore_quick();
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                result
+            }
+            // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
+            "imageModels" => {
+                let choices: Vec<Value> = crate::images::MODELS
+                    .iter()
+                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
+                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .collect();
+                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["imageModel"] })
+            }
+            "useImages" => {
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
+            // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
+            "hearingModels" => {
+                let choices: Vec<Value> = crate::hearing::MODELS
+                    .iter()
+                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
+                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .collect();
+                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+            }
+            "useHearing" => {
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
+            "cancelKeySignIn" => {
+                if text(0) == Some("huggingface") {
+                    lock(&self.hf_sign_in).cancel();
+                } else {
+                    lock(&self.key_sign_in).cancel();
+                }
+                json!({ "ok": true })
+            }
+            "setKey" => match (text(0), text(1)) {
+                (Some(id), Some(key)) => match p.set_key_at(id, key, text(2)) {
+                    Ok(storage) => {
+                        let _ = self.restore_quick();
+                        changed();
+                        json!({ "ok": true, "storage": storage })
+                    }
+                    Err(e) => failed(e),
+                },
+                _ => failed("That key cannot be saved."),
+            },
+            "removeKey" => {
+                if let Some(id) = text(0)
+                    && let Some(address) = p.address(id)
+                {
+                    p.remove_key(id);
+                    self.agent.drop_key_for(&address);
+                    let _ = self.restore_quick();
+                    changed();
+                    (self.emit)("mobius:agent-settings", self.agent.settings());
+                }
+                Value::Null
+            }
+            "models" => {
+                let Some((id, address)) = text(0).and_then(|id| p.address(id).map(|a| (id, a))) else { return failed("That provider is not known.") };
+                let needs_key = crate::providers::find(id).is_some_and(|x| x.needs_key);
+                let key = p.key(id);
+                if needs_key && key.is_none() {
+                    return failed("Add a key for this provider first.");
+                }
+                AgentService::models_at(&address, &key)
+            }
+// The second model, from a gateway: its address and key come from the gateway, here, and never from the window.
+            "useFallback" => {
+                let Some(id) = text(0) else { return failed("Choose a gateway.") };
+                if id == "none" {
+                    let result = self.agent.use_fallback(None);
+                    (self.emit)("mobius:agent-settings", self.agent.settings());
+                    return result;
+                }
+                let Some(model) = text(1).map(str::trim).filter(|m| !m.is_empty()) else { return failed("Choose a model.") };
+                let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                if provider.voice_only {
+                    return failed(format!("{} is for voice only.", provider.name));
+                }
+                let key = p.key(id);
+                if provider.needs_key && key.is_none() {
+                    return failed(format!("Add a key for {} first.", provider.name));
+                }
+                let Some(address) = p.address(id) else { return failed("That gateway is not known.") };
+                let result = self.agent.use_fallback(Some((&address, model, key)));
+                (self.emit)("mobius:agent-settings", self.agent.settings());
+                result
+            }
+            "use" => {
+                let (Some(id), Some(model)) = (text(0), text(1)) else { return failed("Choose a provider and a model.") };
+                let Some(provider) = crate::providers::find(id) else { return failed("That provider is not known.") };
+                if provider.voice_only {
+                    return failed(format!("{} is for voice only: choose it in Settings, Voice.", provider.name));
+                }
+                let key = p.key(id);
+                if provider.needs_key && key.is_none() {
+                    return failed(format!("Add a key for {} first.", provider.name));
+                }
+                let Some(address) = p.address(id) else { return failed("That provider is not known.") };
+                let result = self.agent.use_endpoint(&address, model.trim(), key);
+                changed();
+                (self.emit)("mobius:agent-settings", self.agent.settings());
+                result
+            }
+            _ => failed("unknown"),
+        }
+    }
+}
