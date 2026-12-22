@@ -567,6 +567,47 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await expect.poll(() => saved().speakTune).toMatchObject({ mask: 0.7, breathing: 0.7, pitch: -4 });
 });
 
+test('a voice from a recording: a sound file becomes a voice kept under its name, and removing it takes the copy away', async () => {
+  // Six seconds of bursts at 16 kHz, as loud as quiet talking, after two seconds of nothing.
+  const rate = 16_000;
+  const sound = Buffer.alloc(44 + rate * 8 * 2);
+  sound.write('RIFF', 0); sound.writeUInt32LE(sound.length - 8, 4); sound.write('WAVEfmt ', 8); sound.writeUInt32LE(16, 16); sound.writeUInt16LE(1, 20); sound.writeUInt16LE(1, 22);
+  sound.writeUInt32LE(rate, 24); sound.writeUInt32LE(rate * 2, 28); sound.writeUInt16LE(2, 32); sound.writeUInt16LE(16, 34); sound.write('data', 36); sound.writeUInt32LE(sound.length - 44, 40);
+  for (let i = rate * 2; i < rate * 8; i++) if (i % 5600 < 4800) sound.writeInt16LE(Math.round(Math.sin(i / 12) * 1500), 44 + i * 2);
+  const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
+  const box = () => page().getByTestId('voice-box');
+  await start([]);
+  // The models are 600 MB, so what needs them is made up; the file is really played, trimmed and handed over.
+  await shell().evaluate(() => {
+    const voice = window.mobius.voice!;
+    const seen = window as unknown as { heard: string[]; forgot: string[] };
+    seen.heard = []; seen.forgot = [];
+    voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 });
+    voice.fromRecording = (wav) => { seen.heard.push(wav); return Promise.resolve({ ok: true, voice: 'nano:mine-0a1b2c' }); };
+    voice.forget = (gone) => { seen.forgot.push(gone); return Promise.resolve({ ok: true }); };
+  });
+  await openSettings();
+  await go('Models', 'Speaking');
+  await choose(page(), 'Speak with', 'This computer (free)');
+  const file = box().getByLabel('Sound file to make a voice from');
+  await file.setInputFiles({ name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.concat([sound.subarray(0, 44), Buffer.alloc(sound.length - 44)]) });
+  await expect(box().getByRole('alert')).toContainText('too little talking');
+  await file.setInputFiles({ name: 'Aunt May.wav', mimeType: 'audio/wav', buffer: sound });
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('Aunt May');
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('Aunt May (your recording)');
+  const heard = Buffer.from((await shell().evaluate(() => (window as unknown as { heard: string[] }).heard))[0]!, 'base64');
+  expect([heard.readUInt16LE(22), heard.readUInt32LE(24), heard.length]).toEqual([1, 24_000, 44 + 24_000 * 5 * 2]);
+  await expect.poll(() => saved().speakVoice).toBe('nano:mine-0a1b2c');
+  await box().getByRole('button', { name: 'Remove Aunt May' }).click();
+  await expect.poll(() => saved().speakVoice).toBe('mobius');
+  expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a1b2c']);
+  // The microphone (a pretend one here): the words to read are shown until it is done.
+  await box().getByRole('button', { name: 'Record a voice' }).click();
+  await expect(box().getByText('Read this aloud', { exact: false })).toBeVisible();
+  await box().getByRole('button', { name: 'Done reading' }).click();
+  await expect(box().getByRole('alert')).toContainText('too little talking');
+});
+
 test('search at the top of the sidebar finds settings by their old names too', async () => {
   await start([]);
   await openSettings();

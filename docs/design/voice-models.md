@@ -179,6 +179,12 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   character (`CHARACTERS` in `voice_design.rs`): a masked villain is Victor four semitones down with some layers, the
   mask and the breathing. Parakeet wrote one line down word for word through all ten, and they add up to 0.8 s to a
   4 s line on 4 cloud cores. What Mobius ships are kinds of voices made from descriptions, never an actor's recording.
+- **A voice from your own recording** (2026-12-22): read a few lines into the microphone or choose a sound file, and the
+  window finds the best five seconds of talking (`recorded-voice.ts`) and evens its level. Nano's speech encoder (177 MB,
+  its own one-time download) hears the voice in it (`DeviceVoice::voice_from`), about 7 s on 4 cloud cores with the
+  models loading. Only what Nano heard is kept, not the recording, and it stays when Mobius's voice is removed. Tried on
+  8 LibriSpeech readers: 32 of 40 lines exact (Parakeet), and each copy was closest to its own person: CAM++ 0.59-0.76,
+  where two recordings of one person match at 0.81-0.89 and the nearest other person at 0.46 or less.
 
 ## Next
 

@@ -2,6 +2,7 @@ import { startWordCanListen } from '../composer/start-word';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type MyVoice, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
+import { RecordedVoice } from './RecordedVoice';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
@@ -59,7 +60,9 @@ export const deviceVoiceModel = (saved: string): 'nano' | 'kokoro' | 'supertonic
 
 /** Mobius's base voice for a saved name: `nano:<id>` for a base voice, otherwise its own (the Studio voice). */
 const BASE_VOICES: ReadonlyArray<{ id: string; label: string }> = [{ id: MOBIUS_VOICE, label: "Mobius's Studio voice" }, ...NANO_BASE_VOICES.map((v) => ({ id: `nano:${v.id}`, label: v.label }))];
-const baseVoice = (saved: string): string => (BASE_VOICES.some((v) => v.id === saved) ? saved : MOBIUS_VOICE);
+/** A voice made from a recording, as the host names it. */
+const recorded = (voice: string): boolean => voice.startsWith('nano:mine-');
+const baseVoice = (saved: string): string => (recorded(saved) || BASE_VOICES.some((v) => v.id === saved) ? saved : MOBIUS_VOICE);
 const BLEND_WITH: ReadonlyArray<{ id: NanoBaseVoice | 'none'; label: string }> = [{ id: 'none', label: 'Nobody' }, ...NANO_BASE_VOICES];
 
 /** Supertonic's voice for a saved name: the name itself when it is one of Supertonic's, otherwise Woman 2, the default. */
@@ -121,6 +124,21 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
     onChange({ myVoices: [...mine.filter((m) => m.name !== kept.name), kept] });
     setName('');
   };
+  // Voices from recordings are base voices too, by the first name each was saved under.
+  const recordings = [...new Set([...mine.map((m) => m.voice), voice])].filter(recorded).map((id) => ({ id, label: `${mine.find((m) => m.voice === id)?.name ?? 'Unsaved'} (your recording)` }));
+  const fromRecording = (made: string, called: string) => {
+    let kept = called.slice(0, 36).replace(/\p{Cc}/gu, ' ').trim() || 'My voice';
+    for (let n = 2; mine.some((m) => m.name === kept); n++) kept = `${called.slice(0, 36).trim()} ${n}`;
+    onChange({ speakVoice: made, speakTune: {}, speakSpeed: 1, myVoices: [...mine.slice(-99), { name: kept, voice: made, tune: {}, speed: 1 }] });
+  };
+  const remove = (gone: MyVoice) => {
+    const left = mine.filter((m) => m !== gone);
+    const last = recorded(gone.voice) && !left.some((m) => m.voice === gone.voice);
+    onChange({ myVoices: left, ...(last ? { speakVoice: MOBIUS_VOICE } : {}) });
+    // The copy of the person's voice goes with the last voice made from it.
+    if (last) void window.mobius.voice?.forget?.(gone.voice).catch(() => undefined);
+  };
+  const [encoder] = useDeviceModel('nano-encoder');
   const onTune = (speakTune: SpeakTune) => onChange({ speakTune });
   const describe = async () => {
     const r = await window.mobius.voice?.design?.(description.trim()).catch(() => null);
@@ -138,14 +156,17 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
         <button type="submit" className="btn" disabled={!description.trim()}>Make it</button>
       </form>
       {made && <p className="srow-text" role="status">{made}</p>}
+      {encoder?.state === 'ready'
+        ? <RecordedVoice onVoice={fromRecording} />
+        : encoder?.available && <BoxRow name="From a recording"><DeviceModelSetup model="nano-encoder" name="what copies a voice from a recording" /></BoxRow>}
       {mine.length > 0 && (
         <BoxRow name="My voices">
           <PopUp label="My voices" value={using?.name ?? ''} options={[...(using ? [] : [{ id: '', label: 'None of mine' }]), ...mine.map((m) => ({ id: m.name, label: m.name }))]}
             onChange={(id) => { const m = mine.find((v) => v.name === id); if (m) onChange({ speakVoice: m.voice, speakTune: m.tune, speakSpeed: m.speed }); }} />
-          {using && <button type="button" className="btn" onClick={() => onChange({ myVoices: mine.filter((m) => m !== using) })}>Remove {using.name}</button>}
+          {using && <button type="button" className="btn" onClick={() => remove(using)}>Remove {using.name}</button>}
         </BoxRow>
       )}
-      <BoxRow name="Base voice"><PopUp label="Base voice" value={baseVoice(voice)} options={BASE_VOICES} onChange={(speakVoice) => onChange({ speakVoice })} /></BoxRow>
+      <BoxRow name="Base voice"><PopUp label="Base voice" value={baseVoice(voice)} options={[...recordings, ...BASE_VOICES]} onChange={(speakVoice) => onChange({ speakVoice })} /></BoxRow>
       <BoxRow name="Blend in"><PopUp label="Blend in" value={shown.blend?.with ?? 'none'} options={BLEND_WITH} onChange={(w) => { const next = { ...shown, blend: w === 'none' ? undefined : { with: w, amount: shown.blend?.amount ?? 0.4 } }; setShown(next); commit(next); }} /></BoxRow>
       {shown.blend && (
         <Slider label="Blend amount" value={shown.blend.amount} min={0} max={1} step={0.05} bigStep={0.2} origin={0} reset={0.4} format={percent} ends={['A little', 'Mostly']}
@@ -210,7 +231,7 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
   return (
     <div className="inline-form device-voice">
       {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading ${name}`} />}
-      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' ? 'voice-device-nano' : 'voice-device'}>{deviceText(status)}</p>
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' || model === 'nano-encoder' ? `voice-device-${model}` : 'voice-device'}>{deviceText(status)}</p>
       {status.state !== 'ready' && status.meanwhile && <p className="srow-note" role="note">{DEVICE_VOICE_NAMES[status.meanwhile]} is speaking until you set this up.</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {status.available && (status.state === 'absent' || failed) && (
