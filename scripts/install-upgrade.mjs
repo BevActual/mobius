@@ -46,11 +46,23 @@ async function mobiusPage() {
   throw new Error(`No Mobius window on port ${port}: ${last}`);
 }
 
+let setupLooked = false;
+
 /** The open work, once it is there. On the one-row bar its row has no box of its own (display: contents), so a tab in it
- * is what to wait for, not the row. */
+ * is what to wait for, not the row. Where no AI was ever chosen, as here, setup covers the window the first time 0.1.44
+ * or later starts: it is put off as a person would, with "Set up later". */
 async function workRow(page) {
   const work = page.getByRole('tablist', { name: 'Open work' }).first();
-  await work.getByRole('tab').first().waitFor({ timeout: 60_000 });
+  const tab = work.getByRole('tab').first(), later = page.getByRole('button', { name: 'Set up later' });
+  await tab.or(later).first().waitFor({ timeout: 60_000 });
+  // Setup can come a moment after the window's own content.
+  await page.waitForTimeout(setupLooked ? 0 : 3000);
+  setupLooked = true;
+  if (await later.isVisible()) {
+    await later.click();
+    console.log('setup showed, and was put off');
+  }
+  await tab.waitFor({ timeout: 60_000 });
   return work;
 }
 
@@ -174,6 +186,7 @@ try {
 } catch (e) {
   // What the window showed when it went wrong, beside the pictures of the steps that passed.
   if (opts.shot) await page.screenshot({ path: opts.shot.replace(/\.png$/, '-failed.png') }).catch(() => {});
+  console.log(`The window then showed: ${JSON.stringify((await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 1500))}`);
   throw e;
 } finally {
   await browser.close().catch(() => {});
