@@ -167,7 +167,8 @@ jobs:
           packed="mobius-voice-$version-${{ matrix.target }}.gz"
           fetch "voice-$version" "$packed"
           gunzip -c "$packed" > "${{ matrix.exe }}" && chmod +x "${{ matrix.exe }}"
-          for f in nano-embed_tokens_fp16.onnx nano-language_model_q4f16.onnx nano-conditional_decoder_q4.onnx nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
+          for f in nano-embeddings.f16 nano-language.onnx nano-before.onnx nano-step.onnx nano-after.onnx nano-weights.bin; do fetch voice-0.8.0 "$f"; done
+          for f in nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
           for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; mv "moonshine-$f" "ears/$f"; done
           cd "$GITHUB_WORKSPACE"
           node scripts/voice-nano-check.mjs "$RUNNER_TEMP/published/${{ matrix.exe }}" "$RUNNER_TEMP/published" "$RUNNER_TEMP/published/ears"

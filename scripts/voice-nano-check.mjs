@@ -3,7 +3,7 @@
 // program's memory; fails when a line cannot be read or comes out wrong.
 //   node scripts/voice-nano-check.mjs <mobius-voice> <folder with nano-* files> <moonshine folder>
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, statSync, mkdtempSync } from 'node:fs';
+import { statSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
@@ -36,11 +36,8 @@ const memory = () => {
   return Math.round(kb / 1024);
 };
 
-// The published program still reads the files of voice-0.5.0 until 0.8.0's are pinned.
 const at = (name) => join(nano, name);
-const files = existsSync(at('nano-weights.bin'))
-  ? { embeddings: at('nano-embeddings.f16'), language: at('nano-language.onnx'), before: at('nano-before.onnx'), step: at('nano-step.onnx'), after: at('nano-after.onnx'), tokenizer: at('nano-tokenizer.json') }
-  : { embed: at('nano-embed_tokens_fp16.onnx'), lm: at('nano-language_model_q4f16.onnx'), decoder: at('nano-conditional_decoder_q4.onnx'), tokenizer: at('nano-tokenizer.json') };
+const files = { embeddings: at('nano-embeddings.f16'), language: at('nano-language.onnx'), before: at('nano-before.onnx'), step: at('nano-step.onnx'), after: at('nano-after.onnx'), tokenizer: at('nano-tokenizer.json') };
 const check = { encoder: join(ears, 'encoder_model.ort'), decoder: join(ears, 'decoder_model_merged.ort'), tokens: join(ears, 'tokens.txt') };
 const out = mkdtempSync(join(tmpdir(), 'mobius-nano-'));
 let failures = 0;
