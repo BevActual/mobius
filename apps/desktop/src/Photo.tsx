@@ -18,8 +18,10 @@ import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useShowPanelTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
 
+import { ExportDialog, ExportFields } from './PhotoExport';
+import { PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
 import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
@@ -207,11 +209,29 @@ function copyParts(): CopyPart[] {
 const keepCopyParts = (parts: CopyPart[]) => { try { window.localStorage.setItem(COPY_KEY, JSON.stringify(parts)); } catch { /* not kept */ } };
 const PASTE_HINT = (c: CopiedEdits | null) => (c ? `Paste ${copiedWords(c)} (Ctrl+Shift+V)` : 'Copy a photo’s edits first (Ctrl+Shift+C)');
 
+/** The parts Copy edits takes, remembered for Ctrl+Shift+C. */
+function useCopyParts(): [CopyPart[], (part: CopyPart, on: boolean) => void] {
+  const [parts, setParts] = useState<CopyPart[]>(copyParts);
+  const set = (part: CopyPart, on: boolean) => setParts((cur) => { const next = COPY_PARTS.map((c) => c.part).filter((p) => (p === part ? on : cur.includes(p))); keepCopyParts(next); return next; });
+  return [parts, set];
+}
+const COPY_NOTE = 'Pictures placed over the photo, its stars, flag and keywords stay with it.';
+/** Choose what to copy, from the photo's name in the one-row bar. */
+function CopyEditsDialog({ onCopy, onClose }: { onCopy: (parts: CopyPart[]) => void; onClose: () => void }) {
+  const [parts, set] = useCopyParts();
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Copy edits" description={COPY_NOTE}
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={parts.length === 0} onClick={() => { onCopy(parts); onClose(); }}>Copy</Button></>}>
+      <div className="photo-copy-parts" role="group" aria-label="What to copy">
+        {COPY_PARTS.map((c) => <Checkbox key={c.part} label={c.name} checked={parts.includes(c.part)} onChange={(on) => set(c.part, on)} />)}
+      </div>
+    </Dialog>
+  );
+}
 /** Copy edits, from the photo's toolbar: which parts to take, then Copy (Ctrl+Shift+C takes the same parts). */
 function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
   const [open, setOpen] = useState(false);
-  const [parts, setParts] = useState<CopyPart[]>(copyParts);
-  const set = (part: CopyPart, on: boolean) => setParts((cur) => { const next = COPY_PARTS.map((c) => c.part).filter((p) => (p === part ? on : cur.includes(p))); keepCopyParts(next); return next; });
+  const [parts, set] = useCopyParts();
   return (
     <Popover label="Copy edits" open={open} onOpenChange={setOpen} align="end" className="photo-copy"
       trigger={<button type="button" className="strip-btn photo-tb" aria-label="Copy edits" title="Copy edits to paste on other photos (Ctrl+Shift+C)"><Icon d="M7 7V4.5h8.5V13H13M4.5 7H13v8.5H4.5z" /></button>}>
@@ -219,7 +239,7 @@ function CopyEdits({ onCopy }: { onCopy: (parts: CopyPart[]) => void }) {
       <div className="photo-copy-parts" role="group" aria-label="What to copy">
         {COPY_PARTS.map((c) => <Checkbox key={c.part} label={c.name} checked={parts.includes(c.part)} onChange={(on) => set(c.part, on)} />)}
       </div>
-      <p className="photo-copy-note">Pictures placed over the photo, its stars, flag and keywords stay with it.</p>
+      <p className="photo-copy-note">{COPY_NOTE}</p>
       <Button kind="primary" disabled={parts.length === 0} onClick={() => { onCopy(parts); setOpen(false); }}>Copy</Button>
     </Popover>
   );
@@ -262,17 +282,7 @@ function ExportOptions({ settings, onChange, onExport, count }: { settings: Expo
     <Popover label="Export settings" open={open} onOpenChange={setOpen} align="end" className="photo-export-options"
       trigger={<button type="button" className="strip-btn photo-tb photo-export-more" aria-label="Export settings" title={`Export settings: ${exportWords(settings)}`}><Icon d="M6 8.5l4 4 4-4" /></button>}>
       <PopoverTitle>Export settings</PopoverTitle>
-      <div className="photo-export-fields">
-        <Select label="Format" value={settings.format} choices={EXPORT_FORMATS.map((f) => ({ value: f.value, label: f.label }))} onChange={(v: string) => onChange({ ...settings, format: v as ExportSettings['format'] })} />
-        <Select label="Size" value={String(settings.size)} choices={EXPORT_SIZES.map((x) => ({ value: String(x.value), label: x.label }))} onChange={(v: string) => onChange({ ...settings, size: Number(v) })} />
-        {settings.format !== 'png' && <UiSlider label="Quality" value={settings.quality} min={40} max={100} step={1} onChange={(v) => onChange({ ...settings, quality: v })} />}
-        <TextField label="Watermark" placeholder="None, or © Your name" value={settings.watermark} maxLength={MAX_WATERMARK} onChange={(v) => onChange({ ...settings, watermark: v })} />
-        {settings.watermark.trim() && <>
-          <Select label="Place" value={settings.markPlace} choices={WATERMARK_PLACES.map((p) => ({ value: p.value, label: p.label }))} onChange={(v: string) => onChange({ ...settings, markPlace: v as WatermarkPlace })} />
-          <UiSlider label="Text size" value={settings.markSize} min={2} max={12} step={1} format={(v) => `${v}%`} onChange={(v) => onChange({ ...settings, markSize: v })} />
-          <UiSlider label="Opacity" value={settings.markOpacity} min={10} max={100} step={5} format={(v) => `${v}%`} onChange={(v) => onChange({ ...settings, markOpacity: v })} />
-        </>}
-      </div>
+      <ExportFields settings={settings} onChange={onChange} />
       {onExport && <Button kind="primary" onClick={() => { setOpen(false); onExport(); }}>{count && count > 1 ? `Export ${count} photos` : 'Export'}</Button>}
     </Popover>
   );
@@ -881,6 +891,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const list = bin ? all : all.filter((p) => shows(showing, p) && (!keyword || hasKeyword(p, keyword)) && (!person || hasKeyword({ keywords: p.people }, person)));
   const thumb = useThumbs(bin ? (path) => photos.readDeleted(path) : photos.read, list, bin ? 'bin:' : '');
   const [renaming, setRenaming] = useState<string | null>(null);
+  const one = useOneBar();
+  const [exportOpen, setExportOpen] = useState(false);
   const [emptying, setEmptying] = useState(false);
   useEffect(() => { if (!emptying) return undefined; const t = window.setTimeout(() => setEmptying(false), 4000); return () => window.clearTimeout(t); }, [emptying]);
   const grid = useRef<HTMLUListElement>(null);
@@ -933,6 +945,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     const onKey = (e: KeyboardEvent) => {
       if (bin || list.length === 0 || slides !== null || printing || surveying) return;
       if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !typing(e.target) && list.length >= 2) { e.preventDefault(); e.stopPropagation(); survey(); }
+      else if (one && e.key === 'Escape' && forSurvey.length && !typing(e.target) && !document.querySelector('[role="dialog"], [role="menu"]')) { e.preventDefault(); e.stopPropagation(); setForSurvey([]); }
       else if (slideKey(e)) { e.preventDefault(); e.stopPropagation(); playFrom(); }
       else if (printKey(e)) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
     };
@@ -942,7 +955,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const [exporting, setExporting] = useState(false);
   /** Saves every photo shown, one after another, then lists the album once. */
   const exportShown = async () => {
-    const run = [...list];
+    const run = one && forSurvey.length ? list.filter((p) => forSurvey.includes(p.path)) : [...list];
     if (exporting || run.length === 0) return;
     setExporting(true);
     let done = 0;
@@ -985,11 +998,47 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
     );
   }
   const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }, { label: forSurvey.length >= 2 ? `Survey ${Math.min(4, forSurvey.length)} photos` : 'Survey', keys: 'N', disabled: list.length < 2, run: survey }];
+  /** Does one thing to every photo picked, one after another, then picks none. */
+  const withPicked = async (work: (path: string) => Promise<unknown>) => { const paths = [...forSurvey]; setForSurvey([]); for (const path of paths) await work(path); };
+  const showEntries: MenuEntry[] = bin || all.length === 0 ? [] : [
+    ...SHOWING.map((o) => ({ label: o.label, checked: showing === o.id, run: () => setShowing(o.id) })),
+    ...(albumKeywords.length ? [{ label: 'Any keyword', separated: true, checked: !keyword, run: () => setKeyword(null) }, ...albumKeywords.map((k) => ({ label: `${k.keyword} (${k.count})`, checked: keyword === k.keyword, run: () => setKeyword(k.keyword) }))] : []),
+    ...(albumPeople.length ? [{ label: 'Anyone', separated: true, checked: !person, run: () => setPerson(null) }, ...albumPeople.map((k) => ({ label: `${k.keyword} (${k.count})`, checked: person === k.keyword, run: () => setPerson(k.keyword) }))] : []),
+  ];
+  const sortEntries: MenuEntry[] = album && all.length > 1 ? SORTS.map((o) => ({ label: o.label, checked: photos.sort === o.id, run: () => photos.setSort(o.id) })) : [];
+  const onlySome = [showing === 'all' ? '' : SHOWING.find((o) => o.id === showing)?.label ?? '', keyword ?? '', person ?? ''].filter(Boolean).join(', ');
+  const sizeEntries: MenuEntry[] = list.length === 0 ? [] : [
+    { label: 'Smaller photos', keys: '−', disabled: zoom <= 0, run: () => setZoom(zoomStep(zoom, -1)) },
+    { label: 'Larger photos', keys: '+', disabled: zoom >= GRID_SIZES.length - 1, run: () => setZoom(zoomStep(zoom, 1)) },
+  ];
+  const toExport = forSurvey.length || list.length;
+  const howMany = list.length === all.length ? (list.length === 1 ? '1 photo' : `${list.length} photos`) : `${list.length} of ${all.length}`;
+  const zoomSlider = (
+    <label className="photo-zoom" title="Zoom (− and +)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg>
+      <input type="range" aria-label="Photo size" min={0} max={GRID_SIZES.length - 1} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" /></svg>
+    </label>
+  );
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-      <PhotoTabs first={LIBRARY_TAB} />
-      {!bin && <AppMenu label="Photo" entries={albumOut} />}
-      {!bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
+      {one && <PhotoLibraryBar onAdd={album ? () => picker.current?.click() : null} show={showEntries} sort={sortEntries}
+        picked={!bin && forSurvey.length ? {
+          count: forSurvey.length, onCompare: survey, onClear: () => setForSurvey([]),
+          onRate: (rating) => void withPicked(async (path) => { await photos.mark(path, { rating }); }),
+          albums: photos.albums.map((a) => a.name).filter((a) => a !== album?.name), onMove: (to) => void withPicked(async (path) => { await photos.movePhoto(path, to); }),
+          onTrash: () => void withPicked(async (path) => { await photos.deletePhoto(path); }),
+        } : null}
+        onEmpty={bin && list.length > 0 ? { count: list.length, run: () => void photos.emptyDeleted() } : null}
+        exporting={!bin && list.length > 0 ? { count: toExport, busy: exporting, run: () => setExportOpen(true) } : null} exportAs={exportWords(exportSettings)} make={bin ? [] : albumOut} size={sizeEntries} />}
+      {one && all.length > 0 && <PhotoOver><span className="photo-meta" role="status" title={bin ? 'Kept until you empty Recently Deleted' : undefined}>{howMany}</span><span className="photo-over-end">
+        {showEntries.length > 0 && <OverMenu label="Show which photos" name={`Show: ${onlySome || 'All photos'}`} now={onlySome || 'All photos'} on={!!onlySome} entries={showEntries} />}
+        {sortEntries.length > 0 && <OverMenu label="Sort by" name={`Sort by: ${SORTS.find((o) => o.id === photos.sort)?.label ?? ''}`} now={SORTS.find((o) => o.id === photos.sort)?.label ?? ''} entries={sortEntries} />}
+        {list.length > 0 && zoomSlider}</span></PhotoOver>}
+      {exportOpen && <ExportDialog count={toExport} settings={exportSettings} onChange={setExportSettings} onExport={() => void exportShown()} onClose={() => setExportOpen(false)} />}
+      {!one && <PhotoTabs first={LIBRARY_TAB} />}
+      {!one && !bin && <AppMenu label="Photo" entries={albumOut} />}
+      {!one && !bin && <OutputTools entries={albumOut} exporting={album && list.length > 0 ? { label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, title: `Export the photos shown, with their edits: ${exportWords(exportSettings)}`, disabled: exporting, run: () => void exportShown() } : undefined} />}
       {hdr !== null && <HdrSheet photos={photos} list={list} at={hdr} onClose={() => setHdr(null)} />}
       {pano !== null && <PanoSheet photos={photos} list={list} at={pano} onClose={() => setPano(null)} />}
       {dupes && <DupesSheet photos={photos} list={list} onOpen={(path) => { setDupes(false); void photos.openPhoto(path); }} onClose={() => setDupes(false)} />}
@@ -997,9 +1046,10 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       {surveying && <Survey photos={photos} items={surveying.map((path) => all.find((p) => p.path === path)).filter((p) => !!p)} onLeaveOut={(path) => setSurveying((s) => (s && s.length > 2 ? s.filter((x) => x !== path) : s))} onOpen={(path) => { setSurveying(null); setForSurvey([]); void photos.openPhoto(path); }} onClose={() => setSurveying(null)} />}
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
-      <ToolbarControls label="Album">
+      {album && <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
+      {!one && <ToolbarControls label="Album">
         <ToolbarItem priority="low" menu={[]}>
-          <span className="photo-meta" title={bin && list.length > 0 ? 'Kept until you empty Recently Deleted' : undefined}>{list.length === all.length ? (list.length === 1 ? '1 photo' : `${list.length} photos`) : `${list.length} of ${all.length}`}</span>
+          <span className="photo-meta" title={bin && list.length > 0 ? 'Kept until you empty Recently Deleted' : undefined}>{howMany}</span>
         </ToolbarItem>
         {!bin && all.length > 0 && (
           <ToolbarItem priority="low" menu={SHOWING.map((o) => ({ label: o.label, checked: showing === o.id, run: () => setShowing(o.id) }))}>
@@ -1026,18 +1076,10 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
           </ToolbarItem>
         )}
         {list.length > 0 && (
-          <ToolbarItem priority="low" menu={[
-            { label: 'Smaller photos', keys: '−', disabled: zoom <= 0, run: () => setZoom(zoomStep(zoom, -1)) },
-            { label: 'Larger photos', keys: '+', disabled: zoom >= GRID_SIZES.length - 1, run: () => setZoom(zoomStep(zoom, 1)) },
-          ]}>
-            <label className="photo-zoom" title="Zoom (− and +)">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" /></svg>
-              <input type="range" aria-label="Photo size" min={0} max={GRID_SIZES.length - 1} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
-              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" /></svg>
-            </label>
+          <ToolbarItem priority="low" menu={sizeEntries}>
+            {zoomSlider}
           </ToolbarItem>
         )}
-        {album && <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void photos.addFiles(album.name, files); }} />}
         {album && list.length > 0 && (
           <ToolbarItem priority="low" menu={[{ label: list.length === 1 ? 'Export 1 photo' : `Export ${list.length} photos`, disabled: exporting, run: () => void exportShown() }]}>
             <button type="button" className="strip-btn photo-tb" disabled={exporting} aria-label={`Export the ${list.length === 1 ? 'photo' : `${list.length} photos`} shown`} title={`Export the photos shown, with their edits: ${exportWords(exportSettings)}`} onClick={() => void exportShown()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
@@ -1052,7 +1094,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
             </button>
           </ToolbarItem>
         )}
-      </ToolbarControls>
+      </ToolbarControls>}
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
       {list.length === 0 && all.length > 0 ? (
         <EmptyState app="photo" title="No photos to show" line="None of this album's photos match what is shown. Pick All photos to see them all." action={{ label: 'Show all photos', run: () => { setShowing('all'); setKeyword(null); setPerson(null); } }} />
@@ -1367,6 +1409,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const beforeCanvas = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState('');
   // The toolbar's Adjust, Filters and Crop bring the right panel's Adjust tab forward, opening the panel if it is shut.
+  const one = useOneBar();
+  const [exportOpen, setExportOpen] = useState(false);
+  const [choosingCopy, setChoosingCopy] = useState(false);
   const showPanel = useShowPanelTab();
   const [tab, setTab] = useState<Tab>('adjust');
   const [aspect, setAspect] = useState<AspectId>('free');
@@ -2030,14 +2075,20 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
-      <PhotoTabs first={EDIT_TAB} />
-      {open && <AppMenu label="Photo" entries={photoOut} />}
-      {open && <OutputTools entries={photoOut} exporting={{ label: 'Export a copy', title: `Export a copy with the edits: ${exportWords(exportSettings)}`, disabled: !img, run: () => void exportIt() }} />}
+      {one && <PhotoEditBar tab={tab} onTab={(t) => { setTab(t); showPanel('adjust'); }} auto={{ on: auto !== undefined, toggle: toggleAuto }} comparing={comparing}
+        turn={{ left: rotate, flipped: geometry.flip, flip: () => setGeometry({ ...geometry, flip: !geometry.flip, crop: flippedCrop(geometry.crop) }) }} onCompare={() => setComparing((c) => !c)}
+        onCopy={() => copyNow(copyParts())} onChooseCopy={() => setChoosingCopy(true)} onPaste={photos.copied ? pasteNow : null} pasteTitle={PASTE_HINT(photos.copied)}
+        onRevert={unedited(edits) ? null : revert} onExport={img ? () => setExportOpen(true) : null} exportAs={exportWords(exportSettings)} make={photoOut} />}
+      {exportOpen && <ExportDialog count={1} settings={exportSettings} onChange={setExportSettings} onExport={() => void exportIt()} onClose={() => setExportOpen(false)} />}
+      {choosingCopy && <CopyEditsDialog onCopy={copyNow} onClose={() => setChoosingCopy(false)} />}
+      {!one && <PhotoTabs first={EDIT_TAB} />}
+      {!one && <AppMenu label="Photo" entries={photoOut} />}
+      {!one && <OutputTools entries={photoOut} exporting={{ label: 'Export a copy', title: `Export a copy with the edits: ${exportWords(exportSettings)}`, disabled: !img, run: () => void exportIt() }} />}
       {hdr && at >= 0 && <HdrSheet photos={photos} list={slideList} at={at} onClose={() => setHdr(false)} />}
       {pano && at >= 0 && <PanoSheet photos={photos} list={slideList} at={at} onClose={() => setPano(false)} />}
       {slides !== null && <Slideshow photos={photos} list={slideList} start={slides} onClose={() => setSlides(null)} />}
       {printing && open && <PrintSheet items={[{ path: open.path, name: photoName(open.path) }]} draw={draw} onClose={() => setPrinting(false)} />}
-      <ToolbarControls label="Photo">
+      {!one && <ToolbarControls label="Photo">
         {/* Each control on its own, so a short toolbar moves the least used into the ⋯ menu: the edit switch always stays. */}
         <ToolbarItem priority="low" menu={[{ label: `Back to ${backTo ?? 'the album'}`, keys: 'Esc', run: back }]}>
           <button type="button" className="strip-btn photo-tb photo-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}>
@@ -2069,20 +2120,25 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
           <button type="button" className="photo-export" disabled={!img} aria-label="Export" title={`Export a copy with the edits: ${exportWords(exportSettings)}`} onClick={() => void exportIt()}><Icon d="M10 3v9M6.5 6.5 10 3l3.5 3.5M4.5 11v4.5h11V11" /><span>Export</span></button>
           <ExportOptions settings={exportSettings} onChange={setExportSettings} onExport={() => void exportIt()} />
         </ToolbarItem>
-      </ToolbarControls>
+      </ToolbarControls>}
       {photos.message && <p className="tasks-message" role="alert">{photos.message}</p>}
+      {one && <PhotoOver>
+        <button type="button" className="photo-over-back" aria-label={`Back to ${backTo ?? 'the album'}`} title={`Back to ${backTo ?? 'the album'} (Esc)`} onClick={back}><Icon d="M12.5 4.5L7 10l5.5 5.5" /><span>{backTo}</span></button>
+        <span className="photo-meta">{at >= 0 ? `${at + 1} of ${order.length}` : ''}{copyNumber ? ` · Copy ${copyNumber}` : ''}</span>
+        <HoldButton hold={hold} />
+      </PhotoOver>}
       <div className="photo-body">
         <div className="photo-stage" data-zoomed={zoomed || undefined} data-cropping={cropping || undefined}>
           {!cropping && !retouching && !filling && at > 0 && <button type="button" className="photo-step prev glass-clear" aria-label="Previous photo" title="Previous photo (←)" onClick={() => go(-1)}><Icon d="M12.5 4.5L7 10l5.5 5.5" /></button>}
           {!cropping && !retouching && !filling && at >= 0 && at < order.length - 1 && <button type="button" className="photo-step next glass-clear" aria-label="Next photo" title="Next photo (→)" onClick={() => go(1)}><Icon d="M7.5 4.5L13 10l-5.5 5.5" /></button>}
           {/* The photo's facts along the foot of the content, as the mock has them: its name and size as it will export. */}
           <p className="photo-info" role="status">
-            <span>{photoName(open.path)}{img ? ` · ${shownSize(img, geometry)}` : ''}</span>
+            <span>{one ? (img ? shownSize(img, geometry) : '') : `${photoName(open.path)}${img ? ` · ${shownSize(img, geometry)}` : ''}`}</span>
             <PhotoInfoButton info={photos.info} size={img ? shownSize(img, geometry) : ''} />
             <Marks rating={edits.rating ?? 0} flag={edits.flag} label={edits.label} onMark={(m) => void photos.mark(open.path, m)} />
             <Keywords keywords={edits.keywords ?? []} known={libraryKeywords} onChange={(keywords) => void photos.mark(open.path, { keywords })} />
             <People img={img} faces={edits.people} known={libraryPeople} onFind={findPeople} onChange={(people) => void photos.mark(open.path, { people })} />
-            <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>
+            {!one && <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>}
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
           <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
@@ -2173,9 +2229,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
         </div>
         {/* Adjust, Filters and Crop live in the right panel as its Adjust tab, before Mobius. The wrapper carries
             .photo-page so the panel's styles follow it out of the page. */}
-        <PanelTab id="adjust" name="Adjust">
+        <PanelTab id="adjust" name={one ? 'Edit' : 'Adjust'}>
         <div className="photo-page photo-dock">
-        <aside className="photo-panel" id="photo-tabpanel" role="tabpanel" aria-label={TAB_LABELS[tab]}>
+        <aside className="photo-panel" id="photo-tabpanel" role={one ? 'region' : 'tabpanel'} aria-label={TAB_LABELS[tab]}>
           {/* What Mobius changed, once, at the top of the panel: dashed Mobius until it is kept or discarded. */}
           {showReview && (
             <div className="photo-proposal" role="group" aria-label="Mobius's change">

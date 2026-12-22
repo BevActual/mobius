@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 // A 4 × 4 picture: sky on top, hills below.
@@ -34,7 +34,18 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 function album() { return path.join(userData, 'workspace', 'photos', 'Lisbon'); }
 const editsFile = () => path.join(album(), 'coastline.png.edits.json');
-const panel = (): Locator => shell().getByRole('tabpanel', { name: 'Adjustments' });
+const panel = (): Locator => shell().getByRole('region', { name: 'Adjustments' });
+const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
+/** The tools in the bar, by name, in order. */
+const words = () => tools().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
+/** Chooses one of the ways to edit. */
+const edit = (name: string) => tools().getByRole('radio', { name, exact: true }).click();
+/** Export opens with the settings as they were; its own Export saves. */
+const exportBox = (): Locator => shell().getByRole('dialog', { name: /^Export (this photo|\d+ photos)$/ });
+async function exportNow(): Promise<void> {
+  await shell().getByRole('button', { name: /^Export (a copy|\d+ photos?)$/ }).click();
+  await exportBox().getByRole('button', { name: 'Export', exact: true }).click();
+}
 
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
@@ -53,7 +64,7 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
 test('adjustments are kept beside the photo, which never changes, and Export saves a new picture', async () => {
   await start();
   // Adjust, from the toolbar, brings the inspector forward (in a narrow window it takes turns with Mobius).
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Warmth' }).fill('30');
   await panel().getByRole('combobox', { name: 'Applies to' }).click();
@@ -69,7 +80,7 @@ test('adjustments are kept beside the photo, which never changes, and Export sav
   await expect(panel().getByRole('slider', { name: 'Warmth' })).toHaveCount(0);
   await panel().getByRole('button', { name: 'Color', exact: true }).click();
 
-  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await exportNow();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
   expect(fs.readFileSync(path.join(album(), 'coastline edited.jpg')).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   // Escape goes back to the album, which now has the exported picture in it.
@@ -123,11 +134,11 @@ test('photos are renamed, moved and deleted with their edits, and come back from
 test('a filter and a turn are kept with the edits, and undo takes them back one at a time', async () => {
   await start();
   const read = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')) : null);
-  await shell().getByRole('tab', { name: 'Filters' }).click();
+  await edit('Filters');
   await shell().getByRole('radiogroup', { name: 'Filters' }).getByRole('radio', { name: 'Mono' }).click();
   await expect.poll(() => read()?.adjustments[0]).toMatchObject({ id: 'filter', name: 'Mono', saturation: -100 });
-  await shell().getByRole('tab', { name: 'Crop' }).click();
-  const crop = shell().getByRole('tabpanel', { name: 'Crop' });
+  await edit('Crop');
+  const crop = shell().getByRole('region', { name: 'Crop' });
   await crop.getByRole('button', { name: 'Rotate left' }).click();
   await expect.poll(() => read()?.geometry?.turns).toBe(1);
   await crop.getByRole('button', { name: 'Done' }).click();
@@ -157,7 +168,7 @@ test('Mobius adds an adjustment to the edits, shown dashed, and it is kept or di
   const sent = (model!.requests[0]!.messages as Array<{ role: string; content: unknown }>).filter((m) => m.role === 'user').pop()!.content as Array<{ type: string }>;
   expect(sent.map((p) => p.type)).toEqual(['text', 'image_url']);
   // The change is waiting, dashed, at the top of Adjust in the inspector.
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   const change = shell().getByRole('group', { name: "Mobius's change" });
   await expect(change).toContainText('Mobius changed Warm the hills');
   await expect(panel().getByRole('option', { name: /Warm the hills/ })).toHaveAttribute('data-proposed', 'true');
@@ -173,7 +184,7 @@ test('Mobius\'s change to the open photo shows as it lands, and its Keep comes w
     says(['Added Warm ', 'the hills.'], 3000),
   ]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('warm the hills');
   await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
@@ -194,10 +205,10 @@ const SPECK = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAf0lEQ
 test('Retouch fills a spot clicked on the photo from a patch nearby, kept with the edits', async () => {
   fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
   await start();
-  await shell().getByRole('tab', { name: 'Retouch', exact: true }).first().click();
-  const tools = shell().getByRole('tabpanel', { name: 'Retouch' });
-  await expect(tools.locator('.photo-meta')).toHaveText('No spots yet');
-  await tools.getByRole('slider', { name: 'Size' }).fill('60');
+  await edit('Retouch');
+  const kinds = shell().getByRole('region', { name: 'Retouch' });
+  await expect(kinds.locator('.photo-meta')).toHaveText('No spots yet');
+  await kinds.getByRole('slider', { name: 'Size' }).fill('60');
   // The speck's colour on the picture as shown, before and after.
   const speck = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
     const x = Math.round((22 / 63) * (c.width - 1)), y = Math.round((14 / 47) * (c.height - 1));
@@ -210,7 +221,7 @@ test('Retouch fills a spot clicked on the photo from a patch nearby, kept with t
   const spots = shell().getByRole('group', { name: 'Spots to clean up' });
   const box = (await spots.boundingBox())!;
   await shell().mouse.click(box.x + box.width * (22.5 / 64), box.y + box.height * (14.5 / 48));
-  await expect(tools.locator('.photo-meta')).toHaveText('1 spot');
+  await expect(kinds.locator('.photo-meta')).toHaveText('1 spot');
   await expect.poll(() => fs.existsSync(editsFile()) && JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch?.length).toBe(1);
   const spot = JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch[0] as { x: number; y: number; sy: number };
   expect(spot.x).toBeCloseTo(22 / 63, 1);
@@ -219,7 +230,7 @@ test('Retouch fills a spot clicked on the photo from a patch nearby, kept with t
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(SPECK);
   await expect(shell().getByRole('status').filter({ hasText: '1 edit · Original kept' })).toBeVisible();
   // Taken back, the speck is there again.
-  await tools.getByRole('button', { name: 'Remove last' }).click();
+  await kinds.getByRole('button', { name: 'Remove last' }).click();
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).retouch).toBeUndefined();
   await expect.poll(async () => (await speck())[2]).toBeLessThan(80);
 });
@@ -228,7 +239,7 @@ test('Retouch fills a spot clicked on the photo from a patch nearby, kept with t
 test('an adjustment painted with the brush reaches only where it was painted, and erasing takes it back', async () => {
   fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
   await panel().getByRole('combobox', { name: 'Applies to' }).click();
@@ -267,7 +278,7 @@ test('another picture from the album is placed over the photo, moved, faded and 
   fs.writeFileSync(path.join(album(), 'coastline.png'), SPECK);
   fs.writeFileSync(path.join(album(), 'stamp.png'), RED);
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   const at = (u: number, v: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, [x, y]) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round(x! * (c.width - 1)), Math.round(y! * (c.height - 1)), 1, 1).data.slice(0, 3)] : [0, 0, 0]), [u, v]);
   await expect.poll(async () => (await at(0.5, 0.1))[2]).toBeGreaterThan(200);
   await panel().getByRole('button', { name: 'Place a picture' }).click();
@@ -296,7 +307,7 @@ test('another picture from the album is placed over the photo, moved, faded and 
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images[0]).toMatchObject({ blend: 'multiply', opacity: 1 });
   await expect.poll(async () => (await at(0.2, 0.25))[2]).toBeLessThan(80);
   // Export carries it; Delete takes it away.
-  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await exportNow();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
   await panel().getByRole('button', { name: 'Delete picture' }).click();
   await expect.poll(() => JSON.parse(fs.readFileSync(editsFile(), 'utf8')).images).toBeUndefined();
@@ -327,7 +338,7 @@ test('stars and flags mark photos with Lightroom\'s keys, are kept beside them, 
   await expect.poll(() => read('harbour.png')?.flag).toBe('reject');
   await expect(grid.getByRole('button', { name: 'harbour.png, Rejected' })).toBeVisible();
   // Show: picks, rejects, so many stars.
-  const show = async (label: string) => { await shell().getByRole('combobox', { name: 'Show' }).click(); await shell().getByRole('option', { name: label, exact: true }).click(); };
+  const show = async (label: string) => { await shell().getByRole('button', { name: /^Show: / }).click(); await shell().getByRole('menuitemcheckbox', { name: label, exact: true }).click(); };
   await show('Picks');
   await expect(grid.getByRole('button', { name: /coastline/ })).toBeVisible();
   await expect(grid.getByRole('button', { name: /harbour/ })).toHaveCount(0);
@@ -349,9 +360,9 @@ test('edits copy from one photo and paste on others, from the photo and the grid
   await start();
   type Edits = { adjustments: { name: string; warmth?: number }[]; geometry?: { flip?: boolean }; rating?: number; keywords?: string[] };
   const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as Edits : null; };
-  await expect(shell().getByRole('button', { name: 'Paste edits' })).toBeDisabled();
+  await expect(tools().getByRole('button', { name: 'Paste edits' })).toBeDisabled();
   // Copy, with the crop too.
-  await shell().getByRole('button', { name: 'Copy edits' }).click();
+  await runTool(shell(), 'Choose which edits to copy…');
   const box = shell().getByRole('dialog', { name: 'Copy edits' });
   await expect(box.getByRole('checkbox', { name: 'Adjustments and filters' })).toBeChecked();
   await box.getByRole('checkbox', { name: 'Crop, straighten and lens' }).click();
@@ -380,8 +391,8 @@ test('export settings choose the format and size, and the album exports every ph
   fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
   await start();
   // On the photo: PNG at 1080 px.
-  await shell().getByRole('button', { name: 'Export settings' }).click();
-  const box = shell().getByRole('dialog', { name: 'Export settings' });
+  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
+  const box = exportBox();
   await box.getByRole('combobox', { name: 'Format' }).click();
   await shell().getByRole('option', { name: 'PNG', exact: true }).click();
   await expect(box.getByRole('slider', { name: 'Quality' })).toHaveCount(0);
@@ -391,10 +402,10 @@ test('export settings choose the format and size, and the album exports every ph
   const made = path.join(album(), 'coastline edited.png');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
   expect(fs.readFileSync(made).subarray(1, 4).toString()).toBe('PNG');
-  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', /PNG, 1080 px$/);
+  await expect(shell().getByRole('button', { name: 'Export a copy', exact: true })).toHaveAttribute('title', /PNG, 1080 px$/);
   // In the album, Export saves every photo shown, with the same settings.
   await shell().keyboard.press('Escape');
-  await shell().getByRole('button', { name: 'Export the 3 photos shown' }).click();
+  await exportNow();
   await expect(shell().getByText('Exported 3 photos')).toBeVisible();
   for (const f of ['coastline edited 2.png', 'harbour edited.png', 'coastline edited edited.png']) expect(fs.existsSync(path.join(album(), f)), f).toBe(true);
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
@@ -415,8 +426,8 @@ function greyPng(w: number, h: number, f?: (x: number, y: number) => number): Bu
 test('an export can carry a text watermark, placed in a corner at the size and opacity chosen', async () => {
   fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(300, 200));
   await start();
-  await shell().getByRole('button', { name: 'Export settings' }).click();
-  const box = shell().getByRole('dialog', { name: 'Export settings' });
+  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
+  const box = exportBox();
   await box.getByRole('combobox', { name: 'Format' }).click();
   await shell().getByRole('option', { name: 'PNG', exact: true }).click();
   await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
@@ -426,7 +437,7 @@ test('an export can carry a text watermark, placed in a corner at the size and o
   await box.getByRole('button', { name: 'Export', exact: true }).click();
   const made = path.join(album(), 'coastline edited.png');
   await expect.poll(() => fs.existsSync(made)).toBe(true);
-  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toHaveAttribute('title', /PNG, Full size, watermark$/);
+  await expect(shell().getByRole('button', { name: 'Export a copy', exact: true })).toHaveAttribute('title', /PNG, Full size, watermark$/);
   // The top left has the light text on it; the bottom right is the grey as it was.
   const bright = await shell().evaluate(async (b64: string) => {
     const img = new Image();
@@ -441,7 +452,7 @@ test('an export can carry a text watermark, placed in a corner at the size and o
   expect(bright.topLeft).toBeGreaterThan(20);
   expect(bright.bottomRight).toBe(0);
   // The setting is kept: off again with no text.
-  await shell().getByRole('button', { name: 'Export settings' }).click();
+  await shell().getByRole('button', { name: 'Export a copy', exact: true }).click();
   await expect(box.getByRole('textbox', { name: 'Watermark' })).toHaveValue('MOBIUS');
   await box.getByRole('textbox', { name: 'Watermark' }).fill('');
   await expect(box.getByRole('combobox', { name: 'Place' })).toHaveCount(0);
@@ -471,7 +482,7 @@ test('keywords say what is in a photo: added and taken off from its foot, sugges
   // In the grid, Keyword shows only the photos with one.
   await shell().keyboard.press('Escape');
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
-  const pick = async (label: string) => { await shell().getByRole('combobox', { name: 'Keyword' }).click(); await shell().getByRole('option', { name: label, exact: true }).click(); };
+  const pick = async (label: string) => { await shell().getByRole('button', { name: /^Show: / }).click(); await shell().getByRole('menuitemcheckbox', { name: label, exact: true }).click(); };
   await pick('golden hour (1)');
   await expect(grid.getByRole('button', { name: /coastline/ })).toBeVisible();
   await expect(grid.getByRole('button', { name: /harbour/ })).toHaveCount(0);
@@ -497,8 +508,8 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
   try {
     await start([], { MOBIUS_TEST_PROVIDER: `openai=http://127.0.0.1:${(images.address() as AddressInfo).port}/v1` });
     await shell().evaluate(async () => { await window.mobius.providers!.setKey('openai', 'sk-e2e-images-12345678'); await window.mobius.providers!.useImages!('openai', 'gpt-image-1'); });
-    await shell().getByRole('tab', { name: 'Fill', exact: true }).first().click();
-    const fill = shell().getByRole('tabpanel', { name: 'Fill' });
+    await edit('Fill');
+    const fill = shell().getByRole('region', { name: 'Fill' });
     await expect(fill.getByRole('button', { name: 'Fill', exact: true })).toBeDisabled();
     const canvas = shell().getByRole('group', { name: 'Paint the part to fill' });
     // The photo settles once the panel has opened beside it: paint where it ends up.
@@ -542,7 +553,7 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
 
 test('the colour mixer changes one colour of the photo and leaves the others, kept with the adjustment', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   // The sky (blue, top) and the hills (green, bottom) of the test picture.
   const at = (v: number) => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement, y) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round(c.width / 2), Math.round(y * (c.height - 1)), 1, 1).data.slice(0, 3)] : [0, 0, 0]), v);
@@ -565,7 +576,7 @@ test('the colour mixer changes one colour of the photo and leaves the others, ke
 
 test('the tone curve brightens the middle tones when its middle is dragged up, and a double-click straightens it', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   const mid = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => (c.width > 1 ? [...c.getContext('2d')!.getImageData(Math.round((c.width - 1) / 2), Math.round((c.height - 1) * 0.9), 1, 1).data.slice(0, 3)].reduce((a, b) => a + b, 0) : 0));
   await expect.poll(mid).toBeGreaterThan(0);
@@ -591,7 +602,7 @@ test('the tone curve brightens the middle tones when its middle is dragged up, a
 
 test('Detail: Texture sharpens the edge between sky and hills, and a negative Texture softens it', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   // How sharp the picture is: the sum of differences between neighbouring pixels down its middle.
   const edge = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
@@ -617,7 +628,7 @@ test('Detail: Texture sharpens the edge between sky and hills, and a negative Te
 
 test('Dehaze and Grain: Dehaze deepens the colour, Grain roughens a flat sky, and both are saved', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   // How colourful the picture is, and how much a row near the top changes from pixel to pixel.
   const look = () => shell().getByRole('img', { name: 'The photo with edits' }).evaluate((c: HTMLCanvasElement) => {
@@ -644,7 +655,7 @@ test('Dehaze and Grain: Dehaze deepens the colour, Grain roughens a flat sky, an
 
 test("Save as filter keeps an adjustment's look in Filters, under Yours, to set on a photo and take away again", async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('textbox', { name: 'Name' }).fill('Golden');
   await panel().getByRole('group', { name: 'Color' }).getByRole('slider', { name: 'Warmth' }).fill('35');
@@ -655,7 +666,7 @@ test("Save as filter keeps an adjustment's look in Filters, under Yours, to set 
   await expect.poll(() => (fs.existsSync(path.join(presets, 'Golden.json')) ? JSON.parse(fs.readFileSync(path.join(presets, 'Golden.json'), 'utf8')) : null)).toEqual({ name: 'Golden', warmth: 35, grain: 20 });
   // The albums never list the filters folder.
   await expect(shell().getByRole('button', { name: '.presets' })).toHaveCount(0);
-  await shell().getByRole('tab', { name: 'Filters' }).click();
+  await edit('Filters');
   const yours = shell().getByRole('radiogroup', { name: 'Yours' });
   await yours.getByRole('radio', { name: 'Golden' }).click();
   await expect(yours.getByRole('radio', { name: 'Golden' })).toHaveAttribute('aria-checked', 'true');
@@ -696,8 +707,8 @@ test('People: faces are looked for on this computer, named from the foot, kept b
   // In the grid, Person shows only the photos with them.
   await shell().keyboard.press('Escape');
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
-  await shell().getByRole('combobox', { name: 'Person' }).click();
-  await shell().getByRole('option', { name: 'Ana Silva (2)', exact: true }).click();
+  await shell().getByRole('button', { name: /^Show: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Ana Silva (2)', exact: true }).click();
   await expect(grid.getByRole('button', { name: /harbour|tram/ })).toHaveCount(2);
   await expect(grid.getByRole('button', { name: /coastline/ })).toHaveCount(0);
   // A wrong face is taken away.
@@ -735,14 +746,14 @@ test('photo info and dates: Info shows when and how a photo was taken, All Photo
   await shell().getByRole('button', { name: /^Lisbon \d/ }).click();
   const lisbon = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(lisbon.getByRole('button').first()).toHaveAccessibleName(/coastline/);
-  await shell().getByRole('combobox', { name: 'Sort' }).click();
-  await shell().getByRole('option', { name: 'By date taken' }).click();
+  await shell().getByRole('button', { name: /^Sort by: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'By date taken' }).click();
   await expect(lisbon.getByRole('button').first()).toHaveAccessibleName(/portrait/);
 });
 
 test('Select sky and Select subject: found in the photo on this computer, kept with the adjustment, and Invert applies everywhere else', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
   // The top row is sky and the bottom row hills: how bright each is, in blue.
@@ -771,7 +782,7 @@ test('Select sky and Select subject: found in the photo on this computer, kept w
 
 test('the eyedropper sets Warmth and Tint from a colour that should be grey, and clipping warnings show what is blown out', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   // The sky is blue: picked as if it were grey, the adjustment warms it (nearly as far as Warmth goes), and the sky comes out
   // much nearer grey (it was 103 apart, blue to red).
@@ -796,7 +807,7 @@ test('the eyedropper sets Warmth and Tint from a colour that should be grey, and
 
 test('Detail: sharpening and noise reduction go from 0 to 100 and are kept with the adjustment', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   const detail = panel().getByRole('group', { name: 'Detail' });
   for (const name of ['Sharpen', 'Noise', 'Color noise']) await expect(detail.getByRole('slider', { name, exact: true })).toHaveAttribute('min', '0');
@@ -809,7 +820,7 @@ test('Detail: sharpening and noise reduction go from 0 to 100 and are kept with 
 
 test('Color grading: a wheel for shadows, midtones and highlights, by keys or by dragging, kept with the adjustment', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   const grade = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.grade : undefined);
   const wheels = panel().getByRole('group', { name: 'Color wheels' });
@@ -846,7 +857,7 @@ test("Make a copy: a second version of the photo with edits of its own, beside i
   expect(JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments[0].warmth).toBe(40);
   await expect(shell().getByText(/2 of 2 · Copy 1/)).toBeVisible();
   // Its edits change alone: Revert on the copy leaves the photo's.
-  await shell().getByRole('button', { name: 'Revert' }).click();
+  await runTool(shell(), 'Revert all edits');
   await expect.poll(() => JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments.length).toBe(0);
   expect(JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0].warmth).toBe(40);
   expect(fs.readdirSync(album()).filter((f) => f.endsWith('.png'))).toEqual(['coastline.png']);
@@ -869,8 +880,7 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   await start();
   const saved = () => JSON.parse(fs.readFileSync(editsFile(), 'utf8'));
   // Take a snapshot from the Photo menu: the Snapshots tab comes forward and asks for its name.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Take a snapshot' }).click();
+  await runTool(shell(), 'Take a snapshot');
   await shell().getByRole('textbox', { name: 'Snapshot name' }).fill('Warm hills');
   await shell().keyboard.press('Enter');
   const list = shell().getByRole('list', { name: 'Snapshots of this photo' });
@@ -879,7 +889,7 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   expect(saved().snapshots[0].look.adjustments[0].warmth).toBe(40);
 
   // Another look, then the snapshot puts the first back; undo takes it away again.
-  await shell().getByRole('button', { name: 'Revert' }).click();
+  await runTool(shell(), 'Revert all edits');
   await expect.poll(() => saved().adjustments.length).toBe(0);
   expect(saved().snapshots).toHaveLength(1);
   await expect(list.getByRole('button', { name: /^Warm hills/ })).not.toHaveAttribute('aria-current', 'true');
@@ -897,8 +907,8 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
 test('Lens corrections and Transform: distortion, vignetting and leaning lines, kept beside the crop and reset together', async () => {
   await start();
   const saved = () => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')) : {});
-  await shell().getByRole('tab', { name: 'Crop' }).click();
-  const crop = shell().getByRole('tabpanel', { name: 'Crop' });
+  await edit('Crop');
+  const crop = shell().getByRole('region', { name: 'Crop' });
   const lens = crop.getByRole('group', { name: 'Lens corrections' });
   await expect(lens.getByRole('slider', { name: 'Midpoint' })).toHaveCount(0);
   await lens.getByRole('slider', { name: 'Distortion' }).fill('30');
@@ -914,7 +924,7 @@ test('Lens corrections and Transform: distortion, vignetting and leaning lines, 
 
 test('Compare shows the photo before its adjustments beside it after, split by a line that moves', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Exposure' }).fill('-100');
   await shell().getByRole('button', { name: 'Compare before and after' }).click();
@@ -954,7 +964,7 @@ test("a camera's raw file shows the picture inside it, edits like any photo, and
     const [r, g] = c.getContext('2d')!.getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
     return r! > 150 && g! < 110;
   })).toBe(true);
-  await shell().getByRole('tab', { name: 'Adjust', exact: true }).first().click();
+  await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
   await panel().getByRole('slider', { name: 'Exposure' }).fill('20');
   await expect.poll(() => fs.existsSync(path.join(album(), 'DSC_0042.NEF.edits.json'))).toBe(true);
@@ -985,7 +995,7 @@ test('a smart album gathers photos from every album that match its rules, and ke
   const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'photos', '.smart.json'), 'utf8'));
   expect(kept()).toEqual([{ name: 'Best', match: 'all', rules: [{ field: 'rating', value: '5' }] }]);
   // Rating another photo puts it in by itself.
-  await shell().getByRole('button', { name: 'All Photos' }).click();
+  await shell().getByRole('button', { name: /^All Photos/ }).click();
   await shell().getByRole('list', { name: 'Photos in All Photos' }).getByRole('button', { name: 'bridge.png' }).focus();
   await shell().keyboard.press('5');
   const row = shell().getByRole('button', { name: /^Best/ });
@@ -1067,8 +1077,7 @@ test('Survey (N) compares the photos Ctrl+clicked side by side; arrows choose on
   await expect(survey).toHaveCount(0);
   await expect(grid.getByRole('button', { name: 'harbour.png, Pick, 3 stars' })).toBeVisible();
   // Enter opens the photo chosen.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Survey 3 photos' }).click();
+  await runTool(shell(), 'Survey 3 photos');
   await expect(cells).toHaveCount(3);
   await shell().keyboard.press('ArrowRight');
   await shell().keyboard.press('Enter');
@@ -1141,8 +1150,7 @@ test('Merge to HDR fuses the bracket taken together into a new photo that keeps 
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: /^dusk-/ })).toHaveCount(3);
   await grid.getByRole('button', { name: 'dusk-1.png' }).focus();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Merge to HDR…' }).click();
+  await runTool(shell(), 'Merge to HDR…');
   const sheet = shell().getByRole('dialog', { name: 'Merge to HDR' });
   await expect(sheet).toBeVisible();
   // With no times to go by, the photo and the two after it are the bracket.
@@ -1193,8 +1201,7 @@ test('Merge to Panorama joins overlapping shots of a wide view into one wider ph
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: /^pier-/ })).toHaveCount(3);
   await grid.getByRole('button', { name: 'pier-1.png' }).focus();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Merge to Panorama…' }).click();
+  await runTool(shell(), 'Merge to Panorama…');
   const sheet = shell().getByRole('dialog', { name: 'Merge to Panorama' });
   await expect(sheet).toBeVisible();
   // With no times to go by, the photo and the two after it are the sweep.
@@ -1244,34 +1251,46 @@ test('Edit in Canvas opens the photo as a Canvas picture, and Save back keeps it
   expect(fs.readdirSync(album()).filter((f) => f.startsWith('coastline-edit'))).toEqual(['coastline-edit.png']);
 });
 
-test('the top bar’s tabs: Edit over a photo and Library over an album, each with Export, which saves a copy and makes things', async () => {
+test('the bar follows what is open: five ways to edit a photo with their own tools, then the album, then the photos picked', async () => {
+  fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
   await start();
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true });
-  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Edit', 'Export', 'View']);
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `photo-${name}.png`) });
   };
+  await expect(tools().getByRole('radio')).toHaveText(['Adjust', 'Filters', 'Crop', 'Retouch', 'Fill']);
+  expect(await words()).toEqual(['Auto', 'Compare before and after', 'Copy edits', 'Paste edits', 'Revert all edits']);
+  await expect(tools().getByRole('radio', { name: 'Adjust' })).toBeChecked();
+  await edit('Crop');
+  await expect.poll(words).toEqual(['Rotate left', 'Flip', 'Compare before and after', 'Copy edits', 'Paste edits', 'Revert all edits']);
+  await edit('Adjust');
   await shot('edit');
-  await tab('Export').click();
-  await expect(shell().getByRole('tablist', { name: 'Edit' })).toBeHidden();
-  const make = shell().getByRole('group', { name: 'Make' });
-  await expect(make.getByRole('button')).toHaveText(['Make a copy', 'Take a snapshot', 'Edit in Canvas', 'Play slideshow', 'Print…', 'Merge to HDR…', 'Merge to Panorama…']);
-  await shot('export');
-  await shell().getByRole('group', { name: 'Save a copy' }).getByRole('button', { name: 'Export a copy' }).click();
+  await runTool(shell(), 'Take a snapshot');
+  await exportNow();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved as coastline edited.jpg' })).toBeVisible();
-  // Back in the album the first tab is Library; Export stays chosen and offers the album's own.
-  await tab('Edit').click();
-  await shell().keyboard.press('Escape');
-  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Library', 'Export', 'View']);
-  await tab('Export').click();
-  await expect(shell().getByRole('group', { name: 'Save a copy' }).getByRole('button', { name: 'Export 2 photos' })).toBeVisible();
-  await expect(shell().getByRole('group', { name: 'Make' }).getByRole('button', { name: 'Merge to HDR…' })).toBeEnabled();
-  await tab('Library').click();
-  await expect(shell().getByRole('group', { name: 'Album' }).getByRole('button', { name: 'Add photos' })).toBeVisible();
+  // Where you are stands over the photo.
+  await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+  await expect.poll(words).toEqual(['Add photos', 'Play slideshow']);
+  await expect(shell().getByRole('button', { name: 'Export 3 photos' })).toBeVisible();
   await shot('library');
+  // Photos picked with Ctrl have the bar to themselves, and what is done is done to each.
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  await grid.getByRole('button', { name: 'coastline.png' }).click({ modifiers: ['Control'] });
+  await grid.getByRole('button', { name: 'harbour.png' }).click({ modifiers: ['Control'] });
+  await expect(tools()).toContainText('2 picked');
+  await expect.poll(words).toEqual(['Add photos', 'Compare the photos picked', 'Rate', 'Delete 2 photos', 'Clear: pick none']);
+  await expect(shell().getByRole('button', { name: 'Export 2 photos' })).toBeVisible();
+  await shot('picked');
+  await tools().getByRole('button', { name: 'Rate' }).click();
+  await shell().getByRole('menuitem', { name: '4 stars' }).click();
+  await expect(grid.getByRole('button', { name: 'coastline.png, 4 stars' })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'harbour.png, 4 stars' })).toBeVisible();
+  await expect.poll(words).toEqual(['Add photos', 'Play slideshow']);
+  await grid.getByRole('button', { name: 'harbour.png, 4 stars' }).click({ modifiers: ['Control'] });
+  await tools().getByRole('button', { name: 'Delete 1 photo' }).click();
+  await expect(grid.getByRole('button', { name: /^harbour\.png/ })).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: 'coastline.png, 4 stars' })).toBeVisible();
 });
 
 test('colour labels mark photos with keys 6 to 9 and filter the grid; Find duplicates offers look-alikes to let go', async () => {
@@ -1287,7 +1306,7 @@ test('colour labels mark photos with keys 6 to 9 and filter the grid; Find dupli
   // 7 gives the open photo a yellow label; it is kept with its edits, never as an edit.
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
   const marks = shell().getByRole('group', { name: 'Stars and flag' });
-  const open = await shell().locator('.photo-info span').first().textContent();
+  const open = await shell().locator('.one-name').textContent();
   await shell().keyboard.press('7');
   await expect(marks.getByRole('button', { name: 'Yellow label' })).toHaveAttribute('aria-pressed', 'true');
   const labelled = open?.startsWith('coastline copy') ? 'coastline copy.png' : 'coastline.png';
@@ -1297,16 +1316,15 @@ test('colour labels mark photos with keys 6 to 9 and filter the grid; Find dupli
   await shell().keyboard.press('Escape');
   const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
   await expect(grid.getByRole('button', { name: `${labelled}, Yellow label` })).toBeVisible();
-  await shell().getByRole('combobox', { name: 'Show' }).click();
-  await shell().getByRole('option', { name: 'Yellow label', exact: true }).click();
+  await shell().getByRole('button', { name: /^Show: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Yellow label', exact: true }).click();
   await expect(grid.getByRole('button', { name: /\.png/ })).toHaveCount(1);
-  await shell().getByRole('combobox', { name: 'Show' }).click();
-  await shell().getByRole('option', { name: 'All photos', exact: true }).click();
+  await shell().getByRole('button', { name: /^Show: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'All photos', exact: true }).click();
   await expect(grid.getByRole('button', { name: /^coastline/ })).toHaveCount(2);
 
   // Find duplicates: the two copies of the same picture are one group; moving one to Recently Deleted leaves none.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Find duplicates…' }).click();
+  await runTool(shell(), 'Find duplicates…');
   const sheet = shell().getByRole('dialog', { name: 'Duplicates' });
   await expect(sheet.getByRole('listitem', { name: 'Group 1, 2 photos' })).toBeVisible();
   await expect(sheet.getByRole('listitem', { name: /^Group/ })).toHaveCount(1);

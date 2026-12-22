@@ -92,12 +92,12 @@ Mobius never sends mail itself. It writes drafts; you press Send.
 Everyone you know in one address book: the same one Mail offers names from and Calendar invites from.
 
 - **People**: everyone, A to Z with a letter for each, and the chosen person's card beside the list: emails, phones,
-  addresses, websites, birthday, groups and a note, with their photo. **Email** starts a message to them; below the card
-  are their coming **Meetings** and their latest **Mail**.
-- **Person** (toolbar, Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
+  addresses, websites, birthday, groups and a note, with their photo. **Email** starts a message to them; their
+  coming **Meetings** and latest **Mail** are at the top of the card.
+- **Add** (Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
   save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
 - **Address books**: each is a folder; **+** makes a new one. A CardDAV account (iCloud, Fastmail and others, in Settings
-  › Accounts) syncs each of its books. Right-click someone, or use **⋯**, to move them to another book.
+  › Accounts) syncs each of its books. **Move**, or a right-click, puts someone in another book.
 - **Groups**: type groups on a card ("Family, Book club"); each group is listed in the sidebar.
 - **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
   assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
@@ -109,8 +109,8 @@ Everyone you know in one address book: the same one Mail offers names from and C
   also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
   adds everything the others have.
-- **Bring in** a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
-  whose name is already in that book, is left out, so the same file twice adds nobody. **Export** saves the chosen
+- **Bring in contacts**, under the name Contacts at the top, takes a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
+  whose name is already in that book, is left out, so the same file twice adds nobody. **Export**, in the same menu, saves the chosen
   people (Ctrl or Shift click to choose more), or everyone shown, as one `.vcf` in `Exports`.
 - **Undo** puts back any change: an edit, a delete, a move, a merge or a bring in.
 

@@ -128,7 +128,7 @@ import { START_BRANCH_EVENT } from './code-branch';
 import { ABILITY_ITEM, abilityAsk, jobSteps, markSaved } from './ability-offer';
 import { AskHere, inlineAnswer, pickedNow, plainAnswer, type Picked } from './AskHere';
 import { hereOf, withSelection } from './surface';
-import { NEW_LOOK_APPS, setNewLook, useNewLook } from './new-look';
+import { NEW_LOOK_APPS, NO_UNDO_APPS, setNewLook, useNewLook } from './new-look';
 import { AskBox, type AskOffer } from './AskBox';
 import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
@@ -2121,10 +2121,10 @@ export function App() {
         // The app's own panel, in the pane being worked in when two apps are side by side.
         const within: ParentNode = document.activeElement?.closest('.pane') ?? document;
         const NEW = '.app-side .side-new > .side-new-row, .app-side .app-side-new';
-        const create = within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>('.one-group[data-new] > .one-tool');
+        const create = app === 'calendar' ? null : within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>('.one-group[data-new] > .one-tool');
         if (create && !create.disabled) { claim(); create.click(); }
-        // Calendar's New event is in its tool row, not its panel: the key makes one all the same.
-        else if (!create && app === 'calendar') { claim(); setEventToken((n) => n + 1); }
+        // Calendar's Add takes an event in words (Q); this key opens the event itself, as it always has.
+        else if (app === 'calendar') { claim(); setEventToken((n) => n + 1); }
         // With the app's list put away there is no New to press: the app's new thing is made as the launcher makes it.
         else if (!create && newIn.current(app)) { claim(); newIn.current(app)!.run(); }
       }
@@ -3884,7 +3884,7 @@ export function App() {
         },
         edit: (command) => menuContext.do.edit(command),
         // The Browser's Back and Forward stand there; Home has nothing to take back.
-        history: !inBrowser && !(onOneBar && app !== 'docs'),
+        history: !inBrowser && !(onOneBar && NO_UNDO_APPS.has(app)),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}

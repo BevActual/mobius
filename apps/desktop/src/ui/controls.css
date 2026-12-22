@@ -387,3 +387,10 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
   border-top: var(--hairline-w) solid var(--hairline);
 }
 .ui-select-group-label { padding: var(--sp-1) var(--sp-2) 0 calc(var(--sp-2) * 2 + var(--sp-4)); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+
+/* Show and Sort over the work (OverMenu), in the new look. */
+.over-menu { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
+.over-menu:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.over-menu[data-on] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-medium); }
+.over-menu:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 0; }
+.over-menu svg { width: 0.8em; height: 0.8em; fill: none; stroke: currentColor; stroke-width: 1.5; }

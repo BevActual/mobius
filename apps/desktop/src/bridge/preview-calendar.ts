@@ -1,4 +1,4 @@
-import type { CalendarDraft, CalendarEvent } from '@mobius/shared';
+import type { CalendarDraft, CalendarEvent, CalendarPerson } from '@mobius/shared';
 
 /**
  * The preview's Calendar: events kept in memory for as long as the preview is open, so they can be added, dragged and
@@ -11,17 +11,18 @@ const day = (offset: number): string => {
 };
 const ev = (id: string, calendar: string, title: string, start: string, end: string, extra: Partial<CalendarEvent> = {}): CalendarEvent =>
   ({ id, calendar, title, start, end, allDay: !start.includes('T'), location: '', notes: '', repeats: false, repeat: '', ...extra });
+const PRIYA: CalendarPerson = { name: 'Priya Nair', email: 'priya@northway.example', status: 'accepted' };
 
 export const PREVIEW_EVENTS: CalendarEvent[] = [
   ev('e1', 'Kestrel P2', 'Packs arrive', `${day(0)}T08:40`, `${day(0)}T09:30`, { location: 'Dock 2' }),
   ev('e2', 'Kestrel P2', 'Motor call with Sam', `${day(1)}T10:00`, `${day(1)}T10:30`),
   ev('e3', 'Kestrel P2', 'Crash test', `${day(3)}T09:00`, `${day(3)}T11:00`, { location: 'Northfield sled' }),
   ev('e4', 'Work', 'Standup', `${day(0)}T09:30`, `${day(0)}T09:45`, { repeats: true, repeat: 'weekdays' }),
-  ev('e5', 'Work', 'Design review', `${day(0)}T13:00`, `${day(0)}T14:30`, { location: 'Room 4' }),
+  ev('e5', 'Work', 'Design review', `${day(0)}T13:00`, `${day(0)}T14:30`, { location: 'Room 4', attendees: [PRIYA] }),
   ev('e6', 'Home', 'Gym', `${day(-1)}T18:00`, `${day(-1)}T19:00`),
   ev('e7', 'Kestrel P2', 'Build week', day(2), day(4)),
   ev('e9', 'Kestrel P2', 'Sled test week', `${day(7)}T08:00`, `${day(12)}T18:00`, { location: 'Northfield' }),
-  ev('e8', 'Work', 'Lunch with Priya', `${day(2)}T12:30`, `${day(2)}T13:30`, { location: 'Canteen' }),
+  ev('e8', 'Work', 'Lunch with Priya', `${day(2)}T12:30`, `${day(2)}T13:30`, { location: 'Canteen', attendees: [PRIYA] }),
 ];
 
 let next = 100;

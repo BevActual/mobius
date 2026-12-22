@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -40,6 +40,7 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const app = (): Locator => shell().locator('.ct-view');
+const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
 const people = (): Locator => app().getByRole('listbox', { name: 'People' });
 const side = (): Locator => shell().getByRole('complementary', { name: 'Contacts' }).or(shell().locator('.ct-side'));
 const undo = () => shell().getByRole('button', { name: 'Undo', exact: true }).first().click();
@@ -68,7 +69,7 @@ test('a card shows its address and photo, and an edit changes only its own lines
   await expect.poll(() => cardView.locator('img.ct-avatar').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(96);
   await shot('contacts-card.png');
 
-  await cardView.getByRole('button', { name: 'Edit' }).click();
+  await bar().getByRole('button', { name: 'Edit' }).click();
   const form = app().getByRole('form', { name: 'Edit Priya Raman' });
   await form.getByRole('textbox', { name: 'Job title' }).fill('Head of parts');
   await form.getByRole('button', { name: 'Add phone' }).click();
@@ -94,7 +95,7 @@ test('a card shows its address and photo, and an edit changes only its own lines
 
 test('a new person is added, birthdays coming up are listed, and duplicates merge and split again with Undo', async () => {
   await start();
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Person' }).click();
+  await bar().getByRole('button', { name: 'Add a person' }).click();
   const form = app().getByRole('form', { name: 'New contact' });
   await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Lena Fischer');
   await form.getByRole('button', { name: 'Add email' }).click();
@@ -134,7 +135,7 @@ test('a .vcf file is brought in once, people are exported, deleted and put back'
   fs.writeFileSync(vcf, card(['FN:Tom Berg', 'EMAIL:tom@berg.example']) + card(['FN:Sam Okafor again', 'EMAIL:sam@okafor.example']) + card(['FN:Ida Holm', 'TEL:+46 8 123 456']));
   for (const round of [1, 2]) {
     const chooser = shell().waitForEvent('filechooser');
-    await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+    await runTool(shell(), 'Bring in contacts…');
     await (await chooser).setFiles(vcf);
     await expect(app().getByRole('status')).toContainText(round === 1 ? 'Brought in 2 contacts to Contacts (1 was already here)' : 'Brought in 0 contacts to Contacts (3 were already here)');
   }
@@ -143,7 +144,7 @@ test('a .vcf file is brought in once, people are exported, deleted and put back'
   await people().getByRole('option', { name: /Ana Lima/ }).click();
   await people().getByRole('option', { name: /Ida Holm/ }).click({ modifiers: ['Control'] });
   await expect(app().getByLabel('Chosen people')).toContainText('2 people chosen');
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Export' }).click();
+  await runTool(shell(), 'Export 2 people');
   const exported = path.join(userData, 'workspace', 'Exports', 'Contacts.vcf');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const text = fs.readFileSync(exported, 'utf8');
@@ -181,7 +182,7 @@ test('a nickname, an anniversary and related people are kept, and people you wri
 
   // Nickname, anniversary and a related person, written as a phone's vCard reads them.
   await people().getByRole('option', { name: /Priya Raman/ }).click();
-  await app().getByRole('article', { name: 'Priya Raman' }).getByRole('button', { name: 'Edit' }).click();
+  await bar().getByRole('button', { name: 'Edit' }).click();
   const form = app().getByRole('form', { name: 'Edit Priya Raman' });
   await form.getByRole('textbox', { name: 'Nickname' }).fill('Pri');
   await form.getByRole('combobox', { name: 'Anniversary month' }).selectOption({ label: new Date(2000, 5, 1).toLocaleDateString(undefined, { month: 'long' }) });

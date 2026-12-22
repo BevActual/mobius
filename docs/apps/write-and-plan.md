@@ -99,6 +99,9 @@ unless it is overdue.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.
+- **The bar** has **Add**, and with a task picked, or several (Ctrl or Shift click), Done, Date, Flag, Move and Delete.
+  Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
+  subtasks.
 - **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
   colour and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
@@ -176,7 +179,9 @@ Your calendars by day, week or month.
   "Lunch fri 1pm". Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.
-- **The toolbar** holds Back, Today and Forward, and Day, Week, Month and Year; the title says the week's number. When Mobius
+- **The bar** has **Add** (say the event in words, or press Q) and, once an event is picked, Edit, Duplicate, Move,
+  Record and Delete. **Join** comes first when it has a call. Over the calendar are Today, Back and Forward, and
+  Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
 - **Events** are a soft tint of their calendar's colour with a 3px edge in it; today's date is an ink badge, and the red

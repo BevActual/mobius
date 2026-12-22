@@ -248,26 +248,31 @@ test('a panel pops out to float over the page, moves and sizes there, and docks 
   await shell().getByRole('menuitem', { name: 'Pop out' }).click();
   await expect(floating).toBeVisible();
   await expect(docked).toHaveCount(0);
-  // The window's menus open over it, never under it.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  const menu = shell().getByRole('menu', { name: 'Panels' });
+  // The bar's menus open over it, never under it: moved down and to the right, it is where Sort opens.
+  const grip = (await floating.locator('.ui-panel-head').boundingBox())!;
+  await shell().mouse.move(grip.x + 30, grip.y + grip.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(grip.x + 230, grip.y + grip.height / 2 + 80, { steps: 6 });
+  await shell().mouse.up();
+  await shell().getByRole('button', { name: /^Sort by: / }).click();
+  const menu = shell().getByRole('menu', { name: 'Sort by' });
+  await expect(menu).toBeVisible();
   const box = (await menu.boundingBox())!;
   const over = (await shell().locator('.ui-float').boundingBox())!;
   const x = Math.max(box.x, over.x) + 4, y = Math.max(box.y, over.y) + 4;
   expect(x < box.x + box.width && y < box.y + box.height && x < over.x + over.width && y < over.y + over.height).toBe(true);
-  expect(await shell().evaluate(([px, py]) => Boolean(document.elementFromPoint(px!, py!)?.closest('[role="menu"]')), [x, y])).toBe(true);
+  expect(await shell().evaluate(([px, py]) => Boolean(document.elementFromPoint(px!, py!)?.closest('.ui-menu')), [x, y])).toBe(true);
   await shell().keyboard.press('Escape');
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await expect(menu).toHaveCount(0);
   // Its header moves it, its corner sizes it, and both are kept.
   const card = shell().locator('.ui-float');
   const before = (await card.boundingBox())!;
   const head = (await floating.locator('.ui-panel-head').boundingBox())!;
   await shell().mouse.move(head.x + 30, head.y + head.height / 2);
   await shell().mouse.down();
-  await shell().mouse.move(head.x + 330, head.y + head.height / 2 + 60, { steps: 6 });
+  await shell().mouse.move(head.x - 170, head.y + head.height / 2 + 60, { steps: 6 });
   await shell().mouse.up();
-  await expect.poll(async () => Math.round((await card.boundingBox())!.x - before.x)).toBe(300);
+  await expect.poll(async () => Math.round((await card.boundingBox())!.x - before.x)).toBe(-200);
   const moved = (await card.boundingBox())!;
   await shell().mouse.move(moved.x + moved.width - 4, moved.y + moved.height - 4);
   await shell().mouse.down();

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, goToSection } from './harness';
+import { launch, openSettings, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -24,8 +24,12 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 const page = (): Locator => shell().locator('.calendar-page');
-/** Calendar's controls in the toolbar: where to go, the view, and quick add when it is open. */
-const tools = (): Locator => shell().getByRole('group', { name: 'Calendar' });
+/** Calendar's tools in the one-row bar. */
+const bar = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
+/** The tools in the bar, by name, in order. */
+const inBar = () => bar().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')));
+/** What stands over the calendar: where to go, the view, and quick add when it is open. */
+const tools = (): Locator => shell().getByRole('group', { name: 'Calendar view' });
 const file = (name: string) => path.join(userData, 'workspace', 'calendar', `${name}.ics`);
 const pad = (n: number) => String(n).padStart(2, '0');
 const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -373,7 +377,7 @@ test('an event opens in a popover beside it, and the event picked out is duplica
   const review = (title = 'Budget review') => page().getByRole('button', { name: new RegExp(`^${title}, ${span('11:00', '12:00')}`) });
   // In a week beside the Mobius panel, an hour-long block still says when it starts; the New event tool is named.
   await expect(review().locator('.cal-event-when')).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'New event', exact: true })).toHaveText('Event');
+  await expect(shell().getByRole('button', { name: 'Add an event', exact: true })).toHaveAttribute('title', /^Add an event \(Q\)/);
 
   // A popover, not a sheet over a dimmed window; a press elsewhere keeps what was typed.
   await review().click();
@@ -559,10 +563,8 @@ test('today beside the work is a piece in other apps: its events, the next day, 
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTART:${ics(today())}T110000\r\nDTEND:${ics(today())}T120000\r\nSUMMARY:Budget review\r\nLOCATION:Room 4\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
-  // Window › Today beside the work; then another app.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('button', { name: 'Today beside the work' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  // More › Today beside the work; then another app.
+  await runTool(shell(), 'Today beside the work');
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell().keyboard.press('Enter');
@@ -584,9 +586,7 @@ test('today beside the work is a piece in other apps: its events, the next day, 
   await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Budget review');
   await shell().keyboard.press('Escape');
   // The menu item puts it away again.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('button', { name: 'Today beside the work' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell(), 'Today beside the work');
   await expect(piece).toHaveCount(0);
 });
 
@@ -601,25 +601,23 @@ test('an event\'s menu shows its day beside the work', async () => {
   await expect(piece.getByRole('button', { name: /^Budget review/ })).toBeVisible();
 });
 
-test('the top bar’s tabs: a picked event brings its actions beside Today and the views, and Duplicate copies it', async () => {
+test('a picked event brings its tools to the bar, and Duplicate copies it', async () => {
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T150000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  const bar = shell().locator('.context-strip');
-  const event = bar.getByRole('group', { name: 'Event', exact: true });
-  await expect(event).toHaveCount(0);
+  await expect(bar().getByRole('button', { name: 'Duplicate' })).toHaveCount(0);
   // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('dialog', { name: 'Edit event' })).toHaveCount(0);
-  await expect(event.getByRole('button', { name: 'Duplicate' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
+  await expect.poll(inBar).toEqual(['Add an event', 'Edit', 'Duplicate', 'Move to a calendar', 'Record meeting', 'Delete the event']);
+  await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-event.png') });
   }
-  await event.getByRole('button', { name: 'Duplicate' }).click();
+  await bar().getByRole('button', { name: 'Duplicate' }).click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
 });
 
