@@ -113,7 +113,9 @@ move (0.8 s to 19 s over 8 renames, sent to the Builder) and about 0.65 s for a 
 `files-rename` took 17.3 s in 6 rounds. Three listings looked for a folder at a guessed path, and one step of 9.6 s
 wrote out all 20 moves (571 tokens): the `rename` option inside `files.move` was not used. The first rounds of
 `files-rename`, `doc-summary` and `sheet-question` took 3.9 to 4.6 s where most later ones took under 1 s; those tasks
-were offered a different set of tools, so the likely cause is that the model read its whole prompt again (not measured).
+were offered a different set of tools, and the model server's log shows it read the
+whole prompt again (11,000 to 13,600 tokens in 2.8 to 3.4 s), even the half that was the same. A round that only added to
+the prompt read 24 tokens in 83 ms.
 
 What changed, still to be measured on the PC:
 
@@ -125,3 +127,6 @@ What changed, still to be measured on the PC:
 - `due` and `when` of a task can be today or tomorrow. A refusal had cost the task in `tasks-from-note`.
 - `sheets.write` says to read the sheet first when the change depends on it, and `web.search` to look in the notes first
   for what the person may have kept. Both tasks were wrong in that run.
+- On Home, with a window of 32,000 tokens or more, Sheets' tools are always offered (2,300 tokens), and photos named
+  together with a file, folder, rename or move do not bring in the photo editing tool. Every task of the suite is now
+  offered the same tools.

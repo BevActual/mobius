@@ -347,6 +347,11 @@ pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("contacts", &["contacts", "mail", "messages"]),
 ];
 const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
+/// Offered on Home as well when the window has room (`ROOMY_WINDOW`). Bringing them in only when a message names a
+/// sheet costs more than having them: a model on this computer may read its whole request again when the tools
+/// change (13,600 tokens, 3.3 s on Qwen3.5 9B), and reads tools that stay the same only once.
+const ROOMY_HOME_TOOLS: &[&str] = &["sheets"];
+const ROOMY_WINDOW: usize = 32_000;
 /// Offered in every app: the workspace's files (notes, docs, slides and boards are files), the search of the notes,
 /// what to remember, and checking what was made (look.check, facts.check).
 pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory", "look", "facts"];
@@ -375,6 +380,10 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["chart", "graph"], "sheets"),
 ];
 
+/// With one of these words a photo is a file to move or name, not a picture to edit: Files' tools do it, and they are
+/// always offered.
+const FILE_WORDS: &[&str] = &["file", "files", "folder", "folders", "rename", "move"];
+
 /// The kinds of tools the person's own words name (not what was read or attached for them).
 pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let own = text.split(READS_OPEN).next().unwrap_or(text);
@@ -382,6 +391,9 @@ pub fn kinds_named(text: &str) -> Vec<&'static str> {
     let words: Vec<&str> = own.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
     let mut kinds: Vec<&'static str> = NAMED_KINDS.iter().filter(|(names, _)| words.iter().any(|w| names.contains(w))).map(|(_, kind)| *kind).collect();
     kinds.dedup();
+    if words.iter().any(|w| FILE_WORDS.contains(w)) {
+        kinds.retain(|k| *k != "photos");
+    }
     kinds
 }
 
@@ -1216,10 +1228,13 @@ impl Engine {
         // everyday ones and those the conversation used or added, and adds others as it needs them. On a small window
         // this keeps the conversation its room; on any model it makes each request shorter, so it starts sooner.
         let (outside, extra, held): (Vec<_>, Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
-            let base: Vec<&str> = kinds_for_app(turn.setup.app.as_deref()).into_iter().chain(ALWAYS_TOOLS.iter().copied()).collect();
+            let app = turn.setup.app.as_deref();
+            let at_home = !APP_TOOLS.iter().any(|(id, _)| Some(*id) == app);
+            let roomy = if at_home && self.budget.context_tokens >= ROOMY_WINDOW { ROOMY_HOME_TOOLS } else { &[] };
+            let base: Vec<&str> = kinds_for_app(app).into_iter().chain(ALWAYS_TOOLS.iter().copied()).chain(roomy.iter().copied()).collect();
             let (outside, rest): (Vec<_>, Vec<_>) = outside.into_iter().partition(|t| base.contains(&kind_of(&t.name).as_str()));
-            // A model on this computer reads its request again from the first word that changed. So what every turn has
-            // comes first, then the kinds this conversation brought in, and last the list of what is held back.
+            // A model on this computer reads its request again when what it read before has changed: from there on, or,
+            // for some, all of it. So what every turn has comes first, then the kinds this conversation brought in, and last the list of what is held back.
             let so_far = kinds_so_far(&turn.messages);
             let place = |t: &mobius_core::core::ToolSpec| so_far.iter().position(|k| *k == kind_of(&t.name));
             let (mut extra, held): (Vec<_>, Vec<_>) = rest.into_iter().partition(|t| place(t).is_some());
