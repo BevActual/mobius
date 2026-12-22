@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { graphRows, lanesIn, onThisBranch } from './code-graph';
+import { childrenFirst, graphRows, lanesIn, onThisBranch } from './code-graph';
 
 const c = (id: string, ...parents: string[]) => ({ id, parents });
 
@@ -33,6 +33,12 @@ describe('the graph beside History', () => {
     }
     // The last commit's parent is past the end of the list: its line goes on.
     expect(rows.at(-1)!.below).toHaveLength(1);
+  });
+
+  it('puts every commit above those it was made from, and keeps git\'s order otherwise', () => {
+    const ids = (list: { id: string }[]) => list.map((x) => x.id).join('');
+    expect(ids(childrenFirst([c('m', 'b', 'f'), c('a'), c('f', 'a'), c('b', 'a')]))).toBe('mfba');
+    expect(ids(childrenFirst([c('x', 'a'), c('y', 'a'), c('a', 'gone')]))).toBe('xya');
   });
 
   it('draws nothing to a parent that was listed first', () => {

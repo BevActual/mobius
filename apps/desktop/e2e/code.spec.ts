@@ -2073,6 +2073,8 @@ test('History draws how branches left and came back, and starts or switches a br
   await expect(here.locator(':scope > li')).toHaveCount(5);
   await expect(here.locator(':scope > li').first()).toContainText('mainv1Merge rates');
   await expect(here.locator(':scope > li').first().locator('.code-graph g')).toHaveCount(2);
+  // These commits share a second or two, yet the first of them is always last.
+  await expect(here.locator(':scope > li').last()).toContainText('Start');
   // Every branch: a commit of another one can be brought in, or its branch switched to.
   await history.getByRole('combobox', { name: 'Commits on' }).click();
   await shell().getByRole('option', { name: 'All branches' }).click();

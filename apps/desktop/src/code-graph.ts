@@ -9,6 +9,21 @@ export interface GraphRow { lane: number; colour: number; above: GraphLine[]; be
 
 interface Lane { waits: string; colour: number }
 
+/** The same commits with every one above those it was made from. Git goes by the clock, so commits made in the same
+ * second (a rebase's, say) can come the wrong way round; otherwise its order stays. */
+export function childrenFirst<C extends Pick<CodeCommit, 'id' | 'parents'>>(commits: readonly C[]): C[] {
+  const children = new Map(commits.map((c) => [c.id, 0]));
+  for (const c of commits) for (const p of c.parents ?? []) if (children.has(p)) children.set(p, children.get(p)! + 1);
+  const left = [...commits];
+  const out: C[] = [];
+  while (left.length > 0) {
+    const [next] = left.splice(Math.max(0, left.findIndex((c) => children.get(c.id) === 0)), 1);
+    out.push(next!);
+    for (const p of next!.parents ?? []) if (children.has(p)) children.set(p, children.get(p)! - 1);
+  }
+  return out;
+}
+
 export function graphRows(commits: readonly Pick<CodeCommit, 'id' | 'parents'>[]): GraphRow[] {
   const lanes: (Lane | null)[] = [];
   const drawn = new Set<string>();

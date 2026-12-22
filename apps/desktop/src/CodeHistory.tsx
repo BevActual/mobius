@@ -1,7 +1,7 @@
 // History, in Code's bottom dock: the commits of a branch, of one file or of every branch, with the lines that join them.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure, type CodeBranch, type CodeCommit } from '@mobius/shared';
-import { graphRows, lanesIn, onThisBranch, type GraphRow } from './code-graph';
+import { childrenFirst, graphRows, lanesIn, onThisBranch, type GraphRow } from './code-graph';
 import { relativeTime } from './relative-time';
 import { Button, Select } from './ui';
 import type { CodeState } from './useCode';
@@ -93,7 +93,7 @@ export function HistoryPanel({ code, ask }: { code: CodeState; /** From the edit
     if (!project || !window.mobius.code?.history) return undefined;
     let on = true;
     setCommits(null);
-    void window.mobius.code.history(project, file ?? undefined, file === null ? other ?? undefined : undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
+    void window.mobius.code.history(project, file ?? undefined, file === null ? other ?? undefined : undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? childrenFirst(got.commits) : []); });
     return () => { on = false; };
   }, [code.project, key, file, other]);
   const every = file === null && other === ALL;
