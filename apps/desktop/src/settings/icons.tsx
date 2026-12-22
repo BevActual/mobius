@@ -32,4 +32,12 @@ export const SECTION_ICONS: Record<SectionId, ReactNode> = {
   about: <><circle cx="10" cy="10" r="7" /><path d="M10 9v4.5M10 6.5v.01" /></>,
 };
 
-export const SectionIcon = ({ id }: { id: SectionId }) => <svg className="settings-nav-icon" viewBox="0 0 20 20" aria-hidden="true">{SECTION_ICONS[id]}</svg>;
+/** Each section's tile, in one of the app colours (tokens.css); an app's section has its app's own. */
+const TILE: Record<SectionId, string> = {
+  general: 'agent', appearance: 'tasks', notifications: 'calendar', keyboard: 'agent', launcher: 'agent', sessions: 'messages', advanced: 'agent',
+  model: 'code', providers: 'docs', local: 'messages', usage: 'slides', safety: 'slides', schedules: 'calendar', voice: 'cad', memory: 'studio',
+  connections: 'docs', apps: 'skills', extensions: 'skills', browser: 'browser', sync: 'rooms', mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages',
+  privacy: 'docs', about: 'agent',
+};
+
+export const SectionIcon = ({ id }: { id: SectionId }) => <svg className="settings-nav-icon" viewBox="0 0 20 20" aria-hidden="true" style={{ background: `var(--app-${TILE[id]})` }}>{SECTION_ICONS[id]}</svg>;
