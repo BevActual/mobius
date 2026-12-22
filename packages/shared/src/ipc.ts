@@ -1329,6 +1329,10 @@ export interface MobiusBridge {
     set(change: Partial<AppearanceSettings>): Promise<AppearanceSettings>;
     onChange(listener: (value: AppearanceSettings) => void): () => void;
   };
+  /** Settings Mobius changed because the person asked (settings_tools.rs), for the Undo that is shown. */
+  settingsByMobius?: {
+    onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
+  };
   models: {
     hardware(): Promise<Hardware | null>;
     local(): Promise<LocalEntry[]>;
@@ -3166,6 +3170,9 @@ export type ChatFont = 'system' | 'serif' | 'mono';
 export type TextDirection = 'auto' | 'ltr' | 'rtl';
 export type Density = 'comfortable' | 'compact';
 export type ToolSteps = 'show' | 'hide-finished';
+/** One setting Mobius changed when asked: which file it is in, its name, and its value before and after. */
+export interface SettingByMobius { in: 'appearance' | 'preferences'; setting: string; name: string; before: unknown; after: unknown }
+
 export interface AppearanceSettings {
   theme: ThemeChoice;
   zoom: number;
