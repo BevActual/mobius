@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, openSettings, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -284,7 +284,7 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
   await tools().getByRole('radio', { name: 'Week' }).click();
   // Accounts are added on Calendar's own page in Settings (Apps › Calendar), so the sidebar holds only calendars.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await goToSection(shell(), 'Apps');
   await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Add a calendar account…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Add a calendar account' });
@@ -321,7 +321,7 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
 
   // Removed in Settings, after asking once more.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await goToSection(shell(), 'Apps');
   await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Remove Holidays' }).click();
   await shell().getByRole('list', { name: 'Calendar accounts' }).getByRole('button', { name: 'Remove', exact: true }).click();

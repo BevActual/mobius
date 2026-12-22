@@ -139,11 +139,14 @@ export function permissionOf(approval: ApprovalModeChoice, apply: boolean): Perm
 /** Best fit (Instrument, Control 3): the model picker's default, which sends a short question to the quick model chosen
  * in Settings and everything else to the chat model. Kept on this computer. */
 const BEST_FIT_KEY = 'mobius.bestFit';
+/** Said when Best fit is turned on or off, so the message box and Settings agree. */
+export const BEST_FIT_EVENT = 'mobius:best-fit';
 export function loadBestFit(): boolean {
   try { return window.localStorage.getItem(BEST_FIT_KEY) !== '0'; } catch { return true; }
 }
 export function saveBestFit(on: boolean): void {
   try { window.localStorage.setItem(BEST_FIT_KEY, on ? '1' : '0'); } catch { /* Not kept. */ }
+  window.dispatchEvent(new Event(BEST_FIT_EVENT));
 }
 
 /** The longest message Best fit still counts as a short question. */

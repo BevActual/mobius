@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { goTo, goToPlace, launch, startFixture, views, type Fixture, type Launched, openSettings, resizeWindow } from './harness';
+import { goTo, goToPlace, launch, startFixture, views, type Fixture, type Launched, openSettings, resizeWindow, goToSection } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -156,7 +156,7 @@ test('the agent panel’s width and mode survive a restart, and the settings pag
   await openSettings(shell());
   const page = shell().getByRole('region', { name: 'Settings' });
   await expect(page).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
+  await goToSection(shell(), 'Appearance');
   await page.locator('.settings-group[aria-label="Layout"]').scrollIntoViewIfNeeded();
   await expect(page.getByText('Now: 500 px.')).toBeVisible();
   await page.getByRole('button', { name: 'Reset size' }).click();

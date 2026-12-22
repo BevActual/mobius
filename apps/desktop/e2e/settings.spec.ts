@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched } from './harness';
+import { choose, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -41,16 +41,16 @@ const openSettings = async () => {
   await expect(page()).toBeVisible();
 };
 const go = async (section: string, subpage?: string) => {
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click();
+  await goToSection(shell(), section);
   if (subpage) await page().locator(`.settings-group[aria-label="${subpage}"]`).scrollIntoViewIfNeeded();
 };
 const visibleViews = async () => (await views(mobius!.app)).filter((v) => v.visible);
 const allowAlways = async (tool: string) => shell().getByRole('group', { name: `Approval needed: ${tool}` }).getByRole('button', { name: 'Always allow' }).click();
 
-test('every added app has its own page under All apps: what Mobius may do there, its options, and its accounts', async () => {
+test('every added app has its own page under Apps: what Mobius may do there, its options, and its accounts', async () => {
   await start([]);
   await openSettings();
-  await go('All apps');
+  await go('Apps');
   const list = page().getByRole('list', { name: 'Apps' });
   await expect(list.getByRole('button', { name: /^Calendar/ })).toBeVisible();
   await list.getByRole('button', { name: /^Calendar/ }).click();
@@ -134,7 +134,7 @@ test('Settings opens as an app: its sections in the sidebar, the page name in th
 test('an app chosen from the launcher while Settings is open is the one that shows', async () => {
   await start([]);
   await openSettings();
-  await go('Keyboard');
+  await go('Keyboard and shortcuts');
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
   await shell().keyboard.press('Enter');
@@ -147,24 +147,28 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await start([]);
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
-  // As in System Settings: sections with icons under headings, search at the top of the sidebar.
-  await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
+  // Sections with icons in groups, search at the top of the sidebar.
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard and shortcuts', 'AI model', 'What Mobius can do', 'Voice', 'What Mobius remembers', 'Accounts', 'Apps', 'Browser', 'Sync and backup', 'Privacy', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
-  await go('Approvals and safety');
+  await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Approvals', 'Activity']);
-  await go('Memory');
-  await expect(page().getByRole('heading', { name: 'What Mobius remembers' })).toBeVisible();
-  await go('Models');
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Capabilities', 'Listening', 'Speaking', 'This computer']);
-  // The chat model is a pop-up of what the gateways offer; the server's address is in Gateways, Custom server.
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Approvals', 'Activity', 'More in What Mobius can do']);
+  await go('What Mobius remembers');
+  await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
+  await go('AI model');
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['How Mobius picks', 'Pictures and sound', 'More in AI model']);
+  // The chat model is a pop-up of what the services offer; the server's address is in AI services, Custom server.
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
-  await go('Gateways');
+  // Less used pages are a row on the page they belong to, which stays marked in the sidebar and leads back.
+  await page().getByRole('button', { name: 'AI services', exact: true }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('AI model › AI services');
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('AI model');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   await expect(page().getByLabel('Server address')).toHaveValue(model!.url);
-  await go('Keyboard');
+  await page().locator('.settings-crumb').getByRole('button', { name: 'AI model' }).click();
+  await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
+  await go('Keyboard and shortcuts');
   await expect(page().getByText('Ctrl+K')).toBeVisible();
 });
 
@@ -208,7 +212,7 @@ test('the arrow keys move through search results, and each section opens at its 
 test('Keyboard lists the keys Mobius keeps, and Little Mobius no longer shares Ctrl+Shift+M with showing Mobius', async () => {
   await start([]);
   await openSettings();
-  await go('Keyboard');
+  await go('Keyboard and shortcuts');
   await expect(page().getByRole('button', { name: 'Show or hide Mobius beside the work: Ctrl+Shift+M, cannot be changed' })).toBeDisabled();
   await expect(page().getByTestId('keys-littleMobius')).toHaveText('Not set');
   // A shortcut can't take one of them.
@@ -238,7 +242,7 @@ test('Back and Forward go between the sections visited, and Escape while typing 
   await forward.click();
   await expect(title).toHaveText('Appearance');
   // A new section after going back drops what was ahead, as in a browser.
-  await go('Keyboard');
+  await go('Keyboard and shortcuts');
   await expect(forward).toBeDisabled();
   // Typing in a field, Escape leaves the field and Settings stays; the next Escape closes it.
   await go('Advanced');
@@ -254,7 +258,7 @@ test('Back and Forward go between the sections visited, and Escape while typing 
 test('settings back up to a file in Exports, a backup loads back, and Reset settings asks first', async () => {
   await start([]);
   await openSettings();
-  await go('Advanced', 'Back up and reset');
+  await go('Sync and backup', 'Back up and reset');
   await page().getByRole('button', { name: 'Save a backup' }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved in Files as Exports/Mobius settings' })).toBeVisible();
   // The file it saved loads back: every value in it is one Mobius knows.
@@ -316,7 +320,7 @@ test('approvals: what you allowed for good is listed, and removing it makes the 
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant').last()).toHaveText('one');
   await openSettings();
-  await go('Approvals and safety', 'Approvals');
+  await go('What Mobius can do', 'Approvals');
   const list = page().getByRole('list', { name: 'Always allowed' });
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list).toContainText('clock.read');
@@ -334,7 +338,7 @@ test('activity lists what was asked, allowed and run, in plain words and never w
   await shell().getByRole('group', { name: 'Approval needed: clock.now' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toHaveText('done');
   await openSettings();
-  await go('Approvals and safety', 'Activity');
+  await go('What Mobius can do', 'Activity');
   const rows = page().getByRole('list', { name: 'Activity log' });
   await expect(rows).toContainText('Asked you about clock.read');
   await expect(rows).toContainText('You allowed clock.read');
@@ -437,7 +441,7 @@ test('Advanced: at the step limit Mobius answers with what it found', async () =
 test('Model: changing the model name is used by the next request', async () => {
   await start([says(['ok'])]);
   await openSettings();
-  await go('Gateways');
+  await go('AI services');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   await page().getByLabel('Model', { exact: true }).fill('another-model');
   await page().getByRole('button', { name: 'Save' }).click();
@@ -460,16 +464,16 @@ test('About shows the versions, the core, and where the data is', async () => {
 test('the approvals page lists everything that is asked about every time, including acting on web pages', async () => {
   await start([]);
   await openSettings();
-  await go('Approvals and safety', 'Approvals');
+  await go('What Mobius can do', 'Approvals');
   const row = page().locator('[data-setting="safety.approvals.each-time"]');
   await expect(row).toContainText('Running commands');
   await expect(row).toContainText('clicking or typing on a web page');
 });
 
-test('Models, Listening and Speaking (Voice folded in): who listens and who speaks are saved, checked, and still there after a restart', async () => {
+test('Voice: who listens and who speaks are saved, checked, and still there after a restart', async () => {
   await start([]);
   await openSettings();
-  await go('Models', 'Listening');
+  await go('Voice', 'Listening');
   // The chat model's server in these tests is a plain OpenAI-format one, so listening through it is offered.
   await expect(page().getByRole('combobox', { name: 'Listen with' })).toHaveText('Chat server');
   // Listening on this computer: the one-time download and the accuracy (Moonshine first), and no speech model to name.
@@ -491,7 +495,7 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   // Not running: the test says so, with the address.
   await page().getByRole('button', { name: 'Try listening' }).click();
   await expect(page().locator('.settings-group[aria-label="Listening"]').getByRole('alert')).toContainText('127.0.0.1:9');
-  await go('Models', 'Speaking');
+  await go('Voice', 'Speaking');
   // On this computer, Mobius's own voice is the one offered, with no voice list. Its voice box waits until it is set up.
   await choose(page(), 'Speak with', 'This computer (free)');
   await expect(page().getByRole('combobox', { name: 'Voice on this computer' })).toHaveText("Mobius's voice (expressive)");
@@ -499,9 +503,9 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   await expect(page().getByRole('switch', { name: 'Listen back' })).toHaveCount(0);
   await expect(page().getByRole('combobox', { name: 'Voice', exact: true })).toHaveCount(0);
   await choose(page(), 'Speak with', 'ElevenLabs');
-  await expect(page().getByText('ElevenLabs needs its key, added in Gateways.')).toBeVisible();
+  await expect(page().getByText('ElevenLabs needs its key, added in AI model, AI services.')).toBeVisible();
   await page().getByRole('button', { name: 'Try speaking' }).click();
-  await expect(page().locator('.settings-group[aria-label="Speaking"]').getByRole('alert')).toContainText('Gateways');
+  await expect(page().locator('.settings-group[aria-label="Speaking"]').getByRole('alert')).toContainText('AI services');
   // The field saves itself when you leave it.
   await page().getByRole('textbox', { name: 'Voice', exact: true }).fill('Rachel');
   await page().getByRole('textbox', { name: 'Voice', exact: true }).blur();
@@ -512,10 +516,10 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' }, userData });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await openSettings();
-  await go('Models', 'Listening');
+  await go('Voice', 'Listening');
   await expect(page().getByRole('combobox', { name: 'Listen with' })).toHaveText('Speech server on this computer');
   await expect(page().getByRole('textbox', { name: 'Listening server address' })).toHaveValue('http://127.0.0.1:9/v1');
-  await go('Models', 'Speaking');
+  await go('Voice', 'Speaking');
   await expect(page().getByRole('combobox', { name: 'Speak with' })).toHaveText('ElevenLabs');
   await expect(page().getByRole('textbox', { name: 'Voice', exact: true })).toHaveValue('Rachel');
 });
@@ -639,7 +643,7 @@ test('search at the top of the sidebar finds settings by their old names too', a
   await openSettings();
   const search = shell().getByRole('searchbox', { name: 'Search settings' });
   await search.fill('providers');
-  await expect(page().getByRole('list', { name: 'Search results' })).toContainText('Gateways');
+  await expect(page().getByRole('list', { name: 'Search results' })).toContainText('AI services');
   await search.fill('kokoro');
   await page().getByRole('button', { name: /Voice model/ }).click();
   await expect(page().locator('.settings-group[aria-label="Speaking"]')).toBeVisible();
@@ -689,13 +693,13 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   const ana = list.getByRole('button', { name: /ana@gmail\.com/ });
   await expect(ana).toContainText('Not on for any app');
   // Model plans and connectors each have their own card below.
-  await expect(page().getByRole('heading', { name: 'Model Plans' })).toBeVisible();
-  await expect(page().getByRole('list', { name: 'Model plans' })).toBeVisible();
+  await expect(page().getByRole('heading', { name: 'AI plans and keys' })).toBeVisible();
+  await expect(page().getByRole('list', { name: 'AI plans and keys' })).toBeVisible();
   await expect(page().getByRole('list', { name: 'Connectors' })).toBeVisible();
   await expect(page().getByRole('button', { name: 'Find more in Store' })).toBeVisible();
 
   await ana.click();
-  await expect(page().locator('.settings-crumb')).toHaveText('Connections › Accounts › ana@gmail.com');
+  await expect(page().locator('.settings-crumb')).toHaveText('Accounts › ana@gmail.com');
   await expect(page().getByRole('heading', { name: 'ana@gmail.com' })).toBeVisible();
   await expect(page().getByText('Google · Connected')).toBeVisible();
   const apps = page().getByRole('list', { name: 'Apps' });

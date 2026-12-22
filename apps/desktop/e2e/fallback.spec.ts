@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -39,7 +39,7 @@ const log = (): Locator => shell().getByRole('log', { name: 'Conversation' });
 const openServer = async () => {
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Gateways', exact: true }).click();
+  await goToSection(shell(), 'AI services');
   await page().getByRole('button', { name: 'Custom server…' }).click();
 };
 

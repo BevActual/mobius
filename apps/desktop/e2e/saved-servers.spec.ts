@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 
@@ -21,7 +21,7 @@ test.afterEach(async () => {
 test('the server in use can be saved under a name, switched away from and back to, and removed', async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell, 'AI services');
   await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await sheet.getByRole('textbox', { name: 'Name for this server' }).fill('Bench');
@@ -39,7 +39,7 @@ test('the server in use can be saved under a name, switched away from and back t
 test('an empty name cannot be saved', async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell, 'AI services');
   await shell.getByRole('button', { name: 'Save current server…' }).click();
   const sheet = shell.getByRole('dialog', { name: 'Save the current server' });
   await expect(sheet.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();

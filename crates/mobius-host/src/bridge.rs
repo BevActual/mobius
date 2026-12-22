@@ -687,7 +687,7 @@ pub struct Bridge {
     music: crate::music::Music,
     /// The local Mobius space's homeserver, fetched and started the first time the space opens.
     homeserver: Arc<crate::homeserver::Homeserver>,
-    /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Models.
+    /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Voice.
     device_voice: Arc<crate::voice_local::DeviceVoice>,
     /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
     device_sound: Arc<crate::sound_local::DeviceSound>,
@@ -1916,11 +1916,11 @@ impl Bridge {
                 }
                 Err(error) => json!({ "ok": false, "error": error }),
             }),
-            // Settings, Models: try the server chosen for listening or speaking, as it is set now.
+            // Settings, Voice: try the server chosen for listening or speaking, as it is set now.
             ("voice", "test") => Ok(self.voice_test(arg(0).as_str().unwrap_or(""))),
-            // Settings, Models, This computer: whether a speech server answers at the saved address. Nothing is installed.
+            // Settings, Voice, this computer: whether a speech server answers at the saved address. Nothing is installed.
             ("voice", "local") => Ok(self.voice_local(arg(0).as_str().unwrap_or(""))),
-            // Settings, Models, This computer (free): the program and the chosen model, downloaded and checked against
+            // Settings, Voice, this computer (free): the program and the chosen model, downloaded and checked against
             // their pinned SHA-256s. Remove takes them all off again.
             // Making sounds on this computer (sound_local.rs): set up from Music's Make place.
             ("sound", "status") => Ok(self.device_sound.status()),
@@ -4264,26 +4264,26 @@ impl Bridge {
         });
     }
 
-    /// The image model chosen in Settings, Models, Images: its gateway's address, its key and its name.
+    /// The image model chosen in Settings, AI model, Pictures: its gateway's address, its key and its name.
     fn image_model(&self) -> Result<(String, Option<String>, String), String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
-        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, Models, Images.")?;
+        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
         let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
-            return Err(format!("The key for {} is gone. The person can add it again in Settings, Gateways.", provider.name));
+            return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
     }
 
-    /// The listening model chosen in Settings, Models, Listening: its gateway's address, key and the model.
+    /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
         let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
         let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
-            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, Gateways.", provider.name));
+            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, AI services.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
     }
@@ -4896,14 +4896,14 @@ impl Bridge {
 
     /// Settings > Providers. A key goes in and is never given back; it is only ever sent to its provider's address.
     /// Turn a recording into words with the service chosen for listening, then its fallback. Nothing chosen says so,
-    /// with `setup` so the window can point to Settings, Models.
+    /// with `setup` so the window can point to Settings, Voice.
     /// A meeting's part names its meeting, so listening on this computer can say who spoke.
     fn listen(&self, bytes: &[u8], mime: &str, meeting: Option<&str>) -> Value {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model) = (s("listenWith"), s("listenFallback"), s("listenUrl"), s("dictationModel"));
         let model = if model.is_empty() { "whisper-1".to_owned() } else { model };
-        let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Models.", "setup": true });
+        let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Voice.", "setup": true });
         let mut device_unset = None;
         for with in crate::voice::order(&first, &fallback) {
             let got = match with {
@@ -4914,7 +4914,7 @@ impl Bridge {
                 "local" => crate::voice::transcribe_local(&url, &model, bytes, mime),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::transcribe_elevenlabs(&base, &key, &model, bytes, mime),
-                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to listen with it.", "setup": true }),
+                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to listen with it.", "setup": true }),
                 },
                 _ => continue,
             };
@@ -5004,7 +5004,7 @@ impl Bridge {
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         self.device_voice.set_tune(&prefs["speakTune"]);
         self.device_voice.set_check(prefs["speakCheck"].as_bool().unwrap_or(true), &self.listener_used());
-        let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
+        let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Voice.", "setup": true });
         let order = crate::voice::order(&first, &fallback);
         let alone = order.len() == 1;
         let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&plain) {
@@ -5032,7 +5032,7 @@ impl Bridge {
                 "local" => crate::voice::speak_local(&url, &model, &voice, &plain, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &plain, speed),
-                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to speak with it.", "setup": true }),
+                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to speak with it.", "setup": true }),
                 },
                 _ => continue,
             };
@@ -5107,7 +5107,7 @@ impl Bridge {
                 Err(e) => failed(format!("{e} Is the speech server running at {url}?")),
             },
             "elevenlabs" => {
-                let Some(key) = self.providers.key("elevenlabs") else { return failed("Add an ElevenLabs key in Gateways first.") };
+                let Some(key) = self.providers.key("elevenlabs") else { return failed("Add an ElevenLabs key in Settings, AI services first.") };
                 let address = self.providers.address("elevenlabs").unwrap_or_default();
                 match reach(&address, Some(("xi-api-key", key))) {
                     Ok(status) if (200..300).contains(&status) => json!({ "ok": true, "message": "ElevenLabs accepted the key." }),
@@ -5248,7 +5248,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
                 result
             }
-            // Settings, Models, Images: the image models on gateways with a key, and choosing one.
+            // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
                 let choices: Vec<Value> = crate::images::MODELS
                     .iter()
@@ -5275,7 +5275,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, Models, Listening: the listening models on gateways with a key, and choosing one (or none).
+            // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
             "hearingModels" => {
                 let choices: Vec<Value> = crate::hearing::MODELS
                     .iter()
@@ -5368,7 +5368,7 @@ impl Bridge {
                 let (Some(id), Some(model)) = (text(0), text(1)) else { return failed("Choose a provider and a model.") };
                 let Some(provider) = crate::providers::find(id) else { return failed("That provider is not known.") };
                 if provider.voice_only {
-                    return failed(format!("{} is for voice only: choose it in Settings, Models.", provider.name));
+                    return failed(format!("{} is for voice only: choose it in Settings, Voice.", provider.name));
                 }
                 let key = p.key(id);
                 if provider.needs_key && key.is_none() {
@@ -6266,7 +6266,7 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             // Generative fill: the picture as shown, the part to change, and what goes there, sent to the image model
-            // chosen in Settings, Models, Images. Photo keeps the answer as a picture placed over the photo.
+            // chosen in Settings, AI model, Pictures. Photo keeps the answer as a picture placed over the photo.
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()
@@ -6798,7 +6798,7 @@ impl Bridge {
                     });
                     Ok(match base {
                         Some(url) => crate::code_suggest::suggest(&url, f, before, after),
-                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, Models." }),
+                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, AI model." }),
                     })
                 }
                 _ => Err(need()),

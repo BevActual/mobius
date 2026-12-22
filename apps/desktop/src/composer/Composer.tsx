@@ -34,7 +34,7 @@ import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
@@ -81,7 +81,7 @@ export interface ComposerProps {
   onAsked?: (spoken: boolean) => void;
   /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
   onHeard?: () => void;
-  /** Settings, Models, for when nothing is set up to listen. */
+  /** Settings, Voice, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
   started?: boolean;
@@ -148,7 +148,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const [mode, setMode] = useChatMode();
   // Permission: the approval mode, with Apply changes as Review changes that keeps each turn at once.
   const [apply, setApplyState] = useState(loadApply);
-  // Settings › Approvals and safety sets the same choice; follow it there too.
+  // Settings › What Mobius can do sets the same choice; follow it there too.
   useEffect(() => {
     const read = () => setApplyState(loadApply());
     window.addEventListener(APPLY_EVENT, read);
@@ -172,6 +172,12 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const preferences = usePreferences();
   // Best fit: short questions go to the quick model chosen in Settings. Without one it changes nothing, so it is off.
   const [bestFitOn, setBestFitOn] = useState(loadBestFit);
+  // Settings › AI model has the same switch.
+  useEffect(() => {
+    const read = () => setBestFitOn(loadBestFit());
+    window.addEventListener(BEST_FIT_EVENT, read);
+    return () => window.removeEventListener(BEST_FIT_EVENT, read);
+  }, []);
   const quickName = (preferences.value.quickModel ?? '').split('|')[1] ?? '';
   const bestFit = bestFitOn && quickName !== '';
   const chooseBestFit = (on: boolean) => { setBestFitOn(on); saveBestFit(on); };

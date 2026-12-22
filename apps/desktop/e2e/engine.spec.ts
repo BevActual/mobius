@@ -1,6 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 import { startGithub, type GithubFixture } from './github-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32', 'Mobius installs its own engine on Windows in the Tauri shell');
@@ -23,9 +23,9 @@ const page = (): Locator => mobius!.shell.getByRole('region', { name: 'Settings'
 
 async function openThisComputer(): Promise<Locator> {
   await openSettings(mobius!.shell);
-  await mobius!.shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
-  await page().locator('.settings-group[aria-label="This computer"]').scrollIntoViewIfNeeded();
-  return page().locator('[data-setting="model.local.engine"]');
+  await goToSection(mobius!.shell, 'Models on this computer');
+  await page().locator('.settings-group[aria-label="Models on this computer"]').scrollIntoViewIfNeeded();
+  return page().locator('[data-setting="local.local.engine"]');
 }
 
 test('Mobius installs its own llama.cpp for this computer, shows what it found, and needs nothing else', async () => {
