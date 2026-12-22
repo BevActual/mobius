@@ -194,10 +194,31 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   39 to 70 s, listening and copying included, with 1.85 GB of memory at its peak and none of it held afterwards. A
   masked villain, a bubbly young woman, a grandmother and a goblin each then read a line that Parakeet wrote down with one
   wrong letter in all. A mask, a radio or a hall in the description is added as an effect. Each asking makes another take.
+- **Quicker and lighter** (0.8.0; Andrew, 2026-12-22: "blazingly fast lifelike and light on resources"). The same model
+  and the same weights, so the same voice. `scripts/voice-nano-parts.py` makes its files; numbers are 2 threads of a
+  cloud processor, before and after:
+
+  | | 0.7.0 | 0.8.0 |
+  |---|---|---|
+  | Loading | 3.3-4.3 s | 1.0 s |
+  | A 4 s line | 3.3-3.8 s | 3.0-3.2 s |
+  | Memory at its highest (a 6 s line) | 809 MB | 485 MB |
+  | Download | 392 MB | 340 MB |
+
+  - Loading: onnxruntime (up to 1.31) takes longer than in proportion as a graph grows, so the decoder is cut in three
+    and the parts load side by side. The step from noise to sound was in the graph twice; now it is once, run twice.
+  - Speaking: the language model multiplies in whole numbers (9 ms a token, from 15) and remembers the voice, so a line
+    starts at its text. Parakeet wrote down 59 of 64 short lines word for word, and 49 before (some of that is luck).
+  - Memory: the embeddings are read from the disk a few rows at a time, the weights are mapped from one file, and
+    nothing is kept from one line for the next. Between lines about 200 MB is its own and the rest can be taken back.
+  - Tried and left out: one move instead of two (a quarter less time in the decoder, but a little less like the voice: CAM++
+    0.858 against 0.885, and no better on words), a shorter voice prompt (less like the voice), an 8-bit decoder and
+    two-dimensional convolutions (no quicker).
 
 ## Next
 
-- Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
+- Tags in what Mobius says aloud (Talk and Live), and Nano handing over a long line's sound as it is made.
+- onnxruntime 1.32 loads large graphs properly; take it when sherpa-onnx does.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
   were names.

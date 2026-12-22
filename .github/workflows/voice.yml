@@ -14,6 +14,7 @@ on:
     paths:
       - crates/mobius-voice/**
       - scripts/voice-nano-check.mjs
+      - scripts/voice-nano-parts.py
       - crates/mobius-host/src/voice_local.rs
       - .github/workflows/voice.yml
 
@@ -41,8 +42,8 @@ env:
   NANO_GRAPHS: embed_tokens_fp16 language_model_q4f16 conditional_decoder_q4 speech_encoder_q4f16
   # Qwen3-TTS 1.7B VoiceDesign (Apache-2.0), at a fixed revision: makes a new voice from a description.
   DESIGNER: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/resolve/5ecdb67327fd37bb2e042aab12ff7391903235d3
-  # The same files as Mobius downloads them (each graph in one file), pinned in crates/mobius-host/src/voice_local.rs.
-  NANO_PUBLISHED: https://github.com/BevActual/mobius/releases/download/voice-0.5.0
+  # The Studio voice as Nano describes it, pinned in crates/mobius-host/src/voice_local.rs.
+  STUDIO_VOICE: https://github.com/BevActual/mobius/releases/download/voice-0.5.0/nano-studio.nanovoice
   # The Studio voice's recording, which Nano speaks in (Mobius's own studio-voice-0.1.0 prerelease).
   STUDIO_REF: https://github.com/BevActual/mobius/releases/download/studio-voice-0.1.0/ref.wav
 
@@ -88,17 +89,31 @@ jobs:
           curl -sSfL -o speakers/four-speakers.wav "$SPEAKERS/0-four-speakers-zh.wav"
           curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf -
           curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf -
-      # The conversion's own files (570 MB), for the test that describes a recording: on Linux only. All three read lines
-      # with the published files below.
-      - name: Fetch Nano
-        if: ${{ runner.os == 'Linux' }}
+      # The conversion's own files (570 MB), made into the ones Mobius downloads (scripts/voice-nano-parts.py). The test
+      # that describes a recording needs the speech encoder too: on Linux only.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Make Nano's files
         run: |
-          mkdir -p "$RUNNER_TEMP/models/nano/onnx" && cd "$RUNNER_TEMP/models/nano"
-          curl -sSfL -o tokenizer.json "$NANO/tokenizer.json"
-          curl -sSfL -o studio.wav "$STUDIO_REF"
-          for g in $NANO_GRAPHS; do curl -sSfL -o "onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL -o "onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"; done
-          echo "MOBIUS_NANO=$RUNNER_TEMP/models/nano" >> "$GITHUB_ENV"
-          echo "MOBIUS_NANO_VOICE=$RUNNER_TEMP/models/nano/studio.wav" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/models/original/onnx" && cd "$RUNNER_TEMP/models/original"
+          for g in $NANO_GRAPHS; do
+            case "$g" in speech_encoder*) [ "$RUNNER_OS" = Linux ] || continue ;; esac
+            curl -sSfL -o "onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL -o "onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"
+          done
+          pip install --quiet onnx==1.20.0
+          cd "$GITHUB_WORKSPACE"
+          python scripts/voice-nano-parts.py "$RUNNER_TEMP/models/original" "$RUNNER_TEMP/models/nano"
+          cd "$RUNNER_TEMP/models/nano"
+          curl -sSfL -o nano-tokenizer.json "$NANO/tokenizer.json"
+          curl -sSfL -o nano-studio.nanovoice "$STUDIO_VOICE"
+          if [ "$RUNNER_OS" = Linux ]; then
+            curl -sSfL -o studio.wav "$STUDIO_REF"
+            python -c 'import onnx, sys; onnx.save_model(onnx.load(sys.argv[1], load_external_data=True), sys.argv[2], save_as_external_data=False)' ../original/onnx/speech_encoder_q4f16.onnx nano-speech_encoder_q4f16.onnx
+            echo "MOBIUS_NANO=$RUNNER_TEMP/models/nano" >> "$GITHUB_ENV"
+            echo "MOBIUS_NANO_VOICE=$RUNNER_TEMP/models/nano/studio.wav" >> "$GITHUB_ENV"
+          fi
+          rm -r "$RUNNER_TEMP/models/original"
       - name: Test, writing down a recording, telling speakers apart and reading a sentence aloud
         env:
           MOBIUS_VOICE_MODELS: ${{ runner.temp }}/models/sherpa-onnx-whisper-tiny.en
@@ -113,14 +128,12 @@ jobs:
           answer=$(echo '{"id":1,"op":"ping"}' | "target/${{ matrix.target }}/release/${{ matrix.exe }}")
           echo "$answer"
           echo "$answer" | grep -q '"ok":true'
-      # Mobius's voice, run as Mobius runs it: the published files, one line after another, with and without
+      # Mobius's voice, run as Mobius runs it: the files it downloads, one line after another, with and without
       # listening back. Built is not the same as run, and most people are on Windows.
       - name: Speak as Mobius does
         run: |
-          mkdir -p "$RUNNER_TEMP/models/published" && cd "$RUNNER_TEMP/models/published"
-          for f in nano-embed_tokens_fp16.onnx nano-language_model_q4f16.onnx nano-conditional_decoder_q4.onnx nano-tokenizer.json nano-studio.nanovoice; do curl -sSfL -o "$f" "$NANO_PUBLISHED/$f"; done
           cd "$GITHUB_WORKSPACE"
-          node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/published" "$RUNNER_TEMP/models/$MOONSHINE"
+          node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/nano" "$RUNNER_TEMP/models/$MOONSHINE"
 
   # What people already have: the published program and files that crates/mobius-host/src/voice_local.rs pins, each
   # checked against its pin, speaking on Windows and macOS. No build, so it answers in a few minutes.
@@ -270,15 +283,14 @@ jobs:
           curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf - $(for f in duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin; do echo "$SUPERTONIC/$f"; done)
           for f in $SUPERTONIC/*; do mv "$f" "supertonic-$(basename "$f")"; done
           rmdir $SUPERTONIC
-          # Chatterbox Nano: each graph with its weights put inside it, so each is one file (the conversion keeps them
-          # in a side file found by name, which a renamed download would lose). Nothing else in them changes.
+          # Chatterbox Nano, made smaller and quicker by our own script; the speech encoder only has its weights put
+          # inside it, so it is one file (the conversion keeps them in a side file).
           mkdir -p ../nano/onnx
           curl -sSfL -o ../nano/tokenizer.json "$NANO/tokenizer.json"
           for g in $NANO_GRAPHS; do curl -sSfL -o "../nano/onnx/$g.onnx" "$NANO/onnx/$g.onnx"; curl -sSfL -o "../nano/onnx/$g.onnx_data" "$NANO/onnx/$g.onnx_data"; done
           pip install --quiet onnx==1.20.0
-          for g in $NANO_GRAPHS; do
-            python3 -c 'import onnx, sys; onnx.save_model(onnx.load(sys.argv[1], load_external_data=True), sys.argv[2], save_as_external_data=False)' "../nano/onnx/$g.onnx" "nano-$g.onnx"
-          done
+          python3 ../scripts/voice-nano-parts.py ../nano .
+          python3 -c 'import onnx, sys; onnx.save_model(onnx.load(sys.argv[1], load_external_data=True), sys.argv[2], save_as_external_data=False)' ../nano/onnx/speech_encoder_q4f16.onnx nano-speech_encoder_q4f16.onnx
           cp ../nano/tokenizer.json nano-tokenizer.json
           ls -la
           sha256sum *
@@ -303,16 +315,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Describe the Studio voice for Nano
         run: |
-          mkdir -p nano1/onnx
-          for g in $NANO_GRAPHS; do cp "out/nano-$g.onnx" "nano1/onnx/$g.onnx"; done
-          cp out/nano-tokenizer.json nano1/tokenizer.json
           curl -sSfL -o studio.wav "$STUDIO_REF"
           # The Studio voice's moods (crates/mobius-voice/moods: the Studio voice itself, made calm, excited, friendly
           # and serious), whose delivery Nano follows while the voice stays its own.
           moods="calm excited friendly serious"
           command -v ffmpeg > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
           for m in $moods; do ffmpeg -loglevel error -y -i "crates/mobius-voice/moods/studio-$m.flac" "mood-$m.wav"; done
-          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/nano1" "$GITHUB_WORKSPACE/studio.wav" $(for m in $moods; do echo "$GITHUB_WORKSPACE/mood-$m.wav"; done))
+          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE/studio.wav" $(for m in $moods; do echo "$GITHUB_WORKSPACE/mood-$m.wav"; done))
           mv studio.wav.nanovoice out/nano-studio.nanovoice
           for m in $moods; do mv "mood-$m.wav.nanovoice" "out/nano-mood-$m.nanovoice"; done
           sha256sum out/nano-*.nanovoice
@@ -336,12 +345,12 @@ jobs:
             (cd crates/mobius-voice && SID=$sid SENTENCES_FILE="$GITHUB_WORKSPACE/line.txt" cargo run --locked --release --example bench -- speak kokoro "$GITHUB_WORKSPACE/kokoro-$accent" "$GITHUB_WORKSPACE/clip-$id" 4 > /dev/null)
             mv "clip-$id/kokoro-0.wav" "clips/$id.wav"
           done
-          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/nano1" $(for v in $voices; do echo "$GITHUB_WORKSPACE/clips/${v%%:*}.wav"; done))
+          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/out" $(for v in $voices; do echo "$GITHUB_WORKSPACE/clips/${v%%:*}.wav"; done))
           for v in $voices; do id=${v%%:*}; mv "clips/$id.wav.nanovoice" "out/nano-voice-$id.nanovoice"; done
           # The voices made from a description (crates/mobius-voice/voices), described the same way.
           mkdir -p designed
           for f in crates/mobius-voice/voices/*.flac; do ffmpeg -loglevel error -y -i "$f" "designed/$(basename "$f" .flac).wav"; done
-          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/nano1" "$GITHUB_WORKSPACE"/designed/*.wav)
+          (cd crates/mobius-voice && cargo run --locked --release --example nano -- voice "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE"/designed/*.wav)
           for f in designed/*.wav.nanovoice; do mv "$f" "out/nano-voice-$(basename "$f" .wav.nanovoice).nanovoice"; done
           sha256sum out/nano-voice-*.nanovoice
       # Each licence goes beside what it covers, all kept in the repository (crates/mobius-voice/licences says
@@ -380,7 +389,7 @@ jobs:
           tag="voice-$version"
           cd out
           sha256sum *
-          notes="mobius-voice $version: listening on this computer with Moonshine, Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Chatterbox Nano, Supertonic or Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The moonshine-* files are Moonshine v2 English by Moonshine AI (MIT, https://github.com/moonshine-ai/moonshine), quantised as sherpa-onnx exports it. The supertonic-* files are Supertonic 3 by Supertone (code MIT; weights BigScience OpenRAIL-M, https://huggingface.co/Supertone/supertonic-3, whose use restrictions apply to them: LICENSE-supertonic-model.txt), int8 as sherpa-onnx exports it. The nano-* files are Chatterbox Nano by Resemble AI (MIT, https://huggingface.co/ResembleAI/chatterbox-nano) as owensong converted it to ONNX (MIT, https://huggingface.co/owensong/chatterbox-nano-ONNX, revision 4a66d7da), each graph with its weights put inside it; nano-studio.nanovoice is the Studio voice (studio-voice-0.1.0's ref.wav) described for it, and nano-mood-* the same voice in four moods (crates/mobius-voice/moods), and nano-voice-* its base voices, described for it: nineteen each a line read by one of Kokoro's English voices, and fifteen made from a written description by Qwen3-TTS 1.7B VoiceDesign (Apache-2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign; crates/mobius-voice/voices). The design-* files are that same VoiceDesign model, which makes a new voice from a description, turned into 4-bit and 8-bit ONNX by scripts/voice-designer.py. The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-voice $version: listening on this computer with Moonshine, Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Chatterbox Nano, Supertonic or Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The moonshine-* files are Moonshine v2 English by Moonshine AI (MIT, https://github.com/moonshine-ai/moonshine), quantised as sherpa-onnx exports it. The supertonic-* files are Supertonic 3 by Supertone (code MIT; weights BigScience OpenRAIL-M, https://huggingface.co/Supertone/supertonic-3, whose use restrictions apply to them: LICENSE-supertonic-model.txt), int8 as sherpa-onnx exports it. The nano-* files are Chatterbox Nano by Resemble AI (MIT, https://huggingface.co/ResembleAI/chatterbox-nano) as owensong converted it to ONNX (MIT, https://huggingface.co/owensong/chatterbox-nano-ONNX, revision 4a66d7da), cut into parts that load quicker, with the weights in nano-weights.bin and nano-embeddings.f16, by scripts/voice-nano-parts.py; nano-studio.nanovoice is the Studio voice (studio-voice-0.1.0's ref.wav) described for it, and nano-mood-* the same voice in four moods (crates/mobius-voice/moods), and nano-voice-* its base voices, described for it: nineteen each a line read by one of Kokoro's English voices, and fifteen made from a written description by Qwen3-TTS 1.7B VoiceDesign (Apache-2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign; crates/mobius-voice/voices). The design-* files are that same VoiceDesign model, which makes a new voice from a description, turned into 4-bit and 8-bit ONNX by scripts/voice-designer.py. The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
