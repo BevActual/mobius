@@ -14,6 +14,15 @@ so a half-filled form isn't lost, and the next Esc closes Settings.
 
 ![Settings in Mobius, on the AI model section](../readme/apps/settings.png)
 
+## Change a setting by asking
+
+Tell Mobius what you want: "make the text bigger", "use dark mode", "no sounds after nine". It changes the setting, says
+what it is now, and **Undo** puts it back.
+
+This covers how Mobius looks, when it notifies you, how it speaks, the clock and week, the morning brief and
+suggestions. Everything else you change yourself: your permission and what Mobius may do in each app, privacy, accounts,
+AI models and keys. **Tell me when it needs you** also stays with you, so Mobius can't silence its own questions.
+
 ## The sections
 
 | Section | What it holds | Explained in |
