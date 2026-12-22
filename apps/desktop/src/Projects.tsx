@@ -454,7 +454,7 @@ export function ProjectRules({ projects, project: p, noun = 'project' }: { proje
       {!open && <p className="proj-row proj-rules-summary"><span className="proj-row-title">{summary}</span></p>}
       {open && (
         <>
-          <p className="proj-row-note">How much Mobius may do in each app here. Paying, sending, deleting and commands always ask.</p>
+          <p className="proj-row-note">How much Mobius may do in each app here. Paying, sending, deleting and commands keep their own, stricter rules.</p>
           <ul className="proj-rows proj-rules" role="list">
             {apps.map((app) => (
               <li key={app} className="proj-row">

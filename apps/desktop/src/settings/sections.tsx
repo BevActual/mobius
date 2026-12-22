@@ -618,7 +618,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <Choice label="Permission" name="approval-mode" value={permission.id} options={PERMISSION_CHOICES} onChange={choosePermission} />
         <p className="srow-text" data-testid="approval-mode-help">{PERMISSION_HELP[permission.id]}</p>
       </Row>
-      <Row path={path('app-access')} title="What Mobius may do in each app" description="For each app: follow your permission, always ask you, or off. Paying, sending, deleting and running commands ask in every mode." highlight={highlight === 'app-access'}>
+      <Row path={path('app-access')} title="What Mobius may do in each app" description="For each app: follow your permission, always ask you, or off. Paying, sending, deleting and running commands keep their own, stricter rules, under Asked every time." highlight={highlight === 'app-access'}>
         <div className="access-all" role="group" aria-label="Every app at once">
           <span>Set every app to</span>
           {ACCESS_OPTIONS.map((o) => (
@@ -637,7 +637,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
             </div>
           ))}
         </div>
-        <p className="srow-text">Clicking or typing on a web page, deleting, running commands and reading secrets always ask, whatever you choose here. Off also holds when approvals are off.</p>
+        <p className="srow-text">Nothing here loosens what is asked every time, such as deleting files, running commands or typing on a web page. Off holds even in Auto.</p>
       </Row>
       <Row path={path('computer-use')} title="Other programs on this computer" description="Let Mobius read and use other programs' windows, not only its own apps. The same switch is the screen button beside the message box." highlight={highlight === 'computer-use'}>
         <Toggle label="Let Mobius use this computer" checked={preferences.computerUse} onChange={(computerUse) => void onPreferences({ computerUse })} />
@@ -647,7 +647,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
       <Row path={path('each-time')} title="Asked every time" description="Some actions can only ever be allowed one use at a time." highlight={highlight === 'each-time'}>
-        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms always ask, and cannot be set to always allow. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
+        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms ask each time, and cannot be set to always allow. Two things you turn on yourself make exceptions: Auto runs commands that only look, and Run everything answers some of these for you in one chat. Under Auto, sending or sharing that passes Mobius’s check counts down four seconds first, so you can stop it. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
   );
