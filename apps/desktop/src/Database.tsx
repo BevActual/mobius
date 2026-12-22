@@ -335,7 +335,7 @@ interface GridHead {
   adding: ReactNode;
 }
 
-function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [] }: { columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
+function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [], raw }: { /** What a statement gave, as the database says it: an empty cell reads NULL. */ raw?: boolean; columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
   const decimals = columns.map((_, j) => columnDecimals(rows, j));
   const table = useRef<HTMLTableElement>(null);
   // The active cell takes focus when it moves, and again when typing into it ends, if the grid had it.
@@ -375,7 +375,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
               const typing = edit?.editing?.row === i && edit.editing.col === j;
               const active = edit?.active.row === i && edit.active.col === j;
               return (
-                <td key={j} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} title={typeof v === 'string' && v.length > 40 ? v.slice(0, 2000) : undefined}
+                <td key={j} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} aria-label={v === null && !raw && !typing ? 'Empty' : undefined} title={typeof v === 'string' && v.length > 40 ? v.slice(0, 2000) : undefined}
                   tabIndex={edit ? (active ? 0 : -1) : undefined}
                   onMouseDown={edit && !typing ? () => edit.setActive({ row: i, col: j }) : undefined}
                   onDoubleClick={edit && !typing ? () => edit.setEditing({ row: i, col: j }) : undefined}
@@ -394,7 +394,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
                     // Finished from the keyboard, the cell keeps focus, so the keys go on working in the grid.
                     if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
                     if (text !== null) void edit.save(i, j, text);
-                  }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : showCellIn(v, decimals[j] ?? 0); })()}
+                  }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : raw && v === null ? 'NULL' : showCellIn(v, decimals[j] ?? 0); })()}
                 </td>
               );
             })}</tr>
@@ -474,7 +474,7 @@ function RecordPanel({ row }: { row: RecordRow | null }) {
         return (
           <label key={`${row.key}:${j}:${editText(v)}`} className="db-record-field">
             <span>{c}</span>
-            <input defaultValue={editText(v)} placeholder={v === null ? 'NULL' : undefined} readOnly={!row.save} data-kind={v === null ? 'null' : typeof v}
+            <input defaultValue={editText(v)} placeholder={v === null ? 'Empty' : undefined} readOnly={!row.save} data-kind={v === null ? 'null' : typeof v}
               onBlur={(e) => { if (row.save && e.currentTarget.value !== editText(v)) row.save(j, e.currentTarget.value); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.currentTarget.value = editText(v); } }} />
           </label>
@@ -598,11 +598,11 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     saveValue: (i, j, value) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, value),
     menu: (e, row, col) => { e.preventDefault(); const at = 'clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const b = e.currentTarget.getBoundingClientRect(); return { x: b.left + 8, y: b.bottom }; })(); setMenu({ ...at, row, col }); },
   } : undefined;
-  // Text only, with each item's keys: there is no standard icon for Set to NULL, so none of the items has one.
+  // Text only, with each item's keys: there is no standard icon for Clear, so none of the items has one.
   const items = (m: CellMenu): ContextMenuItem[] => [
     { label: `Edit ${columns[m.col]}`, keys: 'Enter', run: () => setEditing({ row: m.row, col: m.col }) },
     { label: 'Copy value', keys: 'Ctrl+C', run: () => void navigator.clipboard?.writeText(editText(rows[m.row]![m.col] ?? null)) },
-    { label: 'Set to NULL', keys: 'Delete', disabled: rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
+    { label: 'Clear', keys: 'Delete', disabled: rows[m.row]![m.col] === null, run: () => setNull(m.row, m.col) },
     { label: 'Delete row', keys: 'Ctrl+Delete', danger: true, separated: true, run: () => removeRow(m.row) },
   ];
   // A new row opens its first cell for typing once it is on the page.
@@ -1049,7 +1049,7 @@ function SqlView({ db, placeholder }: { db: DatabasesState; placeholder: string 
         {r?.ok && r.columns.length > 0 && (
           <>
             <p className="db-status" role="status">{r.rows.length === 1 ? '1 row' : `${r.rows.length.toLocaleString()} rows`}{r.truncated ? ' (the first ones only)' : ''} · {r.ms} ms</p>
-            <Grid columns={r.columns} rows={r.rows} />
+            <Grid raw columns={r.columns} rows={r.rows} />
           </>
         )}
       </div>

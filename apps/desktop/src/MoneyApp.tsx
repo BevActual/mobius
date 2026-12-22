@@ -11,7 +11,7 @@ import type { NotesState } from './useNotes';
 import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
-import { csvRows, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
+import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, type Subscription } from './money-logic';
 import './money-app.css';
 
@@ -818,6 +818,9 @@ const COLUMN_PARTS: { key: keyof Pick<CsvColumns, 'date' | 'payee' | 'amount' | 
   { key: 'date', label: 'Date' }, { key: 'payee', label: 'Payee' }, { key: 'amount', label: 'Amount' }, { key: 'debit', label: 'Money out' }, { key: 'credit', label: 'Money in' }, { key: 'memo', label: 'Memo' },
 ];
 
+/** "Mar 4, 2026": the month in words, so a day and month read the wrong way round shows at once. */
+const dayWords = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
 function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book: Book; txns: readonly Txn[]; file: { name: string; text: string }; account: string | null; onClose: () => void; onBringIn: (to: Account, isNew: boolean, fresh: readonly Incoming[]) => void }) {
   // A statement read as it is (OFX/QFX or QIF), rather than columns to check.
   const qif = useMemo(() => !isOfx(file.text) && isQif(file.text), [file.text]);
@@ -831,6 +834,11 @@ function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book:
   });
   const [newName, setNewName] = useState(() => (ofx?.account ? `Account ${ofx.account.slice(-4)}` : file.name.replace(/\.[^.]+$/, '').slice(0, 40)));
   const read = useMemo(() => (ofx ? { txns: ofx.txns, skipped: [] as number[] } : readCsvRows(rows, cols)), [ofx, rows, cols]);
+  // The choices are out of the way when the file was read whole, and open when a part was not found, a row was left out,
+  // or its dates could be read either way round (no day after the 12th).
+  const [asked] = useState(() => !ofx && (cols.date < 0 || cols.payee < 0 || (cols.amount < 0 && cols.debit < 0) || !read.txns.length || read.skipped.length > 0 || datesUnsure(rows, cols)));
+  // Money only ever coming in is most likely a card's statement, which writes what was spent as positive.
+  const onlyIn = read.txns.length > 1 && read.txns.every((t) => t.amount > 0);
   const existing = to === 'new' ? [] : txns.filter((t) => t.account === to);
   const { fresh, duplicates } = newOnes(read.txns, existing);
   const names = new Map(book.categories.map((c) => [c.id, c.name]));
@@ -843,7 +851,7 @@ function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book:
   const differentCurrency = ofx?.currency && ofx.currency !== book.currency;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Bring in ${file.name}`} wide
-      description={qif ? 'A QIF file: its dates, amounts and payees are read as they are.' : ofx ? 'An OFX statement: its dates, amounts and bank ids are read as they are.' : 'Check the columns: the preview below shows how the rows will be read.'}
+      description={qif ? 'A QIF file: its dates, amounts and payees are read as they are.' : ofx ? 'An OFX statement: its dates, amounts and bank ids are read as they are.' : asked ? 'Check how the dates, payees and amounts are read below.' : 'Here is how it will come in.'}
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={fresh.length === 0 || (to === 'new' && !newName.trim())} onClick={go}>Bring in {fresh.length}</Button></>}>
       <div className="money-import">
         <div className="money-form-row">
@@ -855,7 +863,24 @@ function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book:
           </label>
           {to === 'new' && <label><span>New account's name</span><input value={newName} onChange={(e) => setNewName(e.target.value)} /></label>}
         </div>
+        {!ofx && (cols.flip || onlyIn) && <Checkbox label="These are payments, not money coming in (a card statement)" checked={cols.flip} onChange={(flip) => setCols({ ...cols, flip })} />}
+        <p className="money-import-count" role="status">
+          {fresh.length} to bring in{duplicates ? ` · ${duplicates} already here` : ''}{read.skipped.length ? ` · ${read.skipped.length} row${read.skipped.length === 1 ? '' : 's'} not read` : ''}
+          {differentCurrency ? ` · this file is in ${ofx!.currency}, the book in ${book.currency}` : ''}
+        </p>
+        {fresh.length > 0 && (
+          <table className="money-table money-preview" aria-label="Preview">
+            <thead><tr><th scope="col">Date</th><th scope="col">Payee</th><th scope="col">Category</th><th scope="col" className="money-num">Amount</th></tr></thead>
+            <tbody>
+              {fresh.slice(0, 8).map((t, i) => (
+                <tr key={i}><td className="money-date">{dayWords(t.date)}</td><td className="money-payee">{t.payee}</td><td>{names.get(categoryFor(book, t.payee, t.amount)) ?? <span className="money-faint">Not filed</span>}</td><td className="money-num" data-in={t.amount > 0 || undefined}>{money(t.amount, book.currency, { sign: true })}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {!ofx && (
+          <details className="money-import-how" open={asked}>
+            <summary>Something wrong? Change how it is read</summary>
           <div className="money-import-cols" role="group" aria-label="Columns">
             {COLUMN_PARTS.filter((p) => (cols.amount >= 0 ? p.key !== 'debit' && p.key !== 'credit' : p.key !== 'amount')).map((p) => (
               <label key={p.key}><span>{p.label}</span>
@@ -881,22 +906,8 @@ function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book:
                 <option value=".">1,234.56</option><option value=",">1.234,56</option>
               </select>
             </label>
-            <Checkbox label="Money out is written as positive (a card statement)" checked={cols.flip} onChange={(flip) => setCols({ ...cols, flip })} />
           </div>
-        )}
-        <p className="money-import-count" role="status">
-          {fresh.length} to bring in{duplicates ? ` · ${duplicates} already here` : ''}{read.skipped.length ? ` · ${read.skipped.length} row${read.skipped.length === 1 ? '' : 's'} not read` : ''}
-          {differentCurrency ? ` · this file is in ${ofx!.currency}, the book in ${book.currency}` : ''}
-        </p>
-        {fresh.length > 0 && (
-          <table className="money-table money-preview" aria-label="Preview">
-            <thead><tr><th scope="col">Date</th><th scope="col">Payee</th><th scope="col">Category</th><th scope="col" className="money-num">Amount</th></tr></thead>
-            <tbody>
-              {fresh.slice(0, 8).map((t, i) => (
-                <tr key={i}><td className="money-date">{t.date}</td><td className="money-payee">{t.payee}</td><td>{names.get(categoryFor(book, t.payee, t.amount)) ?? <span className="money-faint">Not filed</span>}</td><td className="money-num" data-in={t.amount > 0 || undefined}>{money(t.amount, book.currency, { sign: true })}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          </details>
         )}
       </div>
     </Dialog>

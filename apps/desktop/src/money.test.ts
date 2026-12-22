@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
-import { csvRows, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
+import { csvRows, datesUnsure, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
 import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
@@ -104,6 +104,14 @@ describe('Bringing in a bank export', () => {
       { date: '2026-03-06', amount: -450, payee: 'PRET A MANGER #22', memo: '', ref: '' },
     ];
     expect(newOnes(incoming, have)).toEqual({ fresh: [incoming[2]], duplicates: 2 });
+  });
+
+  it('asks about dates only when they read either way round', () => {
+    const unsure = (...dates: string[]) => { const rows = [['Date', 'Payee', 'Amount'], ...dates.map((d) => [d, 'Shop', '-3.00'])]; return datesUnsure(rows, guessColumns(rows)); };
+    expect(unsure('03/04/2026', '05/06/2026')).toBe(true);
+    expect(unsure('03/04/2026', '25/06/2026')).toBe(false);
+    expect(unsure('2026-03-04')).toBe(false);
+    expect(unsure('04/04/2026')).toBe(false); // the same day either way
   });
 });
 

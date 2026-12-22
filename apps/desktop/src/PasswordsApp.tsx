@@ -188,6 +188,8 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
   const [withKey, setWithKey] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A key file is asked about only once the password alone did not open it, or its key file was taken away.
+  const [tried, setTried] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { setMaking(vaults.length === 0); }, [vaults.length]);
   useEffect(() => { setPassword(''); setAgain(''); setProblem(null); field.current?.focus(); }, [making]);
@@ -206,7 +208,7 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
     setPassword('');
     setAgain('');
     setProblem(p);
-    if (p) field.current?.focus();
+    if (p) { setTried(true); field.current?.focus(); }
   };
 
   return (
@@ -239,9 +241,9 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
                   Key file: {vaults[which]!.keyFile}{vaults[which]?.keyFileThere === false ? ' (not there now)' : ''}
                 </span>
                 <button type="button" className="pw-link" onClick={() => void pw.chooseKeyFile(which).then(setProblem)}>Change…</button>
-                <button type="button" className="pw-link" onClick={() => void pw.forgetKeyFile(which).then(setProblem)}>None</button>
+                <button type="button" className="pw-link" onClick={() => { setTried(true); void pw.forgetKeyFile(which).then(setProblem); }}>None</button>
               </>
-            ) : <button type="button" className="pw-link" onClick={() => void pw.chooseKeyFile(which).then(setProblem)}>It needs a key file too…</button>}
+            ) : tried && <button type="button" className="pw-link" onClick={() => void pw.chooseKeyFile(which).then(setProblem)}>It needs a key file too…</button>}
           </div>
         </>
       )}

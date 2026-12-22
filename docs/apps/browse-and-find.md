@@ -304,8 +304,8 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   in or checked.
 - **Key file**: a vault can need a key file as well as its main password, as in KeePass. When you make a vault, tick
   **Also lock it with a key file** and say where it goes (a USB stick, say); keep a copy somewhere safe, because
-  without it the vault cannot be opened. For a vault made elsewhere, **It needs a key file too…** under the password
-  chooses its key file; Passwords remembers where it is.
+  without it the vault cannot be opened. For a vault made elsewhere, **It needs a key file too…** shows under the password
+  when the password alone does not open it, and chooses its key file; Passwords remembers where it is.
 - **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
   under ⋯ > **Lock after…**), and when Mobius quits.
 - If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over

@@ -90,7 +90,7 @@ test('a CSV becomes a table to query; Mobius reads it without asking to change i
   const casaPrice = () => grid.getByRole('row', { name: /Casa Amora/ }).getByRole('gridcell').nth(2);
   await expect(casaPrice()).toContainText('199');
   await shell.keyboard.press('Delete');
-  await expect(casaPrice()).toHaveText('NULL');
+  await expect(casaPrice()).toHaveText('');
   await shell.keyboard.press('Control+z');
   await expect(casaPrice()).toContainText('199');
   await shell.keyboard.press('Enter');
@@ -706,7 +706,7 @@ test('cells copied from Sheets or Excel paste into the grid from the cell chosen
   });
   await expect(grid.getByRole('row')).toHaveCount(6);
   const cells = async () => (await grid.getByRole('row').allInnerTexts()).slice(1).map((r) => r.split('\t').map((c) => c.trim()).filter(Boolean).join(' | '));
-  await expect.poll(cells).toEqual(['Casa Amora | Booked | 9', 'LX Hotel | Booked | 44', 'Memmo | Maybe | 50', 'NULL | Sold out | 12', 'NULL | Booked | 7']);
+  await expect.poll(cells).toEqual(['Casa Amora | Booked | 9', 'LX Hotel | Booked | 44', 'Memmo | Maybe | 50', 'Sold out | 12', 'Booked | 7']);
   await expect(shell.getByText('Pasted 4 cells and 2 new rows')).toBeVisible();
   // One undo puts every cell back and takes the new rows away.
   await shell.getByRole('button', { name: 'Undo' }).last().click();

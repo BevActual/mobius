@@ -8,7 +8,7 @@ describe('database view', () => {
   });
 
   it('shows cells and copies rows as CSV', () => {
-    expect(showCell(null)).toBe('NULL');
+    expect(showCell(null)).toBe('');
     expect(showCell(1 / 3)).toBe('0.333333');
     expect(showCell(42)).toBe('42');
     expect(showCell('x'.repeat(400)).length).toBe(301);
@@ -65,7 +65,7 @@ describe('database view', () => {
     expect(columnDecimals([[1], [2]], 0)).toBe(0);
     expect(showCellIn(8420, 2)).toBe((8420).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     expect(showCellIn(12, 0)).toBe('12');
-    expect(showCellIn(null, 2)).toBe('NULL');
+    expect(showCellIn(null, 2)).toBe('');
   });
 
   it('changes rows by rowid, and keeps what was typed as the column\'s kind of value', () => {

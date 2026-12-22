@@ -97,6 +97,9 @@ td.money-num[data-in] { color: var(--success); }
 .money-accounts-edit > .ui-button { align-self: flex-start; }
 .money-import-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-2); align-items: end; }
 .money-import-cols .ui-check { grid-column: 1 / -1; justify-self: start; }
+.money-import-how > summary { width: fit-content; cursor: pointer; font-size: var(--fs-sm); color: var(--muted); }
+.money-import-how > summary:hover { color: var(--ink); }
+.money-import-how[open] > summary { margin-bottom: var(--sp-3); }
 .money-import-count { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .money-preview td { padding: 4px var(--sp-2); }
 .money-words { display: flex; flex-direction: column; gap: var(--sp-1); }

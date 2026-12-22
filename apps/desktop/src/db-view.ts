@@ -6,9 +6,9 @@ export const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')
 /** The query a table opens with: its first rows. */
 export const tableQuery = (table: string): string => `SELECT * FROM ${quoteIdent(table)} LIMIT 100;`;
 
-/** A cell as shown: nothing for NULL (marked apart), numbers as they are, text on one line. */
+/** A cell as shown: nothing when it is empty (SQL's results say NULL), numbers as they are, text on one line. */
 export function showCell(v: DbCell): string {
-  if (v === null) return 'NULL';
+  if (v === null) return '';
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6);
   return v.length > 300 ? `${v.slice(0, 300)}…` : v;
 }
