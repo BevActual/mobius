@@ -102,7 +102,7 @@ export interface PermissionInfo { id: Permission; name: string; short: string; h
 
 export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'each', name: 'Ask each time', short: 'Each time', hint: 'Mobius asks before every step', approval: 'manual' },
-  { id: 'review', name: 'Review changes', short: 'Review', hint: 'Changes show dashed until you keep them', approval: 'propose' },
+  { id: 'review', name: 'Review changes', short: 'Review', hint: 'You see each change, then keep it or not', approval: 'propose' },
   { id: 'apply', name: 'Apply changes', short: 'Apply', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
   { id: 'auto', name: 'Auto', short: 'Auto', hint: 'Runs on its own in apps you switched on', approval: 'smart' },
 ];

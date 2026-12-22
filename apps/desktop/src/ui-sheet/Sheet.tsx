@@ -484,7 +484,7 @@ function Composer() {
       <ChoiceMenu label="Permission" title="Permission" value={perm} onChange={setPerm} trigger={<Button kind="quiet" aria-label="Permission" icon={<Icon d={SHIELD} />}>{{ ask: 'Ask', review: 'Review', apply: 'Apply', auto: 'Auto' }[perm]} <span aria-hidden="true">⌄</span></Button>}
         choices={[
           { value: 'ask', label: 'Ask each time', meaning: 'Mobius asks before every step' },
-          { value: 'review', label: 'Review changes', meaning: 'Changes show dashed until you keep them' },
+          { value: 'review', label: 'Review changes', meaning: 'You see each change, then keep it or not' },
           { value: 'apply', label: 'Apply changes', meaning: 'Changes go in; Undo takes them back' },
           { value: 'auto', label: 'Auto', meaning: 'Runs on its own in apps you switched on' },
         ]} footer={[{ label: 'Always ask and never lists', run: () => {} }]} />

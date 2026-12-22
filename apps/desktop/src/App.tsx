@@ -199,6 +199,8 @@ import { Pane, SplitDivider } from './SplitView';
 import { type ClipPage, type WebSelectionAction } from './SelectionMenu';
 import { LearnPanel } from './LearnPanel'; // Learn (shell/learn-view)
 import { LESSONS } from './learn'; // Learn (shell/learn-view)
+import { Setup } from './Setup';
+import { setupOpens } from './setup-steps';
 import { clipToNotes } from './clip';
 import { loadPanes, savePanes, loadByMobius, saveByMobius, leavesSplit, companionFor, followPane, loadShare, saveShare } from './split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './ReviewBar';
@@ -1845,7 +1847,7 @@ export function App() {
     setLauncherOpen(true);
   }, []);
   const [hubOpen, setHubOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   const [taskFocus, setTaskFocus] = useState(0);
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
@@ -2649,6 +2651,13 @@ export function App() {
     if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
+  // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
+  // account is being connected in Settings.
+  const [setup, setSetup] = useState<'closed' | 'open' | 'away'>('closed');
+  const setupAsked = useRef(false);
+  const newPerson = setupOpens({ loaded: preferences.loaded, setupDone: preferences.value.setupDone === true }, settings);
+  useEffect(() => { if (newPerson && !setupAsked.current) { setupAsked.current = true; setSetup('open'); } }, [newPerson]);
+  const finishSetup = () => { setSetup('closed'); closeSettings(); if (!preferences.value.setupDone) void preferences.set({ setupDone: true }); };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
   const openLearn = () => {
     learnFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2662,7 +2671,7 @@ export function App() {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // Ctrl+Shift+O, or the bookmarks bar's Edit: the bookmarks manager, in Settings › Browser › Bookmarks.
   useEffect(() => {
     const open = () => openSettingHit({ section: 'browser', subpage: 'bookmarks', row: 'saved-pages', label: 'Bookmarks', description: '', where: 'Browser › Bookmarks' });
@@ -2718,6 +2727,7 @@ export function App() {
       shortcuts: () => openSettingsAt('keyboard'),
       shortcutSheet: () => setSheetOpen(true),
       learn: openLearn,
+      setup: () => setSetup('open'),
       profiles: () => openSettingsAt('profiles'),
       about: () => openSettingsAt('about'),
       edit,
@@ -3567,6 +3577,7 @@ export function App() {
             onAnswer={conversation.answer}
             onReply={conversation.reply}
             onSaveSettings={saveSettings}
+            onSetup={() => setSetup('open')}
             focusToken={focusToken}
             talkToken={talkToken}
             incoming={incoming}
@@ -3621,6 +3632,7 @@ export function App() {
             onAnswer={conversation.answer}
               onReply={conversation.reply}
             onSaveSettings={saveSettings}
+            onSetup={() => setSetup('open')}
             focusToken={focusToken}
             talkToken={talkToken}
             incoming={incoming}
@@ -3959,6 +3971,13 @@ export function App() {
         commands={allCommands} />
       </Boundary>
       <TooltipLayer />
+      {setup !== 'closed' && settings && (
+        <Setup settings={settings} onSave={saveSettings} away={setup === 'away'} again={preferences.value.setupDone === true}
+          connected={new Set([...mail.accounts.map((a) => a.id), ...calendar.accounts.map((a) => a.id)]).size}
+          onAccounts={() => { setSetup('away'); openSettingsAt('connections'); }}
+          onReturn={() => { closeSettings(); setSetup('open'); }}
+          onDone={finishSetup} />
+      )}
       <Confirm open={quitAsk > 0}
         title="Quit while Mobius is working?"
         description={quitWords(workingTitles, quitAsk)}

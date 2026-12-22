@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 49] = [
+static FIELDS: [Field; 50] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -141,6 +141,8 @@ static FIELDS: [Field; 49] = [
     Field { name: "keepAwake", default: || json!(false), check: is_flag },
     // Mobius Live starts on "Hey Mobius", heard on this computer only. Off unless chosen.
     Field { name: "liveStartWord", default: || json!(false), check: is_flag },
+    // Setup's screens have been finished or passed over, so they don't open by themselves again.
+    Field { name: "setupDone", default: || json!(false), check: is_flag },
     // Minimising the window hides it to the tray, off the taskbar. Off until chosen.
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
     // The language Mobius's own words are shown in (packages/shared/src/language.ts). English only for now.
