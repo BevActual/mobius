@@ -20,6 +20,9 @@ pub enum Inbox {
     ModelDone { turn_id: u64, result: Result<Completion, ProviderError> },
     /// What a model call used, sent just before its result. `kind` is `chat` or `quick` (a review).
     Usage { turn_id: u64, kind: &'static str, usage: Usage },
+    /// How many tokens the model holds, as its own server said after its first reply. `setup` is the setup it was asked
+    /// for: another may have been chosen since.
+    Window { setup: u64, tokens: usize },
     /// A worker thread finished asking the reviewer model about a question (smart approvals).
     Verdict { turn_id: u64, request_id: u64, result: Result<Completion, ProviderError> },
     /// A background search for models finished.

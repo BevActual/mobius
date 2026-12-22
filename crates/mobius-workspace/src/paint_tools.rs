@@ -123,6 +123,8 @@ fn add_layers(paint: &Paint, picture: &str, given: &[Value]) -> Res<(String, Str
     if given.is_empty() || given.len() > MAX_NEW {
         return Err(format!("add 1 to {MAX_NEW} layers at once"));
     }
+    // From the read to the write, so a save from the window comes before both or after both.
+    let _alone = paint.alone();
     let doc = paint.stack(picture)?;
     if doc.layers.len() + given.len() > MAX_LAYERS {
         return Err(format!("a picture holds at most {MAX_LAYERS} layers"));
@@ -351,6 +353,31 @@ mod tests {
         let blank = crate::photos::base64_encode(&png_encode(4, 4, &[255; 64]));
         paint.save("Field", &json!({ "width": 200, "height": 100, "layers": [{ "name": "Paper", "data": blank }], "merged": blank }), None).unwrap();
         paint
+    }
+
+    /// The window saves while Mobius adds layers: the picture opens after every change, whichever came first.
+    #[test]
+    fn layers_added_while_the_window_saves_leave_a_picture_that_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let paint = picture(dir.path());
+        let blank = crate::photos::base64_encode(&png_encode(4, 4, &[255; 64]));
+        let of = |n: usize| {
+            let layers: Vec<Value> = (0..n).map(|i| json!({ "name": format!("Layer {i}"), "data": blank })).collect();
+            json!({ "width": 200, "height": 100, "layers": layers, "merged": blank })
+        };
+        std::thread::scope(|s| {
+            let saves = s.spawn(|| {
+                for i in 0..60 {
+                    paint.save("Field", &of(if i % 2 == 0 { 8 } else { 1 }), None).unwrap();
+                }
+            });
+            while !saves.is_finished() {
+                run(&paint, "canvas.add_layers", &json!({ "picture": "Field", "layers": [
+                    { "name": "Sky", "shapes": [{ "shape": "rect", "x": 0, "y": 0, "w": 200, "h": 50, "color": "#3060d0" }] },
+                ] })).unwrap();
+                paint.read("Field").unwrap();
+            }
+        });
     }
 
     #[test]

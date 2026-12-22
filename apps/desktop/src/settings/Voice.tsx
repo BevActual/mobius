@@ -112,7 +112,7 @@ function VoiceBox({ voice, tune, onChange }: { voice: string; tune: SpeakTune; o
   return (
     <div className="voice-box" data-testid="voice-box">
       <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (description.trim()) void describe(); }}>
-        <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm British woman, low and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
+        <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm man, deep and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
         <button type="submit" className="btn" disabled={!description.trim()}>Make it</button>
       </form>
       {made && <p className="srow-text" role="status">{made}</p>}
@@ -138,18 +138,29 @@ function VoiceBox({ voice, tune, onChange }: { voice: string; tune: SpeakTune; o
   );
 }
 
-/** A model on this computer (Whisper to listen, Kokoro to speak): set up (a one-time download), its progress, and Remove. */
-function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string }) {
+/** A model on this computer and how its setting up is going, kept up to date. Null until it is known. */
+function useDeviceModel(model: DeviceModel): [DeviceVoiceStatus | null, (status: DeviceVoiceStatus) => void] {
   const [status, setStatus] = useState<DeviceVoiceStatus | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
+    setStatus(null);
     const fetch = () => void window.mobius.voice?.deviceStatus?.(model).then((r) => { if (live && r && 'state' in r) setStatus(r); }).catch(() => undefined);
     fetch();
-    // Another model set up or removed can bring or take the program, which changes what this one would download.
-    const stop = window.mobius.voice?.onDevice?.((next) => { if (next.model === model) setStatus(next); else if (next.state === 'ready' || next.state === 'absent') fetch(); });
+    // Another model set up or removed can bring or take the program, which changes what this one would download. News
+    // of this one's own progress doesn't say who speaks meanwhile, so that is kept.
+    const stop = window.mobius.voice?.onDevice?.((next) => {
+      if (next.model === model) setStatus((was) => (next.state === 'ready' ? next : { ...next, meanwhile: was?.meanwhile }));
+      if (next.state === 'ready' || next.state === 'absent') fetch();
+    });
     return () => { live = false; stop?.(); };
   }, [model]);
+  return [status, setStatus];
+}
+
+/** A model on this computer (Whisper to listen, Kokoro to speak): set up (a one-time download), its progress, and Remove. */
+function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string }) {
+  const [status, setStatus] = useDeviceModel(model);
+  const [problem, setProblem] = useState<string | null>(null);
   if (!status) return null;
   const answer = (r: { ok: false; error: string } | DeviceVoiceStatus | { ok: true } | undefined | null) => {
     if (r && 'state' in r) setStatus(r);
@@ -167,6 +178,7 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
     <div className="inline-form device-voice">
       {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading ${name}`} />}
       <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' ? 'voice-device-nano' : 'voice-device'}>{deviceText(status)}</p>
+      {status.state !== 'ready' && status.meanwhile && <p className="srow-note" role="note">{DEVICE_VOICE_NAMES[status.meanwhile]} is speaking until you set this up.</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {status.available && (status.state === 'absent' || failed) && (
         <button type="button" className="btn" onClick={() => void setUp()}>{failed ? 'Try again' : `Set up (${megabytes(status.bytes)})`}</button>
@@ -280,7 +292,10 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   const path = (row: string) => settingPath('model', subpage, row);
   const cannot = preferences.listenWith === 'chat' ? chatCannotListen(settings?.baseUrl ?? '') : null;
   const listening = preferences.listenWith === 'off' ? null : preferences.listenWith === 'elevenlabs' ? 'ElevenLabs Scribe' : preferences.listenWith === 'device' ? `${listenerName(preferences.listenModel)}${preferences.listenModel === 'parakeet-v3' ? '' : ` ${preferences.listenModel}`}, on this computer` : preferences.dictationModel;
-  const deviceModel = deviceVoiceModel(preferences.speakVoice);
+  const chosen = deviceVoiceModel(preferences.speakVoice);
+  const [status] = useDeviceModel(chosen);
+  // The voice heard: the one chosen, or the one that speaks until it is set up.
+  const deviceModel = status?.meanwhile ?? chosen;
   const onDevice = deviceModel === 'nano' ? "Mobius's voice"
     : deviceModel === 'kokoro'
     ? `Kokoro, ${KOKORO_VOICES.find((v) => v.id === kokoroVoice(preferences.speakVoice))?.label ?? ''}`
@@ -323,6 +338,7 @@ function SpeedAndPreview({ speed, off, onSpeed }: { speed: number; off: boolean;
 export function VoiceSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => settingPath('model', subpage, row);
   const set = (change: Partial<PreferencesSettings>) => void onPreferences(change);
+  const [voiceStatus] = useDeviceModel(deviceVoiceModel(preferences.speakVoice));
   const urlProblem = 'Use an address starting with http:// or https://, with no spaces.';
   if (subpage === 'speaking') {
     const local = preferences.speakWith === 'local' || preferences.speakFallback === 'local';
@@ -330,6 +346,8 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
     const studio = preferences.speakWith === 'studio' || preferences.speakFallback === 'studio';
     const served = [preferences.speakWith, preferences.speakFallback].some((w) => w === 'local' || w === 'elevenlabs');
     const model = deviceVoiceModel(preferences.speakVoice);
+    // The voice box and listening back change Mobius's voice, so they wait until it is the one speaking.
+    const tunable = preferences.speakWith === 'device' && model === 'nano' && voiceStatus?.state === 'ready';
     // One voice: the Studio voice is now Mobius's own voice on this computer, so it is offered only to whoever chose it.
     const speakOptions = SPEAK.filter((o) => o.id !== 'studio' || studio);
     return (
@@ -339,7 +357,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
         </Row>
         {device && (
-          <Row path={path('speak-device-model')} title="Voice on this computer" description="Mobius's voice laughs, sighs and pauses where a reply asks it to, and can be tuned: a 396 MB download, about 800 MB in use. Supertonic is lighter (145 MB) and Kokoro the plainest; neither reads expressions." highlight={highlight === 'speak-device-model'}>
+          <Row path={path('speak-device-model')} title="Voice on this computer" description="Mobius's voice laughs, sighs and pauses where a reply asks it to, and can be tuned; it takes about 600 MB of memory while it speaks. Supertonic is lighter and Kokoro the plainest; neither reads expressions." highlight={highlight === 'speak-device-model'}>
             <PopUp label="Voice on this computer" value={model} options={DEVICE_VOICE_MODELS} onChange={(m) => set({ speakVoice: DEVICE_VOICE_FIRST[m] })} />
           </Row>
         )}
@@ -360,12 +378,12 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <TextField label="Voice model" value={preferences.speakModel} valid={(v) => v.length >= 1 && v.length <= 200 && !/\n/.test(v)} problem="Use a model name of 1 to 200 characters." onSave={(speakModel) => set({ speakModel })} />
           </Row>
         )}
-        {preferences.speakWith === 'device' && model === 'nano' && (
+        {tunable && (
           <Row path={path('speak-tune')} title="Voice box" description="Describe a voice, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
             <VoiceBox voice={preferences.speakVoice} tune={preferences.speakTune ?? {}} onChange={set} />
           </Row>
         )}
-        {preferences.speakWith === 'device' && model === 'nano' && (
+        {tunable && (
           <Row path={path('speak-check')} title="Listen back before speaking" description="Mobius listens to each line before playing it and reads it again if a word came out wrong. Uses Moonshine, when Mobius listens on this computer with it; a corrected line takes a second or two longer." highlight={highlight === 'speak-check'}>
             <Toggle label="Listen back before speaking" checked={preferences.speakCheck ?? true} onChange={(speakCheck) => set({ speakCheck })} />
           </Row>

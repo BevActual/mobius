@@ -79,7 +79,7 @@ export const SETTLE_MS = 300;
  * look at it), once the person has used the open chat since arriving, and not in the Agent app, where the chat is the
  * page and the person picks it.
  */
-export function useItemChats(here: Here | null, on: boolean, open: { id: string; empty: boolean; count: number; busy: boolean; waiting: boolean }, reading: { current: boolean }, select: (id: string) => void): void {
+export function useItemChats(here: Here | null, on: boolean, open: { id: string; empty: boolean; count: number; busy: boolean; waiting: boolean; sending: () => boolean }, reading: { current: boolean }, select: (id: string) => void): void {
   const now = useRef(open);
   now.current = open;
   const key = on ? (here ? `item:${here.key}` : 'general') : null;
@@ -92,7 +92,7 @@ export function useItemChats(here: Here | null, on: boolean, open: { id: string;
     let tries = 0;
     const move = () => {
       const o = now.current;
-      if (o.busy || o.waiting || o.id !== arrived.id || o.count !== arrived.count) return;
+      if (o.busy || o.sending() || o.waiting || o.id !== arrived.id || o.count !== arrived.count) return;
       if (reading.current && ++tries < 20) { timer = window.setTimeout(move, 100); return; }
       const place = key === 'general' ? null : { key: key.slice(5), label: label.current };
       const next = chatForPlace(readItemChats(), place, o, () => conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()));

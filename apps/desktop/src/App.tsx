@@ -434,7 +434,7 @@ export function App() {
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
   const code = useCode(used('code'));
-  conversation.codeOpen.current = code.project ?? undefined;
+  conversation.codeOpen.current = code.project ? { project: code.project, beside: code.folders.map((f) => f.name).filter((n) => n !== code.project) } : undefined;
   const mail = useMail();
   const chat = useMessages(used('messages'));
   // Messages: while the rail's Mobius space is chosen and none of its channels is open, the page is the space's set-up.
@@ -983,11 +983,11 @@ export function App() {
   const place = settingsOpen ? 'Settings' : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? (slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inStudio && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inCanvas && boards.page ? boards.page.title : inPublish && publish.page ? publish.page.title : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'mine' ? 'How I work' : wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'From Mobius' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
   // The tab of what is showing: the document's own name where the title row keeps that in grey (Docs, Notes, Tasks).
   const workLabel = inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName(app)) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName(app))
-    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inCode && code.project ? code.project /* Code: one tab per project, its files in the app */ : inAgent && !place ? 'Home' : place || appName(app);
+    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inCode && code.project ? (code.folders.length > 1 ? `${code.folders[0]!.name} +${code.folders.length - 1}` : code.project) /* Code: one tab per project (or folders open together), its files in the app */ : inAgent && !place ? 'Home' : place || appName(app);
   // The thing itself, where the app can say: its tab then goes back to it, not to whatever the app shows by then.
   const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
   const workRef = inBrowser ? (active ? workPageRef(active) : '') : inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
-    : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : inCode ? (code.project ? JSON.stringify({ app: 'code', project: code.project }) : '') : undefined; // undefined: this app cannot say
+    : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : inCode ? (code.project ? JSON.stringify({ app: 'code', project: code.folders[0]?.name ?? code.project }) : '') : undefined; // undefined: this app cannot say
   // A document chosen while another of its app shows gets a tab of its own, as long as the one showing is still there:
   // a document moved, renamed or deleted leaves its tab to what its app shows next. Notes looks through its notes in one
   // temporary tab (work-tabs.ts PREVIEW_APPS); Tasks moves about in one tab.
@@ -1952,7 +1952,8 @@ export function App() {
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
     else if (target.app === 'video') { openApp('video'); void video.open(target.project); }
-    else if (target.app === 'code') { openApp('code'); void code.openProject(target.project); }
+    // Folders open together have one tab, named for the first: it goes back to the one last worked in.
+    else if (target.app === 'code') { openApp('code'); if (code.folders.length < 2 || code.folders[0]!.name !== target.project) void code.openProject(code.lastWorkedIn(target.project)); }
     else if (target.app === 'calendar') { openApp('calendar'); if (target.date) { const day = new Date(`${target.date}T12:00:00`); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); if (target.event) { const id = target.event, date = target.date; setShowEvent((was) => ({ id, date, n: (was?.n ?? 0) + 1 })); } } }
     else if (target.app === 'open') openApp(target.id);
     else showPage(target.url);
@@ -2485,7 +2486,7 @@ export function App() {
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
-  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0 }, marksReading, conversation.select);
+  useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
   // Ask from anywhere: Ctrl+Shift+J with something chosen in the open app asks about it there, in a card by it.
   const [askHere, setAskHere] = useState<{ picked: Picked; back: Element | null; range: Range | null; chat: string } | null>(null);
   // The card asks in the item's own chat (so opening the item later shows it), unless that chat is busy right now.
@@ -2641,7 +2642,7 @@ export function App() {
     // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
@@ -2865,6 +2866,7 @@ export function App() {
       code: {
         newProject: () => sendCommand('new-project'),
         openFolder: () => void code.openFolder(),
+        ...(code.project ? { addFolder: () => void code.addFolder() } : {}),
         cloneRepo: () => sendCommand('clone-repo'),
         newFile: () => sendCommand('new-file'),
         save: () => void code.save(),

@@ -46,13 +46,15 @@ export interface Conversation {
   /** `ask` sends it in Ask mode (it only reads); `tools` offers only those apps' tools. */
   assign(text: string, context: ContextItem[], app: string, options?: { ask?: boolean; tools?: readonly string[]; bot?: string }): Promise<{ id: string } | { error: string }>;
   select(id: string): void;
+  /** A message is on its way from the open chat, true from the moment it is sent (before the window draws it). */
+  isSending(): boolean;
   /** Resolves with an explanation when it could not be deleted, otherwise null. */
   remove(id: string): Promise<string | null>;
   refresh(): Promise<void>;
   /** The app showing, set as it changes: a message counts its tokens there (Settings, Usage). */
   sentFrom: { current: string | undefined };
   /** The project open in Code, sent with a message from Code so its own rule files count for the turn. */
-  codeOpen: { current: string | undefined };
+  codeOpen: { current: { project: string; beside: string[] } | undefined };
 }
 
 export function useConversation(coreStatus: CoreStatus, knownBots: readonly string[] = [MAIN_BOT_ID]): Conversation {
@@ -60,7 +62,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   knownRef.current = knownBots;
   const appRef = useRef<string | undefined>(undefined);
   // The code project open in Code: a message sent from there carries it, so the core adds that project's own rules.
-  const codeRef = useRef<string | undefined>(undefined);
+  const codeRef = useRef<{ project: string; beside: string[] } | undefined>(undefined);
   const botRef = useRef<string>(MAIN_BOT_ID);
   const [id, setId] = useState<string>(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -90,7 +92,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   useEffect(
     () =>
       window.mobius.agent.onNotification((notification) => {
-        if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(notification.params.event.kind);
+        if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
         if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
@@ -159,7 +161,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       sending.current = id;
       ownTurn.current = id;
       const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off');
-      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current } : {}) };
+      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);
@@ -265,26 +267,27 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     return { result: findToolResult(messages, callId), arguments: findToolArguments(messages, callId) };
   }, []);
 
-  const select = useCallback((next: string) => {
-    if (next === active.current) return;
+  // Counts from this moment, not from the next draw: a message sent in between goes to the chat it is shown in.
+  const open = useCallback((next: string) => {
+    active.current = next;
     dispatch({ type: 'switch', conversation: next });
     setId(next);
   }, []);
+  const select = useCallback((next: string) => {
+    if (next !== active.current) open(next);
+  }, [open]);
+  const isSending = useCallback(() => sending.current !== null && sending.current === active.current, []);
 
   const newConversation = useCallback((forBot?: string) => {
     const target = typeof forBot === 'string' ? forBot : botRef.current;
     // An empty conversation of the same bot is already a fresh start.
     if (state.items.length === 0 && !state.busy && target === botRef.current) return;
-    const next = newId(target);
-    dispatch({ type: 'switch', conversation: next });
-    setId(next);
-  }, [state.items.length, state.busy]);
+    open(newId(target));
+  }, [state.items.length, state.busy, open]);
 
   const startFresh = useCallback((forBot?: string) => {
-    const next = newId(forBot ?? botRef.current);
-    dispatch({ type: 'switch', conversation: next });
-    setId(next);
-  }, []);
+    open(newId(forBot ?? botRef.current));
+  }, [open]);
 
   const assign = useCallback(async (text: string, context: ContextItem[], app: string, { bot, ...options }: { ask?: boolean; tools?: readonly string[]; bot?: string } = {}): Promise<{ id: string } | { error: string }> => {
     // One of the person's agents when named, so the run has its instructions and model; Mobius otherwise.
@@ -303,13 +306,12 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       setList(rest);
       if (target === active.current) {
         const next = rest.find((c) => botOfConversation(c.id, knownRef.current) === botRef.current)?.id ?? newId(botRef.current);
-        dispatch({ type: 'switch', conversation: next });
-        setId(next);
+        open(next);
       }
       return null;
     },
-    [],
+    [open],
   );
 
-  return { state, id, list, send, stop, steer, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
+  return { state, id, list, send, stop, steer, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, isSending, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
 }

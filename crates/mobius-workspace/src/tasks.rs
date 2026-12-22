@@ -529,7 +529,7 @@ fn tool_list() -> Vec<Value> {
         json!({ "name": "tasks.list", "description": "Read the person's task lists in the Tasks app: every list with its tasks (done or not, and due dates), or one list.", "capability": "tasks.read",
             "input_schema": { "type": "object", "properties": { "list": { "type": "string", "description": "One list to read. Leave out to read them all." } } } }),
         json!({ "name": "tasks.add", "description": "Add a task to one of the person's lists in the Tasks app. Creates the list if it is not there yet.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, or someday. Apart from due, which is its deadline." } }, "required": ["list", "text"] } }),
+            "input_schema": { "type": "object", "properties": { "list": list, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, today or tomorrow, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, today, tomorrow or someday. Apart from due, which is its deadline." } }, "required": ["list", "text"] } }),
         json!({ "name": "tasks.update", "description": "Change a task in the Tasks app: tick it off (a repeating task moves to its next day instead), untick it, reword it, set or clear its due date, time or repeat, flag or unflag it, or replace its notes. The task is found by its exact words and must be in the list only once.", "capability": "tasks.write", "resource_arg": "list",
             "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; ' after done' at the end counts from when it is ticked off; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." } }, "required": ["list", "task"] } }),
     ]
@@ -1061,6 +1061,7 @@ impl Tasks {
                 return Ok(all);
             }
         }
+        let args = &in_dates(args);
         let text = |k: &str| args.get(k).and_then(Value::as_str);
         let list = text("list").filter(|l| !l.trim().is_empty()).unwrap_or(DEFAULT_LIST).trim();
         let result = match tool {
@@ -1168,6 +1169,21 @@ fn check_time_and_repeat(due: Option<&str>, time: Option<&str>, repeat: Option<&
 }
 
 /// Today on this computer's clock, as `YYYY-MM-DD`.
+/// A tool's arguments with "today" and "tomorrow" in `due` and `when` written as dates: a model says them as a person
+/// does, and being told to write a date instead costs a round, or the task.
+fn in_dates(args: &Value) -> Value {
+    let mut args = args.clone();
+    for key in ["due", "when"] {
+        let days = match args.get(key).and_then(Value::as_str).map(|d| d.trim().to_lowercase()).as_deref() {
+            Some("today") => 0,
+            Some("tomorrow") => 1,
+            _ => continue,
+        };
+        args[key] = json!((chrono::Local::now().date_naive() + chrono::Days::new(days)).format("%Y-%m-%d").to_string());
+    }
+    args
+}
+
 fn today() -> String {
     chrono::Local::now().date_naive().format("%Y-%m-%d").to_string()
 }
@@ -1269,6 +1285,16 @@ mod tests {
             self.sent.lock().unwrap().push(format!("delete {uid}"));
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_agent_can_say_today_and_tomorrow() {
+        let (_dir, tasks) = setup();
+        tasks.run("tasks.add", &json!({ "list": "Home", "text": "Water the plants", "due": "Tomorrow", "when": "today", "more": [{ "text": "Call Ruth", "due": "today" }] })).unwrap();
+        let read = tasks.read("Home").unwrap();
+        let tomorrow = (chrono::Local::now().date_naive() + chrono::Days::new(1)).to_string();
+        assert_eq!((&read["tasks"][0]["due"], &read["tasks"][0]["when"]), (&json!(tomorrow), &json!(today())), "{read}");
+        assert_eq!(read["tasks"][1]["due"], json!(today()));
     }
 
     #[test]

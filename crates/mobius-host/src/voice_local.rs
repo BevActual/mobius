@@ -120,35 +120,39 @@ pub const NANO_MOODS: [&str; 4] = ["calm", "excited", "friendly", "serious"];
 /// Base voices for Mobius's voice to start from or blend in: Kokoro's English voices (Apache-2.0) reading one line,
 /// described for Nano by the Voice workflow. Nano speaks in each about as closely as a stranger would guess (CAM++
 /// match 0.40-0.80 with Kokoro's own); the traits are rough words for picking one from a description.
+/// Nano speaks American whoever it copies: an accent detector heard Kokoro's seven British voices as British in Kokoro
+/// and as North American in Nano (docs/design/voice-models.md), so no voice here is called by an accent.
 pub struct BaseVoice {
     pub id: &'static str,
     pub label: &'static str,
     pub woman: bool,
-    pub british: bool,
     pub traits: &'static str,
     file: File,
 }
 pub const NANO_VOICES: [BaseVoice; 19] = [
-    BaseVoice { id: "af_heart", label: "Heart", woman: true, british: false, traits: "warm", file: File { name: "nano-voice-af_heart.nanovoice", size: 468_860, sha: "9711ae70ca3a902ae822fa79b344ebc70173a054067f8bb1e885dba8eb55439c" } },
-    BaseVoice { id: "af_bella", label: "Bella", woman: true, british: false, traits: "bright lively", file: File { name: "nano-voice-af_bella.nanovoice", size: 468_860, sha: "4fa4cfd5971e3c8e8b4e6aac342d9b4e5109835aaa20db93bffca8329caab8bc" } },
-    BaseVoice { id: "af_nicole", label: "Nicole", woman: true, british: false, traits: "soft breathy", file: File { name: "nano-voice-af_nicole.nanovoice", size: 468_860, sha: "eff5a1a39115b2cfde41d7c5b39e562f9b00468a359f1c8d906a5d9bad29d118" } },
-    BaseVoice { id: "af_sarah", label: "Sarah", woman: true, british: false, traits: "clear mature", file: File { name: "nano-voice-af_sarah.nanovoice", size: 468_860, sha: "ec531ff028cc9b05305ebbea82a1bc6a2785ce3398d943cf429ecbf676ff66c8" } },
-    BaseVoice { id: "af_sky", label: "Sky", woman: true, british: false, traits: "light young", file: File { name: "nano-voice-af_sky.nanovoice", size: 468_860, sha: "d93ef9011c6ef30f3513dd2df3ba324b7fc437ed52e1d5ca5cda6d27b373befb" } },
-    BaseVoice { id: "af_nova", label: "Nova", woman: true, british: false, traits: "crisp professional", file: File { name: "nano-voice-af_nova.nanovoice", size: 468_860, sha: "c968dcbad9e1e952d07d9f572c0669fd89c2bfe31aade6f36166b46a1a8398a2" } },
-    BaseVoice { id: "am_michael", label: "Michael", woman: false, british: false, traits: "warm friendly", file: File { name: "nano-voice-am_michael.nanovoice", size: 468_860, sha: "545eeb622fc2be23111f67cf1c90ee9319dce17af5bb2cf960bfe91948f137d8" } },
-    BaseVoice { id: "am_fenrir", label: "Fenrir", woman: false, british: false, traits: "strong", file: File { name: "nano-voice-am_fenrir.nanovoice", size: 468_860, sha: "02b52b2638dbf5731c560f105e4d32eeb74458db541c548c2fe6fde1e6354e83" } },
-    BaseVoice { id: "am_puck", label: "Puck", woman: false, british: false, traits: "lively young", file: File { name: "nano-voice-am_puck.nanovoice", size: 468_860, sha: "609d9b56b8af5d9057e49c41f7d3211fb2734c52fb32687e93a3f3570e272ede" } },
-    BaseVoice { id: "am_echo", label: "Echo", woman: false, british: false, traits: "soft calm", file: File { name: "nano-voice-am_echo.nanovoice", size: 468_860, sha: "7f8489805faf216b0ce08f0db79cdf8b9de381c8713af8054adc604685e5a5f3" } },
-    BaseVoice { id: "am_onyx", label: "Onyx", woman: false, british: false, traits: "deep low", file: File { name: "nano-voice-am_onyx.nanovoice", size: 468_860, sha: "2c46e302f633b504dab5b4506d50bc808317d1efd454f3027273fe86e7db2307" } },
-    BaseVoice { id: "am_eric", label: "Eric", woman: false, british: false, traits: "plain professional", file: File { name: "nano-voice-am_eric.nanovoice", size: 468_860, sha: "47104960e4d8ca65eb72c7785d7422ef64014af1a650e9c8446b22c52ca7dac7" } },
-    BaseVoice { id: "bf_emma", label: "Emma", woman: true, british: true, traits: "warm", file: File { name: "nano-voice-bf_emma.nanovoice", size: 468_860, sha: "65533246c15be034eb3de4412368906c672bed7f501b8180ac51e1576871d49b" } },
-    BaseVoice { id: "bf_isabella", label: "Isabella", woman: true, british: true, traits: "clear polished", file: File { name: "nano-voice-bf_isabella.nanovoice", size: 468_860, sha: "7e1e491d95f4d0458e88b257e726b0cf23221756fe7d9ff713cd9c14ae9ddd53" } },
-    BaseVoice { id: "bf_lily", label: "Lily", woman: true, british: true, traits: "soft young", file: File { name: "nano-voice-bf_lily.nanovoice", size: 468_860, sha: "d5325383fd1a1f92d50d517241e1d5d731d708354e02b78cecc3f69bb65f0426" } },
-    BaseVoice { id: "bm_george", label: "George", woman: false, british: true, traits: "deep mature", file: File { name: "nano-voice-bm_george.nanovoice", size: 468_860, sha: "c7e63be2b3ef454d287f25212cdca036912a9491b4d2607c6bf99127636d1dad" } },
-    BaseVoice { id: "bm_fable", label: "Fable", woman: false, british: true, traits: "storyteller lively", file: File { name: "nano-voice-bm_fable.nanovoice", size: 468_860, sha: "cd4ffd3b13b52be72014ea4071c51266680e460b59052d5d70c834bc8089a322" } },
-    BaseVoice { id: "bm_lewis", label: "Lewis", woman: false, british: true, traits: "deep calm", file: File { name: "nano-voice-bm_lewis.nanovoice", size: 468_860, sha: "11408665d7e918b628c6c47cbe7b93ae56aba77ebacd6807b3d8bba8dd102ff1" } },
-    BaseVoice { id: "bm_daniel", label: "Daniel", woman: false, british: true, traits: "calm professional", file: File { name: "nano-voice-bm_daniel.nanovoice", size: 468_860, sha: "3fefb96385d9da0f1bcc3b44c43dfa8312f60874dbb9e96590b53fa67faa9ca1" } },
+    BaseVoice { id: "af_heart", label: "Heart", woman: true, traits: "warm", file: File { name: "nano-voice-af_heart.nanovoice", size: 468_860, sha: "9711ae70ca3a902ae822fa79b344ebc70173a054067f8bb1e885dba8eb55439c" } },
+    BaseVoice { id: "af_bella", label: "Bella", woman: true, traits: "bright lively", file: File { name: "nano-voice-af_bella.nanovoice", size: 468_860, sha: "4fa4cfd5971e3c8e8b4e6aac342d9b4e5109835aaa20db93bffca8329caab8bc" } },
+    BaseVoice { id: "af_nicole", label: "Nicole", woman: true, traits: "soft breathy", file: File { name: "nano-voice-af_nicole.nanovoice", size: 468_860, sha: "eff5a1a39115b2cfde41d7c5b39e562f9b00468a359f1c8d906a5d9bad29d118" } },
+    BaseVoice { id: "af_sarah", label: "Sarah", woman: true, traits: "clear mature", file: File { name: "nano-voice-af_sarah.nanovoice", size: 468_860, sha: "ec531ff028cc9b05305ebbea82a1bc6a2785ce3398d943cf429ecbf676ff66c8" } },
+    BaseVoice { id: "af_sky", label: "Sky", woman: true, traits: "light young", file: File { name: "nano-voice-af_sky.nanovoice", size: 468_860, sha: "d93ef9011c6ef30f3513dd2df3ba324b7fc437ed52e1d5ca5cda6d27b373befb" } },
+    BaseVoice { id: "af_nova", label: "Nova", woman: true, traits: "crisp professional", file: File { name: "nano-voice-af_nova.nanovoice", size: 468_860, sha: "c968dcbad9e1e952d07d9f572c0669fd89c2bfe31aade6f36166b46a1a8398a2" } },
+    BaseVoice { id: "am_michael", label: "Michael", woman: false, traits: "warm friendly", file: File { name: "nano-voice-am_michael.nanovoice", size: 468_860, sha: "545eeb622fc2be23111f67cf1c90ee9319dce17af5bb2cf960bfe91948f137d8" } },
+    BaseVoice { id: "am_fenrir", label: "Fenrir", woman: false, traits: "strong", file: File { name: "nano-voice-am_fenrir.nanovoice", size: 468_860, sha: "02b52b2638dbf5731c560f105e4d32eeb74458db541c548c2fe6fde1e6354e83" } },
+    BaseVoice { id: "am_puck", label: "Puck", woman: false, traits: "lively young", file: File { name: "nano-voice-am_puck.nanovoice", size: 468_860, sha: "609d9b56b8af5d9057e49c41f7d3211fb2734c52fb32687e93a3f3570e272ede" } },
+    BaseVoice { id: "am_echo", label: "Echo", woman: false, traits: "soft calm", file: File { name: "nano-voice-am_echo.nanovoice", size: 468_860, sha: "7f8489805faf216b0ce08f0db79cdf8b9de381c8713af8054adc604685e5a5f3" } },
+    BaseVoice { id: "am_onyx", label: "Onyx", woman: false, traits: "deep low", file: File { name: "nano-voice-am_onyx.nanovoice", size: 468_860, sha: "2c46e302f633b504dab5b4506d50bc808317d1efd454f3027273fe86e7db2307" } },
+    BaseVoice { id: "am_eric", label: "Eric", woman: false, traits: "plain professional", file: File { name: "nano-voice-am_eric.nanovoice", size: 468_860, sha: "47104960e4d8ca65eb72c7785d7422ef64014af1a650e9c8446b22c52ca7dac7" } },
+    BaseVoice { id: "bf_emma", label: "Emma", woman: true, traits: "warm", file: File { name: "nano-voice-bf_emma.nanovoice", size: 468_860, sha: "65533246c15be034eb3de4412368906c672bed7f501b8180ac51e1576871d49b" } },
+    BaseVoice { id: "bf_isabella", label: "Isabella", woman: true, traits: "clear polished", file: File { name: "nano-voice-bf_isabella.nanovoice", size: 468_860, sha: "7e1e491d95f4d0458e88b257e726b0cf23221756fe7d9ff713cd9c14ae9ddd53" } },
+    BaseVoice { id: "bf_lily", label: "Lily", woman: true, traits: "soft young", file: File { name: "nano-voice-bf_lily.nanovoice", size: 468_860, sha: "d5325383fd1a1f92d50d517241e1d5d731d708354e02b78cecc3f69bb65f0426" } },
+    BaseVoice { id: "bm_george", label: "George", woman: false, traits: "deep mature", file: File { name: "nano-voice-bm_george.nanovoice", size: 468_860, sha: "c7e63be2b3ef454d287f25212cdca036912a9491b4d2607c6bf99127636d1dad" } },
+    BaseVoice { id: "bm_fable", label: "Fable", woman: false, traits: "storyteller lively", file: File { name: "nano-voice-bm_fable.nanovoice", size: 468_860, sha: "cd4ffd3b13b52be72014ea4071c51266680e460b59052d5d70c834bc8089a322" } },
+    BaseVoice { id: "bm_lewis", label: "Lewis", woman: false, traits: "deep calm", file: File { name: "nano-voice-bm_lewis.nanovoice", size: 468_860, sha: "11408665d7e918b628c6c47cbe7b93ae56aba77ebacd6807b3d8bba8dd102ff1" } },
+    BaseVoice { id: "bm_daniel", label: "Daniel", woman: false, traits: "calm professional", file: File { name: "nano-voice-bm_daniel.nanovoice", size: 468_860, sha: "3fefb96385d9da0f1bcc3b44c43dfa8312f60874dbb9e96590b53fa67faa9ca1" } },
 ];
+
+/// The voices on this computer, in the order one speaks for another that isn't set up.
+const SPEAK_FAMILIES: [&str; 3] = [NANO_MODEL, SUPERTONIC_MODEL, SPEAK_MODEL];
 
 /// Mobius's voice, by name: the Studio voice, which Nano speaks in unless another is chosen (`nano:<base voice>`).
 pub const NANO_VOICE: &str = "mobius";
@@ -222,6 +226,12 @@ fn files(model: &str) -> Vec<&'static File> {
         MOONSHINE_MODEL => std::iter::once(&VAD).chain(MOONSHINE.iter().map(|l| &l.file)).collect(),
         _ => whisper(model).map_or_else(Vec::new, |(_, e, d, t)| vec![&VAD, e, d, t]),
     }
+}
+
+/// The files a model can't work without. Mobius's voice speaks without its base voices: one not here yet is read in the
+/// Studio voice, so a later Mobius can add voices without anyone setting the voice up again (`update_program`).
+fn needed(model: &str) -> Vec<&'static File> {
+    if model == NANO_MODEL { NANO.iter().map(|l| &l.file).collect() } else { files(model) }
 }
 
 /// The release a file is published in, when it is a later one than `RELEASE`.
@@ -407,10 +417,15 @@ impl DeviceVoice {
         self.program_path().is_file() && self.models_here(model)
     }
 
-    /// Whether this model's files are all here, whatever the program.
+    /// Whether the files this model can't work without are here, whatever the program.
     fn models_here(&self, model: &str) -> bool {
-        let needed = files(model);
-        !needed.is_empty() && needed.iter().all(|f| std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size))
+        let needed = needed(model);
+        !needed.is_empty() && needed.iter().all(|f| self.has(f))
+    }
+
+    /// Whether this file is here, at its size.
+    fn has(&self, file: &File) -> bool {
+        std::fs::metadata(self.file_path(file)).is_ok_and(|m| m.len() == file.size)
     }
 
     /// Earlier builds of the program, left behind by an update: about 15 MB each.
@@ -427,12 +442,20 @@ impl DeviceVoice {
 
     /// After Mobius updates, a newer voice program is needed while the models are still here: it is fetched in
     /// the background (the models are not downloaded again), so listening and speaking carry on without anyone
-    /// setting them up again. Does nothing when the program is here or nothing is set up.
+    /// setting them up again. Base voices added since Mobius's voice was set up are fetched the same way. Does
+    /// nothing when it is all here or nothing is set up.
     pub fn update_program(self: &Arc<Self>) {
-        if self.program.is_none() || self.program_path().is_file() {
+        if self.program.is_none() {
             return;
         }
-        let here = LISTEN_MODELS.iter().chain([NANO_MODEL, SUPERTONIC_MODEL, SPEAK_MODEL].iter()).find(|m| self.models_here(m));
+        if self.models_here(NANO_MODEL) && !(self.program_path().is_file() && files(NANO_MODEL).iter().all(|f| self.has(f))) {
+            let _ = self.fetch(NANO_MODEL);
+            return;
+        }
+        if self.program_path().is_file() {
+            return;
+        }
+        let here = LISTEN_MODELS.iter().chain(SPEAK_FAMILIES.iter()).find(|m| self.models_here(m));
         if let Some(model) = here {
             let _ = self.setup(model);
         }
@@ -456,10 +479,18 @@ impl DeviceVoice {
         if !self.program_path().is_file() {
             v["bytes"] = json!(model_bytes(model) + PROGRAM_BYTES);
         }
+        // A voice that isn't set up is spoken for by one that is (`pick_voice`), and Settings says which.
+        if SPEAK_FAMILIES.contains(&model) && !self.ready(model) {
+            if let Some(other) = SPEAK_FAMILIES.iter().find(|m| self.ready(m)) {
+                v["meanwhile"] = json!(other);
+            }
+        }
         v
     }
 
     fn set(&self, model: &str, state: State) {
+        // Base voices still on their way, or not reached, don't stop Mobius's voice from speaking.
+        let state = if !matches!(state, State::Absent) && self.ready(model) { State::Ready } else { state };
         (self.emit)(EVENT, state.to_json(model));
         *lock(&self.state) = (model.to_owned(), state);
     }
@@ -474,6 +505,11 @@ impl DeviceVoice {
             self.set(model, State::Ready);
             return self.status(model);
         }
+        self.fetch(model)
+    }
+
+    /// Downloads whatever of the program and the model isn't here, on a thread of its own.
+    fn fetch(self: &Arc<Self>, model: &str) -> Value {
         if self.busy.swap(true, Ordering::AcqRel) {
             return self.status(model);
         }
@@ -503,7 +539,7 @@ impl DeviceVoice {
         if needed.is_empty() {
             return Err(Failure("That is not a model Mobius can listen or speak with.".into(), false));
         }
-        let files: Vec<&File> = needed.into_iter().filter(|f| !std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size)).collect();
+        let files: Vec<&File> = needed.into_iter().filter(|f| !self.has(f)).collect();
         let program_here = self.program_path().is_file();
         let total: u64 = files.iter().map(|f| f.size).sum::<u64>() + if program_here { 0 } else { PROGRAM_BYTES };
         let mut done = 0u64;
@@ -801,9 +837,11 @@ impl DeviceVoice {
     pub fn pick_voice(&self, name: &str) -> (&'static str, &'static str, i32) {
         let named = voice_of(name, NANO_MODEL);
         if self.ready(named.0) {
-            return named;
+            // A base voice still on its way is read in the Studio voice.
+            let here = named.0 != NANO_MODEL || NANO_VOICES.iter().find(|v| v.id == named.1).is_none_or(|v| self.has(&v.file));
+            return if here { named } else { voice_of(NANO_VOICE, NANO_MODEL) };
         }
-        for family in [NANO_MODEL, SUPERTONIC_MODEL, SPEAK_MODEL] {
+        for family in SPEAK_FAMILIES {
             if self.ready(family) {
                 return if family == named.0 { named } else { voice_of("", family) };
             }
@@ -862,7 +900,11 @@ impl DeviceVoice {
                 }
                 // A blend names a base voice; the program is given its file.
                 if let Some(with) = tune["blend"]["with"].as_str().and_then(|id| NANO_VOICES.iter().find(|v| v.id == id)) {
-                    tune["blend"]["with"] = json!(path(self.file_path(&with.file)));
+                    if self.has(&with.file) {
+                        tune["blend"]["with"] = json!(path(self.file_path(&with.file)));
+                    } else if let Some(tune) = tune.as_object_mut() {
+                        tune.remove("blend");
+                    }
                 }
                 request["tune"] = tune;
             }
@@ -1110,6 +1152,40 @@ mod tests {
         assert_eq!(voice.pick_voice("nano:nobody"), (NANO_MODEL, NANO_VOICE, 0), "an unknown base voice is Mobius's own");
         assert_eq!(voice.pick_voice(NANO_VOICE), (NANO_MODEL, NANO_VOICE, 0));
         assert_eq!(voice.pick_voice("st_m2"), (SUPERTONIC_MODEL, "st_m2", 6));
+    }
+
+    #[test]
+    fn settings_is_told_which_voice_speaks_until_the_chosen_one_is_set_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
+        assert!(voice.status(NANO_MODEL)["meanwhile"].is_null(), "nothing speaks yet");
+        set_up(&voice, SPEAK_MODEL);
+        assert_eq!(voice.status(NANO_MODEL)["meanwhile"], SPEAK_MODEL);
+        assert!(voice.status(SPEAK_MODEL)["meanwhile"].is_null(), "it speaks for itself");
+        assert!(voice.status("base.en")["meanwhile"].is_null(), "a listener isn't a voice");
+        set_up(&voice, NANO_MODEL);
+        assert!(voice.status(NANO_MODEL)["meanwhile"].is_null());
+    }
+
+    #[test]
+    fn a_base_voice_added_later_is_fetched_without_silencing_mobiuss_voice() {
+        let dir = tempfile::tempdir().unwrap();
+        let george = NANO_VOICES.iter().find(|v| v.id == "bm_george").unwrap();
+        // Nothing answers here, so the fetch fails: the voice that is set up must not notice.
+        let voice = Arc::new(DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("http://127.0.0.1:9/p".into(), String::new()))));
+        set_up(&voice, NANO_MODEL);
+        std::fs::remove_file(voice.file_path(&george.file)).unwrap();
+        assert!(voice.ready(NANO_MODEL));
+        assert_eq!(voice.pick_voice("nano:bm_george"), (NANO_MODEL, NANO_VOICE, 0), "read in the Studio voice meanwhile");
+        assert_eq!(voice.pick_voice("nano:bm_lewis").1, "bm_lewis");
+        voice.update_program();
+        assert!(voice.busy.load(Ordering::Acquire) || voice.status(NANO_MODEL)["state"] == "ready");
+        while voice.busy.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(voice.status(NANO_MODEL)["state"], "ready");
+        std::fs::File::create(voice.file_path(&george.file)).unwrap().set_len(george.file.size).unwrap();
+        assert_eq!(voice.pick_voice("nano:bm_george").1, "bm_george");
     }
 
     #[test]

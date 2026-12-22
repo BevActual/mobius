@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
@@ -143,6 +144,8 @@ pub struct Stack {
 
 pub struct Paint {
     root: PathBuf,
+    /// Held while a picture's file is changed, and by a change that first reads it (see `alone`).
+    changing: Mutex<()>,
 }
 
 impl Paint {
@@ -152,7 +155,14 @@ impl Paint {
         if old.is_dir() && !root.exists() {
             let _ = fs::rename(&old, &root);
         }
-        Paint { root }
+        Paint { root, changing: Mutex::new(()) }
+    }
+
+    /// Nothing else reads or changes a picture's file until this is dropped. The window saves while Mobius adds layers:
+    /// a save landing between the read and the write would leave the old list of layers with the new file's pictures,
+    /// which can't be opened. `read`, `save`, `rename`, `delete` and `recover` take it themselves.
+    pub(crate) fn alone(&self) -> MutexGuard<'_, ()> {
+        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `name`'s file, when `name` is a plain picture name.
@@ -209,6 +219,7 @@ impl Paint {
 
     /// The picture's layers, top first, each with its PNG as base64.
     pub fn read(&self, name: &str) -> Res<Value> {
+        let _alone = self.alone();
         let (path, mut zip) = self.open(name)?;
         let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
         let (w, h) = size_of(&stack).ok_or("this picture has no size")?;
@@ -305,8 +316,8 @@ impl Paint {
     }
 
     /// The picture with `stack` in place of its `stack.xml` and `added` files put in, every other file copied as it
-    /// is. Written beside and moved into place, as `save` does.
-    pub fn rewrite(&self, name: &str, stack: &str, added: &[(&str, &[u8])]) -> Res<()> {
+    /// is. Written beside and moved into place, as `save` does. The caller holds `alone` from when it read `stack`.
+    pub(crate) fn rewrite(&self, name: &str, stack: &str, added: &[(&str, &[u8])]) -> Res<()> {
         let (path, mut zip) = self.open(name)?;
         let part = path.with_extension("ora.part");
         let written = (|| -> Res<()> {
@@ -350,6 +361,7 @@ impl Paint {
     /// changed since then is not written over. Written beside and then moved into place, so a picture is never half
     /// written.
     pub fn save(&self, name: &str, doc: &Value, base: Option<u64>) -> Res<Value> {
+        let _alone = self.alone();
         let path = self.file(name)?;
         if let Some(base) = base
             && path.exists()
@@ -472,6 +484,7 @@ impl Paint {
     }
 
     pub fn rename(&self, name: &str, to: &str) -> Res<Value> {
+        let _alone = self.alone();
         let from = self.file(name)?;
         if !from.is_file() {
             return Err("that picture is not there".into());
@@ -487,6 +500,7 @@ impl Paint {
 
     /// Moves the picture to `canvas/.deleted/`, where it waits; never deleted for good from here.
     pub fn delete(&self, name: &str) -> Res<Value> {
+        let _alone = self.alone();
         let from = self.file(name)?;
         if !from.is_file() {
             return Err("that picture is not there".into());
@@ -505,6 +519,7 @@ impl Paint {
 
     /// Puts back the picture deleted last under `name` (Undo after Delete).
     pub fn recover(&self, name: &str) -> Res<Value> {
+        let _alone = self.alone();
         let back = self.file(name)?;
         let kept = self.root.join(DELETED).join(format!("{}.{EXT}", name.trim()));
         if !kept.is_file() {

@@ -32,7 +32,7 @@ function script(id) {
     case 'sheet-question': return [[call('sheets.read', { workbook: 'Expenses' })], say('August, at 3,125.')];
     case 'sheet-total': return [[call('sheets.write', { workbook: 'Expenses', cells: { A14: 'Total', B14: '=SUM(B2:B13)' } })], say('Added a total row.')];
     case 'files-rename': return [
-      [call('files.move', { folder: 'Lisbon trip', rename: { name: 'Lisbon {n}', match: 'IMG_*.jpg' } })],
+      [call('files.rename', { folder: 'Lisbon trip', name: 'Lisbon {n}', match: 'IMG_*.jpg' })],
       say('Renamed the 20 photos.'),
     ];
     case 'doc-summary': return [
@@ -69,6 +69,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'stand-in', object: 'model' }] }));
       return;
     }
+    if (req.method === 'GET') { res.writeHead(404, { 'content-type': 'application/json' }).end('{}'); return; }
     let body = {};
     try { body = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { /* answered below */ }
     const messages = body.messages ?? [];

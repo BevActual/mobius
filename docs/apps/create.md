@@ -591,6 +591,13 @@ A code editor for projects in your workspace.
 - **Vim**: **Vim** in the status line turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
   w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
   change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
+- **Several folders open together**: the folder button beside **Files** (or **Add folder to this project…** in the Code
+  menu) opens another project or folder with this one, such as a website and its API. The file list, tabs, Open a file
+  (Ctrl+P) and Search cover them all, the split can hold a file of each, and Go to definition opens a file in another
+  folder. Git, tests and the console are those of the folder whose file is showing. Mobius is told which folders are open
+  together, with each one's own rules. **×** beside a folder's name takes it out; nothing on disk changes.
+- **Minimap**: a file longer than its view is drawn small beside the editor. Click to go there, or drag the shaded part to
+  scroll. Turn it off in the editor's right-click menu or in Settings, Code.
 - **Notebooks**: a `.ipynb` file opens as cells. Code cells run in the notebook's own Python (the project's `.venv`, or
   this computer's), one namespace for all its cells, so no Jupyter install is needed: Shift+Enter runs a cell and moves
   on, Ctrl+Enter runs it and stays, Alt+Enter adds a cell below. What it printed, its last value, matplotlib figures
@@ -669,8 +676,11 @@ A code editor for projects in your workspace.
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. **Rebase** on a branch (it asks
   once) makes the current branch's commits again after that branch's; its conflicts are settled the same way, one commit
   at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in View) lists
-  the branch's commits; one opens to its message and files, with **Revert** to undo it in a new commit. **Commits on**
-  lists what another branch has and this one does not, each with **Bring into** this branch (a cherry-pick). Amending or
+  the branch's latest 300 commits, with lines beside them that show where branches left and came back, and the branches
+  and tags on each. One opens to its message and files, with **Revert** to undo it in a new commit, **Switch to** a branch
+  on it, and **New branch here…** to start one from it. **Commits on** has **All branches** (the remotes' too, as last
+  fetched), or lists what one branch has and this one does not; **Bring into** makes such a commit's change on this branch
+  (a cherry-pick). Amending or
   rebasing commits you have already pushed makes the branch differ from the remote, and **Push** is then refused: Code
   never forces a push.
 - **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**
@@ -760,7 +770,9 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
   columns. When they don't fit, a **+** shows on the frame and the inspector says how many words are left:
   **Add pages for the rest** adds pages with a frame in their margins until they fit, and **Carry on in another
   frame…** threads them into a frame you pick.
-- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
+- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
+  one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
+  pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
 - **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame
