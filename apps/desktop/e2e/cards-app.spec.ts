@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { goToPlace, launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Deck = { cards: { id: string; front: string; back?: string; picture?: string }[] };
@@ -116,7 +116,7 @@ test('deck options set new cards a day and desired retention, kept in the deck a
   await start();
   const study = view().getByRole('region', { name: 'Study' });
   await expect(study.getByRole('group', { name: 'To study now' })).toHaveText(/3 new/);
-  await shell().getByRole('button', { name: 'Deck options' }).click();
+  await runTool(shell(), 'Deck options…');
   const dialog = shell().getByRole('dialog', { name: 'Deck options' });
   const perDay = dialog.getByRole('spinbutton', { name: 'New cards a day' });
   await perDay.focus();
@@ -143,7 +143,7 @@ test('deck options set new cards a day and desired retention, kept in the deck a
 test('a card is written with a blank and a picture, and Home says what waits', async () => {
   await start();
   await shell().getByRole('radio', { name: /^Cards/ }).click();
-  await shell().locator('.strip-btn').getByText('Card', { exact: true }).click();
+  await runTool(shell(), 'Add a card');
   const front = view().getByRole('textbox', { name: 'Front' });
   await expect(front).toBeFocused();
   await front.pressSequentially('The Nile flows into the Mediterranean');
@@ -170,8 +170,7 @@ test('a card is written with a blank and a picture, and Home says what waits', a
 
 test('an Anki package is brought in as decks, cloze and pictures kept, and Progress shows the streak', async () => {
   await start();
-  await shell().getByRole('menuitem', { name: 'Cards', exact: true }).click();
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), shell().getByRole('menuitem', { name: /^Bring in Anki decks/ }).click()]);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), runTool(shell(), /^Bring in Anki decks/)]);
   await chooser.setFiles(path.join(import.meta.dirname, 'fixtures', 'french.apkg'));
   const french = shell().getByRole('region', { name: 'Cards: French' });
   await expect(french).toBeVisible({ timeout: 15_000 });

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, runInPage, startFixture, views, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, removeTestData, runInPage, runTool, startFixture, views, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -55,7 +55,7 @@ test('a vault is made, an entry kept with a code, and the password stays hidden 
   expect(fs.existsSync(path.join(userData, 'workspace', 'Passwords'))).toBe(false);
 
   // A new entry starts with a strong password already made.
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+  await runTool(shell(), 'Entry');
   const form = view().getByRole('form', { name: 'New entry' });
   const made = await form.getByLabel('Password', { exact: true }).inputValue();
   expect(made).toHaveLength(20);
@@ -82,7 +82,7 @@ test('a vault is made, an entry kept with a code, and the password stays hidden 
   await expect(view().getByRole('list', { name: 'Entries' }).getByRole('button')).toHaveCount(1);
 
   // Lock: nothing of the vault is left on the page; the wrong password does not open it.
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Lock' }).click();
+  await runTool(shell(), 'Lock the vault');
   const unlock = view().getByRole('form', { name: 'Unlock' });
   await expect(unlock).toContainText('Home is locked');
   expect(await shell().content()).not.toContain('ann@example.com');
@@ -121,7 +121,7 @@ test('sign-ins exported from another password manager come in once, and the expo
   await make.getByRole('button', { name: 'Make vault' }).click();
   await expect(view()).toHaveAttribute('aria-label', 'Passwords: Home');
 
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+  await runTool(shell(), 'Bring in from another app…');
   let dialog = shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' });
   await expect(dialog).toContainText('A list from Bitwarden');
   await expect(dialog.getByRole('status')).toHaveText('3 to bring in');
@@ -153,7 +153,7 @@ test('sign-ins exported from another password manager come in once, and the expo
 
   // The same list again: everything is already there.
   fs.writeFileSync(list, ['name,url,username,password,note', 'Mail,https://www.mail.example/,ann,Mail-pass-3,'].join('\n'));
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+  await runTool(shell(), 'Bring in from another app…');
   dialog = shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' });
   await expect(dialog).toContainText('A list from Chrome or Edge');
   await expect(dialog.getByRole('status')).toHaveText('0 to bring in · 1 already in this vault');
@@ -168,7 +168,7 @@ test('the Browser fills a sign-in from the open vault on its own site, and the p
   await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
   await make.getByRole('button', { name: 'Make vault' }).click();
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+  await runTool(shell(), 'Entry');
   const form = view().getByRole('form', { name: 'New entry' });
   await form.getByRole('textbox', { name: 'Title' }).fill('Fixture');
   await form.getByRole('textbox', { name: 'User name' }).fill('ann@example.com');
@@ -200,7 +200,7 @@ test('the Browser fills a sign-in from the open vault on its own site, and the p
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Passwords');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Lock' }).click();
+  await runTool(shell(), 'Lock the vault');
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
   await shell().keyboard.press('Enter');
@@ -215,7 +215,7 @@ test('the security check finds weak, reused and breached passwords, and deleted 
   await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
   await make.getByRole('button', { name: 'Make vault' }).click();
   const add = async (title: string, password: string) => {
-    await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+    await runTool(shell(), 'Entry');
     const form = view().getByRole('form', { name: 'New entry' });
     await form.getByRole('textbox', { name: 'Title' }).fill(title);
     await form.getByLabel('Password', { exact: true }).fill(password);
@@ -283,7 +283,7 @@ test('a vault locked with a key file as well opens only with both', async () => 
   // The settings name where the key file is; it is never in the workspace.
   expect(fs.readFileSync(path.join(userData, 'passwords.json'), 'utf8')).toContain('Home.keyx');
 
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Lock' }).click();
+  await runTool(shell(), 'Lock the vault');
   const unlock = view().getByRole('form', { name: 'Unlock' });
   const keyGroup = unlock.getByRole('group', { name: 'Key file' });
   await expect(keyGroup).toContainText('Key file: Home.keyx');
@@ -311,7 +311,7 @@ test('an entry keeps its earlier versions, and an old password shows only when a
   await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
   await make.getByRole('button', { name: 'Make vault' }).click();
-  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+  await runTool(shell(), 'Entry');
   const form = view().getByRole('form', { name: 'New entry' });
   await form.getByRole('textbox', { name: 'Title' }).fill('Bank');
   await form.getByRole('textbox', { name: 'User name' }).fill('ann@example.com');

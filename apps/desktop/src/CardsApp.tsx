@@ -13,7 +13,7 @@ import { pickFile } from './note-files';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
-import { AppMenu, Button, Dialog, NumberField, Segmented, Select, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, NumberField, OneBarTools, OverViews, Segmented, Select, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, startedDeck, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
@@ -110,6 +110,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const undo = useCallback(() => { lastEdit.current = null; if (view === 'study' && undoRating()) return; history.undo(); }, [view, undoRating, history]);
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
   useUndoKeys('.cards-view', undo, redo);
+  const one = useOneBar();
 
   /** Anki packages brought in: each deck a deck of Cards in the Anki folder, the first one opened. */
   const bringAnki = () => pickFile('.apkg,.colpkg', (file) => {
@@ -158,9 +159,12 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
     { label: 'Start this deck over', separated: true, run: () => { if (log.length) { rated.current.push(log); void saveReviews([]); setNote('Every card is new again. Undo brings the history back.'); setView('study'); } } },
   ];
 
+  const views = <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'study', label: 'Study' }, { value: 'cards', label: `Cards ${deck.cards.length}` }, { value: 'progress', label: 'Progress' }]} />;
   return (
     <section className="cards-view" aria-label={`Cards: ${title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} />
+      {one && <OneBarTools app="cards" first={{ label: 'Add a card', icon: BAR_ICONS.add, run: addCard }} name={menu.filter((m) => m.label !== 'Add a card')} />}
+      {!one && <>
       <ToolbarControls label="Add">
         <button type="button" className="strip-btn bar-tool-btn" title="Add a card to this deck" onClick={addCard}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Card</span>
@@ -170,14 +174,16 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
         <button type="button" className="strip-btn bar-text-btn" aria-label="Deck options" title="New cards a day and desired retention" onClick={() => setOptions(true)}>Options…</button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'study', label: 'Study' }, { value: 'cards', label: `Cards ${deck.cards.length}` }, { value: 'progress', label: 'Progress' }]} />
+        {views}
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Mobius makes cards from your notes, documents or Knowledge pages" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Cards" entries={menu} />
+      </>}
 
       <div className="cards-main">
+        {one && <OverViews>{views}</OverViews>}
         {reviews === null ? null
           : view === 'study' ? <Study deck={deck} path={path} reviews={log} now={now} onRate={rateNow} onAdd={addCard} onAsk={onAsk ? () => setAsking(true) : undefined} />
           : view === 'cards' ? <CardList deck={deck} path={path} reviews={log} now={now} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={addCard} onNote={setNote} />

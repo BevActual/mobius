@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, goToSection } from './harness';
+import { launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, goToSection, runTool } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 /** A speech server on this computer, in OpenAI's audio format, as faster-whisper and Kokoro serve it. */
@@ -170,10 +170,9 @@ test('a meeting recorded in a note is written down in the page, and Fill in my n
   await side.getByRole('button', { name: 'New notebook' }).first().click();
   await side.getByRole('textbox', { name: 'Notebook name' }).fill('Work');
   await side.getByRole('button', { name: 'Create' }).click();
-  const format = shell().getByRole('toolbar', { name: 'Format' });
-  await format.getByRole('button', { name: 'Insert' }).click();
-  await shell().getByRole('menu', { name: 'Insert' }).getByRole('menuitem', { name: 'Record a meeting' }).click();
-  const end = format.getByRole('button', { name: /^End meeting/ });
+  const bar = shell().locator('.one-bar');
+  await runTool(shell(), 'Record a meeting');
+  const end = bar.getByRole('button', { name: /^End meeting/ });
   await expect(end).toBeVisible();
   await shell().waitForTimeout(1200);
   await end.click();
@@ -205,7 +204,7 @@ test('Record meeting on a calendar event opens its page in Meetings, says which 
   const note = shell().getByRole('textbox', { name: 'Note text' });
   await expect(note.locator('h1')).toHaveText(`${iso} Budget review`);
   await expect(note).toContainText('Calendar: Work');
-  const end = shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: /^End meeting/ });
+  const end = shell().locator('.one-bar').getByRole('button', { name: /^End meeting/ });
   await expect(end).toBeVisible();
   await shell().waitForTimeout(1200);
   await end.click();
@@ -231,7 +230,7 @@ test('a meeting starting on the calendar is offered for recording, and Record op
   await expect(nudge).toBeHidden();
   const note = shell().getByRole('textbox', { name: 'Note text' });
   await expect(note.locator('h1')).toHaveText(`${iso} Standup`);
-  await expect(shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: /^End meeting/ })).toBeVisible();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: /^End meeting/ })).toBeVisible();
 });
 
 test('Listen in Notes reads the open page aloud with whoever speaks, in parts, and with nothing set up says how to set it up', async () => {
@@ -245,7 +244,7 @@ test('Listen in Notes reads the open page aloud with whoever speaks, in parts, a
   await expect(shell().getByRole('textbox', { name: 'Note text' })).toContainText('tulips before the frost');
   // Nothing is read until Listen is pressed.
   expect(speech!.heard.filter((h) => h.path === '/v1/audio/speech')).toHaveLength(0);
-  await shell().getByRole('button', { name: 'Listen', exact: true }).click();
+  await runTool(shell(), 'Read aloud');
   // The page as words, without its Markdown, in parts of at most 500 characters (the first shorter): the first is asked for alone.
   await expect.poll(() => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length).toBeGreaterThanOrEqual(2);
   const said = speech!.heard.filter((h) => h.path === '/v1/audio/speech').map((h) => JSON.parse(h.text).input as string);
@@ -267,9 +266,7 @@ test('Listen in Notes reads the open page aloud with whoever speaks, in parts, a
   // With speaking off, Listen says so and opens Settings, Voice at Speaking.
   await shell().evaluate(() => window.mobius.preferences.set({ speakWith: 'off' }));
   const listen = shell().locator('[data-listen]');
-  if ((await listen.getAttribute('aria-label')) !== 'Listen') await listen.click();
-  await expect(listen).toHaveAttribute('aria-label', 'Listen');
-  await listen.click();
+  await runTool(shell(), 'Read aloud');
   await expect(shell().locator('.listen-problem')).toContainText('Speaking is off');
   await shell().getByRole('button', { name: 'Set up speaking' }).click();
   await expect(shell().locator('.toolbar-sub')).toHaveText('Voice');
