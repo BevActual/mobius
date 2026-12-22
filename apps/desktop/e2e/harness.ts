@@ -504,6 +504,26 @@ export const resizeWindow = async (app: AppHandle, width: number, height: number
   await testHook(app, 'probe', ['setSize', { width, height }]);
 };
 
+/**
+ * Run in the page (`shell.evaluate(graphicsCardEncoder)`): a window whose graphics card encodes H.264. The test
+ * machines have no card, and Mobius's Chromium has no H.264 encoder of its own (left out on purpose, see `h264Here`),
+ * so its VP8 encoder stands in for the card's: this checks which way the frames go and in what order, not what is in
+ * them. What the card was asked for is kept in `window.cardAsked`.
+ */
+export const graphicsCardEncoder = (): void => {
+  const w = window as unknown as { VideoEncoder: typeof VideoEncoder; cardAsked?: VideoEncoderConfig };
+  const RealEncoder = VideoEncoder;
+  const onCard = (config: VideoEncoderConfig): VideoEncoderConfig => {
+    if (config.hardwareAcceleration !== 'prefer-hardware' || !config.codec.startsWith('avc1')) return config;
+    const { avc: _, ...rest } = config;
+    return { ...rest, codec: 'vp8', hardwareAcceleration: 'no-preference' };
+  };
+  w.VideoEncoder = class extends RealEncoder {
+    static override isConfigSupported(config: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(config)); }
+    override configure(config: VideoEncoderConfig) { w.cardAsked = config; super.configure(onCard(config)); }
+  };
+};
+
 /** What is on the system clipboard. */
 export const clipboardText = (app: AppHandle): Promise<string> => testHook<string>(app, 'probe', ['clipboard']);
 

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Key = { t: number; v: number | string; ease?: string };
@@ -328,26 +328,18 @@ test('where the window encodes H.264 on the graphics card, the animation goes to
   const project = path.join(userData, 'workspace', 'video', 'Recap');
   fs.mkdirSync(project, { recursive: true });
   await start();
-  // A stand-in for the shell's MP4 writer that takes encoded frames, keeping them; the window's WebCodecs encoder
-  // makes them.
+  // A stand-in for the shell's MP4 writer that takes encoded frames, keeping them; the window's encoder makes them.
+  await shell().evaluate(graphicsCardEncoder);
   await shell().evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => mime.startsWith('video/mp4;codecs=avc1') || real(mime);
-    // A window with a graphics card: the test browser has none, so its software encoder stands in for the card's.
-    const RealEncoder = VideoEncoder;
-    const onCard = (c: VideoEncoderConfig): VideoEncoderConfig => ({ ...c, hardwareAcceleration: c.hardwareAcceleration === 'prefer-hardware' ? 'no-preference' : c.hardwareAcceleration });
-    class CardEncoder extends RealEncoder {
-      static override isConfigSupported(c: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(c)); }
-      override configure(c: VideoEncoderConfig) { super.configure(onCard(c)); }
-    }
-    (window as unknown as { VideoEncoder: typeof VideoEncoder }).VideoEncoder = CardEncoder;
-    const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean; start: number[] }[], parts: [] as Uint8Array[] };
+    const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean }[], parts: [] as Uint8Array[] };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
       open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
       frame: async () => { got.whole++; },
-      coded: async (_id: number, at: number, key: boolean, h264: Uint8Array) => { got.coded.push({ at, key, start: [...h264.slice(0, 5)] }); got.parts.push(h264); },
+      coded: async (_id: number, at: number, key: boolean, h264: Uint8Array) => { got.coded.push({ at, key }); got.parts.push(h264); },
       sound: async () => undefined,
       finish: async () => { const all = new Uint8Array(got.parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of got.parts) { all.set(p, at); at += p.length; } return all; },
       cancel: async () => undefined,
@@ -358,14 +350,14 @@ test('where the window encodes H.264 on the graphics card, the animation goes to
   await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 30_000 });
   const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string }[] };
   expect(cut.shots[0]!.clip).toBe('Intro.mp4');
-  const got = await shell().evaluate(() => { const g = (window as unknown as { got: { shape: { fps: number; video?: string }; whole: number; coded: { at: number; key: boolean; start: number[] }[] } }).got; return { shape: g.shape, whole: g.whole, coded: g.coded }; });
+  const got = await shell().evaluate(() => { const g = (window as unknown as { got: { shape: { fps: number; video?: string }; whole: number; coded: { at: number; key: boolean }[] } }).got; return { shape: g.shape, whole: g.whole, coded: g.coded }; });
   expect(got.shape).toMatchObject({ video: 'h264', channels: 0 });
   expect(got.whole).toBe(0);
-  // Every frame of the second, in order, the first a key frame in Annex B (a start code, then its SPS).
+  // Every frame of the second, in order, the first a key frame, asked for in Annex B (as the shell takes them).
   expect(got.coded).toHaveLength(got.shape.fps + 1);
   expect(got.coded.map((c) => c.at)).toEqual([...got.coded.map((c) => c.at)].sort((a, b) => a - b));
   expect(got.coded[0]!.key).toBe(true);
-  expect(got.coded[0]!.start.slice(0, 3)).toEqual([0, 0, 0]);
+  expect(await shell().evaluate(() => (window as unknown as { cardAsked?: VideoEncoderConfig }).cardAsked?.avc?.format)).toBe('annexb');
   const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => f.endsWith('Intro.mp4'));
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(500);
 });
