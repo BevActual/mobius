@@ -5,10 +5,10 @@
  * to a bank. Filing a payee once teaches the book, subscriptions are found in repeats, and Reports draws the months.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
+import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
@@ -137,13 +137,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   }, [apply]);
   const undo = useCallback(() => { const s = stack.current.undo.pop(); if (s) { stack.current.redo.push(s); apply(s, true); } }, [apply]);
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
-  const undoNow = useRef({ undo, redo });
-  undoNow.current = { undo, redo };
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { undoNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { undoNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.money-view', undo, redo);
 
   if (!notes.page || !path) {
     return (

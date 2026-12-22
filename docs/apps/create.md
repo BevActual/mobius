@@ -767,7 +767,9 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
   columns. When they don't fit, a **+** shows on the frame and the inspector says how many words are left:
   **Add pages for the rest** adds pages with a frame in their margins until they fit, and **Carry on in another
   frame…** threads them into a frame you pick.
-- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
+- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
+  one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
+  pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
 - **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame

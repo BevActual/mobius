@@ -115,7 +115,7 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await cell(4).hover();
   await cell(4).getByRole('button', { name: 'Delete cell' }).click();
   await expect.poll(() => saved().cells.length).toBe(3);
-  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().cells.length).toBe(4);
 });
 
