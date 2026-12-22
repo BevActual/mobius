@@ -27,6 +27,10 @@ export function previewArguments(name: string, args: unknown): { label: string; 
       const shown = moves.slice(0, 12).map((m) => `${m.from} → ${m.to}`);
       return { label: 'The moves', text: moves.length > 12 ? `${shown.join('\n')}\n… ${moves.length - 12} more` : shown.join('\n'), mono: true };
     }
+    case 'tasks.add': {
+      const words = Array.isArray(a.tasks) ? (a.tasks as { text?: unknown }[]).map((t) => (typeof t === 'string' ? t : t?.text)).filter((t): t is string => typeof t === 'string') : [];
+      return words.length > 1 ? { label: 'The tasks', text: cut(words.join('\n')), mono: false } : null;
+    }
     case 'files.rename': return s('name') ? { label: 'The new names', text: `${s('match') || 'Every file'} → ${s('name')}`, mono: true } : null;
     case 'db.query': case 'db.execute': case 'db.analyze': case 'db.chart': case 'sheets.analyze': case 'sheets.chart': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
     case 'code.run': case 'code.start': return s('command') ? { label: 'The command', text: s('command'), mono: true } : null;
@@ -74,6 +78,8 @@ export function describeAction(name: string, args: unknown): string | null {
   };
   // Several in one call (`more`): counted, not named one by one.
   const extra = Array.isArray(a.more) ? a.more.length : 0;
+  // tasks.add names its tasks in a list; an older call gives one task's words itself.
+  const newTasks = Array.isArray(a.tasks) ? (a.tasks as unknown[]).map((t) => (typeof t === 'string' ? t : typeof t === 'object' && t !== null && typeof (t as { text?: unknown }).text === 'string' ? (t as { text: string }).text : '')) : [s('text'), ...Array<string>(extra).fill('')];
   switch (name) {
     case 'clock.now': return 'check the time';
     // Other programs on this computer (docs/design/computer-control.md), named by their app.
@@ -118,7 +124,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'show.note': return 'show a page of your notes beside your work';
     case 'show.doc': return 'show a document beside your work';
     case 'tasks.list': return s('list') ? `read your ${quote(s('list'))} tasks` : 'read your task lists';
-    case 'tasks.add': return extra > 0 ? `add ${extra + 1} tasks to ${s('list') || 'Inbox'} in Tasks` : s('text') ? `add ${quote(s('text'))} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
+    case 'tasks.add': return newTasks.length > 1 ? `add ${newTasks.length} tasks to ${s('list') || 'Inbox'} in Tasks` : newTasks[0] ? `add ${quote(newTasks[0])} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';
     case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
     case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
