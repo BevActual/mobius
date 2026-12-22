@@ -59,7 +59,7 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
   and no tab is known to be the document (Mail, Calendar), that app's tabs carry the dot alone
   (`marksOf` in `work-tabs.ts`).
 - **Kept.** The tabs, their order and their pins are there the next time Mobius opens (`localStorage`,
-  `mobius.work.tabs`), at most 24.
+  `mobius.work.tabs`), at most 24. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).

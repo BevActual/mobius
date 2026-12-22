@@ -9,7 +9,7 @@ import type { FoundItem } from './Launcher';
  */
 
 /** Something an app can do from anywhere: "New event", "Compose", "Start timer". */
-export interface LauncherCommand { id: string; label: string; detail?: string; app?: AppId; run: () => void }
+export interface LauncherCommand { id: string; label: string; detail?: string; /** Other words it is found by. */ also?: string; app?: AppId; run: () => void }
 
 export interface LauncherSource {
   app: AppId;
