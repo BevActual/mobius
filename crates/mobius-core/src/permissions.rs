@@ -200,7 +200,7 @@ impl Policy {
             // deliberate exception to a floor. Anything else a command does is still asked about each time.
             Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Smart && !floor && principal.kind == PrincipalKind::Agent && is_workspace_reading(capability) {
-            // Auto: reading the person's own workspace changes nothing and needs no review (Review changes allows it
+            // Auto: reading the person's own workspace changes nothing and needs no review (Show me first allows it
             // too); what reads the outside world (a web page) is still reviewed.
             Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Off && !floor {

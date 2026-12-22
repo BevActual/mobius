@@ -27,9 +27,9 @@ describe('Mode and Permission', () => {
     expect(nextChatMode('triage', 'calendar')).toBe('ask');
   });
   it('maps the old approval modes onto the four permissions', () => {
-    expect(permissionOf('manual', false).name).toBe('Ask each time');
-    expect(permissionOf('propose', false).name).toBe('Review changes');
-    expect(permissionOf('propose', true).name).toBe('Apply changes');
+    expect(permissionOf('manual', false).name).toBe('Ask me first');
+    expect(permissionOf('propose', false).name).toBe('Show me first');
+    expect(permissionOf('propose', true).name).toBe('Go ahead');
     expect(permissionOf('smart', false).short).toBe('Auto');
     expect(permissionOf('off', true).short).toBe('Auto');
   });
@@ -43,11 +43,11 @@ describe('the Permission control before a chat joins a space', () => {
     const got = spacePermission({ name: 'Lisbon offsite', rules: { docs: 'act', mail: 'ask' } }, 'docs', review, nameOf)!;
     expect(got.name).toBe('Auto · from Lisbon offsite');
     expect(got.auto).toBe(true);
-    expect(got.title).toContain('Docs Auto, Mail Ask each time. Everything else: Review changes.');
+    expect(got.title).toContain('Docs Auto, Mail Ask me first. Everything else: Show me first.');
   });
   it('keeps the usual permission, with the space named, where the space has no rule for this app', () => {
     const got = spacePermission({ name: 'Lisbon offsite', rules: { mail: 'propose' } }, 'agent', review, nameOf)!;
-    expect(got.name).toBe('Review changes · Lisbon offsite rules');
+    expect(got.name).toBe('Show me first · Lisbon offsite rules');
     expect(got.auto).toBe(false);
   });
   it('says nothing for a space without rules, or no space', () => {

@@ -352,7 +352,7 @@ impl Antigravity {
         };
         let pending = Arc::clone(&self.pending);
         let mut ask = |p: Permission| {
-            // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
+            // The person's approval mode counts for Antigravity's own steps too: only in Ask me first is a step that
             // only looks (reading or searching files) asked about.
             // Run everything: every step of Antigravity's own runs without asking, but deleting and a command that
             // deletes, pushes, publishes or sends.
