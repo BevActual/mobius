@@ -39,3 +39,25 @@ export function SheetPreview({ cells }: { cells: readonly (readonly string[])[] 
     </span>
   );
 }
+
+/** A deck, small: its first card, the answer under the question, or a line with its blank shown as one. */
+export function CardPreview({ front, back }: { front: string; back?: string }) {
+  return (
+    <span className="starts-item-card">
+      <span>{front.replace(/\{\{c\d+::[\s\S]*?\}\}/g, '……')}</span>
+      {back && <span data-kind="back">{back}</span>}
+    </span>
+  );
+}
+
+/** A form, small: its first questions, each with the box or choices it is answered in. */
+export function FormPreview({ title, questions }: { title: string; questions: readonly { title: string; choices?: readonly string[] }[] }) {
+  return (
+    <span className="starts-item-page starts-item-form">
+      <span data-kind="title">{title}</span>
+      {questions.slice(0, 3).map((q, i) => (
+        <span key={i} data-kind="question"><span>{q.title}</span><span data-kind={q.choices?.length ? 'choices' : 'box'}>{q.choices?.slice(0, 2).join('     ')}</span></span>
+      ))}
+    </span>
+  );
+}

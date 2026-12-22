@@ -92,3 +92,60 @@ test('Tasks with nothing in it starts a list, and offers no more once there is o
   await expect.poll(() => read('tasks', 'Project.md')).toContain('Write down what done looks like');
   await shot('tasks-made');
 });
+
+test('Cards with nothing in it starts a deck ready to study', async () => {
+  await start('Cards');
+  await expect(starts().getByRole('button')).toHaveText([/First Spanish words$/, /World capitals$/, /The human body$/]);
+  await shot('cards');
+  await starts().getByRole('button', { name: 'The human body' }).click();
+  await expect.poll(() => read('cards', 'Cards', 'The human body.json')).toContain('{{c1::four}}');
+  await expect(shell().getByRole('region', { name: 'Cards: The human body' })).toBeVisible();
+  await shot('cards-made');
+});
+
+test('Forms with nothing in it starts an event sign-up', async () => {
+  await start('Forms');
+  await expect(starts().getByRole('button')).toHaveCount(3);
+  await shot('forms');
+  await starts().getByRole('button', { name: 'Event sign-up' }).click();
+  await expect.poll(() => read('forms', 'Forms', 'Event sign-up.json')).toContain('How many are coming');
+  await shot('forms-made');
+});
+
+test('Publish with nothing in it starts a flyer', async () => {
+  await start('Publish');
+  await shot('publish');
+  await starts().getByRole('button', { name: 'Flyer' }).click();
+  await expect.poll(() => fs.existsSync(workspace('publish')) && fs.readdirSync(workspace('publish'), { recursive: true }).join()).toContain('Flyer.json');
+  await shot('publish-made');
+});
+
+test('Money with nothing in it brings in a bank file, making the book it goes in', async () => {
+  await start('Money');
+  const empty = shell().getByRole('region', { name: 'No book open' });
+  await expect(empty.getByRole('button')).toHaveText(['Bring in a bank file…', 'Start an empty book']);
+  await shot('money');
+  await shell().getByLabel('Bank file to bring in').setInputFiles({ name: 'march.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Description,Amount\n2026-03-01,ACME PAYROLL,3000.00\n2026-03-02,Corner Shop,-12.40\n') });
+  await expect(shell().getByRole('dialog')).toContainText('Corner Shop');
+  await expect.poll(() => read('money', 'Money', 'My money.json')).toContain('"accounts"');
+  await shot('money-file');
+});
+
+test('an app whose work was put there some other way opens on the newest, not on an empty page', async () => {
+  fs.mkdirSync(workspace('cards', 'School'), { recursive: true });
+  fs.writeFileSync(workspace('cards', 'School', 'Older.json'), '{"version":1,"cards":[{"id":"c1","front":"a","back":"b"}]}');
+  fs.utimesSync(workspace('cards', 'School', 'Older.json'), new Date(2026, 0, 1), new Date(2026, 0, 1));
+  fs.writeFileSync(workspace('cards', 'School', 'Newer.json'), '{"version":1,"cards":[{"id":"c1","front":"c","back":"d"}]}');
+  await start('Cards');
+  await expect(shell().getByRole('region', { name: 'Cards: Newer' })).toBeVisible();
+  // It is called by its own name. Two chosen from the list have a tab each, and a tab goes back to its own.
+  const tabs = shell().getByRole('tablist', { name: 'Open work' });
+  await expect(tabs.getByRole('tab', { name: 'Newer' })).toBeVisible();
+  await shell().getByRole('button', { name: /^Older/ }).first().click();
+  await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
+  await shell().getByRole('button', { name: /^Newer/ }).first().click();
+  await expect(shell().getByRole('region', { name: 'Cards: Newer' })).toBeVisible();
+  await tabs.getByRole('tab', { name: 'Older' }).click();
+  await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
+  await shot('named-tabs');
+});

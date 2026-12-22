@@ -202,7 +202,7 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
   } catch { return NO_WORK; }
 }
 
-const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish' };
+const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebook: 'notebooks', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf' };
 
 /** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
 export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {

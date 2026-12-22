@@ -290,3 +290,20 @@ export function previewLines(markdown: string, most = 14): PreviewLine[] {
     return [{ kind: 'text', words: words.replace(/^> /, '') }];
   }).slice(0, most);
 }
+
+/** A deck of cards to start from: a front and its back, or one line with a blank in it. */
+export interface CardStart { id: string; name: string; cards: readonly (readonly [front: string, back?: string])[] }
+export const CARD_STARTS: readonly CardStart[] = [
+  { id: 'spanish', name: 'First Spanish words', cards: [
+    ['hola', 'hello'], ['gracias', 'thank you'], ['por favor', 'please'], ['¿cuánto cuesta?', 'how much is it?'], ['la cuenta', 'the bill'], ['¿dónde está…?', 'where is…?'],
+    ['hoy', 'today'], ['mañana', 'tomorrow'], ['agua', 'water'], ['lo siento', 'I’m sorry'], ['hablo un poco de español', 'I speak a little Spanish'], ['buenas noches', 'good night'],
+  ] },
+  { id: 'capitals', name: 'World capitals', cards: [
+    ['Australia', 'Canberra'], ['Brazil', 'Brasília'], ['Canada', 'Ottawa'], ['Turkey', 'Ankara'], ['Switzerland', 'Bern'], ['Morocco', 'Rabat'],
+    ['Vietnam', 'Hanoi'], ['Kenya', 'Nairobi'], ['New Zealand', 'Wellington'], ['Kazakhstan', 'Astana'], ['Pakistan', 'Islamabad'], ['Finland', 'Helsinki'],
+  ] },
+  { id: 'body', name: 'The human body', cards: [
+    ['The heart has {{c1::four}} chambers.'], ['An adult has {{c1::206}} bones.'], ['Oxygen is carried by {{c1::red}} blood cells.'], ['The largest organ is the {{c1::skin}}.'],
+    ['Insulin is made in the {{c1::pancreas}}.'], ['The longest bone is the {{c1::femur}}, in the thigh.'], ['Air reaches the blood through tiny sacs called {{c1::alveoli}}.'], ['The brain and the {{c1::spinal cord}} make up the central nervous system.'],
+  ] },
+];

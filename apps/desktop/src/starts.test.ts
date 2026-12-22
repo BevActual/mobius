@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines, workedOut } from './starts';
+import { CARD_STARTS, DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines, workedOut } from './starts';
 import { parseDeck, parseTheme } from './slides-format';
+import { itemsOf, parseDeck as parseCards, startedDeck, writeDeck } from './cards-format';
+import { fillTemplate } from './docs-view';
 
 describe('what a first one can start from', () => {
   it('has three of each, named apart, a page starting with its own title', () => {
@@ -46,5 +48,18 @@ describe('what a first one can start from', () => {
     expect(last('plan')).toEqual(['Total days', '', '', '14', '2']);
     expect(last('invoice')).toEqual(['', '', 'To pay', '220']);
     for (const s of SHEET_STARTS) for (const cell of workedOut(s.cells).flat()) expect(cell).not.toMatch(/^=|NaN/);
+  });
+
+  it('makes card decks that study whole: every card has an answer or a blank', () => {
+    expect(new Set(CARD_STARTS.map((s) => s.name)).size).toBe(3);
+    for (const s of CARD_STARTS) {
+      const text = writeDeck(startedDeck(s.cards));
+      expect(fillTemplate(text, new Date())).toBe(text); // a blank is not taken for a date to fill in
+      const got = parseCards(text);
+      if (!('deck' in got)) throw new Error(got.problem);
+      expect(got.deck.cards).toHaveLength(s.cards.length);
+      expect(itemsOf(got.deck)).toHaveLength(s.cards.length);
+      for (const c of got.deck.cards) expect(!!c.back || /\{\{c1::/.test(c.front), c.front).toBe(true);
+    }
   });
 });

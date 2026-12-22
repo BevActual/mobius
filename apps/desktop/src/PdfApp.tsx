@@ -540,7 +540,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   if (!path) {
     return (
       <div className="pdf-app pdf-empty">
-        <EmptyState app="pdf" label="No PDF open" title={notes.notebooks.some((n) => n.pages.length) ? 'No PDF open' : 'No PDFs yet'}
+        <EmptyState waiting={!notes.arrived} app="pdf" label="No PDF open" title={notes.notebooks.some((n) => n.pages.length) ? 'No PDF open' : 'No PDFs yet'}
           line="Bring in a PDF to read and mark it up, fill in and sign a form, or put its pages in order."
           action={{ label: 'Bring in a PDF', run: () => picker.current?.click() }} />
         <Button onClick={() => newItemIn(notes, null, PDF_WORDS.defaultGroup)}>New blank PDF</Button>
