@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { meetingRecording } from './speak-when';
 
 export type MeetingState = 'idle' | 'recording' | 'finishing';
 
@@ -21,6 +22,8 @@ export function useMeeting(onDone: (parts: string[], seconds: number, started: D
   state: MeetingState; seconds: number; heard: number; problem: string | null; start: () => void; stop: () => void; cancel: () => void; clearProblem: () => void;
 } {
   const [state, setState] = useState<MeetingState>('idle');
+  // While it records, Mobius keeps its voice out of it (speak-when.ts).
+  useEffect(() => (state === 'recording' ? meetingRecording() : undefined), [state]);
   const [seconds, setSeconds] = useState(0);
   // How many parts are written down so far.
   const [heard, setHeard] = useState(0);

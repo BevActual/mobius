@@ -877,6 +877,8 @@ export interface LiveBarView {
   rest?: boolean;
   /** Live is on but hears nothing until unmuted (the bar's Mute). */
   muted?: boolean;
+  /** Mobius answers in writing only: its words show here and nothing is spoken (the bar's speaker). */
+  silent?: boolean;
 }
 
 /**
@@ -886,10 +888,12 @@ export interface LiveBarView {
 export interface LiveAsk {
   id: number;
   kind: 'approval' | 'question';
-  /** "Mobius wants to send the email “Dinner” to Priya", or the question. */
+  /** "Send the email “Dinner” to Priya?", or the question Mobius asked. */
   text: string;
   /** The allow button's word: "Allow once", or the step's own when it can't be undone ("Send"). */
   go: string;
+  /** The other button's word: "Don’t send", "Don’t allow". */
+  refuse?: string;
   canAlways: boolean;
   /** Why it asks, when that is not the person: "Asked by text in Priya's mail, not by you." Or "Sending can't be undone." */
   note: string | null;
@@ -912,9 +916,9 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice'];
 
 /** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
 export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
@@ -1091,6 +1095,8 @@ export interface MobiusBridge {
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** From the bar's own window: how big the bar is as drawn, so its window is no bigger. `asking`: drawn with an ask. */
+    fit?(width: number, height: number, asking: boolean): Promise<void>;
     /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
     card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
@@ -3760,8 +3766,8 @@ export interface PreferencesSettings {
   speakCheck: boolean;
   /** Install a downloaded update by itself, the next time Mobius quits. */
   autoUpdate: boolean;
-  /** Read new replies aloud with the service chosen for speaking. */
-  readAloud: boolean;
+  /** When Mobius speaks its replies: by what is going on, always, or never (speak-when.ts decides each time). */
+  speakReplies: SpeakReplies;
   /** Each morning, a brief of the day written into Home's Inbox (Mobius only reads to make it). */
   morningBrief: boolean;
   /** When an app is opened (once a day each), a few suggestions for it in Home's Inbox (Mobius only reads to make them). */
@@ -3817,8 +3823,10 @@ export function parseContextSize(value: unknown): number | undefined | null {
 }
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
+/** When Mobius speaks its replies aloud: automatic (it answers aloud when you spoke), always, or never. */
+export type SpeakReplies = 'auto' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3853,7 +3861,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   loopUrl: (v): v is string => isVoiceUrl(v),
   speakModel: (v): v is string => isModelName(v),
   autoUpdate: (v): v is boolean => typeof v === 'boolean',
-  readAloud: (v): v is boolean => typeof v === 'boolean',
+  speakReplies: (v): v is SpeakReplies => v === 'auto' || v === 'always' || v === 'never',
   morningBrief: (v): v is boolean => typeof v === 'boolean',
   checkInApps: (v): v is boolean => typeof v === 'boolean',
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,

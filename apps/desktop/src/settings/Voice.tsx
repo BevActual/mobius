@@ -1,7 +1,8 @@
 import { startWordCanListen } from '../composer/start-word';
+import { SPEAK_CHOICES } from '../composer/SpeakerMenu';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type MyVoice, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
-import { deviceText, localStatusText, megabytes } from './voice-status';
+import { chatCannotListen, deviceText, localStatusText, megabytes } from './voice-status';
 import { RecordedVoice } from './RecordedVoice';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -24,16 +25,6 @@ const SPEAK: ReadonlyArray<{ id: SpeakWith; label: string }> = [
   { id: 'elevenlabs', label: 'ElevenLabs' },
   { id: 'off', label: 'Off' },
 ];
-
-/** Servers the chat model can run on that do not turn speech into text, so dictation through them cannot work. */
-export function chatCannotListen(baseUrl: string): string | null {
-  const url = baseUrl.trim().toLowerCase();
-  if (!url) return 'No chat model is set up yet.';
-  if (url.includes('anthropic.com')) return 'Anthropic does not turn speech into text.';
-  if (url.startsWith('claude-code://') || url.startsWith('chatgpt://')) return 'A plan you sign in to does not turn speech into text here.';
-  if (/^https?:\/\/(127\.0\.0\.1|localhost):8080\b/.test(url)) return 'A llama.cpp server does not turn speech into text.';
-  return null;
-}
 
 const MODELS: ReadonlyArray<{ id: ListenModel; label: string }> = [
   { id: 'moonshine', label: 'Quick and light (Moonshine)' },
@@ -481,8 +472,8 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
         <Row path={path('speak-fallback')} title="If that cannot speak" description="What to try next." highlight={highlight === 'speak-fallback'}>
           <PopUp label="If that cannot speak" value={preferences.speakFallback} options={speakOptions} onChange={(speakFallback) => set({ speakFallback })} />
         </Row>
-        <Row path={path('read-aloud')} title="Read replies aloud" description="Each new reply is read as it arrives. Esc, or a new message, stops it. Off, nothing is read until you press Read aloud or Listen." highlight={highlight === 'read-aloud'}>
-          <Toggle label="Read replies aloud" checked={preferences.readAloud} onChange={(readAloud) => set({ readAloud })} />
+        <Row path={path('read-aloud')} title="Read replies aloud" description="Automatic speaks when you speak and stays quiet when you type. The speaker in the message box changes it too." highlight={highlight === 'read-aloud'}>
+          <PopUp label="Read replies aloud" value={preferences.speakReplies} options={SPEAK_CHOICES.map((c) => ({ id: c.value, label: c.label }))} onChange={(speakReplies) => set({ speakReplies })} />
         </Row>
         <Row path={path('speak-test')} title="Try speaking" description="Ask the chosen server whether it answers." highlight={highlight === 'speak-test'}>
           <TestButton job="speak" label="Try speaking" />

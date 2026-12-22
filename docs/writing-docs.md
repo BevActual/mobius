@@ -9,7 +9,7 @@ screenshots stay current, and how the docs keep up with the app. Read it before 
 `docs/apps/` or `docs/guide/`, and any screenshot that no longer matches. Reviewers check this before merging, and the
 pull request template has a box for it.
 
-**These pages are also the app's Learn view** (File › Help). Each page in `docs/getting-started/` and
+**These pages are also the lessons in the app's Guide** (Help › Mobius Guide). Each page in `docs/getting-started/` and
 `docs/guide/` is a lesson, and each `## App` section of a `docs/apps/` page is that app's lesson: its first sentence is
 the lesson's card, and the bold lead-ins of its list (`- **Smart lists**: …`) are the lesson's "What you can do". So:
 
@@ -125,7 +125,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - Every relative link and `#anchor` resolves. `apps/desktop/src/docs-links.test.ts` checks this with the other unit tests.
 - The page reads correctly against the app as it is on the branch.
 - New pages are linked from the docs home or their section index.
-- The lesson reads well in Learn: open File › Help on the branch and find it.
+- The lesson reads well in the Guide: open Help › Mobius Guide on the branch and find it.
 
 ## Reviewing the docs as a whole
 

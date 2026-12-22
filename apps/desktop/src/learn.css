@@ -1,4 +1,4 @@
-/* Learn: lessons beside the page. Tokens only, so light, dark and more contrast follow the rest of the app. */
+/* The Guide: tasks and lessons beside the page. Tokens only, so light, dark and more contrast follow the rest of the app. */
 .learn { display: flex; flex-direction: column; min-height: 0; padding: 0 4px 0 8px; }
 .learn-head { padding-right: 4px; }
 .learn-heading { margin: 0; font-size: var(--fs-lg); font-weight: 700; }
@@ -49,3 +49,23 @@
 .learn-steps small { color: var(--muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .learn-source { margin: 0 6px; color: var(--muted); font-size: var(--fs-xs); }
 .learn-source a { color: var(--accent); }
+
+/* The Guide's tasks: one quiet list, each with its picture; then the steps, each with the button that opens the place. */
+.guide-tasks { display: flex; flex-direction: column; margin: var(--sp-3) 4px var(--sp-3); padding: 4px; border-radius: var(--radius-panel); background: var(--wash); list-style: none; }
+.guide-task { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border-radius: var(--radius-control); text-align: left; color: var(--muted); }
+.guide-task:hover { background: var(--sel); }
+.guide-task > svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.guide-task-tile { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: #fff; }
+.guide-task-tile svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.guide-setup { margin: 0 4px var(--sp-3); padding: 6px 8px; border-radius: var(--radius-control); color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.guide-setup:hover { background: var(--field); }
+.guide-more { margin: var(--sp-4) 4px var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.guide-steps { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.guide-steps li { counter-increment: step; display: grid; grid-template-columns: 24px 1fr; align-items: start; column-gap: 10px; padding: 14px 12px; border-radius: var(--radius-panel); background: var(--wash); }
+.guide-steps li::before { content: counter(step); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sel); font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.guide-steps li:only-child::before { display: none; }
+.guide-steps li:only-child { grid-template-columns: 1fr; }
+.guide-steps p { margin: 1px 0 0; }
+.guide-show { grid-column: -2; justify-self: start; height: 30px; margin-top: 10px; padding: 0 14px; border-radius: 15px; background: var(--bg); color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.guide-show:hover { background: color-mix(in srgb, var(--ink) 8%, var(--bg)); }
+.guide-task:focus-visible, .guide-show:focus-visible, .guide-setup:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }

@@ -2537,7 +2537,7 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
     assert_eq!(kept["speakWith"], "device");
     assert_eq!(kept["listenWith"], "device");
     assert_eq!(kept["listenFallback"], "chat");
-    assert_eq!(kept["readAloud"], false, "nothing is read aloud until asked");
+    assert_eq!(kept["speakReplies"], "auto", "speaking stays automatic until the person chooses");
     let elsewhere = mobius_host::bridge::first_preferences(false);
     assert!(elsewhere.get("speakWith").is_none() && elsewhere.get("listenWith").is_none());
     let _ = std::fs::remove_dir_all(&dir);

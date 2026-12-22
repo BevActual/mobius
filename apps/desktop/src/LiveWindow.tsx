@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LiveBarView } from '@mobius/shared';
 import { LiveBarFace, LiveMarkFace } from './LiveBar';
 import { useAppearance } from './useAppearance';
@@ -17,6 +17,8 @@ export function isLiveBarWindow(): boolean {
 export function LiveWindow() {
   useAppearance();
   const [view, setView] = useState<LiveBarView | null>(null);
+  const asking = useRef(false);
+  asking.current = !!view?.ask;
   useEffect(() => {
     const bar = window.mobius?.liveBar;
     if (!bar) return;
@@ -30,5 +32,6 @@ export function LiveWindow() {
   }, []);
   if (!view) return null;
   if (view.rest) return <LiveMarkFace view={view} act={(action) => void window.mobius?.liveBar?.act(action)} />;
-  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} mark={{ action: 'card', title: 'Show the conversation here' }} />;
+  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} mark={{ action: 'card', title: 'Show the conversation here' }}
+    onSize={(width, height) => void window.mobius?.liveBar?.fit?.(width, height, !!asking.current)} />;
 }
