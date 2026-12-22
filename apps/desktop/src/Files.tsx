@@ -1189,7 +1189,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'grid'} title="As a grid" aria-label="Grid" onClick={() => changeView('grid')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /></svg></button>
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'columns'} title="In columns" aria-label="Columns" onClick={() => changeView('columns')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM8 4.5v11M12.5 4.5v11" /></svg></button>
         </span>
-        {files.can.add && files.can.change && <IconButton label="Add files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
+        {files.can.add && files.can.change && <IconButton label="Add files" text="Add Files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
         {herePair && <>
           <IconButton label={herePair.paused ? 'Resume syncing' : 'Pause syncing'} icon={<svg viewBox="0 0 20 20" aria-hidden="true">{herePair.paused ? <path d="M7 5.5v9l7.5-4.5z" /> : <path d="M7.5 5.5v9M12.5 5.5v9" />}</svg>} onClick={() => void files.sync.pause(herePair, !herePair.paused)} />
           <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>

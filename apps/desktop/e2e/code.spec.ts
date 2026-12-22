@@ -49,6 +49,20 @@ test.afterEach(async ({}, info) => {
 });
 
 const shell = () => mobius!.shell;
+/** The language server is up: the file can be formatted. */
+const ready = () => expect(shell().locator('footer.code-status[data-formats]')).toBeVisible({ timeout: 15_000 });
+/** One of the editor's switches, from Options in the status line. */
+const option = async (name: string) => {
+  await shell().locator('footer.code-status').getByRole('button', { name: 'Options' }).click();
+  await shell().getByRole('menu', { name: 'Editor options' }).getByRole('menuitemcheckbox', { name }).click();
+  await expect(shell().getByRole('menu', { name: 'Editor options' })).toHaveCount(0);
+};
+/** The Tests panel, from the Run tab: it is not on screen until asked for or a run starts. */
+const openTests = async () => { await codeTab('Run'); await bar().getByRole('button', { name: 'Tests', exact: true }).click(); await expect(tests()).toBeVisible(); await codeTab('Home'); };
+const addProject = async (name: string) => {
+  await shell().getByRole('button', { name: 'Add a project' }).click();
+  await shell().getByRole('menu', { name: 'Add a project' }).getByRole('menuitem', { name }).click();
+};
 /** The tool row, and one of Code's tabs above it (Home, Run, Source). */
 const bar = () => shell().locator('.context-strip');
 const codeTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
@@ -81,6 +95,7 @@ test('a project is real files: typed and saved, and its tests run with the comma
   await expect.poll(budget).toBe(`${BUDGET}export const people = 7\n`);
 
   // Nothing runs until the person chooses the command; one is suggested from the project's files.
+  await openTests();
   await expect(tests()).toContainText('such as npm test');
   await tests().getByRole('button', { name: 'Choose command' }).click();
   await expect(tests().getByRole('textbox', { name: 'Test command' })).toHaveValue('npm test');
@@ -124,6 +139,7 @@ test('the agent fixes a failing test as a suggested change, runs the tests, and 
   // Running the tests needs no asking: it runs only the command the person chose. Changing a file asks.
   await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log.locator('.msg.assistant')).toContainText('hand the remainder out one at a time');
+  await openTests();
   await expect(tests().getByRole('status')).toContainText('Passed');
   await expect(tests().getByRole('status')).toContainText('run by Mobius');
 
@@ -170,6 +186,7 @@ console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
     callsTool('code-test', { project: 'offsite-planner' }),
     says(['Fixed: the shares now add back to the total.']),
   ]);
+  await openTests();
   await tests().getByRole('button', { name: 'Run' }).click();
   await expect(tests().getByRole('status')).toContainText('Failed');
   // What failed, before the output: one line each, a link to its place.
@@ -768,7 +785,7 @@ test('a language server on the computer brings problems, completions, hover, go 
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   const status = shell().getByRole('contentinfo', { name: 'Where the cursor is' }).or(shell().locator('footer.code-status'));
   await expect(editor).toHaveValue(BUDGET);
-  await expect(status.getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await expect(status.getByRole('button', { name: 'Problems: 0 errors, 0 warnings' })).toBeVisible();
 
   // Completions come as you type after a dot; Enter puts one in, its first stop where the cursor lands.
@@ -843,8 +860,7 @@ test('a language server on the computer brings problems, completions, hover, go 
   await expect(editor).toHaveValue(text);
 
   // Format on save: trailing spaces typed at the end are gone from what is saved.
-  await status.getByRole('button', { name: 'Format on save' }).click();
-  await expect(status.getByRole('button', { name: 'Format on save' })).toHaveAttribute('aria-pressed', 'true');
+  await option('Format on save');
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('   ');
@@ -862,7 +878,7 @@ test('signature help shows the call being typed, its parameter in bold, and step
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.press('Enter');
@@ -905,7 +921,7 @@ test('the uses of the symbol at the cursor are marked, and it goes to its type a
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   const at = async (line: number, word: string) => {
     const box = (await shell().locator('.ed-line').nth(line).boundingBox())!;
     const cw = await shell().locator('.ed-measure').evaluate((el) => el.getBoundingClientRect().width / 20);
@@ -963,7 +979,7 @@ test('the language server\'s quick fixes, find references, and the editor\'s rig
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   const status = shell().locator('footer.code-status');
   await expect(editor).toHaveValue(BUDGET);
-  await expect(status.getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
 
   // Ctrl+. lists the server's fixes for the problem, the one it prefers first; a command it would run itself is left out.
   await editor.focus();
@@ -1159,6 +1175,7 @@ test('a Run button beside each test runs just that test with the person\'s comma
   // With no command chosen, a Run button says so and shows Tests, where the command is chosen.
   await expect(code.getByRole('button', { name: 'Run “adds” (choose a test command first)' })).toBeVisible();
   await expect(code.getByRole('button', { name: /^Run the tests in “sums”/ })).toBeVisible();
+  await openTests();
   await tests().getByRole('button', { name: 'Choose command' }).click();
   await tests().getByRole('textbox', { name: 'Test command' }).fill('npm test');
   await tests().getByRole('button', { name: 'Save' }).click();
@@ -1243,7 +1260,7 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
   const status = shell().locator('footer.code-status');
-  await expect(status.getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   const asked = (n: number) => JSON.stringify(model!.requests[n] ?? {});
   const log = shell().getByRole('log', { name: 'Conversation' });
 
@@ -1452,6 +1469,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
 test('a test run can be stopped from the Tests panel, with what it started', async () => {
   fs.writeFileSync(path.join(project, 'tests', 'slow.js'), "console.log('waiting')\nsetTimeout(() => console.log('done'), 30000)\n");
   await start();
+  await openTests();
   await tests().getByRole('button', { name: 'Choose command' }).click();
   await tests().getByRole('textbox', { name: 'Test command' }).fill('node tests/slow.js');
   await tests().getByRole('button', { name: 'Save' }).click();
@@ -1888,8 +1906,7 @@ test('suggestions as you type, from the model on this computer: off at first, Ta
     await shell().keyboard.type('const first = ');
     await shell().waitForTimeout(700);
     expect(asked).toHaveLength(0);
-    await shell().getByRole('button', { name: 'Suggestions' }).click();
-    await expect(shell().getByRole('button', { name: 'Suggestions' })).toHaveAttribute('aria-pressed', 'true');
+    await option('Mobius suggests as you type');
     await editor.focus();
     await shell().keyboard.press('Control+End');
     await shell().keyboard.type('\nconst share = ');
@@ -1928,7 +1945,7 @@ test('Ctrl+T goes to a symbol anywhere in the project, and Shift+Alt+H lists wha
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('const shares = splitTotal(10, 2)');
@@ -2040,8 +2057,8 @@ test('inline blame shows who last changed the cursor\'s line, and a click opens 
   await expect(history.getByRole('list', { name: /^Files in / })).toContainText('src/budget.js');
   await history.getByRole('button', { name: 'Branch', exact: true }).click();
   await expect(history.getByRole('list', { name: 'Commits' }).getByRole('button', { name: /Another file/ })).toBeVisible();
-  // The status line turns it off.
-  await shell().locator('footer.code-status').getByRole('button', { name: 'Blame' }).click();
+  // The status line's Options turns it off.
+  await option('Line blame');
   await expect(blame).toHaveCount(0);
 });
 
@@ -2136,7 +2153,7 @@ test('Ctrl+` opens the terminal in the project, output shows as it comes and sto
   await expect(panel).toHaveCount(0);
 });
 
-test('Shift+Alt+O organizes imports, and Organize imports on save does it as the file is saved', async () => {
+test('Shift+Alt+O organizes imports, and Sort imports on save does it as the file is saved', async () => {
   const bin = path.join(project, 'node_modules', '.bin');
   fs.mkdirSync(bin, { recursive: true });
   const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
@@ -2145,16 +2162,14 @@ test('Shift+Alt+O organizes imports, and Organize imports on save does it as the
   fs.writeFileSync(path.join(project, 'src', 'budget.js'), `import { b } from './b'\nimport { a } from './a'\n${BUDGET}`);
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await editor.focus();
   await shell().keyboard.press('Shift+Alt+O');
   await expect(editor).toHaveValue(`import { a } from './a'\nimport { b } from './b'\n${BUDGET}`);
-  // On save, from the editor's menu.
+  // On save, from Options.
   await shell().keyboard.press('Control+Home');
   await shell().keyboard.type("import { c } from './c'\n");
-  const box = (await shell().locator('.ed-content').boundingBox())!;
-  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
-  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Organize imports on save' }).click();
+  await option('Sort imports on save');
   await editor.focus();
   await shell().keyboard.press('Control+s');
   await expect.poll(budget).toBe(`import { a } from './a'\nimport { b } from './b'\nimport { c } from './c'\n${BUDGET}`);
@@ -2168,7 +2183,7 @@ test('reference counts show at the end of each definition, and one lists the pla
   fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   const lens = shell().locator('.ed-lens');
   await expect(lens).toHaveText(['No references']);
   // Used twice, the count follows once typing rests.
@@ -2179,10 +2194,8 @@ test('reference counts show at the end of each definition, and one lists the pla
   await lens.click();
   await expect(shell().getByRole('dialog', { name: 'References to splitTotal' }).getByRole('option')).toHaveCount(3);
   await shell().keyboard.press('Escape');
-  // Turned off from the editor's menu.
-  const box = (await shell().locator('.ed-content').boundingBox())!;
-  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
-  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Reference counts' }).click();
+  // Turned off from Options.
+  await option('Reference counts');
   await expect(lens).toHaveCount(0);
 });
 
@@ -2194,7 +2207,7 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   const hints = shell().locator('.ed-hint');
   await expect(hints).toHaveText([': number', ': number']);
   // Semantic colours: the server says each `people` is a parameter, so it takes the parameter colour.
@@ -2210,19 +2223,17 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   await shell().keyboard.type('splitTotal(10, 2)');
   await expect(hints).toHaveText([': number', ': number', 'total:']);
   await expect(editor).toHaveValue(`${BUDGET}splitTotal(10, 2)`);
-  // Off from the editor's menu.
-  const box = (await shell().locator('.ed-content').boundingBox())!;
-  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
-  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Inlay hints' }).click();
+  // Off from Options.
+  await option('Type and parameter hints');
   await expect(hints).toHaveCount(0);
-  await shell().mouse.click(box.x + 120, box.y + 10, { button: 'right' });
-  await shell().getByRole('menu', { name: 'Editor' }).getByRole('menuitemcheckbox', { name: 'Semantic colours' }).click();
+  await option('Colours from the language server');
   await expect(shell().locator('.ed .tok-param')).toHaveCount(0);
 });
 
 test('Run with coverage marks the lines the tests ran in the margin, with the share in Tests', async () => {
   fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'node --test' }));
   await start();
+  await openTests();
   const panel = tests();
   await panel.getByRole('button', { name: 'Run with coverage' }).click();
   const share = panel.getByRole('status', { name: 'Coverage' });
@@ -2243,7 +2254,7 @@ test('Vim keys: Normal mode moves and edits, Insert mode types, Visual line dele
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
   const status = shell().locator('footer.code-status');
-  await status.getByRole('button', { name: 'Vim' }).click();
+  await option('Vim keys');
   const mode = status.getByRole('status', { name: 'Vim mode' });
   await expect(mode).toHaveText('NORMAL');
   await editor.focus();
@@ -2276,7 +2287,7 @@ test('Vim keys: Normal mode moves and edits, Insert mode types, Visual line dele
   await shell().keyboard.press('Enter');
   await expect.poll(budget).toBe(text);
   // Off again: keys type.
-  await status.getByRole('button', { name: 'Vim' }).click();
+  await option('Vim keys');
   await expect(mode).toHaveCount(0);
 });
 
@@ -2331,7 +2342,7 @@ test('a remote folder opens as a project: copied here, a save is written there, 
   fs.writeFileSync(path.join(far, 'notes.txt'), 'first line\n');
   const farThere = process.platform === 'win32' ? far.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`).replace(/\\/g, '/') : far;
   await start([], { MOBIUS_REMOTE_LOCAL: '1' });
-  await shell().getByRole('button', { name: 'Open remote folder' }).click();
+  await addProject('Folder on another computer…');
   const form = shell().getByRole('form', { name: 'Open remote folder' });
   await form.getByRole('textbox', { name: 'Host' }).fill('dev@box');
   await form.getByRole('textbox', { name: 'Folder on the remote' }).fill(farThere);
@@ -2539,8 +2550,11 @@ test('the top bar’s tabs: Home finds files, Run opens the tests and the consol
   await bar().getByRole('group', { name: 'Files' }).getByRole('button', { name: 'Open…' }).click();
   await expect(shell().getByRole('dialog').filter({ has: shell().getByRole('combobox') }).first()).toBeVisible();
   await shell().keyboard.press('Escape');
-  // Run brings up the Console panel.
+  // Run brings up the Tests panel, not on screen before, and the Console beside it.
   await codeTab('Run');
+  await expect(tests()).toHaveCount(0);
+  await bar().getByRole('group', { name: 'Run' }).getByRole('button', { name: 'Tests' }).click();
+  await expect(tests()).toBeVisible();
   await bar().getByRole('group', { name: 'Run' }).getByRole('button', { name: 'Console' }).click();
   await expect(shell().getByRole('tab', { name: 'Console' })).toHaveAttribute('aria-selected', 'true');
   await shot('run');
@@ -2637,7 +2651,7 @@ test('a folder elsewhere on the computer opens where it is: saved in place, Mobi
     callsTool('files-edit', { path: 'code/site/src/app.js', old: '"hello"', new: '"hello there"' }),
     says(['Changed the greeting.']),
   ], { MOBIUS_TEST_CODE_FOLDER: site });
-  await shell().getByRole('button', { name: 'Open folder' }).click();
+  await addProject('Open folder…');
   const where = shell().getByRole('group', { name: 'Folder on this computer' });
   await expect(where).toContainText('In …/elsewhere/site');
   await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync.native(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
@@ -2681,7 +2695,7 @@ test('Clone repository copies a repository from its address into a new project a
   git('add', '.');
   git('commit', '-q', '-m', 'first');
   await start();
-  await shell().getByRole('button', { name: 'Clone repository' }).click();
+  await addProject('Clone repository…');
   const form = shell().getByRole('form', { name: 'Clone repository' });
   await form.getByRole('textbox', { name: 'Repository address' }).fill(source);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-clone.png') });
@@ -2823,7 +2837,7 @@ test('Shift+Alt+F with lines selected formats only those lines', async () => {
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(untidy);
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await editor.focus();
   await shell().keyboard.press('Control+Home');
   for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowDown');
@@ -2956,7 +2970,7 @@ test('several folders open together: one file list, tabs that keep what is typed
   await expect(usesEditor).toHaveValue(uses);
 
   // A definition in the other folder opens there.
-  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await ready();
   await usesEditor.focus();
   await shell().keyboard.press('Control+Home');
   for (let i = 0; i < 10; i += 1) await shell().keyboard.press('ArrowRight');
@@ -3056,7 +3070,6 @@ test('the minimap shows a long file whole: a click goes there, a drag scrolls, a
   await shell().mouse.move(slider.x + 30, box.y + box.height + 200, { steps: 4 });
   await shell().mouse.up();
   await expect(shell().locator('.ed-line').filter({ hasText: 'value1498 ' })).toBeInViewport();
-  await shell().locator('.ed-content').click({ button: 'right', position: { x: 60, y: await scrolled() + 60 } });
-  await shell().getByRole('menuitemcheckbox', { name: 'Minimap' }).or(shell().getByRole('menuitem', { name: 'Minimap' })).click();
+  await option('Minimap');
   await expect(map).toHaveCount(0);
 });

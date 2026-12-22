@@ -2563,7 +2563,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .app .context-strip .toolbar-place, .app .context-strip:has(.cal-tools) .toolbar-place { flex-shrink: 8; min-width: 6ch; flex-wrap: wrap; height: 22px; overflow: hidden; align-content: flex-start; }
 .app .context-strip .toolbar-place .strip-title { flex: 0 1 auto; min-width: 0; max-width: 20ch; }
 .app .context-strip .toolbar-sub { max-width: 18ch; }
-.app .context-strip .ui-toolbar-slot:has(.cal-tools) { flex: 1 1 320px; }
+.app .context-strip .ui-toolbar-slot:has(.cal-tools) { flex: 0 1 auto; }
 /* The title row (docs/design/panel-layouts.md): the Go icon and the menus at the start, what is open in the middle, the
    core's state at the end. Below it the tool row holds only tools, from the left edge. An app with no tools has only
    this row, with its trailing end (Mobius) at the right. */

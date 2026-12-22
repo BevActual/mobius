@@ -1146,7 +1146,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         {barText('Decks', 'Show your decks, to open another one', () => setShowDecks((n) => n + 1))}
       </ToolbarControls>
       <ToolbarControls label="Slides">
-        <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
+        <button type="button" className="strip-btn bar-tool-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /><span>Slide</span></button>
         <ToolbarItem priority="keep" menu={layoutEntries}>
           <Menu label="Slide layouts" entries={layoutEntries}
             trigger={<button type="button" className="strip-btn slides-more" aria-label="Choose a layout" title="Add a slide from a layout"><Icon d={ICON.chevron} /></button>} />
@@ -1157,7 +1157,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       </ToolbarControls>
       {onTool && (
         <ToolbarControls label="Mobius">
-          {TOOLS.filter((t) => t.id === 'tighten' || t.id === 'from-doc').map((t) => <ToolbarItem key={t.id} priority="low">{barText(t.label, `Ask Mobius: ${t.label.toLowerCase()}`, () => onTool(t.id, at), { disabled: busy })}</ToolbarItem>)}
+          <ToolbarItem priority="low" menu={TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, at) }))}>
+            <Menu label="With Mobius" entries={TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, at) }))}
+              trigger={<button type="button" className="strip-btn bar-text-btn" title="Things Mobius can do with this deck">With Mobius…</button>} />
+          </ToolbarItem>
         </ToolbarControls>
       )}
       <ToolbarControls label="Play">

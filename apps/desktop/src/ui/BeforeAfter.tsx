@@ -92,9 +92,11 @@ const COMPARE_ICON = (
 );
 
 /** The toolbar button that holds the original: pressed while held, its key on the tooltip. */
-export function HoldButton({ hold, label = 'Show original', icon = COMPARE_ICON, disabled, className }: {
+export function HoldButton({ hold, label = 'Show original', text, icon = COMPARE_ICON, disabled, className }: {
   hold: Hold;
   label?: string;
+  /** Its word, shown beside the icon. */
+  text?: string;
   icon?: ReactNode;
   disabled?: boolean;
   className?: string;
@@ -103,6 +105,7 @@ export function HoldButton({ hold, label = 'Show original', icon = COMPARE_ICON,
     <IconButton
       label={label}
       icon={icon}
+      {...(text ? { text } : {})}
       keys={hold.keys}
       title={`${label} (hold)`}
       pressed={hold.held}

@@ -59,6 +59,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   label: string;
   /** The line icon, drawn at 18px. */
   icon: ReactNode;
+  /** A word or two beside the icon, for a row's few main tools. Part of `label`, so what is read out is what is seen. */
+  text?: string;
   keys?: string;
   pressed?: boolean;
   danger?: boolean;
@@ -68,7 +70,7 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
 
 /** A line icon with no border; a grey fill on hover. It always has a name, shown as its tooltip with its key. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, icon, keys, pressed, danger, primary, className, title, ...rest },
+  { label, icon, text, keys, pressed, danger, primary, className, title, ...rest },
   ref,
 ) {
   return (
@@ -80,11 +82,13 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-pressed={pressed}
       data-danger={danger || undefined}
       data-kind={primary ? 'primary' : undefined}
+      data-text={text ? '' : undefined}
       data-keys={keys}
       title={titleWithKeys(title ?? label, keys)}
       {...rest}
     >
       <span className="ui-icon-button-icon" aria-hidden="true">{icon}</span>
+      {text && <span className="ui-icon-button-text" aria-hidden="true">{text}</span>}
     </button>
   );
 });
