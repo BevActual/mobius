@@ -28,6 +28,28 @@ This was ranked from screenshots of the dev preview, the 18 December settings au
 | 8 | Features live in different places from app to app, and some icon buttons have no words. | Main tools get words; switches in status lines move to Settings. | Apps lead |
 | 9 | Mobius can't be told to change every setting. | "Make the text bigger" works for any safe setting, shown as a change to keep or discard. Approval level, privacy and accounts are never changed this way. | Builder |
 
+## Voice and Mobius Live
+
+Andrew, the same morning: the voice and Mobius Live take the same approach.
+
+**Voice** (built by the thread "Improve Mobius's voice model"):
+
+- Its own page in Settings, opening on voices: six to press and hear, the person's own first, and All voices for the rest.
+- One button sets it up. A voice that still needs a download says so on its card.
+- New voice is one box: say how it should sound, or use a recording.
+- Sliders and effects are under Fine-tune. Engines, servers and what to try next are under Advanced. Both start closed.
+- Speed and Read replies aloud stay in view. Listening gets the same treatment.
+
+**Live** (built by the Builder; drawn in `5-live-before-after.png` and `6-live-first-start.png`):
+
+- The bar is only as wide as what it says, and says one thing: Listening, the step it is on, or the words it is speaking.
+- Its name and the tip leave the bar. They are said once, the first time Live starts, with three things to try.
+- What you said shows while Mobius hears you, so you can see it heard right, then gives way to the step.
+- Take over shows only while Mobius is using your mouse or keyboard. Esc twice still stops it at any time.
+- An ask is a question with two answers named for what they do ("Send", "Don't send"). Always allow moves behind the three dots. What will be sent, and why it asks, always stay in view.
+- Muted, asking for the mouse, and Auto's countdown keep their own plain line. None of the safety steps change.
+- If listening or a voice isn't set up, the first start offers to set it up there.
+
 ## Plain words
 
 | Today | Proposed |
