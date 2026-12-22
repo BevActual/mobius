@@ -1,4 +1,4 @@
-//! A voice from a description: "a calm British woman, low and a bit husky" picks the base voice for Mobius's voice
+//! A voice from a description: "a calm man, deep and a bit husky" picks the base voice for Mobius's voice
 //! (the Studio voice, or one of `NANO_VOICES`) and sets the voice box (`speakTune`) and speed. Words, not a model: it
 //! answers at once, offline, and the same description always makes the same voice. The agent can go further with
 //! the same settings; this is what Settings' "Describe a voice" uses.
@@ -35,8 +35,11 @@ const MOODS: &[(&[&str], &str)] = &[
 
 const WOMAN: &[&str] = &["woman", "female", "girl", "lady", "she", "her", "feminine"];
 const MAN: &[&str] = &["man", "male", "guy", "boy", "gentleman", "he", "him", "masculine"];
-const BRITISH: &[&str] = &["british", "english", "uk", "london", "posh", "england"];
-const AMERICAN: &[&str] = &["american", "us", "usa", "states", "california", "new-york"];
+/// Accents asked for that Mobius's voice can't speak: it sounds American whichever voice it starts from, so the answer
+/// says so. Kokoro's British voices do speak British English.
+const BRITISH: &[&str] = &["british", "english", "uk", "london", "posh", "england", "londoner", "cockney"];
+const ACCENTS: &[&str] = &["accent", "scottish", "irish", "welsh", "australian", "indian", "french", "german", "italian", "spanish", "southern", "scotland", "ireland", "australia"];
+const AMERICAN: &[&str] = &["american", "us", "usa", "states", "california"];
 
 /// The voice described: `speakVoice` (Mobius's own, or `nano:<base voice>`), `speakTune`, `speakSpeed` when it was
 /// asked for, and a line saying what was chosen.
@@ -79,22 +82,20 @@ pub fn design(description: &str) -> Value {
     } else {
         None
     };
-    // The base voice: the Studio voice unless a man or an accent is asked for, then the base voice that best fits
-    // what was asked (sex and accent first, then the traits named).
-    let studio = !man && !british && !american;
+    // The base voice: the Studio voice unless a man is asked for, then the base voice that best fits what was asked.
+    let studio = !man;
     let base = if studio {
         None
     } else {
         NANO_VOICES
             .iter()
             .max_by_key(|v| {
-                let sex = if woman { i32::from(v.woman) } else if man { i32::from(!v.woman) } else { 0 };
-                let accent = if british { i32::from(v.british) } else if american { i32::from(!v.british) } else { 0 };
+                let sex = if woman { i32::from(v.woman) } else { i32::from(!v.woman) };
                 let traits = v.traits.split(' ').filter(|t| words.contains(t)).count();
-                sex * 100 + accent * 10 + i32::try_from(traits).unwrap_or(0)
+                sex * 100 + i32::try_from(traits).unwrap_or(0)
             })
     };
-    let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({} {})", v.label, if v.british { "British" } else { "American" }, if v.woman { "woman" } else { "man" })));
+    let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({})", v.label, if v.woman { "woman" } else { "man" })));
     let mut summary = format!("Starting from {name}");
     if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
         summary.push_str(&format!(", {mood}"));
@@ -103,6 +104,11 @@ pub fn design(description: &str) -> Value {
         summary.push_str(&format!(", with {}", said.iter().map(|s| s.split(' ').nth(1).unwrap_or("")).collect::<Vec<_>>().join(", ")));
     }
     summary.push('.');
+    if british {
+        summary.push_str(" It can't speak with a British accent yet; Kokoro's Emma, Isabella, George and Fable do.");
+    } else if has(ACCENTS) && !american {
+        summary.push_str(" It can't speak with that accent yet.");
+    }
     let mut out = json!({ "ok": true, "speakVoice": voice, "speakTune": Value::Object(tune), "summary": summary });
     if let Some(speed) = speed {
         out["speakSpeed"] = json!(speed);
@@ -119,16 +125,19 @@ mod tests {
         let d = design("A calm British man, very deep and a bit husky");
         assert_eq!(d["speakVoice"], "nano:bm_lewis", "deep and calm, as Lewis is: {d}");
         assert_eq!(d["speakTune"], json!({ "pitch": -3.75, "breath": 0.23, "mood": "calm" }), "{d}");
-        assert!(d["summary"].as_str().unwrap_or("").starts_with("Starting from Lewis (British man), calm"), "{d}");
+        assert!(d["summary"].as_str().unwrap_or("").starts_with("Starting from Lewis (man), calm"), "{d}");
+        assert!(d["summary"].as_str().unwrap_or("").contains("can't speak with a British accent yet"), "{d}");
+        assert!(design("a cheerful Irish man")["summary"].as_str().unwrap_or("").ends_with("can't speak with that accent yet."));
         let w = design("friendly, lively woman with a warm radio voice, speaking fast");
         assert_eq!(w["speakVoice"], NANO_VOICE, "a woman with no accent asked is the Studio voice: {w}");
         assert_eq!(w["speakTune"]["mood"], "friendly");
         assert_eq!(w["speakTune"]["presence"], 0.7);
         assert_eq!(w["speakTune"]["expressive"], 0.75);
         assert_eq!(w["speakSpeed"], 1.15);
-        let a = design("young American woman, bright");
-        assert_eq!(a["speakVoice"], "nano:af_sky", "{a}");
+        let a = design("young American man, lively");
+        assert_eq!(a["speakVoice"], "nano:am_puck", "{a}");
         assert_eq!(a["speakTune"]["size"], -0.4);
+        assert!(!a["summary"].as_str().unwrap_or("").contains("accent"), "{a}");
     }
 
     #[test]

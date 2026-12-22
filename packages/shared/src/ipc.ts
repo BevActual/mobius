@@ -3537,15 +3537,16 @@ export interface SpeakTune {
   blend?: { with: NanoBaseVoice; amount: number };
 }
 export const SPEAK_MOODS = ['calm', 'friendly', 'excited', 'serious'] as const;
-/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. */
+/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. Nano
+ * speaks American whoever it copies, so none is called British. */
 export const NANO_BASE_VOICES = [
-  { id: 'af_heart', label: 'Heart (American woman, warm)' }, { id: 'af_bella', label: 'Bella (American woman, bright)' }, { id: 'af_nicole', label: 'Nicole (American woman, soft)' },
-  { id: 'af_sarah', label: 'Sarah (American woman, clear)' }, { id: 'af_sky', label: 'Sky (American woman, light)' }, { id: 'af_nova', label: 'Nova (American woman, crisp)' },
-  { id: 'am_michael', label: 'Michael (American man, warm)' }, { id: 'am_fenrir', label: 'Fenrir (American man, strong)' }, { id: 'am_puck', label: 'Puck (American man, lively)' },
-  { id: 'am_echo', label: 'Echo (American man, soft)' }, { id: 'am_onyx', label: 'Onyx (American man, deep)' }, { id: 'am_eric', label: 'Eric (American man, plain)' },
-  { id: 'bf_emma', label: 'Emma (British woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (British woman, clear)' }, { id: 'bf_lily', label: 'Lily (British woman, soft)' },
-  { id: 'bm_george', label: 'George (British man, deep)' }, { id: 'bm_fable', label: 'Fable (British man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (British man, deep, calm)' },
-  { id: 'bm_daniel', label: 'Daniel (British man, calm)' },
+  { id: 'af_heart', label: 'Heart (woman, warm)' }, { id: 'af_bella', label: 'Bella (woman, bright)' }, { id: 'af_nicole', label: 'Nicole (woman, soft)' },
+  { id: 'af_sarah', label: 'Sarah (woman, clear)' }, { id: 'af_sky', label: 'Sky (woman, light)' }, { id: 'af_nova', label: 'Nova (woman, crisp)' },
+  { id: 'am_michael', label: 'Michael (man, warm)' }, { id: 'am_fenrir', label: 'Fenrir (man, strong)' }, { id: 'am_puck', label: 'Puck (man, lively)' },
+  { id: 'am_echo', label: 'Echo (man, soft)' }, { id: 'am_onyx', label: 'Onyx (man, deep)' }, { id: 'am_eric', label: 'Eric (man, plain)' },
+  { id: 'bf_emma', label: 'Emma (woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (woman, clear)' }, { id: 'bf_lily', label: 'Lily (woman, soft)' },
+  { id: 'bm_george', label: 'George (man, deep)' }, { id: 'bm_fable', label: 'Fable (man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (man, deep, calm)' },
+  { id: 'bm_daniel', label: 'Daniel (man, calm)' },
 ] as const;
 export type NanoBaseVoice = (typeof NANO_BASE_VOICES)[number]['id'];
 export type SpeakMood = (typeof SPEAK_MOODS)[number];
@@ -3572,6 +3573,8 @@ export interface DeviceVoiceStatus {
   available: boolean;
   /** What the model takes on disk. */
   bytes: number;
+  /** For a voice that isn't set up: the voice on this computer that speaks until it is. */
+  meanwhile?: 'nano' | 'supertonic' | 'kokoro';
   done?: number;
   total?: number;
   message?: string;

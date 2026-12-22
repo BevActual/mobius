@@ -492,11 +492,11 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   await page().getByRole('button', { name: 'Try listening' }).click();
   await expect(page().locator('.settings-group[aria-label="Listening"]').getByRole('alert')).toContainText('127.0.0.1:9');
   await go('Models', 'Speaking');
-  // On this computer, Mobius's own voice is the one offered, with its voice box and no voice list.
+  // On this computer, Mobius's own voice is the one offered, with no voice list. Its voice box waits until it is set up.
   await choose(page(), 'Speak with', 'This computer (free)');
   await expect(page().getByRole('combobox', { name: 'Voice on this computer' })).toHaveText("Mobius's voice (expressive)");
-  await expect(page().getByTestId('voice-box')).toBeVisible();
-  await expect(page().getByTestId('voice-box').getByRole('slider', { name: 'Pitch', exact: true })).toBeVisible();
+  await expect(page().getByTestId('voice-box')).toHaveCount(0);
+  await expect(page().getByRole('switch', { name: 'Listen back' })).toHaveCount(0);
   await expect(page().getByRole('combobox', { name: 'Voice', exact: true })).toHaveCount(0);
   await choose(page(), 'Speak with', 'ElevenLabs');
   await expect(page().getByText('ElevenLabs needs its key, added in Gateways.')).toBeVisible();
