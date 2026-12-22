@@ -418,6 +418,9 @@ export function Launcher({
       const back = returnTo.current;
       returnTo.current = null;
       if (focusWasInside && back?.isConnected) back.focus({ preventScroll: true });
+      // Where it was may be gone, as after going to another app: still, no key may go to a launcher on its way out (its own
+      // key again, pressed quickly, was lost there).
+      else if (focusWasInside && document.activeElement instanceof HTMLElement) document.activeElement.blur();
       element.dataset.leaving = '';
       void popOut(element, 'translateX(-50%)').then(() => {
         if (element.dataset.leaving === undefined) return;
@@ -639,7 +642,7 @@ export function Launcher({
         ...pins.map<LauncherItem>((id, i) => ({
           id: `pin-${id}`, kind: 'pinned', app: id, label: appName(id), waiting: waiting[id] ?? 0, detail: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => onOpenApp(id),
         })),
-        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => switchView('apps') },
+        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => { switchView('apps'); input.current?.focus(); } },
         ...lastOpen.map<LauncherItem>((r) => ({
           id: `recent-${r.app}-${r.ref}`, kind: 'recent', app: r.app, label: r.label, detail: `${appName(r.app)} · ${relativeTime(r.at, now ?? Date.now())}`,
           disabled: !onOpenRecent, run: () => onOpenRecent?.(r),

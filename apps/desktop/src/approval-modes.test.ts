@@ -3,12 +3,12 @@ import { MODES, modeOf, nextMode } from './approval-modes';
 
 describe('approval modes', () => {
   it('are named as the composer\'s Permission names them, over the stored names', () => {
-    expect(MODES.map((m) => [m.id, m.name])).toEqual([['manual', 'Ask each time'], ['propose', 'Review changes'], ['smart', 'Auto']]);
+    expect(MODES.map((m) => [m.id, m.name])).toEqual([['manual', 'Ask me first'], ['propose', 'Show me first'], ['smart', 'Auto']]);
   });
 
   it('read a saved Off as Auto', () => {
     expect(modeOf('off').name).toBe('Auto');
-    expect(modeOf('propose').name).toBe('Review changes');
+    expect(modeOf('propose').name).toBe('Show me first');
   });
 
   it('Shift+Tab goes round them in order', () => {

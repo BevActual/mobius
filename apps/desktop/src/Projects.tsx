@@ -16,8 +16,8 @@ import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces
 const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
 const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
   { id: 'follow', name: 'As in Settings' },
-  { id: 'ask', name: 'Ask each time' },
-  { id: 'propose', name: 'Review changes' },
+  { id: 'ask', name: 'Ask me first' },
+  { id: 'propose', name: 'Show me first' },
   { id: 'act', name: 'Auto' },
 ];
 
@@ -454,7 +454,7 @@ export function ProjectRules({ projects, project: p, noun = 'project' }: { proje
       {!open && <p className="proj-row proj-rules-summary"><span className="proj-row-title">{summary}</span></p>}
       {open && (
         <>
-          <p className="proj-row-note">How much Mobius may do in each app here. Paying, sending, deleting and commands always ask.</p>
+          <p className="proj-row-note">How much Mobius may do in each app here. Paying, sending, deleting and commands keep their own, stricter rules.</p>
           <ul className="proj-rows proj-rules" role="list">
             {apps.map((app) => (
               <li key={app} className="proj-row">

@@ -23,7 +23,7 @@ you quit.
 
 ## The activity log
 
-**Settings › Approvals and safety › Activity** is a record of what was asked, allowed and run. It never contains what
+**Settings › What Mobius can do › Activity** is a record of what was asked, allowed and run. It never contains what
 was typed or read. The [Activity app](../apps/assistant.md#activity) shows the same log as plain sentences, a day at a time.
 
 ## Safety rules
@@ -34,20 +34,21 @@ interface cannot get around them. See [Working with Mobius](working-with-mobius.
 - **Settings › Browser › Sites**: sites the agent may open without asking.
 - **Settings › Browser › Network › Local addresses**: off by default, so a web page cannot steer Mobius at your router
   or a service on your network.
-- **Settings › Advanced › Agent › Steps per request**: the most model calls one request may use before it is stopped. It
+- **Steps per request** (search Settings for it): the most model calls one request may use before it is stopped. It
   applies as soon as you press Enter or leave the field.
 - **Settings › Privacy › Remove my data** deletes everything Mobius keeps on this computer, then closes. It asks twice.
 
 ## Profiles
 
-**Settings › Advanced › Profiles** keeps parts of your life apart, such as work and personal. Each profile has its own
+**Settings › General › Advanced › Profiles** keeps parts of your life apart, such as work and personal. Each profile has its own
 conversations, notes, tasks, memory, schedules and settings. Downloaded local models are shared between profiles.
 
 ## Notifications
 
 **Settings › Notifications** chooses when Mobius may tell you something while you are in another window: when it needs
 you, when a request finishes, and when a download finishes. **Quiet hours** holds them back between times you choose. **Keep the computer awake while working** (Settings ›
-General) stops the computer sleeping while Mobius is working on a request.
+General) stops the computer sleeping while Mobius is working on a request: while it is plugged in, always, or never. It
+starts as while plugged in.
 
 ## Reporting a security problem
 

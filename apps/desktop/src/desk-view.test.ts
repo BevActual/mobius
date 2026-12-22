@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setLocaleForTests } from './dates';
-import { agoLabel, deskGreeting, deskQuiet, deskTitle, nextRun, recent, upcoming, whenLabel } from './desk-view';
+import { agoLabel, deskGreeting, deskQuiet, eventWhen, nextRun, recent, upcoming, whenLabel } from './desk-view';
 
 // Monday 9 November 2026, 19:30.
 const now = new Date(2026, 10, 9, 19, 30);
@@ -17,12 +17,10 @@ describe('desk', () => {
     expect(deskGreeting(new Date(2026, 10, 10, 2))).toBe('Good evening');
   });
 
-  it('the line under it names the date, then only the counts that are not zero', () => {
-    expect(deskTitle(now, { waiting: 0, working: 0, changed: 0 })).toEqual(['Monday 9 November']);
-    expect(deskTitle(now, { waiting: 2, working: 1, changed: 1 })).toEqual(['Monday 9 November', '2 waiting for you', 'Mobius is working', '1 app changed']);
-    expect(deskTitle(new Date(2026, 10, 10, 8), { waiting: 0, working: 3, changed: 2 })).toEqual(['Tuesday 10 November', 'Mobius is working on 3', '2 apps changed']);
-    setLocaleForTests('en-US');
-    expect(deskTitle(now, { waiting: 0, working: 0, changed: 0 })).toEqual(['Monday, November 9']);
+  it('says when an event of today is', () => {
+    expect(eventWhen({ start: '2026-11-09', allDay: true }, now)).toBe('All day');
+    expect(eventWhen({ start: '2020-01-01T09:00' }, now)).toBe('Now');
+    expect(eventWhen({ start: '2030-01-01T09:30' }, now)).toMatch(/9:30/);
   });
 
   it('says when a conversation was last active, in words', () => {

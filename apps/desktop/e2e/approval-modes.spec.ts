@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -63,14 +63,14 @@ test('with approvals off (from before the three modes) the agent opens a site wi
   await card().getByRole('button', { name: 'Decline' }).click();
 });
 
-test('the settings page shows Ask each time, explains Review changes, and the choice survives a restart into the core', async () => {
+test('the settings page shows Ask me first, explains Show me first, and the choice survives a restart into the core', async () => {
   await start([]);
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Approvals and safety', exact: true }).click();
-  await expect(page().getByRole('radiogroup', { name: 'Permission' }).getByRole('radio', { name: 'Ask each time' })).toBeChecked();
+  await goToSection(shell(), 'What Mobius can do');
+  await expect(page().getByRole('radiogroup', { name: 'Permission' }).getByRole('radio', { name: 'Ask me first' })).toBeChecked();
   await expect(page().getByTestId('approval-mode-help')).toContainText('asked about every time');
-  await page().getByRole('radiogroup', { name: 'Permission' }).getByRole('radio', { name: 'Review changes' }).check();
+  await page().getByRole('radiogroup', { name: 'Permission' }).getByRole('radio', { name: 'Show me first' }).check();
   await expect(page().getByTestId('approval-mode-help')).toContainText('Keep it, Discard it or ask it to Try another way');
   await expect.poll(coreMode).toBe('propose');
   await mobius!.close({ keepUserData: true });
@@ -168,7 +168,7 @@ test('per app: Tasks following Propose changes a list without asking, Always ask
   await expect(card()).toHaveCount(0);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'tasks', 'Inbox.md'), 'utf8')).toContain('Water the plants');
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Approvals and safety', exact: true }).click();
+  await goToSection(shell(), 'What Mobius can do');
   await page().getByRole('radiogroup', { name: 'Tasks: what Mobius may do' }).getByRole('radio', { name: 'Always ask' }).check();
   await expect(page()).toContainText('Mobius asks you every time before it reads or changes your tasks.');
   await shell().keyboard.press('Escape');

@@ -1,12 +1,10 @@
-# Models and gateways
+# AI models and services
 
 Mobius does not come with its own AI. You choose where its answers come from, and you can use a different model for
-each job. Two places in Settings handle this:
+each job. All of it is in **Settings › AI model**: which model answers, what to use when it can't, and rows that lead to
+**AI services**, **Models on this computer** and **Usage**.
 
-- **Gateways** connects services: a plan you sign in to, an API key, or a server on your computer.
-- **Models** chooses which model does what.
-
-## Gateways
+## AI services
 
 ### Sign in to a plan you already have
 
@@ -20,7 +18,7 @@ each job. Two places in Settings handle this:
 
 ### Paste an API key
 
-**Settings › Gateways › API keys** has a row for each service. Paste a key once; it is kept in the Windows credential
+**Settings › AI model › AI services** connects Mobius to a plan, a key or a server. It has a row for each service. Paste a key once; it is kept in the Windows credential
 store, never shown again, and only ever sent to its own service.
 
 Services with a ready-made entry: OpenAI, Anthropic, Google Gemini, OpenRouter, DeepSeek, Groq, Together AI, Mistral,
@@ -42,22 +40,22 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 
 ### Instructions
 
-**Instructions** under Gateways adds text the agent always follows, for every model.
+**Instructions** in AI services adds text the agent always follows, for every model.
 
 ## A model for each job
 
-**Settings › Models › Capabilities**:
+**Settings › AI model** has these rows, and **Settings › Voice** has the last two:
 
 | Row | What it is for |
 | --- | --- |
-| **Chat model** | The model Mobius talks to. Also switchable from the message box. |
-| **Second model** | Asked when the first is busy, down or cannot be reached. |
-| **Quick model** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
-| **Images** | Makes pictures for Photo, Design and Slides when you ask. Pictures are saved to Photo. |
+| **Model Mobius uses** | The model Mobius talks to. Also switchable from the message box. |
+| **If it is unavailable** | Asked when the first is busy, down or cannot be reached. |
+| **For quick jobs** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
+| **Pictures** | Makes pictures for Photo, Design and Slides when you ask. Pictures are saved to Photo. |
 | **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen. Off until you choose one. |
-| **Listen** | Turns your speech into text when you dictate. See [Voice](voice.md). |
-| **Speak** | Reads replies aloud. See [Voice](voice.md). |
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. |
+| **Listen with** | Turns your speech into text when you dictate. See [Voice](voice.md). |
+| **Speak with** | Reads replies aloud. See [Voice](voice.md). |
 
 ### Best fit
 
@@ -69,20 +67,20 @@ App modes such as Triage always use the chat model. Each reply names the model t
 
 ### A quick model on this computer
 
-**Quick model** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
-it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets
-ready, or when a question is too long for it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
+**For quick jobs** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
+it again each time Mobius opens, and leaves your chat model as it is. While it loads and gets ready, or when a question is
+too long for it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
 **This computer**. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
 your chat uses one too, both have to be the same one.
 
 ## What it costs
 
-**Settings › Usage** counts the tokens each model call uses and estimates what it cost, by day and by model, service or
-app, with a CSV export. See [Settings › Usage](settings.md#usage).
+**Settings › AI model › Usage** counts the tokens each model call uses and estimates what it cost, by day and by model, service or
+app, with a CSV export. See [Settings › AI model › Usage](settings.md#usage).
 
 ## Models on this computer
 
-**Settings › Models › This computer** runs models locally with [llama.cpp](https://github.com/ggml-org/llama.cpp), so
+**Settings › AI model › Models on this computer** runs models locally with [llama.cpp](https://github.com/ggml-org/llama.cpp), so
 nothing you ask leaves your computer.
 
 - **Set up a local model** does everything in one step: installs the engine in the build for your graphics card,
@@ -90,7 +88,7 @@ nothing you ask leaves your computer.
 - **Your computer** shows the graphics card and memory a model has to fit in.
 - **Find models** searches Hugging Face, or lets Mobius suggest what will run well here.
 - **On this computer** lists downloaded models. Run one to use it for the agent.
-- **Context size** sets how much text a local model keeps in view. More uses more graphics memory.
+- **Context size** (search Settings for it) sets how much text a local model keeps in view. More uses more graphics memory.
 
 The engine is the official llama.cpp release, checked against its published checksum before it is used. Downloaded
 models are shared by all [profiles](privacy-and-profiles.md#profiles).

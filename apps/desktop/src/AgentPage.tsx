@@ -95,7 +95,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
               <input type="text" value={draft.mailFrom ?? ''} maxLength={MAX_MAIL_FROM} spellCheck={false} placeholder="An address or a name, such as billing@ or Acme" onChange={(e) => setDraft({ ...draft, mailFrom: e.target.value })} />
             </label>
           )}
-          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you in the Inbox, and it never sends anything without asking.</span>}
+          {starts === 'mail' && <span className="botform-hint">When mail from them comes in, it reads it and does what its instructions say. What it changes waits for you on Home, and it never sends anything without asking.</span>}
           {starts === 'schedule' && (
             <span className="botform-when">
               <Segmented label="Which days" value={days} choices={DAYS} onChange={setDays} />
@@ -105,7 +105,7 @@ export function BotForm({ initial, submitLabel, onSubmit, onSaved, onCancel, onO
         </div>
       )}
       <p className="botform-touch"><b>What it may touch</b> {mayTouch(preferences.value.appAccess, permissionOf(preferences.value.approvalMode, loadApply()).name)}{' '}
-        {onOpenSafety ? <button type="button" className="link-btn" onClick={onOpenSafety}>Change in Approvals and safety</button> : 'Change it in Settings › Approvals and safety.'}
+        {onOpenSafety ? <button type="button" className="link-btn" onClick={onOpenSafety}>Change in What Mobius can do</button> : 'Change it in Settings › What Mobius can do.'}
       </p>
       {problem && <span className="field-error" role="alert">{problem}</span>}
       <span className="botform-actions">
@@ -246,7 +246,7 @@ export function AgentPage({ view, bots, loading = false, conversations, onShow, 
       <Part title="When it runs" action={runs.length > 0 && onOpenSchedules && <button type="button" className="link-btn" onClick={onOpenSchedules}>Schedules</button>}>
         <p className="agent-text agent-when">{agentWhen(bot, schedules)}</p>
       </Part>
-      <Part title="What it can use" action={onOpenSafety && <button type="button" className="quiet-btn agent-go" onClick={onOpenSafety}>Approvals and safety<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg></button>}>
+      <Part title="What it can use" action={onOpenSafety && <button type="button" className="quiet-btn agent-go" onClick={onOpenSafety}>What Mobius can do<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg></button>}>
         <p className="agent-text">{mayTouch(preferences.value.appAccess, permissionOf(preferences.value.approvalMode, loadApply()).name)}</p>
       </Part>
       {main && <ServerJobsList jobs={serverJobs} />}

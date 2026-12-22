@@ -214,7 +214,7 @@ export function ScheduledList({ onOpen, glyph }: { onOpen: () => void; /** Activ
       <ul className="clist" role="list" aria-label="Scheduled requests">
         {list.map((s) => (
           <li key={s.id}>
-            <button type="button" className="clist-item scheduled-item" data-off={!s.enabled || undefined} onClick={onOpen} title="Change in Settings › Schedules">
+            <button type="button" className="clist-item scheduled-item" data-off={!s.enabled || undefined} onClick={onOpen} title="Change in Settings">
               {glyph}
               <span className="scheduled-text">
                 <span className="clist-title">{s.title}</span>
@@ -236,7 +236,7 @@ function ScheduledSection({ onOpen }: { onOpen: () => void }) {
     <SidebarSection title="Scheduled">
       {list.map((s) => (
         // Like a chat row: the name, then when it runs on the line under it (no icon, so both start at the same edge).
-        <SidebarRow key={s.id} label={s.title} sub={`${describeWhen(s.days, s.time)}${s.enabled ? '' : ' · Off'}`} title="Change in Settings › Schedules." onSelect={onOpen} />
+        <SidebarRow key={s.id} label={s.title} sub={`${describeWhen(s.days, s.time)}${s.enabled ? '' : ' · Off'}`} title="Change in Settings." onSelect={onOpen} />
       ))}
     </SidebarSection>
   );

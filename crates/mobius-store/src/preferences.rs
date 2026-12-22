@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 48] = [
+static FIELDS: [Field; 51] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -138,9 +138,13 @@ static FIELDS: [Field; 48] = [
     // Quiet hours: from and to as HH:MM on this computer's clock, or empty for none. Only Auto going ahead is still shown.
     Field { name: "quietFrom", default: || json!(""), check: is_clock },
     Field { name: "quietTo", default: || json!(""), check: is_clock },
+    Field { name: "stayAwake", default: || json!("plugged"), check: |v| one_of(v, &["plugged", "always", "never"]) },
+    // The on/off choice from before stayAwake: read once, when Mobius opens (`open`), and not shown any more.
     Field { name: "keepAwake", default: || json!(false), check: is_flag },
     // Mobius Live starts on "Hey Mobius", heard on this computer only. Off unless chosen.
     Field { name: "liveStartWord", default: || json!(false), check: is_flag },
+    // Setup's screens have been finished or passed over, so they don't open by themselves again.
+    Field { name: "setupDone", default: || json!(false), check: is_flag },
     // Minimising the window hides it to the tray, off the taskbar. Off until chosen.
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
     // The language Mobius's own words are shown in (packages/shared/src/language.ts). English only for now.
@@ -185,7 +189,9 @@ static FIELDS: [Field; 48] = [
     Field { name: "loopUrl", default: || json!("http://127.0.0.1:8085"), check: is_voice_url },
     // Install updates on their own, at the next quit, once they are downloaded. Checking and downloading always happen.
     Field { name: "autoUpdate", default: || json!(true), check: is_flag },
-    // Read new replies aloud with the service chosen for speaking. Off until chosen.
+    // When Mobius speaks its replies aloud: by what is going on (it answers aloud when the person spoke), always or never.
+    Field { name: "speakReplies", default: || json!("auto"), check: |v| one_of(v, &["auto", "always", "never"]) },
+    // The on/off choice from before speakReplies: read once, when Mobius opens (`open`), and not shown any more.
     Field { name: "readAloud", default: || json!(false), check: is_flag },
     // Each morning Mobius writes a brief of the day into Home's Inbox, only reading to do it. On until turned off.
     Field { name: "morningBrief", default: || json!(true), check: is_flag },
@@ -227,6 +233,14 @@ pub fn open(file: PathBuf) -> Settings {
             settings.set(&json!({ "installedApps": moved }));
         }
         settings.set(&json!({ "appIdsRenamed": true }));
+    }
+    // Someone who kept the computer awake, on battery too, keeps that.
+    if settings.get()["keepAwake"] == true {
+        settings.set(&json!({ "stayAwake": "always", "keepAwake": false }));
+    }
+    // Someone who had every reply read aloud keeps that.
+    if settings.get()["readAloud"] == true {
+        settings.set(&json!({ "speakReplies": "always", "readAloud": false }));
     }
     let access = settings.get()["appAccess"].clone();
     let renewed = renew_app_access(&access);
@@ -282,6 +296,31 @@ mod access_tests {
         assert!(names.len() > 30, "{names:?}");
         let missing: Vec<&&str> = names.iter().filter(|n| !FIELDS.iter().any(|f| f.name == **n)).collect();
         assert!(missing.is_empty(), "not kept: {missing:?}");
+    }
+
+    #[test]
+    fn keeping_the_computer_awake_carries_over_as_always() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(open(dir.path().join("fresh.json")).get()["stayAwake"], "plugged");
+        let file = dir.path().join("prefs.json");
+        std::fs::write(&file, r#"{ "keepAwake": true }"#).unwrap();
+        assert_eq!(open(file.clone()).get()["stayAwake"], "always");
+        assert!(open(file.clone()).set(&json!({ "stayAwake": "never" })));
+        assert_eq!(open(file.clone()).get()["stayAwake"], "never");
+        assert!(!open(file).set(&json!({ "stayAwake": "sometimes" })));
+    }
+
+    #[test]
+    fn having_replies_read_aloud_carries_over_as_always() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(open(dir.path().join("fresh.json")).get()["speakReplies"], "auto");
+        let file = dir.path().join("prefs.json");
+        std::fs::write(&file, r#"{ "readAloud": true }"#).unwrap();
+        assert_eq!(open(file.clone()).get()["speakReplies"], "always");
+        // Changed afterwards, the old choice doesn't come back.
+        assert!(open(file.clone()).set(&json!({ "speakReplies": "never" })));
+        assert_eq!(open(file.clone()).get()["speakReplies"], "never");
+        assert!(!open(file).set(&json!({ "speakReplies": "loud" })));
     }
 
     #[test]

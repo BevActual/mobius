@@ -203,10 +203,23 @@
 .messages-verify-emoji li { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 56px; font-size: var(--fs-xs); color: var(--muted); }
 .messages-verify-emoji li > span:first-child { font-size: 28px; line-height: 1; }
 
+.settings-steps { position: absolute; z-index: 1; top: var(--sp-2); left: var(--sp-2); display: flex; }
 /* The page frame: a breadcrumb over the name, one grey line under a soft rule, then the groups. */
 .settings-page .settings-crumb { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--muted); }
 .settings-page .settings-crumb + .settings-heading { margin-top: var(--sp-1); }
-.settings-page .settings-lede { margin-bottom: var(--sp-5); padding-bottom: var(--sp-4); border-bottom: var(--hairline-w) solid var(--line-soft); }
+.settings-page .settings-lede { margin-bottom: var(--sp-5); }
+/* Clear of Back and Forward at the page's corner. */
+.settings-page .settings-column > :is(.settings-heading, .settings-crumb):first-child { margin-top: var(--sp-6); }
+.settings-page .settings-up { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.settings-page .settings-up:hover { color: var(--ink); }
+/* The rows that lead to a page under this one: icon, name, one line, and an arrow. */
+.settings-page .settings-links { margin: 0; padding: 0; list-style: none; }
+.settings-page .settings-links li + li { border-top: var(--hairline-w) solid var(--line-soft); }
+.settings-page .settings-link { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 44px; padding: 12px var(--sp-4); border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.settings-page .settings-link:hover { background: var(--sel); }
+.settings-page .settings-link:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--radius-control); }
+.settings-page .settings-link-words { display: grid; flex: 1 1 auto; min-width: 0; }
+.settings-page .settings-link-go { flex: none; width: var(--sp-3); height: var(--sp-3); fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .settings-page .settings-group + .settings-group { margin-top: var(--sp-5); }
 .settings-page .settings-group-title { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
 .settings-page .settings-group .settings-card { border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised, var(--paper)); overflow: hidden; }
@@ -215,13 +228,19 @@
 .settings-page .settings-group .settings-card > .srow-text, .settings-page .settings-group .settings-card > p.srow-note, .settings-page .settings-group .settings-card > .srow-empty { padding-left: var(--sp-4); padding-right: var(--sp-4); }
 
 /* The Settings panel: its search with Ctrl F caps, then the sections with their line icons, 28px rows. */
+/* A gap parts the groups; their names are for screen readers. */
+.settings-nav .ui-side-section > .side-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.settings-nav .ui-side-section + .ui-side-section { margin-top: var(--sp-4); }
 .settings-side .settings-search { display: flex; align-items: center; gap: var(--sp-2); height: calc(var(--row-side) - 2px); margin: var(--sp-1) 0 var(--sp-2); padding: 0 var(--sp-1) 0 var(--sp-2); border-radius: var(--radius-control); background: var(--field); box-shadow: inset 0 0 0 var(--hairline-w) var(--line-soft); }
 .settings-side .settings-search:focus-within { box-shadow: inset 0 0 0 var(--hairline-w) var(--ink); }
 .settings-side .settings-search svg { flex: none; width: var(--sp-3); height: var(--sp-3); fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
 .settings-side .settings-search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-md); color: var(--ink); outline: none; }
 .settings-side .settings-search input::placeholder { color: var(--muted); }
 .settings-side .settings-search input::-webkit-search-cancel-button { display: none; }
-.settings-nav-icon { flex: none; width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.settings-nav-icon { flex: none; box-sizing: border-box; width: 18px; height: 18px; padding: 3px; border-radius: 26%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.settings-link .settings-nav-icon { width: 26px; height: 26px; padding: 5px; }
+/* Windows' contrast themes take the tile away, so the icon is a line drawing in their text colour. */
+@media (forced-colors: active) { .settings-nav-icon { stroke: CanvasText; } }
 .settings-side .settings-search input:focus, .settings-side .settings-search input:focus-visible { border: 0; box-shadow: none; outline: none; }
 /* Search results: one card of rows, each its name, where it is in grey, and its line. */
 .settings-page .settings-column > .slist { margin-top: var(--sp-4); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised, var(--paper)); overflow: hidden; list-style: none; }
@@ -268,15 +287,15 @@
 .settings-page .theme-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .settings-page .theme-tile { position: relative; display: grid; justify-items: center; gap: 6px; cursor: pointer; }
 .settings-page .theme-tile input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.settings-page .theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: 8px; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
-.settings-page .theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: 3px; }
-.settings-page .theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: 3px; }
-.settings-page .theme-pic i { display: block; height: 2px; border-radius: 1px; opacity: 0.55; }
-.settings-page .theme-pic-page i:first-child { width: 60%; opacity: 0.85; }
-.settings-page .theme-pic-page i:last-child { width: 80%; }
-.settings-page .theme-pic-split { gap: 0; padding: 0; }
-.settings-page .theme-pic-split > .theme-pic { position: absolute; inset: 0; border-radius: 0; box-shadow: none; }
-.settings-page .theme-pic-split > .theme-pic:last-child { clip-path: inset(0 0 0 50%); }
+.theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: 8px; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: 3px; }
+.theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: 3px; }
+.theme-pic i { display: block; height: 2px; border-radius: 1px; opacity: 0.55; }
+.theme-pic-page i:first-child { width: 60%; opacity: 0.85; }
+.theme-pic-page i:last-child { width: 80%; }
+.theme-pic-split { gap: 0; padding: 0; }
+.theme-pic-split > .theme-pic { position: absolute; inset: 0; border-radius: 0; box-shadow: none; }
+.theme-pic-split > .theme-pic:last-child { clip-path: inset(0 0 0 50%); }
 .settings-page .theme-tile[data-checked="true"] .theme-pic, .settings-page .theme-tile[data-checked="true"] > .theme-pic-split { box-shadow: 0 0 0 2px var(--ink); }
 .settings-page .theme-tile:has(input:focus-visible) .theme-pic { outline: var(--focus-w) solid var(--ink); outline-offset: 3px; }
 .settings-page .theme-tile-name { font-size: var(--fs-xs); color: var(--muted); }
@@ -343,3 +362,6 @@
 .voice-box-group + .voice-box-ask { padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
 .voice-box-recording { display: flex; flex-direction: column; gap: var(--sp-2); }
 .voice-box-script { margin: 0; padding: var(--sp-3); border-radius: var(--radius-control); background: var(--soft); font-size: var(--fs-md); }
+
+/* A group whose rows are all tucked away (primitives.tsx Row) has nothing to head. */
+.settings-group:has(> .settings-card:empty) { display: none; }

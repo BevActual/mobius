@@ -28,9 +28,9 @@ and `reading/` to see every place below in a working app.
 | Its page and its sidebar, in one file named after the app | `apps/desktop/src/<App>.tsx` and `<app>.css` |
 | Open it from `App.tsx`: the `in<App>` flag, the sidebar, the page in the content switch, and the window title and subtitle | `apps/desktop/src/App.tsx` |
 | Its icon, drawn on the 20 px grid like the others | `ICONS` in `apps/desktop/src/Rail.tsx` |
-| Its colour token, in every theme | `--app-<id>` in `apps/desktop/src/tokens.css` |
-| The icon backgrounds in the launcher, hub, access list, review filter and search | `[data-app="<id>"]` rules in `apps/desktop/src/styles.css` |
-| Its menu | `apps/desktop/src/menus.ts` |
+| Its tile's colour, one flat value for every theme that white reads on at 3:1 | `--app-<id>` in `apps/desktop/src/tokens.css` |
+| Its tile, used by the launcher and the open tabs | One `[data-app="<id>"]` line in `apps/desktop/src/app-tiles.css` |
+| Its menu in the menu bar | `apps/desktop/src/menus.ts` |
 | Its starts in the Mobius panel: two or three things to ask with something open, and one or two with nothing open | `apps/desktop/src/surface.ts` |
 | Its own panels go in the inspector column, or the bottom dock if wide. Never as tabs beside Mobius | [Panel layouts](../design/panel-layouts.md) |
 

@@ -491,8 +491,17 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   // Or a list at the left (a trial): a button at the title row's start shows and hides it, as Mobius's does at the right.
   const workLeft = !!toolbar.work && prefs.work && prefs.workAt === 'left';
   const workSide = workLeft && prefs.side;
-  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
-  const sideCtx = useMemo(() => ({ slot: setSideSlot }), []);
+  // Two docks can offer a place at once: opening Settings, the app's dock is still sliding away as Settings' comes. The
+  // newest has the list, and a dock going takes back only its own offer.
+  const [sideSlots, setSideSlots] = useState<readonly HTMLElement[]>([]);
+  const sideSlot = sideSlots.at(-1) ?? null;
+  const sideCtx = useMemo(() => ({
+    slot: (el: HTMLElement | null) => {
+      if (!el) return undefined;
+      setSideSlots((was) => [...was, el]);
+      return () => setSideSlots((was) => was.filter((x) => x !== el));
+    },
+  }), []);
   const toggleSide = useCallback(() => setPrefs((now) => { const next = { ...now, side: !now.side }; saveBar(next); return next; }), []);
   useEffect(() => {
     if (!workLeft) return undefined;

@@ -41,7 +41,7 @@ An app's areas are **panels**, each named for what it holds: Notes' **Notebooks*
   presses it.
 - In a narrow window an app's list steps aside while Mobius is open, so the page keeps its room. **View › Panels**
   brings it back.
-- Settings › Appearance › Layout has **Panels on the frame**: turn it off to put the panels flush, for more room.
+- For more room, search Settings for **Panels on the frame** and turn it off to put the panels flush.
 
 ### The inspector
 
@@ -94,11 +94,13 @@ Whatever Mobius changes is drawn **dashed** until you decide. Each app has the s
 Press C, or the speech-bubble button, to comment on anything in an app. Send a comment to Mobius and its answer comes
 back in the thread, or keep it as a note for people. See [Review](../apps/review.md#comments).
 
-## Learn
+## The Guide
 
-**File › Help** opens lessons beside the page: Start here, one lesson for each app (what it is for and what you
-can do in it) and how to work with Mobius. In an app, that app's lesson comes first. Search finds a lesson by anything
-it mentions, Previous and Next step through a topic, and Escape steps back, then closes. Learn takes the place of
+**Help › Mobius Guide** opens beside the page. First come short tasks for setting Mobius up and changing it, such as
+**Change how it looks** or **Decide what Mobius can do**. Each step's **Show me** opens the real setting, with the steps
+still beside it. Below them are lessons: Start here, one lesson for each app (what it is for and what you
+can do in it) and how to work with Mobius. In an app, that app's lesson comes first. Search finds a task or lesson by anything
+it mentions, Previous and Next step through a topic, and Escape steps back, then closes. The Guide takes the place of
 the Mobius panel while it is open.
 
 ## Settings

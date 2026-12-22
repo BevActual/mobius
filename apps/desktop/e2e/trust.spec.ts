@@ -62,7 +62,7 @@ test('Mobius searches everything the person wrote in one go, and a fact from a d
   await expect(composer).toBeEnabled({ timeout: 15_000 });
   await composer.fill('When does pricing go on the site?');
   await composer.press('Enter');
-  // Reading asks in Ask each time, as the tests start in.
+  // Reading asks in Ask me first, as the tests start in.
   await shell.getByRole('group', { name: 'Approval needed: search.everything' }).getByRole('button', { name: 'Allow once' }).click();
   const reply = shell.getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last();
   await expect(reply).toHaveText('Pricing goes on the site in March.', { timeout: 15_000 });

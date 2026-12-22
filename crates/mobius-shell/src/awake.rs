@@ -37,6 +37,16 @@ impl Blocker for SystemBlocker {
         self.hold = Some(tx);
     }
 
+    #[cfg(windows)]
+    fn plugged_in(&self) -> bool {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut power = SYSTEM_POWER_STATUS::default();
+        // SAFETY: a plain call that fills in the struct it is given.
+        let asked = unsafe { GetSystemPowerStatus(&mut power) };
+        // 0 is on battery; 1 is on mains, and 255 is a computer that cannot say.
+        asked.is_err() || power.ACLineStatus != 0
+    }
+
     fn stop(&mut self) {
         // Dropping the sender ends the thread, which lets go.
         self.hold = None;

@@ -183,7 +183,7 @@ fn only_checked_notifications_reach_the_window() {
 fn every_event_name_is_one_the_window_toolkit_accepts() {
     let (b, _core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     call(&b, "appearance", "set", json!([{ "theme": "dark" }]));
-    call(&b, "preferences", "set", json!([{ "keepAwake": true }]));
+    call(&b, "preferences", "set", json!([{ "stayAwake": "always" }]));
     call(&b, "history", "clear", json!([]));
     call(&b, "history", "remove", json!(["https://a.example/"]));
     call(&b, "bookmarks", "remove", json!(["https://a.example/"]));
@@ -962,14 +962,14 @@ mod browser {
         b.enable_test_hooks();
         let held = || spy.held.load(std::sync::atomic::Ordering::SeqCst);
         b.on_core_notification("agent.delta", &json!({ "conversation": "c-main-abc", "turn": 1, "text": "x" }));
-        assert!(!held(), "off by default");
-        call(&b, "preferences", "set", json!([{ "keepAwake": true }]));
+        assert!(held(), "on by default while plugged in");
+        call(&b, "preferences", "set", json!([{ "stayAwake": "always" }]));
         assert!(held());
         assert_eq!(call(&b, "test", "awake", json!([])), json!(true));
         b.on_core_notification("agent.event", &agent_event("needs_approval", json!({ "request_id": 1, "call_id": "k", "tool": "t", "arguments": {} })));
         assert!(!held(), "waiting for a person is not work");
         b.on_core_notification("agent.delta", &json!({ "conversation": "c-main-abc", "turn": 1, "text": "y" }));
-        call(&b, "preferences", "set", json!([{ "keepAwake": false }]));
+        call(&b, "preferences", "set", json!([{ "stayAwake": "never" }]));
         assert!(!held());
     }
 
@@ -1665,7 +1665,7 @@ fn listening_on_this_computer_before_it_is_set_up_points_to_settings_and_says_wh
     assert_eq!(heard["ok"], false, "{heard}");
     let error = heard["error"].as_str().unwrap();
     if status["available"] == true {
-        assert!(error.contains("Settings, Models") && heard["setup"] == true, "{heard}");
+        assert!(error.contains("Settings, Voice") && heard["setup"] == true, "{heard}");
     } else {
         assert!(error.contains("isn't available on this computer"), "{heard}");
     }
@@ -1682,7 +1682,7 @@ fn voice_settings_are_kept_and_the_test_says_what_is_missing_without_any_key_in_
     // ElevenLabs without a key says where to add one.
     call(&b, "preferences", "set", json!([{ "speakWith": "elevenlabs", "speakVoice": "Rachel" }]));
     let missing = call(&b, "voice", "test", json!(["speak"]));
-    assert!(missing["error"].as_str().unwrap_or("").contains("Gateways"), "{missing}");
+    assert!(missing["error"].as_str().unwrap_or("").contains("AI services"), "{missing}");
     // A speech server on this computer that is not running says so, with its address.
     call(&b, "preferences", "set", json!([{ "listenWith": "local", "listenUrl": "http://127.0.0.1:9/v1" }]));
     let down = call(&b, "voice", "test", json!(["listen"]));
@@ -2275,7 +2275,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
     let tool = |args: serde_json::Value| b.host_request("host.tool", &json!({ "tool": "images.generate", "arguments": args }));
-    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, Models, Images"));
+    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, AI model, Pictures"));
     assert_eq!(call(&b, "providers", "imageModels", json!([]))["choices"], json!([]));
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
@@ -2338,7 +2338,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
-    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Images"));
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "dall-e-3"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));
@@ -2537,7 +2537,7 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
     assert_eq!(kept["speakWith"], "device");
     assert_eq!(kept["listenWith"], "device");
     assert_eq!(kept["listenFallback"], "chat");
-    assert_eq!(kept["readAloud"], false, "nothing is read aloud until asked");
+    assert_eq!(kept["speakReplies"], "auto", "speaking stays automatic until the person chooses");
     let elsewhere = mobius_host::bridge::first_preferences(false);
     assert!(elsewhere.get("speakWith").is_none() && elsewhere.get("listenWith").is_none());
     let _ = std::fs::remove_dir_all(&dir);
@@ -2603,7 +2603,7 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let log = c.call("test.log", json!({}), Duration::from_secs(5)).unwrap();
     assert!(!log.as_array().unwrap().iter().any(|l| l["method"] == "agent.send"), "the core runs no turn for Antigravity");
 
-    // A step that only looks is not asked about outside Ask each time; in Ask each time it is.
+    // A step that only looks is not asked about outside Ask me first; in Ask me first it is.
     events.lock().unwrap().clear();
     c.call("permissions.set_mode", json!({ "mode": "smart" }), Duration::from_secs(5)).unwrap();
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "have a look"]))["ok"], true);

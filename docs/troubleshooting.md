@@ -14,9 +14,9 @@ have installed it. Choose **More info**, check that the publisher is Andrew Bevi
 
 **Mobius doesn't answer, or says it can't reach the model.**
 
-1. Open **Settings › Gateways** and check the service you use is signed in or has a key.
-2. For a model on this computer, check **Settings › Models › This computer › Running now**.
-3. Set a **Second model** in **Settings › Models › Capabilities**, so Mobius has somewhere to turn when the first is busy or
+1. Open **Settings › AI model › AI services** and check the service you use is signed in or has a key.
+2. For a model on this computer, check **Settings › AI model › Models on this computer › Running now**.
+3. Choose a model under **If it is unavailable** in **Settings › AI model**, so Mobius has somewhere to turn when the first is busy or
    down.
 
 **A local model is slow or won't start.** Choose a smaller model, or lower **Context size**: both need to fit in your
@@ -24,11 +24,11 @@ graphics card's memory, shown under **Your computer**.
 
 **Using a Claude plan says Claude Code is not installed.** The Claude plan works through the official Claude Code
 program. Install it, sign in, then choose **Check again**. See
-[Models and gateways](guide/models-and-gateways.md#sign-in-to-a-plan-you-already-have).
+[AI models and services](guide/models-and-gateways.md#sign-in-to-a-plan-you-already-have).
 
 ## Mobius and your work
 
-**Mobius keeps asking before doing things.** Your permission is **Ask each time**, or the action is one that always asks. Change the
+**Mobius keeps asking before doing things.** Your permission is **Ask me first**, or the action is one that always asks. Change the
 permission in the message box. See [Working with Mobius](guide/working-with-mobius.md).
 
 **I don't want a change Mobius made.** Choose **Discard** in the app, or **Rewind to here** in the Activity

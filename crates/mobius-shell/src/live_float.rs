@@ -22,13 +22,15 @@ use tauri::{AppHandle, Emitter, Manager, Window};
 
 pub const LABEL: &str = "live-bar";
 const WIDTH: f64 = 600.0;
-const HEIGHT: f64 = 76.0;
+const HEIGHT: f64 = 56.0;
 /// Taller while it asks for an OK, so what would be allowed is read on the bar and never allowed unseen.
-const ASKING_HEIGHT: f64 = 144.0;
+const ASKING_HEIGHT: f64 = 200.0;
+/// The tallest an ask gets, with More open.
+const TALLEST: f64 = 320.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 15] = [
+const ACTIONS: [&str; 16] = [
     "open",
     "stop",
     "takeOver",
@@ -44,6 +46,7 @@ const ACTIONS: [&str; 15] = [
     "wake",
     "card",
     "mute",
+    "voice",
 ];
 /// The mark at rest: a small tab at the right edge of the screen.
 const MARK_WIDTH: f64 = 46.0;
@@ -54,15 +57,46 @@ const LOOK_EVERY: Duration = Duration::from_millis(800);
 /// The bar's size and where it goes, for what it shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Shape {
-    /// Across the top, centred, this tall.
-    Bar(f64),
+    /// Across the top, centred, this wide and tall.
+    Bar(f64, f64),
     /// The mark alone, at the right edge.
     Mark,
 }
 
 fn shape_of(state: &Value) -> Shape {
-    if state.get("rest").and_then(Value::as_bool) == Some(true) { Shape::Mark } else { Shape::Bar(height_for(state)) }
+    if state.get("rest").and_then(Value::as_bool) == Some(true) { Shape::Mark } else { bar_shape(state, *FIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner)) }
 }
+
+/// The bar as big as its page last said it is, if that was drawn for the same kind of bar (asking or not); else as big
+/// as such a bar may need.
+fn bar_shape(state: &Value, fit: Option<Fit>) -> Shape {
+    match fit {
+        Some(fit) if fit.asking == asks(state) => Shape::Bar(fit.width, fit.height),
+        _ => Shape::Bar(WIDTH, height_for(state)),
+    }
+}
+
+fn asks(state: &Value) -> bool {
+    state.get("ask").is_some_and(Value::is_object)
+}
+
+/// The size the bar's page drew it at (logical pixels), and whether it held an ask.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fit {
+    width: f64,
+    height: f64,
+    asking: bool,
+}
+
+/// What the bar's page says its size is, kept to sizes a bar can have: never too small to press, never over the screen.
+fn fit_of(args: &[Value]) -> Option<Fit> {
+    let size = |i: usize| args.get(i).and_then(Value::as_f64).filter(|n| n.is_finite());
+    let (width, height) = (size(0)?, size(1)?);
+    let asking = args.get(2).and_then(Value::as_bool)?;
+    Some(Fit { width: width.clamp(120.0, WIDTH), height: height.clamp(40.0, TALLEST), asking })
+}
+
+static FIT: Mutex<Option<Fit>> = Mutex::new(None);
 
 /// Something waits on the person: the bar shows even over a full-screen program.
 fn needs_you(state: &Value) -> bool {
@@ -71,7 +105,7 @@ fn needs_you(state: &Value) -> bool {
 
 /// The bar's height for what it shows.
 fn height_for(state: &Value) -> f64 {
-    if state.get("ask").is_some_and(Value::is_object) { ASKING_HEIGHT } else { HEIGHT }
+    if asks(state) { ASKING_HEIGHT } else { HEIGHT }
 }
 
 /// What a press on the bar tells the main window: the action, and for an answer the request it answers, so a press
@@ -144,14 +178,14 @@ static PLACED: Mutex<Option<(Screen, Shape)>> = Mutex::new(None);
 fn frame(screen: Screen, shape: Shape) -> ((u32, u32), (i32, i32)) {
     let px = |logical: f64| (logical * screen.scale).round() as i32;
     let (width, height) = match shape {
-        Shape::Bar(height) => (px(WIDTH), px(height)),
+        Shape::Bar(width, height) => (px(width), px(height)),
         Shape::Mark => (px(MARK_WIDTH), px(MARK_HEIGHT)),
     };
     let across = i32::try_from(screen.width).unwrap_or(i32::MAX);
     let down = i32::try_from(screen.height).unwrap_or(i32::MAX);
     let width = width.min(across);
     let at = match shape {
-        Shape::Bar(_) => (screen.left + (across - width) / 2, screen.top + px(12.0)),
+        Shape::Bar(..) => (screen.left + (across - width) / 2, screen.top + px(12.0)),
         Shape::Mark => (screen.left + across - width, screen.top + down / 3),
     };
     ((u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0)), at)
@@ -360,6 +394,22 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             let _ = app.emit_to(crate::CARD, "mobius:live-bar", state);
             Ok(Value::Null)
         }
+        // The bar's page has drawn itself: its window is that big, so nothing beside it is covered.
+        "fit" => {
+            let Some(fit) = fit_of(args) else { return Err(invalid("Not a size.")) };
+            let state = last();
+            let before = shape_of(&state);
+            *FIT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(fit);
+            let shape = shape_of(&state);
+            if shape != before
+                && let Some(window) = app.get_window(LABEL)
+                && window.is_visible().unwrap_or(false)
+            {
+                place(app, &window, shape);
+                own_area(Some(&window));
+            }
+            Ok(Value::Null)
+        }
         // The keyboard's way to the bar: its card, in front with the keyboard in it.
         "card" => {
             if let Some(window) = app.get_window(LABEL) {
@@ -430,7 +480,7 @@ mod tests {
     fn it_rests_as_a_mark_and_stays_out_of_a_full_screen_program_unless_needed() {
         use super::{Shape, in_the_way, shape_of};
         assert_eq!(shape_of(&json!({ "rest": true })), Shape::Mark);
-        assert_eq!(shape_of(&json!({ "rest": false })), Shape::Bar(super::HEIGHT));
+        assert_eq!(super::bar_shape(&json!({ "rest": false }), None), Shape::Bar(super::WIDTH, super::HEIGHT));
         assert!(in_the_way(true, false, &json!({ "needsYou": false })));
         assert!(!in_the_way(true, false, &json!({ "needsYou": true })));
         assert!(!in_the_way(false, false, &json!({})));
@@ -442,14 +492,28 @@ mod tests {
     fn it_is_placed_in_the_screen_s_own_pixels() {
         use super::{Screen, Shape, frame};
         let plain = Screen { left: 0, top: 0, width: 1920, height: 1040, scale: 1.0 };
-        assert_eq!(frame(plain, Shape::Bar(76.0)), ((600, 76), (660, 12)));
+        assert_eq!(frame(plain, Shape::Bar(600.0, 76.0)), ((600, 76), (660, 12)));
         // A second screen to the left, at 150%: twice the pixels across, the bar 1.5 times as many.
         let sharp = Screen { left: -3840, top: 0, width: 3840, height: 2100, scale: 1.5 };
-        assert_eq!(frame(sharp, Shape::Bar(76.0)), ((900, 114), (-3840 + 1470, 18)));
+        assert_eq!(frame(sharp, Shape::Bar(600.0, 76.0)), ((900, 114), (-3840 + 1470, 18)));
         assert_eq!(frame(sharp, Shape::Mark), ((69, 78), (-69, 700)));
         // Never wider than a small screen.
         let tiny = Screen { left: 0, top: 0, width: 500, height: 400, scale: 1.0 };
-        assert_eq!(frame(tiny, Shape::Bar(76.0)).0, (500, 76));
+        assert_eq!(frame(tiny, Shape::Bar(600.0, 76.0)).0, (500, 76));
+    }
+
+    #[test]
+    fn it_is_as_big_as_its_page_drew_it_for_what_it_shows_now() {
+        use super::{Fit, Shape, bar_shape, fit_of};
+        let small = fit_of(&[json!(232), json!(54), json!(false)]).unwrap();
+        assert_eq!(small, Fit { width: 232.0, height: 54.0, asking: false });
+        assert_eq!(bar_shape(&json!({ "ask": null }), Some(small)), Shape::Bar(232.0, 54.0));
+        // An ask arrives: until its page says how big it is, it gets all the room an ask may need.
+        assert_eq!(bar_shape(&json!({ "ask": { "id": 1 } }), Some(small)), Shape::Bar(super::WIDTH, super::ASKING_HEIGHT));
+        // Never too small to press or bigger than a bar, whatever the page says.
+        assert_eq!(fit_of(&[json!(1), json!(9000), json!(true)]).unwrap(), Fit { width: 120.0, height: super::TALLEST, asking: true });
+        assert!(fit_of(&[json!("wide"), json!(54), json!(false)]).is_none());
+        assert!(fit_of(&[]).is_none());
     }
 
     #[test]

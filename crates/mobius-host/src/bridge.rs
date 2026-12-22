@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mobius_browser::deps::BrowserTools;
-use crate::awake::{Blocker, KeepAwake};
+use crate::awake::{Blocker, KeepAwake, StayAwake};
 use crate::notify::{self, Notice};
 use crate::quick_entry::{QuickEntry, Registrar};
 use mobius_browser::downloads::Downloads;
@@ -687,7 +687,7 @@ pub struct Bridge {
     music: crate::music::Music,
     /// The local Mobius space's homeserver, fetched and started the first time the space opens.
     homeserver: Arc<crate::homeserver::Homeserver>,
-    /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Models.
+    /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Voice.
     device_voice: Arc<crate::voice_local::DeviceVoice>,
     /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
     device_sound: Arc<crate::sound_local::DeviceSound>,
@@ -1916,11 +1916,11 @@ impl Bridge {
                 }
                 Err(error) => json!({ "ok": false, "error": error }),
             }),
-            // Settings, Models: try the server chosen for listening or speaking, as it is set now.
+            // Settings, Voice: try the server chosen for listening or speaking, as it is set now.
             ("voice", "test") => Ok(self.voice_test(arg(0).as_str().unwrap_or(""))),
-            // Settings, Models, This computer: whether a speech server answers at the saved address. Nothing is installed.
+            // Settings, Voice, this computer: whether a speech server answers at the saved address. Nothing is installed.
             ("voice", "local") => Ok(self.voice_local(arg(0).as_str().unwrap_or(""))),
-            // Settings, Models, This computer (free): the program and the chosen model, downloaded and checked against
+            // Settings, Voice, this computer (free): the program and the chosen model, downloaded and checked against
             // their pinned SHA-256s. Remove takes them all off again.
             // Making sounds on this computer (sound_local.rs): set up from Music's Make place.
             ("sound", "status") => Ok(self.device_sound.status()),
@@ -2836,7 +2836,7 @@ impl Bridge {
         live_key.set(&binding_in(&lock(&self.preferences).get(), "liveAnywhere"));
         *lock(&self.live_key) = Some(live_key);
         let _ = self.dialogs.set(dialogs);
-        let wanted = lock(&self.preferences).get().get("keepAwake").and_then(Value::as_bool).unwrap_or(false);
+        let wanted = lock(&self.preferences).get().get("stayAwake").and_then(Value::as_str).map(StayAwake::from_word).unwrap_or_default();
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
     }
 
@@ -3277,7 +3277,7 @@ impl Bridge {
             slow("tool", "waiting for the checkpoint before the turn", waited);
         }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::settings_tools::is_settings_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
@@ -3316,6 +3316,9 @@ impl Bridge {
                 (self.emit)("mobius:schedules-changed", Value::Null);
             }
             return result;
+        }
+        if crate::settings_tools::is_settings_tool(tool) {
+            return self.settings_tool(tool, &args).map(Value::String);
         }
         if crate::data_tools::is_data_tool(tool) {
             return crate::data_tools::run(tool, &args, &self.sheets, &self.databases).map(Value::String);
@@ -4268,26 +4271,26 @@ impl Bridge {
         });
     }
 
-    /// The image model chosen in Settings, Models, Images: its gateway's address, its key and its name.
+    /// The image model chosen in Settings, AI model, Pictures: its gateway's address, its key and its name.
     fn image_model(&self) -> Result<(String, Option<String>, String), String> {
         let choice = lock(&self.preferences).get()["imageModel"].as_str().unwrap_or("").to_owned();
-        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, Models, Images.")?;
+        let (id, model) = choice.split_once('|').ok_or("No image model is chosen. The person can choose one in Settings, AI model, Pictures.")?;
         let provider = crate::providers::find(id).ok_or("The image model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
-            return Err(format!("The key for {} is gone. The person can add it again in Settings, Gateways.", provider.name));
+            return Err(format!("The key for {} is gone. The person can add it again in Settings, AI services.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
     }
 
-    /// The listening model chosen in Settings, Models, Listening: its gateway's address, key and the model.
+    /// The listening model chosen in Settings, AI model, Hearing: its gateway's address, key and the model.
     fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
         let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
         let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
         let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
         let key = self.providers.key(id);
         if provider.needs_key && key.is_none() {
-            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, Gateways.", provider.name));
+            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, AI services.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
     }
@@ -4905,14 +4908,14 @@ impl Bridge {
 
     /// Settings > Providers. A key goes in and is never given back; it is only ever sent to its provider's address.
     /// Turn a recording into words with the service chosen for listening, then its fallback. Nothing chosen says so,
-    /// with `setup` so the window can point to Settings, Models.
+    /// with `setup` so the window can point to Settings, Voice.
     /// A meeting's part names its meeting, so listening on this computer can say who spoke.
     fn listen(&self, bytes: &[u8], mime: &str, meeting: Option<&str>) -> Value {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model) = (s("listenWith"), s("listenFallback"), s("listenUrl"), s("dictationModel"));
         let model = if model.is_empty() { "whisper-1".to_owned() } else { model };
-        let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Models.", "setup": true });
+        let mut last = json!({ "ok": false, "error": "Listening is off. Choose who listens in Settings, Voice.", "setup": true });
         let mut device_unset = None;
         for with in crate::voice::order(&first, &fallback) {
             let got = match with {
@@ -4923,7 +4926,7 @@ impl Bridge {
                 "local" => crate::voice::transcribe_local(&url, &model, bytes, mime),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::transcribe_elevenlabs(&base, &key, &model, bytes, mime),
-                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to listen with it.", "setup": true }),
+                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to listen with it.", "setup": true }),
                 },
                 _ => continue,
             };
@@ -5013,7 +5016,7 @@ impl Bridge {
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         self.device_voice.set_tune(&prefs["speakTune"]);
         self.device_voice.set_check(prefs["speakCheck"].as_bool().unwrap_or(true), &self.listener_used());
-        let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
+        let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Voice.", "setup": true });
         let order = crate::voice::order(&first, &fallback);
         let alone = order.len() == 1;
         let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&plain) {
@@ -5041,7 +5044,7 @@ impl Bridge {
                 "local" => crate::voice::speak_local(&url, &model, &voice, &plain, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &plain, speed),
-                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to speak with it.", "setup": true }),
+                    _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Settings, AI services to speak with it.", "setup": true }),
                 },
                 _ => continue,
             };
@@ -5116,7 +5119,7 @@ impl Bridge {
                 Err(e) => failed(format!("{e} Is the speech server running at {url}?")),
             },
             "elevenlabs" => {
-                let Some(key) = self.providers.key("elevenlabs") else { return failed("Add an ElevenLabs key in Gateways first.") };
+                let Some(key) = self.providers.key("elevenlabs") else { return failed("Add an ElevenLabs key in Settings, AI services first.") };
                 let address = self.providers.address("elevenlabs").unwrap_or_default();
                 match reach(&address, Some(("xi-api-key", key))) {
                     Ok(status) if (200..300).contains(&status) => json!({ "ok": true, "message": "ElevenLabs accepted the key." }),
@@ -5257,7 +5260,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
                 result
             }
-            // Settings, Models, Images: the image models on gateways with a key, and choosing one.
+            // Settings, AI model, Pictures: the image models on gateways with a key, and choosing one.
             "imageModels" => {
                 let choices: Vec<Value> = crate::images::MODELS
                     .iter()
@@ -5284,7 +5287,7 @@ impl Bridge {
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
-            // Settings, Models, Listening: the listening models on gateways with a key, and choosing one (or none).
+            // Settings, AI model, Hearing: the listening models on gateways with a key, and choosing one (or none).
             "hearingModels" => {
                 let choices: Vec<Value> = crate::hearing::MODELS
                     .iter()
@@ -5377,7 +5380,7 @@ impl Bridge {
                 let (Some(id), Some(model)) = (text(0), text(1)) else { return failed("Choose a provider and a model.") };
                 let Some(provider) = crate::providers::find(id) else { return failed("That provider is not known.") };
                 if provider.voice_only {
-                    return failed(format!("{} is for voice only: choose it in Settings, Models.", provider.name));
+                    return failed(format!("{} is for voice only: choose it in Settings, Voice.", provider.name));
                 }
                 let key = p.key(id);
                 if provider.needs_key && key.is_none() {
@@ -6275,7 +6278,7 @@ impl Bridge {
                 _ => Err("an album, a name and a picture are needed".to_owned()),
             },
             // Generative fill: the picture as shown, the part to change, and what goes there, sent to the image model
-            // chosen in Settings, Models, Images. Photo keeps the answer as a picture placed over the photo.
+            // chosen in Settings, AI model, Pictures. Photo keeps the answer as a picture placed over the photo.
             "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
                 (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
                     .image_model()
@@ -6807,7 +6810,7 @@ impl Bridge {
                     });
                     Ok(match base {
                         Some(url) => crate::code_suggest::suggest(&url, f, before, after),
-                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, Models." }),
+                        None => json!({ "ok": false, "reason": "no-model", "message": "No model is running on this computer. Start a coder model, such as Qwen2.5-Coder, in Settings, AI model." }),
                     })
                 }
                 _ => Err(need()),
@@ -8825,6 +8828,37 @@ impl Bridge {
         }
     }
 
+    /// Mobius reading or changing its own settings for the person (settings_tools.rs: only the safe ones).
+    fn settings_tool(&self, tool: &str, args: &Value) -> Result<String, String> {
+        use crate::settings_tools::{Kept, READ, changed, read, split};
+        let (looks, prefs) = (lock(&self.appearance).get(), lock(&self.preferences).get());
+        if tool == READ {
+            return Ok(read(&looks, &prefs));
+        }
+        let wanted = split(args)?;
+        let mut done = Vec::new();
+        let mut refused = Vec::new();
+        for (kept, store, name, before, change) in [(Kept::Appearance, &self.appearance, "appearance", &looks, wanted.appearance), (Kept::Preferences, &self.preferences, "preferences", &prefs, wanted.preferences)] {
+            if change.is_empty() {
+                continue;
+            }
+            let after = self.change(store, name, &Value::Object(change.clone()));
+            // The store refuses a whole change when one value does not fit.
+            if change.iter().any(|(field, value)| after[field] != *value) {
+                refused.extend(change.keys().cloned());
+            } else {
+                done.extend(changed(kept, before, &after));
+            }
+        }
+        if !done.is_empty() {
+            (self.emit)("mobius:settings-changed-by-mobius", json!(done));
+        }
+        if !refused.is_empty() {
+            return Err(format!("Not changed, a value does not fit: {}. settings.read says what each can be.{}", refused.join(", "), if done.is_empty() { String::new() } else { format!(" Changed: {}", json!(done)) }));
+        }
+        Ok(if done.is_empty() { "It was already set that way.".into() } else { format!("Changed: {}. The person can undo it.", json!(done)) })
+    }
+
     fn change(&self, store: &Mutex<Settings>, name: &str, change: &Value) -> Value {
         let mut s = lock(store);
         let before = s.get();
@@ -8841,10 +8875,10 @@ impl Bridge {
                 if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
                     let _ = self.core.call("permissions.set_rules", crate::access::rules_of(&value), Duration::from_secs(5));
                 }
-                if before["keepAwake"] != value["keepAwake"]
+                if before["stayAwake"] != value["stayAwake"]
                     && let Some(awake) = lock(&self.keep_awake).as_mut()
                 {
-                    awake.set_enabled(value["keepAwake"].as_bool().unwrap_or(false));
+                    awake.set_when(value["stayAwake"].as_str().map(StayAwake::from_word).unwrap_or_default());
                 }
                 if before.pointer("/keybindings/quickEntry") != value.pointer("/keybindings/quickEntry")
                     && let Some(quick) = lock(&self.quick).as_mut()
@@ -9143,7 +9177,7 @@ pub fn first_preferences(on_device: bool) -> Value {
     if on_device {
         start["listenWith"] = json!("device");
         start["listenFallback"] = json!("chat");
-        // Speaking on this computer too: nothing is read aloud until the person presses Listen (readAloud stays off).
+        // Speaking on this computer too: nothing is read aloud until the person speaks first or presses Listen (speakReplies stays automatic).
         start["speakWith"] = json!("device");
     }
     start
@@ -9177,7 +9211,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

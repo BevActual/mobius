@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, openSettings, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, openSettings, startFixture, type Fixture, type Launched, removeTestData, goToSection } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 /** A speech server on this computer, in OpenAI's audio format, as faster-whisper and Kokoro serve it. */
@@ -59,7 +59,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
 
-/** Mobius with a speech server on this computer chosen for listening and speaking, in Settings, Models. */
+/** Mobius with a speech server on this computer chosen for listening and speaking, in Settings, Voice. */
 async function start(prefs: Record<string, unknown>): Promise<void> {
   speech = await startSpeechServer('book the terrace for Friday');
   model = await startModel([says(['The terrace is booked for Friday.'])]);
@@ -98,7 +98,7 @@ test('holding Ctrl+Shift+Space in the Mobius panel listens until let go, and put
 });
 
 test('Speak reads a reply with the speech server chosen in Voice; Read replies aloud reads new ones by itself', async () => {
-  await start({ readAloud: true });
+  await start({ speakReplies: 'always' });
   await composer().fill('Book the terrace');
   await composer().press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
@@ -111,8 +111,28 @@ test('Speak reads a reply with the speech server chosen in Voice; Read replies a
   await expect.poll(() => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length).toBeGreaterThanOrEqual(1);
 });
 
+test('Automatic writes back when you type; "talk to me" and "be quiet" turn the voice on and off from the message box', async () => {
+  await start({});
+  const spoken = () => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length;
+  const replies = shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Automatic' })).toBeVisible();
+  await composer().fill('Book the terrace');
+  await composer().press('Enter');
+  await expect(replies).toHaveText('The terrace is booked for Friday.');
+  await composer().fill('talk to me');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Always speak' })).toBeVisible();
+  // Typed on Automatic, the first reply was not read; and turning the voice on doesn't read it out late.
+  expect(spoken()).toBe(0);
+  await composer().fill('be quiet');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Stay quiet' })).toBeVisible();
+  // Neither went to the model.
+  expect(model!.requests).toHaveLength(1);
+});
+
 test('with nothing chosen to speak, Speak says so and offers Voice settings', async () => {
-  await start({ speakWith: 'off', readAloud: false });
+  await start({ speakWith: 'off' });
   await composer().fill('Book the terrace');
   await composer().press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
@@ -120,7 +140,7 @@ test('with nothing chosen to speak, Speak says so and offers Voice settings', as
   await log.getByRole('button', { name: 'Read aloud' }).click();
   await expect(log.getByRole('alert')).toContainText('Speaking is off');
   await log.getByRole('button', { name: 'Voice settings' }).click();
-  await expect(shell().locator('.toolbar-sub')).toHaveText('Models');
+  await expect(shell().locator('.toolbar-sub')).toHaveText('Voice');
   await expect(shell().locator('.settings-group[aria-label="Speaking"]')).toBeInViewport();
   // Only Voice's own check of the server on this computer; nothing was read aloud.
   expect(speech!.heard.filter((h) => !h.path.endsWith('/models'))).toHaveLength(0);
@@ -129,14 +149,14 @@ test('with nothing chosen to speak, Speak says so and offers Voice settings', as
 test('Voice, This computer says whether a speech server answers at the saved address', async () => {
   await start({});
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell(), 'Voice');
   const status = shell().getByTestId('voice-local-listen');
   await expect(status).toHaveText(`Ready: the speech server at ${speech!.url} answers.`);
   // Once it stops, coming back says so, and how to start one. Nothing is installed.
   await speech!.close();
   speech = undefined;
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'General', exact: true }).click();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Models', exact: true }).click();
+  await goToSection(shell(), 'General');
+  await goToSection(shell(), 'Voice');
   await expect(status).toContainText('Not running at');
   await expect(status).toContainText('faster-whisper');
 });
@@ -244,7 +264,7 @@ test('Listen in Notes reads the open page aloud with whoever speaks, in parts, a
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('frost');
   await shell().getByRole('option', { name: /^Garden/ }).click();
 
-  // With speaking off, Listen says so and opens Settings, Models at Speaking.
+  // With speaking off, Listen says so and opens Settings, Voice at Speaking.
   await shell().evaluate(() => window.mobius.preferences.set({ speakWith: 'off' }));
   const listen = shell().locator('[data-listen]');
   if ((await listen.getAttribute('aria-label')) !== 'Listen') await listen.click();
@@ -252,5 +272,5 @@ test('Listen in Notes reads the open page aloud with whoever speaks, in parts, a
   await listen.click();
   await expect(shell().locator('.listen-problem')).toContainText('Speaking is off');
   await shell().getByRole('button', { name: 'Set up speaking' }).click();
-  await expect(shell().locator('.toolbar-sub')).toHaveText('Models');
+  await expect(shell().locator('.toolbar-sub')).toHaveText('Voice');
 });

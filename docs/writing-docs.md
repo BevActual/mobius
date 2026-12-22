@@ -9,7 +9,7 @@ screenshots stay current, and how the docs keep up with the app. Read it before 
 `docs/apps/` or `docs/guide/`, and any screenshot that no longer matches. Reviewers check this before merging, and the
 pull request template has a box for it.
 
-**These pages are also the app's Learn view** (File › Help). Each page in `docs/getting-started/` and
+**These pages are also the lessons in the app's Guide** (Help › Mobius Guide). Each page in `docs/getting-started/` and
 `docs/guide/` is a lesson, and each `## App` section of a `docs/apps/` page is that app's lesson: its first sentence is
 the lesson's card, and the bold lead-ins of its list (`- **Smart lists**: …`) are the lesson's "What you can do". So:
 
@@ -83,10 +83,10 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - **The product's name:** **Mobius Workspace** where the full name helps a newcomer (the README title, the docs home,
   the installer and store listings). Everywhere else, and always for the agent, it is **Mobius**.
 - **Things in the app:** the names people see, in bold the first time on a page: **Music** (not Studio), **Knowledge**
-  (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **Gateways** (not Providers), **Home** (the name people see for the Agent
+  (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **AI services** (not Gateways or Providers), **Home** (the name people see for the Agent
   app; its section heading stays `## Agent` so Learn can find it). Code names appear only
   in `developers/` and `adr/`, in `code` style.
-- **Menu paths:** with `›`, in bold: **Settings › Models › Capabilities**.
+- **Menu paths:** with `›`, in bold: **Settings › AI model › Usage**.
 - **Keys:** as written on a Windows keyboard: Ctrl+K, Shift+Tab, Esc.
 
 ## Style
@@ -125,7 +125,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - Every relative link and `#anchor` resolves. `apps/desktop/src/docs-links.test.ts` checks this with the other unit tests.
 - The page reads correctly against the app as it is on the branch.
 - New pages are linked from the docs home or their section index.
-- The lesson reads well in Learn: open File › Help on the branch and find it.
+- The lesson reads well in the Guide: open Help › Mobius Guide on the branch and find it.
 
 ## Reviewing the docs as a whole
 

@@ -15,3 +15,24 @@ describe('the Live bar’s mark, in each place it shows', () => {
     expect(renderToStaticMarkup(<LiveMarkFace view={{ ...view, rest: true }} act={() => undefined} />)).toContain('Open the conversation');
   });
 });
+
+describe('the Live bar asking for an OK', () => {
+  const ask = { id: 7, kind: 'approval' as const, text: 'Send the email “Dinner” to Priya?', go: 'Send', refuse: 'Don’t send', canAlways: true, note: 'Sending can’t be undone.', preview: 'See you at 8' };
+  const asking = renderToStaticMarkup(<LiveBarFace view={{ ...view, state: 'Needs you', mode: 'waiting', ask }} act={() => undefined} />);
+
+  it('keeps what it will send, why it asks and Stop in view, with both answers', () => {
+    for (const shown of ['Send the email “Dinner” to Priya?', 'See you at 8', 'Sending can’t be undone.', 'aria-label="Stop Mobius"', '>Don’t send<', '>Send<']) expect(asking).toContain(shown);
+  });
+
+  it('keeps Always allow a press away, under More', () => {
+    expect(asking).toContain('aria-label="More"');
+    expect(asking).not.toContain('Always allow<');
+  });
+});
+
+describe('the Live bar’s buttons', () => {
+  it('always has Take over and Stop while Mobius works', () => {
+    const working = renderToStaticMarkup(<LiveBarFace view={view} act={() => undefined} />);
+    for (const button of ['Take over', 'Stop Mobius', 'Mute Mobius Live', 'End Mobius Live']) expect(working).toContain(button);
+  });
+});

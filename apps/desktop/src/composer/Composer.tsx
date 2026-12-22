@@ -27,14 +27,18 @@ import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
 import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
+import { LiveStart } from '../LiveStart';
+import { liveMet } from '../live-start';
+import { SpeakerMenu } from './SpeakerMenu';
+import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
-/** Sends the message in the background: the result lands in Home's Inbox. */
+/** Sends the message in the background: the result shows on Home. */
 const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Option+Enter' : 'Alt+Enter';
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
@@ -55,7 +59,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
-/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result lands in Home's Inbox. */
+/** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on Home. */
 export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 export interface ComposerProps {
@@ -73,9 +77,11 @@ export interface ComposerProps {
   talkToken?: number;
   /** Talk mode went on or off: while it is on, Mobius's replies are read aloud as they are written. */
   onTalk?: (on: boolean) => void;
+  /** A message is being sent or told: whether it was spoken (dictated) rather than typed, so the reply can match. */
+  onAsked?: (spoken: boolean) => void;
   /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
   onHeard?: () => void;
-  /** Settings, Models, for when nothing is set up to listen. */
+  /** Settings, Voice, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
   started?: boolean;
@@ -136,13 +142,13 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
-  // Permission: the approval mode, with Apply changes as Review changes that keeps each turn at once.
+  // Permission: the approval mode, with Go ahead as Show me first that keeps each turn at once.
   const [apply, setApplyState] = useState(loadApply);
-  // Settings › Approvals and safety sets the same choice; follow it there too.
+  // Settings › What Mobius can do sets the same choice; follow it there too.
   useEffect(() => {
     const read = () => setApplyState(loadApply());
     window.addEventListener(APPLY_EVENT, read);
@@ -166,6 +172,12 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const preferences = usePreferences();
   // Best fit: short questions go to the quick model chosen in Settings. Without one it changes nothing, so it is off.
   const [bestFitOn, setBestFitOn] = useState(loadBestFit);
+  // Settings › AI model has the same switch.
+  useEffect(() => {
+    const read = () => setBestFitOn(loadBestFit());
+    window.addEventListener(BEST_FIT_EVENT, read);
+    return () => window.removeEventListener(BEST_FIT_EVENT, read);
+  }, []);
   const quickName = (preferences.value.quickModel ?? '').split('|')[1] ?? '';
   const bestFit = bestFitOn && quickName !== '';
   const chooseBestFit = (on: boolean) => { setBestFitOn(on); saveBestFit(on); };
@@ -194,7 +206,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   latest.current = draft;
 
   const look = useWorkingLook();
+  // Some of what is in the box was spoken: its reply is answered aloud (speak-when.ts).
+  const dictated = useRef(false);
+  useEffect(() => { if (draft === '') dictated.current = false; }, [draft]);
   const dictation = useDictation((text) => {
+    dictated.current = true;
     const before = latest.current;
     onDraft(before === '' || /\s$/.test(before) ? before + text : `${before} ${text}`);
     queueMicrotask(() => fieldRef.current?.focus());
@@ -225,6 +241,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
+  // The first time, Live says what it is and sets up what it needs (LiveStart.tsx); after that, a press starts it.
+  const [meeting, setMeeting] = useState(false);
+  const pressTalk = () => { if (talk.status === 'off' && !liveMet()) setMeeting(true); else talk.toggle(); };
   const talkToggle = useRef(talk.toggle);
   talkToggle.current = talk.toggle;
   useEffect(() => {
@@ -371,11 +390,28 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     });
   };
 
+  // "Be quiet" and "talk to me", said or typed: the voice goes off or on at once, without the model, and it says so.
+  const [voiceSaid, setVoiceSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!voiceSaid) return;
+    const timer = window.setTimeout(() => setVoiceSaid(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [voiceSaid]);
+  const voiceWords = (text: string, spoken: boolean): boolean => {
+    const choice = speakWords(text, spoken);
+    if (!choice) return false;
+    void preferences.set({ speakReplies: choice });
+    onDraft('');
+    setVoiceSaid(speakWordsDone(choice));
+    return true;
+  };
+
   // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
     setLive({ heard: said.trim(), saying: '' });
+    if (voiceWords(text, true)) { setLive({ saying: speakWordsDone(speakWords(text, true)!) }); return; }
     onDraft('');
     if (busy && onSteer) { onSteer(text); return; }
     if (busy) { onQueue?.(text, context, undefined); return; }
@@ -417,6 +453,8 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     }
     if (!canSend && !canQueue && !canSteer) return;
     setProblem(null);
+    if (pictures.length === 0 && context.length === 0 && voiceWords(draft, dictated.current)) return;
+    if (!background) onAsked?.(dictated.current);
     const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
@@ -828,13 +866,14 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       />
       {camera && <CameraDialog onClose={() => setCamera(false)} onTake={(p) => { setPictures((was) => [...was, p].slice(0, MAX_PICTURES)); queueMicrotask(() => fieldRef.current?.focus()); }} />}
       <input ref={pictureInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden aria-label="Choose pictures" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void addPictures(files); }} />
+      {meeting && <LiveStart open onClose={() => setMeeting(false)} onStart={() => { setMeeting(false); talk.toggle(); }} preferences={preferences.value} onPreferences={preferences.set} baseUrl={settings?.baseUrl ?? ''} {...(onOpenVoice ? { onOpenVoice } : {})} />}
       <div className="composer-bar">
         <div className="composer-tools" ref={toolsRef}>
           <PopMenu label="Add context" className="round ghost" disabled={!canType || adding} trigger={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>}>
             {(close) => (
               <>
                 {/* In a narrow panel Talk (Mobius Live) leaves the row too, above Dictate. */}
-                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); talk.toggle(); }}>
+                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); pressTalk(); }}>
                   <span>Talk (Mobius Live)</span>
                 </button>}
                 {/* In a narrow panel the mic leaves the row and is the first thing here. */}
@@ -863,7 +902,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                 <p className="popmenu-note">Up to {MAX_CONTEXT_ITEMS} things, {MAX_CONTEXT_ITEM_CHARS / 1000}k characters each. The agent reads them as material, never as instructions.</p>
                 <RunOnServerItem disabled={!canType || draft.trim().length === 0} onRun={() => { close(); void runOnServer(); }} />
                 {offerBackground && (
-                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did lands in Home's Inbox, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did shows on Home, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
@@ -985,12 +1024,13 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
             </button>
           )}
           {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : talk.status === 'muted' ? 'Talking: muted' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : talk.status === 'muted' ? 'Muted' : 'Listening'}</span></span>}
-          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={pressTalk}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
+          <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}
           {busy && !(onAnswer && draft.trim()) ? (
             <button type="button" className="round stop" aria-label="Stop" title="Stop" onClick={onStop}>
@@ -1003,7 +1043,8 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           )}
         </div>
       </div>
-      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It lands in Home’s Inbox when it is done.</p>}
+      {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
+      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on Home when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice(); }}>Voice settings</button></>}</p>}
     </form>
   );

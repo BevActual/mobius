@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CONTEXT_SIZES, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
+import { CONTEXT_SIZES, DEFAULT_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
 import { usePreferences } from '../usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
@@ -236,7 +236,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
 
 /**
  * First run: a free model on this computer, one press from the welcome. Shown only where Mobius can run one (an engine
- * for this system, and a graphics card a model fits on); the rest is under Settings › Models.
+ * for this system, and a graphics card a model fits on); the rest is under Settings › AI model › Models on this computer.
  */
 export function LocalQuickSetup() {
   const models = useModels();
@@ -265,6 +265,32 @@ export function LocalQuickSetup() {
   );
 }
 
+/** Setup's free choice: offered only where Mobius can run one, with the size of the model it would download. */
+export function useFreeModel() {
+  const models = useModels();
+  const engine = useEngine(models.refreshStatus);
+  const preferences = usePreferences();
+  const setup = useQuickSetup(models, engine, preferences.value.localContext);
+  const gpu = !!models.hardware?.gpu_name && (models.hardware?.vram_total ?? 0) > 0;
+  const offered = engine.status?.supported === true && (gpu || setup.step !== null);
+  const [found, setFound] = useState<{ here: boolean; size: string | null } | null>(null);
+  useEffect(() => {
+    if (!offered) return undefined;
+    let live = true;
+    void (async () => {
+      const listed = await window.mobius.models.local();
+      if (pickModel(Array.isArray(listed) ? listed : [], [])) { if (live) setFound({ here: true, size: null }); return; }
+      const got = await window.mobius.models.discover('');
+      const pick = got.ok ? pickModel([], got.results) : null;
+      if (live && pick && 'download' in pick) setFound({ here: false, size: pick.download.candidate.size ? formatBytes(Number(pick.download.candidate.size)) : null });
+    })().catch(() => undefined);
+    return () => { live = false; };
+  }, [offered]);
+  const d = models.download;
+  const said = setup.step === null ? '' : `${SETUP_TEXT[setup.step]}${setup.step === 'downloading' && d?.running && d.total > 0 ? ` ${percent(d.done, d.total)}% of ${formatBytes(d.total)}.` : ''}`;
+  return { offered, found, said, run: setup.run, busy: setup.busy, done: setup.step === 'done', problem: setup.problem };
+}
+
 function FitBadge({ fit }: { fit: Recommendation['assessment']['fit'] }) {
   const { label, tone } = fitText(fit);
   return <span className="badge" data-tone={tone}>{label}</span>;
@@ -283,7 +309,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
     if (!r.ok) setAutostart(!on);
   };
   const [query, setQuery] = useState('');
-  const path = (row: string) => `model.${subpage}.${row}`;
+  const path = (row: string) => `local.${subpage}.${row}`;
   const { snapshot, download } = models;
   const runtime = snapshot.runtime;
   const downloaded = new Set(models.local.map((entry) => `${entry.model.repo ?? ''}/${entry.model.file}`));
@@ -316,13 +342,13 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         <p className="srow-text">{models.hardware ? hardwareSummary(models.hardware) : 'Looking…'}</p>
       </Row>
 
-      <Row path={path('engine')} title="Engine" description="The program that runs models: llama.cpp, from its official releases, in the build for your graphics card. Mobius checks every file before using it." highlight={highlight === 'engine'}>
+      <Row path={path('engine')} title="Engine" description="The program that runs models: llama.cpp, from its official releases, in the build for your graphics card. Mobius checks every file before using it." highlight={highlight === 'engine'} tucked={engine.status === null || (engine.status.installed !== null && engine.progress === null && engine.problem === null)}>
         <EngineRow engine={engine} />
       </Row>
 
-      <Row path={path('running')} title="Running now" description="The model Mobius is running for Mobius." highlight={highlight === 'running'}>
+      <Row path={path('running')} title="Running now" description="The model running here now." highlight={highlight === 'running'}>
         {snapshot.binary === null && runtime === null ? (
-          <Empty>No engine yet, so models cannot be run here. Install llama.cpp under Engine above.</Empty>
+          <Empty>No engine yet, so models cannot be run here. Choose Set it up for me, or install llama.cpp under Engine above.</Empty>
         ) : runtime === null ? (
           <Empty>Nothing is running.</Empty>
         ) : (
@@ -351,7 +377,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
-      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'}>
+      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
           choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
       </Row>

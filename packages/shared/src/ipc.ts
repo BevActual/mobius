@@ -877,6 +877,8 @@ export interface LiveBarView {
   rest?: boolean;
   /** Live is on but hears nothing until unmuted (the bar's Mute). */
   muted?: boolean;
+  /** Mobius answers in writing only: its words show here and nothing is spoken (the bar's speaker). */
+  silent?: boolean;
 }
 
 /**
@@ -886,10 +888,12 @@ export interface LiveBarView {
 export interface LiveAsk {
   id: number;
   kind: 'approval' | 'question';
-  /** "Mobius wants to send the email “Dinner” to Priya", or the question. */
+  /** "Send the email “Dinner” to Priya?", or the question Mobius asked. */
   text: string;
   /** The allow button's word: "Allow once", or the step's own when it can't be undone ("Send"). */
   go: string;
+  /** The other button's word: "Don’t send", "Don’t allow". */
+  refuse?: string;
   canAlways: boolean;
   /** Why it asks, when that is not the person: "Asked by text in Priya's mail, not by you." Or "Sending can't be undone." */
   note: string | null;
@@ -912,9 +916,9 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card' | 'mute' | 'voice';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card', 'mute', 'voice'];
 
 /** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
 export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
@@ -1091,6 +1095,8 @@ export interface MobiusBridge {
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** From the bar's own window: how big the bar is as drawn, so its window is no bigger. `asking`: drawn with an ask. */
+    fit?(width: number, height: number, asking: boolean): Promise<void>;
     /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
     card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
@@ -1323,6 +1329,10 @@ export interface MobiusBridge {
     set(change: Partial<AppearanceSettings>): Promise<AppearanceSettings>;
     onChange(listener: (value: AppearanceSettings) => void): () => void;
   };
+  /** Settings Mobius changed because the person asked (settings_tools.rs), for the Undo that is shown. */
+  settingsByMobius?: {
+    onChanged(listener: (changes: SettingByMobius[]) => void): () => void;
+  };
   models: {
     hardware(): Promise<Hardware | null>;
     local(): Promise<LocalEntry[]>;
@@ -1434,11 +1444,11 @@ export interface MobiusBridge {
     useFallback?(id: string, model?: string): Promise<AgentResult>;
     /** The model for quick jobs, from a gateway (its address and key stay in the core); 'none' gives them to the chat model. */
     useQuick?(id: string, model?: string): Promise<AgentResult>;
-    /** The image models on gateways with a key (Settings, Models, Images), and the one chosen (`gateway|model` or ''). */
+    /** The image models on gateways with a key (Settings, AI model, Pictures), and the one chosen (`gateway|model` or ''). */
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
-    /** The models that can listen to recordings, on gateways with a key (Settings, Models, Hearing), and the one chosen. */
+    /** The models that can listen to recordings, on gateways with a key (Settings, AI model, Hearing), and the one chosen. */
     hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
     useHearing?(id: string, model?: string): Promise<AgentResult>;
@@ -1453,7 +1463,7 @@ export interface MobiusBridge {
     restart(): Promise<{ ok: false; error: string } | null>;
     onChange(listener: (info: UpdateInfo) => void): () => void;
   };
-  /** Settings, Models: try the server chosen for listening or speaking. */
+  /** Settings, Voice: try the server chosen for listening or speaking. */
   voice?: {
     test(job: 'listen' | 'speak'): Promise<{ ok: true; message: string } | { ok: false; error: string }>;
     /** Whether a speech server answers at the address saved for this computer. Nothing is installed or started. */
@@ -2261,7 +2271,7 @@ export interface MobiusBridge {
     /** `data` is the picture as base64. */
     add(album: string, name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
-     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, Models, Images; `data` is its picture. */
+     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, AI model, Pictures; `data` is its picture. */
     fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
     /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
      *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */
@@ -3160,6 +3170,9 @@ export type ChatFont = 'system' | 'serif' | 'mono';
 export type TextDirection = 'auto' | 'ltr' | 'rtl';
 export type Density = 'comfortable' | 'compact';
 export type ToolSteps = 'show' | 'hide-finished';
+/** One setting Mobius changed when asked: which file it is in, its name, and its value before and after. */
+export interface SettingByMobius { in: 'appearance' | 'preferences'; setting: string; name: string; before: unknown; after: unknown }
+
 export interface AppearanceSettings {
   theme: ThemeChoice;
   zoom: number;
@@ -3703,9 +3716,11 @@ export interface PreferencesSettings {
   /** Quiet hours end, as HH:MM, or empty. A start after the end runs over midnight. */
   quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
-  keepAwake: boolean;
+  stayAwake: StayAwake;
   /** Mobius Live starts when you say "Hey Mobius" (only with listening on this computer). Off unless chosen. */
   liveStartWord?: boolean;
+  /** Setup's screens have been finished or passed over, so they don't open by themselves again. */
+  setupDone?: boolean;
   /** The day weeks start on in calendars and date pickers; `auto` follows the computer's region. */
   weekStart: WeekStartChoice;
   /** How times are written: `12` (1:00 PM), `24` (13:00), or `auto` as the computer writes them. */
@@ -3760,8 +3775,8 @@ export interface PreferencesSettings {
   speakCheck: boolean;
   /** Install a downloaded update by itself, the next time Mobius quits. */
   autoUpdate: boolean;
-  /** Read new replies aloud with the service chosen for speaking. */
-  readAloud: boolean;
+  /** When Mobius speaks its replies: by what is going on, always, or never (speak-when.ts decides each time). */
+  speakReplies: SpeakReplies;
   /** Each morning, a brief of the day written into Home's Inbox (Mobius only reads to make it). */
   morningBrief: boolean;
   /** When an app is opened (once a day each), a few suggestions for it in Home's Inbox (Mobius only reads to make them). */
@@ -3817,8 +3832,12 @@ export function parseContextSize(value: unknown): number | undefined | null {
 }
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
+/** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
+export type StayAwake = 'plugged' | 'always' | 'never';
+/** When Mobius speaks its replies aloud: automatic (it answers aloud when you spoke), always, or never. */
+export type SpeakReplies = 'auto' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3829,8 +3848,9 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   muteSounds: isFlag,
   quietFrom: (v): v is string => isClock(v),
   quietTo: (v): v is string => isClock(v),
-  keepAwake: isFlag,
+  stayAwake: (v): v is StayAwake => v === 'plugged' || v === 'always' || v === 'never',
   liveStartWord: isFlag,
+  setupDone: isFlag,
   weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
   clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
@@ -3853,7 +3873,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   loopUrl: (v): v is string => isVoiceUrl(v),
   speakModel: (v): v is string => isModelName(v),
   autoUpdate: (v): v is boolean => typeof v === 'boolean',
-  readAloud: (v): v is boolean => typeof v === 'boolean',
+  speakReplies: (v): v is SpeakReplies => v === 'auto' || v === 'always' || v === 'never',
   morningBrief: (v): v is boolean => typeof v === 'boolean',
   checkInApps: (v): v is boolean => typeof v === 'boolean',
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,

@@ -7,8 +7,8 @@ const APP_NAMES: Record<string, string> = {
 };
 
 /**
- * What a bot may touch, in words, from Settings › Safety: a bot works under the same per-app settings and Permission
- * as Mobius. "Off: Mail. Always asks: Browser. Everything else follows your permission, Review changes."
+ * What a bot may touch, in words, from Settings › What Mobius can do: a bot works under the same per-app settings and Permission
+ * as Mobius. "Off: Mail. Always asks: Browser. Everything else follows your permission, Show me first."
  */
 export function mayTouch(access: AppAccess, permission: string): string {
   const level = (app: string) => (access as Record<string, string | undefined>)[app] ?? 'follow';

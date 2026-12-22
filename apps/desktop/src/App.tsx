@@ -7,7 +7,7 @@ import { MenuBar } from './MenuBar';
 import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow, type CodeCheck } from '@mobius/shared';
+import { isNotesFailure, type SettingByMobius, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow, type CodeCheck } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -130,7 +130,8 @@ import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
-import { deskAppRows } from './desk-apps';
+import { changedWords, putBack } from './settings-by-mobius';
+import { deskAppRows, restOfToday } from './desk-apps';
 import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } from './launcher-widgets';
 import { useSame } from './use-same';
 import { dayOf } from './settings/usage-data';
@@ -199,6 +200,8 @@ import { Pane, SplitDivider } from './SplitView';
 import { type ClipPage, type WebSelectionAction } from './SelectionMenu';
 import { LearnPanel } from './LearnPanel'; // Learn (shell/learn-view)
 import { LESSONS } from './learn'; // Learn (shell/learn-view)
+import { Setup } from './Setup';
+import { setupOpens } from './setup-steps';
 import { clipToNotes } from './clip';
 import { loadPanes, savePanes, loadByMobius, saveByMobius, leavesSplit, companionFor, followPane, loadShare, saveShare } from './split';
 import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './ReviewBar';
@@ -1399,14 +1402,14 @@ export function App() {
         const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
         handoffs.start(result.id, title, undefined, undefined, `${CODE_TASK_ITEM}${task.project}`);
-        setToast(`Started on ${task.branch}, in a worktree of ${base}. It lands in your Inbox to review when done.`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on Home to review when done.`);
       })();
       return;
     }
     void conversation.assign(ask, [], 'home').then((result) => {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
-      setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
+      setToast('Started. Its progress is in the launcher, and it will be on Home when done.');
     });
   };
   // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
@@ -1473,7 +1476,7 @@ export function App() {
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
               setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
               handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, undefined, run.item);
-              setToast('Mobius is fixing the checks. It lands in your Inbox to commit and push.');
+              setToast('Mobius is fixing the checks. It will be on Home to commit and push.');
             }, true)
             : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
           {remove}
@@ -1845,7 +1848,7 @@ export function App() {
     setLauncherOpen(true);
   }, []);
   const [hubOpen, setHubOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'connections' | 'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   const [taskFocus, setTaskFocus] = useState(0);
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
@@ -2486,6 +2489,10 @@ export function App() {
   };
   // A short message about something done without the agent, such as a task made from a selection.
   const [toast, setToast] = useState<string | null>(null);
+  // Settings Mobius changed because the person asked: said once, with Undo, wherever they are.
+  const [settingsChanged, setSettingsChanged] = useState<readonly SettingByMobius[] | null>(null);
+  useEffect(() => window.mobius.settingsByMobius?.onChanged((changes) => { if (changes.length > 0) setSettingsChanged(changes); }), []);
+  useEffect(() => { if (!settingsChanged) return undefined; const t = window.setTimeout(() => setSettingsChanged(null), 12_000); return () => window.clearTimeout(t); }, [settingsChanged]);
   useEffect(() => { if (!toast) return undefined; const t = window.setTimeout(() => setToast(null), 2600); return () => window.clearTimeout(t); }, [toast]);
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
@@ -2531,19 +2538,28 @@ export function App() {
     return inlineAnswer(markdown, after);
   };
   // `replace`: the answer takes the place of the chosen words, typed in as the person's own (one Undo takes it back).
+  const askHereWas = useRef<{ range: Range | null; back: Element | null; replace?: string | undefined } | null>(null);
+  const askHereOpen = useRef(askHere);
+  askHereOpen.current = askHere;
   const closeAskHere = useCallback((replace?: string) => {
-    setAskHere((was) => {
-      if (was) {
-        // The keyboard goes back to where it was, with the words still chosen.
-        window.setTimeout(() => {
-          if (was.back instanceof HTMLElement && was.back.isConnected) was.back.focus();
-          if (was.range) { const s = document.getSelection(); s?.removeAllRanges(); s?.addRange(was.range); }
-          if (replace && was.range) document.execCommand('insertText', false, fitAnswer(replace, was.range));
-        }, 0);
-      }
-      return null;
-    });
+    const was = askHereOpen.current;
+    if (was) askHereWas.current = { range: was.range, back: was.back, replace };
+    setAskHere(null);
   }, []);
+  // The keyboard goes back to where it was, with the words still chosen, as the card goes: its key pressed again at once
+  // asks about the same words.
+  useLayoutEffect(() => {
+    const was = askHereWas.current;
+    if (askHere || !was) return;
+    askHereWas.current = null;
+    const { range, back, replace } = was;
+    const backThere = () => {
+      if (back instanceof HTMLElement && back.isConnected) back.focus();
+      if (range) { const s = document.getSelection(); s?.removeAllRanges(); s?.addRange(range); }
+    };
+    backThere();
+    if (replace && range) window.setTimeout(() => { backThere(); document.execCommand('insertText', false, fitAnswer(replace, range)); }, 0);
+  }, [askHere]); // eslint-disable-line react-hooks/exhaustive-deps
   // Assign to Mobius, from an item's own menu in any app: the work runs in a chat of its own, in the background, and
   // lands in Home's Inbox; the open chat and the panel stay as they are.
   /** Jobs whose Save as Ability was pressed and whose Ability run is not listed yet. */
@@ -2563,7 +2579,7 @@ export function App() {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, undefined, key);
-      setToast(`Assigned to ${who}. It will be in your Inbox when done.`);
+      setToast(`Assigned to ${who}. It will be on Home when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any
@@ -2649,6 +2665,13 @@ export function App() {
     if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
+  // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
+  // account is being connected in Settings.
+  const [setup, setSetup] = useState<'closed' | 'open' | 'away'>('closed');
+  const setupAsked = useRef(false);
+  const newPerson = setupOpens({ loaded: preferences.loaded, setupDone: preferences.value.setupDone === true }, settings);
+  useEffect(() => { if (newPerson && !setupAsked.current) { setupAsked.current = true; setSetup('open'); } }, [newPerson]);
+  const finishSetup = () => { setSetup('closed'); closeSettings(); if (!preferences.value.setupDone) void preferences.set({ setupDone: true }); };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
   const openLearn = () => {
     learnFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2662,14 +2685,14 @@ export function App() {
   // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
-  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // Ctrl+Shift+O, or the bookmarks bar's Edit: the bookmarks manager, in Settings › Browser › Bookmarks.
   useEffect(() => {
     const open = () => openSettingHit({ section: 'browser', subpage: 'bookmarks', row: 'saved-pages', label: 'Bookmarks', description: '', where: 'Browser › Bookmarks' });
     window.addEventListener(OPEN_BOOKMARKS_MANAGER, open);
     return () => window.removeEventListener(OPEN_BOOKMARKS_MANAGER, open);
   }, [openSettingHit]);
-  // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
+  // An app's Listen button, when speaking isn't set up: Settings, Voice, at Speaking.
   useEffect(() => {
     const open = () => { setSettingsSection('voice'); setSettingsOpen(true); };
     window.addEventListener(OPEN_SPEAKING_SETTINGS, open);
@@ -2718,6 +2741,7 @@ export function App() {
       shortcuts: () => openSettingsAt('keyboard'),
       shortcutSheet: () => setSheetOpen(true),
       learn: openLearn,
+      setup: () => setSetup('open'),
       profiles: () => openSettingsAt('profiles'),
       about: () => openSettingsAt('about'),
       edit,
@@ -3474,8 +3498,9 @@ export function App() {
             desk={(starters) => (
               <Desk
                 starters={starters}
-                // Tasks due are in the Inbox, each with Done and Later, so In your apps does not say them again.
+                // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
                 rows={deskAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
+                today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
                 onOpenTarget={openTarget}
                 changed={changed}
                 activity={activity}
@@ -3543,7 +3568,7 @@ export function App() {
                       const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
                       if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
                       handoffs.start(result.id, `Ability from ${run.ask}`, undefined, undefined, `${ABILITY_ITEM}${run.conversation}`);
-                      setToast('Mobius is writing it as an Ability. It will be in your Inbox to keep.');
+                      setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),
                   onDone: (run) => handoffs.drop(run.conversation),
@@ -3567,6 +3592,7 @@ export function App() {
             onAnswer={conversation.answer}
             onReply={conversation.reply}
             onSaveSettings={saveSettings}
+            onSetup={() => setSetup('open')}
             focusToken={focusToken}
             talkToken={talkToken}
             incoming={incoming}
@@ -3621,6 +3647,7 @@ export function App() {
             onAnswer={conversation.answer}
               onReply={conversation.reply}
             onSaveSettings={saveSettings}
+            onSetup={() => setSetup('open')}
             focusToken={focusToken}
             talkToken={talkToken}
             incoming={incoming}
@@ -3821,7 +3848,7 @@ export function App() {
             <AppBoundary name="Settings" onHome={() => { closeSettings(); openApp('agent'); }}>
             <PanelLayout app="settings" panels={settingsPanels}>
             <SettingsPage
-              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
+              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'voice' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
               onClose={() => { setSettingsSection(undefined); setSettingHit(null); closeSettings(); }}
               onOpenApp={(id) => { setSettingsSection(undefined); closeSettings(); openApp(id); }}
               sidebar={settingsSlot}
@@ -3864,6 +3891,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
+          {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
             {...(!askHere.picked.cells && askHere.range && askHere.back instanceof HTMLElement && askHere.back.isContentEditable ? { onReplace: (text: string) => closeAskHere(text) } : {})}
             onContinue={(id) => { setAskHere(null); conversation.select(id); openRight(); setFocusToken((n) => n + 1); }} />}
@@ -3885,8 +3913,8 @@ export function App() {
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <Boundary name="Learn" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} /></Boundary>
-            {resizer('right', 'Resize Learn')}
+            <Boundary name="Guide" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} onSetUp={() => { closeLearn(); setSetup('open'); }} /></Boundary>
+            {resizer('right', 'Resize Guide')}
           </div>
         )}
         {hasRight && rightFloating && !chatOpen && <div className="hotzone right" data-testid="hotzone-right" onPointerEnter={() => { rightFromEdge.current = true; setPeeked(true); setChatOpen(true); }} />}
@@ -3959,6 +3987,13 @@ export function App() {
         commands={allCommands} />
       </Boundary>
       <TooltipLayer />
+      {setup !== 'closed' && settings && (
+        <Setup settings={settings} onSave={saveSettings} away={setup === 'away'} again={preferences.value.setupDone === true}
+          connected={new Set([...mail.accounts.map((a) => a.id), ...calendar.accounts.map((a) => a.id)]).size}
+          onAccounts={() => { setSetup('away'); openSettingsAt('connections'); }}
+          onReturn={() => { closeSettings(); setSetup('open'); }}
+          onDone={finishSetup} />
+      )}
       <Confirm open={quitAsk > 0}
         title="Quit while Mobius is working?"
         description={quitWords(workingTitles, quitAsk)}

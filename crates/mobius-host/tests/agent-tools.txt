@@ -46,6 +46,8 @@ memory.remember
 memory.forget
 schedules.list
 schedules.add
+settings.read
+settings.change
 code.test
 code.run
 code.preview

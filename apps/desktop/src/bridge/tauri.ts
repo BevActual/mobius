@@ -13,6 +13,7 @@ import {
   type AgentNotification,
   type AgentSettings,
   type AppearanceSettings,
+  type SettingByMobius,
   type BotsState,
   type PreferencesSettings,
   type Shortcut,
@@ -224,6 +225,7 @@ export function createTauriBridge(): MobiusBridge {
       last: () => call<LiveBarView | null>('liveBar', 'last', [], () => null),
       onState: (listener) => on<LiveBarView | null>('mobius:live-bar', (view) => listener(view && typeof view === 'object' ? view : null)),
       act: (action, ask) => call('liveBar', 'act', ask === undefined ? [action] : [action, ask], () => null).then(() => undefined),
+      fit: (width, height, asking) => call('liveBar', 'fit', [width, height, asking], () => null).then(() => undefined),
       onAct: (listener) => on<unknown>('mobius:live-bar-act', (pressed) => { const press = parseLiveBarPress(pressed); if (press) listener(press.action, press.ask); }),
       card: () => call('liveBar', 'card', [], () => null).then(() => undefined),
       onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
@@ -363,6 +365,9 @@ export function createTauriBridge(): MobiusBridge {
       get: () => call('appearance', 'get', [], () => DEFAULT_APPEARANCE),
       set: (change) => call('appearance', 'set', [change], () => DEFAULT_APPEARANCE),
       onChange: (listener) => on<AppearanceSettings>('mobius:appearance-changed', listener, () => call('appearance', 'get', [], () => DEFAULT_APPEARANCE)),
+    },
+    settingsByMobius: {
+      onChanged: (listener) => on<SettingByMobius[]>('mobius:settings-changed-by-mobius', listener),
     },
     models: {
       hardware: () => call('models', 'hardware', [], () => null),

@@ -128,33 +128,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .launcher-label { flex: 1; min-width: 0; }
 .launcher-icon svg { display: block; width: 24px; height: 24px; padding: 4px; border-radius: 6px; background: var(--muted); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .launcher-icon[data-kind="command"] svg { background: var(--field); color: var(--muted); }
-.launcher-icon svg[data-app="agent"] { background: var(--app-agent); }
-.launcher-icon svg[data-app="search"] { background: var(--app-search); }
-.launcher-icon svg[data-app="browser"] { background: var(--app-browser); }
-.launcher-icon svg[data-app="mail"] { background: var(--app-mail); }
-.launcher-icon svg[data-app="skills"] { background: var(--app-skills); }
-.launcher-icon svg[data-app="notes"] { background: var(--app-notes); }
-.launcher-icon svg[data-app="docs"] { background: var(--app-docs); }
-.launcher-icon svg[data-app="sheets"] { background: var(--app-sheets); }
-.launcher-icon svg[data-app="slides"] { background: var(--app-slides); }
-.launcher-icon svg[data-app="tasks"] { background: var(--app-tasks); }
-.launcher-icon svg[data-app="calendar"] { background: var(--app-calendar); }
-.launcher-icon svg[data-app="code"] { background: var(--app-code); }
-.launcher-icon svg[data-app="design"] { background: var(--app-design); }
-.launcher-icon svg[data-app="board"] { background: var(--app-board); }
-.launcher-icon svg[data-app="publish"] { background: var(--app-publish); }
-.launcher-icon svg[data-app="motion"] { background: var(--app-motion); }
-.launcher-icon svg[data-app="cad"] { background: var(--app-cad); }
-.launcher-icon svg[data-app="scene"] { background: var(--app-scene); }
-.launcher-icon svg[data-app="research"] { background: var(--app-research); }
-.launcher-icon svg[data-app="reader"] { background: var(--app-reader); }
-.launcher-icon svg[data-app="database"] { background: var(--app-database); }
-.launcher-icon svg[data-app="terminal"] { background: var(--app-terminal); }
-.launcher-icon svg[data-app="photo"] { background: var(--app-photo); }
-.launcher-icon svg[data-app="canvas"] { background: var(--app-canvas); }
-.launcher-icon svg[data-app="studio"] { background: var(--app-studio); }
-.launcher-icon svg[data-app="video"] { background: var(--app-video); }
-.launcher-icon svg[data-app="review"] { background: var(--app-review); }
 .launcher-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); flex: none; }
 .launcher-foot kbd { font: 10px/1 var(--font); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; margin-right: 3px; }
 .launcher-option[aria-selected="true"] { background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -802,43 +775,8 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .hub-app:disabled .hub-name { color: var(--muted); }
 .hub-icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-panel); color: #fff; background: var(--app-search); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.18); }
 .hub-icon svg { width: 22px; height: 22px; stroke-width: var(--icon-stroke); }
-.hub-icon[data-app="agent"] { background: var(--app-agent); }
-.hub-icon[data-app="search"] { background: var(--app-search); }
-.hub-icon[data-app="browser"] { background: var(--app-browser); }
-.hub-icon[data-app="notes"] { background: var(--app-notes); }
-.hub-icon[data-app="tasks"] { background: var(--app-tasks); }
-.hub-icon[data-app="calendar"] { background: var(--app-calendar); }
-.hub-icon[data-app="code"] { background: var(--app-code); }
-.hub-icon[data-app="design"] { background: var(--app-design); }
-.hub-icon[data-app="photo"] { background: var(--app-photo); }
-.hub-icon[data-app="canvas"] { background: var(--app-canvas); }
-.hub-icon[data-app="studio"] { background: var(--app-studio); }
-.hub-icon[data-app="video"] { background: var(--app-video); }
-.hub-icon[data-app="skills"] { background: var(--app-skills); }
-.hub-icon[data-app="docs"] { background: var(--app-docs); }
-.hub-icon[data-app="slides"] { background: var(--app-slides); }
-.hub-icon[data-app="mail"] { background: var(--app-mail); }
-.hub-icon[data-app="sheets"] { background: var(--app-sheets); }
-.sidebar-app-show svg[data-app="docs"] { background: var(--app-docs); }
-.sidebar-app-show svg[data-app="slides"] { background: var(--app-slides); }
-.sidebar-app-show svg[data-app="mail"] { background: var(--app-mail); }
-.sidebar-app-show svg[data-app="sheets"] { background: var(--app-sheets); }
-.rail-pin-open svg[data-app="docs"] { background: var(--app-docs); }
-.rail-pin-open svg[data-app="slides"] { background: var(--app-slides); }
-.rail-pin-open svg[data-app="mail"] { background: var(--app-mail); }
-.rail-pin-open svg[data-app="sheets"] { background: var(--app-sheets); }
-.hub-icon[data-app="board"] { background: var(--app-board); }
-.hub-icon[data-app="publish"] { background: var(--app-publish); }
-.hub-icon[data-app="motion"] { background: var(--app-motion); }
-.hub-icon[data-app="cad"] { background: var(--app-cad); }
-.hub-icon[data-app="scene"] { background: var(--app-scene); }
 .hub-more { margin: 4px 0 0 4px; padding: 4px 8px; border-radius: var(--radius-pill); color: var(--accent); font-size: var(--fs-sm); }
 .hub-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.hub-icon[data-app="research"] { background: var(--app-research); }
-.hub-icon[data-app="reader"] { background: var(--app-reader); }
-.hub-icon[data-app="database"] { background: var(--app-database); }
-.hub-icon[data-app="terminal"] { background: var(--app-terminal); }
-.hub-icon[data-app="review"] { background: var(--app-review); }
 .hub-icon[data-app="connect"] { background: var(--app-connect); width: 34px; height: 34px; }
 .hub-icon[data-app="connect"] svg { width: 18px; height: 18px; }
 .hub-name { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
@@ -858,6 +796,8 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 
 /* One toolbar for every app: where you are and a line about it, then that app's own controls, then the agent. */
 .context-strip { gap: var(--sp-3); }
+/* Tucked away (Settings, Hide tools): its place in the grid stays, and its own display would otherwise keep Undo and Redo drawn under the open work. */
+.context-strip[hidden] { visibility: hidden; }
 .toolbar-place { flex: 1; min-width: 0; display: grid; gap: 0; line-height: 1.25; }
 .toolbar-place .strip-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .toolbar-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
@@ -945,31 +885,8 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .switch-line input[role="switch"]:checked { background: #34c759; }
 .field input, .field textarea, .notes-name input, .side-search, .model-find, .task-date, select { border-radius: var(--radius-control); }
 .access-app { display: inline-flex; align-items: center; gap: 6px; }
-.access-app svg { width: 18px; height: 18px; padding: 2px; flex: none; border-radius: 5px; color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; background: var(--muted); }
+.access-app svg { width: 18px; height: 18px; padding: 3px; flex: none; border-radius: 26%; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .access-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
-.access-app svg[data-app="browser"] { background: var(--app-browser); }
-.access-app svg[data-app="notes"] { background: var(--app-notes); }
-.access-app svg[data-app="docs"] { background: var(--app-docs); }
-.access-app svg[data-app="sheets"] { background: var(--app-sheets); }
-.access-app svg[data-app="slides"] { background: var(--app-slides); }
-.access-app svg[data-app="tasks"] { background: var(--app-tasks); }
-.access-app svg[data-app="calendar"] { background: var(--app-calendar); }
-.access-app svg[data-app="mail"] { background: var(--app-mail); }
-.access-app svg[data-app="research"] { background: var(--app-research); }
-.access-app svg[data-app="reader"] { background: var(--app-reader); }
-.access-app svg[data-app="code"] { background: var(--app-code); }
-.access-app svg[data-app="database"] { background: var(--app-database); }
-.access-app svg[data-app="design"] { background: var(--app-design); }
-.access-app svg[data-app="board"] { background: var(--app-board); }
-.access-app svg[data-app="publish"] { background: var(--app-publish); }
-.access-app svg[data-app="motion"] { background: var(--app-motion); }
-.access-app svg[data-app="cad"] { background: var(--app-cad); }
-.access-app svg[data-app="scene"] { background: var(--app-scene); }
-.access-app svg[data-app="photo"] { background: var(--app-photo); }
-.access-app svg[data-app="canvas"] { background: var(--app-canvas); }
-.access-app svg[data-app="studio"] { background: var(--app-studio); }
-.access-app svg[data-app="video"] { background: var(--app-video); }
-.access-app svg[data-app="skills"] { background: var(--app-skills); }
 
 /* Mobius 2: sidebar fields and tab rows. */
 .side-search { border: 0; background: var(--field); border-radius: var(--radius-pill); padding: 6px 12px; }
@@ -1015,8 +932,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 /* Mobius Live's state at the top of the card (Little Mobius opened from the Live bar). */
 .mini-live { flex: none; padding: 6px 6px 0; }
 /* The card is narrow and says what it is already: what Live is doing comes first. */
-.mini-live .live-bar-name { display: none; }
-.mini-live .live-bar { position: static; transform: none; width: 100%; box-sizing: border-box; box-shadow: none; animation: none; }
+.mini-live .live-bar { position: static; transform: none; width: 100%; max-width: none; box-sizing: border-box; box-shadow: none; animation: none; }
 .mini-controls { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Agent replies: Markdown shown as formatting, on a calm reading rhythm. */
@@ -1094,12 +1010,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .sidebar-app-show { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .sidebar-app-show svg { width: 22px; height: 22px; padding: 4px; border-radius: 6px; color: #fff; }
 .sidebar-app[data-hidden] .sidebar-app-show svg { filter: grayscale(1); opacity: 0.6; }
-.sidebar-app-show svg[data-app="agent"] { background: var(--app-agent); }
-.sidebar-app-show svg[data-app="search"] { background: var(--app-search); }
-.sidebar-app-show svg[data-app="browser"] { background: var(--app-browser); }
-.sidebar-app-show svg[data-app="notes"] { background: var(--app-notes); }
-.sidebar-app-show svg[data-app="tasks"] { background: var(--app-tasks); }
-.sidebar-app-show svg[data-app="calendar"] { background: var(--app-calendar); }
 .sidebar-app-order { display: inline-flex; gap: 2px; }
 
 /* Tasks: the list lines up with the add row; checks are round, as in Reminders. */
@@ -1140,9 +1050,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .rail-pin-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--radius-control); text-align: left; }
 .rail-pin-open[aria-current="page"] { background: color-mix(in srgb, var(--ink) 8%, transparent); font-weight: var(--fw-medium); }
 .rail-pin-open svg { width: 18px; height: 18px; padding: 3px; border-radius: 5px; color: #fff; }
-.rail-pin-open svg[data-app="notes"] { background: var(--app-notes); }
-.rail-pin-open svg[data-app="tasks"] { background: var(--app-tasks); }
-.rail-pin-open svg[data-app="calendar"] { background: var(--app-calendar); }
 .rail-pin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-pin-remove { flex: none; width: 24px; height: 24px; margin-right: 3px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); opacity: 0; }
 .rail-pin:hover .rail-pin-remove, .rail-pin-remove:focus-visible { opacity: 1; }
@@ -1207,33 +1114,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .menu-sep { height: 1px; margin: 4px 8px; background: var(--hairline); }
 
 /* First run: hello, how much Mobius should do, then the model. */
-.welcome { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-6) 0 var(--sp-2); text-align: center; }
-.welcome-mark { color: var(--mobius); margin-bottom: var(--sp-2); }
-.welcome-mark .mark-band { opacity: 0; animation: welcome-band var(--dur-slow) var(--ease) forwards; }
-.welcome-mark .mark-band[data-band="2"] { animation-delay: var(--dur-slow); }
-.welcome-mark .mark-band[data-band="3"] { animation-delay: var(--dur-slow); }
-@keyframes welcome-band { to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .welcome-mark .mark-band { animation: none; opacity: 1; } }
-.welcome-title { margin: 0; font-size: var(--fs-display); font-weight: var(--fw-bold, 700); letter-spacing: -0.03em; }
-.welcome-lede { margin: 0; max-width: 42ch; color: var(--muted); font-size: var(--fs-md); line-height: var(--lh-body, 1.45); }
-/* How much Mobius should do: three one-line choices in one group, the chosen one ticked in ink. */
-.welcome-levels { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; max-width: 420px; margin-top: var(--sp-4); padding: 0 var(--sp-4); box-sizing: border-box; text-align: left; }
-.welcome-h { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-/* The step's number: a quiet mono figure in a ring, before the question. */
-.welcome-step { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: var(--sp-2); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; vertical-align: 1px; }
-/* A step's one line of help lines up with its question's words, not the number. */
-.first-run-models > .srow-desc { padding-left: 28px; }
-.welcome-next { width: 100%; max-width: 420px; margin: var(--sp-4) auto 0; padding: 0 var(--sp-4); box-sizing: border-box; text-align: left; }
-.welcome-level {
-  display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row-list-2, 48px); padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--ink); font: inherit; text-align: left; cursor: default;
-}
-.welcome-level + .welcome-level { margin-top: -1px; }
-.welcome-level:first-of-type { border-radius: var(--radius-group) var(--radius-group) 0 0; }
-.welcome-level:last-of-type { border-radius: 0 0 var(--radius-group) var(--radius-group); }
-.welcome-levels { gap: 0; }
-.welcome-levels > .welcome-h { margin-bottom: var(--sp-2); }
-.welcome-levels > .welcome-note { margin-top: var(--sp-2); }
+.choose-ai { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6) var(--sp-4) var(--sp-2); text-align: center; }
 .welcome-level:hover { background: var(--soft); }
 .welcome-level:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(var(--focus-w) * -1); position: relative; }
 .welcome-level[aria-checked="true"] { position: relative; z-index: 1; border-color: var(--ink); }
@@ -1246,7 +1127,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .chat-sees { margin: 0 0 4px; padding: 2px 10px; align-self: flex-start; border-radius: var(--radius-pill); background: var(--field); color: var(--muted); font-size: var(--fs-xs); }
 .chat-sees-label { color: var(--ink); font-weight: var(--fw-semibold); }
 .chat.full .chat-sees { width: 100%; max-width: 760px; margin: 6px auto 0; background: transparent; padding: 0 4px; }
-/* Settings › Safety: what Mobius may do in each app. */
+/* Settings › What Mobius can do: what Mobius may do in each app. */
 .access-grid { display: flex; flex-direction: column; gap: 0; width: 100%; }
 .access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line); }
 .access-row:first-child { border-top: 0; }
@@ -1520,27 +1401,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .review-waiting-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); text-align: left; color: inherit; }
 .review-waiting-title { font-weight: 600; }
 .review-filter svg[data-app], .review-file > svg[data-app] { background: var(--muted); }
-.review-filter svg[data-app="notes"], .review-file > svg[data-app="notes"] { background: var(--app-notes); }
-.review-filter svg[data-app="docs"], .review-file > svg[data-app="docs"] { background: var(--app-docs); }
-.review-filter svg[data-app="slides"], .review-file > svg[data-app="slides"] { background: var(--app-slides); }
-.review-filter svg[data-app="sheets"], .review-file > svg[data-app="sheets"] { background: var(--app-sheets); }
-.review-filter svg[data-app="tasks"], .review-file > svg[data-app="tasks"] { background: var(--app-tasks); }
-.review-filter svg[data-app="calendar"], .review-file > svg[data-app="calendar"] { background: var(--app-calendar); }
-.review-filter svg[data-app="code"], .review-file > svg[data-app="code"] { background: var(--app-code); }
-.review-filter svg[data-app="design"], .review-file > svg[data-app="design"] { background: var(--app-design); }
-.review-filter svg[data-app="board"], .review-file > svg[data-app="board"] { background: var(--app-board); }
-.review-filter svg[data-app="publish"], .review-file > svg[data-app="publish"] { background: var(--app-publish); }
-.review-filter svg[data-app="motion"], .review-file > svg[data-app="motion"] { background: var(--app-motion); }
-.review-filter svg[data-app="cad"], .review-file > svg[data-app="cad"] { background: var(--app-cad); }
-.review-filter svg[data-app="scene"], .review-file > svg[data-app="scene"] { background: var(--app-scene); }
-.review-filter svg[data-app="research"], .review-file > svg[data-app="research"] { background: var(--app-research); }
-.review-filter svg[data-app="reader"], .review-file > svg[data-app="reader"] { background: var(--app-reader); }
-.review-filter svg[data-app="database"], .review-file > svg[data-app="database"] { background: var(--app-database); }
-.review-filter svg[data-app="photo"], .review-file > svg[data-app="photo"] { background: var(--app-photo); }
-.review-filter svg[data-app="canvas"], .review-file > svg[data-app="canvas"] { background: var(--app-canvas); }
-.review-filter svg[data-app="studio"], .review-file > svg[data-app="studio"] { background: var(--app-studio); }
-.review-filter svg[data-app="video"], .review-file > svg[data-app="video"] { background: var(--app-video); }
-.review-filter svg[data-app="skills"], .review-file > svg[data-app="skills"] { background: var(--app-skills); }
 
 /* Terminal: a dark screen of what was run and printed, and the line to type on. */
 .stage .term-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: #1c1c1e; color: #e5e5ea; font: 13px/1.5 var(--font-mono); }
@@ -1956,7 +1816,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .ext-name { font-weight: 500; }
 .ext-state { color: var(--muted); font-size: var(--fs-sm); flex: 1; }
 
-.hub-icon[data-app="files"], .launcher-icon svg[data-app="files"], .review-filter svg[data-app="files"] { background: var(--app-files); }
 
 /* A request that came from something Mobius read, not from the person. */
 .approval-origin { margin: 0 0 var(--sp-2); padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--danger, #e5484d) 10%, transparent); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
@@ -1976,7 +1835,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Mail: Get to zero in the Mobius panel, Send later, and the keys. */
 
 /* Knowledge: the app icon's colour. The app's own styles are in knowledge.css. */
-.hub-icon[data-app="wiki"], .launcher-icon svg[data-app="wiki"], .review-filter svg[data-app="wiki"] { background: var(--app-wiki); }
 
 /* Notes' list: each page with how it starts; Pinned and Tags fold like notebooks; a tag lists its pages. */
 .note-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1985,7 +1843,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .notes-smart-what { list-style: none; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* Projects: a place, with its cards. */
-.hub-icon[data-app="projects"], .launcher-icon svg[data-app="projects"], .review-filter svg[data-app="projects"] { background: var(--app-projects); }
 /* The rest of Projects is in projects.css. */
 
 /* ---- The Mobius panel, v172 (Apple HIG style) ---- */
@@ -2710,10 +2567,10 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .context-strip .mail-tools-group { padding: 0; background: none; box-shadow: none; border-radius: 0; }
 .context-strip :is(.mail-tools-group, .sheet-tool-group) + :is(.mail-tools-group, .sheet-tool-group) { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
 .context-strip :is(.mail-tools-group, .sheet-tool-group) + :is(.mail-tools-group, .sheet-tool-group)::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
-/* Timeless: the frame draws line icons, never coloured tiles. Colour is for what people make (a list's colour shows
-   as its icon's line, not a filled disc); an app is known by its shape. These win over each app's own sheet. */
-:is(.launcher-icon svg, .hub-icon, .access-app svg, .search-scope-icon, .search-icon, .files-icon[data-app],
-  .sidebar-app-show svg, .rail-pin-open svg, .settings-nav-icon, .review-filter svg, .review-file > svg,
+/* The frame draws line icons. Colour is for what people make (a list's colour shows as its icon's line, not a filled
+   disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
+:is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .search-scope-icon, .search-icon, .files-icon[data-app],
+  .sidebar-app-show svg, .rail-pin-open svg, .review-filter svg, .review-file > svg,
   .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .view-tile-icon, .desk svg[style],
   .settings-hero-icon) {
   background: none !important;
@@ -3145,6 +3002,8 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 :root:not([data-panels="flat"]) .stage:has(.ui-panels) { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
 /* A page that is only its panels (Music, Design, Video) lets the frame show in the gaps between them, as the stage does. */
 :root:not([data-panels="flat"]) .stage :has(> .ui-panels:only-child) { background: transparent; }
+/* Settings lies over the app it was opened from, so its gaps are the frame's own colour, not see-through. */
+:root:not([data-panels="flat"]) .stage .settings-frame:has(> .ui-panels:only-child) { background: var(--frame); }
 :root:not([data-panels="flat"]) .ui-panels, :root:not([data-panels="flat"]) .ui-panels-main { gap: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock { gap: var(--panel-gap); background: transparent; border: 0; }
 :root:not([data-panels="flat"]) :is(.ui-dock > .ui-panel, .ui-panels-content) {
@@ -3155,6 +3014,13 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 :root:not([data-panels="flat"]) .ui-dock .ui-panel-body { background: transparent; }
 :root:not([data-panels="flat"]) .ui-panel-head { border-bottom: 0; }
 :root:not([data-panels="flat"]) .ui-panel-tab::after { bottom: var(--sp-1); }
+/* One panel at the left (docs/design/work-tabs.md, "One left panel"): what is open, then the app's own list, on the
+   frame itself with a line between them. The work beside it is the only card. */
+.ui-dock[data-dock="left"]:has(> .work-side-slot:not(:empty)) { gap: 0; background: transparent; }
+:root .ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel.ui-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel::before { content: ''; flex: none; height: var(--hairline-w); margin: var(--sp-3) var(--sp-2) var(--sp-1); background: var(--line); }
+/* The list's name is a quiet label, and its close button waits for the pointer or the keyboard. */
+.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel:not([data-tabbed]) > .ui-panel-head { height: 30px; padding-left: 8px; color: var(--muted); }
 /* A dock's resize edge sits in the gap beside it. */
 :root:not([data-panels="flat"]) .ui-dock[data-dock="left"] > .ui-dock-edge { right: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock[data-dock="right"] > .ui-dock-edge { left: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
@@ -3352,19 +3218,23 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .app[data-work-side] { grid-template-columns: var(--work-side, calc(248px + 2 * var(--sp-2))) minmax(0, 1fr); }
 .app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
 .app[data-work-side] > .body { grid-column: 2; padding-left: 0; }
-.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel, 10px); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); overflow: hidden; }
 .work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
 .work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
 /* While Settings is open its Sections share this column: the open work keeps three rows (the one showing stays in
    sight, the rest scroll), so a long list of tabs cannot push Settings' sections off the bottom of the window. */
 .app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: calc(3 * 31px); }
 .work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
-.work-tabs[data-side] .work-tab[data-current] { background: var(--sel); box-shadow: none; }
+/* A row here reads as a row of the app's own list under it: the same size, colour and indent. */
+.work-tabs[data-side] :is(.work-tab, .work-tab-add) { margin-inline: 2px; }
+.work-tabs[data-side] .work-tab { color: var(--ink); }
+.work-tabs[data-side] .work-tab .work-tab-name { gap: 8px; padding-left: 12px; font-size: var(--fs-md); }
+.work-tabs[data-side] .work-tab[data-current] { background: var(--side-select); box-shadow: none; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-name { justify-content: flex-start; padding: 0 2px 0 8px; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-label { position: static; width: auto; height: auto; clip-path: none; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-mark { position: static; margin-left: auto; margin-right: 8px; }
 .work-tabs[data-side] .work-tab[data-pinned]::after { content: ''; flex: none; width: 4px; height: 4px; margin-right: 10px; border-radius: 50%; background: var(--muted); }
-.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 8px; font-size: var(--fs-sm); display: flex; align-items: center; }
+.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 12px; font-size: var(--fs-md); display: flex; align-items: center; }
 .work-tab-add-name { color: var(--muted); }
 .work-tab-list svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
@@ -3372,7 +3242,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The list at the head of the app's left dock: one column with the app's own list under it. */
 .work-side-slot { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 45%; }
 .work-side-slot:empty { display: none; }
-.work-side[data-in-dock] { margin: 0 0 var(--panel-gap, 8px) 0; min-height: 0; flex: 1 1 auto; }
+.work-side[data-in-dock] { margin: 0; min-height: 0; flex: 1 1 auto; }
 /* In the list at the left a tab leaves sideways. */
 .work-tabs[data-side] .work-tab[data-leaving] { transform: translateX(14px) scale(1.02); }
 /* The list at the left, by project: a project's name over its tabs. */
@@ -3430,6 +3300,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Use this computer (composer): on, it shows pressed in Mobius's colour, like Talk. */
 .composer-actions .composer-computer[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 @container (max-width: 315px) { .composer-actions .composer-computer[aria-pressed='false'] { display: none; } }
+/* The speaker (when Mobius speaks): drawn on a 16 grid for the Live bar too, so its line is thinned to match the row. */
+.composer-actions .composer-speaker svg { stroke-width: 1.2; }
 
 /* Auto's countdown before a step that sends, deletes or shares: the number counts down in Mobius's colour. */
 .tool-countdown .tool-countdown-n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--mobius, var(--accent)); }
@@ -3442,46 +3314,59 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 @media (prefers-reduced-motion: reduce) { .point-ring { animation: none; } }
 
 /* Mobius Live (LiveBar.tsx, docs/design/mobius-live.md): one bar over the app while you talk with Mobius and its panel is
-   closed. It floats low and centred, out of the way of the work, as a call's controls do; the edge is Mobius's dashed
-   line, and the mark moves only while it works or hears you. */
+   closed. It floats low and centred, as a call's controls do, only as wide as the one thing it says. */
 .dock.right[hidden] { display: none !important; }
-.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 10px; border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-radius: var(--radius-panel); background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); animation: live-bar-in var(--dur-med) var(--ease); }
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 54px; padding: 8px 10px; border: var(--hairline-w) solid var(--line); border-radius: 27px; background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); animation: live-bar-in var(--dur-med) var(--ease); }
 @keyframes live-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .live-bar { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); } }
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
-.live-bar[data-state="needs-you"], .live-bar[data-state="you-have-control"] { border-style: solid; border-color: var(--warn, var(--line)); }
-.live-bar-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
-.live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--soft); }
-.live-bar-trefoil { width: 34px; height: 34px; }
-.live-bar-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.live-bar-state { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-size: var(--fs-sm); white-space: nowrap; }
-.live-bar-name { font-weight: var(--fw-semibold, 600); }
-.live-bar-now { color: var(--mobius); }
-.live-bar-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.live-bar-step::before { content: '·'; margin-right: 6px; }
-.live-bar-line { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: var(--fs-md, 14px); }
-.live-bar-who { margin-right: 6px; color: var(--muted); font-size: var(--fs-sm); }
-.live-bar-hint { color: var(--muted); font-size: var(--fs-sm); }
-.live-bar-n { font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold, 600); }
-.live-bar-actions { flex: none; display: flex; align-items: center; gap: 4px; }
-.live-bar-icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
-.live-bar-icon:hover, .live-bar-icon:focus-visible { background: var(--soft); color: var(--ink); }
-.live-bar-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.live-bar-icon[aria-label="Stop Mobius"] svg { fill: currentColor; stroke: none; }
-/* Asking for an OK: what it wants wraps to two lines with the start of what it will send, and the answers go below. */
-.live-bar[data-asking] { flex-wrap: wrap; align-items: flex-start; row-gap: 6px; }
-.live-bar[data-asking] .live-bar-text { flex-basis: calc(100% - 50px); }
-.live-bar[data-asking] .live-bar-actions { flex: 1 0 100%; justify-content: flex-end; }
-.live-bar-ask { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
-.live-bar-preview { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: 6px; background: var(--soft); color: var(--muted); font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } }
-/* The bar in its own window over other programs: the window is the bar. */
+.live-bar-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--soft); }
+.live-bar-trefoil { width: 28px; height: 28px; }
+.live-bar-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.live-bar-says { flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-md, 14px); font-weight: var(--fw-semibold, 600); line-height: 1.3; }
+/* Speech reads as speech, in plain weight. */
+.live-bar-says[data-words] { font-weight: var(--fw-regular, 400); }
+.live-bar-count { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.live-bar-hint { flex: 1 0 100%; margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.live-bar-actions { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 6px; }
+.live-bar-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--sel); color: var(--ink); cursor: pointer; }
+.live-bar-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.live-bar-icon[aria-label="Stop Mobius"] svg, .live-bar-icon svg.live-bar-dots { fill: currentColor; stroke: none; }
+.live-bar-word { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--sel); color: var(--ink); font: inherit; font-size: var(--fs-md, 14px); font-weight: var(--fw-medium, 500); white-space: nowrap; cursor: pointer; }
+.live-bar-word[data-main] { background: var(--ink); color: var(--on-ink); }
+.live-bar-icon:hover, .live-bar-word:hover { background: color-mix(in srgb, var(--ink) 12%, var(--sel)); }
+.live-bar-word[data-main]:hover { background: color-mix(in srgb, var(--ink) 86%, var(--raised)); }
+.live-bar-icon:focus-visible, .live-bar-word:focus-visible, .live-bar-mark:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Asking for an OK: a card. What it wants, what it will send, then two answers of the same size. */
+.live-bar[data-asking] { flex-direction: column; align-items: stretch; gap: 12px; width: min(420px, calc(100vw - 32px)); padding: 16px; border-radius: 22px; }
+.live-ask-head { display: flex; align-items: flex-start; gap: 8px; }
+.live-ask-text { flex: 1 1 auto; min-width: 0; padding: 4px 4px 0; }
+.live-ask-what { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: var(--fw-semibold, 600); line-height: 1.3; }
+.live-ask-note { margin: 3px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; }
+.live-ask-preview { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 12px; background: var(--sel); font-size: var(--fs-md, 14px); line-height: 1.4; }
+.live-ask-answers { display: flex; gap: 8px; }
+.live-ask-answers .live-bar-word { flex: 1 1 0; height: 38px; border-radius: 12px; }
+.live-ask-more { display: flex; align-items: center; gap: 6px; }
+.live-ask-gap { flex: 1; }
+@media (forced-colors: active) { .live-bar-icon, .live-bar-word { border: 1px solid ButtonText; } }
+/* The first time Live starts (LiveStart.tsx): the mark, what to say, one button. */
+.live-start { width: min(420px, calc(100vw - 32px)); text-align: center; }
+.live-start .ui-dialog-body { display: contents; }
+.live-start-mark { order: -1; display: grid; place-items: center; margin: 4px auto 8px; }
+.live-start-trefoil { width: 68px; height: 68px; }
+.live-start .ui-dialog-title { font-size: var(--fs-2xl); }
+.live-start-try { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+.live-start-try li { padding: 10px 14px; border-radius: 12px; background: var(--sel); text-align: left; font-size: var(--fs-md); }
+.live-start-note { margin: 12px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.live-start-problem { margin: 8px 0 0; color: var(--danger); font-size: var(--fs-sm); }
+/* The bar in its own window over other programs: the window is made as big as the bar (LiveWindow.tsx). */
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
 /* At rest: the mark alone, in a small window at the edge of the screen. */
-.live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-right: 0; border-radius: 12px 0 0 12px; background: var(--raised); cursor: pointer; }
+.live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 12px 0 0 12px; background: var(--raised); cursor: pointer; }
 .live-window .live-mark:hover, .live-window .live-mark:focus-visible { background: var(--soft); }
 .live-mark-trefoil { width: 30px; height: 30px; }
-.live-window .live-bar { position: static; transform: none; width: 100%; height: 100vh; box-sizing: border-box; border-radius: 0; box-shadow: none; animation: none; }
+.live-window .live-bar { position: static; transform: none; max-width: 600px; border-color: transparent; box-shadow: none; animation: none; }
+.live-window .live-bar[data-asking] { width: 420px; }
 /* Settings > Memory: what Mobius learned (from a Discard, say) is marked, with where it came from, until it is kept. */
 .memory-item[data-learned] .memory-text { font-style: normal; }
 .memory-learned { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }

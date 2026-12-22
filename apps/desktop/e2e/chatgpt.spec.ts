@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 import { startOpenAi, type OpenAiFixture } from './openai-fixture';
 
@@ -36,7 +36,7 @@ const log = (): Locator => shell().getByRole('log', { name: 'Conversation' });
 async function openProviders(): Promise<void> {
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Gateways', exact: true }).click();
+  await goToSection(shell(), 'AI services');
 }
 
 test('signing in on ChatGPT\'s page lets the agent answer on the ChatGPT plan', { tag: '@shell', annotation: { type: 'needs the shell', description: "ChatGPT's sign-in page opens in the shell's browser" } }, async () => {
