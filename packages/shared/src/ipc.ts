@@ -3570,6 +3570,13 @@ const isBlend = (x: unknown): boolean =>
   typeof x === 'object' && x !== null && Object.keys(x).length === 2 && NANO_BASE_VOICES.some((b) => b.id === (x as { with?: unknown }).with) && typeof (x as { amount?: unknown }).amount === 'number' && Number.isFinite((x as { amount: number }).amount) && (x as { amount: number }).amount >= 0 && (x as { amount: number }).amount <= 1;
 export const isSpeakTune = (v: unknown): v is SpeakTune =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && Object.entries(v).every(([k, x]) => k === 'mood' ? (SPEAK_MOODS as readonly unknown[]).includes(x) : k === 'blend' ? isBlend(x) : k in TUNE_RANGES && typeof x === 'number' && Number.isFinite(x) && x >= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood' | 'blend'>][0] && x <= TUNE_RANGES[k as Exclude<keyof SpeakTune, 'mood' | 'blend'>][1]);
+/** A voice the person made and named: the base voice, its voice box and its speed. */
+export interface MyVoice { name: string; voice: string; tune: SpeakTune; speed: number }
+const isMyVoice = (x: unknown): x is MyVoice => {
+  if (typeof x !== 'object' || x === null || Object.keys(x).length !== 4) return false;
+  const v = x as Record<string, unknown>;
+  return typeof v.name === 'string' && v.name.trim() !== '' && v.name.length <= 40 && !/\p{Cc}/u.test(v.name) && typeof v.voice === 'string' && v.voice.length <= 100 && !/\p{Cc}/u.test(v.voice) && isSpeakTune(v.tune) && typeof v.speed === 'number' && v.speed >= 0.5 && v.speed <= 2;
+};
 /** Supertonic 3's ten voices on this computer, by Mobius's own names. */
 export const SUPERTONIC_VOICES = [
   { id: 'st_f1', label: 'Woman 1' }, { id: 'st_f2', label: 'Woman 2' }, { id: 'st_f3', label: 'Woman 3' }, { id: 'st_f4', label: 'Woman 4' }, { id: 'st_f5', label: 'Woman 5' },
@@ -3728,6 +3735,8 @@ export interface PreferencesSettings {
   speakSpeed: number;
   /** Words and names the voice says wrongly, each with how to say it, whatever voice speaks. */
   speakSayAs: { word: string; say: string }[];
+  /** Voices the person made in the voice box and named. */
+  myVoices: MyVoice[];
   /** The voice box for Mobius's voice on this computer. */
   speakTune: SpeakTune;
   /** Mobius's voice listens back to each line (with Moonshine, when it listens here) and reads a slip again. */
@@ -3792,7 +3801,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
 export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
 export type ClockChoice = 'auto' | '12' | '24';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, liveStartWord: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3833,6 +3842,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,
   speakSayAs: (v): v is { word: string; say: string }[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['word', 40], ['say', 80]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   speakTune: isSpeakTune,
+  myVoices: (v): v is MyVoice[] => Array.isArray(v) && v.length <= 100 && v.every(isMyVoice) && new Set(v.map((x) => x.name)).size === v.length,
   speakCheck: (v): v is boolean => typeof v === 'boolean',
   speakVoice: (v): v is string => typeof v === 'string' && [...v].length <= 100 && !/[\u0000-\u001f\u007f]/.test(v),
   appAccess: isAppAccess,
