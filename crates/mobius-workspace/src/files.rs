@@ -39,7 +39,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace, such as notes/todo.md") }, "required": ["path"] } }),
         json!({ "name": "files.search", "description": "Find text in the workspace's text files (case-insensitive). Returns the file, line number and line of each match.", "capability": "files.read",
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "The text to find." }, "path": path("A folder inside the workspace to look in. Defaults to all of it.") }, "required": ["query"] } }),
-        json!({ "name": "notes.search", "description": "Search the person's notes (the Notes app) for words: the notes holding the most of them come first, a word in the title counting for more. Returns each note's path (read it whole with files.read), title, notebook and the lines with the words. Use it before answering a question about what the person wrote, decided or planned, and mark each fact taken from a note as [the fact](trust:yours \"Notes · <the note's title>\"), so they can open the note it came from (when two notes share a title, \"Notes · <notebook> · <title>\").", "capability": "notes.read",
+        json!({ "name": "notes.search", "description": "Search the person's notes (the Notes app) for words: the notes holding the most of them come first, a word in the title counting for more. Returns each note's path (read it whole with files.read), title, notebook and the lines with the words. Use it before answering a question about what the person wrote, decided or planned, or about a detail they may have kept (a phone number, an address, a price, a supplier), before any web search, and mark each fact taken from a note as [the fact](trust:yours \"Notes · <the note's title>\"), so they can open the note it came from (when two notes share a title, \"Notes · <notebook> · <title>\").", "capability": "notes.read",
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "The words to look for: names, subjects, terms. Common words such as what or did are left out." }, "most": { "type": "integer", "description": "How many notes at most (1 to 20, default 8)." } }, "required": ["query"] } }),
         crate::index::tool_description(),
         crate::similar::tool_description(),
@@ -47,8 +47,10 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence. Defaults to false." } }, "required": ["path", "old", "new"] } }),
-        json!({ "name": "files.move", "description": "Move or rename files and folders inside one folder of the workspace, all in one go (to tidy it: into folders by kind or date, or to clearer names; to number many files, use rename, with no listing first). Paths are relative to that folder; folders are made as needed; nothing is ever replaced. A checkpoint is taken first, so the person sees every move and can undo them all. Answers what moved and `files`, how many files that is (counting those inside moved folders).", "capability": "files.write", "resource_arg": "folder",
-            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "rename": { "type": "object", "description": "Instead of moves: rename many loose files of the folder in one go, in name order (IMG_9 before IMG_10). `name` is the new name with {n} for the number (padded to the count, at least 2 digits: 01, 02), {name} for the old name without its ending and {ext} for its ending; the ending is kept when name has none. `match` picks the files, with * and ? (\"IMG_*.jpg\"; every loose file when left out); `start` is the first number (1). The files are found here, so there is no need to list the folder first: one call does it all.", "properties": { "name": { "type": "string" }, "match": { "type": "string" }, "start": { "type": "integer", "minimum": 0 } }, "required": ["name"] }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. Leave out with plan or rename.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
+        json!({ "name": "files.rename", "description": "Rename many files of one folder by a pattern, such as photos to Lisbon 01, Lisbon 02. The files are found and numbered here, in name order (IMG_9 before IMG_10), so there is no need to list them first or write out each name. Endings are kept; nothing is ever replaced. A checkpoint is taken first, so the person can undo it all. Answers every old and new name.", "capability": "files.write", "resource_arg": "folder",
+            "input_schema": { "type": "object", "properties": { "folder": path("The folder the files are in, relative to the workspace, such as Lisbon trip."), "name": { "type": "string", "description": "The new name, such as \"Lisbon {n}\": {n} is the number (01, 02), {name} the old name without its ending." }, "match": { "type": "string", "description": "Which files, with * and ?, such as IMG_*.jpg. Leave out for every file in the folder." }, "start": { "type": "integer", "minimum": 0, "description": "The first number. Defaults to 1." } }, "required": ["folder", "name"] } }),
+        json!({ "name": "files.move", "description": "Move or rename files and folders inside one folder of the workspace, all in one go (to tidy it: into folders by kind or date, or to names of their own; to give many files numbered names, files.rename does it in one short call). Paths are relative to that folder; folders are made as needed; nothing is ever replaced. A checkpoint is taken first, so the person sees every move and can undo them all. Answers what moved and `files`, how many files that is (counting those inside moved folders).", "capability": "files.write", "resource_arg": "folder",
+            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. Leave out with plan.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
     ]
 }
 
@@ -1152,6 +1154,8 @@ impl Workspace {
                 result["replaced"] = json!(count);
                 Ok(result.to_string())
             }
+            // The same steps as files.move, with the moves worked out from the pattern.
+            "files.rename" => self.run("files.move", &json!({ "folder": text_arg(args, "folder")?, "rename": args })),
             "files.move" => {
                 let folder = text_arg(args, "folder")?.trim_matches('/');
                 // plan: "kind" — the moves are worked out here, so a tidy of sixty files is one short model round.
@@ -1168,7 +1172,7 @@ impl Workspace {
                 let moves = match (&kinds, &renames) {
                     (Some(kinds), _) => &kinds.moves,
                     (None, Some(renames)) => renames,
-                    (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or rename must be given")?,
+                    (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or use files.rename")?,
                 };
                 if moves.len() > MAX_MOVES {
                     return Err(format!("at most {MAX_MOVES} moves at once"));
@@ -1234,7 +1238,7 @@ impl Workspace {
         }
     }
 
-    /// The moves of a numbered rename (`files.move`'s `rename`): the folder's loose files that match, in natural name
+    /// The moves of a numbered rename (`files.rename`; older conversations have it as `rename` in files.move): the folder's loose files that match, in natural name
     /// order, each to `name` with {n}, {name} and {ext} filled in.
     fn plan_rename(&self, folder: &str, rename: &Value) -> Res<Vec<Value>> {
         let template = rename.get("name").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).ok_or("rename needs name, such as \"Lisbon {n}\"")?;
@@ -2008,16 +2012,16 @@ mod tests {
             fs::write(root.join(format!("IMG_{i}.JPG")), format!("photo {i}")).unwrap();
         }
         fs::write(root.join("notes.txt"), "keep").unwrap();
-        let got: Value = serde_json::from_str(&ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "Lisbon {n}", "match": "img_*.jpg" } })).unwrap()).unwrap();
+        let got: Value = serde_json::from_str(&ws.run("files.rename", &json!({ "folder": "Lisbon trip", "name": "Lisbon {n}", "match": "img_*.jpg" })).unwrap()).unwrap();
         assert_eq!(got["files"], 4, "{got}");
         for (n, i) in [("01", 1), ("02", 2), ("03", 9), ("04", 10)] {
             assert_eq!(fs::read_to_string(root.join(format!("Lisbon {n}.JPG"))).unwrap(), format!("photo {i}"));
         }
         assert_eq!(fs::read_to_string(root.join("notes.txt")).unwrap(), "keep", "only the files that match");
         // Every file one name: refused, as is a name with a folder in it or one that matches nothing.
-        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "Same" } })).is_err());
-        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "x/{n}" } })).is_err());
-        assert!(ws.run("files.move", &json!({ "folder": "Lisbon trip", "rename": { "name": "{n}", "match": "*.png" } })).is_err());
+        assert!(ws.run("files.rename", &json!({ "folder": "Lisbon trip", "name": "Same" })).is_err());
+        assert!(ws.run("files.rename", &json!({ "folder": "Lisbon trip", "name": "x/{n}" })).is_err());
+        assert!(ws.run("files.rename", &json!({ "folder": "Lisbon trip", "name": "{n}", "match": "*.png" })).is_err());
         assert!(super::glob_matches("IMG_?.jpg", "img_1.JPG") && !super::glob_matches("IMG_?.jpg", "img_10.jpg") && super::glob_matches("*", "a"));
     }
 
@@ -2030,7 +2034,7 @@ mod tests {
             fs::write(root.join(format!("IMG_{i}.jpg")), "x").unwrap();
         }
         fs::write(root.join(".hidden"), "x").unwrap();
-        for (tool, args) in [("files.list", json!({ "path": "photos/lisbon trip" })), ("files.move", json!({ "folder": "photos/Lisbon trip", "rename": { "name": "Lisbon {n}" } }))] {
+        for (tool, args) in [("files.list", json!({ "path": "photos/lisbon trip" })), ("files.rename", json!({ "folder": "photos/Lisbon trip", "name": "Lisbon {n}" }))] {
             assert_eq!(ws.run(tool, &args).unwrap_err(), "that folder is not there; a folder of that name is at: Lisbon trip");
         }
         assert_eq!(ws.run("files.read", &json!({ "path": "docs/img_2" })).unwrap_err(), "that file is not there; a file of that name is at: Lisbon trip/IMG_2.jpg");

@@ -1185,6 +1185,9 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
     assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
     let second = names(&provider.requests()[1]);
     assert!(second.contains(&"db.query".to_owned()) && second.contains(&"db.list".to_owned()) && !second.contains(&"mail.search".to_owned()), "{second:?}");
+    // What the model already read stays word for word the same: the added kind comes after it, the list of the rest last.
+    assert_eq!(second[..first.len() - 1], first[..first.len() - 1], "{second:?}");
+    assert_eq!(second.last().map(String::as_str), Some("tools.add"));
     assert_eq!(tool_messages(&turn), [("c1".to_owned(), "Added db. Their tools are offered from your next step.".to_owned(), false)]);
     assert!(!turn.drain_events().iter().any(|e| matches!(e, AgentEvent::ToolCall { .. } | AgentEvent::ToolResult { .. })), "adding tools is not shown to the person");
 
