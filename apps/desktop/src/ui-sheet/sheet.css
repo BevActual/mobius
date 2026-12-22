@@ -21,7 +21,7 @@ body { overflow: auto; background: var(--frame); }
 .sheet-chips { margin: 0; line-height: 2; color: var(--ink); }
 .sheet-pads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sheet-pads { align-items: start; }
-.sheet-composer { display: flex; align-items: center; gap: 4px; max-width: 520px; margin-top: 300px; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.sheet-composer { display: flex; align-items: center; gap: 4px; max-width: 520px; margin-top: 300px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
 .sheet-spacer { flex: 1; }
 .sheet-stack { display: flex; flex-direction: column; gap: 16px; max-width: 320px; }
 .sheet-month { width: 248px; }
@@ -46,7 +46,7 @@ body { overflow: auto; background: var(--frame); }
 .sheet-sends { display: flex; gap: 24px; }
 .sheet-sends > div { display: flex; flex-direction: column; gap: 8px; width: 84px; }
 .sheet-sends-name { font-size: var(--fs-xs); color: var(--muted); }
-.sheet-photo { width: 220px; height: 140px; border-radius: 6px; }
+.sheet-photo { width: 220px; height: 140px; border-radius: var(--radius-control); }
 .sheet-photo[data-look="before"] { background: linear-gradient(160deg, #9aa0a6, #6b7075 60%, #4a4e52); }
 .sheet-photo[data-look="after"] { background: linear-gradient(160deg, #f2c28b, #c8693c 55%, #5a2a1c); }
 .sheet-patch-param { display: inline-flex; align-items: center; gap: 4px; }

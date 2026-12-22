@@ -343,9 +343,12 @@ test('Mobius beside the page is a panel of its own on the frame, a gap and its o
         const dock = card.closest('.dock.right')!;
         // A hairline is 1px, but Chromium draws a border in whole device pixels and reports what it drew: 0.8px at 125%
         // display scaling, 0.67px at 150%. Any width is an edge; none is the fault.
-        if (!(parseFloat(getComputedStyle(card).borderLeftWidth) > 0)) found.push('no edge on the Mobius panel');
+        // In the new look the edge is drawn with the card's shadow.
+        const drawn = card.closest('.app[data-one]') ? getComputedStyle(card).boxShadow !== 'none' : parseFloat(getComputedStyle(card).borderLeftWidth) > 0;
+        if (!drawn) found.push('no edge on the Mobius panel');
         if (getComputedStyle(dock).borderLeftWidth !== '0px') found.push('a line on the dock as well as the panel');
-        if (edge - document.querySelector('.stage')!.getBoundingClientRect().right < 6) found.push('no gap between the page and the panel');
+        // There the panel stands against the page with only that hairline between them.
+        if (!card.closest('.app[data-one]') && edge - document.querySelector('.stage')!.getBoundingClientRect().right < 6) found.push('no gap between the page and the panel');
         for (const el of Array.from(document.querySelectorAll('*'))) {
           // A table's own grid running up to the edge is content, not a line between zones.
           if (el === card || el === dock || el.closest('td, th')) continue;

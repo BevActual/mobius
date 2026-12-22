@@ -11,7 +11,7 @@ describe('appearance changes', () => {
     expect(parseAppearancePatch({ theme: 'light', evil: 1 })).toEqual({ theme: 'light' });
   });
   it('refuses unknown themes, out of range sizes and values that are not numbers', () => {
-    for (const bad of [null, 'dark', [], {}, { evil: 1 }, { theme: 'purple' }, { theme: 3 }, { zoom: 0.5 }, { zoom: 2 }, { zoom: NaN }, { zoom: Infinity }, { zoom: '1' }, { chatTextScale: 0.2 }, { chatTextScale: 3 }, { theme: 'dark', zoom: 9 }]) {
+    for (const bad of [null, 'dark', [], {}, { evil: 1 }, { theme: 'purple' }, { theme: 3 }, { zoom: 0.5 }, { zoom: 2.5 }, { zoom: NaN }, { zoom: Infinity }, { zoom: '1' }, { chatTextScale: 0.2 }, { chatTextScale: 3 }, { theme: 'dark', zoom: 9 }]) {
       expect(parseAppearancePatch(bad), JSON.stringify(bad)).toBeNull();
     }
   });

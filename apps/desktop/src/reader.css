@@ -102,4 +102,4 @@
 .browser-side .reader-feeds-side .side-head { display: flex; align-items: center; justify-content: space-between; }
 .browser-side .reader-feed-count { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .browser-side .reader-feed-problem { margin-left: auto; color: var(--danger); font-weight: var(--fw-semibold); }
-.browser-side .reader-feed-letter { width: var(--sp-4); height: var(--sp-4); border-radius: 4px; background: var(--side-hover); color: var(--muted); font-size: 10px; font-weight: var(--fw-semibold); }
+.browser-side .reader-feed-letter { width: var(--sp-4); height: var(--sp-4); border-radius: var(--radius-small); background: var(--side-hover); color: var(--muted); font-size: 10px; font-weight: var(--fw-semibold); }

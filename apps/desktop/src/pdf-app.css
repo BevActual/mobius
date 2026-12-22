@@ -11,15 +11,15 @@
 .pdf-find { position: absolute; top: 36px; right: var(--sp-4); z-index: 5; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); }
 .pdf-find input { width: 220px; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
 .pdf-found { min-width: 64px; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.pdf-stage { position: relative; flex: 1; min-height: 0; background: var(--ground, var(--soft)); }
+.pdf-stage { position: relative; flex: 1; min-height: 0; background: var(--soft); }
 /* pdf.js needs its scroller placed absolutely. */
 .pdf-scroll { position: absolute; inset: 0; overflow: auto; }
 .pdf-scroll .pdfViewer { padding: var(--sp-4) 0; }
 .pdf-scroll .pdfViewer .page { margin: 0 auto var(--sp-4); border: 0; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.04); }
 .pdf-scroll[data-tool="sign"] .page { cursor: crosshair; }
-.pdf-grid { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--sp-4); list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-4); align-content: start; background: var(--ground, var(--soft)); }
+.pdf-grid { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: var(--sp-4); list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-4); align-content: start; background: var(--soft); }
 .pdf-tile { position: relative; display: grid; justify-items: center; gap: var(--sp-1); padding: var(--sp-2); border-radius: var(--radius-panel); cursor: default; outline: none; }
-.pdf-tile[aria-selected="true"] { background: var(--selected, var(--hover)); box-shadow: inset 0 0 0 2px var(--accent); }
+.pdf-tile[aria-selected="true"] { background: var(--sel); box-shadow: inset 0 0 0 2px var(--accent); }
 .pdf-tile:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .pdf-tile[data-over] { box-shadow: inset 3px 0 0 var(--accent); }
 .pdf-thumb { max-width: 150px; max-height: 150px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
@@ -32,21 +32,21 @@
 /* Comments (round 2): a box where the page was clicked, and the list of every comment and mark at the right. */
 .pdf-scroll[data-tool="comment"] .page { cursor: copy; }
 .pdf-stage[data-listing] .pdf-scroll { right: 300px; }
-.pdf-comment-box { position: absolute; z-index: 5; width: 260px; display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--panel); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.18)); }
-.pdf-comment-box textarea { resize: vertical; min-height: 60px; font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--field, var(--panel)); color: var(--ink); }
+.pdf-comment-box { position: absolute; z-index: 5; width: 260px; display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--panel); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-2); }
+.pdf-comment-box textarea { resize: vertical; min-height: 60px; font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field, var(--panel)); color: var(--ink); }
 .pdf-comment-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .pdf-marks { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; overflow: auto; background: var(--panel); border-left: var(--hairline-w) solid var(--line); padding: var(--sp-3); display: grid; align-content: start; gap: var(--sp-3); font-size: var(--fs-sm); }
 .pdf-marks-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .pdf-marks-head h2 { margin: 0; font-size: var(--fs-md, 14px); }
 .pdf-marks-name { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-2); color: var(--muted); }
-.pdf-marks-name input, .pdf-reply input { min-width: 0; font: inherit; padding: 4px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--field, var(--panel)); color: var(--ink); }
+.pdf-marks-name input, .pdf-reply input { min-width: 0; font: inherit; padding: 4px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field, var(--panel)); color: var(--ink); }
 .pdf-marks-empty { margin: 0; color: var(--muted); }
 .pdf-marks h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-xs, 11px); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .pdf-marks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .pdf-mark { border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); padding: var(--sp-2); display: grid; gap: var(--sp-1); }
 .pdf-mark[data-done] { opacity: 0.6; }
 .pdf-mark-main { all: unset; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); cursor: pointer; }
-.pdf-mark-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pdf-mark-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-small); }
 .pdf-mark-kind { font-weight: 600; }
 .pdf-mark-kind::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--muted); vertical-align: 1px; }
 .pdf-mark-kind[data-kind="note"]::before { background: #ffd133; }

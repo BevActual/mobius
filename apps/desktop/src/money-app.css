@@ -24,7 +24,7 @@
 .money-month-step:hover { background: var(--sel); color: var(--ink); }
 .money-month-end { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex-wrap: wrap; }
 .money-find { height: 28px; min-width: 180px; padding: 0 var(--sp-2); font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
-.money-chip { height: 28px; padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.money-chip { height: 28px; padding: 0 var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-pill); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .money-chip[aria-pressed="true"] { background: var(--sel); border-color: transparent; }
 .money-sums { display: flex; gap: var(--sp-4); margin: 0; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .money-none { margin: 0; color: var(--muted); }
@@ -50,7 +50,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-x:hover { background: var(--sel); color: var(--danger); }
 
 .money-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); }
-.money-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.money-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); }
 .money-stat span { color: var(--muted); font-size: var(--fs-sm); }
 .money-stat strong { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .money-stat[data-low] strong { color: var(--danger); }
@@ -63,8 +63,8 @@ td.money-num[data-in] { color: var(--success); }
 .money-budget-spent, .money-budget-left { text-align: right; font-variant-numeric: tabular-nums; }
 .money-budget-left { color: var(--muted); }
 .money-budget-left[data-low] { color: var(--danger); }
-.money-bar { position: relative; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
-.money-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--ink); opacity: 0.55; }
+.money-bar { position: relative; height: 6px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
+.money-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-small); background: var(--ink); opacity: 0.55; }
 .money-budget-row[data-over] .money-bar > span { background: var(--danger); opacity: 1; }
 .money-amount { width: 100%; height: 26px; box-sizing: border-box; padding: 0 var(--sp-2); text-align: right; font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
 .money-add-category { display: flex; gap: var(--sp-2); align-items: center; }
@@ -77,7 +77,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-sub-name small { color: var(--muted); font-size: var(--fs-xs); }
 .money-sub-next { color: var(--muted); }
 .money-sub-tags { display: flex; gap: var(--sp-1); }
-.money-tag { padding: 1px var(--sp-2); border-radius: 999px; background: var(--sel); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.money-tag { padding: 1px var(--sp-2); border-radius: var(--radius-pill); background: var(--sel); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .money-tag[data-kind="rose"] { background: var(--danger-wash); color: var(--danger); }
 
 .money-welcome { max-width: 520px; margin: 12vh auto 0; padding: 0 var(--sp-5); text-align: center; }
@@ -85,7 +85,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-welcome p { margin: 0 0 var(--sp-4); color: var(--muted); line-height: 1.5; }
 .money-welcome-actions { display: flex; gap: var(--sp-2); justify-content: center; }
 
-.money-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 4px 16px rgb(0 0 0 / 0.18)); }
+.money-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-2); }
 
 .money-form, .money-import, .money-accounts-edit { display: flex; flex-direction: column; gap: var(--sp-3); }
 .money-form label, .money-import label:not(.ui-check), .money-currency { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
@@ -128,7 +128,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-receipt p, .money-goal p { margin: 0; font-size: var(--fs-sm); }
 
 .money-goals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-3); }
-.money-goal { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.money-goal { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); }
 .money-goal-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .money-goal-head span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .money-goal .money-bar { height: 8px; }
@@ -137,7 +137,7 @@ td.money-num[data-in] { color: var(--success); }
 
 /* Round 3: a year's report, taxes, charges worth a look. */
 .money-period { font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 3px 6px; }
-.money-odd { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); padding: var(--sp-2) var(--sp-3); background: var(--paper); }
+.money-odd { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); padding: var(--sp-2) var(--sp-3); background: var(--paper); }
 .money-odd h3 { margin-top: 0; }
 .money-odd-row { display: grid; grid-template-columns: 92px minmax(100px, 1fr) minmax(140px, 2fr) 96px auto; align-items: center; gap: var(--sp-2); padding: 2px 0; font-size: var(--fs-sm); }
 .money-odd-date { color: var(--muted); font-variant-numeric: tabular-nums; }

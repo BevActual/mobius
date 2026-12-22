@@ -7,7 +7,7 @@ import { appName, type AppId, type RecentItem } from './apps';
 import type { DeskRow } from './desk-apps';
 import type { HubTarget } from './search-hub';
 import type { SpaceOnHome } from './projects-view';
-import { agoLabel, deskGreeting, deskQuiet, eventWhen, upcoming, whenLabel } from './desk-view';
+import { agoLabel, deskGreeting, deskQuiet, eventWhen, partOfDay, upcoming, whenLabel } from './desk-view';
 import { longDateLabel } from './dates';
 import { APP_ICONS } from './Rail';
 import { useFollowUps, waitingOn } from './mail-follow-ups';
@@ -393,7 +393,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
   ];
   const quiet = needs.length === 0 && day.length === 0 && working.length === 0;
   return (
-    <section className="desk" aria-label="Desk">
+    <section className="desk" aria-label="Desk" data-part={partOfDay(now.getHours())}>
       {/* Said whether or not the Inbox is still shown: clearing its last row takes the Inbox away. */}
       <span className="sr-only" role="status">{said}</span>
       <header className="desk-hello">

@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -40,11 +40,27 @@ async function go(words: string): Promise<void> {
   await shell().keyboard.press('Enter');
 }
 async function tabsAt(where: 'Tabs on Top' | 'Tabs on the Left' | 'No Tabs'): Promise<void> {
+  // The one-row bar has the open work at the left and nowhere else; along the top and none are the old look's.
+  if (await barTools(shell()).isVisible()) {
+    if (where === 'Tabs on the Left') { await expect(work()).toBeVisible(); return; }
+    await runTool(shell(), 'New look');
+  }
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
   const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: where, exact: true });
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   await toolbar().getByRole('tab', { name: 'Home', exact: true }).click();
+}
+/** On the one-row bar an app's open documents are under its icon: pressed while the app shows, it names them. */
+async function openNow(app: string, name: string): Promise<void> {
+  await work().getByRole('tab', { name: new RegExp(`^${app}`), selected: true }).click();
+  await shell().getByRole('menu', { name: `${app}: open now` }).getByRole('menuitemradio', { name }).click();
+}
+/** The two-row look, as every app not yet on the one-row bar has it: its View is where tabs along the top are chosen, and at the left the open work is a list of names. */
+async function oldLook(): Promise<void> {
+  await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('button', { name: 'New look', exact: true }).click();
+  await toolbar().getByRole('tab').first().click();
 }
 const showTabs = (on: boolean) => tabsAt(on ? 'Tabs on Top' : 'No Tabs');
 /** A space made as the app would (there is no Projects app): its id, once it is saved. */
@@ -71,6 +87,7 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   test.setTimeout(150_000); // one long journey along the row: every gesture in turn
   model = await startModel([]);
   await start();
+  await oldLook();
   // On from the start: the app the window opened in has the first tab. Off in View leaves the two-row bar.
   await expect(work().getByRole('tab')).toHaveCount(1);
   await go('Docs');
@@ -207,7 +224,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite plan');
   await shell().getByRole('option', { name: /^Offsite plan/ }).first().click();
   await expect(text).toContainText('Three days in Lisbon');
-  await work().getByRole('tab', { name: 'Budget notes' }).click();
+  await openNow('Docs', 'Budget notes');
   await expect(text).toContainText('Typed here.');
   // Ctrl+Z still takes back what was typed before the other document was opened.
   await text.focus();
@@ -399,24 +416,21 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await expect.poll(() => ids(venues).sort()).toEqual(['v1', 'v2', 'v3']);
 });
 
-test('with the open work at the left, Docs, Notes and Sheets tuck their own list away while something is open, and its row brings it back', async () => {
+test('with the open work at the left, Notes and Sheets tuck their own list away while something is open, and its row brings it back; Docs keeps it under the app icons', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   model = await startModel([]);
   await start(true);
   const panel = (name: string) => shell().getByRole('complementary', { name }).or(shell().getByRole('region', { name })).first();
-  // Docs opens on a document: the open work is the way between files, so the list of documents is tucked away.
+  // Docs is on the one-row bar, where the open work is one row of icons: its list has the rest of the panel, and stays.
   await go('Docs');
   await expect(shell().locator('.ProseMirror').first()).toBeVisible();
-  await expect(panel('Documents')).toHaveCount(0);
-  await shot('docs-list-tucked');
-  // "All documents" under New tab brings it back, and a document chosen there opens in a tab of its own.
-  await shell().getByRole('button', { name: 'All documents', exact: true }).click();
   await expect(panel('Documents')).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'All documents', exact: true })).toHaveCount(0);
   await panel('Documents').getByRole('button', { name: 'Offsite plan', exact: true }).click();
-  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
-  await shot('docs-list-asked');
-  // Notes opens on a note too: its notebooks are tucked away, and All notes brings them back.
+  await expect(shell().getByRole('button', { name: 'File: Offsite plan' })).toBeVisible();
+  // Notes opens on a note: the open work is the way between files, so its notebooks are tucked away, and "All notes"
+  // under New tab brings them back.
   await go('Notes');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
   await expect(panel('Notebooks')).toHaveCount(0);
@@ -431,7 +445,8 @@ test('with the open work at the left, Docs, Notes and Sheets tuck their own list
   await go('Mail');
   await expect(panel('Mailboxes')).toBeVisible();
   await expect(shell().getByRole('button', { name: /^All (documents|notes|workbooks)$/ })).toHaveCount(0);
-  // With the open work on top, the lists are as they were.
+  // With the open work on top, the lists are as they were. (Chosen from Sheets, which has a View tab.)
+  await go('Sheets');
   await tabsAt('Tabs on Top');
   await go('Docs');
   await expect(panel('Documents')).toBeVisible();
@@ -463,7 +478,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
   await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
   await expect(shell().locator('.ProseMirror').first()).toContainText('Rooms, travel and one dinner out.');
-  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await openNow('Docs', 'Handbook');
   await expect(page).toContainText('Paragraph 80');
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
   expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
@@ -500,6 +515,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
 test('the tab of the document Mobius changed wears its mark, and the other tab of that app does not', async () => {
   model = await startModel([callsTool('files-write', { path: 'docs/Work/Offsite plan.md', content: '# Offsite plan\n\nFour days in Porto, eight people.\n' }), says(['I changed the plan.'])]);
   await start();
+  await oldLook();
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
@@ -559,6 +575,7 @@ test('one kind of new tab: Ctrl+T opens Home in a tab of its own, and an address
 test('a page typed into a new tab takes that tab’s place in the list', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await tabsAt('Tabs on the Left');
   const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
   await expect(tabs).toHaveText(['Fixture home']);
@@ -590,10 +607,10 @@ test('with the open work at the left, a web page’s tab still opens in the usua
   await tabs.first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' }).click();
   await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toBe(fixture.origin + '/');
-  // A document's tab has no such item.
+  // A document's tab, an app icon in Docs, has no such item.
   await go('Docs');
   await shell().locator('.notes-side').getByText('Offsite plan').first().click();
-  await tabs.filter({ hasText: 'Offsite plan' }).click({ button: 'right' });
+  await work().getByRole('tab', { name: /^Docs/ }).click({ button: 'right' });
   await expect(shell().getByRole('menuitem', { name: 'Close Other Tabs' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' })).toHaveCount(0);
   await shell().keyboard.press('Escape');
@@ -623,6 +640,7 @@ test('a document a space holds stays held when it moves to another folder, or it
 test('in the Browser the open work is the one list of pages: its own list starts hidden and, shown, keeps only what is saved', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Browser');
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   // The Browser's list of tabs would show the same pages again: it is not there.
@@ -662,6 +680,7 @@ test('in the Browser the open work is the one list of pages: its own list starts
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   const state = () => shell().evaluate(async () => ((await window.mobius.browser.getState())?.tabs ?? []).map((t) => ({ url: t.url, active: t.active })));
   const showingUrl = async () => (await state()).find((t) => t.active)?.url ?? '';
   // The window starts in the Browser at one page: that page is the first tab, under the page's name.
@@ -702,6 +721,7 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
 test('tabs on the left: a list its button shows and hides, in one column with the app’s own list', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
@@ -792,6 +812,7 @@ test('a tab pulled clear of the row and let go opens in a window of its own; bro
     (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
   });
   // The row along the top is a choice now (the list at the left is how Mobius starts).
+  await oldLook();
   await tabsAt('Tabs on Top');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
@@ -868,6 +889,7 @@ test('in the list at the left, a tab pulled out sideways opens in a window of it
 test('at the left, tabs are listed under their project: a document is put under one from its menu', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
@@ -905,6 +927,7 @@ test('at the left, tabs are listed under their project: a document is put under 
 test('at the left, the list shows one space at a time: what opens there is its own, and Everything lists it all', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Notes');
   await shell().getByRole('button', { name: /^Garden/ }).first().click();
@@ -952,6 +975,7 @@ test('at the left, the list shows one space at a time: what opens there is its o
 test('a space keeps what is put in it: closed, the document is still listed there and opens again', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
@@ -995,6 +1019,7 @@ test('a space keeps what is put in it: closed, the document is still listed ther
 test('Home shows the space the window is in: what it holds opens from there, and Show everything leaves it', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
@@ -1087,6 +1112,7 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
 test('a chat asked beside a document of a space is that space\'s thread, and one beside a tab from outside is not', async () => {
   model = await startModel([says(['Plant them this week.']), says(['It reads well.'])]);
   await start();
+  await oldLook();
   const id = await makeSpace('Lisbon offsite');
   await shell().evaluate((space) => window.mobius.projects!.setRule(space, 'docs', 'act'), id);
   const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0] as { rules: unknown; threads: string[] };
@@ -1186,6 +1212,7 @@ test('Code keeps one tab per project: a project chosen from its list gets a tab 
 test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });

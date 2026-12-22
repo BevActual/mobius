@@ -21,7 +21,7 @@
 .type-editor { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .type-canvas { flex: 1; min-height: 0; width: 100%; outline: none; touch-action: none; cursor: default; user-select: none; }
 .type-editor[data-tool="pen"] .type-canvas { cursor: crosshair; }
-.type-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--focus, var(--ink)); }
+.type-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .type-metric line { stroke: var(--hairline); }
 .type-metric text { fill: var(--muted); stroke: none; font-family: inherit; font-weight: 400; }
 .type-side { stroke: color-mix(in srgb, var(--ink) 30%, transparent); stroke-dasharray: 6 6; }
@@ -66,7 +66,7 @@
 .type-test-input:hover, .type-test-input:focus { border-color: var(--hairline); }
 .type-test-line { margin: 0; font-size: 56px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: clip; }
 
-.type-note { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); margin: 0; padding: var(--sp-2) var(--sp-3); max-width: 80%; background: var(--ink); color: var(--paper); border-radius: var(--radius-control); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.12)); }
+.type-note { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); margin: 0; padding: var(--sp-2) var(--sp-3); max-width: 80%; background: var(--ink); color: var(--paper); border-radius: var(--radius-control); font-size: var(--fs-sm); box-shadow: var(--shadow-2); }
 .type-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
 
 /* Parts (components) and accented letters. */

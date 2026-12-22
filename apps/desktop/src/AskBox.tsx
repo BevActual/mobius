@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { Activity } from './activity';
+import { chosenRange, markChosen } from './chosen-words';
+import { askTurn } from './ask-steps';
+import { useDictation } from './composer/useDictation';
+import type { Item } from './conversation';
+import { withoutToolTags } from './markdown';
+import { MobiusMark } from './MobiusMark';
+import { RichText } from './RichText';
+import { Popover } from './ui';
+
+/** Opens Ask about the words chosen now (the page's own bar beside them). */
+export const ASK_HERE = 'mobius:ask-here';
+
+export interface AskOffer { label: string; run: (words: string | null) => void }
+
+const MIC = <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="8.5" rx="2.5" /><path d="M4.8 9.5a5.2 5.2 0 0 0 10.4 0M10 14.7V17" /></svg>;
+const TICK = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>;
+const CROSS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9" /></svg>;
+
+/**
+ * Ask, in the one-row bar (docs/design/guide.md, Asking Mobius): a small box under its button for one thing at a time.
+ * Say what to change; its button says Working while Mobius does it, with the steps in the box; the change itself shows
+ * in the work, to keep or discard. A question is answered in the box. The side panel is for longer talks, and while it
+ * is open the button only closes it.
+ */
+export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, panelOpen, onPanel, ready, setUp }: {
+  /** What is open, for the box's own words. */
+  name: string;
+  items: readonly Item[];
+  busy: boolean;
+  activity: Activity | null;
+  /** What Mobius can do here, for the words chosen or for the whole document. */
+  offers: (words: string | null) => readonly AskOffer[];
+  onAsk: (question: string, words: string | null) => void;
+  onStop: () => void;
+  panelOpen: boolean;
+  onPanel: (open: boolean) => void;
+  /** Mobius can be asked now; otherwise `setUp` says what is missing. */
+  ready: boolean;
+  setUp: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [words, setWords] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  // What is shown is the turn asked from here: opening the box again later starts clean.
+  const [asked, setAsked] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const dictation = useDictation((said) => { setQuestion((q) => (q && !/\s$/.test(q) ? `${q} ${said}` : q + said)); field.current?.focus(); });
+  const turn = asked || busy ? askTurn(items, busy) : null;
+  const wasBusy = useRef(busy);
+  useEffect(() => {
+    // The change is in the work, with its own Keep and Discard: the box has nothing left to say.
+    if (wasBusy.current && !busy && turn?.changed && !turn.problem) { setOpen(false); setAsked(false); }
+    wasBusy.current = busy;
+  }, [busy, turn?.changed, turn?.problem]);
+  useEffect(() => { if (panelOpen) setOpen(false); }, [panelOpen]);
+  // Mobius needs an answer or a permission: the panel has the buttons for that.
+  // The chosen words stay marked in the page while the box is about them.
+  const chosen = useRef<Range | null>(null);
+  const about = open && !turn && words !== null;
+  useEffect(() => { if (!about) return undefined; markChosen(chosen.current); return () => markChosen(null); }, [about]);
+  const needsYou = !!activity?.needsYou;
+
+  // Read as the press starts, before it takes the keyboard from the page.
+  const look = () => { chosen.current = chosenRange(); setWords((chosen.current && document.getSelection()?.toString().trim()) || null); };
+  const here = useRef<() => void>(() => undefined);
+  here.current = () => { look(); if (panelOpen) { onPanel(true); return; } if (!busy) setAsked(false); setOpen(true); };
+  useEffect(() => { const on = () => here.current(); window.addEventListener(ASK_HERE, on); return () => window.removeEventListener(ASK_HERE, on); }, []);
+  const start = (run: () => void) => { dictation.clearProblem(); setAsked(true); setQuestion(''); run(); };
+  const send = (e: FormEvent) => { e.preventDefault(); const q = question.trim(); if (q && !busy && ready) start(() => onAsk(q, words)); };
+  const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : busy ? 'Working' : 'Ask';
+  const button = (
+    <button type="button" className="one-tool one-ask" data-mobius-face data-working={busy || undefined} data-needs-you={needsYou || undefined} aria-pressed={panelOpen || undefined}
+      aria-label={panelOpen ? (needsYou ? 'Needs you. Close Mobius' : busy ? 'Working. Close Mobius' : 'Close Mobius') : busy ? `Mobius: ${activity?.label ?? 'Working'}` : 'Ask Mobius'} title={panelOpen ? 'Close the side panel' : 'Ask Mobius to change something, or ask a question'}
+      onPointerDown={look} onKeyDown={look}>
+      <MobiusMark size={20} turning={busy} />{(needsYou || busy) && <span className="one-ask-word" aria-hidden="true">{label}</span>}
+    </button>
+  );
+  return (
+    <Popover label="Ask Mobius" className="ask-box" align="end" trigger={button} open={open}
+      onOpenChange={(next) => {
+        if (next && panelOpen) { onPanel(false); return; }
+        if (next && !busy) { setAsked(false); }
+        if (!next) dictation.cancel();
+        setOpen(next);
+      }}>
+      {turn ? (
+        <div className="ask-box-turn">
+          <p className="ask-box-asked">{turn.asked}</p>
+          {(turn.steps.length > 0 || busy) && (
+            <ul className="ask-box-steps" aria-label="What Mobius is doing">
+              {turn.steps.map((s) => <li key={s.id} data-state={busy || s.state !== 'now' ? s.state : 'done'}><span aria-hidden="true">{s.state === 'done' ? TICK : s.state === 'failed' ? CROSS : s.state === 'now' ? <MobiusMark size={16} turning={busy} /> : <i />}</span>{s.text}</li>)}
+              {busy && !turn.steps.some((s) => s.state === 'now') && !(activity?.label === 'Writing' && turn.answer) && <li data-state="now"><span aria-hidden="true"><MobiusMark size={16} turning /></span>{activity?.label ?? 'Thinking'}</li>}
+            </ul>
+          )}
+          {turn.answer && !(busy && turn.steps.length > 0) && <div className="ask-box-answer" role="status" aria-busy={busy}><RichText text={withoutToolTags(turn.answer)} /></div>}
+          {turn.problem && <p className="review-problem" role="alert">{turn.problem}</p>}
+          <div className="ask-box-foot">
+            {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
+              : busy ? <><button type="button" className="one-pill" onClick={onStop}>Stop</button><span>You can keep writing</span></>
+              : <><button type="button" className="one-pill" onClick={() => { setAsked(false); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>Keep talking</button></>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <form className="ask-box-field" onSubmit={send} data-listening={dictation.state === 'recording' || undefined}>
+            <input ref={field} autoFocus type="text" aria-label="Ask Mobius" value={question} onChange={(e) => setQuestion(e.target.value)} disabled={!ready}
+              placeholder={dictation.state === 'recording' ? 'Listening…' : dictation.state === 'transcribing' ? 'Writing down what you said…' : 'Ask or say what to change'} />
+            {question.trim()
+              ? <button type="submit" className="ask-box-go" aria-label="Ask" title="Ask (Enter)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5v-11M5.5 9 10 4.5 14.5 9" /></svg></button>
+              : <button type="button" className="ask-box-mic" aria-pressed={dictation.state === 'recording'} aria-label={dictation.state === 'recording' ? 'Stop listening' : 'Say it'} title={dictation.state === 'recording' ? 'Stop listening' : 'Say it instead of typing'} disabled={!ready || dictation.state === 'transcribing'} onClick={dictation.toggle}>{MIC}</button>}
+          </form>
+          {dictation.problem && <p className="ask-box-note" role="alert">{dictation.problem}</p>}
+          {!ready ? <div className="ask-box-note">{setUp}</div> : (
+            <div className="ask-box-offers" role="group" aria-label={words ? 'With the words you selected' : `With ${name}`}>
+              <h3>{words ? 'With the words you selected' : `With ${name}`}</h3>
+              {offers(words).map((o) => <button key={o.label} type="button" onClick={() => start(() => o.run(words))}>{o.label}</button>)}
+            </div>
+          )}
+          <button type="button" className="ask-box-panel" onClick={() => onPanel(true)}>Open the side panel</button>
+        </>
+      )}
+    </Popover>
+  );
+}

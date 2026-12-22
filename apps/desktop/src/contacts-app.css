@@ -4,7 +4,7 @@
 .ct-view .bar-tool-btn svg, .ct-side svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .ct-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 32%) 1fr; }
 .ct-list { list-style: none; margin: 0; padding: var(--sp-2); overflow: auto; border-right: var(--hairline-w) solid var(--hairline); outline: none; }
-.ct-list:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.ct-list:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .ct-letter { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; padding: 6px 8px 2px; background: var(--paper); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .ct-row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; border-radius: var(--radius-control); cursor: pointer; user-select: none; }
 .ct-row:hover { background: var(--sel); }
@@ -59,11 +59,11 @@
 .ct-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
 
 .ct-many-faces { display: flex; gap: 4px; flex-wrap: wrap; }
-.ct-dupe { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.ct-dupe { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); }
 .ct-dupe-cards { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .ct-dupe-card { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 
-.ct-toast { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.12)); max-width: 80%; }
+.ct-toast { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-2); max-width: 80%; }
 
 /* From Mail: people you write to who are not in your contacts (round 2). */
 .ct-suggest { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-3) var(--sp-4); }

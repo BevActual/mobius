@@ -18,7 +18,7 @@
 .abl-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 8px 0; color: inherit; text-align: left; background: none; border: 0; font: inherit; }
 button.abl-main { cursor: default; }
 button.abl-main:hover:not(:disabled), button.abl-main:active { background: none; }
-button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 6px; }
+button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--radius-control); }
 
 /* A line icon in the ink, never a tinted tile. */
 .abl-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--body, var(--ink)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -59,7 +59,7 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .abl-field { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px 14px; font-size: var(--fs-sm); }
 .abl-field + .abl-field::before, .abl-key + .abl-key::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--hairline); }
 .abl-field > span { flex: 0 0 92px; font-weight: var(--fw-medium); }
-.abl-field input, .abl-key input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 0.5px solid var(--hairline); border-radius: 7px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
+.abl-field input, .abl-key input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
 .abl-field input[aria-invalid="true"] { border-color: var(--danger); }
 .abl-field input:focus-visible, .abl-key input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .abl-keys { display: grid; gap: 6px; }
@@ -73,8 +73,8 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .abl-scroll:has(> .empty-state) { display: flex; }
 /* Loading: grey bars the shape of the rows that are coming. */
 .abl-loading .abl-item:hover { background: none; }
-.abl-bar { display: block; height: 10px; border-radius: 5px; background: var(--soft); }
-.abl-bar-icon { flex: none; width: 20px; height: 20px; border-radius: 5px; }
+.abl-bar { display: block; height: 10px; border-radius: var(--radius-control); background: var(--soft); }
+.abl-bar-icon { flex: none; width: 20px; height: 20px; border-radius: var(--radius-control); }
 
 /* Store's categories: a line icon before each name. */
 .store-cat-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -84,9 +84,9 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .store-group-title { margin: 0; padding: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
 .store-group:first-child .store-group-title { padding-top: var(--sp-4); }
 .store-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
-.store-card { display: flex; flex-direction: column; min-height: 148px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-panel, 10px); background: var(--panel, var(--paper, var(--bg))); transition: border-color var(--dur-fast) var(--ease); }
+.store-card { display: flex; flex-direction: column; min-height: 148px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-panel); background: var(--panel, var(--paper, var(--bg))); transition: border-color var(--dur-fast) var(--ease); }
 .store-card:hover { border-color: var(--line-strong, var(--muted)); }
-.store-card-main { flex: 1; display: grid; grid-template-rows: auto auto 1fr; justify-items: start; gap: 6px; padding: 14px 14px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-panel, 10px) var(--radius-panel, 10px) 0 0; }
+.store-card-main { flex: 1; display: grid; grid-template-rows: auto auto 1fr; justify-items: start; gap: 6px; padding: 14px 14px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 .store-card-main:hover:not(:disabled), .store-card-main:active { background: none; }
 .store-card-main:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: -2px; }
 .store-card-main .abl-icon { margin-bottom: 4px; }
@@ -106,7 +106,7 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .store-back:hover { background: var(--soft); color: var(--ink); }
 .store-back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .store-item-head { display: flex; align-items: center; gap: var(--sp-3); }
-.store-item-icon { display: grid; place-items: center; width: 56px; height: 56px; border: var(--hairline-w, 1px) solid var(--line); border-radius: 14px; background: var(--panel, var(--paper)); }
+.store-item-icon { display: grid; place-items: center; width: 56px; height: 56px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-sheet); background: var(--panel, var(--paper)); }
 .store-item-title { flex: 1; display: grid; gap: 2px; min-width: 0; }
 .store-item-title h1 { margin: 0; font-size: var(--fs-xl, 20px); font-weight: var(--fw-semibold); color: var(--ink); }
 .store-item-group { color: var(--muted); font-size: var(--fs-sm); }
@@ -116,6 +116,6 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 .store-item-state { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .store-link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .store-item-section h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
-.store-item-section ul { margin: 0; padding: 0; list-style: none; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-panel, 10px); }
+.store-item-section ul { margin: 0; padding: 0; list-style: none; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-panel); }
 .store-item-section li { padding: 10px 14px; font-size: var(--fs-sm); color: var(--body, var(--ink)); }
 .store-item-section li + li { border-top: var(--hairline-w, 1px) solid var(--line); }

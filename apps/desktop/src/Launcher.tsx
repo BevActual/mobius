@@ -29,13 +29,16 @@ export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: str
 }
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
-import { DotCharacter, type CharacterState } from './ui';
+import { DotCharacter, PointMenu, type CharacterState, type MenuEntry } from './ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
 import { useFreshCallback } from './useFreshCallback';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
+
+/** What an app's search found, as a row. */
+const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${item.id}`, kind: 'item', app: item.app, label: item.label, detail: item.detail ?? appName(item.app), fields: item.fields, preview: item.preview, run: item.run, ...(item.show ? { show: item.show } : {}) });
 
 /**
  * The launcher (Ctrl+K, and the Go button in the top bar): everything the app rail did, and the way to find anything
@@ -124,6 +127,8 @@ interface Props {
   /** Items in every app that match what was typed (notes, threads, events, files), best first. A promise when some
    *  sources answer later: what was found before stays until it comes, with a thin line under the field meanwhile. */
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
+  /** The open app's own tools that fit what was typed (App.tsx, from the one-row bar): known at once, unlike `find`. */
+  tools?: (query: string) => readonly FoundItem[];
   /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
   /** Opens Settings at a setting found by name, as Raycast's settings search does. */
@@ -308,7 +313,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 );
 
 export function Launcher({
-  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find,
+  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
   places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -721,6 +726,8 @@ export function Launcher({
         disabled: !app.available,
         run: () => onOpenApp(app.id),
       })),
+      // The open app's own tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
+      ...(tools?.(typed) ?? []).map<LauncherItem>(itemRow),
       // A command whose name starts with what was typed comes before settings, pages and items that only mention it, so
       // "set up" and Enter opens setup, not a setting about it, and typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
@@ -739,7 +746,7 @@ export function Launcher({
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
       // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
       // of opening it again.
-      ...findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>((item) => ({ id: `item-${item.app}-${item.id}`, kind: 'item', app: item.app, label: item.label, detail: item.detail ?? appName(item.app), fields: item.fields, preview: item.preview, run: item.run, ...(item.show ? { show: item.show } : {}) })),
+      ...findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',
@@ -753,7 +760,7 @@ export function Launcher({
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),
     ];
-  }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, widgets, tasks, onStartTask, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
+  }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, tools, places, now, inlineAnswer, askInline, onContinue, home, widgets, tasks, onStartTask, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
   const [choices, setChoices] = useState<Choices>(() => (typeof window === 'undefined' ? {} : readChoices()));
   // Nothing in your apps matched the words: the fallbacks chosen, in their order, take the place of Ask alone.
   const withFallbacks = useFreshCallback((list: LauncherItem[], text: string): LauncherItem[] => {
@@ -1149,7 +1156,7 @@ export function Launcher({
  * November 2026: icon only, so the bar keeps its room for tools). It opens the launcher, and carries one dot while
  * anything waits in any app (the launcher shows which). It replaces the app rail.
  */
-export function GoButton({ app, name, waiting = 0, keys, onOpen, open }: {
+export function GoButton({ app, name, waiting = 0, keys, onOpen, open, menu }: {
   app: AppId | Place;
   /** The name shown; by default the app's. */
   name?: string;
@@ -1160,10 +1167,13 @@ export function GoButton({ app, name, waiting = 0, keys, onOpen, open }: {
   onOpen: () => void;
   /** The launcher is open. */
   open?: boolean;
+  /** What is for all of Mobius (Settings, Store, the window), on the right button. */
+  menu?: readonly MenuEntry[];
 }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const place = (Object.keys(PLACE_NAMES) as string[]).includes(app) ? (app as Place) : undefined;
   const label = name ?? (place ? PLACE_NAMES[place] : appName(app));
-  return (
+  return (<>
     <button
       type="button"
       className="go-button"
@@ -1172,6 +1182,7 @@ export function GoButton({ app, name, waiting = 0, keys, onOpen, open }: {
       aria-label={`${label}. Go to another app${waiting > 0 ? `. ${waiting} waiting` : ''}`}
       title={keys ? `${label}: go to another app (${keys})` : `${label}: go to another app`}
       onClick={onOpen}
+      {...(menu ? { onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setAt({ x: e.clientX, y: e.clientY }); } } : {})}
     >
       <span className="launcher-icon" data-kind={place ? 'place' : 'app'} aria-hidden="true">
         {place ? <svg viewBox="0 0 20 20" data-place={place}>{PLACE_ICONS[place]}</svg> : <svg viewBox="0 0 20 20" data-app={app}>{APP_ICONS[app]}</svg>}
@@ -1179,7 +1190,8 @@ export function GoButton({ app, name, waiting = 0, keys, onOpen, open }: {
       {waiting > 0 && <span className="launcher-dot" aria-hidden="true" />}
       <svg className="go-button-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 8.5 10 12l3.5-3.5" /></svg>
     </button>
-  );
+    {menu && at && <PointMenu x={at.x} y={at.y} label="Mobius" entries={menu} onClose={() => setAt(null)} />}
+  </>);
 }
 
 /** After an app opens: unless the app already took the keyboard itself, the work area takes it. True when it moved. */

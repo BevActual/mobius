@@ -13,6 +13,7 @@ import { ClaimChecks, RichText } from './RichText';
 import { unsureClaims, withoutMarks, withoutToolTags } from './markdown';
 import { ReviewStrip, TurnHistory } from './ReviewStrip';
 import { splitContext, splitSteps, type AgentConfigureRequest, type AgentResult, type AgentSettings, type ContextItem, type ConversationInfo, type AnswerFor, type EffortChoice, FOR_THIS_QUESTION, type TodoItem } from '@mobius/shared';
+import { useOneBar } from './ui';
 import { Composer, type SendOptions } from './composer/Composer';
 import { MailSources } from './MailPlan';
 import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
@@ -726,6 +727,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const [actionProblem, setActionProblem] = useState<string | null>(null);
   const [chatsToken, setChatsToken] = useState(0);
   const preferences = usePreferences();
+  const one = useOneBar();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
@@ -1190,6 +1192,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           <Composer
+            tidy={one && variant === 'full'}
             talkToken={talkToken}
             onTalk={setTalking}
             onAsked={(spoken) => { askedAloud.current = spoken; }}

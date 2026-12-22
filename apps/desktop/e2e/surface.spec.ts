@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
+import { barTools, launch, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
 import { startMailServers } from './mail-fixture';
 import { callsTool, refuses, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -81,7 +81,7 @@ test('the desk is the Agent app’s home: what waits is allowed in place, and wh
   await composer().press('Enter');
   await expect(shell().getByRole('group', { name: /Approval needed/ })).toBeVisible();
   await openApp('Agent');
-  await shell().locator('.app-side-new').click();
+  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
   const desk = shell().getByRole('region', { name: 'Agent conversation' }).getByRole('region', { name: 'Desk' });
   await expect(desk.getByRole('heading', { name: GREETING })).toBeVisible();
   // Chats are in the Chats panel; the desk's Inbox lists the one that waits, answered from its row.
@@ -336,7 +336,7 @@ test('an Ability opened in its chat to look at first leaves its job no longer of
   // Its row is gone to its chat, where the Ability waits for Keep.
   await expect(shell().getByRole('region', { name: 'Agent conversation' })).toContainText('as an Ability');
   // Back on the Desk (a new chat), the job it came from still offers nothing.
-  await shell().getByRole('region', { name: 'Chats' }).getByRole('button', { name: 'New chat' }).click();
+  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
   await expect(ability).toHaveCount(0);
   await expect(inbox.getByRole('button', { name: /^Open Fix the tap/ })).toBeVisible();
   await expect(inbox.getByRole('button', { name: 'Save Fix the tap as an Ability' })).toHaveCount(0);

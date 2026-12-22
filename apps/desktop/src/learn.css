@@ -55,7 +55,7 @@
 .guide-task { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border-radius: var(--radius-control); text-align: left; color: var(--muted); }
 .guide-task:hover { background: var(--sel); }
 .guide-task > svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.guide-task-tile { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px; color: #fff; }
+.guide-task-tile { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: var(--radius-panel); color: #fff; }
 .guide-task-tile svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .guide-setup { margin: 0 4px var(--sp-3); padding: 6px 8px; border-radius: var(--radius-control); color: var(--ink); font-size: var(--fs-md); font-weight: var(--fw-medium); }
 .guide-setup:hover { background: var(--field); }

@@ -8,7 +8,7 @@ function context(app: MenuContext['app'], over: Partial<MenuContext['state']> = 
     apps: [{ id: 'agent', name: 'Agent' }, { id: 'browser', name: 'Browser' }, { id: 'notes', name: 'Notes' }, { id: 'tasks', name: 'Tasks' }],
     keys: { newTab: 'mod+t', splitView: 'mod+\\', settings: 'mod+,' },
     state: {
-      commenting: false, split: false, canSplit: true, miniOpen: false, todayBeside: false, trefoil: false, glow: false, zoom: 1,
+      commenting: false, split: false, canSplit: true, miniOpen: false, todayBeside: false, trefoil: false, newLook: false, glow: false, zoom: 1,
       browser: { hasPage: true, canBack: false, canForward: false, bookmarked: false, pinned: false },
       notes: { hasPage: false, locked: null, anyOpenLocked: false, pinned: false, changed: false, checkedLast: false, sort: 'edited', isTemplate: false, templates: [] },
       docs: { hasPage: false, isTemplate: false, templates: [] },
@@ -20,7 +20,7 @@ function context(app: MenuContext['app'], over: Partial<MenuContext['state']> = 
     do: {
       create: { conversation: noop, tab: noop, note: noop, task: noop },
       closeTab: noop, settings: noop, shortcuts: noop, shortcutSheet: noop, learn: noop, setup: noop, profiles: noop, about: noop, edit: noop, find: noop, toggleComments: noop,
-      toggleSplit: noop, toggleMini: noop, toggleTodayBeside: noop, toggleTrefoil: noop, toggleGlow: noop, zoom: noop, open: noop, allApps: noop, launcher: noop,
+      toggleSplit: noop, toggleMini: noop, toggleTodayBeside: noop, toggleTrefoil: noop, toggleNewLook: noop, toggleGlow: noop, zoom: noop, open: noop, allApps: noop, launcher: noop,
       browser: { back: noop, forward: noop, reload: noop, address: noop, bookmark: noop, pin: noop, reopen: noop, nextSpace: noop, previousSpace: noop, selection: noop, saveToReader: noop, print: noop, savePdf: noop, capture: noop },
       notes: { open: noop, newNotebook: noop, today: noop, pin: noop, duplicate: noop, changes: noop, history: noop, attachments: noop, lock: noop, removeLock: noop, lockNow: noop, clip: noop, markdown: noop, checkedLast: noop, sortBy: noop, fromTemplate: noop, saveAsTemplate: noop, editTemplates: noop },
       tasks: { newList: noop, clearDone: noop, today: noop, scheduled: noop },
@@ -84,7 +84,7 @@ describe('menus', () => {
   it('zooms in steps and stops at the ends', () => {
     expect(nextZoom(1, 1)).toBe(1.1);
     expect(nextZoom(1, -1)).toBe(0.9);
-    expect(nextZoom(1.5, 1)).toBe(1.5);
+    expect(nextZoom(2, 1)).toBe(2);
     expect(nextZoom(0.75, -1)).toBe(0.75);
     expect(nextZoom(1.05, 1)).toBe(1.1);
     expect(nextZoom(1.05, -1)).toBe(1);

@@ -72,7 +72,7 @@ own models, and are happy to try something unfinished and tell us what breaks.
 
 - **Start small, add what you need.** A new install has six everyday apps. The rest wait in the Store, and each one is
   worked on until it can stand beside the app people use for that job today.
-- **Designed with care.** One [design guide](docs/design/guide.md) for every screen:
+- **Designed with care.** One set of [interface guidelines](docs/design/guide.md) for every screen:
   calm, precise and labelled, with one window layout and one way of reviewing changes in every app.
 - **You stay in charge.** Mobius proposes and you approve. Keep, Discard and Rewind make its work undoable.
 - **Your AI, your choice.** Use your ChatGPT, Claude or GitHub Copilot plan, an API key, OpenRouter, or a model on your

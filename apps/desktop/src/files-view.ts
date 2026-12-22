@@ -119,3 +119,8 @@ export function folderNamed(folders: readonly string[], typed: string, shownAs: 
   const want = typed.toLocaleLowerCase();
   return folders.find((f) => f === typed) ?? folders.find((f) => f.toLocaleLowerCase() === want || shownAs(f).toLocaleLowerCase() === want) ?? null;
 }
+
+/** What a folder can be sorted by, by name, where there are no column headings to press. */
+export const SORTS = [['name', 'Name'], ['modified', 'Date changed'], ['kind', 'Kind'], ['size', 'Size']] as const;
+/** The two ways round for each: up, then down. */
+export const SORT_ENDS = { name: ['A to Z', 'Z to A'], modified: ['Oldest first', 'Newest first'], kind: ['A to Z', 'Z to A'], size: ['Smallest first', 'Largest first'] } as const satisfies Record<FilesSort['by'], readonly [string, string]>;

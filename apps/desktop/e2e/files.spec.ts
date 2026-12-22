@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, runTool, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startWebDav, type WebDavFixture } from './webdav-fixture';
 
@@ -27,10 +27,10 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 /** The toolbar's title: the open folder's name. */
-// Where you are: the title, or inside a nested folder the breadcrumb's last part (the parts above open their folders).
-const title = () => shell().locator('.strip-title .files-crumb[aria-current], .strip-title:not(:has(.files-title-path))');
-/** Files' own controls, in the toolbar. */
-const tools = () => shell().getByRole('group', { name: 'Files' });
+const title = () => shell().locator('.strip-title');
+/** Files' tools in the bar, and what stands over the files: Back, Forward, the way here and the views. */
+const tools = () => barTools(shell());
+const over = () => shell().locator('.files-over');
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
@@ -56,12 +56,11 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await expect(title()).toHaveText('Notes');
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
   await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
-  // Back and Forward, in the toolbar, walk the folders visited; the sidebar lists the workspace's folders.
-  await tools().getByRole('button', { name: 'Back' }).click();
+  // Back and Forward, over the files, walk the folders visited; the sidebar lists the workspace's folders.
+  await over().getByRole('button', { name: 'Back' }).click();
   await expect(title()).toHaveText('Notes');
-  await tools().getByRole('button', { name: 'Forward' }).click();
+  await over().getByRole('button', { name: 'Forward' }).click();
   await expect(title()).toHaveText('Work');
-  await expect(shell().locator('.strip-title .files-title-path')).toHaveText('Workspace›Notes›Work');
   await expect(shell().getByRole('complementary', { name: 'Places' }).getByRole('region', { name: 'Folders' }).getByRole('button', { name: 'Notes' })).toHaveAttribute('aria-current', 'page');
   // The sidebar's search narrows the folder; the keyboard selects and opens.
   await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('nothing like it');
@@ -71,10 +70,7 @@ test('Files shows the workspace as a drive, folder by folder, and a file opens i
   await plan.click();
   await expect(plan).toContainText('Note');
   // Info, on the right, says what the picked file is and where it lives.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Info' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell(), 'Info');
   const info = shell().getByLabel('About Plan.md');
   await expect(info).toContainText('Note');
   await expect(info).toContainText('notes/Work');
@@ -217,7 +213,7 @@ test('a new folder is named in place, a file renamed with F2, and Delete moves i
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
-  await tools().getByRole('button', { name: 'New folder' }).click();
+  await runTool(shell(), 'New folder');
   const naming = page.getByRole('textbox', { name: 'New name for New folder' });
   await naming.fill('Battery');
   await naming.press('Enter');
@@ -244,8 +240,8 @@ test('a new folder is named in place, a file renamed with F2, and Delete moves i
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Build plan.md'), 'utf8')).toBe('# Plan\n');
 
   // An app's own folder cannot be renamed or thrown away from Files.
-  await tools().getByRole('button', { name: 'Back' }).click();
-  await tools().getByRole('button', { name: 'Back' }).click();
+  await over().getByRole('button', { name: 'Back' }).click();
+  await over().getByRole('button', { name: 'Back' }).click();
   await page.getByRole('row', { name: 'Notes', exact: true }).click({ button: 'right' });
   const menu = shell().getByRole('menu', { name: 'notes' });
   await expect(menu.getByRole('menuitem', { name: 'Open' })).toBeVisible();
@@ -258,7 +254,7 @@ test('a file dragged onto a folder moves into it with Undo, and Cut and Paste mo
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
-  await tools().getByRole('button', { name: 'New folder' }).click();
+  await runTool(shell(), 'New folder');
   const naming = page.getByRole('textbox', { name: 'New name for New folder' });
   await naming.fill('Archive');
   await naming.press('Enter');
@@ -470,7 +466,7 @@ test('the Trash lists what was trashed and where it was, puts it back there, and
   const held = trash.getByRole('row', { name: 'Plan.md', exact: true });
   await expect(held).toContainText('Notes › Work');
   await held.click();
-  await tools().getByRole('button', { name: 'Put Back' }).click();
+  await tools().getByRole('button', { name: 'Put back' }).click();
   await expect(trash).toContainText('The Trash is empty');
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Plan.md'), 'utf8')).toBe('# Plan\n');
 
@@ -702,21 +698,21 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
   }
 });
 
-test('the top bar’s tabs: a picked file’s actions sit beside Back and Forward, and Rename names it in place', async () => {
+test('the bar follows what is picked: one file’s actions, and Rename names it in place', async () => {
   await start();
   await openFiles();
   const page = shell().getByRole('region', { name: 'Files', exact: true });
   await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
-  const picked = shell().locator('.context-strip').getByRole('group', { name: 'Selection' });
-  await expect(picked).toHaveCount(0);
+  const named = (names: string[]) => expect.poll(() => tools().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')))).toEqual(names);
+  await named(['Add']);
   await page.getByRole('row', { name: 'Plan.md', exact: true }).click();
-  await expect(picked.getByRole('button')).toContainText(['Open', 'Rename', 'Duplicate', 'Copy path']);
+  await named(['Add', 'Rename', 'Copy', 'Cut', 'Duplicate', 'Move to Trash']);
   if (process.env.MOBIUS_SCREENS) {
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-selection.png') });
   }
-  await picked.getByRole('button', { name: 'Rename' }).click();
+  await tools().getByRole('button', { name: 'Rename' }).click();
   await expect(page.getByRole('textbox', { name: 'New name for Plan.md' })).toBeVisible();
 });
 
@@ -754,15 +750,15 @@ test('Recents, search everywhere, favourites, adding files from the computer, an
   // Favourites: a folder pinned to the sidebar from its menu, and taken off again.
   await side().getByRole('button', { name: 'Workspace' }).click();
   await page.getByRole('row', { name: 'Trips', exact: true }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Add to Favourites' }).click();
-  const favourites = side().getByRole('region', { name: 'Favourites' });
+  await shell().getByRole('menuitem', { name: 'Add to Favorites' }).click();
+  const favourites = side().getByRole('region', { name: 'Favorites' });
   await expect(favourites.getByRole('button', { name: 'Trips' })).toBeVisible();
   await favourites.getByRole('button', { name: 'Trips' }).click();
   await expect(title()).toHaveText('Trips');
 
   // Files from this computer: Add files copies them into the folder open, with Undo.
   const chooser = shell().waitForEvent('filechooser');
-  await tools().getByRole('button', { name: 'Add files' }).click();
+  await runTool(shell(), 'Files from this computer');
   await (await chooser).setFiles([{ name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 fake') }, { name: 'map.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) }]);
   await expect(shell().locator('.ui-undo-text')).toHaveText('Added 2 items to Trips');
   await expect(page.getByRole('row', { name: 'ticket.pdf' })).toBeVisible();
@@ -830,7 +826,7 @@ test('column view: a column for each folder on the way down, the chosen folder�
   await start();
   await openFiles();
   const page = shell().getByRole('region', { name: 'Files', exact: true });
-  await tools().getByRole('radio', { name: 'Columns' }).click();
+  await over().getByRole('radio', { name: 'Columns' }).click();
   await page.getByRole('row', { name: 'Notes', exact: true }).click();
   // The chosen folder's contents show in the next column.
   const next = page.getByRole('list', { name: 'Notes' });
@@ -851,7 +847,7 @@ test('column view: a column for each folder on the way down, the chosen folder�
   await expect(title()).toHaveText('Workspace');
   await expect(page.getByRole('row', { name: 'Notes', exact: true })).toHaveAttribute('aria-selected', 'true');
   // The view is remembered.
-  await expect(tools().getByRole('radio', { name: 'Columns' })).toHaveAttribute('aria-checked', 'true');
+  await expect(over().getByRole('radio', { name: 'Columns' })).toHaveAttribute('aria-checked', 'true');
 });
 
 test("a file in a shared folder shows its version history and puts an earlier one back; the folder shows who changed what", async () => {
@@ -942,11 +938,17 @@ test('Go to folder takes a typed path, in any case, offers the folders that fit,
   await box.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work › Q4 plans');
-  // From the toolbar too; ".." goes up from here.
-  await tools().getByRole('button', { name: 'Go to folder' }).click();
+  // The panel's search takes a folder's path too; other words stay a search.
+  const search = shell().getByRole('complementary', { name: 'Places' }).getByRole('searchbox');
+  await search.fill('notes/work');
+  await search.press('Enter');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+  await expect(search).toHaveValue('');
+  // From the folder's name too; ".." goes up from here.
+  await runTool(shell(), 'Go to folder…');
   await box.fill('..');
   await box.press('Enter');
-  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes');
 });
 
 test('the pictures view says what it is sorted by, and its menu changes it', async () => {
@@ -961,11 +963,12 @@ test('the pictures view says what it is sorted by, and its menu changes it', asy
   await shell().getByRole('radio', { name: 'Grid', exact: true }).click();
   const names = () => page.locator('[role="row"][data-path]').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
   expect(await names()).toEqual(['Budget.md', 'Plan.md']);
-  await page.getByRole('button', { name: /Sorted by name/ }).click();
+  await page.getByRole('button', { name: 'Sort: Name' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Size' }).click();
-  await expect(page.getByRole('button', { name: /Sorted by size/ })).toBeVisible();
-  expect(await names()).toEqual(['Plan.md', 'Budget.md']);
-  await page.getByRole('button', { name: /Sorted by size/ }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Largest first' }).click();
+  // The largest first, as size is mostly wanted; the other way round is in the same menu.
+  await expect(page.getByRole('button', { name: 'Sort: Size' })).toBeVisible();
   await expect.poll(names).toEqual(['Budget.md', 'Plan.md']);
+  await page.getByRole('button', { name: 'Sort: Size' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Smallest first' }).click();
+  await expect.poll(names).toEqual(['Plan.md', 'Budget.md']);
 });

@@ -38,11 +38,15 @@ function rightOf(el: Element): number {
 /** A group inside the View tab's group (Window, Preview) that may give up its controls one by one. */
 const isInnerGroup = (el: Element) => el.classList.contains('bar-view-group') && el.getAttribute('data-priority') !== 'keep';
 
+/** A bar of its own inside a group (the format bar of Docs and Notes) gives its controls one by one, not itself whole. */
+const isBar = (el: Element) => el.matches('[role="toolbar"], .doc-bar-group');
+const outOfBars = (el: HTMLElement): HTMLElement[] => (isBar(el) ? ([...el.children] as HTMLElement[]).flatMap(outOfBars) : [el]);
+
 /** The controls of the slot that can drop: the children of each group, dividers aside; a View group that is not kept
  * gives its own buttons, so each drops as its own row in the ⋯ menu. */
 function controlsOf(slot: HTMLElement): HTMLElement[] {
   return [...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')]
-    .flatMap((el) => (isInnerGroup(el) ? [...el.children] as HTMLElement[] : [el]))
+    .flatMap((el) => (isInnerGroup(el) ? [...el.children] as HTMLElement[] : outOfBars(el)))
     .filter((el) => !isDivider(el));
 }
 
@@ -55,6 +59,8 @@ const nameOf = (el: Element): string =>
  */
 export function menuRowsOf(el: HTMLElement, given?: MenuEntry[]): MenuEntry[] {
   if (given) return given;
+  const take = el.querySelector<HTMLElement>(':scope > .mobius-suggest-take');
+  if (take) return [{ label: take.textContent ?? '', run: () => take.click() }];
   const radios = el.matches('[role="radiogroup"]') ? [el] : [...el.querySelectorAll<HTMLElement>(':scope > [role="radiogroup"]')];
   if (radios.length > 0) {
     return radios.flatMap((group) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].map((r) => ({
@@ -76,13 +82,16 @@ export function menuRowsOf(el: HTMLElement, given?: MenuEntry[]): MenuEntry[] {
 }
 
 /**
- * Shows every control, then drops them in `dropOrder` until the slot's contents fit its width. Returns the dropped
- * controls, in the order they sit in the toolbar.
+ * Shows every control, then drops them in `dropOrder` until the slot's contents fit its width. Mobius's suggestion
+ * gives way after the "low" controls and before the app's main ones (Ctrl+Enter still takes it). In a window too
+ * narrow even for the kept controls, those go too, the last first, all but Undo and the ⋯ menu itself: nothing is ever
+ * drawn over anything else. Returns the dropped controls, in the order they sit in the toolbar.
  */
 export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.parentElement): HTMLElement[] {
   // The shell's own low-priority buttons at the toolbar's end (Comments) drop before any of the app's.
   const trail = strip ? [...strip.querySelectorAll<HTMLElement>(':scope > .strip-right > [data-priority="low"]')] : [];
-  [...trail, ...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *, :scope > .ui-toolbar-group:not([hidden]) > .bar-view-group > *')].forEach((el) => el.removeAttribute('data-dropped'));
+  const offer = strip?.querySelector<HTMLElement>(':scope > .strip-right > .mobius-suggest') ?? null;
+  [...trail, ...(offer ? [offer] : []), ...slot.querySelectorAll<HTMLElement>('[data-dropped]')].forEach((el) => el.removeAttribute('data-dropped'));
   const controls = controlsOf(slot);
   // Measured by where the controls end, not by scroll width: an open popover inside a control is not a control.
   const end = strip?.querySelector<HTMLElement>(':scope > .strip-right');
@@ -92,7 +101,12 @@ export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.p
     return !strip || !end || end.getBoundingClientRect().right <= strip.getBoundingClientRect().right + 1;
   };
   const dropped = new Set<HTMLElement>();
-  const order = [...trail, ...dropOrder(controls.map(priorityOf)).map((i) => controls[i]!)];
+  const priorities = controls.map(priorityOf);
+  const inOrder = dropOrder(priorities);
+  const low = inOrder.filter((i) => priorities[i] === 'low').map((i) => controls[i]!);
+  const normal = inOrder.filter((i) => priorities[i] !== 'low').map((i) => controls[i]!);
+  const kept = controls.filter((el, i) => priorities[i] === 'keep' && !el.closest('.bar-pinned, [data-place="menu"], .bar-view-group')).reverse();
+  const order = [...trail, ...low, ...(offer ? [offer] : []), ...normal, ...kept];
   for (const el of order) {
     if (fits()) break;
     el.setAttribute('data-dropped', '');
@@ -108,5 +122,5 @@ export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.p
       });
     }
   }
-  return [...trail, ...controls].filter((el) => dropped.has(el));
+  return [...trail, ...(offer ? [offer] : []), ...controls].filter((el) => dropped.has(el));
 }

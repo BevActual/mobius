@@ -41,10 +41,12 @@ export function useNoteComments(path: string | undefined, kind: 'notes' | 'docs'
     return false;
   }, [path, api]);
   const add = (quote: string, text: string, by = 'you') => keep([...now.current, { id: newId(), quote: quote.slice(0, 1000), text: text.slice(0, 4000), by, whenMs: Date.now(), resolved: false }]);
+  /** An answer in a comment's thread, about the same words. */
+  const reply = (to: NoteComment, text: string, by = 'you') => keep([...now.current, { id: newId(), quote: to.quote, text: text.slice(0, 4000), by, whenMs: Date.now(), resolved: false, replyTo: to.id }]);
   // A thread is resolved, opened again or deleted as one: the comment with its replies.
   const resolve = (id: string, resolved = true) => keep(now.current.map((c) => (c.id === id || c.replyTo === id ? { ...c, resolved } : c)));
   const remove = (id: string) => keep(now.current.filter((c) => c.id !== id && c.replyTo !== id));
-  return { available, comments, problem, add, resolve, remove };
+  return { available, comments, problem, add, reply, resolve, remove };
 }
 export type NoteCommentsState = ReturnType<typeof useNoteComments>;
 
