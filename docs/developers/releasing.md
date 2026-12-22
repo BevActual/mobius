@@ -19,6 +19,22 @@ files in `target/cef-bundle`, the release workflow signs the DLLs among them tha
 puts them beside the shell. The rest of the window stays on the system web view (WebView2). The build needs CMake and Ninja
 (the workflows take them from Visual Studio) and downloads CEF once per version into `CEF_PATH` (cached).
 
+## Choosing the commit to release
+
+Finished work keeps merging while a release is checked:
+
+1. The candidate is one commit on `main`, named by its full hash. **Checks**, **Windows end-to-end** and **macOS build**
+   must all pass on that commit.
+2. Hold merges only until the candidate's Windows run has begun its jobs, not just been created. `main` runs one Windows
+   run at a time: one that has begun always finishes, but one waiting behind an older run is replaced by the next
+   merge's. After that, merge as usual: the tag goes on the candidate, not on the newest commit.
+3. If the candidate needs a fix, merge the fix to `main` first. Then make `release/v0.2.0` from the candidate and
+   cherry-pick only that fix onto it. The same three workflows run on a `release/` branch, and its new commit is the
+   candidate. A new push there cancels the run in progress, so put every needed fix in one push. Once the tag is pushed the branch has no more use.
+4. Don't merge a change to `.github/workflows/` between naming a candidate and pushing its tag. A tag on a commit whose
+   workflows differ from `main`'s is refused when it is pushed with a token that may not change workflows. The same goes for a `release/` branch: if a fix
+   needs a workflow change, name a new candidate on `main` instead.
+
 ## Making a release
 
 1. Push a version tag: `git tag v0.2.0 && git push origin v0.2.0`.

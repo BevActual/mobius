@@ -6,7 +6,8 @@ name: Checks
 # yet is not checked: open one, even as a draft.
 on:
   push:
-    branches: [main]
+    # release/* holds a release candidate that needed a fix after main moved on (docs/developers/releasing.md).
+    branches: [main, 'release/**']
   pull_request:
 
 # A newer push to the same branch replaces a run still going.
