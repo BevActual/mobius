@@ -161,3 +161,22 @@ both tries. The budgets are now 400 and 200 ms, about a tenth above the highest 
 runner no longer fails unrelated work while a real slowdown of a tenth or more still does. Runs past 450 (two on one
 PR with fast starts, 1.7 and 2.2 s) stay failures to look at: on a fast start the scaling counts nearly all of a slow
 list.
+
+On 22 December 2026 the slowest switch had gone over again on main (Notes 545 ms as measured beside 160 to 240 for the
+others). Three causes, the first in the measurement itself:
+
+- Playwright's trace recorder (`retain-on-failure`) walks the whole page around every key it presses, inside the time
+  measured. It showed in CI's own profiles as `visitNode` (480 to 690 ms over 12 switches), and cost most in the app with
+  the most on screen. Locally the median switch came to 69 ms with it and 49 without, Notes to 90 and 67. The speed test
+  now runs without a trace; figures from before this are not comparable with later ones.
+- Going from an app without a left dock to one with (Files to Notes, in the test's order), the open-work list moves into
+  the dock a moment after the first draw. Two CSS rules turned that into styling the whole window a second time:
+  `.app[data-work-side] > *` and `.ui-panels:not(:has(…)) …`. When what such a rule asks about changes, the browser styles
+  everything under it again, so Notes' rows were styled twice in one switch. The rules are now plain ones, and the two
+  passes went from 602 and 601 elements to 335 and 85. Avoid `[state] > *` and `:has()` on `.app`, `.body` and
+  `.ui-panels`: put an attribute on the element, and name the class it changes.
+- The launcher's search went on after it closed. An app's name typed quickly and chosen started its searches (notes, docs,
+  decks, mail, contacts, calendar, history, bookmarks) about 0.1 s later, as the app was opening. Closing now drops them.
+
+Locally, two runs each without the trace: the median switch went from 62 and 65 ms to 55 and 49, Notes from 69 and 78 to
+69 and 64. The budgets stay until CI has a few days of the new figures.
