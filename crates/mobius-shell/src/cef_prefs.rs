@@ -17,10 +17,25 @@ pub const PRIVATE_SWITCHES: [&str; 3] = [
     "disable-field-trial-config",
 ];
 
-/// Chromium features turned off: AI Mode's eligibility check with Google (`www.google.com/async/folae`), sent at every
-/// start whatever the search engine. Added to the `disable-features` Chromium already has (`with_features_off`), never in
+/// Chromium features turned off, for web pages and Mobius's own window alike. Added to the `disable-features` Chromium already has (`with_features_off`), never in
 /// place of it: CEF's own value replaced is what hangs the start.
-pub const OFF_FEATURES: [&str; 2] = ["AimServerEligibilityEnabled", "AimServerRequestOnStartupEnabled"];
+pub const OFF_FEATURES: [&str; 5] = [
+    // AI Mode's eligibility check with Google (`www.google.com/async/folae`), sent at every start whatever the search
+    // engine.
+    "AimServerEligibilityEnabled",
+    "AimServerRequestOnStartupEnabled",
+    // What the fields of each form are called (hashed), sent to `content-autofill.googleapis.com` to ask what they are
+    // for: any page with a form did, Mobius's own window included. Filling in works from the page itself without it.
+    "AutofillServerCommunication",
+    // Translate's page-language model, fetched from `www.gstatic.com` with a report to Google about it. Each profile
+    // asks for it unless both are off, even with Translate itself off (`QUIET_PREFS`).
+    "TranslateRankerQuery",
+    "TranslateRankerEnforcement",
+];
+
+/// The folder of the profile Mobius's own window uses, inside Chromium's own beside the web pages' (`Default`): CEF
+/// accepts no other place for a second profile.
+pub const INTERFACE_PROFILE: &str = "interface";
 
 /// A `disable-features` value with `OFF_FEATURES` added to what it already lists, each once.
 #[must_use]
@@ -89,11 +104,17 @@ impl PrefValue {
     }
 }
 
-/// Writes `QUIET_PREFS` into the profile's Preferences file before Chromium starts, keeping every other setting. A new
-/// profile gets a file with only these; a file that is not JSON is left as it is.
+/// Writes `QUIET_PREFS` into the Preferences files of the web pages' profile and of Mobius's own window before Chromium
+/// starts, keeping every other setting. A new profile gets a file with only these; a file that is not JSON is left as
+/// it is.
 #[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
-pub fn quiet_profile_on_disk(cache: &Path) {
-    let folder = cache.join("Default");
+pub fn quiet_profiles_on_disk(cache: &Path) {
+    for profile in ["Default", INTERFACE_PROFILE] {
+        quiet_profile(&cache.join(profile));
+    }
+}
+
+fn quiet_profile(folder: &Path) {
     let path = folder.join("Preferences");
     let mut prefs = match std::fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<Value>(&text) {
@@ -121,7 +142,7 @@ pub fn quiet_profile_on_disk(cache: &Path) {
     }
     let Ok(text) = serde_json::to_string(&prefs) else { return };
     let temp = folder.join("Preferences.mobius-tmp");
-    if std::fs::create_dir_all(&folder).is_ok() && std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
+    if std::fs::create_dir_all(folder).is_ok() && std::fs::write(&temp, text).is_ok() && std::fs::rename(&temp, &path).is_err() {
         let _ = std::fs::remove_file(&temp);
     }
 }
@@ -135,7 +156,7 @@ mod tests {
     fn the_profile_is_quietened_keeping_everything_else() {
         let dir = std::env::temp_dir().join(format!("mobius-bubble-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        quiet_profile_on_disk(&dir);
+        quiet_profiles_on_disk(&dir);
         let read = || serde_json::from_str::<Value>(&std::fs::read_to_string(dir.join("Default").join("Preferences")).unwrap()).unwrap();
         let fresh = read();
         assert_eq!(fresh["download_bubble"], json!({ "partial_view_enabled": false }), "a new profile");
@@ -143,14 +164,16 @@ mod tests {
         assert_eq!(fresh["net"]["network_prediction_options"], 2);
         assert_eq!(fresh["safebrowsing"], json!({ "enabled": true, "enhanced": false }), "Safe Browsing stays on");
         assert_eq!(fresh["default_search_provider_data"]["template_url_data"]["keyword"], "duckduckgo.com", "not Google, which Chromium checks with at start");
+        let window: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(INTERFACE_PROFILE).join("Preferences")).unwrap()).unwrap();
+        assert_eq!(window, fresh, "Mobius's own window is as quiet as the web pages");
         std::fs::write(dir.join("Default").join("Preferences"), r#"{"browser":{"x":1},"download_bubble":{"partial_view_enabled":true,"other":2},"translate":3}"#).unwrap();
-        quiet_profile_on_disk(&dir);
+        quiet_profiles_on_disk(&dir);
         let kept = read();
         assert_eq!(kept["browser"], json!({ "x": 1 }));
         assert_eq!(kept["download_bubble"], json!({ "partial_view_enabled": false, "other": 2 }));
         assert_eq!(kept["translate"], json!({ "enabled": false }), "a value that was not a group is replaced");
         std::fs::write(dir.join("Default").join("Preferences"), "not json").unwrap();
-        quiet_profile_on_disk(&dir);
+        quiet_profiles_on_disk(&dir);
         assert_eq!(std::fs::read_to_string(dir.join("Default").join("Preferences")).unwrap(), "not json", "left alone");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -162,19 +185,19 @@ mod tests {
         std::fs::create_dir_all(dir.join("Default")).unwrap();
         let read = || serde_json::from_str::<Value>(&std::fs::read_to_string(dir.join("Default").join("Preferences")).unwrap()).unwrap();
         std::fs::write(dir.join("Default").join("Preferences"), r#"{"default_search_provider_data":{"template_url_data":{"short_name":"Bing","keyword":"bing.com","url":"https://www.bing.com/search?q={searchTerms}"}}}"#).unwrap();
-        quiet_profile_on_disk(&dir);
+        quiet_profiles_on_disk(&dir);
         assert_eq!(read()["default_search_provider_data"]["template_url_data"]["keyword"], "bing.com");
         std::fs::write(dir.join("Default").join("Preferences"), r#"{"default_search_provider_data":{"template_url_data":{"short_name":"Google","keyword":"google.com","url":"{google:baseURL}search?q={searchTerms}"}}}"#).unwrap();
-        quiet_profile_on_disk(&dir);
+        quiet_profiles_on_disk(&dir);
         assert_eq!(read()["default_search_provider_data"]["template_url_data"]["keyword"], "duckduckgo.com", "Google is replaced");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn features_are_added_to_what_chromium_already_turns_off() {
-        assert_eq!(with_features_off(""), "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled");
-        assert_eq!(with_features_off("A, B"), "A,B,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled", "CEF's own stay first");
-        assert_eq!(with_features_off("AimServerEligibilityEnabled,C"), "AimServerEligibilityEnabled,C,AimServerRequestOnStartupEnabled");
+        assert_eq!(with_features_off(""), "AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement");
+        assert_eq!(with_features_off("A, B"), "A,B,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement", "CEF's own stay first");
+        assert_eq!(with_features_off("AimServerEligibilityEnabled,C"), "AimServerEligibilityEnabled,C,AimServerRequestOnStartupEnabled,AutofillServerCommunication,TranslateRankerQuery,TranslateRankerEnforcement");
     }
 
     #[test]

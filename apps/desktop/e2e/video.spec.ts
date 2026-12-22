@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 // Five seconds of colour bars, 160 × 90, VP8.
@@ -172,19 +172,12 @@ test('where the window encodes H.264 on the graphics card, the system’s MP4 wr
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
+  await shell().evaluate(graphicsCardEncoder);
   await shell().evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
     // A window whose own recorder cannot make MP4 (the system's writer is only for that), but whose WebCodecs can.
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
-    // A window with a graphics card: the test browser has none, so its software encoder stands in for the card's.
-    const RealEncoder = VideoEncoder;
-    const onCard = (c: VideoEncoderConfig): VideoEncoderConfig => ({ ...c, hardwareAcceleration: c.hardwareAcceleration === 'prefer-hardware' ? 'no-preference' : c.hardwareAcceleration });
-    class CardEncoder extends RealEncoder {
-      static override isConfigSupported(c: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(c)); }
-      override configure(c: VideoEncoderConfig) { super.configure(onCard(c)); }
-    }
-    (window as unknown as { VideoEncoder: typeof VideoEncoder }).VideoEncoder = CardEncoder;
     const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean }[], sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {

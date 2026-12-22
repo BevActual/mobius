@@ -1086,7 +1086,8 @@ test('Print lays the month out as a grid of days with their events, and a week a
   const print = async () => {
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Print');
-    await shell().getByRole('option', { name: /^Print, Calendar/ }).click();
+    // One of the open app's own tools, so it stands under "Tools here" and needs no app beside its name.
+    await shell().getByRole('group', { name: 'Tools here' }).getByRole('option', { name: /^Print/ }).click();
   };
   await tools().getByRole('radio', { name: 'Month' }).click();
   await print();
