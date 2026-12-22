@@ -14,6 +14,7 @@ import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
 import { useWaves, waveBars } from './video-wave';
+import { useCaptionWriter } from './useCaptionWriter';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
@@ -250,7 +251,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
 }
 
 /** The cut: a viewer that plays its shots in order, the shots as a timeline to trim, split and arrange, and the chosen shot's details. */
-export function VideoEditor({ video, review, listPanels = [] }: { video: VideoState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { video: VideoState; review?: { conversation: string } | null; /** Opens Settings where who listens is chosen. */ onOpenVoice?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const player = useRef<HTMLVideoElement>(null);
   const musicPlayer = useRef<HTMLAudioElement>(null);
   const page = useRef<HTMLElement>(null);
@@ -689,6 +690,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // after the app, React would stop and leave the window blank.
   const [captionSel, setCaptionSel] = useState<string | null>(null);
   const srtInput = useRef<HTMLInputElement>(null);
+  const writer = useCaptionWriter(video.project, live, (captions) => { edit(withCaptions(live.current.cut, captions)); setCaptionSel(null); });
   if (!video.available) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" title="Video is not available here" /></section></PanelLayout>;
   if (!video.project) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" label="No project open" title={video.projects.length ? 'No project open' : 'No projects yet'} line="A project is a folder of clips and its cut. The clips are never changed." action={{ label: 'New project', run: () => void video.createProject('Project') }} /></section></PanelLayout>;
   const sel = cut.shots.find((s) => s.id === selected) ?? null;
@@ -927,6 +929,22 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           </section>}
           <section className="video-group" aria-label="Captions">
             <h3>Captions</h3>
+            {cut.shots.length > 0 && (writer.working === null ? (
+              <button type="button" className="btn video-write" onClick={writer.write}>{cut.captions?.length ? 'Write them again' : 'Write captions'}</button>
+            ) : (
+              <div className="video-writing" role="status" aria-label="Writing captions">
+                <span className="video-progress" aria-hidden="true"><span style={{ width: `${Math.round(writer.working * 100)}%` }} /></span>
+                <span>{`Listening, ${Math.round(writer.working * 100)}%`}</span>
+                <button type="button" className="btn" onClick={writer.stop}>Stop</button>
+              </div>
+            ))}
+            {writer.said && (
+              <p className="video-note" role="status">
+                {writer.said.text}
+                {writer.said.settings && onOpenVoice && <> <button type="button" className="video-link" onClick={onOpenVoice}>Voice settings</button></>}
+              </p>
+            )}
+            {cut.shots.length > 0 && writer.away && !writer.said && <p className="video-note">{`Writing them sends the film’s sound to ${writer.away}, which may charge for it.`} {onOpenVoice && <button type="button" className="video-link" onClick={onOpenVoice}>Listen on this computer instead</button>}</p>}
             <div className="video-caption-tools">
               <button type="button" className="btn" onClick={captionHere}>{`Add at ${timecode(t)}`}</button>
               <button type="button" className="btn" onClick={() => srtInput.current?.click()}>Import .srt…</button>
@@ -949,7 +967,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
                   </li>
                 ))}
               </ol>
-            ) : <p className="video-note">Words at the bottom of the picture, for watching with the sound off.</p>}
+            ) : <p className="video-note">Words at the bottom of the picture, for watching with the sound off. Mobius can write them from what is said.</p>}
           </section>
           <section className="video-group" aria-label="Over the shots">
             <h3>Over the shots</h3>

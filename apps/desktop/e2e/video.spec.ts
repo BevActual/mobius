@@ -36,8 +36,8 @@ const saved = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as typeof ROU
 const footage = (): Locator => shell().getByRole('region', { name: 'Footage' });
 const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' });
 
-async function start(replies: ModelReply[] = []): Promise<void> {
-  model = await startModel(replies);
+async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+  model = await startModel(replies, options);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
@@ -527,4 +527,42 @@ test('a sound in the lane shows its waveform: quiet where it is quiet, loud wher
   expect(Math.max(...heights.slice(0, firstLoud))).toBeLessThan(20);
   expect(Math.min(...heights.slice(0, firstLoud))).toBeGreaterThan(4);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-sound-wave.png') }); }
+});
+
+test('captions are written from what is said, at the time it is said, and Undo brings back what was there', async () => {
+  // Someone speaks from 1 s to 2 s of the voice-over; the shots themselves have no sound.
+  const talk = wav(2);
+  for (let i = 0; i < 8000; i++) talk.writeInt16LE(0, 44 + i * 2);
+  fs.writeFileSync(path.join(project(), 'voice.wav'), talk);
+  type Saved = { captions?: { id: string; at: number; end: number; text: string }[] };
+  const file = () => saved() as unknown as Saved;
+  fs.writeFileSync(cutFile(), JSON.stringify({ ...ROUGH, sounds: [{ id: 'a1', clip: 'voice.wav', at: 1, in: 0, out: 2, volume: 1 }], captions: [{ id: 'c1', at: 0, end: 1, text: 'Mine' }] }));
+  await start([], { transcript: 'We reached the terrace.' });
+  const captions = shell().getByRole('region', { name: 'Shot' }).getByRole('region', { name: 'Captions' });
+  // The chat model's server listens unless another is chosen, and that is said before anything is sent.
+  await expect(captions).toContainText('sends the film’s sound to your chat model’s server');
+  await captions.getByRole('button', { name: 'Write them again' }).click();
+  await expect(captions).toContainText('Wrote 1 caption.', { timeout: 15_000 });
+  await expect.poll(() => file().captions?.map((c) => c.text)).toEqual(['We reached the terrace.']);
+  const [first] = file().captions!;
+  expect(first!.at).toBeGreaterThan(1.8);
+  expect(first!.at).toBeLessThan(2.05);
+  expect(first!.end).toBeCloseTo(3, 1);
+  expect(model!.audio).toHaveLength(1);
+  if (process.env.MOBIUS_SCREENS) { await captions.scrollIntoViewIfNeeded(); await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-captions-written.png') }); }
+  await timeline().getByRole('option').first().focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => file().captions?.map((c) => c.text)).toEqual(['Mine']);
+});
+
+test('with nobody listening, writing captions leads to the setting for it', async () => {
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ listenWith: 'off', listenFallback: 'off' }));
+  fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
+  fs.writeFileSync(cutFile(), JSON.stringify({ ...ROUGH, sounds: [{ id: 'a1', clip: 'voice.wav', at: 0, in: 0, out: 2, volume: 1 }] }));
+  await start();
+  const captions = shell().getByRole('region', { name: 'Shot' }).getByRole('region', { name: 'Captions' });
+  await captions.getByRole('button', { name: 'Write captions' }).click();
+  await expect(captions).toContainText('Listening is off.');
+  await captions.getByRole('button', { name: 'Voice settings' }).click();
+  await expect(shell().getByRole('combobox', { name: /Listen/ }).or(shell().getByRole('button', { name: /Listen (runs on|with)/ })).first()).toBeVisible();
 });

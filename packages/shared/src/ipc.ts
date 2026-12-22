@@ -2190,6 +2190,15 @@ export interface MobiusBridge {
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
     peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. */
+    spoken?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
+    /**
+     * That part of a clip written down by the listener chosen in Settings. `segments` are timed from `from`; a listener
+     * that gives no times gives only `text`. `setup`: nobody is chosen to listen, or what was chosen isn't set up.
+     */
+    writeDown?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; text: string; segments?: { start: number; end: number; text: string }[] } | { ok: false; error?: string; message?: string; setup?: boolean }>;
+    /** Lets go of the clip's sound once its words are written down, or writing them was stopped. */
+    doneListening?(): Promise<{ ok: true }>;
     /**
      * Opens a clip in the computer's own player, for one this window cannot play (an H.264 film where the window has no
      * decoder for it). `project` and `clip` as the `media` address takes them: a project's clip, `@slides` + "deck\nlink",

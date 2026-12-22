@@ -126,6 +126,7 @@ pub mod mcp_sign_in;
 pub mod mcp_server;
 pub mod awake;
 pub mod usage;
+pub mod video_listen;
 pub mod bridge;
 mod mcp;
 pub mod context;
