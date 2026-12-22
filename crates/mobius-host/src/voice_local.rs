@@ -282,6 +282,16 @@ fn files(model: &str) -> Vec<&'static File> {
     }
 }
 
+/// The first program that reads Mobius's voice from its files of now, and not from `NANO_BEFORE`.
+const NANO_CHANGED: [u32; 3] = [0, 8, 0];
+
+/// The version in a program's file name, "mobius-voice-0.5.1.exe".
+fn program_version(path: &Path) -> [u32; 3] {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let mut numbers = name.trim_start_matches("mobius-voice-").split('.').map(|n| n.parse().unwrap_or(0));
+    [(); 3].map(|()| numbers.next().unwrap_or(0))
+}
+
 /// The files a model can't work without. Mobius's voice speaks without its base voices: one not here yet is read in the
 /// Studio voice, so a later Mobius can add voices without anyone setting the voice up again (`update_program`).
 fn needed(model: &str) -> Vec<&'static File> {
@@ -390,8 +400,9 @@ impl State {
     }
 }
 
-/// The program while it runs: its input, its answers as they come, and when it was last asked.
+/// The program while it runs: which one, its input, its answers as they come, and when it was last asked.
 struct Running {
+    program: PathBuf,
     child: Child,
     input: ChildStdin,
     answers: Receiver<String>,
@@ -465,10 +476,39 @@ impl DeviceVoice {
         self.dir.join("models").join(file.name)
     }
 
-    /// Whether the program and this model are all here. Sizes are checked, not hashes: each was checked on arrival.
+    /// The program an update of Mobius left here, while the newer one is still on its way: the latest, if there are more.
+    fn earlier_program(&self) -> Option<PathBuf> {
+        let current = self.program_path();
+        let entries = std::fs::read_dir(&self.dir).ok()?;
+        let programs = entries.flatten().map(|e| e.path()).filter(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            name.starts_with("mobius-voice-") && !name.ends_with(".part") && *p != current && p.is_file()
+        });
+        programs.max_by_key(|p| program_version(p))
+    }
+
+    /// The program used now, and whether Mobius's voice is spoken from its earlier files. After an update what was here
+    /// goes on working until everything newer has arrived, so a voice never falls silent for a download.
+    fn in_use(&self) -> (PathBuf, bool) {
+        let current = self.program_path();
+        if current.is_file() && !self.had_nano() {
+            return (current, false);
+        }
+        match self.earlier_program() {
+            // The earlier files are read only by a program from before 0.8.0.
+            Some(earlier) if self.had_nano() && program_version(&earlier) < NANO_CHANGED => (earlier, true),
+            Some(earlier) if !current.is_file() => (earlier, false),
+            _ => (current, false),
+        }
+    }
+
+    /// Whether a program and this model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self, model: &str) -> bool {
-        self.program_path().is_file() && self.models_here(model)
+        let (program, before) = self.in_use();
+        // An earlier program may not know how to make a voice, so that waits for the newer one.
+        let knows = program == self.program_path() || ![NANO_ENCODER_MODEL, DESIGNER_MODEL].contains(&model);
+        program.is_file() && knows && (self.models_here(model) || before && model == NANO_MODEL)
     }
 
     /// Whether the files this model can't work without are here, whatever the program.
@@ -494,6 +534,22 @@ impl DeviceVoice {
         }
     }
 
+    /// Everything newer has arrived: the earlier program stops, once it has answered, and goes with its files.
+    fn switch(&self) {
+        if !self.program_path().is_file() || self.in_use().0 != self.program_path() {
+            return;
+        }
+        let mut slot = lock(&self.running);
+        if let Some(mut running) = slot.take_if(|r| r.program != self.program_path()) {
+            let _ = running.child.kill();
+            let _ = running.child.wait();
+        }
+        if self.models_here(NANO_MODEL) {
+            self.remove_nano_before();
+        }
+        self.remove_old_programs();
+    }
+
     /// Earlier builds of the program, left behind by an update: about 15 MB each.
     fn remove_old_programs(&self) {
         let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
@@ -508,7 +564,7 @@ impl DeviceVoice {
 
     /// After Mobius updates, a newer voice program is needed while the models are still here: it is fetched in
     /// the background (the models are not downloaded again), so listening and speaking carry on without anyone
-    /// setting them up again. Base voices added since Mobius's voice was set up are fetched the same way. Does
+    /// setting them up again, with the earlier program until then (`in_use`). Base voices added since Mobius's voice was set up are fetched the same way. Does
     /// nothing when it is all here or nothing is set up.
     pub fn update_program(self: &Arc<Self>) {
         if self.program.is_none() {
@@ -523,11 +579,12 @@ impl DeviceVoice {
             return;
         }
         if self.program_path().is_file() {
+            self.switch();
             return;
         }
         let here = LISTEN_MODELS.iter().chain(SPEAK_FAMILIES.iter()).find(|m| self.models_here(m));
         if let Some(model) = here {
-            let _ = self.setup(model);
+            let _ = self.fetch(model);
         }
     }
 
@@ -589,9 +646,7 @@ impl DeviceVoice {
         let spawned = std::thread::Builder::new().name("mobius-voice-setup".into()).spawn(move || {
             let state = match me.fetch_all(&model) {
                 Ok(()) => {
-                    if model == NANO_MODEL {
-                        me.remove_nano_before();
-                    }
+                    me.switch();
                     State::Ready
                 }
                 Err(Failure(message, offline)) => State::Failed { message, offline },
@@ -638,7 +693,6 @@ impl DeviceVoice {
                 std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).map_err(|e| Failure(format!("Mobius could not unpack the listening program: {e}"), false))?;
             }
             std::fs::rename(&part, self.program_path()).map_err(|e| Failure(format!("Mobius could not unpack the listening program: {e}"), false))?;
-            self.remove_old_programs();
         }
         for file in files {
             let part = self.dir.join("models").join(format!("{}.part", file.name));
@@ -725,6 +779,7 @@ impl DeviceVoice {
         let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, NANO_MODEL, NANO_ENCODER_MODEL, DESIGNER_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
         if !any_left {
             result = result.and(gone(&self.program_path()));
+            self.remove_old_programs();
         }
         match result {
             Ok(()) => {
@@ -743,9 +798,9 @@ impl DeviceVoice {
         }
     }
 
-    fn start(&self) -> Result<Running, String> {
+    fn start(&self, program: &Path) -> Result<Running, String> {
         let log = std::fs::File::create(self.dir.join("voice.log")).map_err(|e| format!("Mobius could not start listening: {e}"))?;
-        let mut command = Command::new(self.program_path());
+        let mut command = Command::new(program);
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
         #[cfg(windows)]
         {
@@ -785,18 +840,27 @@ impl DeviceVoice {
                 }
             }
         });
-        Ok(Running { child, input, answers, used: Instant::now() })
+        Ok(Running { program: program.to_owned(), child, input, answers, used: Instant::now() })
     }
 
     /// Sends one request and waits for its answer. The program is started if it isn't running, and stopped if it
     /// doesn't answer in time or goes away.
     fn ask(&self, request: &Value) -> Result<Value, String> {
+        self.ask_of(&self.in_use().0, request)
+    }
+
+    /// `ask`, of this program: another one still running is stopped first.
+    fn ask_of(&self, program: &Path, request: &Value) -> Result<Value, String> {
         let mut slot = lock(&self.running);
         if slot.as_mut().is_some_and(|r| r.child.try_wait().ok().flatten().is_some()) {
             *slot = None;
         }
+        if let Some(mut other) = slot.take_if(|r| r.program != program) {
+            let _ = other.child.kill();
+            let _ = other.child.wait();
+        }
         if slot.is_none() {
-            *slot = Some(self.start()?);
+            *slot = Some(self.start(program)?);
         }
         let Some(running) = slot.as_mut() else { return Err("The listening program could not start.".into()) };
         let id = request["id"].clone();
@@ -1091,9 +1155,14 @@ impl DeviceVoice {
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
         let mut request = json!({ "id": id, "op": "speak", "text": text, "voice": sid, "speed": speed, "out": path(out.clone()) });
+        let (program, before) = self.in_use();
         if family == NANO_MODEL {
             let f = |n: usize| path(self.file_path(&NANO[n].file));
             request["nano"] = json!({ "embeddings": f(0), "language": f(1), "before": f(2), "step": f(3), "after": f(4), "tokenizer": f(6) });
+            if before {
+                let b = |n: usize| path(self.dir.join("models").join(NANO_BEFORE[n]));
+                request["nano"] = json!({ "embed": b(0), "lm": b(1), "decoder": b(2), "tokenizer": f(6) });
+            }
             // The Studio voice, or the base voice chosen (its number, from 1, in `NANO_VOICES`).
             let speaker = usize::try_from(sid).ok().and_then(|n| n.checked_sub(1)).and_then(|n| NANO_VOICES.get(n)).map_or_else(|| f(7), |v| path(self.file_path(&v.file)));
             let speaker = mine.map_or(speaker, path);
@@ -1126,7 +1195,11 @@ impl DeviceVoice {
             request["kokoro"] = json!({ "model": path(self.file_path(model)), "voices": path(self.file_path(voices)), "tokens": path(self.file_path(tokens)), "lexicon": path(self.file_path(if british { gb } else { us })) });
         }
         let started = Instant::now();
-        let answer = self.ask(&request);
+        let answer = self.ask_of(&program, &request);
+        // The newer program took over while this waited: asked again, of that one.
+        if answer.is_err() && self.in_use().0 != program {
+            return self.speak(text, voice, speed);
+        }
         // How long it took and what listening back found, never what was said.
         if let Ok(v) = &answer {
             let heard = if request.get("check").is_some() { format!("listened back: takes {}, slips {}", v["takes"], v["slips"]) } else { "not listened back".to_owned() };
@@ -1539,6 +1612,89 @@ mod tests {
         assert!(!voice.had_nano());
         assert_eq!(voice.remove(NANO_MODEL)["ok"], true);
         assert!(NANO_BEFORE.iter().all(|f| !models.join(f).exists()), "removing the voice takes them too");
+    }
+
+    #[test]
+    fn what_was_here_goes_on_working_until_everything_newer_has_arrived() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = Arc::new(DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("http://127.0.0.1:9/p".into(), String::new()))));
+        let models = dir.path().join("models");
+        let exe = std::env::consts::EXE_SUFFIX;
+        let (older, old) = (dir.path().join(format!("mobius-voice-0.4.0{exe}")), dir.path().join(format!("mobius-voice-0.5.1{exe}")));
+        set_up(&voice, SPEAK_MODEL);
+        std::fs::remove_file(voice.program_path()).unwrap();
+        assert!(!voice.ready(SPEAK_MODEL), "no program at all");
+        std::fs::write(&older, b"old").unwrap();
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(dir.path().join(format!("{PROGRAM}.gz.part")), b"half").unwrap();
+        for f in NANO_BEFORE {
+            std::fs::write(models.join(f), "x").unwrap();
+        }
+        // Updated, offline: the download fails, and Kokoro and Mobius's voice still speak, with the program they had.
+        voice.update_program();
+        while voice.busy.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(voice.in_use(), (old.clone(), true));
+        assert!(voice.ready(SPEAK_MODEL) && voice.ready(NANO_MODEL));
+        assert_eq!(voice.status(NANO_MODEL)["state"], "ready", "nothing to set up again");
+        // The new program alone doesn't take over from a voice it can't speak yet.
+        std::fs::write(voice.program_path(), b"new").unwrap();
+        voice.switch();
+        assert_eq!(voice.in_use(), (old.clone(), true));
+        assert!(old.exists() && models.join(NANO_BEFORE[0]).exists());
+        // Everything is here: it does, and what was there goes.
+        set_up(&voice, NANO_MODEL);
+        voice.switch();
+        assert_eq!(voice.in_use(), (voice.program_path(), false));
+        assert!(voice.ready(SPEAK_MODEL) && voice.ready(NANO_MODEL));
+        assert!(!old.exists() && !older.exists() && NANO_BEFORE.iter().all(|f| !models.join(f).exists()));
+    }
+
+    /// `MOBIUS_VOICE_BEFORE`: program 0.5.1, `MOBIUS_NANO_BEFORE`: the folder of its files; and the programs and files of now.
+    #[test]
+    #[ignore = "needs both voice programs and their files"]
+    fn a_voice_speaks_from_its_earlier_files_and_then_from_the_new_ones() {
+        let from = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let (now, before) = (from("MOBIUS_NANO_FILES"), from("MOBIUS_NANO_BEFORE"));
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("p".into(), String::new())));
+        let models = dir.path().join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let old = dir.path().join(format!("mobius-voice-0.5.1{}", std::env::consts::EXE_SUFFIX));
+        std::fs::copy(from("MOBIUS_VOICE_BEFORE"), &old).unwrap();
+        for f in NANO_BEFORE {
+            std::fs::copy(Path::new(&before).join(f), models.join(f)).unwrap();
+        }
+        let (kept, new): (Vec<&File>, Vec<&File>) = NANO.iter().map(|l| &l.file).partition(|f| f.name.ends_with(".nanovoice") || f.name == "nano-tokenizer.json");
+        for f in kept {
+            std::fs::copy(Path::new(&now).join(f.name), voice.file_path(f)).unwrap();
+        }
+        voice.set_tune(&json!({ "mood": "calm", "pitch": -1.0 }));
+        let first = voice.speak("The earlier voice is still here.", NANO_VOICE, 1.0);
+        assert_eq!(first["ok"], true, "{first}");
+        assert_eq!(lock(&voice.running).as_ref().map(|r| r.program.clone()), Some(old.clone()));
+        std::fs::copy(from("MOBIUS_VOICE_PROGRAM"), voice.program_path()).unwrap();
+        for f in new {
+            std::fs::copy(Path::new(&now).join(f.name), voice.file_path(f)).unwrap();
+        }
+        voice.switch();
+        assert!(!old.exists() && lock(&voice.running).is_none());
+        let then = voice.speak("And now the new one speaks.", NANO_VOICE, 1.0);
+        assert_eq!(then["ok"], true, "{then}");
+        assert_eq!(lock(&voice.running).as_ref().map(|r| r.program.clone()), Some(voice.program_path()));
+    }
+
+    #[test]
+    fn an_earlier_program_is_not_asked_for_what_it_may_not_know() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), None);
+        set_up(&voice, DESIGNER_MODEL);
+        assert!(voice.ready(DESIGNER_MODEL));
+        std::fs::rename(voice.program_path(), dir.path().join(format!("mobius-voice-0.7.0{}", std::env::consts::EXE_SUFFIX))).unwrap();
+        assert!(!voice.ready(DESIGNER_MODEL));
+        assert_eq!(program_version(Path::new("mobius-voice-0.10.2.exe")), [0, 10, 2]);
+        assert!(program_version(&voice.program_path()) >= NANO_CHANGED);
     }
 
     #[test]
