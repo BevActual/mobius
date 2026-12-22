@@ -237,7 +237,10 @@
 .settings-side .settings-search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-md); color: var(--ink); outline: none; }
 .settings-side .settings-search input::placeholder { color: var(--muted); }
 .settings-side .settings-search input::-webkit-search-cancel-button { display: none; }
-.settings-nav-icon { flex: none; width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.settings-nav-icon { flex: none; box-sizing: border-box; width: 18px; height: 18px; padding: 3px; border-radius: 26%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.settings-link .settings-nav-icon { width: 26px; height: 26px; padding: 5px; }
+/* Windows' contrast themes take the tile away, so the icon is a line drawing in their text colour. */
+@media (forced-colors: active) { .settings-nav-icon { stroke: CanvasText; } }
 .settings-side .settings-search input:focus, .settings-side .settings-search input:focus-visible { border: 0; box-shadow: none; outline: none; }
 /* Search results: one card of rows, each its name, where it is in grey, and its line. */
 .settings-page .settings-column > .slist { margin-top: var(--sp-4); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised, var(--paper)); overflow: hidden; list-style: none; }
