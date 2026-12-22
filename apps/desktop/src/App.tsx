@@ -22,6 +22,7 @@ import { ConversationSidebar, type SideMode } from './ConversationSidebar';
 import { HomeBar } from './HomeBar';
 import { ActivityPage, ActivitySidebar, activitySub, useActivityFeed } from './ActivityApp';
 import { AgentPage, agentWhen, useSchedules, type AgentView } from './AgentPage';
+import { useFreshCallback } from './useFreshCallback';
 import { useBookmarks } from './useBookmarks';
 import { useArchive } from './useArchive';
 import { useBots } from './useBots';
@@ -3156,7 +3157,7 @@ export function App() {
   const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
   const onOneBar = newLook && NEW_LOOK_APPS.has(app) && !settingsOpen && !split && other === null;
   // The open app's own tools, by name (the one-row bar shows only a few of them).
-  useLauncherSource({ app: onOneBar ? app : 'agent', find: (query) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []) });
+  const findTool = useFreshCallback((query: string) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [onOneBar, app]);
   /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */
   const askFromBox = (question: string, words: string | null) => {
     const here = hereOf(surface);
@@ -4036,6 +4037,7 @@ export function App() {
         recent={launcherOpen ? recentItems() : []}
         onOpenRecent={launch.openRecent}
         find={launch.find}
+        tools={findTool}
         scopeTo={launcherScope}
         recentIn={launcherRecentIn}
         makeIn={launcherMakeIn}

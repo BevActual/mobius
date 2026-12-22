@@ -686,7 +686,9 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
   // The rest are found by name.
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(typeof name === 'string' ? name : name.source.replace(/[^\w ]/g, ''));
-  const found = shell.getByRole('option').filter({ hasText: typeof name === 'string' ? name.replace(/…$/, '') : name, hasNotText: /“/ }).first();
+  // Its row begins with its name; a setting or a page may only mention it.
+  const begins = typeof name === 'string' ? new RegExp(`^${name.replace(/…$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : name;
+  const found = shell.getByRole('option').filter({ hasText: begins, hasNotText: /“/ }).first();
   if (await found.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await found.click(); return; }
   throw new Error(`No tool called ${String(name)} in the bar or its menus`);
 }

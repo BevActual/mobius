@@ -44,23 +44,27 @@ Longer documents, with an outline and comments.
 - **A page to write on**, straight on the window's white: headings, lists, checklists, tables, pictures and links to
   other documents, kept as Markdown. Under the title a quiet line says when it was edited and how many words it has;
   click the count for characters or reading time, or select some text to count just that.
-- **The toolbar** has the paragraph style (**Body ⌄**, or Ctrl+Alt+0 to 3 from the keyboard), **B**, **I** and **U**, then a bulleted list, a table and a
-  link, then **Share**. While you are in a table, its button has the rows and columns. The window's **⋯** opens on
-  the **Docs** menu with the rest: numbered lists, checklists, quotes, strikethrough and code; Insert (table, picture,
-  divider, code block); Mobius's writing tools; the margin's comments; the outline; earlier versions; and a serif font.
-- **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (Show the outline in the Docs menu, or the View menu): the document's headings, the one you are reading marked.
+- **The bar** has three tools, all icons; rest the pointer on one for its name and keys. **Add** (+) puts in a picture,
+  a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
+  **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
+- **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
+  Describe, Caption and Replace; a table has its rows and columns.
+- **The document's name** at the top left is its menu: rename, duplicate, move, page setup, versions, open a Word file.
+- **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
+- **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
   Click one to go there.
-- **Comments** in the Comments panel on the right, beside the outline (Document options, Show comments). **Ask Mobius** on a comment and its answer comes back in the thread; open comments are
-  sent along with the document when you ask Mobius about it.
-- **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes is one dashed block
+- **Comments** stand beside the words they are about, and the page makes room for them only while there are some. The
+  button at the top right says how many wait. **Ask Mobius** on a comment and its answer comes back in the thread; open
+  comments are sent along with the document when you ask Mobius about it.
+- **Mobius's writing tools** work on the selection or the whole document. Each change Mobius makes has a colored edge
   in the page where it is, with the words it took out struck through, and its own **Discard**, **Try another** and
   **Keep**.
-- **Editing, Suggesting and Viewing**, from the mode's name in the toolbar. In **Suggesting**, what you type is
+- **Editing, Suggesting and Viewing**, under **Review**. In **Suggesting**, what you type is
   underlined and what you delete stays struck through, until you accept or reject it: right-click one, or use
-  **Accept all suggestions** or **Reject all suggestions** in the Docs menu. Suggestions are kept in the file as
+  **Accept all suggestions** or **Reject all suggestions** there. Suggestions are kept in the file as
   CriticMarkup (`{++added++}`, `{--removed--}`), which other Markdown tools read. **Viewing** only reads.
-- **Highlight** (Ctrl+Shift+H), **superscript** (Ctrl+.) and **subscript** (Ctrl+,) are on Home beside
-  strikethrough, and in the Docs menu. In the file they are `==words==`, `x^2^` and `H~2~O`, which Obsidian, Pandoc and
+- **Highlight** (Ctrl+Shift+H), **superscript** (Ctrl+.) and **subscript** (Ctrl+,) are beside
+  strikethrough in **Style**, or found with Ctrl+K. In the file they are `==words==`, `x^2^` and `H~2~O`, which Obsidian, Pandoc and
   many Markdown tools read.
 - **Insert** has a **Page break** (Ctrl+Enter, a dashed line on screen, `<!-- page break -->` in the file), a
   **Symbol…** sheet (find a dash, arrow, sign, Greek letter or currency by name; the ones you used come first) and

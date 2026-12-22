@@ -32,8 +32,6 @@ import { useFreshCallback } from './useFreshCallback';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
 
-/** One of the open app's own tools (App.tsx's source for the one-row bar), not a thing it holds. */
-const isTool = (item: FoundItem) => item.id.startsWith('tool-');
 /** What an app's search found, as a row. */
 const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${item.id}`, kind: 'item', app: item.app, label: item.label, detail: item.detail ?? appName(item.app), fields: item.fields, preview: item.preview, run: item.run, ...(item.show ? { show: item.show } : {}) });
 
@@ -124,6 +122,8 @@ interface Props {
   /** Items in every app that match what was typed (notes, threads, events, files), best first. A promise when some
    *  sources answer later: what was found before stays until it comes, with a thin line under the field meanwhile. */
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
+  /** The open app's own tools that fit what was typed (App.tsx, from the one-row bar): known at once, unlike `find`. */
+  tools?: (query: string) => readonly FoundItem[];
   /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
   /** Opens Settings at a setting found by name, as Raycast's settings search does. */
@@ -308,7 +308,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 );
 
 export function Launcher({
-  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find,
+  open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find, tools,
   places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -722,7 +722,7 @@ export function Launcher({
         run: () => onOpenApp(app.id),
       })),
       // The open app's own tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
-      ...findNow(typed).filter(isTool).map<LauncherItem>(itemRow),
+      ...(tools?.(typed) ?? []).map<LauncherItem>(itemRow),
       // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
       // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
       // that is no app) is not taken for Docs' Typeface.
@@ -740,7 +740,7 @@ export function Launcher({
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
       // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
       // of opening it again.
-      ...findNow(typed).filter((item) => !isTool(item) && !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow),
+      ...findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',
@@ -754,7 +754,7 @@ export function Launcher({
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),
     ];
-  }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, widgets, tasks, onStartTask, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
+  }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, tools, places, now, inlineAnswer, askInline, onContinue, home, widgets, tasks, onStartTask, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
   const [choices, setChoices] = useState<Choices>(() => (typeof window === 'undefined' ? {} : readChoices()));
   // Nothing in your apps matched the words: the fallbacks chosen, in their order, take the place of Ask alone.
   const withFallbacks = useFreshCallback((list: LauncherItem[], text: string): LauncherItem[] => {
