@@ -9025,7 +9025,7 @@ pub fn first_preferences(on_device: bool) -> Value {
     if on_device {
         start["listenWith"] = json!("device");
         start["listenFallback"] = json!("chat");
-        // Speaking on this computer too: nothing is read aloud until the person presses Listen (readAloud stays off).
+        // Speaking on this computer too: nothing is read aloud until the person speaks first or presses Listen (speakReplies stays automatic).
         start["speakWith"] = json!("device");
     }
     start
