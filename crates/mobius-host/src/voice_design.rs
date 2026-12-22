@@ -109,6 +109,9 @@ pub fn design(description: &str) -> Value {
     let base = character.and_then(|c| NANO_VOICES.iter().filter(fits).find(|v| v.id == c.1)).or(base);
     let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({})", v.label, if v.woman { "woman" } else { "man" })));
     let mut summary = format!("Starting from {name}");
+    if let Some((set, ..)) = character {
+        summary.push_str(&format!(", as a {}", set[0]));
+    }
     if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
         summary.push_str(&format!(", {mood}"));
     }

@@ -559,6 +559,12 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await expect.poll(() => saved().speakTune).toEqual(tune);
   await box().getByRole('button', { name: 'Remove Grandad' }).click();
   await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveCount(0);
+  // A kind of character brings its effects.
+  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
+  await box().getByRole('button', { name: 'Make it' }).click();
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Victor');
+  await expect(box().getByText('as a villain', { exact: false })).toBeVisible();
+  await expect.poll(() => saved().speakTune).toMatchObject({ mask: 0.7, breathing: 0.7, pitch: -4 });
 });
 
 test('search at the top of the sidebar finds settings by their old names too', async () => {
