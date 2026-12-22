@@ -82,6 +82,11 @@ a list down the left side, one to a line with its whole name.
   (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
 - Ctrl+Tab works with the list hidden.
 
+**One left panel** (Andrew, 22 December 2026). The open work and the app's own list read as one panel: they sit on the
+window's frame with one line between them, in the same row size and colour, and the work beside them is the only card.
+Opening Settings, the list moves into the column of Settings' sections at once, even while the app's own column is still
+sliding away (`sideSlots` in `ui/AppFrame.tsx`: the newest place has the list).
+
 Against the row: names are whole at any count and the 34 px row is given back, but the app's own list has less
 height.
 
