@@ -1173,7 +1173,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             />,
             document.body,
           )}
-          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} />
+          <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} onHome={!!desk && configured && state.items.length === 0} />
           {queue.items.length > 0 && (
             <QueuePanel
               queue={queue}

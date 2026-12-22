@@ -101,7 +101,7 @@ export type Permission = 'each' | 'review' | 'apply' | 'auto';
 export interface PermissionInfo { id: Permission; name: string; short: string; hint: string; approval: Exclude<ApprovalModeChoice, 'off'> }
 
 export const PERMISSIONS: readonly PermissionInfo[] = [
-  { id: 'each', name: 'Ask me first', short: 'Ask first', hint: 'Mobius asks before every step', approval: 'manual' },
+  { id: 'each', name: 'Ask me first', short: 'Ask me', hint: 'Mobius asks before every step', approval: 'manual' },
   { id: 'review', name: 'Show me first', short: 'Show me', hint: 'You see each change, then keep it or not', approval: 'propose' },
   { id: 'apply', name: 'Go ahead', short: 'Go ahead', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
   { id: 'auto', name: 'Auto', short: 'Auto', hint: 'Runs on its own in apps you switched on', approval: 'smart' },

@@ -260,7 +260,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
       <ul role="list" className="settings-card settings-links">
         {under.map((item) => (
           <li key={item.id}>
-            <button type="button" className="settings-link" aria-label={item.label} onClick={() => go(item.id)}>
+            <button type="button" className="settings-link" onClick={() => go(item.id)}>
               <SectionIcon id={item.id} />
               <span className="settings-link-words">
                 <span className="srow-title">{item.label}</span>

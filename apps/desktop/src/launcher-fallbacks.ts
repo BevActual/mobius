@@ -13,7 +13,7 @@ export interface FallbackChoice { id: FallbackId; on: boolean }
 
 export const BUILT_IN_FALLBACKS: ReadonlyArray<{ id: FallbackId; label: string; description: string }> = [
   { id: 'ask', label: 'Ask Mobius', description: 'Ask the words as a question; a short one is answered right in the launcher.' },
-  { id: 'task', label: 'Start a task', description: 'Hand the words to Mobius as a task that runs in the background, with its progress here and in the Inbox. Ctrl+Enter does it whatever matches.' },
+  { id: 'task', label: 'Start a task', description: 'Hand the words to Mobius as a task that runs in the background, with its progress here and on Home. Ctrl+Enter does it whatever matches.' },
   { id: 'web', label: 'Search the web', description: 'Open a search for the words in the Browser, with the search engine chosen below.' },
 ];
 

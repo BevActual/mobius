@@ -17,7 +17,7 @@ export function jobState(c: ConversationInfo, background: ReadonlySet<string>): 
  * Running jobs (docs/design/mobius-agent.md, "The panel"): the work Mobius is doing in other chats, listed under this
  * one, each with Stop and a press to open it. No tabs: it is a short list, and gone when nothing else runs.
  */
-export function RunningJobs({ conversations, open, onOpen }: { conversations: readonly ConversationInfo[]; open: string; onOpen: (id: string) => void }) {
+export function RunningJobs({ conversations, open, onOpen, onHome = false }: { conversations: readonly ConversationInfo[]; open: string; onOpen: (id: string) => void; /** Home lists the same work itself, so only the words for screen readers stay. */ onHome?: boolean }) {
   const jobs = runningElsewhere(conversations, open);
   // A stopped row goes with the focus on it: the next row's Stop, or the message box, takes it.
   const list = useRef<HTMLUListElement>(null);
@@ -41,7 +41,7 @@ export function RunningJobs({ conversations, open, onOpen }: { conversations: re
   return (
     <>
     {status}
-    {jobs.length > 0 && <section className="msg-queue running-jobs" aria-label="Running jobs">
+    {!onHome && jobs.length > 0 && <section className="msg-queue running-jobs" aria-label="Running jobs">
       <div className="msg-queue-head">
         <span className="msg-queue-title" aria-hidden="true">{jobs.length === 1 ? 'Also running' : `Also running · ${jobs.length}`}</span>
       </div>
