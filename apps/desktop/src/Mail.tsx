@@ -1366,7 +1366,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
-              : count > 0 && <p className="mail-reading-idle">↑ ↓ or J K to open a message</p>}
+              : count > 0 && <p className="mail-reading-idle">Choose a message to read it here</p>}
         {laterFor && <LaterPicker onPick={pickLater} onClose={() => {
           // Closed without a choice: the keys go back to the row it was for.
           const id = laterFor;

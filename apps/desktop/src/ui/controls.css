@@ -43,6 +43,8 @@
   border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: default;
 }
 .ui-icon-button svg { width: var(--icon-size); height: var(--icon-size); }
+.ui-icon-button[data-text] { width: auto; min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-1); gap: var(--sp-1); display: inline-flex; align-items: center; white-space: nowrap; color: var(--ink); }
+.ui-icon-button-text { font-size: var(--fs-sm); line-height: 1; }
 .ui-icon-button:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); color: var(--ink); }
 .ui-icon-button:active, .ui-icon-button[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .ui-icon-button[data-danger]:hover { color: var(--red); }

@@ -1601,24 +1601,43 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: 'Quick fix…', keys: `${mod}.`, disabled: !smart && !(onFix && problem), run: back(() => void quickFix(point)) },
         ...(onHistory ? [{ label: 'File history', run: back(() => onHistory()) }] : []),
         ...(onLocalHistory ? [{ label: 'Local history', run: back(() => onLocalHistory()) }] : []),
-        ...(smart ? [{ label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) }] : []),
-        ...(smart ? [{ label: 'Inlay hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) }] : []),
-        ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
-        ...(emmetMode ? [{ label: 'Emmet (Tab expands)', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
-        { label: 'Fit indent on paste', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
-        { label: 'Minimap', checked: mapOn, run: back(() => setMapOn(!mapOn)) },
-        { label: 'Word wrap', keys: IS_MAC ? '⌥Z' : 'Alt+Z', checked: wrapOn, run: back(() => setWrapOn(!wrapOn)) },
-        { label: `Larger text (${stepCodeFont(fontSize, 1)})`, keys: `${mod}=`, disabled: stepCodeFont(fontSize, 1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, 1))) },
-        { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Format selection', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat || primary.anchor === primary.head, run: back(() => void format(true)) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
-        ...(lsp?.status.kind === 'server' ? [{ label: 'Organize imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
         { action: 'copy', keys: `${mod}C`, run: back(() => document.execCommand('copy')) },
         { action: 'paste', keys: `${mod}V`, run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) apply(insertText(doc.current, t), 'paste'); }).catch(() => setNote('Paste with the keys here'))) },
         { label: 'Toggle comment', keys: `${mod}/`, separated: true, run: back(() => apply(editEach(doc.current, (sel, t) => toggleComment(t, selFrom(sel), selTo(sel), lang, extras?.comments ?? undefined)), 'comment')) },
+      ],
+    });
+  };
+  /** Options in the status line: the editor's switches in one list, in the words Settings has for them. */
+  const openOptions = (e: ReactMouseEvent) => {
+    const at = e.currentTarget.getBoundingClientRect();
+    const mod = IS_MAC ? '⌘' : 'Ctrl+';
+    const [larger, smaller] = [stepCodeFont(fontSize, 1), stepCodeFont(fontSize, -1)];
+    setMenu({
+      x: at.left,
+      y: at.top,
+      label: 'Editor options',
+      items: [
+        ...(lsp ? [{ label: 'Mobius suggests as you type', checked: lsp.suggestOn, run: back(() => { suggestTold.current = false; lsp.setSuggestOn(!lsp.suggestOn); }) }] : []),
+        { label: 'Vim keys', checked: vimOn, run: back(() => setVimOn(!vimOn)) },
+        ...(emmetMode ? [{ label: 'Emmet', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
+        { label: 'Fit pasted lines to the indent', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
+        ...(lsp?.canFormat ? [{ label: 'Format on save', checked: lsp.formatOnSave, run: back(() => lsp.setFormatOnSave(!lsp.formatOnSave)) }] : []),
+        ...(lsp?.status.kind === 'server' ? [{ label: 'Sort imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
+        { label: 'Word wrap', keys: IS_MAC ? '⌥Z' : 'Alt+Z', checked: wrapOn, separated: true, run: back(() => setWrapOn(!wrapOn)) },
+        { label: 'Minimap', checked: mapOn, run: back(() => setMapOn(!mapOn)) },
+        ...(tracked && window.mobius.code?.blame ? [{ label: 'Line blame', checked: blameOn, run: back(() => setBlameOn(!blameOn)) }] : []),
+        ...(smart ? [
+          { label: 'Reference counts', checked: lensOn, run: back(() => setLensOn(!lensOn)) },
+          { label: 'Type and parameter hints', checked: hintsOn, run: back(() => setHintsOn(!hintsOn)) },
+          { label: 'Colours from the language server', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) },
+        ] : []),
+        { label: `Larger text (${larger})`, keys: `${mod}=`, separated: true, disabled: larger === fontSize, run: back(() => setFontSize(larger)) },
+        { label: `Smaller text (${smaller})`, keys: `${mod}-`, disabled: smaller === fontSize, run: back(() => setFontSize(smaller)) },
       ],
     });
   };
@@ -2412,7 +2431,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         {mapShown && <CodeMinimap view={{ top: view.top, height: view.height, content: height, line: LINE, rows: rows.length }} rows={rows} colour={mapColour} tab={TAB} found={foundLines} onScroll={(top) => { if (scroller.current) scroller.current.scrollTop = top; }} />}
         <div className="ed-ruler" role="presentation" title="Overview: problems, found words, changes and the cursor (click to go there)" onMouseDown={rulerClick}>{rulerMarks}</div>
       </div>
-      <footer className="code-status" aria-label="Where the cursor is">
+      <footer className="code-status" aria-label="Where the cursor is" data-formats={lsp?.canFormat || undefined}>
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>
         {vimOn && <span className="code-status-vim" role="status" aria-label="Vim mode">{vimStatus(vimMode, vimPending)}</span>}
         {note && <span role="status" className="code-status-note">{note}</span>}
@@ -2422,16 +2441,6 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             <span className="code-status-err" aria-hidden="true" />{lsp.counts.errors}
             <span className="code-status-warn" aria-hidden="true" />{lsp.counts.warnings}
           </button>
-        )}
-        {lsp?.canFormat && (
-          <button type="button" className="code-status-btn" aria-pressed={lsp.formatOnSave} title={`Format this file${lsp.formatter ? ` with the project's ${lsp.formatter}` : ''} each time it is saved (Shift+Alt+F formats now)`} onClick={() => lsp.setFormatOnSave(!lsp.formatOnSave)}>Format on save</button>
-        )}
-        <button type="button" className="code-status-btn" aria-pressed={vimOn} title="Vim keys: Normal, Insert and Visual modes (Esc, i, v), motions, operators and : commands" onClick={() => { setVimOn(!vimOn); input.current?.focus({ preventScroll: true }); }}>Vim</button>
-        {tracked && window.mobius.code?.blame && (
-          <button type="button" className="code-status-btn" aria-pressed={blameOn} title="Show who last changed the cursor's line, when and why, at the line's end (from git)" onClick={() => setBlameOn(!blameOn)}>Blame</button>
-        )}
-        {lsp && (
-          <button type="button" className="code-status-btn" aria-pressed={lsp.suggestOn} title="Suggest code as you type, from the model running on this computer (a coder model, such as Qwen2.5-Coder). Tab takes a suggestion, Ctrl+Right a word of it, Esc puts it away." onClick={() => { suggestTold.current = false; lsp.setSuggestOn(!lsp.suggestOn); }}>Suggestions</button>
         )}
         {lsp?.status.kind === 'failed' && (
           <span className="code-status-missing" title={`${lsp.status.program} would not start: ${lsp.status.message}`}>
@@ -2446,6 +2455,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         )}
         <span title={lsp?.status.kind === 'server' ? `Language smarts from ${lsp.status.server}` : grammar ? `Colours from ${grammar.extension}` : undefined}>{langName(path) === 'Plain text' && extras ? extras.language.charAt(0).toUpperCase() + extras.language.slice(1) : langName(path)}</span>
         <span title={code.style.tabs || code.style.size !== 2 || code.style.trimTrailing || code.style.finalNewline !== null ? 'From the project’s .editorconfig' : undefined}>{code.style.tabs ? 'Tab size' : 'Spaces'}: {TAB}</span>
+        <button type="button" className="code-status-btn code-status-options" aria-haspopup="menu" title="Vim keys, suggestions, word wrap, line blame and the editor's other switches" onClick={openOptions}>Options</button>
       </footer>
     </div>
   );
