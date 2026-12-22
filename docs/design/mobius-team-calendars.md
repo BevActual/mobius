@@ -1,6 +1,6 @@
 # Shared team calendars
 
-Status: design. The Builder builds it now. This is item 3 of Andrew's order (2026-12-11 11:31 UTC "Go ahead"):
+Status: built. This was item 3 of Andrew's order (2026-12-11 11:31 UTC "Go ahead"):
 Office round trip, chat and meetings, **shared calendars**, then server-run agent jobs. The Apps lead builds the
 Calendar screens on the bridge described here.
 

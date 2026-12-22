@@ -1,6 +1,6 @@
 # Team chat and meetings on a Mobius server
 
-Status: design, for the Builder to build now (item 2 of Andrew's order, 2026-12-11 11:31 UTC "Go ahead" on
+Status: built; what follows is in [our own chat and calls](own-chat-and-calls.md) (this was item 2 of Andrew's order, 2026-12-11 11:31 UTC "Go ahead" on
 `research/what-people-want.md`: Office round trip, **chat and meetings**, shared calendars, server-run agent jobs).
 The Apps lead builds the Messages screens on top of the bridge described here.
 

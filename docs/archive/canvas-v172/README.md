@@ -3,7 +3,7 @@
 > Copied from the claude.ai design canvas "Mobius" on 14 November 2026, when the project moved to the repo. The canvas was
 > the design prototype of the shell and every app. It led the code until 10 November, then paused at v172 as a reference.
 > Since then the app has led, and the style it used (an Apple, HIG-inspired look) has been replaced by
-> [Instrument](../instrument.md). Don't work from it.
+> [Instrument](../../design/instrument.md). Don't work from it.
 
 ![The canvas prototype at v172: Home as a desk of live cards, with the explainer on the right](home.png)
 

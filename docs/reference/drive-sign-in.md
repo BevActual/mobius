@@ -164,7 +164,7 @@ person can still put in their own ID in Settings, for a company that registers i
 - adds "Open from Google Drive" in Files: Google's picker, then open, copy in and save back the files picked;
 - adds Google and Microsoft sign-in to Calendar, then Mail.
 
-Until an ID arrives, each of those waits, and the [build plan](build-plan.md#drives) says so.
+Until an ID arrives, each of those waits.
 
 ## Sources
 

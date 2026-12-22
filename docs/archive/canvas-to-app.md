@@ -30,7 +30,7 @@ Still different from the canvas after steps 1 to 4: Profile, All apps and Settin
 
 | What | Role | State |
 | --- | --- | --- |
-| [Mobius canvas](../design/canvas-v172/README.md) | The design prototype of the shell and every app. It led the code until 10 November; now the app leads. | Paused at v172 (agent panel in an Apple, HIG-inspired style), kept for reference |
+| [Mobius canvas](canvas-v172/README.md) | The design prototype of the shell and every app. It led the code until 10 November; now the app leads. | Paused at v172 (agent panel in an Apple, HIG-inspired style), kept for reference |
 | This document | The build plan and its status. | Current |
 | [Rival agents and target apps](../reference/rival-agents.md) | Which apps to measure Mobius against (Mail, Browser, Studio deep) and lessons from Hermes, Claude, ChatGPT/Atlas, Copilot, Comet and Manus. | Research, 10 November |
 | [Apps: the bar for each, and the order](../reference/app-bar.md) | The five-part bar every app has to meet, and the order to bring them up to it, Notes first. | Current, 10 November. The app-by-app work follows it. |

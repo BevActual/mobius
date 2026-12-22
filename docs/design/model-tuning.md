@@ -1,6 +1,6 @@
 # Better models for Mobius: what to take from Unsloth, steering and weight editing
 
-Status: proposal, 27 November 2026. Asked by Andrew: "look into stuff like this and adapt it for what would make Mobius
+Status: proposal, 27 November 2026; one experiment was run and no trainer is built. Asked by Andrew: "look into stuff like this and adapt it for what would make Mobius
 useful" (Unsloth, Heretic, and the newer ways people change what a model does, down to editing its weights).
 
 ## The short version

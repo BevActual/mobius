@@ -464,7 +464,7 @@ The frame holds and the app shapes its tools. This draws the line, so app thread
 
 ### A new app, or part of one that exists
 
-The build plan's test decides whether something becomes an app or folds into one (docs/reference/build-plan.md, "A new app, or part of one that exists"). For design, both routes are held to the same frame:
+[Shaping Mobius](shaping-mobius.md#the-rule-app-or-feature) decides whether something becomes an app or folds into one. For design, both routes are held to the same frame:
 
 - **A new app** starts in Instrument from its first screen. It uses the frame and the shared top bar, declares its own panels and their docks, and uses controls from the library only. Where the library lacks a control, the Design lead adds it there; the app never draws its own. It answers Mobius with the same dashed marks and Keep bar as every other app.
 - **A folded-in feature** lives in its host as a view (beside the host's other views in the view switch), a mode, or one of the host's panels. It doesn't add a second toolbar row or crowd the host's toolbar: its controls go in the middle slot only while its view is open, and lower-priority ones fold into the ⋯ menu.
@@ -565,12 +565,13 @@ This follows Claude Code's ladder, in plain words. It only matters in modes that
 | Ask each time | Reading only | Every change, before it's made |
 | Review changes (default) | Changes in the app you're in. They land dashed and wait for Keep or Discard. | Anything in another app, and the always-ask list |
 | Apply changes | Changes in the app you're in, kept at once, with Undo and Rewind | Anything in another app, and the always-ask list |
-| Auto | Everything, in any app you've switched on, with a safety check on each action | Only the always-ask list |
+| Auto | Everything, in any app you've switched on, with a safety check on each action | Most of the always-ask list, except as below |
 
-Three things hold at every level:
+Three things hold:
 
-1. **The always-ask list never goes away.** Paying, sending, deleting for good and running commands ask every time, even
-   in Auto. You can add to the list but not remove these four.
+1. **There is an always-ask list.** With the first three permissions, paying, sending, deleting for good and running
+   commands ask every time. Auto and Run everything loosen it, and only the person can turn those on. The exact list and
+   both exceptions are in [What always asks](../guide/working-with-mobius.md#what-always-asks).
 2. **"Never" rules win.** If you've said Mobius may never touch something (a folder, an account, an app), no mode or
    permission overrides it.
 3. **Everything can be undone that can be.** Rewind works at every level. Auto is not a way to skip the record in
@@ -891,8 +892,8 @@ count at the trailing edge in tabular figures.
 | Person | Grey initials | Role or address | A count, such as "3 emails" |
 
 Anything Mobius proposed or changed carries the dashed Mobius edge in every form, inset 3px with 8px corners in a list,
-and its card's kind line says "changed by Mobius". Mock: `instrument/mobius-shared-objects.jpg`. The two-axis pad's mock
-is `instrument/mobius-xy-pad.jpg`.
+and its card's kind line says "changed by Mobius". Mock: `mocks/img/mobius-shared-objects.jpg`. The two-axis pad's mock
+is `mocks/img/mobius-xy-pad.jpg`.
 
 | Thing | Where else it shows up | Rule |
 | --- | --- | --- |

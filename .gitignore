@@ -10,3 +10,7 @@ crates/mobius-shell/gen
 target-side
 screenshots
 apps/desktop/screens
+apps/desktop/shots
+# Pictures and scripts made while checking a change
+/apps/desktop/*.png
+/apps/desktop/scripts/_scratch-*

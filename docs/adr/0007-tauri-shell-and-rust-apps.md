@@ -1,7 +1,8 @@
 # ADR 0007: Tauri shell, Rust apps, CEF for the browser
 
 Status: accepted. Supersedes the shell decision in ADR 0001. The Rust-core rule of ADR 0003 now applies to the whole
-application, not only the agent.
+application, not only the agent. Changed by [ADR 0009](0009-chromium-draws-the-window.md): Chromium now draws Mobius's own
+window on Windows too, in its sandbox, and Tauri is to be left later.
 
 ## Context
 

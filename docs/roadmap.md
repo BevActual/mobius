@@ -5,10 +5,10 @@ promises or dates. Changes to it land in pull requests like any other doc.
 
 ## How we choose what's next
 
-- **Good first, and new when it earns its place.** The apps that exist come first, and using them for real work shows
-  what is missing. A new app is added when it makes sense or is needed; an idea that fits inside an app that exists
-  goes there instead.
-- **One look.** One design style, [Instrument](design/instrument.md), for every screen, in light and dark.
+- **Deeper before wider.** The apps that exist come first, and using them for real work shows what is missing. No new
+  apps are planned for now; an idea goes into an app that exists
+  ([the rule](design/shaping-mobius.md#the-rule-app-or-feature)).
+- **One look.** One [design guide](design/guide.md) for every screen, in light and dark.
 - **The person decides.** Every change the agent makes is reviewable and undoable.
 - **Built by using it.** Agents developing Mobius use Mobius itself, through the
   [driver](developers/driving-the-app.md), to find what to fix and improve.

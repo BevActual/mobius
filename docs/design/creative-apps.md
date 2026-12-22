@@ -3,7 +3,10 @@
 Andrew asked (29 November 2026) which apps Mobius should add down the line, what each is, why Mobius needs it, what
 it competes against, and what should be built into the apps Mobius already has instead. His decision the same day:
 **focus on the apps we have; new apps are explored later, and none is approved.** So this page leads with what to
-build into each existing app, then keeps the candidate new apps for later. It is a plan only.
+build into each existing app, then keeps the candidate new apps for later.
+
+> Since then he approved Part 2's apps (3, 8 and 9 December) and they are built: see [New apps](new-apps.md),
+> [Paint](paint.md), [Publish](publish.md), [Motion](motion.md) and [CAD](model.md). No further new apps are planned.
 
 ## How each idea is judged
 

@@ -17,7 +17,8 @@ By contributing you agree that your work is released under the [MIT license](LIC
   app is missing is added to the shared library, not built inside the app. See
   [Shared controls](docs/developers/shared-controls.md).
 - **The person decides.** Anything the agent changes must be reviewable and undoable. Sending, paying, deleting and
-  running commands always ask.
+  running commands ask first, unless the person has chosen Auto or Run everything
+  ([what always asks](docs/guide/working-with-mobius.md#what-always-asks)).
 - **Rust for everything that isn't interface.** Permissions, tools, storage and model providers live in the core. The
   interface is untrusted. See [Architecture](docs/developers/architecture.md).
 
@@ -48,7 +49,7 @@ covers the end-to-end suite.
 5. Make sure `npm test`, `npm run typecheck` and `npm run check:types` pass, then open a pull request that says what
    changed and why. Add screenshots, light and dark, for interface changes.
 6. Keep branches few and short-lived. A pull request is merged as soon as its checks pass and the result is in, so
-   open no more than two at a time, close a draft once another replaces it, and delete the branch when its pull request
+   push it once its checks pass on your computer, close a draft once another replaces it, and delete the branch when its pull request
    closes. Name it for its part: `app/<name>`, `shell/<part>`, `docs/…` or `fix/…`.
 
 A decision that is hard to reverse (a new process, a storage format, an outside service, a change to permissions) gets
