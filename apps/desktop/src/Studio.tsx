@@ -63,7 +63,7 @@ import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, ins
 import { PresetPicker } from './StudioPresets';
 import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
-import { StudioBar } from './StudioBar';
+import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
@@ -4139,7 +4139,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       <div className="studio-main">
         {(one || (view === 'arrange' && song.tracks.length > 0)) && (
           <header className="studio-arrange-head" data-over={one || undefined}>
-            {one ? <span className="studio-over-song">{readouts}{tapTempo}{keysAt}</span> : <h2 className="studio-arrange-title">Arrangement</h2>}
+            {one ? <span className="studio-over-song">{readouts}{tapTempo}<IconButton label="Metronome" title="Metronome (K)" pressed={click} icon={SONG_ICONS.metronome} onClick={() => setClick((c) => !c)} />{keysAt}</span> : <h2 className="studio-arrange-title">Arrangement</h2>}
             {view === 'arrange' && song.tracks.length > 0 && <span className="studio-arrange-tools">
               {/* Live's locator controls: back to the one before, set one at the playhead, on to the next. */}
               <span className="studio-locator-tools" role="group" aria-label="Locators">

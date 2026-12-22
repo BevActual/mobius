@@ -66,7 +66,9 @@ test('clips are played through the media address, added to the cut as shots, tri
   await shot.getByRole('textbox', { name: 'Out' }).fill('2.5');
   await shot.getByRole('textbox', { name: 'Out' }).press('Enter');
   await expect(shot.getByRole('textbox', { name: 'Out' })).toHaveValue('0:02.5');
+  await videoPart('Titles');
   await shot.getByRole('textbox', { name: 'Title' }).fill('Sunset');
+  await videoPart('Cut');
   await shot.getByRole('button', { name: 'Earlier' }).click();
   await expect.poll(() => saved().shots.map((s) => [s.clip, s.out, (s as { title?: string }).title ?? ''])).toEqual([['sunset.webm', 2.5, 'Sunset'], ['terrace.webm', 5, '']]);
   await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:07.5');

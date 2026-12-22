@@ -4,10 +4,10 @@ import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool,
 /**
  * Music's tools in the one-row bar (docs/design/guide.md, The top bar): Add makes a track, the transport stays put, and
  * the two places to work in, Session and Arrange, are words to switch between. What each has of its own follows. Where the
- * song is, its tempo, meter and key stand over the tracks (`studio-over`); exporting is at the end.
+ * song is, its tempo, the metronome, meter and key stand over the tracks (`studio-over`); exporting is at the end.
  */
 export type StudioView = 'session' | 'arrange';
-const ICONS = {
+export const SONG_ICONS = {
   play: <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M6.500 4.200v11.600L15.800 10z" /></svg>,
   pause: <svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M6 4.500h2.800v11H6zM11.200 4.500H14v11h-2.800z" /></svg>,
   stop: <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.500" y="5.500" width="9" height="9" rx="1" fill="currentColor" /></svg>,
@@ -41,22 +41,21 @@ export function StudioBar({ view, onView, overView, add, transport, automation, 
 }) {
   const t = transport;
   const fixed: BarTool[] = [
-    { label: 'Play', name: t.playing ? 'Pause' : 'Play', title: `${t.playing ? 'Pause' : 'Play'} (Space)`, icon: t.playing ? ICONS.pause : ICONS.play, run: t.onPlay },
-    { label: 'Stop', title: 'Stop (Enter)', icon: ICONS.stop, run: t.onStop },
-    { label: 'Record', title: 'Record (F9)', icon: ICONS.record, pressed: t.recording, disabled: !t.onRecord, run: t.onRecord ?? (() => undefined) },
+    { label: 'Play', name: t.playing ? 'Pause' : 'Play', title: `${t.playing ? 'Pause' : 'Play'} (Space)`, icon: t.playing ? SONG_ICONS.pause : SONG_ICONS.play, run: t.onPlay },
+    { label: 'Stop', title: 'Stop (Enter)', icon: SONG_ICONS.stop, run: t.onStop },
+    { label: 'Record', title: 'Record (F9)', icon: SONG_ICONS.record, pressed: t.recording, disabled: !t.onRecord, run: t.onRecord ?? (() => undefined) },
   ];
-  const rolling: BarTool[] = [
-    { label: 'Loop', title: 'Loop (L)', icon: ICONS.loop, pressed: t.loop, run: t.onLoop },
-    { label: 'Metronome', title: 'Metronome (K)', icon: ICONS.metronome, pressed: t.metronome, run: t.onMetronome },
-  ];
+  const loop: BarTool[] = [{ label: 'Loop', title: 'Loop (L)', icon: SONG_ICONS.loop, pressed: t.loop, run: t.onLoop }];
+  // The metronome stands beside the tempo, over the tracks; Ctrl+K finds it here too.
+  const metronome: BarTool = { label: 'Metronome', icon: SONG_ICONS.metronome, pressed: t.metronome, run: t.onMetronome };
   const own: BarTool[] = view === 'arrange'
-    ? [{ label: 'Automation', title: automation.on ? 'Hide automation (A)' : 'Automation: a line under each track for its volume, pan or sends (A)', icon: ICONS.automation, pressed: automation.on, run: automation.toggle }]
-    : [{ label: 'Session Record', title: sessionRecord.title, icon: ICONS.sessionRecord, pressed: sessionRecord.on, run: sessionRecord.run }];
+    ? [{ label: 'Automation', title: automation.on ? 'Hide automation (A)' : 'Automation: a line under each track for its volume, pan or sends (A)', icon: SONG_ICONS.automation, pressed: automation.on, run: automation.toggle }]
+    : [{ label: 'Session Record', title: sessionRecord.title, icon: SONG_ICONS.sessionRecord, pressed: sessionRecord.on, run: sessionRecord.run }];
   const playing: BarTool[] = [
-    { label: 'Capture', title: 'Capture (Shift+F9): turn what you just played on the chosen track into a clip, even if you weren’t recording', icon: ICONS.capture, disabled: !capture.ready, run: capture.run },
-    { label: 'Computer keyboard', title: keyboard.title, icon: ICONS.keys, pressed: keyboard.on, run: keyboard.toggle },
+    { label: 'Capture', title: 'Capture (Shift+F9): turn what you just played on the chosen track into a clip, even if you weren’t recording', icon: SONG_ICONS.capture, disabled: !capture.ready, run: capture.run },
+    { label: 'Computer keyboard', title: keyboard.title, icon: SONG_ICONS.keys, pressed: keyboard.on, run: keyboard.toggle },
   ];
-  const mixer: BarTool[] = [{ label: 'Mixer', title: 'Mixer: a strip per track, with meters (Ctrl+Alt+M)', icon: ICONS.mixer, run: onMixer }];
+  const mixer: BarTool[] = [{ label: 'Mixer', title: 'Mixer: a strip per track, with meters (Ctrl+Alt+M)', icon: SONG_ICONS.mixer, run: onMixer }];
   const now = useRef({ view, onView, overView });
   now.current = { view, onView, overView };
   useEffect(() => {
@@ -72,8 +71,8 @@ export function StudioBar({ view, onView, overView, add, transport, automation, 
   return <>
     <OneBarTools app="studio" add={add} fixed={fixed}
       modes={{ label: 'View', now: view, items: [{ id: 'session', label: 'Session', title: 'Session: clips to launch and try against each other (Alt+1)' }, { id: 'arrange', label: 'Arrange', title: 'Arrange: the song from start to end (Alt+2)' }], choose: (id) => onView(id as StudioView) }}
-      groups={[own, rolling, playing, mixer]}
-      tools={[{ label: 'Music', entries: [...fixed, ...rolling, ...own, ...playing, ...mixer].map(row) }, { label: 'View', entries: [{ label: 'Session', checked: view === 'session', run: () => onView('session') }, { label: 'Arrange', checked: view === 'arrange', run: () => onView('arrange') }] }, { label: 'Song', entries: more }, { label: 'Export', entries: share }]} />
+      groups={[own, loop, playing, mixer]}
+      tools={[{ label: 'Music', entries: [...fixed, ...loop, metronome, ...own, ...playing, ...mixer].map(row) }, { label: 'View', entries: [{ label: 'Session', checked: view === 'session', run: () => onView('session') }, { label: 'Arrange', checked: view === 'arrange', run: () => onView('arrange') }] }, { label: 'Song', entries: more }, { label: 'Export', entries: share }]} />
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: exporting ? 'Exporting…' : 'Export: the song, every track on its own, or MIDI', icon: I.share, disabled: exporting, menu: share }} /></OneBarEnd>
   </>;
 }

@@ -405,9 +405,8 @@ A studio for writing, recording and mixing songs.
   track of it to the open song. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
-  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), the
-  metronome (K), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
-  meter and key stand over the tracks, to read and to change.
+  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
+  meter and key stand over the tracks, to read and to change, with the metronome (K).
 - **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is a grid
   of clips, a column per track and a row per scene. Click an empty slot to make a clip there; its notes open in the
   bottom area, where Clip length sets how long it goes round (1 to 16 bars). Press a clip's triangle to launch it: it
