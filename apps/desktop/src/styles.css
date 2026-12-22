@@ -125,33 +125,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .launcher-label { flex: 1; min-width: 0; }
 .launcher-icon svg { display: block; width: 24px; height: 24px; padding: 4px; border-radius: 6px; background: var(--muted); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .launcher-icon[data-kind="command"] svg { background: var(--field); color: var(--muted); }
-.launcher-icon svg[data-app="agent"] { background: var(--app-agent); }
-.launcher-icon svg[data-app="search"] { background: var(--app-search); }
-.launcher-icon svg[data-app="browser"] { background: var(--app-browser); }
-.launcher-icon svg[data-app="mail"] { background: var(--app-mail); }
-.launcher-icon svg[data-app="skills"] { background: var(--app-skills); }
-.launcher-icon svg[data-app="notes"] { background: var(--app-notes); }
-.launcher-icon svg[data-app="docs"] { background: var(--app-docs); }
-.launcher-icon svg[data-app="sheets"] { background: var(--app-sheets); }
-.launcher-icon svg[data-app="slides"] { background: var(--app-slides); }
-.launcher-icon svg[data-app="tasks"] { background: var(--app-tasks); }
-.launcher-icon svg[data-app="calendar"] { background: var(--app-calendar); }
-.launcher-icon svg[data-app="code"] { background: var(--app-code); }
-.launcher-icon svg[data-app="design"] { background: var(--app-design); }
-.launcher-icon svg[data-app="board"] { background: var(--app-board); }
-.launcher-icon svg[data-app="publish"] { background: var(--app-publish); }
-.launcher-icon svg[data-app="motion"] { background: var(--app-motion); }
-.launcher-icon svg[data-app="cad"] { background: var(--app-cad); }
-.launcher-icon svg[data-app="scene"] { background: var(--app-scene); }
-.launcher-icon svg[data-app="research"] { background: var(--app-research); }
-.launcher-icon svg[data-app="reader"] { background: var(--app-reader); }
-.launcher-icon svg[data-app="database"] { background: var(--app-database); }
-.launcher-icon svg[data-app="terminal"] { background: var(--app-terminal); }
-.launcher-icon svg[data-app="photo"] { background: var(--app-photo); }
-.launcher-icon svg[data-app="canvas"] { background: var(--app-canvas); }
-.launcher-icon svg[data-app="studio"] { background: var(--app-studio); }
-.launcher-icon svg[data-app="video"] { background: var(--app-video); }
-.launcher-icon svg[data-app="review"] { background: var(--app-review); }
 .launcher-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); flex: none; }
 .launcher-foot kbd { font: 10px/1 var(--font); border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; margin-right: 3px; }
 .launcher-option[aria-selected="true"] { background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -799,43 +772,8 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .hub-app:disabled .hub-name { color: var(--muted); }
 .hub-icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-panel); color: #fff; background: var(--app-search); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.18); }
 .hub-icon svg { width: 22px; height: 22px; stroke-width: var(--icon-stroke); }
-.hub-icon[data-app="agent"] { background: var(--app-agent); }
-.hub-icon[data-app="search"] { background: var(--app-search); }
-.hub-icon[data-app="browser"] { background: var(--app-browser); }
-.hub-icon[data-app="notes"] { background: var(--app-notes); }
-.hub-icon[data-app="tasks"] { background: var(--app-tasks); }
-.hub-icon[data-app="calendar"] { background: var(--app-calendar); }
-.hub-icon[data-app="code"] { background: var(--app-code); }
-.hub-icon[data-app="design"] { background: var(--app-design); }
-.hub-icon[data-app="photo"] { background: var(--app-photo); }
-.hub-icon[data-app="canvas"] { background: var(--app-canvas); }
-.hub-icon[data-app="studio"] { background: var(--app-studio); }
-.hub-icon[data-app="video"] { background: var(--app-video); }
-.hub-icon[data-app="skills"] { background: var(--app-skills); }
-.hub-icon[data-app="docs"] { background: var(--app-docs); }
-.hub-icon[data-app="slides"] { background: var(--app-slides); }
-.hub-icon[data-app="mail"] { background: var(--app-mail); }
-.hub-icon[data-app="sheets"] { background: var(--app-sheets); }
-.sidebar-app-show svg[data-app="docs"] { background: var(--app-docs); }
-.sidebar-app-show svg[data-app="slides"] { background: var(--app-slides); }
-.sidebar-app-show svg[data-app="mail"] { background: var(--app-mail); }
-.sidebar-app-show svg[data-app="sheets"] { background: var(--app-sheets); }
-.rail-pin-open svg[data-app="docs"] { background: var(--app-docs); }
-.rail-pin-open svg[data-app="slides"] { background: var(--app-slides); }
-.rail-pin-open svg[data-app="mail"] { background: var(--app-mail); }
-.rail-pin-open svg[data-app="sheets"] { background: var(--app-sheets); }
-.hub-icon[data-app="board"] { background: var(--app-board); }
-.hub-icon[data-app="publish"] { background: var(--app-publish); }
-.hub-icon[data-app="motion"] { background: var(--app-motion); }
-.hub-icon[data-app="cad"] { background: var(--app-cad); }
-.hub-icon[data-app="scene"] { background: var(--app-scene); }
 .hub-more { margin: 4px 0 0 4px; padding: 4px 8px; border-radius: var(--radius-pill); color: var(--accent); font-size: var(--fs-sm); }
 .hub-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.hub-icon[data-app="research"] { background: var(--app-research); }
-.hub-icon[data-app="reader"] { background: var(--app-reader); }
-.hub-icon[data-app="database"] { background: var(--app-database); }
-.hub-icon[data-app="terminal"] { background: var(--app-terminal); }
-.hub-icon[data-app="review"] { background: var(--app-review); }
 .hub-icon[data-app="connect"] { background: var(--app-connect); width: 34px; height: 34px; }
 .hub-icon[data-app="connect"] svg { width: 18px; height: 18px; }
 .hub-name { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
@@ -944,29 +882,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .access-app { display: inline-flex; align-items: center; gap: 6px; }
 .access-app svg { width: 18px; height: 18px; padding: 2px; flex: none; border-radius: 5px; color: #fff; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; background: var(--muted); }
 .access-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
-.access-app svg[data-app="browser"] { background: var(--app-browser); }
-.access-app svg[data-app="notes"] { background: var(--app-notes); }
-.access-app svg[data-app="docs"] { background: var(--app-docs); }
-.access-app svg[data-app="sheets"] { background: var(--app-sheets); }
-.access-app svg[data-app="slides"] { background: var(--app-slides); }
-.access-app svg[data-app="tasks"] { background: var(--app-tasks); }
-.access-app svg[data-app="calendar"] { background: var(--app-calendar); }
-.access-app svg[data-app="mail"] { background: var(--app-mail); }
-.access-app svg[data-app="research"] { background: var(--app-research); }
-.access-app svg[data-app="reader"] { background: var(--app-reader); }
-.access-app svg[data-app="code"] { background: var(--app-code); }
-.access-app svg[data-app="database"] { background: var(--app-database); }
-.access-app svg[data-app="design"] { background: var(--app-design); }
-.access-app svg[data-app="board"] { background: var(--app-board); }
-.access-app svg[data-app="publish"] { background: var(--app-publish); }
-.access-app svg[data-app="motion"] { background: var(--app-motion); }
-.access-app svg[data-app="cad"] { background: var(--app-cad); }
-.access-app svg[data-app="scene"] { background: var(--app-scene); }
-.access-app svg[data-app="photo"] { background: var(--app-photo); }
-.access-app svg[data-app="canvas"] { background: var(--app-canvas); }
-.access-app svg[data-app="studio"] { background: var(--app-studio); }
-.access-app svg[data-app="video"] { background: var(--app-video); }
-.access-app svg[data-app="skills"] { background: var(--app-skills); }
 
 /* Mobius 2: sidebar fields and tab rows. */
 .side-search { border: 0; background: var(--field); border-radius: var(--radius-pill); padding: 6px 12px; }
@@ -1091,12 +1006,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .sidebar-app-show { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .sidebar-app-show svg { width: 22px; height: 22px; padding: 4px; border-radius: 6px; color: #fff; }
 .sidebar-app[data-hidden] .sidebar-app-show svg { filter: grayscale(1); opacity: 0.6; }
-.sidebar-app-show svg[data-app="agent"] { background: var(--app-agent); }
-.sidebar-app-show svg[data-app="search"] { background: var(--app-search); }
-.sidebar-app-show svg[data-app="browser"] { background: var(--app-browser); }
-.sidebar-app-show svg[data-app="notes"] { background: var(--app-notes); }
-.sidebar-app-show svg[data-app="tasks"] { background: var(--app-tasks); }
-.sidebar-app-show svg[data-app="calendar"] { background: var(--app-calendar); }
 .sidebar-app-order { display: inline-flex; gap: 2px; }
 
 /* Tasks: the list lines up with the add row; checks are round, as in Reminders. */
@@ -1137,9 +1046,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .rail-pin-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--radius-control); text-align: left; }
 .rail-pin-open[aria-current="page"] { background: color-mix(in srgb, var(--ink) 8%, transparent); font-weight: var(--fw-medium); }
 .rail-pin-open svg { width: 18px; height: 18px; padding: 3px; border-radius: 5px; color: #fff; }
-.rail-pin-open svg[data-app="notes"] { background: var(--app-notes); }
-.rail-pin-open svg[data-app="tasks"] { background: var(--app-tasks); }
-.rail-pin-open svg[data-app="calendar"] { background: var(--app-calendar); }
 .rail-pin-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-pin-remove { flex: none; width: 24px; height: 24px; margin-right: 3px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); opacity: 0; }
 .rail-pin:hover .rail-pin-remove, .rail-pin-remove:focus-visible { opacity: 1; }
@@ -1517,27 +1423,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .review-waiting-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); text-align: left; color: inherit; }
 .review-waiting-title { font-weight: 600; }
 .review-filter svg[data-app], .review-file > svg[data-app] { background: var(--muted); }
-.review-filter svg[data-app="notes"], .review-file > svg[data-app="notes"] { background: var(--app-notes); }
-.review-filter svg[data-app="docs"], .review-file > svg[data-app="docs"] { background: var(--app-docs); }
-.review-filter svg[data-app="slides"], .review-file > svg[data-app="slides"] { background: var(--app-slides); }
-.review-filter svg[data-app="sheets"], .review-file > svg[data-app="sheets"] { background: var(--app-sheets); }
-.review-filter svg[data-app="tasks"], .review-file > svg[data-app="tasks"] { background: var(--app-tasks); }
-.review-filter svg[data-app="calendar"], .review-file > svg[data-app="calendar"] { background: var(--app-calendar); }
-.review-filter svg[data-app="code"], .review-file > svg[data-app="code"] { background: var(--app-code); }
-.review-filter svg[data-app="design"], .review-file > svg[data-app="design"] { background: var(--app-design); }
-.review-filter svg[data-app="board"], .review-file > svg[data-app="board"] { background: var(--app-board); }
-.review-filter svg[data-app="publish"], .review-file > svg[data-app="publish"] { background: var(--app-publish); }
-.review-filter svg[data-app="motion"], .review-file > svg[data-app="motion"] { background: var(--app-motion); }
-.review-filter svg[data-app="cad"], .review-file > svg[data-app="cad"] { background: var(--app-cad); }
-.review-filter svg[data-app="scene"], .review-file > svg[data-app="scene"] { background: var(--app-scene); }
-.review-filter svg[data-app="research"], .review-file > svg[data-app="research"] { background: var(--app-research); }
-.review-filter svg[data-app="reader"], .review-file > svg[data-app="reader"] { background: var(--app-reader); }
-.review-filter svg[data-app="database"], .review-file > svg[data-app="database"] { background: var(--app-database); }
-.review-filter svg[data-app="photo"], .review-file > svg[data-app="photo"] { background: var(--app-photo); }
-.review-filter svg[data-app="canvas"], .review-file > svg[data-app="canvas"] { background: var(--app-canvas); }
-.review-filter svg[data-app="studio"], .review-file > svg[data-app="studio"] { background: var(--app-studio); }
-.review-filter svg[data-app="video"], .review-file > svg[data-app="video"] { background: var(--app-video); }
-.review-filter svg[data-app="skills"], .review-file > svg[data-app="skills"] { background: var(--app-skills); }
 
 /* Terminal: a dark screen of what was run and printed, and the line to type on. */
 .stage .term-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: #1c1c1e; color: #e5e5ea; font: 13px/1.5 var(--font-mono); }
@@ -1953,7 +1838,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .ext-name { font-weight: 500; }
 .ext-state { color: var(--muted); font-size: var(--fs-sm); flex: 1; }
 
-.hub-icon[data-app="files"], .launcher-icon svg[data-app="files"], .review-filter svg[data-app="files"] { background: var(--app-files); }
 
 /* A request that came from something Mobius read, not from the person. */
 .approval-origin { margin: 0 0 var(--sp-2); padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--danger, #e5484d) 10%, transparent); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
@@ -1973,7 +1857,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Mail: Get to zero in the Mobius panel, Send later, and the keys. */
 
 /* Knowledge: the app icon's colour. The app's own styles are in knowledge.css. */
-.hub-icon[data-app="wiki"], .launcher-icon svg[data-app="wiki"], .review-filter svg[data-app="wiki"] { background: var(--app-wiki); }
 
 /* Notes' list: each page with how it starts; Pinned and Tags fold like notebooks; a tag lists its pages. */
 .note-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1982,7 +1865,6 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .notes-smart-what { list-style: none; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* Projects: a place, with its cards. */
-.hub-icon[data-app="projects"], .launcher-icon svg[data-app="projects"], .review-filter svg[data-app="projects"] { background: var(--app-projects); }
 /* The rest of Projects is in projects.css. */
 
 /* ---- The Mobius panel, v172 (Apple HIG style) ---- */
@@ -2665,9 +2547,9 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .context-strip .mail-tools-group { padding: 0; background: none; box-shadow: none; border-radius: 0; }
 .context-strip :is(.mail-tools-group, .sheet-tool-group) + :is(.mail-tools-group, .sheet-tool-group) { position: relative; margin-left: var(--sp-2); padding-left: var(--sp-2); }
 .context-strip :is(.mail-tools-group, .sheet-tool-group) + :is(.mail-tools-group, .sheet-tool-group)::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
-/* Timeless: the frame draws line icons, never coloured tiles. Colour is for what people make (a list's colour shows
-   as its icon's line, not a filled disc); an app is known by its shape. These win over each app's own sheet. */
-:is(.launcher-icon svg, .hub-icon, .access-app svg, .search-scope-icon, .search-icon, .files-icon[data-app],
+/* The frame draws line icons. Colour is for what people make (a list's colour shows as its icon's line, not a filled
+   disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
+:is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .access-app svg, .search-scope-icon, .search-icon, .files-icon[data-app],
   .sidebar-app-show svg, .rail-pin-open svg, .settings-nav-icon, .review-filter svg, .review-file > svg,
   .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .view-tile-icon, .desk svg[style],
   .settings-hero-icon) {

@@ -19,6 +19,7 @@ import '@fontsource-variable/jetbrains-mono/wght.css';
 import './tokens.css';
 import './editor-base.css';
 import './styles.css';
+import './app-tiles.css';
 
 declare global {
   interface Window {

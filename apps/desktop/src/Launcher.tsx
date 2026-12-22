@@ -636,7 +636,7 @@ export function Launcher({
         ...pins.map<LauncherItem>((id, i) => ({
           id: `pin-${id}`, kind: 'pinned', app: id, label: appName(id), waiting: waiting[id] ?? 0, detail: i < 9 ? `Ctrl+${i + 1}` : undefined, run: () => onOpenApp(id),
         })),
-        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => switchView('apps') },
+        { id: 'all-apps', kind: 'pinned', label: 'All apps', run: () => { switchView('apps'); input.current?.focus(); } },
         ...lastOpen.map<LauncherItem>((r) => ({
           id: `recent-${r.app}-${r.ref}`, kind: 'recent', app: r.app, label: r.label, detail: `${appName(r.app)} · ${relativeTime(r.at, now ?? Date.now())}`,
           disabled: !onOpenRecent, run: () => onOpenRecent?.(r),

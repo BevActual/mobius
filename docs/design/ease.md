@@ -2,7 +2,7 @@
 
 Andrew, 22 December 2026: make Mobius more Apple-like in presentation and ease of use, with a way to show people how to set up and change things, and make everything more modern and intuitive.
 
-Status: proposed. The new look (coloured app icons, one left panel) waits for Andrew's choice. The drawings are in the project's shared folder under `design/ease/`. They are drawings, not working screens.
+Status: agreed. Andrew chose the new look (coloured app icons and one left panel) on 22 December 2026. The drawings are in the project's shared folder under `design/ease/`. They are drawings, not working screens.
 
 This was ranked from screenshots of the dev preview, the 18 December settings audit, and what the Builder and Apps lead know from the code. Nobody new to Mobius has been watched using it yet.
 
@@ -24,11 +24,9 @@ This was ranked from screenshots of the dev preview, the 18 December settings au
 | 4 | Most apps open empty. | A real example or a few templates on first open, marked as an example and removable in one step. | Apps lead |
 | 5 | Home leads with notices, and shows running work twice. | Needs you, then Today, then one message box. Notices show once, below. | Builder |
 | 6 | The left side stacks two framed panels, each with its own heading and search. | One panel: open tabs, then the current app's own list. | Builder, then Apps lead per app |
-| 7 | Every app icon is the same grey line drawing, so finding one means reading. | A colour tile per app, in the launcher, tabs and Settings. | Builder |
+| 7 | Every app icon is the same grey line drawing, so finding one means reading. | A colour tile per app, in the launcher, tabs and Settings. | The launcher and tabs are built (`app-tiles.css`); Settings is the Builder's |
 | 8 | Features live in different places from app to app, and some icon buttons have no words. | Main tools get words; switches in status lines move to Settings. | Apps lead |
 | 9 | Mobius can't be told to change every setting. | "Make the text bigger" works for any safe setting, shown as a change to keep or discard. Approval level, privacy and accounts are never changed this way. | Builder |
-
-Items 1 to 5, 8 and 9 don't depend on the new look. Items 6 and 7 do.
 
 ## Plain words
 
@@ -51,4 +49,6 @@ Tabs on the left, Word-style tabs for document apps, the three layout families, 
 
 - The AI step may only say a plan was found when Mobius has checked it is signed in, and must give the real download size for a local model.
 - Mail, calendar and Chrome import use the existing account and import screens; setup only opens them.
+- Chrome gives bookmarks and history directly. Passwords need a file exported from Chrome first, so they are a Guide task.
+- Files already has Desktop, Documents and Downloads on a first run, so setup only offers to add other folders.
 - Existing users never see setup by surprise.

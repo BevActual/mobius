@@ -227,8 +227,9 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 - **Themes:** Light, Mid grey, Dark and Cool dark, from the same token names; Follow the system is on by default. A
   theme may only change token values; it never adds tokens.
 - No glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
-  see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). App icon tiles with colour appear only in the command window and on
-  Home.
+  see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). Each app's icon is white on
+  its own flat colour (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
+  open tabs. Inside an app, icons stay outlines. Home keeps the uncoloured Mobius mark.
 
 ### Mobius marks
 
@@ -427,7 +428,8 @@ moves.
 
 ## Icons
 
-One set of outline icons, 1.5px stroke on a 16px grid, in `currentColor`: grey at rest, ink when current or hovered.
+One set of outline icons, 1.5px stroke on a 16px grid, in `currentColor`: grey at rest, ink when current or hovered. App
+tiles are the one exception: white on the app's colour, at least 3:1.
 
 ## Accessibility
 
