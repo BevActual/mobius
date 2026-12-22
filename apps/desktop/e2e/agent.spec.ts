@@ -193,8 +193,8 @@ test('a new person is set up in six screens, and setup does not come back once f
   await expect(next).toBeDisabled();
   await setup.getByRole('button', { name: 'Not now' }).click();
 
-  // Review changes is where a new person starts: Mobius changes the workspace, and the changes wait to be kept.
-  await expect(setup.getByRole('radio', { name: /^Review changes/ })).toHaveAttribute('aria-checked', 'true');
+  // Show me first is where a new person starts: Mobius changes the workspace, and the changes wait to be kept.
+  await expect(setup.getByRole('radio', { name: /^Show me first/ })).toHaveAttribute('aria-checked', 'true');
   await setup.getByRole('radio', { name: /^Auto/ }).click();
   await expect(setup.getByRole('radio', { name: /^Auto/ })).toHaveAttribute('aria-checked', 'true');
   await next.click();

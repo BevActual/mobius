@@ -4,7 +4,7 @@ import type { ApprovalModeChoice } from '@mobius/shared';
 /**
  * The composer's two controls (Instrument, "Modes, permissions, model and tools"): Mode is the kind of help, Permission
  * is how much runs without asking. Mode is kept on this computer; Permission is the approval mode in the preferences,
- * with Apply changes as Review changes whose turns are kept at once.
+ * with Go ahead as Show me first whose turns are kept at once.
  */
 export type SharedMode = 'agent' | 'ask' | 'plan' | 'research';
 /** An app's own mode: a preset whose instructions the host holds (crates/mobius-host/src/agent.rs, APP_MODES). */
@@ -101,9 +101,9 @@ export type Permission = 'each' | 'review' | 'apply' | 'auto';
 export interface PermissionInfo { id: Permission; name: string; short: string; hint: string; approval: Exclude<ApprovalModeChoice, 'off'> }
 
 export const PERMISSIONS: readonly PermissionInfo[] = [
-  { id: 'each', name: 'Ask each time', short: 'Each time', hint: 'Mobius asks before every step', approval: 'manual' },
-  { id: 'review', name: 'Review changes', short: 'Review', hint: 'You see each change, then keep it or not', approval: 'propose' },
-  { id: 'apply', name: 'Apply changes', short: 'Apply', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
+  { id: 'each', name: 'Ask me first', short: 'Ask first', hint: 'Mobius asks before every step', approval: 'manual' },
+  { id: 'review', name: 'Show me first', short: 'Show me', hint: 'You see each change, then keep it or not', approval: 'propose' },
+  { id: 'apply', name: 'Go ahead', short: 'Go ahead', hint: 'Changes go in; Undo takes them back', approval: 'propose' },
   { id: 'auto', name: 'Auto', short: 'Auto', hint: 'Runs on its own in apps you switched on', approval: 'smart' },
 ];
 
@@ -126,7 +126,7 @@ export function setRunsEverything(conversation: string, on: boolean): void {
   } catch { /* Not kept. */ }
 }
 
-/** Sent when Apply changes is turned on or off, so a waiting change block can keep itself. */
+/** Sent when Go ahead is turned on or off, so a waiting change block can keep itself. */
 export const APPLY_EVENT = 'mobius:apply-changes';
 
 /** The permission a saved approval mode stands for. */

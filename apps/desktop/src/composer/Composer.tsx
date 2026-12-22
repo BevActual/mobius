@@ -146,7 +146,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
-  // Permission: the approval mode, with Apply changes as Review changes that keeps each turn at once.
+  // Permission: the approval mode, with Go ahead as Show me first that keeps each turn at once.
   const [apply, setApplyState] = useState(loadApply);
   // Settings › What Mobius can do sets the same choice; follow it there too.
   useEffect(() => {

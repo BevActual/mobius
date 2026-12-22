@@ -95,7 +95,7 @@ test('a comment sent to Mobius comes back resolved once its change is kept', asy
     callsTool('files-write', { path: 'sheets/Offsite budget/Budget.csv', content: 'Item,Qty,Unit,Total\nHotel,14,300,=B2*C2\nTotal,,,=SUM(D2:D2)\n' }),
     says(['Changed the rate to 300.']),
   ]);
-  // Review changes: Mobius writes without asking, and the change waits to be kept.
+  // Show me first: Mobius writes without asking, and the change waits to be kept.
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
   await openApp('Sheets');
   await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();

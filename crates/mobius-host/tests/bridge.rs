@@ -2603,7 +2603,7 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let log = c.call("test.log", json!({}), Duration::from_secs(5)).unwrap();
     assert!(!log.as_array().unwrap().iter().any(|l| l["method"] == "agent.send"), "the core runs no turn for Antigravity");
 
-    // A step that only looks is not asked about outside Ask each time; in Ask each time it is.
+    // A step that only looks is not asked about outside Ask me first; in Ask me first it is.
     events.lock().unwrap().clear();
     c.call("permissions.set_mode", json!({ "mode": "smart" }), Duration::from_secs(5)).unwrap();
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "have a look"]))["ok"], true);
