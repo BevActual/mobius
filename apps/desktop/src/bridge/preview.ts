@@ -261,7 +261,13 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   // Flags and Archive are kept for as long as the preview is open.
   // With words to look for (the launcher), only the messages whose subject, sender or first lines have them.
   'mail.list': ((box: string, _category?: string, query?: string) => MAIL.filter((m) => (box === 'sent' ? m.box === 'sent' : m.box !== 'sent' && (box !== 'inbox' || !(m as { archived?: boolean }).archived)))
-    .filter((m) => !query?.trim() || `${m.subject} ${m.from.name} ${m.from.email} ${m.preview ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))) as never,
+    .filter((m) => {
+      const q = query?.trim().toLowerCase() ?? '';
+      // Someone's mail (their page in Contacts) asks by address.
+      const by = /^(from|to):(.+)$/.exec(q);
+      if (by) return (by[1] === 'from' ? [m.from] : m.to).some((p) => p.email.toLowerCase() === by[2]);
+      return !q || `${m.subject} ${m.from.name} ${m.from.email} ${m.preview ?? ''}`.toLowerCase().includes(q);
+    })) as never,
   'mail.flag': ((id: string, which: 'seen' | 'flagged', on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) m[which] = on; return { ok: true }; }) as never,
   'mail.archive': ((id: string, on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) (m as { archived?: boolean }).archived = on; return { ok: true }; }) as never,
   // Rules are kept for as long as the preview is open, and filed nothing until run.

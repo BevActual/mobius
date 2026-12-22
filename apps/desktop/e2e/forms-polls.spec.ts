@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { webPage, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, launch, removeTestData, runTool, startFixture, webPage, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Form = { poll?: boolean; questions: { id: string; kind: string; title: string; choices?: string[] }[] };
@@ -43,7 +43,6 @@ const shell = () => mobius!.shell;
 const form = (name: string) => JSON.parse(fs.readFileSync(formFile(name), 'utf8')) as Form;
 const rows = (name: string) => (fs.existsSync(answersFile(name)) ? fs.readFileSync(answersFile(name), 'utf8').trim().split('\n') : []);
 const view = (name: string): Locator => shell().getByRole('region', { name: `Forms: ${name}` });
-const tool = (name: string) => shell().locator('.strip-btn').getByText(name, { exact: true });
 const show = (name: string) => shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: new RegExp(`^${name}`) }).click();
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
@@ -64,8 +63,7 @@ async function start(name: string): Promise<void> {
 
 test('a meeting-times poll is started, answered twice, shows its results, picks the best time for Calendar and is presented', async () => {
   await start('Team lunch');
-  await tool('Poll').click();
-  await shell().getByRole('menuitem', { name: /^Meeting times/ }).click();
+  await runTool(shell(), 'New poll: Meeting times');
   await expect(view('Meeting times')).toBeVisible();
   await expect.poll(() => fs.existsSync(formFile('Meeting times')) && form('Meeting times').poll).toBe(true);
   const times = form('Meeting times').questions[1]!.choices!;
@@ -128,7 +126,8 @@ test('a ranking is put in order here and on the web page, and summed up by point
   await expect.poll(() => rows('Team lunch').slice(1).map((r) => r.split(',').slice(1).join(','))).toEqual(['Sushi; Pizza; Tacos', 'Pizza; Sushi; Tacos']);
   await expect(fill.locator('.forms-poll-results')).toContainText('2 answers');
 
-  await tool('Web page').click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Save as a web page' }).click();
   const page = path.join(userData, 'workspace', 'Exports', 'Team lunch.html');
   await expect.poll(() => fs.existsSync(page)).toBe(true);
   const tab = await webPage(mobius!.app);
@@ -150,8 +149,7 @@ test('a ranking is put in order here and on the web page, and summed up by point
 
 test('a new form starts from a template, its questions written, and fills in with its checks', async () => {
   await start('Team lunch');
-  await tool('Template').click();
-  await shell().getByRole('menuitem', { name: /^Feedback/ }).click();
+  await runTool(shell(), 'New from Feedback');
   await expect(view('Feedback')).toBeVisible();
   await expect.poll(() => fs.existsSync(formFile('Feedback')) && form('Feedback').questions.map((q) => q.title)).toEqual(['How likely are you to recommend us to a friend?', 'How was it overall?', 'What went well?', 'What should we change?', 'Email, if we may write back']);
   await shot('forms-template.png');

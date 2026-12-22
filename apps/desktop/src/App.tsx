@@ -128,7 +128,7 @@ import { START_BRANCH_EVENT } from './code-branch';
 import { ABILITY_ITEM, abilityAsk, jobSteps, markSaved } from './ability-offer';
 import { AskHere, inlineAnswer, pickedNow, plainAnswer, type Picked } from './AskHere';
 import { hereOf, withSelection } from './surface';
-import { NEW_LOOK_APPS, setNewLook, useNewLook } from './new-look';
+import { NEW_LOOK_APPS, NO_UNDO_APPS, setNewLook, useNewLook } from './new-look';
 import { AskBox, type AskOffer } from './AskBox';
 import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
@@ -167,7 +167,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { DiscardWhy } from './DiscardWhy';
-import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, OneBarTools, oneBarNow, findTools, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, oneBarNow, findTools, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
@@ -1740,7 +1740,7 @@ export function App() {
       if (rightOpen && app !== 'agent') {
         hideRight();
         // The focus goes to the pill that now says what Mobius is doing, not to the page.
-        setTimeout(() => document.querySelector<HTMLElement>('.working-pill-open')?.focus(), 400);
+        setTimeout(() => document.querySelector<HTMLElement>('.working-pill-open, .one-ask')?.focus(), 400);
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
@@ -2121,10 +2121,10 @@ export function App() {
         // The app's own panel, in the pane being worked in when two apps are side by side.
         const within: ParentNode = document.activeElement?.closest('.pane') ?? document;
         const NEW = '.app-side .side-new > .side-new-row, .app-side .app-side-new';
-        const create = within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>('.one-group[data-new] > .one-tool');
+        const create = app === 'calendar' ? null : within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>('.one-group[data-new] > .one-tool');
         if (create && !create.disabled) { claim(); create.click(); }
-        // Calendar's New event is in its tool row, not its panel: the key makes one all the same.
-        else if (!create && app === 'calendar') { claim(); setEventToken((n) => n + 1); }
+        // Calendar's Add takes an event in words (Q); this key opens the event itself, as it always has.
+        else if (app === 'calendar') { claim(); setEventToken((n) => n + 1); }
         // With the app's list put away there is no New to press: the app's new thing is made as the launcher makes it.
         else if (!create && newIn.current(app)) { claim(); newIn.current(app)!.run(); }
       }
@@ -2166,6 +2166,25 @@ export function App() {
     if (outcome === 'navigated') { setDraft(null); address.current?.blur(); }
   };
 
+  // Apps lead: the open workbook saved as an Excel file to Exports, from the App menu and Sheets' Share.
+  const exportWorkbook = window.mobius.sheets?.exportXlsx && sheets.data ? () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
+    const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
+    setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+  })(); } : null;
+  const sheetShares: MenuEntry[] = sheets.data ? [
+    ...(exportWorkbook ? [{ label: 'Export as Excel', run: exportWorkbook }] : []),
+    { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
+  ] : [];
+  const exportDeck = window.mobius.slides?.exportPptx && slides.page ? () => { const page = slides.page; if (!page) return; void (async () => {
+    await slides.flush?.();
+    const deck = await deckForPowerPoint(slides.text, page.title, page.path);
+    const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
+    setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+  })(); } : null;
+  const deckShares: MenuEntry[] = slides.page ? [
+    ...(exportDeck ? [{ label: 'Export as PowerPoint', run: exportDeck }] : []),
+    { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
+  ] : [];
   const createActions: HubAction[] = [
     { id: 'conversation', label: 'New chat', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); openApp('notes'); void (async () => { const nb = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name ?? (await notes.createNotebook('Notes')); if (nb) await notes.createPage(nb); })(); } },
@@ -2684,7 +2703,7 @@ export function App() {
     // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -2863,7 +2882,7 @@ export function App() {
         saveAsTemplate: () => { const page = notes.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = notes.text;
           const book = templatesNotebook(notes.notebooks) ?? (await notes.createNotebook(TEMPLATES_FOLDER));
-          if (book && await notes.createPage(book, page.title, text)) setToast(`Saved as a template. New from ${templateName(page.title)} is in the Notes menu.`);
+          if (book && await notes.createPage(book, page.title, text)) setToast(`Saved as a template. New from ${templateName(page.title)} is under the note's name.`);
         })(); },
       },
       tasks: {
@@ -2890,12 +2909,7 @@ export function App() {
           await slides.open(made.path, made.title);
           setToast(`Opened ${file.name} as a deck of ${made.slides} slide${made.slides === 1 ? '' : 's'}.`);
         })(); }) } : {}),
-        ...(window.mobius.slides?.exportPptx && slides.page ? { exportPowerPoint: () => { const page = slides.page; if (!page) return; void (async () => {
-          await slides.flush?.();
-          const deck = await deckForPowerPoint(slides.text, page.title, page.path);
-          const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
-          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
-        })(); } } : {}),
+        ...(exportDeck ? { exportPowerPoint: exportDeck } : {}),
       },
       video: {
         newProject: () => void video.createProject('Project'),
@@ -2950,10 +2964,7 @@ export function App() {
           if (typeof made === 'string') { setToast(`${file.name} could not be opened: ${made}.`); return; }
           setToast(made.cut ? `Opened ${file.name}. It was bigger than a workbook holds (10,000 rows, 200 columns a sheet), so only part came in.` : `Opened ${file.name} as a workbook.`);
         })(); }) } : {}),
-        ...(window.mobius.sheets?.exportXlsx && sheets.data ? { exportExcel: () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
-          const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
-          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
-        })(); } } : {}),
+        ...(exportWorkbook ? { exportExcel: exportWorkbook } : {}),
       },
       docs: {
         newDocument: () => createActions.find((a) => a.id === 'doc')!.run(),
@@ -2985,7 +2996,7 @@ export function App() {
         saveAsTemplate: () => { const page = docs.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = docs.text;
           const folder = docs.notebooks.find((n) => isTemplate(`${n.name}/`))?.name ?? (await docs.createNotebook(TEMPLATES_FOLDER));
-          if (folder && await docs.createPage(folder, page.title, text)) setToast(`Saved as a template. New from ${page.title} is in the Docs menu`);
+          if (folder && await docs.createPage(folder, page.title, text)) setToast(`Saved as a template. New from ${page.title} is under the document's name.`);
         })(); },
       },
       calendar: {
@@ -3373,7 +3384,7 @@ export function App() {
       case 'docs':
         return <DocEditor docs={docs} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
-        return <SlidesEditor slides={slides} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
+        return <SlidesEditor slides={slides} share={deckShares} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
       case 'skills':
         if (extPlace !== 'skills') return <ExtensionsPage place={extPlace} onOpenApp={openApp} onAdjust={openSettingsAt} />;
         return <>
@@ -3523,7 +3534,7 @@ export function App() {
       case 'messages':
         return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
       case 'sheets':
-        return <SheetGrid sheets={sheets} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
         return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
@@ -3800,7 +3811,7 @@ export function App() {
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         ...(onOneBar ? {
           one: {
-            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop}
+            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
               panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
               ready={settings?.configured === true && coreStatus === 'ready'}
               setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
@@ -3857,7 +3868,7 @@ export function App() {
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
@@ -3902,7 +3913,7 @@ export function App() {
         },
         edit: (command) => menuContext.do.edit(command),
         // The Browser's Back and Forward stand there; Home has nothing to take back.
-        history: !inBrowser && !(onOneBar && app !== 'docs'),
+        history: !inBrowser && !(onOneBar && NO_UNDO_APPS.has(app)),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
@@ -3920,6 +3931,8 @@ export function App() {
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {onOneBar && !inAgent && <OneBarTools app={app} bare />}
+        {/* Comments pinned on cells and slides start from the bar's end, as a document's do. */}
+        {onOneBar && ((inSheets && sheets.data) || (inSlides && slides.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
         {onOneBar && inAgent && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>

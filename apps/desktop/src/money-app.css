@@ -159,3 +159,6 @@ td.money-num[data-in] { color: var(--success); }
 .money-tax-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--sp-3); }
 .money-budget-left small { display: block; font-size: var(--fs-xs); color: var(--muted); }
 .money-soon td.money-num[data-low] { color: var(--danger); }
+
+/* The new look (new-look.css): the account shown is picked as a row of the left panel is. */
+.app[data-one] .money-account[aria-pressed="true"] { background: var(--pick); color: var(--tint-ink); }

@@ -702,7 +702,7 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
     await box.waitFor();
     const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
     // Style keeps fonts, sizes and colors behind its last row.
-    if (menu === 'Style' && !(await find().count())) await box.locator('.doc-style-more').click();
+    if (menu === 'Style' && !(await find().count()) && await box.locator('.doc-style-more').count()) await box.locator('.doc-style-more').click();
     if (await find().count()) {
       await find().click();
       await shell.waitForTimeout(150);

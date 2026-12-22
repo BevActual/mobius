@@ -13,7 +13,7 @@ import { NOTEBOOK_STARTS } from './notebook-starts';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from './ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
@@ -66,6 +66,10 @@ async function workbooks(): Promise<string[]> {
   return Array.isArray(got) ? got.map((w) => w.name) : [];
 }
 
+const LANGS: readonly NbLang[] = ['python', 'javascript'];
+const RUN_ICON = barIcon('M6.500 4.500v11l9-5.500z');
+const STOP_ICON = barIcon('M6 6h8v8H6z');
+
 export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
   const [asking, setAsking] = useState(false);
@@ -106,6 +110,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     };
   }, []);
 
+  const one = useOneBar();
   // Ctrl+F finds across the cells; inside a cell's code, the code's own find bar answers first.
   const canFind = !!notes.page;
   useEffect(() => (canFind ? onFindKey(() => document.querySelector('.notebook-view'), () => setFinding(true)) : undefined), [canFind]);
@@ -140,9 +145,27 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
       { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) download(exportName(title, 'html'), notebookHtml(parsed, title), 'text/html'); } },
     ];
+    const exports = menu.filter((m) => m.label.startsWith('Export'));
     return (
       <>
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+        {one && <>
+          <OneBarTools app="notebook" add={[{ label: 'Code cell', run: () => c.add('code') }, { label: 'SQL cell', run: () => c.add('sql') }, { label: 'Text cell', run: () => c.add('markdown') }]}
+            fixed={[c.busy ? { label: 'Stop', icon: STOP_ICON, run: c.stop } : { label: 'Run all', title: 'Run every cell, top to bottom', icon: RUN_ICON, run: c.runAll }]}
+            groups={[[
+              { label: 'Contents', title: 'Contents: go to a heading', icon: BAR_ICONS.list, pressed: showContents, run: toggleContents },
+              { label: 'Variables', title: 'Variables: what each name holds now', icon: BAR_ICONS.table, pressed: showVars, run: toggleVars },
+            ]]}
+            name={[
+              ...LANGS.map((l) => ({ label: `Write in ${LANG_NAMES[l]}`, checked: c.lang === l, run: () => c.setLang(l) })),
+              { label: `Restart ${LANG_NAMES[c.lang]}`, separated: true, disabled: c.busy, run: c.restart },
+              ...menu.filter((m) => m.label.startsWith('Find') || m.label.startsWith('Clear')),
+              ...(onAsk ? [{ label: 'Notebook with Mobius…', separated: true, run: () => setAsking(true) }] : []),
+            ]}
+            tools={[{ label: 'Notebook', entries: [{ label: 'Run all', disabled: c.busy, run: c.runAll }, ...menu.filter((m) => /^(Stop|Show|Hide)/.test(m.label))] }, { label: 'Share', entries: exports.map((m) => ({ ...m, separated: false })) }]} />
+          <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: export the notebook', icon: BAR_ICONS.share, menu: exports.map((m) => ({ ...m, separated: false })) }} /></OneBarEnd>
+        </>}
+        {!one && <>
         <AppMenu label="Notebook" entries={menu} />
         <ToolbarControls label="Run">
           <button type="button" className="strip-btn bar-tool-btn" disabled={c.busy} title="Run every cell, top to bottom" onClick={c.runAll}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" /></svg><span>Run all</span></button>
@@ -166,6 +189,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         {onAsk && <ToolbarControls label="Mobius">
           <button type="button" className="strip-btn bar-text-btn" title="Say what to find out or do; Mobius writes the cells" onClick={() => setAsking(true)}>With Mobius…</button>
         </ToolbarControls>}
+        </>}
       </>
     );
   };

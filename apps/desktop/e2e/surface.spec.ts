@@ -175,12 +175,13 @@ test('a message sent in the background leaves the panel, and what it did lands i
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a brief');
   await composer().press('Alt+Enter');
-  // The panel steps aside while Mobius works; its pill says when it needs you, and opens the panel.
+  // The panel steps aside while Mobius works; its button in the bar says when it needs you, and opens the panel.
   await expect(composer()).toBeHidden();
-  const pill = shell().locator('.working-pill');
-  await expect(pill).toContainText('Mobius needs you');
-  await expect(pill.getByRole('button').first()).toBeFocused();
-  await pill.getByRole('button').first().click();
+  const ask = shell().locator('.one-ask');
+  await expect(ask).toContainText('Needs you');
+  await expect(ask).toBeFocused();
+  await ask.click();
+  await shell().getByRole('button', { name: 'See what it needs' }).click();
   await log().getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log().locator('.msg.assistant')).toContainText('I wrote the brief.');
   // Home, from a new chat: the finished work waits there with Keep all.
@@ -200,7 +201,7 @@ test('a message sent in the background leaves the panel, and what it did lands i
 test('work running in another chat is listed under this one, with Stop', async () => {
   // A slow answer, so the first chat is still working when the second one opens.
   await start([says(['Thinking it ', 'through…'], 4000)]);
-  await openApp('Notes');
+  await openApp('Design');
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
@@ -396,7 +397,7 @@ test('a run assigned to Mobius and stopped says so in the Inbox, not that it fin
 test('a chat opened while it runs in the background shows it running, with Stop, and its pill once the panel closes', async () => {
   // Long enough before its first word that only the chat list can say it is running.
   await start([says(['Here it ', 'is.'], 8000)]);
-  await openApp('Notes');
+  await openApp('Design');
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');

@@ -67,3 +67,5 @@ export { Chart, Sparkline, CHART_ORDER, chartTicks, chartNumber, type ChartSerie
 export { DotMatrix, DotCharacter, LivingTrefoil, type DotMatrixProps, type DotCharacterProps, type LivingTrefoilProps } from './DotMatrix';
 export { modeOfTool, dotLevel, showsFace, bodyOf, colourOf, faceDots, type MatrixMode, type CharacterState, type CharacterColour } from './dotPatterns';
 export { EmptyState, EmptyDrawing, Busy, type EmptyKind } from './EmptyState';
+export { OverViews } from './OverViews';
+export { OverMenu } from './OverMenu';

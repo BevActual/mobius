@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PDFDocument, PDFHexString, PDFName, PDFNull, StandardFonts, type PDFRef } from 'pdf-lib';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from './harness';
+import { launch, removeTestData, runTool, standInForPrint, startFixture, type Fixture, type Launched } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -69,7 +69,7 @@ test('a PDF opens on its pages, finds words, and a filled-in field and a text no
   await shot('pdf-read.png');
 
   // Find: Ctrl+F, the words, and where they are.
-  await app().locator('.pdf-scroll').click({ position: { x: 5, y: 5 } });
+  await app().locator('.pdf-scroll').click({ position: { x: 14, y: 5 } });
   await shell().keyboard.press('Control+f');
   await shell().getByRole('textbox', { name: 'Find in this PDF' }).fill('rent');
   await shell().keyboard.press('Enter');
@@ -85,13 +85,14 @@ test('a PDF opens on its pages, finds words, and a filled-in field and a text no
   await expect.poll(async () => (await kept()).getForm().getTextField('tenant').getText()).toBe('Ana Ribeiro');
 
   // Text: a click on the page, words typed, and it is a FreeText annotation in the file.
-  await shell().getByRole('group', { name: 'Mark up' }).getByRole('button', { name: 'Text' }).click();
+  await runTool(shell(), 'Text');
   const page1 = app().locator('.page[data-page-number="1"]');
   await page1.scrollIntoViewIfNeeded();
   await page1.click({ position: { x: 200, y: 300 } });
   await shell().keyboard.type('Checked by Ana');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('group', { name: 'Mark up' }).getByRole('button', { name: 'Select' }).click();
+  // Pressed again, the tool is put away.
+  await runTool(shell(), 'Text');
   await expect.poll(async () => {
     const annots = (await kept()).getPage(0).node.Annots();
     if (!annots) return [];
@@ -156,13 +157,13 @@ test('a comment is put on a page, answered, marked done and deleted, all kept in
     }
     return out;
   };
-  await shell().getByRole('group', { name: 'Zoom' }).getByRole('button', { name: 'Comments and marks' }).click();
+  await runTool(shell(), 'Comments and marks');
   const list = app().getByRole('complementary', { name: 'Comments and marks' });
   await expect(list).toContainText('No comments or marks yet');
   await list.getByRole('textbox', { name: 'Your name' }).fill('Ana');
 
   // Comment: a click on page 2, words, Enter.
-  await shell().getByRole('group', { name: 'Mark up' }).getByRole('button', { name: 'Comment' }).click();
+  await runTool(shell(), 'Comment');
   await expect(status()).toContainText('Click where the comment goes.');
   const page2 = app().locator('.page[data-page-number="2"]');
   await page2.scrollIntoViewIfNeeded();
@@ -235,10 +236,10 @@ test('pages are turned, taken out and put back with Undo, and a signature is dra
   const grid = app().getByRole('listbox', { name: 'Pages' });
   await expect(grid.getByRole('option')).toHaveCount(3);
   await grid.getByRole('option', { name: 'Page 3' }).click();
-  await shell().getByRole('group', { name: 'Pages' }).getByRole('button', { name: 'Rotate right' }).click();
+  await runTool(shell(), 'Rotate right');
   await expect.poll(async () => (await kept()).getPage(2).getRotation().angle).toBe(90);
   await grid.getByRole('option', { name: 'Page 1' }).click();
-  await shell().getByRole('group', { name: 'Pages' }).getByRole('button', { name: 'Delete pages' }).click();
+  await runTool(shell(), 'Delete pages');
   await expect(grid.getByRole('option')).toHaveCount(2);
   await expect.poll(async () => (await kept()).getPageCount()).toBe(2);
   await shot('pdf-pages.png');
@@ -251,7 +252,7 @@ test('pages are turned, taken out and put back with Undo, and a signature is dra
   // Sign: typed once, then a click on the page puts it there.
   await shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Read' }).click();
   await expect(app().locator('.page[data-page-number="1"] .textLayer')).toContainText('Lease agreement page 1');
-  await shell().getByRole('group', { name: 'Mark up' }).getByRole('button', { name: 'Sign…' }).click();
+  await runTool(shell(), 'Sign…');
   const dialog = shell().getByRole('dialog', { name: 'Your signature' });
   await dialog.getByRole('radio', { name: 'Type' }).click();
   await dialog.getByRole('textbox', { name: 'Type your name' }).fill('Ana Ribeiro');
@@ -276,8 +277,7 @@ test('a PDF brought in from the computer opens, and a page from it goes into ano
   const grid = app().getByRole('listbox', { name: 'Pages' });
   await grid.getByRole('option', { name: 'Page 1' }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('button', { name: 'Put in pages from another PDF' }).click();
-  await shell().getByRole('menuitem', { name: 'A PDF on this computer…' }).click();
+  await runTool(shell(), 'Pages from a PDF on this computer…');
   await (await chooser).setFiles(file);
   await expect(grid.getByRole('option')).toHaveCount(4);
   await expect.poll(async () => (await kept()).getPages().map((p) => Math.round(p.getWidth()))).toEqual([595, 300, 595, 595]);

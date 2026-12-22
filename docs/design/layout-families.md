@@ -90,7 +90,7 @@ while one of them is being worked on, which is right for Mail and wrong for a ph
 | --- | --- | --- |
 | Documents | Docs, Sheets, Slides, Notes, Knowledge, Database, Forms | As now: list at the left, tabs with a full tool row, the page in the middle |
 | Triage | Mail, Messages, Calendar, Tasks, Files, Reader, Projects | List and detail; a short tool row of the few verbs that matter; the list never hides |
-| Studio | Photo, Canvas, Design, Music, Video, Scene, CAD, Code | With something open, the work has the window: the list of other documents steps aside and comes back when the work is closed; a neutral stage; tools at the edge of the work; inspector at the right |
+| Studio | Photo, Canvas, Design, Music, Video, Scene, CAD, Code | With something open, the work has the window: the list of other documents steps aside and comes back when the work is closed (in the new look, Photo first, it stays in the left panel, which is there anyway); a neutral stage; tools at the edge of the work; inspector at the right |
 
 The rule that makes this safe is the one Resolve's users ask for: a family changes **where things are**, never **how
 they work**. Ctrl+\ shows the list in every family. Mobius is in the same place in every family.

@@ -245,7 +245,7 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journal');
   await shell().getByRole('option', { name: /^Journal/ }).first().click();
   await expect(note).toContainText('A day written up');
-  await work().getByRole('tab', { name: 'Garden' }).click();
+  await openNow('Notes', 'Garden');
   await expect(note).toContainText('Water the roses.');
   await note.focus();
   await shell().keyboard.press('Control+z');
@@ -393,6 +393,7 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await go('Notes');
   await shell().getByRole('button', { name: /^Garden/ }).first().click();
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await go('Board');
   await work().getByRole('tab', { name: 'Ideas' }).click();
   await board().getByLabel('Sticky: Walkable').click();
   await shell().keyboard.press('Control+z');
@@ -416,7 +417,7 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await expect.poll(() => ids(venues).sort()).toEqual(['v1', 'v2', 'v3']);
 });
 
-test('with the open work at the left, Notes and Sheets tuck their own list away while something is open, and its row brings it back; Docs keeps it under the app icons', async () => {
+test('with the open work at the left, Sheets in the old look tucks its own list away while something is open, and its row brings it back; on the one-row bar the lists stay under the app icons', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   model = await startModel([]);
@@ -429,18 +430,20 @@ test('with the open work at the left, Notes and Sheets tuck their own list away 
   await expect(shell().getByRole('button', { name: 'All documents', exact: true })).toHaveCount(0);
   await panel('Documents').getByRole('button', { name: 'Offsite plan', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'File: Offsite plan' })).toBeVisible();
-  // Notes opens on a note: the open work is the way between files, so its notebooks are tucked away, and "All notes"
-  // under New tab brings them back.
   await go('Notes');
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
-  await expect(panel('Notebooks')).toHaveCount(0);
-  await shell().getByRole('button', { name: 'All notes', exact: true }).click();
   await expect(panel('Notebooks')).toBeVisible();
-  // Sheets with one workbook opens it, so its list is tucked too.
+  await expect(shell().getByRole('button', { name: 'All notes', exact: true })).toHaveCount(0);
+  // Sheets with one workbook opens it, and keeps its list too.
   await go('Sheets');
   await expect(shell().getByRole('grid').first()).toContainText('Rent');
+  await expect(panel('Workbooks')).toBeVisible();
+  // In the old look the open work is a list of names and the way between files, so its own list is tucked away, and
+  // "All workbooks" under New tab brings it back.
+  await runTool(shell(), 'New look');
   await expect(panel('Workbooks')).toHaveCount(0);
-  await expect(shell().getByRole('button', { name: 'All workbooks', exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'All workbooks', exact: true }).click();
+  await expect(panel('Workbooks')).toBeVisible();
   // Mail keeps its list: there the list is the work.
   await go('Mail');
   await expect(panel('Mailboxes')).toBeVisible();
@@ -490,9 +493,9 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await expect(note).toContainText('Entry 80');
   await note.evaluate((el) => el.scrollTo({ top: 700 }));
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
-  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await work().getByRole('tab', { name: /^Docs/ }).click();
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
-  await work().getByRole('tab', { name: 'Journal' }).click();
+  await work().getByRole('tab', { name: /^Notes/ }).click();
   await expect(note).toContainText('Entry 80');
   await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
 
@@ -506,7 +509,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   const top = await grid.evaluate((el) => el.scrollTop);
   await work().getByRole('tab', { name: 'Journal' }).click();
   await expect(note).toContainText('Entry 80');
-  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await work().getByRole('tab', { name: /^Sheets/ }).click();
   await expect(grid).toContainText('Row 150');
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
   await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -847,6 +850,7 @@ test('a tab pulled clear of the row and let go opens in a window of its own; bro
 test('in the list at the left, a tab pulled out sideways opens in a window of its own; up and down it changes place', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await shell().evaluate(() => {
     const noted: unknown[] = [];
     (window as unknown as { __opened: unknown[] }).__opened = noted;
@@ -1157,6 +1161,7 @@ test('notes chosen one after another share one temporary tab, which typing in a 
   for (const [name, line] of [['Journal', 'A day written up.'], ['Recipes', 'Soup on Sunday.']]) fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', `${name}.md`), `# ${name}\n\n${line}\n`);
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Notes');
   const list = shell().locator('.notes-side');
   const note = shell().locator('.note-scroll .ProseMirror');
@@ -1320,6 +1325,7 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', 'Budget.csv'), 'Item,Cost\nFlights,2400\nHotel,3100\n');
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Sheets');
   const books = shell().locator('.sheets-side');

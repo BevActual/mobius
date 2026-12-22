@@ -24,7 +24,7 @@ const CROSS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M
  * in the work, to keep or discard. A question is answered in the box. The side panel is for longer talks, and while it
  * is open the button only closes it.
  */
-export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, panelOpen, onPanel, ready, setUp }: {
+export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, onResume, panelOpen, onPanel, ready, setUp }: {
   /** What is open, for the box's own words. */
   name: string;
   items: readonly Item[];
@@ -34,6 +34,8 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, pan
   offers: (words: string | null) => readonly AskOffer[];
   onAsk: (question: string, words: string | null) => void;
   onStop: () => void;
+  /** Lets Mobius carry on after the person's typing paused it. Resolves with what went wrong, or null. */
+  onResume?: () => Promise<string | null>;
   panelOpen: boolean;
   onPanel: (open: boolean) => void;
   /** Mobius can be asked now; otherwise `setUp` says what is missing. */
@@ -61,6 +63,11 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, pan
   const about = open && !turn && words !== null;
   useEffect(() => { if (!about) return undefined; markChosen(chosen.current); return () => markChosen(null); }, [about]);
   const needsYou = !!activity?.needsYou;
+  // The person typed where Mobius was working, so it waits: the button says so, and the box lets it carry on.
+  const paused = busy && !needsYou ? activity?.paused : undefined;
+  const [resumeProblem, setResumeProblem] = useState<string | null>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const resume = () => { setResumeProblem(null); void onResume?.().then((p) => { setResumeProblem(p); if (!p) stopButton.current?.focus(); }); };
 
   // Read as the press starts, before it takes the keyboard from the page.
   const look = () => { chosen.current = chosenRange(); setWords((chosen.current && document.getSelection()?.toString().trim()) || null); };
@@ -69,12 +76,13 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, pan
   useEffect(() => { const on = () => here.current(); window.addEventListener(ASK_HERE, on); return () => window.removeEventListener(ASK_HERE, on); }, []);
   const start = (run: () => void) => { dictation.clearProblem(); setAsked(true); setQuestion(''); run(); };
   const send = (e: FormEvent) => { e.preventDefault(); const q = question.trim(); if (q && !busy && ready) start(() => onAsk(q, words)); };
-  const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : busy ? 'Working' : 'Ask';
+  const label = panelOpen && !busy ? 'Close' : needsYou ? 'Needs you' : paused ? 'Paused' : busy ? 'Working' : 'Ask';
+  const doing = paused ? `Paused${paused.step > 0 ? ` at step ${paused.of ? `${Math.min(paused.step, paused.of)} of ${paused.of}` : paused.step}` : ''}` : activity?.label ?? 'Working';
   const button = (
     <button type="button" className="one-tool one-ask" data-mobius-face data-working={busy || undefined} data-needs-you={needsYou || undefined} aria-pressed={panelOpen || undefined}
-      aria-label={panelOpen ? (needsYou ? 'Needs you. Close Mobius' : busy ? 'Working. Close Mobius' : 'Close Mobius') : busy ? `Mobius: ${activity?.label ?? 'Working'}` : 'Ask Mobius'} title={panelOpen ? 'Close the side panel' : 'Ask Mobius to change something, or ask a question'}
+      aria-label={panelOpen ? (needsYou ? 'Needs you. Close Mobius' : busy ? `${paused ? 'Paused' : 'Working'}. Close Mobius` : 'Close Mobius') : busy ? `Mobius: ${doing}` : 'Ask Mobius'} title={panelOpen ? 'Close the side panel' : 'Ask Mobius to change something, or ask a question'}
       onPointerDown={look} onKeyDown={look}>
-      <MobiusMark size={20} turning={busy} />{(needsYou || busy) && <span className="one-ask-word" aria-hidden="true">{label}</span>}
+      <MobiusMark size={20} turning={busy && !paused} />{(needsYou || busy) && <span className="one-ask-word" aria-hidden="true">{label}</span>}
     </button>
   );
   return (
@@ -90,15 +98,16 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, pan
           <p className="ask-box-asked">{turn.asked}</p>
           {(turn.steps.length > 0 || busy) && (
             <ul className="ask-box-steps" aria-label="What Mobius is doing">
-              {turn.steps.map((s) => <li key={s.id} data-state={busy || s.state !== 'now' ? s.state : 'done'}><span aria-hidden="true">{s.state === 'done' ? TICK : s.state === 'failed' ? CROSS : s.state === 'now' ? <MobiusMark size={16} turning={busy} /> : <i />}</span>{s.text}</li>)}
-              {busy && !turn.steps.some((s) => s.state === 'now') && !(activity?.label === 'Writing' && turn.answer) && <li data-state="now"><span aria-hidden="true"><MobiusMark size={16} turning /></span>{activity?.label ?? 'Thinking'}</li>}
+              {turn.steps.map((s) => <li key={s.id} data-state={busy || s.state !== 'now' ? s.state : 'done'}><span aria-hidden="true">{s.state === 'done' ? TICK : s.state === 'failed' ? CROSS : s.state === 'now' ? <MobiusMark size={16} turning={busy && !paused} /> : <i />}</span>{s.text}</li>)}
+              {busy && !turn.steps.some((s) => s.state === 'now') && !(activity?.label === 'Writing' && turn.answer) && <li data-state="now"><span aria-hidden="true"><MobiusMark size={16} turning={!paused} /></span>{paused ? doing : activity?.label ?? 'Thinking'}</li>}
             </ul>
           )}
           {turn.answer && !(busy && turn.steps.length > 0) && <div className="ask-box-answer" role="status" aria-busy={busy}><RichText text={withoutToolTags(turn.answer)} /></div>}
+          {resumeProblem && <p className="review-problem" role="alert">{resumeProblem}</p>}
           {turn.problem && <p className="review-problem" role="alert">{turn.problem}</p>}
           <div className="ask-box-foot">
             {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
-              : busy ? <><button type="button" className="one-pill" onClick={onStop}>Stop</button><span>You can keep writing</span></>
+              : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button ref={stopButton} type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
               : <><button type="button" className="one-pill" onClick={() => { setAsked(false); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>Keep talking</button></>}
           </div>
         </div>

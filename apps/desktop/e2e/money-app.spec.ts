@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, removeTestData, runTool, startFixture, type Fixture, type Launched } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Book = { currency: string; accounts: { id: string; name: string }[]; categories: { id: string; budget?: number }[]; rules: { match: string; category: string; learned?: boolean }[]; goals?: { name: string; target: number; account?: string }[] };
@@ -81,7 +81,6 @@ const shot = async (name: string) => {
   await shell().waitForTimeout(400);
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
-const tool = (name: string) => shell().locator('.strip-btn').getByText(name, { exact: true });
 
 async function start(): Promise<void> {
   model = await startModel([]);
@@ -93,9 +92,9 @@ async function start(): Promise<void> {
   await shell().getByRole('button', { name: 'Household', exact: true }).click();
   await expect(view()).toBeVisible();
 }
-/** Brings in one of the test's files with the toolbar's Bring in (the file picker claimed, never shown). */
+/** Brings in one of the test's files from the bar's Add (the file picker claimed, never shown). */
 async function bringIn(name: string): Promise<Locator> {
-  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), tool('Bring in').click()]);
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), runTool(shell(), 'Bank file…')]);
   await chooser.setFiles(path.join(files, name));
   const dialog = shell().getByRole('dialog', { name: `Bring in ${name}` });
   await expect(dialog).toBeVisible();

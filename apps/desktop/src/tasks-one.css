@@ -1,0 +1,8 @@
+/* Tasks in the new look (new-look.css): the list's name starts where its tasks do. */
+/* The page runs up under the bar; how the list shows stands beside its name. */
+.app[data-one] .stage .tasks-page { padding-top: calc(var(--bar-h) + var(--sp-5)); }
+.tasks-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.tasks-head > .tasks-title { flex: 1; min-width: 0; margin: 0; padding-inline: var(--sp-1); }
+.tasks-over { flex: none; display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; color: var(--ink); }
+.app[data-one] .task[data-chosen] > .task-line { background: var(--pick); --tools-bg: var(--pick); }
+.app[data-one] .task[data-picked] > .task-line { background: var(--pick); --tools-bg: var(--pick); }

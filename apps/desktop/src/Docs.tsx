@@ -50,7 +50,7 @@ import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, BAR_ICONS, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -300,7 +300,8 @@ const isHistoryKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.altKey 
  * On the frame, Outline (the right dock's panel) and History are in the window's ⋯, and when the toolbar is short Checklist gives way
  * (it is in Aa's lists too) and Writing tools shows only its pen.
  */
-function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = false }: {
+function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush = false }: {
+  own?: DocBarOwn;
   /** In the top bar, the tools start right after the title rather than in its middle (Knowledge, as Sheets). */
   flush?: boolean;
   editor: Editor;
@@ -458,7 +459,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             : { label: 'Comments', title: 'All comments, with the done ones', icon: BAR_ICONS.comment, pressed: extras.commentsOpen, run: extras.onComments }} />}
         </OneBarEnd>
         {shares.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
-        <DocsBar state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={insert}
+        <DocsBar {...(own ? { app: own.app, extra: own.tools } : {})} state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={own ? [...insert, ...own.add.map((e) => ({ ...e, add: true }))] : insert}
           does={{
             bold: run((c) => c.toggleBold()), italic: run((c) => c.toggleItalic()), underline: run((c) => c.toggleUnderline()), strike: run((c) => c.toggleStrike()), code: run((c) => c.toggleCode()), highlight: run((c) => c.toggleHighlight()), sup: run((c) => c.toggleSuperscript()), sub: run((c) => c.toggleSubscript()),
             bullet: run((c) => c.toggleBulletList()), ordered: run((c) => c.toggleOrderedList()), task: run((c) => c.toggleTaskList()), quote: run((c) => c.toggleBlockquote()), link: () => { link(); },
@@ -466,6 +467,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           }}
           file={[
             ...(extras.file ?? []),
+            ...(own?.name ?? []),
             ...(extras.onPageSetup ? [{ label: 'Page setup…', separated: true, run: extras.onPageSetup }] : []),
             ...(extras.onHistory ? [{ label: 'Earlier versions…', keys: HISTORY_KEYS, run: extras.onHistory }] : []),
             ...(extras.onShare ? [{ label: 'Print…', run: () => extras.onShare!('print') }] : []),
@@ -762,7 +764,10 @@ type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'p
  * earlier version back; Share copies, exports or prints it. A document the agent changed shows those changes as
  * proposals to keep or discard.
  */
-export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, inFrame = false, afterPage, besidePage, flush = false }: {
+/** What another app adds to this editor's one-row bar. */
+export interface DocBarOwn { app: string; tools: readonly BarTool[]; add: readonly MenuEntry[]; name: readonly MenuEntry[] }
+
+export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onComments, busy = false, toolbarEnd, barOwn, inFrame = false, afterPage, besidePage, flush = false }: {
   /** The format tools start right after the title in the top bar (Knowledge). */
   flush?: boolean;
   docs: NotesState;
@@ -774,6 +779,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   inFrame?: boolean;
   /** The folder's own controls, at the end of the format bar (Knowledge's versions), so the page keeps one bar. */
   toolbarEnd?: ReactNode;
+  /** The same on the one-row bar, for an app that shows its own pages in this editor (Knowledge). */
+  barOwn?: DocBarOwn;
   autoFocus?: boolean;
   review?: { conversation: string } | null;
   onTool?: (tool: WritingTool, selection: string | null) => void;
@@ -1475,7 +1482,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         </div>
       )}
       {editor && (
-        <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} extras={{
+        <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} {...(barOwn ? { own: barOwn } : {})} extras={{
           font, onFont: setFont,
           ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
           ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),

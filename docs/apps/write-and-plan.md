@@ -10,15 +10,15 @@ Quick pages, saved as you type.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a grey line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write.
 - **Formatted as you write**: headings, lists, checklists you tick, tables, pictures, links between notes, and
-  recordings (up to ten minutes). As in Apple Notes, **Aa** opens the text styles (Title, Heading, Subheading, Body),
-  bold, italic, strikethrough, code, lists and quote. These sit in the window's toolbar beside Checklist, Link and
-  **+** (Insert: a table, a picture or file, Dictate, Record a meeting, or a clipped web page), with Share at the end, as in Docs, so
-  nothing sits between you and the page. While you dictate, Stop stays in the toolbar.
+  recordings (up to ten minutes). The bar has three things: **Add** (a picture or file, a table, a divider, a link, a clipped
+  web page, Dictate, Record a meeting), **Style** (Title, Heading, Subheading, Body, Mono, Quote, bold and the other
+  marks, lists) and **Checklist**, with **Share** at the end. Choose words and bold, italic, underline, highlight and link
+  stand beside them. In a table, **Table** joins the bar with its rows and columns. While you dictate, Stop stays in the bar.
 - **Record a meeting** listens for as long as the meeting runs (up to three hours), writing it down two minutes at a
   time while it listens. **End meeting** puts a *Meeting* section with the transcript at the end of the page, then
   **Summarise and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
-  Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The **Notes** menu (**⋯** in the toolbar)
-  opens Version history, clips a web page into the note and shows the Markdown file itself.
+  Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
+  the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
 - **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
@@ -99,6 +99,9 @@ unless it is overdue.
 - **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.
+- **The bar** has **Add**, and with a task picked, or several (Ctrl or Shift click), Done, Date, Flag, Move and Delete.
+  Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
+  subtasks.
 - **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
   colour and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
@@ -176,7 +179,9 @@ Your calendars by day, week or month.
   "Lunch fri 1pm". Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.
-- **The toolbar** holds Back, Today and Forward, and Day, Week, Month and Year; the title says the week's number. When Mobius
+- **The bar** has **Add** (say the event in words, or press Q) and, once an event is picked, Edit, Duplicate, Move,
+  Record and Delete. **Join** comes first when it has a call. Over the calendar are Today, Back and Forward, and
+  Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
 - **Events** are a soft tint of their calendar's colour with a 3px edge in it; today's date is an ink badge, and the red
@@ -209,10 +214,12 @@ Spreadsheets with formulas.
 
 - **With no workbooks yet**, Sheets offers a monthly budget with its chart, a project plan and an invoice, their sums
   already worked out. Right-click a workbook in the list to **Move to Trash**; Undo brings it back.
-- **Print or save as PDF** (Sheets menu, Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
+- **Print or save as PDF** (**Share**, or Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
   the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
-- The window's toolbar holds Undo and Redo, **Σ** (sum, average and more of the picked cells), **%** (number formats),
-  **Table** (add or delete rows and columns) and **Sort**. The cell's name and the formula bar are one slim row on
+- **The bar** has **Add** (rows, columns, a chart, a dropdown), **Style** (marks, colors, borders and tables), **Number
+  format**, **Sum** and **Sort and filter**, with **Comments** and **Share** at the right. **Next error** joins them when a formula gives
+  an error. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
+  pointer on an icon for its name and keys. What is about the whole sheet is under the workbook's name. The cell's name and the formula bar are one slim row on
   top of the grid.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
@@ -220,30 +227,30 @@ Spreadsheets with formulas.
   the rows above reads as the total, in bold with a rule above it.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
-- **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from the % button or the
+- **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
   column's menu. Currency and grouping follow the computer's region. The CSV keeps the plain number.
 - **Find and Replace**: Ctrl+F finds (matching cells are tinted, and Enter or Shift+Enter moves between them), and
   Ctrl+H adds a Replace field. **Replace** changes the chosen match and goes to the next, and **Replace all**
   changes every match in one step that Ctrl+Z undoes. Case is ignored, and a formula's text is searched too, as in
   Excel.
-- **Filter** with Ctrl+Shift+L (or Table > Filter), as Excel's AutoFilter: each header cell gets a funnel. It lists
+- **Filter** with Ctrl+Shift+L (or **Sort and filter**), as Excel's AutoFilter: each header cell gets a funnel. It lists
   the column's values to tick, with a search, Select all and Sort A to Z / Z to A. Unticked values hide their rows,
   and the arrows pass over them. A line above the grid says "Showing 2 of 3 rows" with **Clear filters**. The total
   row always shows. A filter only changes what you see, never the file, and it is kept per sheet on this computer.
-- **Dropdown** and **Checkbox** (Data > Data validation), as Google Sheets' dropdown chips and checkboxes. Dropdown
+- **Dropdown** and **Checkbox** (in **Add**), as Google Sheets' dropdown chips and checkboxes. Dropdown
   picks the chosen cells from a list of choices, one a line (begun with what the cells hold). The list button or
   Alt+Down picks one, and a value typed in that is not on the list shows with a dashed red edge. Checkbox makes the
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
   Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
   checkboxes go out as TRUE and FALSE.
-- **Protect sheet** (Data) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
-  password: it guards against slips. Choose cells and **Leave open** first, and those can still be filled in, such as the
+- **Protect sheet** (under the workbook's name) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
+  password: it guards against slips. Right-click cells and choose **Leave open when protected** first, and those can still be filled in, such as the
   inputs of a calculator: they are tinted, and Tab goes from one to the next. Excel files keep both (Protect Sheet, and
   the cells' Locked setting).
-- **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
+- **Freeze first column** (under the workbook's name) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
-- **Excel files**: **Open an Excel file…** and **Export as Excel (.xlsx)**, in the Sheets menu.
+- **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyse** mode (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
@@ -254,13 +261,15 @@ Spreadsheets with formulas.
 
 SQLite databases you can browse without writing SQL, or query with it. Make one, or import a CSV file or a sheet from
 Sheets, and each table opens with three views. The table's name is the window's title, with its database and column
-count beside it, and **Data**, **Structure** and **SQL** sit in the toolbar.
+count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **Form**, **Structure** or **SQL**) is
+chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
+imports a CSV file, and **Share** saves the table as Excel or CSV.
 
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
-  type in **Filter rows** in the toolbar to keep the rows where any column holds those words.
+  type in **Filter rows** over the table to keep the rows where any column holds those words.
   In a table you can change, double-click a cell to type a new value (Enter keeps it, Escape puts it back), and
-  **+** (Add row) in the toolbar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
+  **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
@@ -284,7 +293,7 @@ folder, then share that folder from Files. A list holds plain tables (no views o
 **Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
 one step. How it works: [Lists](../design/lists.md).
 
-**Views** in a table's toolbar saves what is on screen (the filter, conditions, sort and whether it is rows, a
+**Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
 
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyse** mode
@@ -308,23 +317,24 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
   **Up/Down** (or **K/J**) to choose another, **A**/**B** to add a cell above/below, **D D** to delete, **M**/**Y** to
   turn it into text/code, **C**, **X** and **V** (**Shift+V** above) to copy, cut and paste cells, **I I** to stop and
   **0 0** to restart.
-- **Variables** (toolbar): what each name in the notebook holds now, with its type, size (rows × columns, items) and
+- **Contents** and **Variables** (in the bar) open beside the cells: the notebook's headings to go to, and
+  what each name in the notebook holds now, with its type, size (rows × columns, items) and
   value, as after each run.
-- **Python or JavaScript**: the toolbar's **Language** chooses what the notebook's code cells are in. Code runs in
+- **Python or JavaScript**: **Write in Python** or **Write in JavaScript**, under the notebook's name, chooses what the notebook's code cells are in. Code runs in
   your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
-  it. Cells share their variables until **Restart**; **Run all** runs every cell from the top; **Stop** ends a cell
+  it. Cells share their variables until **Restart** (under its name); **Run all** runs every cell from the top; **Stop**, in its place, ends a cell
   that runs too long.
-- **SQL cells** (**+ SQL**) begin with `%%sql` and the name of one of your databases, then a query; they read the
+- **SQL cells** (Add, **SQL cell**) begin with `%%sql` and the name of one of your databases, then a query; they read the
   database and never change it. With only one database, its name can be left out.
 - **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**
   draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
   keeps the choice.
-- **Notebook with Mobius…** (**With Mobius…** in the toolbar): say what to find out or do ("chart the totals by
+- **Notebook with Mobius…** (under its name, or Ctrl+K): say what to find out or do ("chart the totals by
   month", "load the CSV beside this notebook and summarise it") and Mobius writes the cells, which you keep or
   discard, then run.
-- **Export** (the Notebook menu): as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
+- **Share** exports the notebook: as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
   cell by cell; text and SQL cells as comments), or as one web page with the text, code and output, for someone
-  without Jupyter. **Clear all outputs** empties every cell's output.
+  without Jupyter. **Clear all outputs**, under its name, empties every cell's output.
 - Notebooks are `notebooks/<folder>/<name>.ipynb` (see the agent guide,
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).
@@ -342,8 +352,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 - **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
-  has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Transaction** adds one by
-  hand (cash, a cheque).
+  has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Add** takes a bank file or one
+  transaction by hand (cash, a cheque).
 - **A payment's details**: click its payee to change the payee or note, **Split this payment…** across categories
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
@@ -362,7 +372,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
 - **Accounts** (left): every account's balance, and all of them together; choose one to see only its transactions.
   **Accounts…** renames them, sets each one's opening balance and the book's currency.
-- **Money with Mobius…** (**With Mobius…** in the toolbar): ask where the money went, to file what is not filed, to
+- **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
@@ -386,12 +396,12 @@ spaced-repetition scheduler Anki now uses (Mobius's own code, from the published
 - **Progress**: how many cards, how many not seen yet and well learned, recall over the last 30 days, days in a row
   you have studied, a bar for each of the last 30 days' reviews, how many come back each day this week, and the cards
   you forget most.
-- **Bring in Anki decks…** (the Cards menu, or the empty Cards window): choose an Anki package (`.apkg` or `.colpkg`,
+- **Bring in Anki decks…** (under the deck's name, or the empty Cards window): choose an Anki package (`.apkg` or `.colpkg`,
   old or new). Each of its decks becomes a deck in the **Anki** folder: a note's first field is the front (cloze
   blanks kept), its second the back, its tags kept and its first picture shown with the card. Sounds and Anki's own
   schedule stay behind: the cards start fresh.
 - **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
-- **Cards with Mobius…** (**With Mobius…** in the toolbar): make cards from a note, a document or a Knowledge page,
+- **Cards with Mobius…** (under the deck's name, or Ctrl+K): make cards from a note, a document or a Knowledge page,
   make cloze cards, or split long cards. The cards it adds wait for you to keep.
 
 **Kept in:** `workspace/cards/<folder>/<deck>.json`, with every review in `<deck> files/reviews.csv` (so a schedule is
@@ -407,20 +417,20 @@ read every answer in one place. Nothing is collected over the internet by itself
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
   **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,
   meeting times, and
-  **Section** (a heading that starts a part). **Question** (toolbar) adds one after the chosen card. On a one-choice or
+  **Section** (a heading that starts a part). **Add** puts one after the chosen card. On a one-choice or
   yes/no question, **Go to a question by answer** skips ahead ("if No, go to Anything else") or ends the form.
-- **Poll** (toolbar): starts a quick poll (one choice), a **Meeting times** poll ("Your name", then times to
+- **New poll** (under the form's name): starts a quick poll (one choice), a **Meeting times** poll ("Your name", then times to
   answer Yes, If need be or No; set the meeting length) or a **Ranking** (put the choices in order). **Show results to
-  whoever answers** (⋯) turns any form into a poll: after Submit, or Send on the web page, they see the results so far.
+  whoever answers** (under its name) turns any form into a poll: after Submit, or Send on the web page, they see the results so far.
   In **Answers**, a ranking shows who leads and its points; meeting times show who can make each time, the **Best**
   one, and **Add … to Calendar**. **Present** shows the results full screen, one question at a time (arrow keys, Esc).
-- **Make it a quiz** (⋯): each question gets a **Right answer** and its points; each answer gets a score.
+- **Make it a quiz** (under the form's name): each question gets a **Right answer** and its points; each answer gets a score.
 - **Fill in**: the form as a person sees it, following its branches. **Submit** checks the required answers, then
   keeps the answer as a row. A quiz shows the score and what was wrong. Good for intake forms, checklists and
   inspections done on this computer.
-- **Web page** (toolbar): saves the form as one HTML file in `Exports` that works anywhere: mailed, on a USB stick, or
+- **Save as a web page** (Share): saves the form as one HTML file in `Exports` that works anywhere: mailed, on a USB stick, or
   on any web host. Whoever fills it in presses Send, which saves their answers as a small `.json` file for them to send
-  back; **Bring in** adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
+  back; **Bring in answers…**, under the form's name, adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
 - **Answers**: how many came in, each question summed up (counts of each choice, a scale's spread and average, the
   latest words), **One by one** (each person's answers, newest first, with **Delete answer** for a test or a double;
   Undo puts it back), or as a **Table**. **All answers** narrows everything to the people who gave one choice
@@ -428,9 +438,9 @@ read every answer in one place. Nothing is collected over the internet by itself
 - **Check answers** (under a short answer, paragraph or number question): an email address, a web address, a length,
   a range of numbers or a pattern, with your own message. The web page checks the same way. Choices can be
   **shuffled** for each person.
-- **Send answers to…** (⋯): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
+- **Send answers to…** (Share): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
   the answers) or a Database table (made from the answers so far, then a row added for each new one).
-- **Forms with Mobius…** (**With Mobius…** in the toolbar): say what the form is for and Mobius writes the questions,
+- **Forms with Mobius…** (under the form's name, or Ctrl+K): say what the form is for and Mobius writes the questions,
   makes it a quiz or adds branches; or ask it to sum up the answers. What it changes waits for you to keep.
 
 **Kept in:** `workspace/forms/<folder>/<form>.json`, with the answers beside it in `<form> files/answers.csv` (a column
@@ -441,25 +451,25 @@ per question, headed by its title; columns for renamed questions are kept, so no
 
 Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere.
 
-- **Print** (Ctrl+P, or the toolbar's ⋯): every page on a sheet its own size, with your marks and answers on it.
+- **Print** (Ctrl+P, or under the PDF's name): every page on a sheet its own size, with your marks and answers on it.
 - **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
   copied.
 - **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.
-- **Fill in with Mobius** (top right, on a PDF with a form): Mobius reads the fields, with the words printed beside
+- **Fill in with Mobius** (over the pages, on a PDF with a form): Mobius reads the fields, with the words printed beside
   each, and fills in what it knows about you. Its answers show dashed: **Keep** them, **Discard** them, or **Try another**.
   Fields it did not know stay empty, and it never signs for you.
-- **Mark up**: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
-- **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (top right) lists every
+- **Mark up**, from the bar: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
+- **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (in the bar) lists every
   comment, highlight, drawing and note by page: click one to go to it, **Reply**, **Mark done**, or **Delete** it with its
   replies. **Open** shows only what is not done. **Your name** goes on your comments. Comments are standard PDF notes, so
   Acrobat and other readers show them, their replies and Done too.
 - **Sign**: draw your signature or type your name, then click where it goes. The signature is kept on this computer for
   the next PDF.
-- **Pages** (Show, top right): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
-  to **Rotate** them, **Delete** them, or **Extract** them as a new PDF. **Put in pages from** adds another of your PDFs
+- **Pages** (over the pages, beside **Read**): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
+  to **Rotate** them, **Delete** them, or **Extract** them as a new PDF. **Add** puts in pages from another of your PDFs
   or one from this computer before the chosen page. Each change is one Undo step.
 - **Bring in a PDF**, or drop PDFs on the window. **New blank PDF** starts from one empty page.
-- **Ask about this PDF**: hands the PDF's text to Mobius to sum up or answer questions about it.
+- **Ask about this PDF** (under its name): hands the PDF's text to Mobius to sum up or answer questions about it.
 
 **Kept in:** `workspace/pdf/<folder>/<name>.pdf`, the PDF itself. Marks, answers and signatures are written into the
 file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app.md).
@@ -498,27 +508,27 @@ follow), or **Move to Trash** (Delete does the same). A project's memory page (i
 **Trash** for 30 days, where you can **Put back** a page or **Delete forever**, and Empty Trash clears them all.
 
 A page about one thing (a person, organisation, project, place, topic or thing) has an **info box** beside its
-text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with the toolbar's
-**Add an info box** button, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
+text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with **Add**,
+**Info box**, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
 which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organisations and the rest.
 
 Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
-on Wikipedia, and clicking it writes the page. The toolbar's link button also offers **New page** for a
+on Wikipedia, and clicking it writes the page. **Add a link…** also offers **New page** for a
 name no page has yet. **Wanted pages** in the panel lists every page your pages link to that is not written yet, with
 the pages that link to it, and **Write it** makes one. **Linked from** under a page and the **Links here** panel show
 what links to it.
 
 Facts carry **numbered sources**, as Wikipedia's references: `[^1]` after a fact shows as a raised [1], and the line
 `[^1]: Mail · "Cell quote" · 28 Nov` under the page says where it came from. Click a number to go to its source.
-Mobius cites what it writes in Knowledge this way. **Check against sources** in the toolbar has Mobius re-read each
+Mobius cites what it writes in Knowledge this way. **Check against sources** in the bar has Mobius re-read each
 source and look for anything newer. It corrects what changed, citing the newer source, and marks what it could not
 confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
 as everywhere.
 
 **From Mobius** in the panel holds pages Mobius drafted about the people, organisations, projects and places that
 keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
-is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
+has a colored edge until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
 Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
 

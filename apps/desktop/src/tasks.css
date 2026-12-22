@@ -287,6 +287,8 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 @container (max-width: 640px) { .tasks-goal > .tasks-goal-line > .tasks-goal-progress { display: none; } }
 /* With an update's health on the line too, the count goes sooner: both do not fit the list's full width. */
 @container (max-width: 720px) { .tasks-goal > .tasks-goal-line:has(.tasks-goal-health) > .tasks-goal-progress { display: none; } }
+/* In a narrow list its tools go on a line of their own, never past its edge. */
+@container (max-width: 480px) { .tasks-goal > .tasks-goal-line { flex-wrap: wrap; } }
 .tasks-goal .tasks-goal-status { min-width: 0; field-sizing: content; }
 .tasks-goal-due { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); }
 .tasks-goal-due input, .tasks-goal-new input { height: 26px; padding: 0 6px; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }

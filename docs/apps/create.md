@@ -10,23 +10,25 @@ Presentations, played as Keynote plays them.
   slide.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
   opens its slide, and Replace all is one step to undo.
-- **Print or save as PDF** (Slides menu, Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
+- **Print or save as PDF** (**Share**, or Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
   edge, as Play shows it. Choose a PDF printer in the dialog to save the deck as a PDF.
-- **Slides** down the side, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
-  shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
-  Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
+- **The bar** has **Add** (a slide, from a layout or plain, and what goes on it), **Format**, **Text**, **Shape** and **Picture**, with **Comments**, **Play** and **Share** at the right. Pick
+  something on the slide and its own tools take their place: colors, **Smaller** and **Bigger**, **Arrange**, **Delete
+  box**, and what a table, chart, clip or line needs. Rest the pointer on an icon for its name and keys.
+- **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
+  shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
-- **PowerPoint files:** **Open a PowerPoint file…** and **Export as PowerPoint (.pptx)**, in the Slides menu.
-- **Pictures:** add one with the toolbar's **Insert picture** button, or paste or drop it on the slide. It sits beside the words, or
+- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**.
+- **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
   a slide to leave it out of Play. A skipped slide stays in the navigator as a short, dimmed bar with its title and a crossed-out eye.
 - **Keys:** ↑ ↓ pick a slide, Alt+↑ ↓ moves it, Ctrl+D duplicates, Delete removes, and Ctrl+Enter plays from the
-  picked slide. The same keys show in each slide's right-click menu and the toolbar's tooltips.
+  picked slide. The same keys show in each slide's right-click menu.
 - **Play** shows each slide full screen. Arrows, Space or a click go on (a click on the left third goes back), a
   number and Return jumps, **B** blacks the screen, **P** shows the presenter view with the next slide, notes and the
   clock, and **Esc** stops.
-- **Ask Mobius** about the deck; what it changes comes back as dashed slides, and **Keep** keeps every slide it changed.
+- **Ask Mobius** about the deck; what it changes comes back with a colored edge, and **Keep** keeps every slide it changed.
 
 **Kept in:** `workspace/slides/`, each deck a Markdown file with slides split by `---`, and its pictures in a
 `<deck> files` folder beside it.
@@ -180,15 +182,22 @@ Your pictures, with edits you can always take back.
 
 ![The Photo app in Mobius](../readme/apps/photo.png)
 
+- **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
+  **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
+  and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
+  **Add** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
+  each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
+  their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
+  Enter saves.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
-- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. An open photo's controls sit
-  in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
-  **Export**. The picture's name, size and edits show along the foot of the page.
-- While one photo is open the Albums panel steps aside so the picture has the room, on a neutral grey; it is back when
-  you go back to the album. **Ctrl+\\** shows it while editing, and it then stays shown for editing.
+- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. Over
+  an open photo stand the way back to its album and **Show original**; its size, date, stars, keywords and edits show along
+  the foot of the page.
+- The albums stay at the left while a photo is open, on a neutral grey. **Ctrl+\** puts them away to give the photo the
+  room; put away while editing, they are still there when you go back to the album.
 - **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
@@ -198,19 +207,19 @@ Your pictures, with edits you can always take back.
   taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
   go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
   smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
-- **Play slideshow** (the **Photo** menu, or **Ctrl+Enter**) shows the album, or the photos the grid shows, one after
+- **Play slideshow** (under the photo's or album's name, or **Ctrl+Enter**) shows the album, or the photos the grid shows, one after
   another with their edits, filling the screen on black; it starts from the picture you're on. **Space** pauses, the
   arrows step, **Escape** ends it. Move the mouse for the controls, where you can choose 3, 5 or 10 seconds each.
-- **Print…** (the **Photo** menu, or **Ctrl+P**) prints the photos the grid shows, or the open photo, with their
+- **Print…** (under the photo's or album's name, or **Ctrl+P**) prints the photos the grid shows, or the open photo, with their
   edits: choose the paper (Letter, A4, A3, 4 × 6, 5 × 7, 8 × 10), one photo to a page (the whole photo, or filling the
   page) or a contact sheet of 2 to 8 across, the margin, and names under the photos, and see the pages as they will
   come out. Print opens the system's print dialog, which also saves the pages as a PDF. Up to 400 photos at once.
-- **Merge to HDR…** (the **Photo** menu) fuses bracketed shots of one scene, taken at different exposures, into one
+- **Merge to HDR…** (under the photo's or album's name) fuses bracketed shots of one scene, taken at different exposures, into one
   photo that keeps detail in both the shadows and the sky (exposure fusion, so no tone mapping is needed). The shots
   taken within a few seconds of the photo you're on are picked for you; click a shot to add or leave it out. **Auto
   align** lines up shots taken by hand. The preview follows your choice, and **Merge** saves `<name> HDR.png` beside
   the shots, which are never changed.
-- **Merge to Panorama…** (the **Photo** menu) joins overlapping shots of a wide view, taken turning in one place,
+- **Merge to Panorama…** (under the photo's or album's name) joins overlapping shots of a wide view, taken turning in one place,
   into one picture, left to right (2 to 12 shots, each sharing about a third with the next). The shots taken in one
   sweep around the photo you're on are picked for you. **Cylindrical** suits a wide turn, as the sides don't stretch;
   **Perspective** keeps straight lines straight for a narrower view. **Auto crop** trims the uneven edges. **Merge**
@@ -223,7 +232,7 @@ Your pictures, with edits you can always take back.
   because the camera was tilted, such as a building's sides. The picture is enlarged just enough that no empty edge shows;
   **Reset lens** takes them all away.
 - **Snapshots**, a tab beside Adjust, keeps the photo's look under a name to come back to, as Lightroom's Snapshots
-  panel: **Take a snapshot** (there or in the **Photo** menu) and name it, try something else, then click the snapshot to
+  panel: **Take a snapshot** (there, or under the photo's name) and name it, try something else, then click the snapshot to
   put that look back (Undo takes it away again). The one the photo shows now is marked; double-click to rename one, or
   remove it with its **×**. Snapshots are kept in the photo's edits file, up to 20.
 - **Make a copy** (right-click a picture, the **⋯** menu of an open photo, or **Ctrl+'**) gives a photo a second
@@ -239,7 +248,7 @@ Your pictures, with edits you can always take back.
   once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a colour wheel each for the shadows, midtones and highlights (drag
   the dot away from the middle for a stronger colour; double-click to take it away), with Balance and Blending for where
   they meet. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. **Compare**, in the foot of the photo (or **Y**), shows the photo before its adjustments on the left of a line and after on the right; drag the line, or move it with the arrow keys. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
+  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. **Compare**, in the bar (or **Y**), shows the photo before its adjustments on the left of a line and after on the right; drag the line, or move it with the arrow keys. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
   (takes haze away, or adds it), Sharpen (along edges only, so flat sky stays smooth), Noise (smooths speckle while
   keeping edges) and Color noise (takes out blotches of colour). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
@@ -257,9 +266,9 @@ Your pictures, with edits you can always take back.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
-  to the photo. The arrow beside it holds the export settings: format, size, quality, and a text **Watermark** (such as
+  to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
   © Your name) with its place, size and opacity; leave the watermark empty for none.
-- **Photo › Edit in Canvas** (**Ctrl+E**) opens the photo, as it shows with its edits, as a new picture in Canvas for
+- **Edit in Canvas**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Canvas for
   layers, painting and retouching. There, **Canvas › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)

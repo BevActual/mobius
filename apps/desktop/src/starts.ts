@@ -56,7 +56,7 @@ Start with the finding that matters most, and say how you know.
 
 ### Detail
 
-Numbers, quotes and pictures that back it up. Insert › Picture adds one, and a table can come from Sheets.
+Numbers, quotes and pictures that back it up. Add › Picture adds one, and a table can come from Sheets.
 
 ## Recommendations
 
@@ -176,7 +176,7 @@ End on the one thing you want them to do.
 ### The idea
 ## Explain it simply
 - One point a slide
-- A picture says more: Insert › Picture
+- A picture says more: Add › Picture
 
 ---
 
