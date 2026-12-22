@@ -27,6 +27,7 @@ import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readS
 import { DotCharacter, type CharacterState } from './ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
+import { stopFinding } from './launcher-sources';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
 
@@ -432,6 +433,7 @@ export function Launcher({
   // However it closed (a choice, Escape, a click outside), it is empty and unchosen for next time.
   useEffect(() => {
     if (open) return;
+    stopFinding();
     setQuery('');
     setChosenId(null);
     setScope(null);

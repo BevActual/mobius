@@ -64,7 +64,7 @@
 /* No conversation open: the line points at the list while it shows; when it is hidden, a button brings it back. */
 .messages-page.empty .messages-with-list { margin-top: calc(-1 * var(--sp-2)); }
 .messages-page.empty .messages-without-list { margin-top: var(--sp-3); }
-.ui-panels:has(> .ui-dock[data-dock="left"]) .messages-without-list, .ui-panels:not(:has(> .ui-dock[data-dock="left"])) .messages-with-list { display: none; }
+.ui-panels[data-left] .messages-without-list, .ui-panels:not([data-left]) .messages-with-list { display: none; }
 
 /* Thread, the right panel: the message it hangs from and its replies, with a box to reply in. */
 .messages-thread-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
