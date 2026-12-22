@@ -303,7 +303,7 @@ export function ReviewStrip({ conversation, busy, onOpenItem, since, onShown, on
   const shown = !busy && count > 0;
   useEffect(() => { onShown?.(shown); }, [shown, onShown]);
   useEffect(() => { onCount?.(shown ? count : 0); }, [shown, count, onCount]);
-  // Apply changes: what the turn just changed is kept at once (Undo and Rewind still put it back). Only in the
+  // Go ahead: what the turn just changed is kept at once (Undo and Rewind still put it back). Only in the
   // conversation's own strip, never for an earlier chat's changes listed in the resting panel.
   const keepNow = useRef(keep);
   keepNow.current = keep;

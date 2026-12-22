@@ -220,7 +220,7 @@ const PERMISSION_HELP: Record<Permission, string> = {
   auto: 'Mobius does the work in any app you switched on, and your model checks each step first, approving what is clearly safe for that one time. A risky or unclear step stops as Needs you. Paying, sending, deleting for good and running commands still ask.',
 };
 
-/** Apply changes is kept on this computer beside the approval mode; read it again when the composer changes it. */
+/** Go ahead is kept on this computer beside the approval mode; read it again when the composer changes it. */
 function useApply(): [boolean, (on: boolean) => void] {
   const [apply, setApply] = useState(loadApply);
   useEffect(() => {

@@ -16,8 +16,8 @@ import { bringPiecesOf, forgetPiecesOf, keepPiecesWith, projectPieces, usePieces
 const RULE_APPS: readonly AppId[] = ['notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'browser', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
 const LEVELS: readonly { id: ProjectLevel | 'follow'; name: string }[] = [
   { id: 'follow', name: 'As in Settings' },
-  { id: 'ask', name: 'Ask each time' },
-  { id: 'propose', name: 'Review changes' },
+  { id: 'ask', name: 'Ask me first' },
+  { id: 'propose', name: 'Show me first' },
   { id: 'act', name: 'Auto' },
 ];
 
