@@ -796,6 +796,8 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 
 /* One toolbar for every app: where you are and a line about it, then that app's own controls, then the agent. */
 .context-strip { gap: var(--sp-3); }
+/* Tucked away (Settings, Hide tools): its place in the grid stays, and its own display would otherwise keep Undo and Redo drawn under the open work. */
+.context-strip[hidden] { visibility: hidden; }
 .toolbar-place { flex: 1; min-width: 0; display: grid; gap: 0; line-height: 1.25; }
 .toolbar-place .strip-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .toolbar-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
@@ -2963,6 +2965,8 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 :root:not([data-panels="flat"]) .stage:has(.ui-panels) { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
 /* A page that is only its panels (Music, Design, Video) lets the frame show in the gaps between them, as the stage does. */
 :root:not([data-panels="flat"]) .stage :has(> .ui-panels:only-child) { background: transparent; }
+/* Settings lies over the app it was opened from, so its gaps are the frame's own colour, not see-through. */
+:root:not([data-panels="flat"]) .stage .settings-frame:has(> .ui-panels:only-child) { background: var(--frame); }
 :root:not([data-panels="flat"]) .ui-panels, :root:not([data-panels="flat"]) .ui-panels-main { gap: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock { gap: var(--panel-gap); background: transparent; border: 0; }
 :root:not([data-panels="flat"]) :is(.ui-dock > .ui-panel, .ui-panels-content) {
@@ -2973,6 +2977,13 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 :root:not([data-panels="flat"]) .ui-dock .ui-panel-body { background: transparent; }
 :root:not([data-panels="flat"]) .ui-panel-head { border-bottom: 0; }
 :root:not([data-panels="flat"]) .ui-panel-tab::after { bottom: var(--sp-1); }
+/* One panel at the left (docs/design/work-tabs.md, "One left panel"): what is open, then the app's own list, on the
+   frame itself with a line between them. The work beside it is the only card. */
+.ui-dock[data-dock="left"]:has(> .work-side-slot:not(:empty)) { gap: 0; background: transparent; }
+:root .ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel.ui-panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel::before { content: ''; flex: none; height: var(--hairline-w); margin: var(--sp-3) var(--sp-2) var(--sp-1); background: var(--line); }
+/* The list's name is a quiet label, and its close button waits for the pointer or the keyboard. */
+.ui-dock[data-dock="left"] > .work-side-slot:not(:empty) ~ .ui-panel:not([data-tabbed]) > .ui-panel-head { height: 30px; padding-left: 8px; color: var(--muted); }
 /* A dock's resize edge sits in the gap beside it. */
 :root:not([data-panels="flat"]) .ui-dock[data-dock="left"] > .ui-dock-edge { right: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
 :root:not([data-panels="flat"]) .ui-dock[data-dock="right"] > .ui-dock-edge { left: calc(-1 * var(--panel-gap)); width: var(--panel-gap); }
@@ -3170,19 +3181,23 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .app[data-work-side] { grid-template-columns: var(--work-side, calc(248px + 2 * var(--sp-2))) minmax(0, 1fr); }
 .app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
 .app[data-work-side] > .body { grid-column: 2; padding-left: 0; }
-.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel, 10px); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); overflow: hidden; }
 .work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
 .work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
 /* While Settings is open its Sections share this column: the open work keeps three rows (the one showing stays in
    sight, the rest scroll), so a long list of tabs cannot push Settings' sections off the bottom of the window. */
 .app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: calc(3 * 31px); }
 .work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
-.work-tabs[data-side] .work-tab[data-current] { background: var(--sel); box-shadow: none; }
+/* A row here reads as a row of the app's own list under it: the same size, colour and indent. */
+.work-tabs[data-side] :is(.work-tab, .work-tab-add) { margin-inline: 2px; }
+.work-tabs[data-side] .work-tab { color: var(--ink); }
+.work-tabs[data-side] .work-tab .work-tab-name { gap: 8px; padding-left: 12px; font-size: var(--fs-md); }
+.work-tabs[data-side] .work-tab[data-current] { background: var(--side-select); box-shadow: none; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-name { justify-content: flex-start; padding: 0 2px 0 8px; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-label { position: static; width: auto; height: auto; clip-path: none; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-mark { position: static; margin-left: auto; margin-right: 8px; }
 .work-tabs[data-side] .work-tab[data-pinned]::after { content: ''; flex: none; width: 4px; height: 4px; margin-right: 10px; border-radius: 50%; background: var(--muted); }
-.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 8px; font-size: var(--fs-sm); display: flex; align-items: center; }
+.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 12px; font-size: var(--fs-md); display: flex; align-items: center; }
 .work-tab-add-name { color: var(--muted); }
 .work-tab-list svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
@@ -3190,7 +3205,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The list at the head of the app's left dock: one column with the app's own list under it. */
 .work-side-slot { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 45%; }
 .work-side-slot:empty { display: none; }
-.work-side[data-in-dock] { margin: 0 0 var(--panel-gap, 8px) 0; min-height: 0; flex: 1 1 auto; }
+.work-side[data-in-dock] { margin: 0; min-height: 0; flex: 1 1 auto; }
 /* In the list at the left a tab leaves sideways. */
 .work-tabs[data-side] .work-tab[data-leaving] { transform: translateX(14px) scale(1.02); }
 /* The list at the left, by project: a project's name over its tabs. */

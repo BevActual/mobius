@@ -9,7 +9,7 @@ import { SchedulesSection } from './Schedules';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
 import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection, VoiceModelRows } from './Voice';
-import { AppSidebar, IconButton, KeyCaps, SidebarRow, SidebarSection, ToolbarControls } from '../ui';
+import { AppSidebar, IconButton, KeyCaps, SidebarRow, SidebarSection } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../file-icons';
 import '../settings.css';
@@ -245,10 +245,11 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
 
   return (
     <section ref={root} className="settings-page" role="region" aria-label="Settings">
-      <ToolbarControls label="Settings" above>
+      {/* At the page's own corner: Settings has no tool row to put them in. */}
+      <div className="settings-steps" role="group" aria-label="Settings">
         <IconButton label="Back" keys={MAC ? 'Cmd+[' : 'Alt+Left'} icon={BACK} disabled={trail.at === 0} onClick={() => step(-1)} />
         <IconButton label="Forward" keys={MAC ? 'Cmd+]' : 'Alt+Right'} icon={FORWARD} disabled={trail.at >= trail.places.length - 1} onClick={() => step(1)} />
-      </ToolbarControls>
+      </div>
       <div className="settings-body">
         {sidebar ? createPortal(nav, sidebar) : ownsNav ? null : nav}
         <div ref={content} className="settings-content">

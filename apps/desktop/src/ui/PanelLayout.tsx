@@ -1,5 +1,5 @@
 import { useSideFolds } from '../side-fold';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
@@ -58,7 +58,7 @@ const ShellPanels = createContext<readonly PanelSpec[]>([]);
 /** The shell's list of open work is showing at the left (work tabs, docs/design/work-tabs.md). It goes at the head of
  *  the app's left dock, above the app's own list, so the two are one panel's worth of room and never a third column:
  *  the layout hands the shell the place (`slot`) to draw it in. Null: no list, or a layout inside another. */
-export const WorkSideContext = createContext<{ slot: (el: HTMLElement | null) => void } | null>(null);
+export const WorkSideContext = createContext<{ slot: RefCallback<HTMLElement> } | null>(null);
 export const ShellPanelsContext = ShellPanels;
 const NO_SHELL_PANELS: readonly PanelSpec[] = [];
 
