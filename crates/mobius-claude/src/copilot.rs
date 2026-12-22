@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use crate::cli;
 
 pub const INSTALL_HINT: &str = "GitHub Copilot CLI is not installed. Install it with: winget install GitHub.Copilot (or npm install -g @github/copilot)";
-pub const SIGN_IN_HINT: &str = "Sign in with GitHub in Settings, Gateways first.";
+pub const SIGN_IN_HINT: &str = "Sign in with GitHub in Settings, AI services first.";
 /// The variable the CLI reads the person's GitHub sign-in from.
 pub const TOKEN_VARIABLE: &str = "COPILOT_GITHUB_TOKEN";
 /// Models offered before the CLI has said which it has. `auto` lets Copilot choose.

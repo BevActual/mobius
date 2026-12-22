@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -40,7 +40,7 @@ const say = async (text: string) => {
 const openPage = async (section: string, tab?: string) => {
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: section, exact: true }).click();
+  await goToSection(shell(), section);
   if (tab) await page().locator(`.settings-group[aria-label="${tab}"]`).scrollIntoViewIfNeeded();
 };
 const closeSettings = async () => {

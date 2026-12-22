@@ -61,7 +61,7 @@ pub fn plan_error(code: &str) -> Option<&'static str> {
         "subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable" => "ChatGPT could not check your plan's usage just now. Try again in a moment.",
         "subscription_sharing_user_not_eligible" => "This ChatGPT account cannot use its plan in other apps. Use an OpenAI API key instead.",
         "subscription_sharing_unsupported_capability" => "Your ChatGPT plan cannot do that through Mobius (images, files or a tool it does not allow).",
-        "subscription_sharing_invalid_user" | "chatpass_v2_scope_not_authorized" | "chatpass_v2_invalid_authorization_context" => "ChatGPT did not accept the sign-in for your plan. Sign in again in Settings, Gateways.",
+        "subscription_sharing_invalid_user" | "chatpass_v2_scope_not_authorized" | "chatpass_v2_invalid_authorization_context" => "ChatGPT did not accept the sign-in for your plan. Sign in again in Settings, AI services.",
         _ => return None,
     })
 }

@@ -20,7 +20,7 @@ describe('reading replies aloud', () => {
     expect(speechNext(s, { kind: 'failed', id: 'a', error: 'x', setup: false })).toEqual(s);
   });
 
-  it('says why it could not speak, and whether Settings, Models is the place to fix it', () => {
+  it('says why it could not speak, and whether Settings, Voice is the place to fix it', () => {
     const s = speechNext(speechNext(SPEECH_IDLE, { kind: 'start', id: 'a' }), { kind: 'failed', id: 'a', error: 'Speaking is off.', setup: true });
     expect(s).toEqual({ state: 'failed', id: 'a', error: 'Speaking is off.', setup: true });
     expect(speechNext(speechNext(s, { kind: 'start', id: 'a' }), { kind: 'ended', id: 'a' })).toEqual(SPEECH_IDLE);

@@ -621,6 +621,16 @@ export async function openSettings(shell: Page): Promise<void> {
   await goToPlace(shell, 'Settings');
 }
 
+/** Settings' pages that are a row on another page, not in the sidebar. */
+const UNDER_SECTION: Record<string, string> = { 'AI services': 'AI model', 'Models on this computer': 'AI model', Usage: 'AI model', Schedules: 'What Mobius can do', Launcher: 'Keyboard and shortcuts', Conversations: 'General', Advanced: 'General', Store: 'Apps' };
+
+/** With Settings open, goes to one of its pages by name. */
+export async function goToSection(shell: Page, name: string): Promise<void> {
+  const under = UNDER_SECTION[name];
+  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: under ?? name, exact: true }).click();
+  if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button', { name, exact: true }).click();
+}
+
 /** Waits for the turn that is running to end, as a person must before the next message: while Mobius works the
  *  message box has Stop instead of Send, and a message typed then is not sent. */
 export async function turnEnded(box: import('@playwright/test').Locator): Promise<void> {

@@ -1,4 +1,4 @@
-//! Making pictures, for Photo, Design and Slides: the model chosen in Settings, Models, Images, on a gateway that makes
+//! Making pictures, for Photo, Design and Slides: the model chosen in Settings, AI model, Pictures, on a gateway that makes
 //! them. OpenAI and its kin answer `POST /images/generations` with the picture as base64; OpenRouter makes pictures
 //! through chat completions with `modalities: ["image", "text"]` and answers with a `data:` address.
 
@@ -23,7 +23,7 @@ pub const MODELS: &[(&str, &str, &str)] = &[
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({
         "name": "images.generate",
-        "description": "Make a picture from a description, with the image model chosen in Settings, Models, Images, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document. Each picture may cost money on the person's account.",
+        "description": "Make a picture from a description, with the image model chosen in Settings, AI model, Pictures, and keep it in the Photo app (album Made by Mobius unless another is named). Answers with the picture's path, such as photos/Made by Mobius/Harbour at dawn.png, to use in a design, a deck or a document. Each picture may cost money on the person's account.",
         "capability": "images.generate",
         "input_schema": { "type": "object", "properties": {
             "prompt": { "type": "string", "description": "What the picture shows, its style and its mood, in a few sentences." },
@@ -71,7 +71,7 @@ pub fn generate(base_url: &str, key: Option<&str>, model: &str, prompt: &str, sh
         if status != 200 {
             return Err(problem("OpenRouter", status, &body));
         }
-        let url = body.pointer("/choices/0/message/images/0/image_url/url").and_then(Value::as_str).ok_or("OpenRouter answered without a picture. Choose a model that makes pictures in Settings, Models, Images.")?;
+        let url = body.pointer("/choices/0/message/images/0/image_url/url").and_then(Value::as_str).ok_or("OpenRouter answered without a picture. Choose a model that makes pictures in Settings, AI model, Pictures.")?;
         return url.split_once("base64,").map(|(_, b64)| b64.to_owned()).ok_or_else(|| "OpenRouter answered with a picture Mobius cannot keep.".to_owned());
     }
     let size = match (model.starts_with("dall-e-3"), shape) {
@@ -120,7 +120,7 @@ fn multipart(boundary: &str, fields: &[(&str, &str)], files: &[(&str, &str, &[u8
 /// masked part of it, so a model that changes more than asked changes nothing else.
 pub fn fill(base_url: &str, key: Option<&str>, model: &str, picture: &str, mask: &str, marked: &str, prompt: &str) -> Result<String, String> {
     if !can_fill(base_url, model) {
-        return Err(format!("{model} cannot fill part of a picture. Choose GPT Image, or a picture model through OpenRouter, in Settings, Models, Images."));
+        return Err(format!("{model} cannot fill part of a picture. Choose GPT Image, or a picture model through OpenRouter, in Settings, AI model, Pictures."));
     }
     let base = base_url.trim_end_matches('/');
     let ask = if prompt.trim().is_empty() { "Remove what is in the marked part and fill it with what would be behind it, matching the rest of the picture." } else { prompt.trim() };

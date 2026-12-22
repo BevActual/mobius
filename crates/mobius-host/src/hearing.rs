@@ -3,7 +3,7 @@
 //! - `audio.analyze` hears a recording on this computer and answers with facts with times: loudness, clipping,
 //!   stereo, tone, tempo and beats, key, chords, sections, and for a voice its pace, pauses, pitch and tone.
 //! - `audio.picture` draws it (spectrogram, waveform or spectrum) with marked times, for a model that reads pictures.
-//! - `audio.listen` sends a stretch of it to the listening model the person chose in Settings, Models, Listening, with
+//! - `audio.listen` sends a stretch of it to the listening model the person chose in Settings, AI model, Hearing, with
 //!   a question, for what numbers miss: mood, emotion, style, instruments, how a voice comes across.
 //!
 //! Nothing leaves the computer for the first two. The third sends sound only once the person has chosen a model, and
@@ -66,7 +66,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                     "from": { "type": "number" }, "to": { "type": "number" }, "label": { "type": "string" } }, "required": ["from", "to"] } }
             }, "required": ["path"] } }),
         json!({ "name": LISTEN, "capability": "audio.listen", "resource_arg": "path",
-            "description": "Have the listening model the person chose in Settings, Models, Listening hear a stretch of a recording (up to 5 minutes) and answer a question about it: mood and emotion, genre and style, instruments and production, how a voice comes across (confident, tired, warm), what a sound is. The sound leaves this computer for that service, and each use may cost money on the person's account, so use audio.analyze first for anything it can measure (tempo, key, loudness, pace, pitch) and this only for how it feels. If no model is chosen, nothing is sent; say they can choose one in Settings.",
+            "description": "Have the listening model the person chose in Settings, AI model, Hearing hear a stretch of a recording (up to 5 minutes) and answer a question about it: mood and emotion, genre and style, instruments and production, how a voice comes across (confident, tired, warm), what a sound is. The sound leaves this computer for that service, and each use may cost money on the person's account, so use audio.analyze first for anything it can measure (tempo, key, loudness, pace, pitch) and this only for how it feels. If no model is chosen, nothing is sent; say they can choose one in Settings.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": PATH_HELP },
                 "question": { "type": "string", "description": "What to listen for, in a sentence or two." },
@@ -111,7 +111,7 @@ fn prints(path: &std::path::Path) -> Result<std::sync::Arc<hear::speakers::Print
     Ok(prints)
 }
 
-pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, Models, Hearing (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
+pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, AI model, Hearing (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
 
 /// A stretch of `sound` as 16 kHz mono 16-bit WAV.
 fn wav_for_listening(sound: &mobius_audio::wav::Sound, from: f64, to: f64) -> Vec<u8> {
@@ -282,7 +282,7 @@ pub fn ask(base_url: &str, key: Option<&str>, model: &str, mut body: Value) -> R
         let said: String = answer.pointer("/error/message").or_else(|| answer.get("error")).and_then(Value::as_str).unwrap_or("").chars().take(300).collect();
         return Err(if said.is_empty() { format!("The listening model said no (HTTP {status}).") } else { format!("The listening model said no: {said}") });
     }
-    answer.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::to_owned).filter(|t| !t.trim().is_empty()).ok_or_else(|| "The listening model answered without text. Choose another in Settings, Models, Listening.".to_owned())
+    answer.pointer("/choices/0/message/content").and_then(Value::as_str).map(str::to_owned).filter(|t| !t.trim().is_empty()).ok_or_else(|| "The listening model answered without text. Choose another in Settings, AI model, Hearing.".to_owned())
 }
 
 fn png_of(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {

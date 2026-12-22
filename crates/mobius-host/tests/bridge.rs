@@ -1665,7 +1665,7 @@ fn listening_on_this_computer_before_it_is_set_up_points_to_settings_and_says_wh
     assert_eq!(heard["ok"], false, "{heard}");
     let error = heard["error"].as_str().unwrap();
     if status["available"] == true {
-        assert!(error.contains("Settings, Models") && heard["setup"] == true, "{heard}");
+        assert!(error.contains("Settings, Voice") && heard["setup"] == true, "{heard}");
     } else {
         assert!(error.contains("isn't available on this computer"), "{heard}");
     }
@@ -1682,7 +1682,7 @@ fn voice_settings_are_kept_and_the_test_says_what_is_missing_without_any_key_in_
     // ElevenLabs without a key says where to add one.
     call(&b, "preferences", "set", json!([{ "speakWith": "elevenlabs", "speakVoice": "Rachel" }]));
     let missing = call(&b, "voice", "test", json!(["speak"]));
-    assert!(missing["error"].as_str().unwrap_or("").contains("Gateways"), "{missing}");
+    assert!(missing["error"].as_str().unwrap_or("").contains("AI services"), "{missing}");
     // A speech server on this computer that is not running says so, with its address.
     call(&b, "preferences", "set", json!([{ "listenWith": "local", "listenUrl": "http://127.0.0.1:9/v1" }]));
     let down = call(&b, "voice", "test", json!(["listen"]));
@@ -2251,7 +2251,7 @@ fn a_picture_is_made_with_the_chosen_image_model_and_kept_in_photo() {
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
     let tool = |args: serde_json::Value| b.host_request("host.tool", &json!({ "tool": "images.generate", "arguments": args }));
-    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, Models, Images"));
+    assert!(tool(json!({ "prompt": "a kite" })).unwrap_err().contains("Settings, AI model, Pictures"));
     assert_eq!(call(&b, "providers", "imageModels", json!([]))["choices"], json!([]));
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "gpt-image-1"]))["ok"], false, "no key yet");
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
@@ -2314,7 +2314,7 @@ fn photo_fills_part_of_a_picture_with_the_chosen_image_model() {
     let (b, _c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     b.enable_test_hooks();
     b.redirect_provider_for_tests("openai", &url);
-    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, Models, Images"));
+    assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("Settings, AI model, Pictures"));
     assert_eq!(call(&b, "providers", "setKey", json!(["openai", "sk-openai-12345678"]))["ok"], true);
     assert_eq!(call(&b, "providers", "useImages", json!(["openai", "dall-e-3"]))["ok"], true);
     assert!(call(&b, "photos", "fill", json!([PNG, PNG, PNG, "a boat"]))["message"].as_str().unwrap().contains("cannot fill"));

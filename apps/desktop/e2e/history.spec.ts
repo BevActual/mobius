@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -26,7 +26,7 @@ const visit = async (route: string, title: string) => {
 const openHistory = async () => {
   await openSettings(shell());
   await expect(settings()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Browser', exact: true }).click();
+  await goToSection(shell(), 'Browser');
   await settings().locator('.settings-group[aria-label="History"]').scrollIntoViewIfNeeded();
 };
 const pages = (): Locator => settings().getByRole('list', { name: 'Pages you visited' }).getByRole('listitem');

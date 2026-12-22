@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
-import { launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 
 
 let fixture: Fixture;
@@ -18,7 +18,7 @@ test.afterEach(async () => {
 const openPrivacy = async () => {
   const shell = mobius!.shell;
   await openSettings(shell);
-  await shell.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Privacy', exact: true }).click();
+  await goToSection(shell, 'Privacy');
 };
 
 test('removing data asks first, and cancelling changes nothing', async () => {

@@ -236,7 +236,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
 
 /**
  * First run: a free model on this computer, one press from the welcome. Shown only where Mobius can run one (an engine
- * for this system, and a graphics card a model fits on); the rest is under Settings › Models.
+ * for this system, and a graphics card a model fits on); the rest is under Settings › AI model › Models on this computer.
  */
 export function LocalQuickSetup() {
   const models = useModels();
@@ -309,7 +309,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
     if (!r.ok) setAutostart(!on);
   };
   const [query, setQuery] = useState('');
-  const path = (row: string) => `model.${subpage}.${row}`;
+  const path = (row: string) => `local.${subpage}.${row}`;
   const { snapshot, download } = models;
   const runtime = snapshot.runtime;
   const downloaded = new Set(models.local.map((entry) => `${entry.model.repo ?? ''}/${entry.model.file}`));
@@ -346,7 +346,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         <EngineRow engine={engine} />
       </Row>
 
-      <Row path={path('running')} title="Running now" description="The model Mobius is running for Mobius." highlight={highlight === 'running'}>
+      <Row path={path('running')} title="Running now" description="The model running here now." highlight={highlight === 'running'}>
         {snapshot.binary === null && runtime === null ? (
           <Empty>No engine yet, so models cannot be run here. Install llama.cpp under Engine above.</Empty>
         ) : runtime === null ? (

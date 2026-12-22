@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, quickEntry, startFixture, takeGlobalShortcut, type Fixture, type Launched, removeTestData, openSettings } from './harness';
+import { launch, quickEntry, startFixture, takeGlobalShortcut, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -31,7 +31,7 @@ const keys = (action: string): Locator => page().getByTestId(`keys-${action}`);
 const openKeyboard = async () => {
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Keyboard', exact: true }).click();
+  await goToSection(shell(), 'Keyboard and shortcuts');
 };
 const prefs = () => shell().evaluate(() => window.mobius.preferences.get());
 const hook = async <T>(fn: (h: { quickEntry: { press(): void; active(): boolean } }) => T): Promise<T> => {

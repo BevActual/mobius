@@ -2675,7 +2675,7 @@ export function App() {
     window.addEventListener(OPEN_BOOKMARKS_MANAGER, open);
     return () => window.removeEventListener(OPEN_BOOKMARKS_MANAGER, open);
   }, [openSettingHit]);
-  // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
+  // An app's Listen button, when speaking isn't set up: Settings, Voice, at Speaking.
   useEffect(() => {
     const open = () => { setSettingsSection('voice'); setSettingsOpen(true); };
     window.addEventListener(OPEN_SPEAKING_SETTINGS, open);
@@ -3830,7 +3830,7 @@ export function App() {
             <AppBoundary name="Settings" onHome={() => { closeSettings(); openApp('agent'); }}>
             <PanelLayout app="settings" panels={settingsPanels}>
             <SettingsPage
-              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
+              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'voice' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
               onClose={() => { setSettingsSection(undefined); setSettingHit(null); closeSettings(); }}
               onOpenApp={(id) => { setSettingsSection(undefined); closeSettings(); openApp(id); }}
               sidebar={settingsSlot}

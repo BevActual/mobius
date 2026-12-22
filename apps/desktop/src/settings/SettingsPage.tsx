@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pageIn } from '../motion';
 import { createPortal } from 'react-dom';
-import { FOLDED_INTO_APP, SETTINGS, findSection, placeOf, searchSettings, type SectionId } from './manifest';
+import { SETTINGS, findSection, placeOf, searchSettings, sectionsUnder, type SectionId, type SettingsSubpage } from './manifest';
 import { isInstalled } from '../apps';
 import { AboutSection, AdvancedSection, AppearanceSection, BrowserSection, KeyboardSection, NotificationsSection, ModelSection, SafetySection, SessionsSection, type SectionProps } from './sections';
+import { LocalModelsSection } from './LocalModels';
 import { ProvidersSection } from './ProviderKeys';
 import { SchedulesSection } from './Schedules';
 import { PageBoundary } from './PageBoundary';
 import { UsageSection } from './Usage';
-import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection, VoiceModelRows } from './Voice';
+import { ExtensionsSettings, GeneralSection, MemorySection, PrivacySection, VoiceSection } from './Voice';
 import { AppSidebar, IconButton, KeyCaps, SidebarRow, SidebarSection } from '../ui';
 import { SectionIcon } from './icons';
 import { GLYPH } from '../file-icons';
@@ -49,9 +50,9 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   privacy: PrivacySection,
   extensions: ExtensionsSettings,
   appearance: AppearanceSection,
-  // Models by task: chat, second and quick models, then who listens and who speaks.
-  // Voice folded into Models (docs/design/voice-and-capabilities.md): Listening and Speaking are its pages.
-  model: (props) => (props.subpage === 'listening' || props.subpage === 'speaking' ? <VoiceSection {...props} /> : <><ModelSection {...props} />{props.subpage !== 'local' && <VoiceModelRows {...props} />}</>),
+  model: ModelSection,
+  local: ({ subpage, highlight }) => <LocalModelsSection subpage={subpage} highlight={highlight} />,
+  voice: VoiceSection,
   providers: ProvidersSection,
   safety: SafetySection,
   schedules: SchedulesSection,
@@ -64,8 +65,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   contacts: ({ highlight }) => <ContactsAccountsSettings highlight={highlight === 'contacts-accounts'} />,
   // Messages' accounts (from the Messages app).
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
-  // Docs and Notes on every computer, through a Mobius server.
-  sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
+  // Docs and Notes on every computer, through a Mobius server; and every setting in one file.
+  sync: (props) => (props.subpage === 'backup' ? <AdvancedSection {...props} /> : <ServerSyncSettings highlight={props.highlight} />),
   apps: (props) => <AppsSettings {...props} />,
   launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
@@ -93,6 +94,8 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
   const content = useRef<HTMLDivElement>(null);
   const results = useRef<HTMLUListElement>(null);
   const current = findSection(section);
+  const parent = current?.parent ? findSection(current.parent) : undefined;
+  const under = sectionsUnder(section, isInstalled);
   const hits = useMemo(() => searchSettings(query), [query]);
   const View = VIEWS[section];
   // Another section, page or account turns the page: it rises out of a light fade, as System Settings does.
@@ -118,10 +121,11 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
         {!query && <span aria-hidden="true"><KeyCaps keys="Ctrl+F" /></span>}
       </label>
       <nav className="settings-nav" aria-label="Settings sections">
-        {[...new Set(SETTINGS.map((item) => item.group ?? ''))].map((group) => (
+        {[...new Set(SETTINGS.flatMap((item) => item.group ?? []))].map((group) => (
           <SidebarSection key={group} title={group}>
-            {SETTINGS.filter((item) => (item.group ?? '') === group && !(FOLDED_INTO_APP[item.id] && isInstalled(FOLDED_INTO_APP[item.id]!))).map((item) => (
-              <SidebarRow key={item.id} icon={<SectionIcon id={item.id} />} label={item.label} current={item.id === section && !query.trim()} onSelect={() => openSection(item.id)} />
+            {SETTINGS.filter((item) => item.group === group).map((item) => (
+              // A page under another keeps the one it is under marked.
+              <SidebarRow key={item.id} icon={<SectionIcon id={item.id} />} label={item.label} current={item.id === (current?.parent ?? section) && !query.trim()} onSelect={() => openSection(item.id)} />
             ))}
           </SidebarSection>
         ))}
@@ -243,6 +247,33 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
     else if (e.key === 'ArrowUp') (sidebar ?? root.current)?.querySelector<HTMLElement>('input[type="search"]')?.focus();
   };
 
+  const split = current?.linksAfter ?? current?.subpages.length;
+  const group = (page: SettingsSubpage) => current && (
+    <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
+    {(current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.label}</h3>}
+    <div className="settings-card"><PageBoundary key={`${section}.${page.id}`}><View subpage={page.id} highlight={highlight} onGo={(id, sub, row) => go(id, sub, row)} onOpen={(next) => { if (next) go(section, page.id, undefined, next); }} {...rest} /></PageBoundary></div>
+  </section>
+  );
+  /** The rows that lead to the pages under this one. */
+  const links = current && under.length > 0 && (
+    <section className="settings-group" aria-label={`More in ${current.label}`}>
+      <ul role="list" className="settings-card settings-links">
+        {under.map((item) => (
+          <li key={item.id}>
+            <button type="button" className="settings-link" aria-label={item.label} onClick={() => go(item.id)}>
+              <SectionIcon id={item.id} />
+              <span className="settings-link-words">
+                <span className="srow-title">{item.label}</span>
+                <span className="srow-desc">{item.description}</span>
+              </span>
+              <svg className="settings-link-go" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
   return (
     <section ref={root} className="settings-page" role="region" aria-label="Settings">
       {/* At the page's own corner: Settings has no tool row to put them in. */}
@@ -276,17 +307,14 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
               <PageBoundary key={`account.${detail}`}><View subpage={subpage} highlight={highlight} detail={detail} onOpen={(next) => (next ? go(section, subpage, undefined, next) : step(-1))} onGo={(id, sub, row) => go(id, sub, row)} {...rest} /></PageBoundary>
             ) : current && (
               <>
-                {/* Where it is (its group › its name), the name, one quiet line on what it is for, then each of its pages
-                    as a group: a small grey heading over one rounded card of rows, as in System Settings and Linear. */}
-                <p className="settings-crumb">{current.group ? `${current.group} › ${current.label}` : current.label}</p>
+                {/* The name, one quiet line on what it is for, then each of its pages as a group: a small grey heading over
+                    one rounded card of rows. A page under another says which, and leads back to it. */}
+                {parent && <p className="settings-crumb"><button type="button" className="settings-up" onClick={() => go(parent.id)}>{parent.label}</button> › {current.label}</p>}
                 <h2 className="settings-heading">{current.label}</h2>
                 <p className="settings-lede">{current.description}</p>
-                {current.subpages.map((page) => (
-                  <section key={page.id} className="settings-group" aria-label={page.label} data-subpage={page.id}>
-                    {(current.subpages.length > 1 || page.label !== current.label) && !(page.rows.length === 1 && page.rows[0]!.label === page.label) && <h3 className="settings-group-title">{page.label}</h3>}
-                    <div className="settings-card"><PageBoundary key={`${section}.${page.id}`}><View subpage={page.id} highlight={highlight} onGo={(id, sub, row) => go(id, sub, row)} onOpen={(next) => { if (next) go(section, page.id, undefined, next); }} {...rest} /></PageBoundary></div>
-                  </section>
-                ))}
+                {current.subpages.slice(0, split).map(group)}
+                {links}
+                {current.subpages.slice(split).map(group)}
               </>
             )
           )}

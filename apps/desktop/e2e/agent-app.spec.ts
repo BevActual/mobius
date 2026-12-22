@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { expectOnApp, goButton, launch, startFixture, views, type Fixture, type Launched } from './harness';
+import { expectOnApp, goButton, launch, startFixture, views, type Fixture, type Launched, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -115,7 +115,7 @@ test('settings opens over the Agent app and closes back to it', async () => {
   const page = shell().getByRole('region', { name: 'Settings' });
   await expect(page).toBeVisible();
   // Visible is not enough: the page has to be the thing on top, so a click lands on it and not on the chat behind.
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Browser', exact: true }).click({ timeout: 3000 });
+  await goToSection(shell(), 'Browser');
   await expect(page.getByRole('heading', { name: 'Browser', level: 2 })).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(page).toHaveCount(0);

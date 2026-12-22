@@ -67,11 +67,9 @@ import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
 import { ProfilesPane } from './Profiles';
 import { applyOptions, backupName, makeBackup, readBackup, resetOptions, resetPreferences } from './backup';
-import { LocalModelsSection } from './LocalModels';
-import { SettingsForm } from './ModelForm';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
-import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
 import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
@@ -214,7 +212,7 @@ const FONTS: Array<{ id: ChatFont; label: string }> = [{ id: 'system', label: 'S
 const DIRECTIONS: Array<{ id: TextDirection; label: string }> = [{ id: 'auto', label: 'Automatic' }, { id: 'ltr', label: 'Left to right' }, { id: 'rtl', label: 'Right to left' }];
 const DENSITIES: Array<{ id: Density; label: string }> = [{ id: 'comfortable', label: 'Comfortable' }, { id: 'compact', label: 'Compact' }];
 const PERMISSION_CHOICES = PERMISSIONS.map((p) => ({ id: p.id, label: p.name }));
-/** The longer account of each permission, for Approvals and safety (Instrument, "Control 2: Permission"). */
+/** The longer account of each permission, for What Mobius can do (Instrument, "Control 2: Permission"). */
 const PERMISSION_HELP: Record<Permission, string> = {
   each: 'Mobius only reads without asking. It asks before every change, and you can choose to always allow a tool. Running commands, deleting files, reading secrets and clicking or typing on a web page are asked about every time.',
   review: 'Mobius changes things in the app you are in without asking. What it changed shows dashed until you Keep it, Discard it or ask it to Try another way. Anything in another app, browsing, mail, running commands and deleting files still ask.',
@@ -321,28 +319,37 @@ export function DictationModelField({ value, onSave }: { value: string; onSave: 
   );
 }
 
-export function ModelSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
-  if (subpage === 'local') return <LocalModelsSection subpage={subpage} highlight={highlight} />;
-  if (!settings) return <Placeholder />;
+/** Best fit, as the message box's model menu has it: short questions go to the model for quick jobs. */
+function BestFit({ path, highlight, ready }: { path: string; highlight: boolean; ready: boolean }) {
+  const [on, setOn] = useState(loadBestFit);
   return (
+    <Row path={path} title="Best fit for each question" description={ready ? 'Short questions go to the model for quick jobs, and everything else to the main one.' : 'Choose a model for quick jobs, and short questions can go to it.'} highlight={highlight}>
+      <Toggle label="Best fit for each question" checked={on && ready} disabled={!ready} onChange={(next) => { setOn(next); saveBestFit(next); }} />
+    </Row>
+  );
+}
+
+export function ModelSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
+  if (!settings) return <Placeholder />;
+  if (subpage === 'tasks') return (
     <>
-      <Row path={rowPath('model', subpage, 'chat-model')} title="Chat model" description="The model Mobius talks to. The services it comes from are in Gateways." highlight={highlight === 'chat-model'}>
-        <ChatModelPopUp localContext={preferences.localContext} />
-      </Row>
-      <Row path={rowPath('model', subpage, 'second-model')} title="Second model" description="Asked when the first is busy, down or cannot be reached. Mobius says when it answers instead." highlight={highlight === 'second-model'}>
-        <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
-      </Row>
-      <Row path={rowPath('model', subpage, 'quick-model')} title="Quick model" description="For quick jobs, like checking a step in Auto before it runs. A small, fast model fits. Same as chat uses the chat model." highlight={highlight === 'quick-model'}>
-        <QuickPopUp quick={preferences.quickModel ?? ''} />
-      </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
       <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
-      {window.mobius.agent.savedServers && (
-        <Row path={rowPath('model', subpage, 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
-          <SavedServers current={`${settings.baseUrl}|${settings.model}`} />
-        </Row>
-      )}
-      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard the model is asked to think. Also in the message box. Only models that can reason use it." highlight={highlight === 'effort'}>
+    </>
+  );
+  return (
+    <>
+      <Row path={rowPath('model', subpage, 'chat-model')} title="Model Mobius uses" description="The one that answers you and does the work." highlight={highlight === 'chat-model'}>
+        <ChatModelPopUp localContext={preferences.localContext} />
+      </Row>
+      <Row path={rowPath('model', subpage, 'second-model')} title="If it is unavailable" description="Another model answers when the first is busy, down or cannot be reached. Mobius says when it does." highlight={highlight === 'second-model'}>
+        <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
+      </Row>
+      <Row path={rowPath('model', subpage, 'quick-model')} title="For quick jobs" description="A small, fast model for things like checking a step before it runs." highlight={highlight === 'quick-model'}>
+        <QuickPopUp quick={preferences.quickModel ?? ''} />
+      </Row>
+      <BestFit path={rowPath('model', subpage, 'best-fit')} highlight={highlight === 'best-fit'} ready={(preferences.quickModel ?? '') !== ''} />
+      <Row path={rowPath('model', subpage, 'effort')} title="Effort" description="How hard it is asked to think. Also in the message box. Only models that can reason use it." highlight={highlight === 'effort'}>
         {/* A pop-up, like the other rows of this card: five choices side by side were the odd one out. */}
         <Select label="Effort" hideLabel value={preferences.reasoningEffort} onChange={(reasoningEffort: EffortChoice) => void onPreferences({ reasoningEffort })} choices={EFFORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))} />
       </Row>
@@ -408,7 +415,7 @@ function ActivityList() {
   );
 }
 
-/** Settings › Safety › Privacy: the last seven days, read from the activity log. Nothing here leaves this computer. */
+/** Settings › Privacy: the last seven days, read from the activity log. Nothing here leaves this computer. */
 function PrivacyReport({ baseUrl }: { baseUrl: string }) {
   const load = useCallback(() => window.mobius.agent.activity(200), []);
   const { value, loaded } = useLoaded<ActivityEntry[]>(load, []);
@@ -1514,7 +1521,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   );
 }
 
-/** Settings > Advanced > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
+/** Settings > Sync and backup > Back up and reset: one file with every setting in it, and a way back to how Mobius came. */
 function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpage: string; highlight: string | null | undefined; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
   const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
   const [loaded, setLoaded] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1546,7 +1553,7 @@ function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpag
   };
   return (
     <>
-      <Row path={rowPath('advanced', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
+      <Row path={rowPath('sync', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
         <span className="field-inline">
           <button type="button" className="btn" disabled={!canSave} onClick={() => void save()}>Save a backup</button>
           <button type="button" className="btn" onClick={() => picker.current?.click()}>Load a backup…</button>
@@ -1555,7 +1562,7 @@ function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpag
         {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
         {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
       </Row>
-      <Row path={rowPath('advanced', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
+      <Row path={rowPath('sync', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
         {!asking ? (
           <>
             <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
@@ -1640,7 +1647,7 @@ function RemoveData() {
 }
 
 /** Servers saved by name, as rows: switch to one or remove it. Save current server… asks for a name in a small sheet. */
-function SavedServers({ current }: { current: string }) {
+export function SavedServers({ current }: { current: string }) {
   const [servers, setServers] = useState<SavedServer[]>([]);
   const [naming, setNaming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

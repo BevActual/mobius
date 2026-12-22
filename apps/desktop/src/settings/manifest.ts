@@ -1,4 +1,4 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'local' | 'voice' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
 
 import { appName, APPS, isInstalled, isListed } from '../apps';
 import { APP_SETTINGS } from './app-settings';
@@ -18,8 +18,12 @@ export interface SettingsSection {
   label: string;
   description: string;
   subpages: readonly SettingsSubpage[];
-  /** The heading it is listed under in the sidebar. */
+  /** The group it stands in in the sidebar. A section with a parent has none. */
   group?: string;
+  /** The section whose page leads to it: it is a row there, not in the sidebar. */
+  parent?: SectionId;
+  /** How many of its groups come before the rows that lead to other pages. All of them, unless said: a long list below would hide those rows. */
+  linksAfter?: number;
   /** Other names it is found by (Gateways was Providers). */
   keywords?: readonly string[];
 }
@@ -40,8 +44,8 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'accounts', label: 'Accounts', rows: [
         row('connections', 'Accounts', 'Every account, one row each: Google and Microsoft signed in to once for Calendar and Files, mail, contacts, drives and chat. Which apps each is on for, which need you to sign in again, and Remove.', 'connections', 'accounts', 'google', 'microsoft', 'contacts', 'plans', 'connectors', 'internet accounts', 'gmail', 'outlook', 'icloud', 'fastmail', 'slack', 'teams', 'matrix', 'telegram', 'dropbox', 'onedrive', 'webdav', 's3', 'drive', 'disconnect', 'sign in again', 'connected'),
       ] },
-      { id: 'plans', label: 'Model Plans', rows: [
-        row('plans', 'Plans and keys', 'The model plans you are signed in to and the services you keep a key for. Each opens in Gateways.', 'plans', 'model plans', 'subscription', 'claude', 'chatgpt', 'copilot', 'keys', 'api keys', 'gateways'),
+      { id: 'plans', label: 'AI plans and keys', rows: [
+        row('plans', 'Plans and keys', 'The AI plans you are signed in to and the services you keep a key for. Each opens in AI services.', 'plans', 'model plans', 'subscription', 'claude', 'chatgpt', 'copilot', 'keys', 'api keys', 'gateways'),
       ] },
       { id: 'connectors', label: 'Connectors', rows: [
         row('connectors', 'Your connectors', 'The connectors Mobius runs, and which need you to sign in again. Each opens in Store.', 'connectors', 'mcp', 'servers', 'store', 'extensions', 'sign in again'),
@@ -75,20 +79,47 @@ const SECTIONS: readonly SettingsSection[] = [
   },
   {
     id: 'model',
-    label: 'Models',
-    description: 'What Mobius can do with a model, and where each runs: on this computer, a server you run, or a service. The services are in Gateways.',
-    keywords: ['capabilities', 'voice', 'defaults', 'models by task'],
+    label: 'AI model',
+    description: 'The AI behind Mobius: which one answers, and what to use when it can’t.',
+    keywords: ['models', 'capabilities', 'defaults', 'models by task'],
+    linksAfter: 1,
     subpages: [
-      { id: 'main', label: 'Capabilities', rows: [
-        row('second-model', 'Second model', 'Asked when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
-        row('chat-model', 'Chat model', 'The model Mobius talks to, from the services connected in Gateways.', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
-        row('quick-model', 'Quick model', 'For quick jobs, like checking a step in Auto before it runs.', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
-        row('images', 'Images', 'Makes pictures for Photo, Design and Slides when you ask.', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
-        row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
-        row('listen', 'Listen', 'Turns your speech into text when you dictate and in meetings.', 'speech to text', 'stt', 'dictation', 'transcribe', 'models by task', 'voice model'),
-        row('speak', 'Speak', 'Reads replies and pages aloud when you press Listen.', 'text to speech', 'tts', 'read aloud', 'models by task', 'voice model'),
+      { id: 'main', label: 'How Mobius picks', rows: [
+        row('chat-model', 'Model Mobius uses', 'The one that answers you and does the work, from your AI services or this computer.', 'chat model', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
+        row('second-model', 'If it is unavailable', 'Another model answers when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'second model', 'outage', 'rate limit'),
+        row('quick-model', 'For quick jobs', 'A small, fast model for things like checking a step before it runs.', 'quick model', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
+        row('best-fit', 'Best fit for each question', 'Short questions go to the model for quick jobs, and everything else to the main one.', 'automatic', 'best fit', 'route', 'cheaper', 'faster'),
         row('effort', 'Effort', 'How hard the model is asked to think. Also in the message box. Only models that can reason use it.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
       ] },
+      { id: 'tasks', label: 'Pictures and sound', rows: [
+        row('images', 'Pictures', 'Makes pictures for Photo, Design and Slides when you ask.', 'images', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
+        row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
+      ] },
+    ],
+  },
+  {
+    id: 'local',
+    label: 'Models on this computer',
+    description: 'Free and private: Mobius runs the model here, and nothing you ask leaves this computer.',
+    keywords: ['models', 'free'],
+    subpages: [
+      { id: 'local', label: 'Models on this computer', rows: [
+        row('quick-setup', 'Set up a local model', 'Install the engine, pick a model that fits, download it and start it, in one step.', 'quick', 'setup', 'easy', 'automatic', 'guided', 'wizard', 'local', 'offline', 'private'),
+        row('hardware', 'Your computer', 'The graphics card and memory models have to fit in.', 'gpu', 'vram', 'graphics', 'memory', 'ram', 'nvidia'),
+        row('engine', 'Engine', 'The program that runs models: llama.cpp, in the build for your graphics card.', 'llama.cpp', 'llama-server', 'cuda', 'vulkan', 'install', 'update', 'gpu', 'runtime'),
+        row('running', 'Running now', 'The model running here now.', 'llama', 'llama.cpp', 'stop', 'server', 'local', 'runtime'),
+        row('context-size', 'Context size', 'How much text a local model keeps in view. More uses more graphics memory.', 'context length', 'context window', 'tokens', 'ctx', 'memory', 'vram'),
+        row('local-models', 'On this computer', 'Models you have downloaded. Run one to use it for Mobius.', 'gguf', 'run', 'files', 'offline', 'private'),
+        row('find-models', 'Find models', 'Search Hugging Face, or let Mobius suggest what will run well here, and download one.', 'download', 'search', 'recommend', 'suggest', 'huggingface', 'hugging face', 'gguf'),
+      ] },
+    ],
+  },
+  {
+    id: 'voice',
+    label: 'Voice',
+    description: 'How Mobius hears you, and how it sounds.',
+    keywords: ['models', 'speech', 'talk'],
+    subpages: [
       { id: 'listening', label: 'Listening', rows: [
         row('listen-with', 'Listen with', 'Speech to text: Whisper on this computer for free, the chat model\'s server, a speech server you run, or ElevenLabs.', 'dictation', 'dictate', 'speech to text', 'stt', 'whisper', 'faster-whisper', 'transcribe', 'microphone', 'mic', 'elevenlabs', 'local'),
         row('listen-device', 'Listening on this computer', 'Free and private: a one-time download, then nothing you say leaves this computer.', 'moonshine', 'whisper', 'parakeet', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove'),
@@ -116,39 +147,33 @@ const SECTIONS: readonly SettingsSection[] = [
         row('read-aloud', 'Read replies aloud', 'Automatic speaks when you speak and stays quiet when you type; or always, or never.', 'speak out loud', 'be quiet', 'silent', 'mute', 'automatic', 'read aloud', 'speak replies', 'tts', 'voice', 'listen to replies'),
         row('speak-test', 'Try speaking', 'Ask the chosen server whether it answers.', 'test', 'check', 'try'),
       ] },
-      { id: 'local', label: 'This computer', rows: [
-        row('quick-setup', 'Set up a local model', 'Install the engine, pick a model that fits, download it and start it, in one step.', 'quick', 'setup', 'easy', 'automatic', 'guided', 'wizard', 'local', 'offline', 'private'),
-        row('hardware', 'Your computer', 'The graphics card and memory models have to fit in.', 'gpu', 'vram', 'graphics', 'memory', 'ram', 'nvidia'),
-        row('engine', 'Engine', 'The program that runs models: llama.cpp, in the build for your graphics card.', 'llama.cpp', 'llama-server', 'cuda', 'vulkan', 'install', 'update', 'gpu', 'runtime'),
-        row('running', 'Running now', 'The model Mobius is running for Mobius.', 'llama', 'llama.cpp', 'stop', 'server', 'local', 'runtime'),
-        row('context-size', 'Context size', 'How much text a local model keeps in view. More uses more graphics memory.', 'context length', 'context window', 'tokens', 'ctx', 'memory', 'vram'),
-        row('local-models', 'On this computer', 'Models you have downloaded. Run one to use it for Mobius.', 'gguf', 'run', 'files', 'offline', 'private'),
-        row('find-models', 'Find models', 'Search Hugging Face, or let Mobius suggest what will run well here, and download one.', 'download', 'search', 'recommend', 'suggest', 'huggingface', 'hugging face', 'gguf'),
-      ] },
     ],
   },
   {
     id: 'providers',
-    label: 'Gateways',
-    description: 'Connect services: a key for each, or an account you sign in to. Which model does what is in Models.',
-    keywords: ['providers', 'provider', 'gateway', 'connect', 'elevenlabs'],
+    label: 'AI services',
+    description: 'Sign in to a plan you have, or add a key for any service.',
+    keywords: ['providers', 'provider', 'gateway', 'gateways', 'connect', 'elevenlabs'],
     subpages: [
-      { id: 'keys', label: 'API keys', rows: [
-        row('provider-keys', 'Your gateways', 'One key per service, kept in the system\'s secret store and never shown again. A key is only ever sent to its own service. Use a provider to switch Mobius to it.', 'keys', 'credentials', 'accounts', 'sign in', 'oauth', 'switch provider', 'services', 'claude', 'gpt', 'grok', 'openrouter', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'hugging face', 'gemini', 'cerebras', 'perplexity', 'cohere', 'kimi', 'moonshot', 'qwen', 'glm', 'nvidia'),
+      { id: 'keys', label: 'AI services', rows: [
+        row('provider-keys', 'Your AI services', 'One key per service, kept in the system\'s secret store and never shown again. A key is only ever sent to its own service. Use a provider to switch Mobius to it.', 'keys', 'credentials', 'accounts', 'sign in', 'oauth', 'switch provider', 'services', 'claude', 'gpt', 'grok', 'openrouter', 'groq', 'mistral', 'deepseek', 'together', 'fireworks', 'hugging face', 'gemini', 'cerebras', 'perplexity', 'cohere', 'kimi', 'moonshot', 'qwen', 'glm', 'nvidia'),
         row('custom-server', 'Custom server', 'Any server that speaks the OpenAI chat format, at an address you give.', 'custom', 'server', 'address', 'url', 'endpoint', 'self hosted', 'openai compatible'),
+        row('saved-servers', 'Saved servers', 'Keep model servers under a name and switch between them.', 'servers', 'switch', 'address', 'name'),
         row('provider', 'Service', 'Pick a service to fill in its server address.', 'openai', 'openrouter', 'anthropic', 'claude', 'gemini', 'google', 'groq', 'deepseek', 'mistral', 'ollama', 'lm studio', 'cloud', 'service', 'preset'),
         row('endpoint', 'Server address', 'Where the model is. Any server that speaks the OpenAI chat format works, including local ones.', 'url', 'endpoint', 'local', 'host'),
         row('model-name', 'Model', 'The model name to ask for.', 'name', 'qwen', 'gpt'),
         row('api-key', 'API key', 'Stored encrypted by your system when it can. It is never shown again.', 'key', 'secret', 'token', 'password', 'credential'),
-        row('fallback', 'Second model', 'A model to use when the first is busy, down or cannot be reached.', 'fallback', 'backup', 'failover', 'retry', 'second model', 'outage', 'rate limit'),
+        row('fallback', 'If a custom server is unavailable', 'A model at another address, for when your own server cannot be reached.', 'fallback', 'backup', 'failover', 'retry', 'second model', 'outage', 'rate limit'),
         row('instructions', 'Instructions', 'Extra instructions Mobius always follows.', 'system prompt', 'persona', 'personality'),
       ] },
     ],
   },
   {
     id: 'safety',
-    label: 'Approvals and safety',
-    description: 'What Mobius may do, and a record of what it did.',
+    label: 'What Mobius can do',
+    description: 'How much Mobius does before it asks you, and a record of what it did.',
+    keywords: ['approvals', 'safety', 'approvals and safety', 'permissions'],
+    linksAfter: 0,
     subpages: [
       { id: 'approvals', label: 'Approvals', rows: [
         row('approval-mode', 'Permission', 'How much Mobius does without asking: Ask each time, Review changes, Apply changes or Auto.', 'permission', 'ask each time', 'review changes', 'apply changes', 'auto', 'approval mode', 'smart approvals', 'manual', 'smart', 'off', 'yolo', 'permissions', 'prompts', 'confirm', 'ask', 'guardian', 'reviewer'),
@@ -195,7 +220,8 @@ const SECTIONS: readonly SettingsSection[] = [
   // Apps: one page per app you added, with its own options (app-settings.ts) and what Mobius may do in it.
   {
     id: 'apps',
-    label: 'All apps',
+    label: 'Apps',
+    linksAfter: 0,
     description: 'Every app you added, each with its own options and what Mobius may do in it.',
     keywords: ['app settings', 'app options', 'preferences', 'per app'],
     subpages: [
@@ -234,7 +260,7 @@ const SECTIONS: readonly SettingsSection[] = [
   // Sync: every app's files kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
   {
     id: 'sync',
-    label: 'Sync',
+    label: 'Sync and backup',
     description: "Every app's files kept the same on every computer, through a Mobius server you run.",
     keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
@@ -245,6 +271,10 @@ const SECTIONS: readonly SettingsSection[] = [
         row('add-computer', 'Add a computer', 'Show a one-time pairing code to type on another computer so it syncs too.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
         row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'backup'),
         row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
+      ] },
+      { id: 'backup', label: 'Back up and reset', rows: [
+        row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
+        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay.', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
       ] },
     ],
   },
@@ -322,7 +352,8 @@ const SECTIONS: readonly SettingsSection[] = [
   },
   {
     id: 'keyboard',
-    label: 'Keyboard',
+    label: 'Keyboard and shortcuts',
+    linksAfter: 0,
     description: 'Click a shortcut to change it.',
     subpages: [{ id: 'shortcuts', label: 'Shortcuts', rows: [
       row('shortcut-list', 'Keyboard shortcuts', 'Change the keys for each shortcut.', 'keys', 'hotkeys', 'keybindings', 'rebind', 'remap', 'ctrl', 'command', 'reset shortcuts'),
@@ -342,10 +373,6 @@ const SECTIONS: readonly SettingsSection[] = [
         row('share-changes', 'Let them change files', 'Other apps may also create and edit files. Each change is checkpointed, so it can be undone.', 'write', 'edit', 'mcp', 'permission'),
       ] },
       { id: 'profiles', label: 'Profiles', rows: [row('profiles', 'Profiles', 'Keep parts of your life apart: each profile has its own conversations, notes, tasks, memory, schedules and settings. Downloaded models are shared.', 'profile', 'work', 'personal', 'client', 'switch', 'space', 'account', 'separate')] },
-      { id: 'backup', label: 'Back up and reset', rows: [
-        row('back-up', 'Backup file', 'Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it.', 'backup', 'export', 'import', 'save settings', 'load settings', 'move to a new computer', 'sync'),
-        row('reset-settings', 'Reset to defaults', 'Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay.', 'reset', 'defaults', 'factory', 'start over', 'restore defaults'),
-      ] },
     ],
   },
   {
@@ -393,10 +420,11 @@ const SECTIONS: readonly SettingsSection[] = [
 
   {
     id: 'memory',
-    label: 'Memory',
-    description: 'What Mobius remembers between conversations.',
+    label: 'What Mobius remembers',
+    description: 'Short facts it keeps between conversations. Change or forget any of them.',
+    keywords: ['memory'],
     subpages: [
-      { id: 'memory', label: 'Memory', rows: [
+      { id: 'memory', label: 'What Mobius remembers', rows: [
         row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'facts', 'personal', 'learned'),
       ] },
     ],
@@ -426,21 +454,45 @@ const SECTIONS: readonly SettingsSection[] = [
   },
 ];
 
-/** The sidebar's order, under its headings, as in System Settings. */
+/** The sidebar's order, in its groups. The names are for screen readers: a gap parts the groups on screen. */
 const ORDER: ReadonlyArray<[SectionId, string]> = [
-  ['general', 'Mobius'], ['appearance', 'Mobius'], ['notifications', 'Mobius'], ['keyboard', 'Mobius'], ['launcher', 'Mobius'], ['sessions', 'Mobius'], ['schedules', 'Mobius'],
-  ['model', 'Models and AI'], ['providers', 'Models and AI'], ['usage', 'Models and AI'], ['memory', 'Models and AI'],
-  ['apps', 'Apps'], ['browser', 'Apps'], ['mail', 'Apps'], ['calendar', 'Apps'], ['contacts', 'Apps'], ['messages', 'Apps'],
-  ['connections', 'Connections'], ['sync', 'Connections'], ['extensions', 'Connections'],
-  ['safety', 'Privacy and safety'], ['privacy', 'Privacy and safety'],
-  ['advanced', 'System'], ['about', 'System'],
+  ['general', 'This computer'], ['appearance', 'This computer'], ['notifications', 'This computer'], ['keyboard', 'This computer'],
+  ['model', 'Mobius'], ['safety', 'Mobius'], ['voice', 'Mobius'], ['memory', 'Mobius'],
+  ['connections', 'Accounts and apps'], ['apps', 'Accounts and apps'], ['browser', 'Accounts and apps'], ['sync', 'Accounts and apps'],
+  ['privacy', 'Privacy and about'], ['about', 'Privacy and about'],
 ];
 
+/** Sections a page leads to, after its own settings: less used, or a page's worth of their own. In order. */
+const UNDER: ReadonlyArray<[SectionId, SectionId]> = [
+  ['providers', 'model'], ['local', 'model'], ['usage', 'model'],
+  ['schedules', 'safety'],
+  ['launcher', 'keyboard'],
+  ['sessions', 'general'], ['advanced', 'general'],
+  ['extensions', 'apps'], ['mail', 'apps'], ['calendar', 'apps'], ['contacts', 'apps'], ['messages', 'apps'],
+];
+
+const sectionOf = (id: SectionId): SettingsSection => SECTIONS.find((x) => x.id === id)!;
+
 /**
- * Every setting there is, in one place, so the page and the search cannot disagree: sections under headings, each
- * with subpages, and each row can be found by search. Only what Mobius really has is listed.
+ * Every setting there is, in one place, so the page and the search cannot disagree: sections in groups, each with
+ * subpages, and each row can be found by search. Only what Mobius really has is listed.
  */
-export const SETTINGS: readonly SettingsSection[] = ORDER.map(([id, group]) => ({ ...SECTIONS.find((x) => x.id === id)!, group }));
+export const SETTINGS: readonly SettingsSection[] = [
+  ...ORDER.map(([id, group]) => ({ ...sectionOf(id), group })),
+  ...UNDER.map(([id, parent]) => ({ ...sectionOf(id), parent })),
+];
+
+/** The sections a section's page leads to. An app's accounts are left out while they are on that app's own page. */
+export const sectionsUnder = (id: SectionId, installed: (app: string) => boolean): SettingsSection[] =>
+  SETTINGS.filter((s) => s.parent === id && !(FOLDED_INTO_APP[s.id] && installed(FOLDED_INTO_APP[s.id]!)));
+
+/** Where pages that moved are now, for links that still ask for the old place. */
+const MOVED: Record<string, { section: SectionId; subpage: string }> = {
+  'model.listening': { section: 'voice', subpage: 'listening' },
+  'model.speaking': { section: 'voice', subpage: 'speaking' },
+  'model.local': { section: 'local', subpage: 'local' },
+  'advanced.backup': { section: 'sync', subpage: 'backup' },
+};
 
 export const settingPath = (section: string, subpage: string, row: string): string => `${section}.${subpage}.${row}`;
 
@@ -454,6 +506,8 @@ export const FOLDED_INTO_APP: Partial<Record<SectionId, string>> = { mail: 'mail
 
 /** Where a place in Settings is drawn: a folded section's place is its app's page, with the same setting marked. */
 export function placeOf(section: SectionId, subpage: string | undefined, row: string | undefined, detail: string | undefined, installed: (app: string) => boolean): { section: SectionId; subpage: string | undefined; row: string | undefined; detail: string | undefined } {
+  const moved = MOVED[`${section}.${subpage}`];
+  if (moved) return { ...moved, row, detail };
   const app = FOLDED_INTO_APP[section];
   if (!app || !installed(app)) return { section, subpage, row, detail };
   return { section: 'apps', subpage: findSection('apps')?.subpages[0]?.id, row: row ?? `${section}-accounts`, detail: app };
@@ -462,7 +516,11 @@ export function placeOf(section: SectionId, subpage: string | undefined, row: st
 export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
 
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
-const TIE_ORDER: readonly SectionId[] = ['connections', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'model', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
+const TIE_ORDER: readonly SectionId[] = ['connections', 'model', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'local', 'voice', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
+
+/** The way to a setting in words: AI model › AI services. A page named as its section is said once. */
+const whereOf = (section: SettingsSection, page: string): string =>
+  [...new Set([...(section.parent ? [findSection(section.parent)!.label] : []), section.label, page])].join(' › ');
 
 /** Every word has to match somewhere in the row, its page, or its section. A match in the name ranks first. */
 export function searchSettings(query: string): SearchHit[] {
@@ -479,7 +537,7 @@ export function searchSettings(query: string): SearchHit[] {
         // "approval mode" for Permission) counts more still.
         const exact = words.length > 1 && item.keywords.some((k) => k.toLowerCase() === words.join(' ')) ? 3 : 0;
         const score = words.filter((word) => name.includes(word)).length * 2 + exact;
-        hits.push({ section: section.id, subpage: page.id, row: item.id, label: item.label, description: item.description, where: `${section.label} › ${page.label}`, score });
+        hits.push({ section: section.id, subpage: page.id, row: item.id, label: item.label, description: item.description, where: whereOf(section, page.label), score });
       }
     }
   }

@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched, openSettings } from './harness';
+import { launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -51,7 +51,7 @@ test('the switch in settings turns the rule off and on', async () => {
   expect(await allowed()).toBe(false);
   await openSettings(shell());
   await expect(page()).toBeVisible();
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Browser', exact: true }).click();
+  await goToSection(shell(), 'Browser');
   await page().locator('.settings-group[aria-label="Network"]').scrollIntoViewIfNeeded();
   const toggle = page().getByRole('switch', { name: 'Let Mobius use local addresses' });
   await expect(toggle).not.toBeChecked();

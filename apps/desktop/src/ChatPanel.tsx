@@ -132,7 +132,7 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
             <li key={i} className="plan-step" data-status={step.status} aria-label={`${step.text}: ${STEP_STATUS[step.status]}`}>
               {proposal ? <span className="plan-num" aria-hidden="true">{i + 1}</span> : <span className="plan-mark" aria-hidden="true" />}
               <span className="plan-text">{step.text}</span>
-              {proposal && (() => { const t = stepTag(step.text, preferences.value.appAccess, preferences.value.approvalMode); return t ? <span className="plan-tag" data-tag={t.tag.startsWith('Asks') ? 'ask' : t.tag === 'Off' ? 'off' : 'act'} title={`${t.app}: ${t.tag.toLowerCase()}, from Settings › Approvals and safety. Clicking, typing and deleting always ask.`}>{t.tag}</span> : null; })()}
+              {proposal && (() => { const t = stepTag(step.text, preferences.value.appAccess, preferences.value.approvalMode); return t ? <span className="plan-tag" data-tag={t.tag.startsWith('Asks') ? 'ask' : t.tag === 'Off' ? 'off' : 'act'} title={`${t.app}: ${t.tag.toLowerCase()}, from Settings › What Mobius can do. Clicking, typing and deleting always ask.`}>{t.tag}</span> : null; })()}
             </li>
           ))}
         </ol>
@@ -513,7 +513,7 @@ export interface ChatPanelProps {
   onHide?: () => void;
   /** Little Mobius: the chat in a small window of its own. */
   onPopOut?: () => void;
-  /** Settings, Models: where listening and speaking are chosen. */
+  /** Settings, Voice: where listening and speaking are chosen. */
   onOpenVoice?: () => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
@@ -723,7 +723,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const [chatsToken, setChatsToken] = useState(0);
   const preferences = usePreferences();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
-  // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Models, each new reply by itself.
+  // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Voice, each new reply by itself.
   const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
   const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
