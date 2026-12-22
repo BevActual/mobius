@@ -19,7 +19,7 @@ export function LiveStart({ open, onClose, onStart, preferences, onPreferences, 
   preferences: PreferencesSettings;
   onPreferences: (change: Partial<PreferencesSettings>) => Promise<unknown>;
   baseUrl: string;
-  onOpenVoice?: () => void;
+  onOpenVoice?: (at?: 'listening') => void;
 }) {
   const model = preferences.listenModel;
   const [device, setDevice] = useState<DeviceVoiceStatus | null>(null);
@@ -58,7 +58,7 @@ export function LiveStart({ open, onClose, onStart, preferences, onPreferences, 
         ? <><Button onClick={onClose}>Not now</Button><Button ref={main} kind="primary" onClick={() => { meetLive(); onStart(); }}>Start talking</Button></>
         : <><Button onClick={onClose}>Not now</Button>{here
           ? <Button ref={main} kind="primary" disabled={loading} onClick={() => void setUp()}>{loading ? deviceText(device!) : 'Set up listening'}</Button>
-          : onOpenVoice && <Button ref={main} kind="primary" onClick={() => { onClose(); onOpenVoice(); }}>Set up listening</Button>}</>}
+          : onOpenVoice && <Button ref={main} kind="primary" onClick={() => { onClose(); onOpenVoice('listening'); }}>Set up listening</Button>}</>}
     >
       <span className="live-start-mark" aria-hidden="true"><LivingTrefoil className="live-start-trefoil" mode="listening" voice={0.4} /></span>
       <ul className="live-start-try" aria-label="Things to say">{TRY.map((t) => <li key={t}>“{t}”</li>)}</ul>

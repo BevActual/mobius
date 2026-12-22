@@ -45,6 +45,8 @@ pub struct Pages {
     /// sooner would look for its address on the network.
     ready: AtomicBool,
     before: Mutex<Vec<Work>>,
+    /// Dark, light or (`None`) as Windows is: what the web's pages are told, also those opened later.
+    dark: Mutex<Option<bool>>,
 }
 
 impl Pages {
@@ -70,6 +72,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
         }
     }));
     let _ = shared.interface.app.set(app.clone());
+    *lock(&shared.interface.dark) = dark;
     lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, dark, deaths: Vec::new(), ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
@@ -132,6 +135,12 @@ wrap_request_context_handler! {
     }
 }
 
+/// Tells a tab's page which colours it is seen in: its own choice (Code's preview has one), or else Mobius's theme.
+pub fn tell_scheme(shared: &Shared, host: &BrowserHost, own: Option<bool>) {
+    let dark = own.or(*lock(&shared.interface.dark));
+    host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
+}
+
 fn set_scheme(context: &RequestContext, dark: Option<bool>) {
     use sys::cef_color_variant_t as V;
     let variant = match dark {
@@ -143,14 +152,16 @@ fn set_scheme(context: &RequestContext, dark: Option<bool>) {
 }
 
 /// The call that makes `prefers-color-scheme` light or dark in a page, or (`None`) what Windows says again. The profile's
-/// colour scheme does not reach the interface: its windows are in CEF's Alloy style, whose pages follow Windows alone.
+/// colour scheme reaches neither the interface's pages nor the web's: both follow Windows alone.
 fn scheme_message(dark: Option<bool>) -> String {
     let value = dark.map_or("", |dark| if dark { "dark" } else { "light" });
     serde_json::json!({ "id": 1_999_999_998, "method": "Emulation.setEmulatedMedia", "params": { "features": [{ "name": "prefers-color-scheme", "value": value }] } }).to_string()
 }
 
-/// Light, dark or (`None`) as Windows is, in every window of the interface. A page keeps it as it loads again.
+/// Light, dark or (`None`) as Windows is, in every window of the interface and in the web's pages, so a site that has both
+/// looks as Mobius does. A page keeps it as it loads again.
 pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
+    *lock(&shared.interface.dark) = dark;
     let browsers: Vec<cef::Browser> = lock(&shared.interface.pages)
         .values_mut()
         .filter_map(|page| {
@@ -165,6 +176,12 @@ pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
         }
         for host in browsers.iter().filter_map(|browser| browser.host()) {
             host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
+        }
+        let tabs: Vec<_> = lock(&again.tabs).values().filter_map(|tab| tab.browser.clone().map(|browser| (browser, tab.dark))).collect();
+        for (browser, own) in tabs {
+            if let Some(host) = browser.host() {
+                tell_scheme(&again, &host, own);
+            }
         }
     });
 }
