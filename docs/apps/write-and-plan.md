@@ -10,15 +10,15 @@ Quick pages, saved as you type.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a grey line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write.
 - **Formatted as you write**: headings, lists, checklists you tick, tables, pictures, links between notes, and
-  recordings (up to ten minutes). As in Apple Notes, **Aa** opens the text styles (Title, Heading, Subheading, Body),
-  bold, italic, strikethrough, code, lists and quote. These sit in the window's toolbar beside Checklist, Link and
-  **+** (Insert: a table, a picture or file, Dictate, Record a meeting, or a clipped web page), with Share at the end, as in Docs, so
-  nothing sits between you and the page. While you dictate, Stop stays in the toolbar.
+  recordings (up to ten minutes). The bar has three things: **Add** (a picture or file, a table, a divider, a link, a clipped
+  web page, Dictate, Record a meeting), **Style** (Title, Heading, Subheading, Body, Mono, Quote, bold and the other
+  marks, lists) and **Checklist**, with **Share** at the end. Choose words and bold, italic, underline, highlight and link
+  stand beside them. In a table, **Table** joins the bar with its rows and columns. While you dictate, Stop stays in the bar.
 - **Record a meeting** listens for as long as the meeting runs (up to three hours), writing it down two minutes at a
   time while it listens. **End meeting** puts a *Meeting* section with the transcript at the end of the page, then
   **Summarise and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
-  Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The **Notes** menu (**⋯** in the toolbar)
-  opens Version history, clips a web page into the note and shows the Markdown file itself.
+  Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
+  the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
 - **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
@@ -313,23 +313,24 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
   **Up/Down** (or **K/J**) to choose another, **A**/**B** to add a cell above/below, **D D** to delete, **M**/**Y** to
   turn it into text/code, **C**, **X** and **V** (**Shift+V** above) to copy, cut and paste cells, **I I** to stop and
   **0 0** to restart.
-- **Variables** (toolbar): what each name in the notebook holds now, with its type, size (rows × columns, items) and
+- **Contents** and **Variables** (in the bar) open beside the cells: the notebook's headings to go to, and
+  what each name in the notebook holds now, with its type, size (rows × columns, items) and
   value, as after each run.
-- **Python or JavaScript**: the toolbar's **Language** chooses what the notebook's code cells are in. Code runs in
+- **Python or JavaScript**: **Write in Python** or **Write in JavaScript**, under the notebook's name, chooses what the notebook's code cells are in. Code runs in
   your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
-  it. Cells share their variables until **Restart**; **Run all** runs every cell from the top; **Stop** ends a cell
+  it. Cells share their variables until **Restart** (under its name); **Run all** runs every cell from the top; **Stop**, in its place, ends a cell
   that runs too long.
-- **SQL cells** (**+ SQL**) begin with `%%sql` and the name of one of your databases, then a query; they read the
+- **SQL cells** (Add, **SQL cell**) begin with `%%sql` and the name of one of your databases, then a query; they read the
   database and never change it. With only one database, its name can be left out.
 - **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**
   draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
   keeps the choice.
-- **Notebook with Mobius…** (**With Mobius…** in the toolbar): say what to find out or do ("chart the totals by
+- **Notebook with Mobius…** (under its name, or Ctrl+K): say what to find out or do ("chart the totals by
   month", "load the CSV beside this notebook and summarise it") and Mobius writes the cells, which you keep or
   discard, then run.
-- **Export** (the Notebook menu): as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
+- **Share** exports the notebook: as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
   cell by cell; text and SQL cells as comments), or as one web page with the text, code and output, for someone
-  without Jupyter. **Clear all outputs** empties every cell's output.
+  without Jupyter. **Clear all outputs**, under its name, empties every cell's output.
 - Notebooks are `notebooks/<folder>/<name>.ipynb` (see the agent guide,
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).
@@ -347,8 +348,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 - **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
-  has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Transaction** adds one by
-  hand (cash, a cheque).
+  has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Add** takes a bank file or one
+  transaction by hand (cash, a cheque).
 - **A payment's details**: click its payee to change the payee or note, **Split this payment…** across categories
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
@@ -367,7 +368,7 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
 - **Accounts** (left): every account's balance, and all of them together; choose one to see only its transactions.
   **Accounts…** renames them, sets each one's opening balance and the book's currency.
-- **Money with Mobius…** (**With Mobius…** in the toolbar): ask where the money went, to file what is not filed, to
+- **Money with Mobius…** (under the book's name, or Ctrl+K): ask where the money went, to file what is not filed, to
   set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
@@ -391,12 +392,12 @@ spaced-repetition scheduler Anki now uses (Mobius's own code, from the published
 - **Progress**: how many cards, how many not seen yet and well learned, recall over the last 30 days, days in a row
   you have studied, a bar for each of the last 30 days' reviews, how many come back each day this week, and the cards
   you forget most.
-- **Bring in Anki decks…** (the Cards menu, or the empty Cards window): choose an Anki package (`.apkg` or `.colpkg`,
+- **Bring in Anki decks…** (under the deck's name, or the empty Cards window): choose an Anki package (`.apkg` or `.colpkg`,
   old or new). Each of its decks becomes a deck in the **Anki** folder: a note's first field is the front (cloze
   blanks kept), its second the back, its tags kept and its first picture shown with the card. Sounds and Anki's own
   schedule stay behind: the cards start fresh.
 - **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
-- **Cards with Mobius…** (**With Mobius…** in the toolbar): make cards from a note, a document or a Knowledge page,
+- **Cards with Mobius…** (under the deck's name, or Ctrl+K): make cards from a note, a document or a Knowledge page,
   make cloze cards, or split long cards. The cards it adds wait for you to keep.
 
 **Kept in:** `workspace/cards/<folder>/<deck>.json`, with every review in `<deck> files/reviews.csv` (so a schedule is
@@ -412,20 +413,20 @@ read every answer in one place. Nothing is collected over the internet by itself
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
   **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,
   meeting times, and
-  **Section** (a heading that starts a part). **Question** (toolbar) adds one after the chosen card. On a one-choice or
+  **Section** (a heading that starts a part). **Add** puts one after the chosen card. On a one-choice or
   yes/no question, **Go to a question by answer** skips ahead ("if No, go to Anything else") or ends the form.
-- **Poll** (toolbar): starts a quick poll (one choice), a **Meeting times** poll ("Your name", then times to
+- **New poll** (under the form's name): starts a quick poll (one choice), a **Meeting times** poll ("Your name", then times to
   answer Yes, If need be or No; set the meeting length) or a **Ranking** (put the choices in order). **Show results to
-  whoever answers** (⋯) turns any form into a poll: after Submit, or Send on the web page, they see the results so far.
+  whoever answers** (under its name) turns any form into a poll: after Submit, or Send on the web page, they see the results so far.
   In **Answers**, a ranking shows who leads and its points; meeting times show who can make each time, the **Best**
   one, and **Add … to Calendar**. **Present** shows the results full screen, one question at a time (arrow keys, Esc).
-- **Make it a quiz** (⋯): each question gets a **Right answer** and its points; each answer gets a score.
+- **Make it a quiz** (under the form's name): each question gets a **Right answer** and its points; each answer gets a score.
 - **Fill in**: the form as a person sees it, following its branches. **Submit** checks the required answers, then
   keeps the answer as a row. A quiz shows the score and what was wrong. Good for intake forms, checklists and
   inspections done on this computer.
-- **Web page** (toolbar): saves the form as one HTML file in `Exports` that works anywhere: mailed, on a USB stick, or
+- **Save as a web page** (Share): saves the form as one HTML file in `Exports` that works anywhere: mailed, on a USB stick, or
   on any web host. Whoever fills it in presses Send, which saves their answers as a small `.json` file for them to send
-  back; **Bring in** adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
+  back; **Bring in answers…**, under the form's name, adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
 - **Answers**: how many came in, each question summed up (counts of each choice, a scale's spread and average, the
   latest words), **One by one** (each person's answers, newest first, with **Delete answer** for a test or a double;
   Undo puts it back), or as a **Table**. **All answers** narrows everything to the people who gave one choice
@@ -433,9 +434,9 @@ read every answer in one place. Nothing is collected over the internet by itself
 - **Check answers** (under a short answer, paragraph or number question): an email address, a web address, a length,
   a range of numbers or a pattern, with your own message. The web page checks the same way. Choices can be
   **shuffled** for each person.
-- **Send answers to…** (⋯): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
+- **Send answers to…** (Share): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
   the answers) or a Database table (made from the answers so far, then a row added for each new one).
-- **Forms with Mobius…** (**With Mobius…** in the toolbar): say what the form is for and Mobius writes the questions,
+- **Forms with Mobius…** (under the form's name, or Ctrl+K): say what the form is for and Mobius writes the questions,
   makes it a quiz or adds branches; or ask it to sum up the answers. What it changes waits for you to keep.
 
 **Kept in:** `workspace/forms/<folder>/<form>.json`, with the answers beside it in `<form> files/answers.csv` (a column
@@ -446,25 +447,25 @@ per question, headed by its title; columns for renamed questions are kept, so no
 
 Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere.
 
-- **Print** (Ctrl+P, or the toolbar's ⋯): every page on a sheet its own size, with your marks and answers on it.
+- **Print** (Ctrl+P, or under the PDF's name): every page on a sheet its own size, with your marks and answers on it.
 - **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
   copied.
 - **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.
-- **Fill in with Mobius** (top right, on a PDF with a form): Mobius reads the fields, with the words printed beside
+- **Fill in with Mobius** (over the pages, on a PDF with a form): Mobius reads the fields, with the words printed beside
   each, and fills in what it knows about you. Its answers show dashed: **Keep** them, **Discard** them, or **Try another**.
   Fields it did not know stay empty, and it never signs for you.
-- **Mark up**: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
-- **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (top right) lists every
+- **Mark up**, from the bar: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
+- **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (in the bar) lists every
   comment, highlight, drawing and note by page: click one to go to it, **Reply**, **Mark done**, or **Delete** it with its
   replies. **Open** shows only what is not done. **Your name** goes on your comments. Comments are standard PDF notes, so
   Acrobat and other readers show them, their replies and Done too.
 - **Sign**: draw your signature or type your name, then click where it goes. The signature is kept on this computer for
   the next PDF.
-- **Pages** (Show, top right): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
-  to **Rotate** them, **Delete** them, or **Extract** them as a new PDF. **Put in pages from** adds another of your PDFs
+- **Pages** (over the pages, beside **Read**): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
+  to **Rotate** them, **Delete** them, or **Extract** them as a new PDF. **Add** puts in pages from another of your PDFs
   or one from this computer before the chosen page. Each change is one Undo step.
 - **Bring in a PDF**, or drop PDFs on the window. **New blank PDF** starts from one empty page.
-- **Ask about this PDF**: hands the PDF's text to Mobius to sum up or answer questions about it.
+- **Ask about this PDF** (under its name): hands the PDF's text to Mobius to sum up or answer questions about it.
 
 **Kept in:** `workspace/pdf/<folder>/<name>.pdf`, the PDF itself. Marks, answers and signatures are written into the
 file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app.md).

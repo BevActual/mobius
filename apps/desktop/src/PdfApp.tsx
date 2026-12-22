@@ -15,7 +15,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, IconButton, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type BarTool, type MenuEntry } from './ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
 import { ChangeBar } from './ReviewBar';
 import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
@@ -95,9 +95,12 @@ const ICONS = {
   insert: <><path d="M5 2.5h5l3 3v9H5z" /><path d="M9 7.5v5M6.5 10h5" /></>,
   find: <><circle cx="8" cy="8" r="4.5" /><path d="M11.5 11.5 15 15" /></>,
 };
+/** The same drawings at the bar's 20 units. */
+const barSvg = (d: ReactNode) => <svg viewBox="-1 -1 20 20" aria-hidden="true">{d}</svg>;
 const icon = (d: ReactNode) => <svg viewBox="0 0 18 18" aria-hidden="true">{d}</svg>;
 
 export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (prompt: string, text: string) => void }) {
+  const one = useOneBar();
   const path = notes.page?.path ?? null;
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -592,12 +595,38 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     );
   }
 
+  const choose = (t: Tool) => {
+    if (t === 'sign' && !signature) { setSigning(true); return; }
+    setTool(tool === t ? 'select' : t);
+  };
+  const forgetSignature = () => { localStorage.removeItem(SIGNATURE_KEY); setSignature(null); if (tool === 'sign') setTool('select'); };
   const toolButton = (t: Tool, label: string, keys?: string) => (
-    <IconButton label={label} {...(keys ? { keys } : {})} icon={icon(ICONS[t])} pressed={tool === t} onClick={() => {
-      if (t === 'sign' && !signature) { setSigning(true); return; }
-      setTool(tool === t ? 'select' : t);
-    }} />
+    <IconButton label={label} {...(keys ? { keys } : {})} icon={icon(ICONS[t])} pressed={tool === t} onClick={() => choose(t)} />
   );
+
+  const views = <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />;
+  const marks: BarTool[] = [
+    { label: 'Highlight', icon: barSvg(ICONS.highlight), pressed: tool === 'highlight', run: () => choose('highlight') },
+    { label: 'Draw', icon: barSvg(ICONS.draw), pressed: tool === 'draw', run: () => choose('draw') },
+    { label: 'Text', title: 'Text: write on the page', icon: barSvg(ICONS.text), pressed: tool === 'text', run: () => choose('text') },
+    { label: 'Comment', icon: barSvg(ICONS.comment), pressed: tool === 'comment', run: () => choose('comment') },
+    { label: signature ? 'Sign' : 'Sign…', icon: barSvg(ICONS.sign), pressed: tool === 'sign', run: () => choose('sign') },
+  ];
+  const readTools: BarTool[] = [
+    { label: 'Contents', icon: barSvg(ICONS.contents), pressed: contentsOpen, run: () => setContentsOpen(!contentsOpen) },
+    { label: 'Comments and marks', icon: barSvg(ICONS.marks), pressed: listing, run: () => setListing(!listing) },
+  ];
+  const paging: BarTool[] = [
+    { label: 'Rotate left', icon: barSvg(ICONS.left), run: () => rotate(-90) },
+    { label: 'Rotate right', icon: barSvg(ICONS.right), run: () => rotate(90) },
+    { label: 'Extract as a new PDF', icon: barSvg(ICONS.extract), run: () => void extract() },
+    { label: 'Delete pages', icon: BAR_ICONS.trash, disabled: total <= acting.length, run: remove },
+  ];
+  const zooms: MenuEntry[] = [
+    { label: 'Zoom in', run: () => viewer.current?.increaseScale() }, { label: 'Zoom out', run: () => viewer.current?.decreaseScale() },
+    { label: 'Fit the width', run: () => { if (viewer.current) viewer.current.currentScaleValue = 'page-width'; } },
+  ];
+  const asRows = (tools: readonly BarTool[]): MenuEntry[] => tools.map((t) => ({ label: t.label, disabled: t.disabled ?? false, run: t.run! }));
 
   return (
     <div className="pdf-app" data-dropping={dropping || undefined}
@@ -605,6 +634,15 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setDropping(false); void bringIn([...e.dataTransfer.files]); } }}>
       <ToolbarUndoFrom undo={undo} redo={redo} canUndo={editorUndo.undo || back.current.length > 0} canRedo={editorUndo.redo || ahead.current.length > 0} />
+      {one && <OneBarTools app="pdf" {...(view === 'pages' ? { add: [{ label: 'Pages from a PDF on this computer…', run: () => insertPicker.current?.click() }, ...others.map((o, i) => ({ ...o, label: `Pages from ${o.label}`, separated: i === 0 }))] } : {})}
+        groups={view === 'read' ? [marks, readTools] : [paging]}
+        name={[
+          { label: 'Print…', keys: 'Ctrl+P', run: () => void print() },
+          ...(onAsk ? [...(hasFields ? [{ label: 'Fill in with Mobius', separated: true, run: () => void askFill() }] : []), { label: 'Ask about this PDF', separated: !hasFields, run: () => void ask() }] : []),
+          ...(signature ? [{ label: 'Change my signature…', separated: true, run: () => setSigning(true) }, { label: 'Forget my signature', run: forgetSignature }] : []),
+        ]}
+        tools={view === 'read' ? [{ label: 'Mark up', entries: asRows(marks) }, { label: 'View', entries: [{ label: 'Find in this PDF', keys: 'Ctrl+F', run: () => setFinding(true) }, ...zooms, ...asRows(readTools)] }] : [{ label: 'Pages', entries: asRows(paging) }]} />}
+      {!one && <>
       {view === 'read' ? (
         <ToolbarControls label="Mark up">
           {toolButton('select', 'Select', 'Esc')}
@@ -613,7 +651,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           {toolButton('text', 'Text')}
           {toolButton('comment', 'Comment')}
           {toolButton('sign', signature ? 'Sign' : 'Sign…')}
-          {signature && <Menu label="Signature" entries={[{ label: 'Change my signature…', run: () => setSigning(true) }, { label: 'Forget my signature', run: () => { localStorage.removeItem(SIGNATURE_KEY); setSignature(null); if (tool === 'sign') setTool('select'); } }]}
+          {signature && <Menu label="Signature" entries={[{ label: 'Change my signature…', run: () => setSigning(true) }, { label: 'Forget my signature', run: forgetSignature }]}
             trigger={<button type="button" className="strip-btn bar-tool-btn pdf-more" aria-label="Signature options">⌄</button>} />}
         </ToolbarControls>
       ) : (
@@ -637,21 +675,29 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           <IconButton label="Comments and marks" icon={icon(ICONS.marks)} pressed={listing} onClick={() => setListing(!listing)} />
         </>}
         <AppMenu label="PDF" entries={[{ label: 'Print…', keys: 'Ctrl+P', run: () => void print() }]} />
-        <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
+        {views}
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius" place="mobius">
         {hasFields && <button type="button" className="strip-btn bar-tool-btn" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</button>}
         <button type="button" className="strip-btn bar-tool-btn" onClick={() => void ask()}>Ask about this PDF</button>
       </ToolbarControls>}
+      </>}
 
       <div className="pdf-status" role="status">
-        <span>{total ? `Page ${page} of ${total}` : ''}</span>
+        <span className="pdf-where">{total ? `Page ${page} of ${total}` : ''}</span>
+        {one && view === 'read' && <span className="pdf-zooms" role="group" aria-label="Zoom">
+          <IconButton label="Zoom out" icon={icon(ICONS.zoomOut)} onClick={() => viewer.current?.decreaseScale()} />
+          <Menu label="Zoom" entries={zooms} trigger={<button type="button" className="over-menu" aria-label={`Zoom: ${Math.round(scale * 100)}%`}>{Math.round(scale * 100)}%</button>} />
+          <IconButton label="Zoom in" icon={icon(ICONS.zoomIn)} onClick={() => viewer.current?.increaseScale()} />
+        </span>}
+        {one && <OverViews>{views}</OverViews>}
         {tool === 'sign' && <span className="pdf-hint">Click where the signature goes.</span>}
         {tool === 'highlight' && <span className="pdf-hint">Select words to highlight them, or drag over a picture.</span>}
         {tool === 'text' && <span className="pdf-hint">Click on the page to write there.</span>}
         {tool === 'comment' && <span className="pdf-hint">Click where the comment goes.</span>}
         <span className="spacer" />
         {note && <span className="pdf-note">{note}</span>}
+        {one && onAsk && hasFields && view === 'read' && !filling && <Button kind="quiet" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</Button>}
         <span className="pdf-saved">{saving === 'kept' ? 'Kept' : saving === 'keeping' ? 'Keeping…' : 'Changed'}</span>
       </div>
       {problem && <p className="pdf-problem" role="alert">{problem}</p>}

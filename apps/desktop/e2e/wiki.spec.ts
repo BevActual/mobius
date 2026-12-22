@@ -382,9 +382,10 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
   await expect(box.getByRole('definition').filter({ hasText: 'Head of supply' })).toBeVisible();
   await expect(box).toContainText('Also known as Sam, S. Okafor');
   await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('  Phone: +44 20 7946 0000\n  Desk: Third floor\n');
+  // The names are saved a moment after the facts.
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('aliases: [Sam, S. Okafor]');
   const saved = fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8');
   expect(saved).toContain('  Role: Head of supply');
-  expect(saved).toContain('aliases: [Sam, S. Okafor]');
   expect(saved).not.toContain('Met:');
   expect(saved).toContain('Since 2024.');
 

@@ -389,7 +389,7 @@ button.ui-chip[aria-pressed="true"] { background: var(--sel); border-color: var(
 .ui-select-group-label { padding: var(--sp-1) var(--sp-2) 0 calc(var(--sp-2) * 2 + var(--sp-4)); color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 
 /* Show and Sort over the work (OverMenu), in the new look. */
-.over-views { position: sticky; top: 0; z-index: 6; flex: none; display: flex; align-items: center; justify-content: center; min-height: calc(var(--control-h) + 2 * var(--sp-2)); background: var(--paper); }
+.over-views { position: sticky; top: 0; left: 0; z-index: 6; flex: none; display: flex; align-items: center; justify-content: safe center; overflow-x: auto; scrollbar-width: none; min-height: calc(var(--control-h) + 2 * var(--sp-2)); background: var(--paper); }
 .over-views .ui-segmented { border-radius: var(--radius-panel); }
 .over-menu { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
 .over-menu:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }

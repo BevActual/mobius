@@ -1740,7 +1740,7 @@ export function App() {
       if (rightOpen && app !== 'agent') {
         hideRight();
         // The focus goes to the pill that now says what Mobius is doing, not to the page.
-        setTimeout(() => document.querySelector<HTMLElement>('.working-pill-open')?.focus(), 400);
+        setTimeout(() => document.querySelector<HTMLElement>('.working-pill-open, .one-ask')?.focus(), 400);
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);

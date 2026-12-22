@@ -145,7 +145,8 @@ test('an app whose work was put there some other way opens on the newest, not on
   await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
   await shell().getByRole('button', { name: /^Newer/ }).first().click();
   await expect(shell().getByRole('region', { name: 'Cards: Newer' })).toBeVisible();
-  await tabs.getByRole('tab', { name: 'Older' }).click();
+  await tabs.getByRole('tab', { name: /^Cards/, selected: true }).click();
+  await shell().getByRole('menu', { name: 'Cards: open now' }).getByRole('menuitemradio', { name: 'Older' }).click();
   await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
   await shot('named-tabs');
 });
