@@ -602,6 +602,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 22 Dec 2026 | Apps have a colour where they are chosen or listed (Andrew: "Yes, both") | Every icon grey | Apps are found faster by colour |
 | 22 Dec 2026 | Learn is the Guide: tasks first, then lessons | Lessons only | People ask how to change something, not for a course |
 | 22 Dec 2026 | The interface grows to 200% | 150% | Easier to read for more people |
+| 22 Dec 2026 | The Browser takes the one-row bar: the address in the middle, its pages by name at the left (Andrew: "Yes, as drawn") | Pages only as rows of the open work; Saved as a second list | The icons above count the pages; names are what people look for |
 | 19 Dec 2026 | Mobius Live has its own bar over other programs | Only the panel | Mobius works outside its window too |
 | 14 Dec 2026 | Open work in one list at the left; projects are spaces | A list of apps; a Projects app | People move between things, not apps |
 | 14 Dec 2026 | Three layouts, by the kind of work | One layout for all | A picture needs more room than a letter |
