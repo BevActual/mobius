@@ -21,17 +21,22 @@ replaces the small working pill in the title row.
 
 - **The mark** shows what is happening: it listens (and follows your voice), works, waits for you, or stops. Pressing
   it opens the conversation.
-- **First line:** Mobius Live · what it is doing now (Listening, Hearing you, Working, Speaking, Needs you, You have
-  control) · the current step and plan progress ("Adding the event · 2 of 4").
-- **Second line:** the last thing said, by whoever spoke last ("You 'move it to Friday'" or Mobius's sentence). During
-  Auto's countdown it says what will happen and when, with Stop and Go now.
-- **When it needs your OK** (a step that asks first), the bar grows to say what it wants to do, the start of what it
-  will send or write, and why it asks, with Decline, Always allow (where allowed) and Allow once, or the step's own word
-  when it can't be undone (Send, Delete). A question shows with Answer, which opens the conversation. Each answer names
-  the request it answers, so a press on a bar drawn a moment ago never answers a newer one, and Mobius's own clicks are
-  refused where the bar is, so it can never answer its own ask.
+- **One thing at a time.** The bar is as wide as what it says, and says one thing. In order: Mobius asking for your mouse
+  or keyboard, or using it; your control; Auto's countdown; what you just said, for three and a half seconds, so you
+  see it was heard right; what Mobius is saying; the step it is on ("Adding the event", 2 of 4); Listening. With the
+  pointer on it the bar only grows, so no button moves in under a press.
+- **When it needs your OK** (a step that asks first), the bar becomes a card. It asks a question ("Send the email “Build
+  dates” to Priya?"), says why it asks, shows the start of what it will send or write, and has two answers named for what
+  they do (Don't send and Send, or Don't allow and Allow once). Stop stays beside them. Always allow, where allowed, is
+  under the three dots with Mute, the speaker and End. A question of Mobius's own shows with Answer, which opens the
+  conversation. Each answer names the request it answers, so a press on a bar drawn a moment ago never answers a newer
+  one, and Mobius's own clicks are refused where the bar is, so it can never answer its own ask.
+- **The first time**, a press on Talk opens a short introduction (LiveStart.tsx): what Live is, three things to say, how
+  to stop it, and Start talking. If nothing can listen yet, it offers to set up listening on this computer there, and
+  says the size of the download. The talk-from-anywhere keys and the start word start Live at once.
 - **Buttons**, only when they apply: Take over (while it works), Hand back (while you have control), Stop (Esc twice),
-  Mute (Live stays on but hears nothing until unmuted, and the quiet doesn't end it), End (stop listening).
+  Mute (Live stays on but hears nothing until unmuted, and the quiet doesn't end it), the speaker (Mobius answers aloud
+  or in writing only), End (stop listening).
 
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
@@ -39,7 +44,7 @@ speaks.
 ## Built and next
 
 1. Built: the Live bar, the shared Live state (live-state.ts), and the panel staying while Live is on.
-2. Built: the same bar over other programs. While Live is on and the Mobius window is not in front, the bar shows in
+2. Built: the same bar over other programs, in a window as big as the bar is drawn (liveBar.fit). While Live is on and the Mobius window is not in front, the bar shows in
    a small window of its own at the top of the screen (shell live_float.rs, LiveWindow.tsx). The main window works the
    bar out (liveBarView) and hands it over; what is pressed there comes back and is done in the main window. The
    window never takes the keyboard (Mobius may be typing in the program in front), and moving the pointer onto it

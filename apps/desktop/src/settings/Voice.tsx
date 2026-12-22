@@ -2,7 +2,7 @@ import { startWordCanListen } from '../composer/start-word';
 import { SPEAK_CHOICES } from '../composer/SpeakerMenu';
 import { useCallback, useEffect, useState } from 'react';
 import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
-import { deviceText, localStatusText, megabytes } from './voice-status';
+import { chatCannotListen, deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
@@ -24,16 +24,6 @@ const SPEAK: ReadonlyArray<{ id: SpeakWith; label: string }> = [
   { id: 'elevenlabs', label: 'ElevenLabs' },
   { id: 'off', label: 'Off' },
 ];
-
-/** Servers the chat model can run on that do not turn speech into text, so dictation through them cannot work. */
-export function chatCannotListen(baseUrl: string): string | null {
-  const url = baseUrl.trim().toLowerCase();
-  if (!url) return 'No chat model is set up yet.';
-  if (url.includes('anthropic.com')) return 'Anthropic does not turn speech into text.';
-  if (url.startsWith('claude-code://') || url.startsWith('chatgpt://')) return 'A plan you sign in to does not turn speech into text here.';
-  if (/^https?:\/\/(127\.0\.0\.1|localhost):8080\b/.test(url)) return 'A llama.cpp server does not turn speech into text.';
-  return null;
-}
 
 const MODELS: ReadonlyArray<{ id: ListenModel; label: string }> = [
   { id: 'moonshine', label: 'Quick and light (Moonshine)' },

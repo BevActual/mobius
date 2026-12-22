@@ -3879,8 +3879,8 @@ export function App() {
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} />
-            {resizer('right', 'Resize Learn')}
+            <LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} />
+            {resizer('right', 'Resize Guide')}
           </div>
         )}
         {hasRight && rightFloating && !chatOpen && <div className="hotzone right" data-testid="hotzone-right" onPointerEnter={() => { rightFromEdge.current = true; setPeeked(true); setChatOpen(true); }} />}

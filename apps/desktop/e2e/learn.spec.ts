@@ -14,26 +14,26 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius.shell;
-const learn = () => shell().getByRole('complementary', { name: 'Learn' });
+const learn = () => shell().getByRole('complementary', { name: 'Guide' });
 /** Mobius pinned beside the page (its message box is named after where you are, so find the panel itself). */
 const mobiusBeside = () => shell().locator('.dock.right:not([data-learn])');
 
-/** Help › Learn Mobius, as the launcher finds it (the launcher lists the menus' commands). */
+/** Help › Mobius Guide, as the launcher finds it (the launcher lists the menus' commands). */
 const openLearn = async () => {
   await shell().keyboard.press('Control+K');
   const find = shell().getByRole('combobox', { name: 'Find apps, pages and commands' });
   await expect(find).toBeFocused();
-  await find.fill('Learn Mobius');
-  await shell().getByRole('option', { name: /^Learn Mobius/ }).click();
+  await find.fill('Mobius Guide');
+  await shell().getByRole('option', { name: /^Mobius Guide/ }).click();
 };
 
-test('Help › Learn Mobius opens lessons beside the page in place of Mobius, and Escape closes it', async () => {
-  // These tests start with Mobius pinned beside the page: Learn takes that place.
+test('Help › Mobius Guide opens lessons beside the page in place of Mobius, and Escape closes it', async () => {
+  // These tests start with Mobius pinned beside the page: the Guide takes that place.
   await expect(mobiusBeside()).toBeVisible({ timeout: 15_000 });
   await openLearn();
   await expect(learn()).toBeVisible();
   await expect(mobiusBeside()).toBeHidden();
-  await expect(learn().getByRole('searchbox', { name: 'Search lessons' })).toBeFocused();
+  await expect(learn().getByRole('searchbox', { name: 'Search the Guide' })).toBeFocused();
 
   // In the Browser, its own lesson comes first; lessons are the docs pages.
   const cards = learn().getByRole('list', { name: 'Lessons' }).getByRole('button');
@@ -47,14 +47,23 @@ test('Help › Learn Mobius opens lessons beside the page in place of Mobius, an
 
   // Escape steps back to the lessons, then closes.
   await shell().keyboard.press('Escape');
-  await expect(learn().getByRole('searchbox', { name: 'Search lessons' })).toBeVisible();
+  await expect(learn().getByRole('searchbox', { name: 'Search the Guide' })).toBeVisible();
   await shell().keyboard.press('Escape');
   await expect(learn()).toBeHidden();
 });
 
+test('a task opens the real setting with the Guide still beside it', async () => {
+  await openLearn();
+  await learn().getByRole('button', { name: /^Change how it looks/ }).click();
+  await expect(learn().getByRole('heading', { name: 'Change how it looks' })).toBeVisible();
+  await learn().getByRole('button', { name: 'Show me Theme' }).click();
+  await expect(shell().locator('.toolbar-sub')).toHaveText('Appearance');
+  await expect(learn()).toBeVisible();
+});
+
 test('searching lessons finds what an app can do', async () => {
   await openLearn();
-  await learn().getByRole('searchbox', { name: 'Search lessons' }).fill('when and deadline');
+  await learn().getByRole('searchbox', { name: 'Search the Guide' }).fill('when and deadline');
   await expect(learn().getByRole('list', { name: 'Lessons' }).getByRole('button')).toHaveCount(1);
   await expect(learn().getByRole('list', { name: 'Lessons' })).toContainText('Tasks');
 });

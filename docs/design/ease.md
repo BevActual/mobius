@@ -19,7 +19,7 @@ This was ranked from screenshots of the dev preview, the 18 December settings au
 | # | Problem | Change | Builds it |
 | --- | --- | --- | --- |
 | 1 | First run asks for approval level and a model on one page, before anything works. Mail, calendar, look and Chrome import are never offered. | Setup in six screens: welcome, look, bring your things, AI, how Mobius works with you, ready. Every step after the welcome can be passed over, and setup can be opened again from Guide. | Builder |
-| 2 | Nothing shows how to change things after setup. | Guide: a page of short tasks, each opening the real place. It grows out of Learn, so there is one help, not two. | Builder |
+| 2 | Nothing shows how to change things after setup. | Guide: short tasks, each opening the real place. It grows out of Learn, so there is one help, not two, and it sits beside the page rather than being one, so the steps stay next to what they change. | Built |
 | 3 | Settings has over 20 sections, several named in our words. Choosing an AI is spread over Accounts, Models and Gateways. | Fewer sections in plain words; one AI model page, with gateways and per-task models under Advanced. | Builder |
 | 4 | Most apps open empty. | A real example or a few templates on first open, marked as an example and removable in one step. | Apps lead |
 | 5 | Home leads with notices, and shows running work twice. | Needs you, then Today, then one message box. Notices show once, below. | Builder |
@@ -40,12 +40,13 @@ Andrew, the same morning: the voice and Mobius Live take the same approach.
 - Sliders and effects are under Fine-tune. Engines, servers and what to try next are under Advanced. Both start closed.
 - Speed and Read replies aloud stay in view. Listening gets the same treatment.
 
-**Live** (built by the Builder; drawn in `5-live-before-after.png` and `6-live-first-start.png`):
+**Live** (built; drawn in `5-live-before-after.png` and `6-live-first-start.png`):
 
 - The bar is only as wide as what it says, and says one thing: Listening, the step it is on, or the words it is speaking.
 - Its name and the tip leave the bar. They are said once, the first time Live starts, with three things to try.
 - What you said shows while Mobius hears you, so you can see it heard right, then gives way to the step.
-- Take over shows only while Mobius is using your mouse or keyboard. Esc twice still stops it at any time.
+- Take over and Stop show the whole time Mobius works, as before (the drawing had hidden Take over; it is a safety
+  control, so it stays). Esc twice still stops it at any time.
 - An ask is a question with two answers named for what they do ("Send", "Don't send"). Always allow moves behind the three dots. What will be sent, and why it asks, always stay in view.
 - Muted, asking for the mouse, and Auto's countdown keep their own plain line. None of the safety steps change.
 - If listening or a voice isn't set up, the first start offers to set it up there.

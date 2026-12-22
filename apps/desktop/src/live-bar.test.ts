@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLiveBarPress } from '@mobius/shared';
 import { askOf } from './live-ask';
-import { liveBarView, quietBar } from './LiveBar';
+import { liveBarView, liveSaying, quietBar } from './LiveBar';
 import type { LiveState } from './live-state';
 
 const live = (change: Partial<LiveState> = {}): LiveState => ({ status: 'listening', level: 0, heard: '', saying: '', ...change });
@@ -96,5 +96,33 @@ describe('the bar muted', () => {
     expect(quietBar(muted)).toBe(true);
     // Muted while it works: the work is what it says.
     expect(liveBarView(live({ status: 'muted' }), { ...quiet, activity: { label: 'Typing' } as never })).toMatchObject({ state: 'Working', muted: true });
+  });
+});
+
+describe('the one thing the bar says', () => {
+  const doing = { ...quiet, activity: { label: 'Adding the event', step: { done: 1, total: 4 } } as never };
+  const says = (change: Partial<LiveState>, props: Partial<Parameters<typeof liveBarView>[1]> = {}, heard = false, said = false) => liveSaying(liveBarView(live(change), { ...quiet, ...props }), heard, said);
+
+  it('is the step while it works, after a moment of what you said', () => {
+    expect(says({ heard: 'move it to Friday' }, doing, true)).toEqual({ text: '“move it to Friday”', words: true });
+    expect(says({ heard: 'move it to Friday' }, doing)).toEqual({ text: 'Adding the event', count: '2 of 4' });
+    expect(says({})).toEqual({ text: 'Listening' });
+    expect(says({ status: 'hearing', heard: 'move it to Friday' })).toEqual({ text: 'Hearing you' });
+    expect(says({ status: 'muted' })).toEqual({ text: 'Muted' });
+  });
+
+  it('is what Mobius says while it speaks, or writes in place of speaking', () => {
+    expect(says({ saying: 'Done.' }, { speaking: true })).toEqual({ text: 'Done.', words: true });
+    expect(says({ heard: 'thanks', saying: 'Done.' }, { silent: true })).toEqual({ text: 'Done.', words: true });
+    expect(says({ saying: 'First I will look.' }, { ...doing, silent: true }, false, true).text).toBe('First I will look.');
+    expect(says({ saying: 'First I will look.' }, { ...doing, silent: true }).text).toBe('Adding the event');
+  });
+
+  it('never lets words hide your mouse, your control or a countdown', () => {
+    const asking = { state: 'asking', needs: 'mouse', text: 'I need the mouse for a moment' } as const;
+    expect(says({ heard: 'go on' }, { ...doing, borrow: asking }, true)).toEqual({ text: 'I need the mouse for a moment', hint: 'Let go of the mouse and it goes ahead.' });
+    expect(says({ heard: 'go on' }, { ...doing, borrow: { state: 'using', needs: 'mouse', text: 'Using the mouse' } }, true)).toEqual({ text: 'Using the mouse', count: 'Adding the event · 2 of 4' });
+    expect(says({ heard: 'go on' }, { ...doing, control: { step: 2, of: 4 } }, true)).toEqual({ text: 'You have control', count: 'paused at step 2 of 4' });
+    expect(says({ heard: 'go on' }, { ...doing, countdown: { what: 'send it', until: Date.now() + 3900 } }, true)).toEqual({ text: 'Will send it', count: 'in 4 s' });
   });
 });

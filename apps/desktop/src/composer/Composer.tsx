@@ -27,6 +27,8 @@ import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
 import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
+import { LiveStart } from '../LiveStart';
+import { liveMet } from '../live-start';
 import { SpeakerMenu } from './SpeakerMenu';
 import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
@@ -231,6 +233,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
+  // The first time, Live says what it is and sets up what it needs (LiveStart.tsx); after that, a press starts it.
+  const [meeting, setMeeting] = useState(false);
+  const pressTalk = () => { if (talk.status === 'off' && !liveMet()) setMeeting(true); else talk.toggle(); };
   const talkToggle = useRef(talk.toggle);
   talkToggle.current = talk.toggle;
   useEffect(() => {
@@ -853,13 +858,14 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       />
       {camera && <CameraDialog onClose={() => setCamera(false)} onTake={(p) => { setPictures((was) => [...was, p].slice(0, MAX_PICTURES)); queueMicrotask(() => fieldRef.current?.focus()); }} />}
       <input ref={pictureInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden aria-label="Choose pictures" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ''; void addPictures(files); }} />
+      {meeting && <LiveStart open onClose={() => setMeeting(false)} onStart={() => { setMeeting(false); talk.toggle(); }} preferences={preferences.value} onPreferences={preferences.set} baseUrl={settings?.baseUrl ?? ''} {...(onOpenVoice ? { onOpenVoice } : {})} />}
       <div className="composer-bar">
         <div className="composer-tools" ref={toolsRef}>
           <PopMenu label="Add context" className="round ghost" disabled={!canType || adding} trigger={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>}>
             {(close) => (
               <>
                 {/* In a narrow panel Talk (Mobius Live) leaves the row too, above Dictate. */}
-                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); talk.toggle(); }}>
+                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); pressTalk(); }}>
                   <span>Talk (Mobius Live)</span>
                 </button>}
                 {/* In a narrow panel the mic leaves the row and is the first thing here. */}
@@ -1010,7 +1016,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
             </button>
           )}
           {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : talk.status === 'muted' ? 'Talking: muted' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : talk.status === 'muted' ? 'Muted' : 'Listening'}</span></span>}
-          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={pressTalk}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>

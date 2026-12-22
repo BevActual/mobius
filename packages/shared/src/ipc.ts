@@ -886,10 +886,12 @@ export interface LiveBarView {
 export interface LiveAsk {
   id: number;
   kind: 'approval' | 'question';
-  /** "Mobius wants to send the email “Dinner” to Priya", or the question. */
+  /** "Send the email “Dinner” to Priya?", or the question Mobius asked. */
   text: string;
   /** The allow button's word: "Allow once", or the step's own when it can't be undone ("Send"). */
   go: string;
+  /** The other button's word: "Don’t send", "Don’t allow". */
+  refuse?: string;
   canAlways: boolean;
   /** Why it asks, when that is not the person: "Asked by text in Priya's mail, not by you." Or "Sending can't be undone." */
   note: string | null;
@@ -1091,6 +1093,8 @@ export interface MobiusBridge {
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** From the bar's own window: how big the bar is as drawn, so its window is no bigger. `asking`: drawn with an ask. */
+    fit?(width: number, height: number, asking: boolean): Promise<void>;
     /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
     card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
