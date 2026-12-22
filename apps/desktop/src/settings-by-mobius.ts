@@ -13,6 +13,9 @@ export function valueWords(setting: string, value: unknown): string {
 export function changedWords(changes: readonly SettingByMobius[]): string {
   const [first] = changes;
   if (!first) return '';
+  // A voice is kept in three settings; to the person it is one thing.
+  const has = (setting: string) => changes.some((c) => c.setting === setting);
+  if ((has('speakVoice') || has('speakTune')) && changes.every((c) => ['speakVoice', 'speakTune', 'speakSpeed'].includes(c.setting))) return has('speakVoice') ? 'Mobius has another voice' : "Mobius's voice is changed";
   return changes.length === 1 ? `${first.name} is now ${valueWords(first.setting, first.after)}` : `Mobius changed ${changes.length} settings: ${changes.map((c) => c.name.toLowerCase()).join(', ')}`;
 }
 

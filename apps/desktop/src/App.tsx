@@ -3376,7 +3376,7 @@ export function App() {
           {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
         </>;
       case 'video':
-        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={() => openSettingsAt('voice')} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={() => openSettingHit({ section: 'voice', subpage: 'listening', row: 'listen-with', label: 'Listen with', description: '', where: 'Voice › Listening' })} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
         return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':

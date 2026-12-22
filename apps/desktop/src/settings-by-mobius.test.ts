@@ -14,6 +14,12 @@ describe('settings Mobius changed when asked', () => {
     expect(valueWords('speakSpeed', 0.8)).toBe('0.8×');
     expect(valueWords('quietFrom', '')).toBe('none');
   });
+  it('says one thing for a voice, however many settings it takes', () => {
+    const pref = (setting: string): SettingByMobius => ({ in: 'preferences', setting, name: setting, before: 1, after: 2 });
+    expect(changedWords([pref('speakSpeed'), pref('speakVoice'), pref('speakTune')])).toBe('Mobius has another voice');
+    expect(changedWords([pref('speakTune')])).toBe("Mobius's voice is changed");
+    expect(changedWords([pref('speakSpeed')])).toBe('speakSpeed is now 2×');
+  });
   it('puts each back in the file it is kept in', async () => {
     const appearance = { set: vi.fn(async () => ({})) };
     const preferences = { set: vi.fn(async () => ({})) };

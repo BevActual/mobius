@@ -376,6 +376,8 @@ const NAMED_KINDS: &[(&[&str], &str)] = &[
     (&["web", "website", "online", "internet", "http", "https"], "web"),
     (&["photo", "photos", "picture", "pictures"], "photos"),
     (&["contact", "contacts"], "contacts"),
+    (&["comment", "comments"], "comments"),
+    (&["recording", "recordings", "audio"], "audio"),
     (&["database", "query", "sql"], "db"),
     (&["chart", "graph"], "sheets"),
     (&["setting", "settings", "theme", "font", "zoom", "bigger", "smaller", "notifications", "notification", "sounds", "clock"], "settings"),
@@ -1204,6 +1206,14 @@ impl Engine {
     /// Whether these tools would take more than `1 / TOOLS_SHARE` of the model's window.
     fn tools_crowd(&self, tools: &[mobius_core::core::ToolSpec]) -> bool {
         tokens_of_tools(tools) * TOOLS_SHARE > self.budget.context_tokens
+    }
+
+    /// Whether Home's tools do for a question asked in this app: they hold all of the app's, or, for Docs and Notes,
+    /// all but comments and sound, which a question that names them brings in.
+    #[must_use]
+    pub fn home_covers(&self, app: &str) -> bool {
+        let roomy = self.budget.context_tokens >= ROOMY_WINDOW;
+        matches!(app, "docs" | "notes") || kinds_for_app(Some(app)).iter().all(|k| EVERYDAY_TOOLS.contains(k) || HOME_TOOLS.contains(k) || (roomy && ROOMY_HOME_TOOLS.contains(k)))
     }
 
     fn model_of(&self, turn: &Turn) -> String {
