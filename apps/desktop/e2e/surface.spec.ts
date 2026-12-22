@@ -622,6 +622,16 @@ test('asked to change how Mobius looks, it does so without asking first, says it
   await expect(said).toHaveCount(0);
 });
 
+test("asking for a voice before Mobius's own is set up changes nothing, and the model is told where to set it up", async () => {
+  await start([callsTool('settings-change', { changes: { voice: 'an old wizard', density: 'compact' } }), says(['Pick a voice in Settings first.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  await composer().fill('talk like an old wizard');
+  await composer().press('Enter');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Pick a voice in Settings first.');
+  expect(JSON.stringify(model!.requests.at(-1))).toContain("Mobius's own voice is not the one speaking");
+  expect(await shell().evaluate(async () => [(await window.mobius.preferences.get()).speakVoice, (await window.mobius.appearance.get()).density])).toEqual(['', 'comfortable']);
+});
+
 test('what Mobius may do on its own cannot be changed by asking it', async () => {
   await start([callsTool('settings-change', { changes: { density: 'compact', approvalMode: 'smart' } }), says(['I cannot change that one.'])]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));

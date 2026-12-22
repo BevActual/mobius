@@ -1126,6 +1126,19 @@ fn a_turn_that_ends_in_changes_tells_the_model_to_say_its_piece_before_the_calls
 }
 
 #[test]
+fn homes_tools_do_for_questions_in_the_everyday_apps_but_not_in_the_ones_with_tools_of_their_own() {
+    let mut w = world(10);
+    for app in ["mail", "calendar", "tasks", "sheets", "search", "notes", "docs", "slides"] {
+        assert!(w.engine.home_covers(app), "{app}");
+    }
+    for app in ["music", "photo", "code", "database", "browser"] {
+        assert!(!w.engine.home_covers(app), "{app}");
+    }
+    w.engine.set_context_window(Some(8_192));
+    assert!(!w.engine.home_covers("sheets"), "a small window leaves Sheets' tools out on Home");
+}
+
+#[test]
 fn on_a_small_window_full_of_tools_a_turn_is_offered_its_apps_tools_and_the_everyday_ones() {
     let mut w = world(10);
     // Many tools with long descriptions, as the application has: together they fill much of a small window.
@@ -1215,6 +1228,7 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     // Words in what was read or attached for the person don't count: only theirs.
     assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
     assert_eq!(mobius_agent::engine::kinds_named("brighten this photo"), ["photos"]);
+    assert_eq!(mobius_agent::engine::kinds_named("what do the comments say"), ["comments"]);
     assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");
     // At Home a message about a sheet is offered the same tools as any other, so a local model reads them only once.
     let at_home = |w: &mut World, say: &str| names(&request_of(&w.engine.start(&w.core, vec![], say, 9).1));
