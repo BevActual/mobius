@@ -8,6 +8,8 @@ Presentations, played as Keynote plays them.
 
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
+- **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
+  opens its slide, and Replace all is one step to undo.
 - **Print or save as PDF** (Slides menu, Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
   edge, as Play shows it. Choose a PDF printer in the dialog to save the deck as a PDF.
 - **Slides** down the side, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
@@ -535,6 +537,11 @@ Cut footage into a short film.
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
   it a volume. The export draws it the same way, under the shot's title.
+- **Captions**, in the Film panel with no shot chosen. **Write captions** listens to the shots and sounds and puts what is
+  said at the moment it is said; one Undo takes them all back. The listener chosen in Settings, Voice does it: on this
+  computer (free, and nothing is sent), or a service, which the panel names first as it gets the film's sound and may
+  charge. Listening on this computer writes English. Or add captions at the playhead, or bring in an `.srt`; change the
+  words and times in the list, and save them out as an `.srt`.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4

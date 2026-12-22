@@ -26,6 +26,8 @@ message box, Terminal is in Code, and Dashboards are in Database. Search is Ctrl
 - **The same frame.** Rounded panels on a darker frame, each named for what it holds (Notes' Notebooks, Mail's
   Mailboxes), a title row and a tool row. See the [tour](../getting-started/tour.md), and the
   [design guide](../design/guide.md) for how the look is built.
+- **Ctrl+F finds.** In a page, a sheet, a deck, a design, a notebook or a PDF it finds words; everywhere else it goes to the
+  app's search box, opening the app's list first if it is hidden.
 - **Mobius beside you.** The Mobius button opens the [Mobius panel](../guide/working-with-mobius.md#the-mobius-panel)
   on the right: a glance at what is open, what Mobius can do with it, and the conversation. Mobius sees what you have
   open.

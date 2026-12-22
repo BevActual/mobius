@@ -14,6 +14,7 @@ import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { FindMarks } from './doc-find';
+import { onPrintKey } from './ui/find-box';
 import { DocFind, findKeyOf } from './DocFind';
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -709,6 +710,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   useEffect(() => { setShared(null); }, [path]);
   useEffect(() => { if (!shared) return; const t = window.setTimeout(() => setShared(null), 6000); return () => window.clearTimeout(t); }, [shared]);
   const pageTitle = () => liveTitle(notes.text, notes.page?.title || 'Note');
+  useEffect(() => onPrintKey(() => document.querySelector('.note-editor:not(.empty, .locked)'), () => { afterPaint(() => window.print()); }), []);
   const share = async (how: 'markdown' | 'formatted' | 'html' | 'md' | 'print' | 'pdf') => {
     const page = pathNow.current;
     if (!page) return;

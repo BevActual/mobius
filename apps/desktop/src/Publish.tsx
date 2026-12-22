@@ -6,6 +6,7 @@ import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
+import { onPrintKey } from './ui/find-box';
 import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
@@ -494,6 +495,10 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     setCheck({ issues, thenPrint });
   };
   const print = () => { void runCheck(true); };
+  const printLatest = useRef(print);
+  printLatest.current = print;
+  const canPrint = !!publish.page;
+  useEffect(() => (canPrint ? onPrintKey(() => document.querySelector('.pub-view'), () => printLatest.current()) : undefined), [canPrint]);
 
   /** A doc as a new publication beside this one (or in the first folder). */
   const layOut = async (doc: { path: string; title: string }, paper: PaperId, facing: boolean) => {

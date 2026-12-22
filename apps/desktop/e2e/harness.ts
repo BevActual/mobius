@@ -652,3 +652,21 @@ export async function choose(scope: Locator, name: string, option: string): Prom
   await scope.getByRole('combobox', { name, exact: true }).click();
   await scope.page().getByRole('option', { name: option, exact: true }).click();
 }
+
+/**
+ * Stands in for the print dialog of what is printed in a frame of its own (print-doc.ts): on Windows the real one holds
+ * the window until it is closed. Answers how many times printing was asked for.
+ */
+export async function standInForPrint(shell: Page): Promise<() => Promise<number>> {
+  await shell.evaluate(() => {
+    const kept = window as unknown as { framesPrinted: number };
+    kept.framesPrinted = 0;
+    const real = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow')!;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get(this: HTMLIFrameElement) {
+      const inside = real.get!.call(this) as Window | null;
+      if (inside && this.className === 'print-doc') inside.print = () => { kept.framesPrinted += 1; };
+      return inside;
+    } });
+  });
+  return () => shell.evaluate(() => (window as unknown as { framesPrinted: number }).framesPrinted);
+}

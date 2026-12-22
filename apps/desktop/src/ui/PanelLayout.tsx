@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
+import { answersFind, asksToFind, findBox } from './find-box';
 import { dockIn, dockLeaves, dockOut } from '../motion';
 
 /**
@@ -322,6 +323,28 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     return () => { window.removeEventListener('keydown', onDock, true); window.removeEventListener('keydown', onKey); };
   }, [panels, isShown, toggle, update]);
 
+  // Ctrl+F in an app with no find of its own goes to its search box, showing the app's list first when that is where the
+  // box is. An app that finds in its own way (a page's words, a sheet's cells) has answered the key before this.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onFind = (e: KeyboardEvent) => {
+      const node = root.current;
+      // The Browser's own find is for the page (App answers it), whoever has the keyboard.
+      if (appId === 'browser' || e.defaultPrevented || !asksToFind(e) || !answersFind(node) || node.querySelector('.ui-panels')) return;
+      const go = () => { const box = findBox(node); box?.focus(); box?.select(); return !!box && document.activeElement === box; };
+      if (go()) { e.preventDefault(); return; }
+      const list = panels.find((p) => p.id === 'list' && !isShown(p));
+      if (!list) return;
+      e.preventDefault();
+      toggle(list.id);
+      // The panel is drawn a moment later (it slides in): look for its box a few times.
+      const look = (tries: number) => { if (!go() && tries > 0) afterPaint(() => look(tries - 1)); };
+      afterPaint(() => look(30));
+    };
+    window.addEventListener('keydown', onFind);
+    return () => window.removeEventListener('keydown', onFind);
+  }, [appId, panels, isShown, toggle]);
+
   const main = useRef<HTMLDivElement>(null);
   // The content's height, for how tall the bottom dock may be: kept from a ResizeObserver, since reading it while
   // drawing would make the browser lay out the page there and then, on every render.
@@ -384,7 +407,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const leaving = (m: DockMotion) => (m.leaving ? { inert: true, 'aria-hidden': true } : {});
 
   return (
-    <div className="ui-panels" data-app={appId} data-left={l.panels.length > 0 || undefined} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
+    <div ref={root} className="ui-panels" data-app={appId} data-left={l.panels.length > 0 || undefined} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
       {l.panels.length > 0 && (
         <div ref={leftDock} className="ui-dock" data-dock="left" style={{ width: l.size }} {...leaving(l)}>
           {workSide && <div className="work-side-slot" ref={workSide.slot} />}

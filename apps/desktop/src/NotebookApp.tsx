@@ -18,6 +18,7 @@ import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, 
 import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
 import { FindReplaceDialog } from './FindReplace';
+import { onFindKey } from './ui/find-box';
 import './code.css';
 import './notebook-app.css';
 
@@ -104,6 +105,10 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       read: (name, q) => name.startsWith(SHEET_SQL) ? sheets!.sql!(name.slice(SHEET_SQL.length), q) : db!.read!(name, q),
     };
   }, []);
+
+  // Ctrl+F finds across the cells; inside a cell's code, the code's own find bar answers first.
+  const canFind = !!notes.page;
+  useEffect(() => (canFind ? onFindKey(() => document.querySelector('.notebook-view'), () => setFinding(true)) : undefined), [canFind]);
 
   if (!notes.page || !path) {
     return (

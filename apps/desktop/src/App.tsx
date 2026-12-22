@@ -2069,6 +2069,7 @@ export function App() {
   // The same shortcuts when the shell itself has the keyboard (pages are handled by the main process). Until the saved
   // shortcuts are known, presses are kept rather than answered (the defaults would answer keys the person may have given to
   // something else), then answered with the saved ones: a shortcut pressed as the window opens still works.
+  const newIn = useRef<(id: AppId) => HubAction | undefined>(() => undefined);
   const keysReady = preferences.loaded;
   useEffect(() => {
     if (keysReady) document.documentElement.dataset.keysReady = 'true';
@@ -2106,6 +2107,8 @@ export function App() {
         if (create && !create.disabled) { claim(); create.click(); }
         // Calendar's New event is in its tool row, not its panel: the key makes one all the same.
         else if (!create && app === 'calendar') { claim(); setEventToken((n) => n + 1); }
+        // With the app's list put away there is no New to press: the app's new thing is made as the launcher makes it.
+        else if (!create && newIn.current(app)) { claim(); newIn.current(app)!.run(); }
       }
       // Stop is fixed (Cmd-period, Ctrl-period elsewhere) unless that press was given to something else.
       else if (action === null && (press.ctrl || press.meta) && !press.alt && !press.shift && press.code === 'Period' && conversation.state.busy) { claim(); void conversation.stop(); }
@@ -2191,6 +2194,7 @@ export function App() {
   // The open app's New, or none: an app with nothing to make from here (Projects, Photo, Files, Review...) shows no Create,
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
+  newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
   const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
@@ -3322,7 +3326,7 @@ export function App() {
           {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
         </>;
       case 'video':
-        return <VideoEditor video={video} listPanels={listFor('video')} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={() => openSettingsAt('voice')} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
         return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
