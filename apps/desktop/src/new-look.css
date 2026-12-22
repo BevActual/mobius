@@ -228,3 +228,14 @@
 @media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
 @media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; } }
 @media print { .one-bar { display: none; } }
+
+/* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
+   Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
+.app[data-one][data-settings] { --one-tint: #6b7280; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: linear-gradient(180deg, color-mix(in srgb, var(--one-tint) var(--side-top), var(--side)), var(--side) 46%); }
+.app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
+.app[data-one][data-settings] .settings-side { --tint-ink: var(--ink); }
+.app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
+.app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }
+.app[data-one][data-settings] .one-own, .app[data-one][data-settings] .dock.inspector { display: none; }
+.app[data-one][data-settings] .one-start .go-button .launcher-icon svg[data-place="settings"] { background: var(--one-tint) !important; color: #fff !important; }

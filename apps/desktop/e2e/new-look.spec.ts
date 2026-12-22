@@ -278,3 +278,23 @@ test('the icons of the open work are dragged into an order of your own, and the 
   const top = (await names.boundingBox())!.y, last = (await icons.last().boundingBox())!;
   expect(top).toBeGreaterThanOrEqual(last.y + last.height);
 });
+
+test('Settings opens under the same bar, and gives the app its own back', async () => {
+  await start();
+  await goToPlace(shell(), 'Settings');
+  const settings = shell().getByRole('region', { name: 'Settings' });
+  await expect(settings).toBeVisible();
+  // One row: Back and Forward in it, the page from the window's top, and nothing of Docs left in the bar.
+  await expect(shell().locator('.one-bar .strip-title')).toHaveText('Settings');
+  const steps = shell().locator('.one-bar').getByRole('group', { name: 'Settings', exact: true });
+  await expect(steps.getByRole('button', { name: 'Back' })).toBeDisabled();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: 'Add' })).toBeHidden();
+  await expect(shell().locator('.one-file')).toHaveCount(0);
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByText('Voice', { exact: true }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('Voice');
+  await steps.getByRole('button', { name: 'Back' }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('General');
+  await shell().keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(tools().getByRole('button', { name: 'Add' })).toBeVisible();
+});
