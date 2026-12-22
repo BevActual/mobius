@@ -3,20 +3,22 @@
 //! line with its tags twice and prints how long each took; `nano check <model dir> <moonshine dir> <voice> <out.wav>
 //! <seed> <text…>` reads it as Mobius does with listening back on, and prints the takes and slips; `nano lines <model
 //! dir> <lines.txt> <out dir> <voice>…` reads every line in every voice on one thread, at 16 kHz, to be written down
-//! and scored. The model dir holds `onnx/` and `tokenizer.json`.
+//! and scored. The model dir holds the published `nano-*` files.
 use mobius_voice::nano::{Nano, NanoFiles, SAMPLE_RATE};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().collect();
     let usage = "usage: nano voice <model dir> <recording>… | nano say <model dir> <voice> <out.wav> <seed> <text…> | nano check <model dir> <moonshine dir> <voice> <out.wav> <seed> <text…> | nano lines <model dir> <lines.txt> <out dir> <voice>…";
     let dir = std::path::PathBuf::from(a.get(2).ok_or(usage)?);
-    let f = |n: &str| dir.join("onnx").join(n).to_string_lossy().into_owned();
+    let f = |n: &str| dir.join(n).to_string_lossy().into_owned();
     let files = NanoFiles {
-        embed: f("embed_tokens_fp16.onnx"),
-        lm: f("language_model_q4f16.onnx"),
-        decoder: f("conditional_decoder_q4.onnx"),
-        tokenizer: dir.join("tokenizer.json").to_string_lossy().into_owned(),
-        encoder: Some(f("speech_encoder_q4f16.onnx")),
+        embeddings: f("nano-embeddings.f16"),
+        language: f("nano-language.onnx"),
+        before: f("nano-before.onnx"),
+        step: f("nano-step.onnx"),
+        after: f("nano-after.onnx"),
+        tokenizer: f("nano-tokenizer.json"),
+        encoder: Some(f("nano-speech_encoder_q4f16.onnx")),
     };
     let cores = std::thread::available_parallelism().map_or(2, std::num::NonZero::get);
     if a[1] == "check" {

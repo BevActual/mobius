@@ -19,8 +19,8 @@
 //!   "out":"<where to write the WAV>"}` answers `{"id":3,"ok":true,"seconds":4.2}`. Kokoro through sherpa-onnx, with the
 //!   words turned into its phonemes here (`g2p.rs`), so no GPL phonemizer comes with it. `"supertonic":{"duration":…,
 //!   "text_encoder":…,"estimator":…,"vocoder":…,"config":…,"indexer":…,"voices":…}` in place of `kokoro` reads with
-//!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). `"nano":{"embed":…,"lm":…,"decoder":…,
-//!   "tokenizer":…,"encoder":…},"speaker":"<recording or .nanovoice>","seed":7` reads with Chatterbox Nano in the
+//!   Supertonic 3 (voices 0-9, optional `"steps"` and `"language"`). `"nano":{"embeddings":…,"language":…,
+//!   "before":…,"step":…,"after":…,"tokenizer":…,"encoder":…},"speaker":"<recording or .nanovoice>","seed":7` reads with Chatterbox Nano in the
 //!   voice of that recording, with tags such as `[laugh]`, `[sigh]` and `[pause]` (`tags.rs`), at 24 kHz; `"tune":
 //!   {"pitch":-2,"warmth":0.5,"breath":0.2,"expressive":0.6,"blend":{"with":"<voice>","amount":0.3}}` shapes it
 //!   (`voicebox.rs`). One voice is loaded at a time.
@@ -401,7 +401,7 @@ impl Listener {
                 Ear::Moonshine(f) => vec![&f.encoder, &f.decoder, &f.tokens],
             };
             if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
-                return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Models.".to_owned());
+                return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Voice.".to_owned());
             }
             let mut config = OfflineRecognizerConfig::default();
             match ear {
@@ -426,7 +426,7 @@ impl Listener {
                 }
             }
             config.model_config.num_threads = threads(self.cores);
-            let recognizer = OfflineRecognizer::create(&config).ok_or("The speech model could not be loaded. Set up listening on this computer again in Settings, Models.")?;
+            let recognizer = OfflineRecognizer::create(&config).ok_or("The speech model could not be loaded. Set up listening on this computer again in Settings, Voice.")?;
             self.ear = Some((ear.clone(), language.to_owned(), recognizer));
         }
         self.ear.as_ref().map(|(_, _, r)| r).ok_or_else(|| "The speech model could not be loaded.".to_owned())
@@ -439,7 +439,7 @@ impl Listener {
             return Ok(config.clone());
         }
         if !std::path::Path::new(model).is_file() {
-            return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Models.".to_owned());
+            return Err("A file of the speech model is missing. Set up listening on this computer again in Settings, Voice.".to_owned());
         }
         let mut config = VadModelConfig::default();
         config.silero_vad.model = Some(model.to_owned());
@@ -522,18 +522,18 @@ impl Listener {
         if !matches!(&self.speakers, Some((f, ..)) if same(f)) {
             self.speakers = None;
             if [&files.segmentation, &files.embedding].iter().any(|p| !std::path::Path::new(p).is_file()) {
-                return Err("A file for telling speakers apart is missing. Set it up again in Settings, Models.".to_owned());
+                return Err("A file for telling speakers apart is missing. Set it up again in Settings, Voice.".to_owned());
             }
             let embedding = SpeakerEmbeddingExtractorConfig { model: Some(files.embedding.clone()), num_threads: threads(self.cores), ..SpeakerEmbeddingExtractorConfig::default() };
             let mut config = OfflineSpeakerDiarizationConfig { embedding: embedding.clone(), ..OfflineSpeakerDiarizationConfig::default() };
             config.segmentation.pyannote.model = Some(files.segmentation.clone());
             config.segmentation.num_threads = threads(self.cores);
             config.clustering.threshold = APART;
-            let diarizer = OfflineSpeakerDiarization::create(&config).ok_or("Telling speakers apart could not be loaded. Set it up again in Settings, Models.")?;
+            let diarizer = OfflineSpeakerDiarization::create(&config).ok_or("Telling speakers apart could not be loaded. Set it up again in Settings, Voice.")?;
             if diarizer.sample_rate() != SAMPLE_RATE {
                 return Err("The speaker model takes another kind of recording.".to_owned());
             }
-            let extractor = SpeakerEmbeddingExtractor::create(&embedding).ok_or("Telling speakers apart could not be loaded. Set it up again in Settings, Models.")?;
+            let extractor = SpeakerEmbeddingExtractor::create(&embedding).ok_or("Telling speakers apart could not be loaded. Set it up again in Settings, Voice.")?;
             self.speakers = Some((files.clone(), diarizer, extractor));
         }
         self.speakers.as_ref().ok_or_else(|| "Telling speakers apart could not be loaded.".to_owned())
@@ -596,15 +596,15 @@ impl Listener {
             let paths: Vec<&String> = match voice {
                 Voice::Kokoro(f) => vec![&f.model, &f.voices, &f.tokens, &f.lexicon],
                 Voice::Supertonic(f) => vec![&f.duration, &f.text_encoder, &f.estimator, &f.vocoder, &f.config, &f.indexer, &f.voices],
-                Voice::Nano(f, _) => vec![&f.embed, &f.lm, &f.decoder, &f.tokenizer],
+                Voice::Nano(f, _) => vec![&f.embeddings, &f.language, &f.before, &f.step, &f.after, &f.tokenizer],
             };
             if paths.iter().any(|p| !std::path::Path::new(p).is_file()) {
-                return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Models.".to_owned());
+                return Err("A file of the voice is missing. Set up speaking on this computer again in Settings, Voice.".to_owned());
             }
             let mut config = OfflineTtsConfig::default();
             config.model.num_threads = speaking_threads(self.cores);
             config.max_num_sentences = 1;
-            let failed = "The voice could not be loaded. Set up speaking on this computer again in Settings, Models.";
+            let failed = "The voice could not be loaded. Set up speaking on this computer again in Settings, Voice.";
             self.mouth = Some(match voice {
                 Voice::Kokoro(files) => {
                     let words = std::fs::read_to_string(&files.lexicon).map_err(|_| "The voice's word list could not be read.".to_owned())?;
@@ -1119,7 +1119,7 @@ mod tests {
 
     #[test]
     fn a_nano_request_names_its_voice_and_says_what_is_missing() {
-        let files = r#""nano":{"embed":"/nowhere/e","lm":"/nowhere/l","decoder":"/nowhere/d","tokenizer":"/nowhere/t"}"#;
+        let files = r#""nano":{"embeddings":"/nowhere/e","language":"/nowhere/l","before":"/nowhere/b","step":"/nowhere/s","after":"/nowhere/a","tokenizer":"/nowhere/t"}"#;
         let r = parse(&format!(r#"{{"id":1,"op":"speak","text":"Hi [laugh]",{files},"speaker":"/nowhere/v.wav","seed":3,"out":"/nowhere/o.wav"}}"#));
         assert!(matches!(r.as_ref().map(|r| &r.op), Ok(Op::Speak { nano: Some(nano::NanoFiles { encoder: None, .. }), seed: Some(3), .. })));
         let got = r.map(|request| Listener::new(2).handle(request)).unwrap_or_default();
@@ -1143,11 +1143,13 @@ mod tests {
         }
         let at = |f: &str| format!("{dir}/{f}");
         let files = nano::NanoFiles {
-            embed: at("onnx/embed_tokens_fp16.onnx"),
-            lm: at("onnx/language_model_q4f16.onnx"),
-            decoder: at("onnx/conditional_decoder_q4.onnx"),
-            tokenizer: at("tokenizer.json"),
-            encoder: Some(at("onnx/speech_encoder_q4f16.onnx")),
+            embeddings: at("nano-embeddings.f16"),
+            language: at("nano-language.onnx"),
+            before: at("nano-before.onnx"),
+            step: at("nano-step.onnx"),
+            after: at("nano-after.onnx"),
+            tokenizer: at("nano-tokenizer.json"),
+            encoder: Some(at("nano-speech_encoder_q4f16.onnx")),
         };
         let tmp = std::env::temp_dir().join(format!("mobius-nano-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);

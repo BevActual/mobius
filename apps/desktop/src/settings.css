@@ -351,6 +351,45 @@
 
 /* The voice box: what you ask for at the top, choices and sliders named down the left, and a name to keep it at the end. */
 .voice-box { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+/* Settings › Speaking: the voices as cards, a press picks one and plays it. */
+.voice-cards, .voice-cards-group { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.voice-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); }
+.voice-card { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); cursor: default; }
+.voice-card:hover { background: var(--soft); }
+.voice-card:has(:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.voice-card:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.voice-card > input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.voice-card-name { font-size: var(--fs-md); font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-card-note { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-card[data-playing] .voice-card-name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; animation: voice-playing var(--dur-loop) var(--ease) infinite alternate; }
+@keyframes voice-playing { from { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .voice-card[data-playing] .voice-card-name::after { animation: none; } }
+.settings-page .settings-card .srow-body:has(> .voice-box) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
+.settings-page .settings-card .srow-body > .voice-box > .srow-text { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.settings-page .settings-card .srow-body:has(> .voice-speed) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
+.voice-speed { display: flex; align-items: center; gap: var(--sp-3); }
+.voice-speed > .ui-slider { flex: 1; min-width: 0; }
+.voice-speed > .btn { flex: none; }
+.voice-box-row .device-voice { display: flex; align-items: center; gap: var(--sp-3); }
+.voice-box-row .device-voice > p { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+/* Takes of a new voice: the card is heard when pressed, with Keep beside it. */
+.voice-takes { display: flex; flex-direction: column; gap: var(--sp-2); }
+.voice-take { flex-direction: row; align-items: center; gap: var(--sp-2); }
+.voice-take > .btn { position: relative; flex: none; }
+.voice-take-hear { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.voice-take-hear::before { content: ''; position: absolute; inset: 0; }
+.voice-take-hear:focus-visible { outline: none; }
+.voice-change { display: flex; flex-direction: column; gap: var(--sp-2); }
+.voice-takes-making, .voice-change-said { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+.voice-ideas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.voice-cards-more { align-self: flex-start; }
+/* Settings most people never need, closed until asked for. */
+.settings-page .settings-fold { position: relative; border-top: var(--hairline-w) solid var(--line-soft); }
+.settings-page .settings-fold-title { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: 0 var(--sp-4); border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; }
+.settings-page .settings-fold-title:hover { background: var(--soft); }
+.settings-page .settings-fold-title:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.settings-page .settings-fold-title::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform var(--dur-fast) var(--ease); }
+.settings-page .settings-fold-title[aria-expanded='true']::after { transform: rotate(45deg); }
 .voice-box-ask { display: flex; align-items: center; gap: var(--sp-2); }
 .voice-box-ask > input { flex: 1; min-width: 0; }
 .voice-box-row { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 13fr); align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }

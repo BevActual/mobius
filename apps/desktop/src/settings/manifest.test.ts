@@ -61,7 +61,7 @@ describe('searching settings', () => {
     expect(top('whisper')).toMatchObject({ section: 'voice', subpage: 'listening' });
     expect(top('kokoro')).toMatchObject({ section: 'voice', subpage: 'speaking' });
     expect(top('read aloud')).toMatchObject({ section: 'voice' });
-    expect(findSection('voice')?.subpages.map((p) => p.label)).toEqual(['Listening', 'Speaking']);
+    expect(findSection('voice')?.subpages.map((p) => p.label)).toEqual(['Speaking', 'Listening']);
     expect(top('elevenlabs')).toBeDefined();
     // AI services is still found by its old names.
     expect(searchSettings('providers').some((h) => h.section === 'providers')).toBe(true);
