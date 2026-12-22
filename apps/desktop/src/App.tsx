@@ -2718,6 +2718,8 @@ export function App() {
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
   const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  // Where who listens is chosen: a page of its own under Voice.
+  const openListening = () => openSettingHit({ section: 'voice', subpage: 'listening', row: 'listen-with', label: 'Listen with', description: '', where: 'Voice › Listening' });
   // Ctrl+Shift+O, or the bookmarks bar's Edit: the bookmarks manager, in Settings › Browser › Bookmarks.
   useEffect(() => {
     const open = () => openSettingHit({ section: 'browser', subpage: 'bookmarks', row: 'saved-pages', label: 'Bookmarks', description: '', where: 'Browser › Bookmarks' });
@@ -3379,7 +3381,7 @@ export function App() {
           {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
         </>;
       case 'video':
-        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={() => openSettingHit({ section: 'voice', subpage: 'listening', row: 'listen-with', label: 'Listen with', description: '', where: 'Voice › Listening' })} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={openListening} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
       case 'studio':
         return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'photo':
@@ -3727,7 +3729,7 @@ export function App() {
             menuItems={rightOpen ? [{ label: rightFloating ? 'Dock Mobius' : 'Float Mobius', onSelect: () => void appearance.set({ rightSidebar: rightFloating ? 'attached' : 'floating' }) }] : undefined}
             onHide={hideRight}
             {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
-            onOpenVoice={() => openSettingsAt('voice')}
+            onOpenVoice={(at) => (at === 'listening' ? openListening() : openSettingsAt('voice'))}
             // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
             {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
             spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}

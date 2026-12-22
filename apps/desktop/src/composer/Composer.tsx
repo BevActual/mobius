@@ -88,7 +88,7 @@ export interface ComposerProps {
   /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
   onHeard?: () => void;
   /** Settings, Voice, for when nothing is set up to listen. */
-  onOpenVoice?: () => void;
+  onOpenVoice?: (at?: 'listening') => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
   started?: boolean;
   /** The model the chat's last message was sent to, as its reply names it; '' when it is not known. Undefined in a new chat. */
@@ -1068,7 +1068,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       </div>
       {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
       {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It will be on Home when it is done.</p>}
-      {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice(); }}>Voice settings</button></>}</p>}
+      {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice('listening'); }}>Voice settings</button></>}</p>}
     </form>
   );
 }
