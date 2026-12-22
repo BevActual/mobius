@@ -1,7 +1,14 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
-/** One setting: its name, what it does, and its control. The id lets search jump straight to it. */
-export function Row({ path, title, description, children, highlight }: { path: string; title: string; description?: string; children?: ReactNode; highlight?: boolean }) {
+/**
+ * One setting: its name, what it does, and its control. The id lets search jump straight to it.
+ * `tucked` leaves it off the page: for a technical setting Mobius decides well by itself, while it is as it came. Search
+ * still finds it, and once shown it stays until the page is left, so choosing the usual value again doesn't take it away.
+ */
+export function Row({ path, title, description, children, highlight, tucked = false }: { path: string; title: string; description?: string; children?: ReactNode; highlight?: boolean; tucked?: boolean }) {
+  const seen = useRef(false);
+  if (highlight || !tucked) seen.current = true;
+  if (!seen.current) return null;
   return (
     <section className="srow" data-setting={path} {...(highlight ? { 'data-highlight': 'true' } : {})} aria-labelledby={`${path}-title`}>
       <div className="srow-head">

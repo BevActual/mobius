@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mobius_browser::deps::BrowserTools;
-use crate::awake::{Blocker, KeepAwake};
+use crate::awake::{Blocker, KeepAwake, StayAwake};
 use crate::notify::{self, Notice};
 use crate::quick_entry::{QuickEntry, Registrar};
 use mobius_browser::downloads::Downloads;
@@ -2750,7 +2750,7 @@ impl Bridge {
         live_key.set(&binding_in(&lock(&self.preferences).get(), "liveAnywhere"));
         *lock(&self.live_key) = Some(live_key);
         let _ = self.dialogs.set(dialogs);
-        let wanted = lock(&self.preferences).get().get("keepAwake").and_then(Value::as_bool).unwrap_or(false);
+        let wanted = lock(&self.preferences).get().get("stayAwake").and_then(Value::as_str).map(StayAwake::from_word).unwrap_or_default();
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
     }
 
@@ -8769,10 +8769,10 @@ impl Bridge {
                 if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
                     let _ = self.core.call("permissions.set_rules", crate::access::rules_of(&value), Duration::from_secs(5));
                 }
-                if before["keepAwake"] != value["keepAwake"]
+                if before["stayAwake"] != value["stayAwake"]
                     && let Some(awake) = lock(&self.keep_awake).as_mut()
                 {
-                    awake.set_enabled(value["keepAwake"].as_bool().unwrap_or(false));
+                    awake.set_when(value["stayAwake"].as_str().map(StayAwake::from_word).unwrap_or_default());
                 }
                 if before.pointer("/keybindings/quickEntry") != value.pointer("/keybindings/quickEntry")
                     && let Some(quick) = lock(&self.quick).as_mut()

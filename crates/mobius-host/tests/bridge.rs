@@ -183,7 +183,7 @@ fn only_checked_notifications_reach_the_window() {
 fn every_event_name_is_one_the_window_toolkit_accepts() {
     let (b, _core, events, _dir) = bridge_in(tempfile::tempdir().unwrap());
     call(&b, "appearance", "set", json!([{ "theme": "dark" }]));
-    call(&b, "preferences", "set", json!([{ "keepAwake": true }]));
+    call(&b, "preferences", "set", json!([{ "stayAwake": "always" }]));
     call(&b, "history", "clear", json!([]));
     call(&b, "history", "remove", json!(["https://a.example/"]));
     call(&b, "bookmarks", "remove", json!(["https://a.example/"]));
@@ -962,14 +962,14 @@ mod browser {
         b.enable_test_hooks();
         let held = || spy.held.load(std::sync::atomic::Ordering::SeqCst);
         b.on_core_notification("agent.delta", &json!({ "conversation": "c-main-abc", "turn": 1, "text": "x" }));
-        assert!(!held(), "off by default");
-        call(&b, "preferences", "set", json!([{ "keepAwake": true }]));
+        assert!(held(), "on by default while plugged in");
+        call(&b, "preferences", "set", json!([{ "stayAwake": "always" }]));
         assert!(held());
         assert_eq!(call(&b, "test", "awake", json!([])), json!(true));
         b.on_core_notification("agent.event", &agent_event("needs_approval", json!({ "request_id": 1, "call_id": "k", "tool": "t", "arguments": {} })));
         assert!(!held(), "waiting for a person is not work");
         b.on_core_notification("agent.delta", &json!({ "conversation": "c-main-abc", "turn": 1, "text": "y" }));
-        call(&b, "preferences", "set", json!([{ "keepAwake": false }]));
+        call(&b, "preferences", "set", json!([{ "stayAwake": "never" }]));
         assert!(!held());
     }
 

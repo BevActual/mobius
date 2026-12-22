@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched, goToSection } from './harness';
+import { choose, findSetting, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -249,7 +249,10 @@ test('Back and Forward go between the sections visited, and Escape while typing 
   await expect(forward).toBeDisabled();
   // Typing in a field, Escape leaves the field and Settings stays; the next Escape closes it.
   await go('Advanced');
+  // Steps per request is tucked away until search asks for it.
   const steps = page().getByRole('spinbutton', { name: 'Steps per request' });
+  await expect(steps).toHaveCount(0);
+  await findSetting(shell(), 'Steps per request');
   await steps.click();
   await shell().keyboard.press('Escape');
   await expect(page()).toBeVisible();
@@ -271,7 +274,7 @@ test('settings back up to a file in Exports, a backup loads back, and Reset sett
   await page().getByRole('button', { name: 'Reset settings…' }).click();
   await page().getByRole('group', { name: 'Confirm resetting settings' }).getByRole('button', { name: 'Yes, reset settings' }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Every setting is back as it came.' })).toBeVisible();
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ keepAwake: boolean }> } } }).mobius.preferences.get().then((p) => p.keepAwake))).toBe(false);
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ stayAwake: string }> } } }).mobius.preferences.get().then((p) => p.stayAwake))).toBe('plugged');
 });
 
 test('theme: choosing dark changes the whole app, and it is remembered', async () => {
@@ -420,6 +423,29 @@ test('the conversation menu in the panel switches between conversations and star
   await expect(shell().getByRole('menu')).toHaveCount(0);
 });
 
+test('a technical setting Mobius decides by itself is off its page, found by search, and on the page once changed', async () => {
+  await start([]);
+  await openSettings();
+  await go('Appearance');
+  const row = page().locator('[data-setting$=".panel-gaps"]');
+  await expect(page().getByRole('radio', { name: 'Dark', exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page().locator('[data-setting$=".key-hints"], [data-setting$=".text-direction"]')).toHaveCount(0);
+  await findSetting(shell(), 'Panels on the frame');
+  await expect(row).toBeVisible();
+  await row.getByRole('switch').click();
+  await go('General');
+  await go('Appearance');
+  await expect(row).toBeVisible();
+  // As it came again, it stays until the page is left, so the switch isn't taken away from under the pointer.
+  await row.getByRole('switch').click();
+  await expect(row).toBeVisible();
+  await go('General');
+  await go('Appearance');
+  await expect(page().getByRole('radio', { name: 'Dark', exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 test('Advanced: at the step limit Mobius answers with what it found', async () => {
   await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['Found the time; nothing is left.'])]);
   await say('time');
@@ -428,7 +454,7 @@ test('Advanced: at the step limit Mobius answers with what it found', async () =
   await newConversation();
   model!.requests.length = 0;
   await openSettings();
-  await go('Advanced');
+  await findSetting(shell(), 'Steps per request');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).fill('1');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).press('Enter');
   await expect(page().getByText('Saved', { exact: true })).toBeVisible();

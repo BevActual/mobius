@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CONTEXT_SIZES, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
+import { CONTEXT_SIZES, DEFAULT_CONTEXT, type EngineStatus, type Hardware, type LocalEntry, type ModelsEvent, type Recommendation, type RuntimeSnapshot } from '@mobius/shared';
 import { usePreferences } from '../usePreferences';
 import { Empty, Row } from './primitives';
 import { Select } from '../ui';
@@ -342,13 +342,13 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         <p className="srow-text">{models.hardware ? hardwareSummary(models.hardware) : 'Looking…'}</p>
       </Row>
 
-      <Row path={path('engine')} title="Engine" description="The program that runs models: llama.cpp, from its official releases, in the build for your graphics card. Mobius checks every file before using it." highlight={highlight === 'engine'}>
+      <Row path={path('engine')} title="Engine" description="The program that runs models: llama.cpp, from its official releases, in the build for your graphics card. Mobius checks every file before using it." highlight={highlight === 'engine'} tucked={engine.status === null || (engine.status.installed !== null && engine.progress === null && engine.problem === null)}>
         <EngineRow engine={engine} />
       </Row>
 
       <Row path={path('running')} title="Running now" description="The model running here now." highlight={highlight === 'running'}>
         {snapshot.binary === null && runtime === null ? (
-          <Empty>No engine yet, so models cannot be run here. Install llama.cpp under Engine above.</Empty>
+          <Empty>No engine yet, so models cannot be run here. Choose Set it up for me, or install llama.cpp under Engine above.</Empty>
         ) : runtime === null ? (
           <Empty>Nothing is running.</Empty>
         ) : (
@@ -377,7 +377,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
         {models.problem && <p className="field-error" role="alert">{models.problem}</p>}
       </Row>
 
-      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'}>
+      <Row path={path('context-size')} title="Context size" description="How much text a model keeps in view. A larger size remembers more of a long conversation but uses more graphics memory. It applies the next time you run a model." highlight={highlight === 'context-size'} tucked={preferences.value.localContext === DEFAULT_CONTEXT}>
         <Select label="Context size" hideLabel value={String(preferences.value.localContext)} onChange={(size) => void preferences.set({ localContext: Number(size) })}
           choices={CONTEXT_SIZES.map((size) => ({ value: String(size), label: `${size.toLocaleString('en-US')} tokens` }))} />
       </Row>

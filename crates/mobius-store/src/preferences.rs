@@ -130,7 +130,7 @@ fn is_my_voices(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 50] = [
+static FIELDS: [Field; 51] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -138,6 +138,8 @@ static FIELDS: [Field; 50] = [
     // Quiet hours: from and to as HH:MM on this computer's clock, or empty for none. Only Auto going ahead is still shown.
     Field { name: "quietFrom", default: || json!(""), check: is_clock },
     Field { name: "quietTo", default: || json!(""), check: is_clock },
+    Field { name: "stayAwake", default: || json!("plugged"), check: |v| one_of(v, &["plugged", "always", "never"]) },
+    // The on/off choice from before stayAwake: read once, when Mobius opens (`open`), and not shown any more.
     Field { name: "keepAwake", default: || json!(false), check: is_flag },
     // Mobius Live starts on "Hey Mobius", heard on this computer only. Off unless chosen.
     Field { name: "liveStartWord", default: || json!(false), check: is_flag },
@@ -232,6 +234,10 @@ pub fn open(file: PathBuf) -> Settings {
         }
         settings.set(&json!({ "appIdsRenamed": true }));
     }
+    // Someone who kept the computer awake, on battery too, keeps that.
+    if settings.get()["keepAwake"] == true {
+        settings.set(&json!({ "stayAwake": "always", "keepAwake": false }));
+    }
     // Someone who had every reply read aloud keeps that.
     if settings.get()["readAloud"] == true {
         settings.set(&json!({ "speakReplies": "always", "readAloud": false }));
@@ -290,6 +296,18 @@ mod access_tests {
         assert!(names.len() > 30, "{names:?}");
         let missing: Vec<&&str> = names.iter().filter(|n| !FIELDS.iter().any(|f| f.name == **n)).collect();
         assert!(missing.is_empty(), "not kept: {missing:?}");
+    }
+
+    #[test]
+    fn keeping_the_computer_awake_carries_over_as_always() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(open(dir.path().join("fresh.json")).get()["stayAwake"], "plugged");
+        let file = dir.path().join("prefs.json");
+        std::fs::write(&file, r#"{ "keepAwake": true }"#).unwrap();
+        assert_eq!(open(file.clone()).get()["stayAwake"], "always");
+        assert!(open(file.clone()).set(&json!({ "stayAwake": "never" })));
+        assert_eq!(open(file.clone()).get()["stayAwake"], "never");
+        assert!(!open(file).set(&json!({ "stayAwake": "sometimes" })));
     }
 
     #[test]

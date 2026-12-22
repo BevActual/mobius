@@ -80,7 +80,7 @@ nothing you ask leaves your computer.
 - **Your computer** shows the graphics card and memory a model has to fit in.
 - **Find models** searches Hugging Face, or lets Mobius suggest what will run well here.
 - **On this computer** lists downloaded models. Run one to use it for the agent.
-- **Context size** sets how much text a local model keeps in view. More uses more graphics memory.
+- **Context size** (search Settings for it) sets how much text a local model keeps in view. More uses more graphics memory.
 
 The engine is the official llama.cpp release, checked against its published checksum before it is used. Downloaded
 models are shared by all [profiles](privacy-and-profiles.md#profiles).
