@@ -48,7 +48,7 @@ Mobius wrote, not tool output or attachments.
 ## Searching everything you wrote
 
 When a question could be answered from more than one app, Mobius searches all of these at once: your notes,
-documents, Knowledge pages, decks, task lists, Abilities and project files. The search uses an index kept on this
+documents, Knowledge pages, decks, task lists, skills and project files. The search uses an index kept on this
 computer, in your Mobius data folder next to the checkpoints. It matches words, not meaning, so it needs no model and
 nothing is downloaded. Before each search, the index reads again any file that changed and drops any file that is
 gone. Hidden folders, such as a page's kept versions, are left out.

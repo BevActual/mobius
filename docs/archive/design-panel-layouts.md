@@ -3,7 +3,7 @@
 Decided 2026-11-17 (Andrew: the shared left sidebar and the app rail no longer fit Mobius; each app designs and
 manages its own panels, with a default layout of its own; a button in the top bar opens Ctrl+K; the Mobius panel
 stays as it is, docked). This replaces the five zones decided on 2026-11-13. The values the frame is painted with are
-in [Theme tokens](theme-tokens.md); [Design rules](rules.md) gives the rules.
+in [Theme tokens](design-theme-tokens.md); [Design rules](design-rules.md) gives the rules.
 
 ## The frame: three things
 

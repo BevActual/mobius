@@ -72,6 +72,7 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
+- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
@@ -227,6 +228,7 @@ Spreadsheets with formulas.
 - **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
+- **Excel files**: **Open an Excel file…** and **Export as Excel (.xlsx)**, in the Sheets menu.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyse** mode (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
@@ -380,7 +382,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 ## Forms
 
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
-read every answer in one place. There is no Mobius server, so nothing is collected over the internet by itself.
+read every answer in one place. Nothing is collected over the internet by itself.
 
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
   **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,
@@ -449,8 +451,8 @@ memory and files. Nothing moved on disk: `projects.json`, the folder under `proj
 under Projects in Knowledge keep their names.
 
 - **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
-  its **Rules** (how much Mobius may do in each app there: Ask each time, Review changes or Auto; paying, sending,
-  deleting and commands always ask), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
+  its **Rules** (how much Mobius may do in each app there: Ask each time, Review changes or Auto;
+  [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
 - **Home in a space** shows what it holds, what waits on you, its **threads** (move a conversation in and the space's
   rules count in it; right-click and **Remove from space** to take it out), its links, what its threads made, and its

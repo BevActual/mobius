@@ -2,7 +2,7 @@
 
 Decided 2026-11-13. This page gives the exact values for the new Mobius theme, and how each one maps onto
 `apps/desktop/src/tokens.css` as it is today. It is the spec for the change; `tokens.css` stays the one place the
-values live once it lands. The frame these tokens paint is in [Panel layouts](panel-layouts.md).
+values live once it lands. The frame these tokens paint is in [Panel layouts](design-panel-layouts.md).
 
 ## The rules the values come from
 
@@ -116,7 +116,7 @@ Weights stay `400`, `500`, `600`. Hierarchy comes from size, weight and space be
 ## Density
 
 Two densities from the same tokens. Set on the app's root as `data-density="comfortable | compact"`. Each app has a
-default ([Panel layouts](panel-layouts.md) lists them) and the person can override it in View.
+default ([Panel layouts](design-panel-layouts.md) lists them) and the person can override it in View.
 
 | Token | Comfortable | Compact |
 |---|---|---|
