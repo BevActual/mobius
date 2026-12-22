@@ -3,7 +3,7 @@
    the brush outline are drawn on the canvas itself. */
 
 .stage .paint-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--frame); }
-.paint-page svg, .paint-side svg, .paint-layers svg, .context-strip .paint-tool svg, .context-strip .paint-tb svg {
+.paint-page svg, .paint-side svg, .paint-layers svg, :is(.context-strip, .paint-over) .paint-tool svg, :is(.context-strip, .paint-over) .paint-tb svg {
   width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none;
 }
 .paint-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
@@ -21,12 +21,12 @@
 .paint-page > .empty-state { margin: auto; }
 
 /* Toolbar. */
-.context-strip .paint-tools { display: flex; gap: 2px; }
-.context-strip .paint-tool[aria-checked="true"] { background: var(--sel); color: var(--ink); }
-.context-strip .paint-slider { width: 196px; grid-template-columns: max-content minmax(64px, 1fr) 46px; font-size: var(--fs-sm); }
-.context-strip .paint-slider .ui-slider-name { color: var(--muted); }
-.context-strip .paint-tb-spacer { flex: 1; }
-.context-strip .paint-zoom { min-width: 52px; font-variant-numeric: tabular-nums; }
+:is(.context-strip, .paint-over) .paint-tools { display: flex; gap: 2px; }
+:is(.context-strip, .paint-over) .paint-tool[aria-checked="true"] { background: var(--sel); color: var(--ink); }
+:is(.context-strip, .paint-over) .paint-slider { width: 196px; grid-template-columns: max-content minmax(64px, 1fr) 46px; font-size: var(--fs-sm); }
+:is(.context-strip, .paint-over) .paint-slider .ui-slider-name { color: var(--muted); }
+:is(.context-strip, .paint-over) .paint-tb-spacer { flex: 1; }
+:is(.context-strip, .paint-over) .paint-zoom { min-width: 52px; font-variant-numeric: tabular-nums; }
 
 /* Pictures. */
 .paint-side .paint-row { display: flex; align-items: center; gap: var(--sp-2); }
@@ -72,11 +72,11 @@
 .paint-layer-props { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
 
 /* Brush and colour pickers (round 2). */
-.context-strip .paint-brush-trigger { display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
-.context-strip .paint-brush-trigger:hover, .context-strip .paint-brush-trigger[data-popup-open] { background: var(--sel); }
-.context-strip .paint-brush-trigger svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
-.context-strip .paint-color-trigger { width: 22px; height: 22px; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); cursor: pointer; }
-.context-strip .paint-color-trigger:hover, .context-strip .paint-color-trigger[data-popup-open] { box-shadow: 0 0 0 2px var(--sel), 0 0 0 calc(2px + var(--hairline-w)) var(--line); }
+:is(.context-strip, .paint-over) .paint-brush-trigger { display: inline-flex; align-items: center; gap: var(--sp-1); height: 28px; padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+:is(.context-strip, .paint-over) .paint-brush-trigger:hover, :is(.context-strip, .paint-over) .paint-brush-trigger[data-popup-open] { background: var(--sel); }
+:is(.context-strip, .paint-over) .paint-brush-trigger svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; }
+:is(.context-strip, .paint-over) .paint-color-trigger { width: 22px; height: 22px; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--hairline-w) var(--line), inset 0 0 0 1px rgb(255 255 255 / 0.25); cursor: pointer; }
+:is(.context-strip, .paint-over) .paint-color-trigger:hover, :is(.context-strip, .paint-over) .paint-color-trigger[data-popup-open] { box-shadow: 0 0 0 2px var(--sel), 0 0 0 calc(2px + var(--hairline-w)) var(--line); }
 .paint-brush-pop { width: 300px; max-height: min(640px, calc(100vh - 96px)); overflow-y: auto; }
 .paint-brush-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .paint-brush-row { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
@@ -181,3 +181,9 @@
 .paint-export { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }
 .paint-export-row { display: flex; flex-direction: column; gap: var(--sp-1); }
 .paint-export-row > span { font-size: var(--fs-sm); font-weight: var(--fw-medium, 500); color: var(--muted); }
+
+/* The new look (new-look.css): how the tool in hand works, and the zoom, over the picture. */
+.app[data-one] .stage .paint-page { padding-top: var(--bar-h); }
+.paint-over { flex: none; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-4); background: var(--page); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); overflow-x: auto; scrollbar-width: none; font-size: var(--fs-sm); }
+.paint-over-item { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
+.paint-over-end { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; position: sticky; right: 0; background: var(--page); }
