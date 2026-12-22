@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-These are the keys Mobius starts with. Change them in **Settings › Keyboard**: click a shortcut's key field and press the new keys (Esc cancels).
+These are the keys Mobius starts with. Change them in **Settings › Keyboard and shortcuts**: click a shortcut's key field and press the new keys (Esc cancels).
 The small x clears a shortcut, and **Reset** puts back the usual keys. Press **?** in any app, while you aren't typing, to
 see every shortcut it has.
 
@@ -14,7 +14,7 @@ see every shortcut it has.
 | Ctrl+Alt+O | Open Little Mobius over any program, ready to type in |
 | Ctrl+Shift+Space | Dictate in the message box: hold and let go to stop, or tap to start and tap again to stop |
 | Shift+Tab (in the message box) | Next mode: Agent, Ask, Plan, Research, then the app's own mode |
-| Alt+Enter (in the message box) | Send in the background: the result waits in Home's Inbox |
+| Alt+Enter (in the message box) | Send in the background: the result waits on Home |
 | 1 to 4 (in the Mobius panel) | Pick one of the Actions, or answer a question by its number |
 | Ctrl+L | Go to the address bar (Browser) |
 | Ctrl+T | Open a new tab |
@@ -28,13 +28,13 @@ see every shortcut it has.
 | Esc | Stop reading a reply aloud; close a menu or dialog |
 | Esc twice | Stop Mobius while it uses another program |
 
-Mobius keeps a few keys for itself, the same in every app; no shortcut can take them, and Settings › Keyboard lists
+Mobius keeps a few keys for itself, the same in every app; no shortcut can take them, and Settings › Keyboard and shortcuts lists
 them: Ctrl+Shift+M shows and hides Mobius beside the work, Ctrl+\\, Ctrl+Alt+\\ and Ctrl+J show and hide the panels on
 the left, right and bottom, and Ctrl+N makes something new in the open app.
 
 **Launcher from anywhere** (Ctrl+Space) opens the launcher in its own small window over whatever app you are in. Pick
 something and Mobius comes forward with it open; press Esc or click elsewhere and you are back where you were. In Mobius,
-Ctrl+Space opens the launcher there, like Ctrl+K. Change or turn off its key in **Settings › Keyboard**. See
+Ctrl+Space opens the launcher there, like Ctrl+K. Change or turn off its key in **Settings › Keyboard and shortcuts**. See
 [The launcher](launcher.md).
 
 **Quick entry from anywhere** brings Mobius up and starts a message even when Mobius is in the background. It has no

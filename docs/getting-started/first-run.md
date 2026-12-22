@@ -31,18 +31,20 @@ Mobius works with the AI you choose:
   others.
 
 **Not now** leaves it for later: Mobius asks when you open it. All of these are covered in
-[Models and gateways](../guide/models-and-gateways.md).
+[AI models and services](../guide/models-and-gateways.md).
 
 ## 5. How should Mobius work with you?
 
 | Choice | In short |
 | --- | --- |
-| **Ask each time** | Mobius asks before every step. |
-| **Review changes** (recommended) | Mobius changes your notes, documents, tasks and other files without asking, and every change waits for you to **Keep**, **Discard** or **Try another**. Browsing, mail and commands still ask. |
+| **Ask me first** | Mobius asks before every step. |
+| **Show me first** (recommended) | Mobius changes your notes, documents, tasks and other files without asking, and every change waits for you to **Keep**, **Discard** or **Try another**. Browsing, mail and commands still ask. |
 | **Auto** | Mobius does the work and checks each step first with your model. Anything risky or unclear stops and waits for you. |
 
-Change it later from the message box, which also offers **Apply changes** (like Review changes, but changes go in at
-once and **Undo** takes them back), or in **Settings › Approvals and safety**. See
+With the first two, paying, sending, deleting and running commands ask you each time. Auto asks about fewer things.
+
+Change it later from the message box, which also offers **Go ahead** (like Show me first, but changes go in at once and
+**Undo** takes them back), or in **Settings › What Mobius can do**. See
 [Working with Mobius](../guide/working-with-mobius.md) for the details.
 
 ## 6. You're ready

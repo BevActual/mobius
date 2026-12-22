@@ -1,8 +1,7 @@
 # Voice
 
-You can talk to Mobius instead of typing, and have replies and pages read aloud. Both are set up in **Settings ›
-Models**: **Capabilities** has a Listen and a Speak row saying where each runs, and **Listening** and **Speaking** below
-it hold their options. Each has its own service and a fallback if that service cannot answer.
+You can talk to Mobius instead of typing, and have replies and pages read aloud. Both are set up in
+**Settings › Voice**: **Listening** is how Mobius hears you, and **Speaking** is how it sounds.
 
 ## Dictating
 
@@ -16,7 +15,7 @@ meeting with the same service and writes it into the page ([Notes](../apps/write
 - **The chat model's server**, when it offers speech to text (OpenAI's does).
 - **A speech server on this computer** that speaks OpenAI's audio format, such as
   [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Give its address.
-- **ElevenLabs**, with a key added under [Gateways](models-and-gateways.md#paste-an-api-key).
+- **ElevenLabs**, with a key added in [AI services](models-and-gateways.md#paste-an-api-key).
 
 **If that cannot listen** picks what to try next. **Try listening** checks that the chosen service answers.
 
@@ -45,7 +44,7 @@ The speaker in the message box chooses when Mobius answers out loud. You don't n
 - **Stay quiet**: Mobius answers in writing only.
 
 You can also say or type "be quiet" or "talk to me". In Mobius Live, the speaker on the bar turns the voice off and on,
-and stops it at once if it is speaking; what it says still shows on the bar. The same choice is in Settings › Models ›
+and stops it at once if it is speaking; what it says still shows on the bar. The same choice is in Settings › Voice ›
 Speaking, as **Read replies aloud**.
 
 ## Listen

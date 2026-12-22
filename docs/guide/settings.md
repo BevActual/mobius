@@ -1,8 +1,8 @@
 # Settings
 
-Ctrl+, opens Settings. Its sections are grouped in the Sections panel on the left the way System Settings groups them.
-That panel is always there, so every section stays one click away. The search box at the top finds any setting by what
-it does ("dark", "fallback", "dictation"). This page says what each section holds and where it is explained.
+Ctrl+, opens Settings. The list on the left has fourteen sections, and it is always there, so every one stays a click
+away. Settings used less often are rows at the end of the section they belong to: **Usage** is on the **AI model** page,
+for example. The search box at the top finds any setting by what it does ("dark", "fallback", "dictation").
 
 Each section opens with where it is, its name and one grey line on what it is for. Then each of its pages is a small
 grey heading over a card of rows: the name and a line of help on the left, the control on the right. Settings take
@@ -12,48 +12,34 @@ effect as soon as you change them; there is no Save button.
 System Settings. Esc closes Settings, except while you're typing in a field: then the first Esc only leaves the field,
 so a half-filled form isn't lost, and the next Esc closes Settings.
 
-![Settings in Mobius, on the Models section](../readme/apps/settings.png)
+![Settings in Mobius, on the AI model section](../readme/apps/settings.png)
 
-## Mobius
+## The sections
 
 | Section | What it holds | Explained in |
 | --- | --- | --- |
-| **General** | How Mobius starts, the tray, the first day of the week, the clock, keeping the computer awake while Mobius works | This page |
+| **General** | How Mobius starts, the tray, the first day of the week, the clock, keeping the computer awake while Mobius works. Leads to **Conversations** and **Advanced** | This page |
 | **Appearance** | Theme, typography, layout, how conversations are shown | [Appearance](#appearance) |
 | **Notifications** | When Mobius may tell you something while you're in another window, quiet hours, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
-| **Keyboard** | Shortcuts, and the keys that work from any program | [Keyboard shortcuts](keyboard-shortcuts.md) |
-| **Launcher** | Its keys, cards, fallbacks, clipboard history, quicklinks, snippets, saved commands and aliases | [The launcher](launcher.md) |
-| **Conversations** | Saved conversations, and where they are kept | [Agent](../apps/assistant.md#agent) |
-| **Schedules** | Requests to Mobius at a time of day, the morning brief and check-ins | [Working with Mobius](working-with-mobius.md#schedules) |
-
-## Models and AI
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Models** | Which model does each job, listening and speaking, and models on this computer | [Models and gateways](models-and-gateways.md#a-model-for-each-job), [Voice](voice.md) |
-| **Gateways** | Plans you sign in to, API keys, local and custom servers, instructions | [Models and gateways](models-and-gateways.md#gateways) |
-| **Usage** | Tokens used and estimated cost by day, by model, service or app; CSV export | [Usage](#usage) below |
-| **Memory** | What Mobius remembers, with Forget | [Memory and Knowledge](memory-and-knowledge.md) |
-
-## Apps
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **All apps** | One page for each app you added: its options, its accounts, and what Mobius may do in it | [Apps](../apps/README.md) |
+| **Keyboard and shortcuts** | Shortcuts, and the keys that work from any program. Leads to **Launcher** | [Keyboard shortcuts](keyboard-shortcuts.md), [The launcher](launcher.md) |
+| **AI model** | Which model answers, and what to use when it can't. Leads to **AI services**, **Models on this computer** and **Usage** | [AI models and services](models-and-gateways.md) |
+| **What Mobius can do** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log. Leads to **Schedules** | [Working with Mobius](working-with-mobius.md#permission) |
+| **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
+| **What Mobius remembers** | Short facts it keeps between conversations, with Forget | [Memory and Knowledge](memory-and-knowledge.md) |
+| **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
+| **Apps** | One page for each app you added: its options, its accounts, and what Mobius may do in it. Leads to the **Store** | [Apps](../apps/README.md) |
 | **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |
+| **Sync and backup** | Your Mobius server, your team, shared folders, adding a computer, a backup file of your settings, and Reset to defaults | [Sync and teams](sync-and-teams.md) |
+| **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
+| **About** | Software Update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
-The accounts for **Mail**, **Calendar**, **Contacts** and **Messages** are on each app's page under **All apps**. Until you
-add the app, they have a section of their own.
+The accounts for **Mail**, **Calendar**, **Contacts** and **Messages** are on each app's page under **Apps**. Until you
+add the app, they have a row of their own there.
 
-## Connections
+**Advanced** holds steps per request, letting other apps use Mobius over MCP ([Store](abilities.md#mobius-for-other-apps)),
+and [profiles](privacy-and-profiles.md#profiles).
 
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Accounts** | Every account, one row each: Google and Microsoft accounts, mail, contacts, drives and chat, with Model Plans and Connectors in their own cards below. Which apps each is on for, which need you to sign in again, and Remove Account | [Accounts](#accounts) |
-| **Sync** | Your Mobius server, your team, shared folders, and adding a computer | [Sync and teams](sync-and-teams.md) |
-| **Store** | Opens the Store | [Store](abilities.md) |
-
-### Accounts
+## Accounts
 
 Accounts works like Internet Accounts on a Mac: one row per account, whatever apps use it. The grey line under each
 says which apps it's on for, or **Sign in again** with a red dot when it needs you. Choose a row to open the account's
@@ -68,25 +54,11 @@ own page.
   added in **Mail**; Teams keeps its own sign-in in **Messages**.
 - **Remove account…** asks once more, then removes every app's part of the account.
 
-Below the accounts, **Model Plans** lists the plans you're signed in to and the services you keep a key for; a row
-opens **Gateways** at that service. **Connectors** lists the connectors Mobius runs; a row opens **Store**. Only
+Below the accounts, **AI plans and keys** lists the plans you're signed in to and the services you keep a key for; a row
+opens **AI services** at that service. **Connectors** lists the connectors Mobius runs; a row opens **Store**. Only
 **Sign in again** gets a red dot.
 
 While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account then shows **Sign in again**.
-
-## Privacy and safety
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Approvals and safety** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log | [Working with Mobius](working-with-mobius.md#permission) |
-| **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
-
-## System
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Advanced** | Steps per request, letting other apps use Mobius over MCP, profiles, a backup file of your settings, and Reset to defaults | [Store](abilities.md#mobius-for-other-apps), [Privacy, safety and profiles](privacy-and-profiles.md#profiles) |
-| **About** | Software Update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
 ## Appearance
 
@@ -98,7 +70,7 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 
 ## Usage
 
-**Settings › Usage** shows what your model calls used, counted on this computer:
+**Settings › AI model › Usage** shows what your model calls used, counted on this computer:
 
 - **Period:** the last 7, 30 or 90 days, or this month.
 - **Totals:** tokens (in and out), estimated cost, and requests, with how many tokens came from the server's cache.
