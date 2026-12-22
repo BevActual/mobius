@@ -70,6 +70,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/mobius-voice
+      # The cache keeps the record that sherpa-onnx's library was fetched but not the library, so it is fetched again.
+      - name: Fetch sherpa-onnx again
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys --target ${{ matrix.target }}
+          cargo clean -p sherpa-onnx-sys --target ${{ matrix.target }} --release
       - name: Lint
         run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
       - name: Fetch the test models
