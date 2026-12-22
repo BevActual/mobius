@@ -7,8 +7,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { FormPreview } from './StartChoices';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
@@ -32,6 +33,11 @@ export function FormsSidebar(props: { forms: NotesState; pin: ReactNode; changed
 
 type View = 'edit' | 'fill' | 'answers';
 const EMPTY: Table = { columns: [], rows: [] };
+/** What a first form can start from: the two templates most asked for, and finding a time to meet. */
+const FORM_STARTS = (): { id: string; name: string; form: Form }[] => [
+  ...FORM_TEMPLATES.filter((t) => t.id === 'event' || t.id === 'feedback').map((t) => ({ id: t.id, name: t.name, form: t.form() })),
+  { id: 'times', name: 'Meeting times', form: pollStarter('times') },
+];
 
 /** What Mobius is asked when the person says what they want, with what it needs to start. */
 export function formsPrompt(words: string, path: string, form: Form, answers: Table): string {
@@ -98,7 +104,9 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   if (!notes.page || !path) {
     return (
       <section className="forms-view forms-empty-view" aria-label="Forms">
-        <EmptyState app="forms" label="No form open" title={notes.notebooks.some((n) => n.pages.length) ? 'No form open' : 'No forms yet'} line="Build a survey, a sign-up, a quiz or a checklist. Fill it in here, or save it as a web page anyone can fill in." action={{ label: 'New form', run: () => newItemIn(notes, null, FORMS_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState waiting={!notes.arrived} app="forms" label="No form open" title={notes.notebooks.some((n) => n.pages.length) ? 'No form open' : 'No forms yet'} line="Build a survey, a sign-up, a quiz or a checklist. Fill it in here, or save it as a web page anyone can fill in." action={{ label: 'New form', run: () => newItemIn(notes, null, FORMS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
+          starts={FORM_STARTS().map((s) => ({ id: s.id, name: s.name, preview: <FormPreview title={s.name} questions={s.form.questions.map((q) => ({ title: q.title, choices: q.kind === 'times' ? q.choices?.map(timeWords) : optionsOf(q) }))} />,
+            run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeForm(s.form) }, FORMS_WORDS.defaultGroup ?? 'Forms') }))} />
       </section>
     );
   }

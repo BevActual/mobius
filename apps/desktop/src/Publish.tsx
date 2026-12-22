@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure } from '@mobius/shared';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
@@ -551,7 +551,9 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   if (!publish.page) {
     return (
       <section className="pub-view pub-empty-view" aria-label="Publish">
-        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={{ label: 'Start from a template…', run: () => setPicking(true) }} />
+        <EmptyState waiting={!publish.arrived} app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={{ label: 'New publication', run: () => newItemIn(publish, null, PUBLISH_WORDS.defaultGroup), keys: 'Ctrl+N' }}
+          also={{ label: 'All templates…', run: () => setPicking(true) }}
+          starts={TEMPLATES.filter((t) => t.id === 'flyer' || t.id === 'newsletter' || t.id === 'cv').map((t) => ({ id: t.id, name: t.name, preview: <span className="pub-thumb-page"><Thumb pub={t.make()} page={0} /></span>, run: () => void fromTemplate(t.id) }))} />
         {pickers}
       </section>
     );

@@ -24,7 +24,7 @@ export interface OpenPage { path: string; title: string; base: number | null }
 /** The kinds whose open page is shared live between windows as text (live-text.ts). Notes and Docs share theirs in the
  *  editor (live-editor.ts); the rest are read-only lists, binary files, or apps that write elsewhere. */
 export const LIVE_TEXT_KINDS: ReadonlySet<NotesKind> = new Set(['slides', 'designs', 'boards', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebooks', 'forms', 'cards', 'type']);
-const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs']);
+const OPENS_NEWEST: ReadonlySet<NotesKind> = new Set(['notes', 'docs', 'slides', 'songs', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebooks', 'money', 'forms', 'cards', 'type', 'pdf']);
 /** The most recently changed page, if any. */
 export function newestPage<T extends { modified: number }>(pages: readonly T[]): T | undefined {
   return pages.reduce<T | undefined>((best, pg) => (!best || pg.modified > best.modified ? pg : best), undefined);
@@ -48,6 +48,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   /** The list has been read once: until then an empty list means "not known yet", not "nothing here". */
   const [loaded, setLoaded] = useState(false);
+  /** The first look is over: the page to open is open, or there is none. Until then an app says nothing is open only
+   *  if that is so, and never for a moment while its last page is read. */
+  const [arrived, setArrived] = useState(false);
   const [page, setPage] = useState<OpenPage | null>(null);
   const [text, setText] = useState('');
   const [status, setStatus] = useState<SaveStatus>('saved');
@@ -465,15 +468,15 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     // The first list opens the page that was open last, if it is still there and nothing else was opened meanwhile.
-    // Notes, Docs and Slides open the newest one when none was open, so a first visit never lands on an empty window
+    // The apps in OPENS_NEWEST open the newest one when none was open, so a first visit never lands on an empty window
     // (as Apple Notes and Bear open on the latest note).
     void readTrash();
-    void refresh().then((list) => {
+    void refresh().then(async (list) => {
       const last = remembered();
       const pages = list?.flatMap((nb) => nb.pages) ?? [];
       const found = (last ? pages.find((pg) => pg.path === last) : undefined) ?? (OPENS_NEWEST.has(kind) ? newestPage(pages) : undefined);
-      if (found && !live.current.page) void load(found.path, found.title);
-    });
+      if (found && !live.current.page) await load(found.path, found.title);
+    }).finally(() => setArrived(true));
     return api?.onChanged((change) => {
       const before = shown.current;
       const listed = refresh();
@@ -561,7 +564,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, follow, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, follow, openIfIdle, flush, available: api !== undefined, loaded, arrived, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

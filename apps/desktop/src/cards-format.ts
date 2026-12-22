@@ -68,6 +68,9 @@ export function starterDeck(): Deck {
   ] };
 }
 
+/** A deck holding these cards, each a front with its back or a line with a blank (starts.ts). */
+export const startedDeck = (cards: readonly (readonly [front: string, back?: string])[]): Deck => ({ version: 1, cards: cards.map(([front, back], i) => ({ id: `c${i + 1}`, front, ...(back ? { back } : {}) })) });
+
 export function newCardId(d: Deck): string {
   const used = new Set(d.cards.map((c) => c.id));
   let n = d.cards.length + 1;

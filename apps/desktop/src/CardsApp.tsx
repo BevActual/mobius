@@ -5,15 +5,17 @@
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { CardPreview } from './StartChoices';
+import { CARD_STARTS } from './starts';
 import { pickFile } from './note-files';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Dialog, NumberField, Segmented, Select, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, today, writeDeck, writeReviews,
+  NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, startedDeck, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
 } from './cards-format';
 import { RATING_WORDS, RETENTION, preview, waitWords, type Rating } from './fsrs';
@@ -131,8 +133,9 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   if (!notes.page || !path) {
     return (
       <section className="cards-view cards-empty-view" aria-label="Cards">
-        <EmptyState app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." action={{ label: 'New deck', run: () => newItemIn(notes, null, CARDS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
-          also={window.mobius.cards?.bringAnki ? { label: 'Bring in Anki decks…', run: bringAnki } : undefined} />
+        <EmptyState waiting={!notes.arrived} app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." action={{ label: 'New deck', run: () => newItemIn(notes, null, CARDS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
+          also={window.mobius.cards?.bringAnki ? { label: 'Bring in Anki decks…', run: bringAnki } : undefined}
+          starts={CARD_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <CardPreview front={s.cards[0]![0]} back={s.cards[0]![1]} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeDeck(startedDeck(s.cards)) }, CARDS_WORDS.defaultGroup ?? 'Cards') }))} />
         {note && <p className="cards-note" role="status">{note}</p>}
       </section>
     );

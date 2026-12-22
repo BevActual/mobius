@@ -106,7 +106,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   if (!notes.page || !path) {
     return (
       <section className="notebook-view notebook-empty-view" aria-label="Notebook">
-        <EmptyState app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases and sheets, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState waiting={!notes.arrived} app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases and sheets, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }

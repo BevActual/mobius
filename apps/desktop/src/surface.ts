@@ -414,7 +414,7 @@ export interface Here {
   item: ContextItem;
 }
 
-const NOTE_WORDS: Record<string, string> = { docs: 'document', slides: 'deck', designs: 'design', studio: 'song', boards: 'board', views: 'view', research: 'report', reading: 'article', databases: 'database', terminal: 'terminal' };
+const NOTE_WORDS: Record<string, string> = { docs: 'document', slides: 'deck', designs: 'design', studio: 'song', boards: 'board', views: 'view', research: 'report', reading: 'article', databases: 'database', terminal: 'terminal', publish: 'publication', motion: 'animation', cad: 'part', scene: 'scene', rooms: 'home', notebooks: 'notebook', money: 'book', forms: 'form', cards: 'deck', type: 'typeface', wiki: 'page' };
 
 /** A chip already says what kind of thing it is (Email, Photo, Cut), so its name drops that word. */
 const bare = (title: string) => title.replace(/^(Email|Photo|Video|Picture): /, '');

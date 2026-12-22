@@ -139,10 +139,26 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const redo = useCallback(() => { const s = stack.current.redo.pop(); if (s) { stack.current.undo.push(s); apply(s, false); } }, [apply]);
   useUndoKeys('.money-view', undo, redo);
 
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 20 * 1024 * 1024) { setNote('That file is too big (20 MB at most).'); return; }
+    const text = await f.text();
+    // The first file brought in makes the book it goes in.
+    if (!path) {
+      const folder = notes.notebooks[0]?.name ?? (await notes.createNotebook(MONEY_WORDS.defaultGroup ?? 'Money'));
+      if (!folder || !(await notes.createPage(folder, 'My money'))) return;
+    }
+    setImporting({ name: f.name, text });
+  };
+  const bankFile = <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.qif,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />;
+
   if (!notes.page || !path) {
     return (
       <section className="money-view money-empty-view" aria-label="Money">
-        <EmptyState app="money" label="No book open" title={notes.notebooks.some((n) => n.pages.length) ? 'No book open' : 'No money books yet'} line="Bring in your bank's exports, see where the money goes, set monthly budgets and find the subscriptions you pay for." action={{ label: 'New book', run: () => newItemIn(notes, null, MONEY_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState waiting={!notes.arrived} app="money" label="No book open" title={notes.notebooks.some((n) => n.pages.length) ? 'No book open' : 'No money books yet'} line="Bring in your bank's exports, see where the money goes, set monthly budgets and find the subscriptions you pay for." action={{ label: 'Bring in a bank file…', run: () => picker.current?.click() }}
+          also={{ label: 'Start an empty book', run: () => newItemIn(notes, null, MONEY_WORDS.defaultGroup) }} />
+        {bankFile}
+        {note && <p className="money-note" role="status">{note}</p>}
       </section>
     );
   }
@@ -195,11 +211,6 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     setImporting(null);
     setNote(`Brought in ${made.length} transaction${made.length === 1 ? '' : 's'} to ${to.name}.`);
   };
-  const pick = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > 20 * 1024 * 1024) { setNote('That file is too big (20 MB at most).'); return; }
-    setImporting({ name: f.name, text: await f.text() });
-  };
   const bal = balances(book, all);
   const shown = account ? all.filter((t) => t.account === account) : all;
   const menu: MenuEntry[] = [
@@ -229,7 +240,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Money" entries={menu} />
-      <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.qif,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+      {bankFile}
 
       <aside className="money-accounts" aria-label="Accounts">
         <button type="button" className="money-account" aria-pressed={account === null} onClick={() => setAccount(null)}>
