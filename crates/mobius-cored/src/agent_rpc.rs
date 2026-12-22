@@ -806,9 +806,15 @@ impl Extension for Agent {
                     return Err(ExtensionError::invalid_params("effort must be none, low, medium or high"));
                 }
                 let reads = p.reads.iter().map(|r| (r.tool.clone(), if r.arguments.is_null() { json!({}) } else { r.arguments.clone() })).collect();
-                let setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
+                let to_quick = p.quick && p.model.is_none() && self.quick.is_some() && !self.quick_warming.load(Ordering::SeqCst);
+                let mut setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
+                // A model on this computer has read what a chat on Home starts with. A question from an
+                // app those tools do for gets the same, so its first question does not wait for other tools to be read (2.5 s).
+                if to_quick && self.quick_here && setup.app.as_deref().is_some_and(|app| self.host.home_covers(app)) {
+                    setup.app = None;
+                }
                 let (turn, outs) = self.host.send_reading(core, &p.conversation, &p.text, setup).map_err(|e| host_error(&e))?;
-                if p.quick && p.model.is_none() && self.quick.is_some() && !self.quick_warming.load(Ordering::SeqCst) {
+                if to_quick {
                     // The last few turns Best fit sent to the quick model; older ones have long finished.
                     if self.quick_turns.len() >= MAX_QUICK_TURNS {
                         self.quick_turns.pop_front();
