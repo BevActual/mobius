@@ -2166,6 +2166,15 @@ export function App() {
     if (outcome === 'navigated') { setDraft(null); address.current?.blur(); }
   };
 
+  // Apps lead: the open workbook saved as an Excel file to Exports, from the App menu and Sheets' Share.
+  const exportWorkbook = window.mobius.sheets?.exportXlsx && sheets.data ? () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
+    const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
+    setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+  })(); } : null;
+  const sheetShares: MenuEntry[] = sheets.data ? [
+    ...(exportWorkbook ? [{ label: 'Export as Excel', run: exportWorkbook }] : []),
+    { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
+  ] : [];
   const createActions: HubAction[] = [
     { id: 'conversation', label: 'New chat', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); openApp('notes'); void (async () => { const nb = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name ?? (await notes.createNotebook('Notes')); if (nb) await notes.createPage(nb); })(); } },
@@ -2945,10 +2954,7 @@ export function App() {
           if (typeof made === 'string') { setToast(`${file.name} could not be opened: ${made}.`); return; }
           setToast(made.cut ? `Opened ${file.name}. It was bigger than a workbook holds (10,000 rows, 200 columns a sheet), so only part came in.` : `Opened ${file.name} as a workbook.`);
         })(); }) } : {}),
-        ...(window.mobius.sheets?.exportXlsx && sheets.data ? { exportExcel: () => { const workbook = sheets.data?.workbook; if (!workbook) return; void (async () => {
-          const saved = await window.mobius.sheets?.exportXlsx?.(workbook).catch(() => null);
-          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${workbook} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
-        })(); } } : {}),
+        ...(exportWorkbook ? { exportExcel: exportWorkbook } : {}),
       },
       docs: {
         newDocument: () => createActions.find((a) => a.id === 'doc')!.run(),
@@ -3518,7 +3524,7 @@ export function App() {
       case 'messages':
         return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
       case 'sheets':
-        return <SheetGrid sheets={sheets} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
         return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
@@ -3852,7 +3858,7 @@ export function App() {
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits

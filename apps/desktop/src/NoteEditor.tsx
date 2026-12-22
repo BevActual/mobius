@@ -1225,6 +1225,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       {one && diff === null && !history && <>
         {filePicker}
         <NotesBar editor={source ? null : editor} mod={MOD()} add={adds} share={shares} onChecklist={checklist} onListen={() => setReading(true)} markdown={{ on: source, toggle: toggleSource }}
+          comments={commentState.available && !source ? { count: openComments, open: inspector.open && inspector.active === 'comments', toggle: () => (inspector.open && inspector.active === 'comments' ? inspector.setOpen(false) : inspector.show('comments')) } : null}
           stops={<>{stops}{reading && <ListenButton id={`note:${path ?? ''}`} className="one-tool one-listen" startNow text={() => notes.text} />}</>} />
       </>}
       {!one && diff === null && !history && (

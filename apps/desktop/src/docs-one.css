@@ -34,14 +34,14 @@
 .app[data-one] .doc-editor .doc-page ::selection { background: color-mix(in srgb, var(--app-tile, var(--accent)) 30%, transparent); }
 ::highlight(mobius-chosen) { background-color: color-mix(in srgb, var(--app-docs) 30%, transparent); }
 /* What Mobius changed: the colored edge and light tint of every change of its (new-look.css), in place of dashes. */
-.app[data-one] .ProseMirror.doc-page :is(.doc-change-new, .doc-change-old) { border: 0; border-radius: 0; padding-left: 22px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }
-.app[data-one] .ProseMirror.doc-page :is(ul, ol).doc-change-new { padding-left: 44px; }
-.app[data-one] .ProseMirror.doc-page blockquote.doc-change-new { padding-left: 36px; }
-.app[data-one] .ProseMirror.doc-page blockquote.doc-change-new::before { left: 21px; }
-.app[data-one] .ProseMirror.doc-page :is(.doc-change-old, .doc-change-new[data-top]) { border-radius: 0 10px 0 0; }
-.app[data-one] .ProseMirror.doc-page .doc-change-new[data-bottom] { border-bottom-right-radius: 10px; }
-.app[data-one] .ProseMirror.doc-page .doc-change-old[data-whole] { border-radius: 0 10px 10px 0; }
-@media (forced-colors: active) { .app[data-one] .ProseMirror.doc-page :is(.doc-change-new, .doc-change-old) { border-left: 4px solid; } }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(.doc-change-new, .doc-change-old) { border: 0; border-radius: 0; padding-left: 22px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(ul, ol).doc-change-new { padding-left: 44px; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) blockquote.doc-change-new { padding-left: 36px; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) blockquote.doc-change-new::before { left: 21px; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(.doc-change-old, .doc-change-new[data-top]) { border-radius: 0 10px 0 0; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) .doc-change-new[data-bottom] { border-bottom-right-radius: 10px; }
+.app[data-one] .ProseMirror:is(.doc-page, .note-page) .doc-change-old[data-whole] { border-radius: 0 10px 10px 0; }
+@media (forced-colors: active) { .app[data-one] .ProseMirror:is(.doc-page, .note-page) :is(.doc-change-new, .doc-change-old) { border-left: 4px solid; } }
 
 /* The page passes under the bar as it scrolls. */
 .app[data-one] .doc-editor .doc-scroll { padding-top: calc(var(--bar-h) + 28px); scroll-padding-top: calc(var(--bar-h) + 16px); }

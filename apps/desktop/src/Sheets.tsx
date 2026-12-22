@@ -28,7 +28,8 @@ import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { onFindKey } from './ui/find-box';
-import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
+import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
+import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
@@ -304,8 +305,10 @@ function CellSelectionBar({ grid, at, children }: { grid: HTMLDivElement | null;
   );
 }
 
+const NO_SHARE: readonly MenuEntry[] = [];
 /** The open sheet: a grid of cells, the formula bar above it, and its sheets as tabs below. */
-export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void }) {
+export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_SHARE }: { sheets: SheetsState; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; /** Ask Mobius about the chosen cells, in the card by them (as Ctrl+Shift+J). */ onAsk?: () => void; /** Sending the workbook out: the one-row bar's Share. */ share?: readonly MenuEntry[] }) {
+  const one = useOneBar();
   const data = sheets.data;
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
@@ -1061,6 +1064,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     { ...mergeEntry, separated: true },
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
+    ...(sheets.canStyle && sheets.canView ? [{ label: 'Leave open when protected', separated: true, disabled: protect, icon: check(allOpen(data.styles, sel)), run: back(() => void styleCells({ open: !allOpen(data.styles, sel) })) }] : []),
   ];
   const focusStyle = data.styles?.[cellName(focus.r, focus.c)];
   const toneEntries = (key: 'fill' | 'ink'): MenuEntry[] => [
@@ -1142,6 +1146,40 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (!chart) return;
     void sheets.setCharts([{ at: chart.at, kind: change.kind ?? chart.kind, range: change.range ?? chart.range, ...(chart.title ? { title: chart.title } : {}) }]);
   };
+  // The one-row bar's lists (SheetsBar.tsx).
+  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose a block of cells first' }), run: () => addChart(k.id) })) : [];
+  const adds: MenuEntry[] = [
+    ...addPicture,
+    { label: 'PivotTable…', run: () => setPivotOpen(true) },
+    ...(sheets.canStyle ? [{ label: 'Dropdown…', separated: true, run: () => setPickOpen(true) }, { label: 'Checkbox', checked: allChecks(data.styles, sel), run: back(() => void styleCells({ check: !allChecks(data.styles, sel) })) }] : []),
+    { label: 'Row above', separated: true, run: back(() => void shiftAt('row', sel.r0, true)) },
+    { label: 'Row below', run: back(() => void shiftAt('row', sel.r1 + 1, true)) },
+    { label: 'Column before', run: back(() => void shiftAt('column', sel.c0, true)) },
+    { label: 'Column after', run: back(() => void shiftAt('column', sel.c1 + 1, true)) },
+  ];
+  const cellStyles: CellStyles | null = sheets.canStyle ? {
+    bold: allHave(data.styles, sel, 'b'), italic: allHave(data.styles, sel, 'i'), underline: allHave(data.styles, sel, 'u'),
+    mark: (m) => back(() => void styleCells({ toggle: m }))(),
+    align: alignEntries.slice(0, 3), fill: toneEntries('fill'), ink: toneEntries('ink'), borders: borderEntries, tables: tableLookEntries,
+    rows: [mergeEntry, ...(sheets.canRule ? [{ label: 'Conditional formatting…', run: () => setRulesOpen(true) }] : []), { label: 'Clear styles', run: back(() => void styleCells({ clear: true })) }],
+  } : null;
+  const arrangeEntries: MenuEntry[] = [
+    ...sortEntries,
+    { label: 'Filter', separated: true, keys: 'Ctrl+Shift+L', checked: filters !== null, run: back(toggleFilter) },
+    { label: 'Remove duplicates', run: back(removeDuplicates) },
+  ];
+  const wholeSheet: MenuEntry[] = [
+    { label: 'Header row', checked: headerOn, run: back(() => setHeaderRow(!headerOn)) },
+    { label: 'Freeze first column', checked: freeze, run: back(toggleFreeze) },
+    { label: 'Protect sheet', checked: protect, disabled: !sheets.canView, run: back(toggleProtect) },
+    { label: 'Names…', separated: true, disabled: !sheets.canName, run: () => setNamesOpen(true) },
+    { label: 'Goal seek…', disabled: !sheets.canGoalSeek, run: () => setGoalOpen(true) },
+  ];
+  const cellTools: MenuEntry[] = [
+    { label: 'Fit column', run: back(() => fitColumn(focus.c)) },
+    { label: `Delete ${rowsWord}`, run: deleteRows },
+    { label: `Delete ${colsWord}`, run: deleteCols },
+  ];
   const showBar = multi && !chosenChart && !edit && !finding && !menu && !colMenu && !filterPop && !fillTo;
 
   // Cells the sheet's conditional-formatting rules colour, keyed r:c.
@@ -1160,10 +1198,21 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
             </tbody>
           </table>
         </div>, document.body)}
-      <SheetToolbarTabs />
-      <ChartTab when={chart !== null} />
       {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}
       <ToolbarUndoFrom undo={() => void undo()} redo={() => void redo()} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
+      {one && <SheetsBar add={adds} style={cellStyles} number={formatEntries(sel.c0, sel.c1)} sums={sumEntries} arrange={arrangeEntries} errors={{ count: errorCount, next: goError }}
+        chart={chart ? {
+          kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
+          cells: [
+            { label: `Show ${chart.range}`, run: () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } } },
+            { label: `Draw ${rangeName(sel)} instead`, disabled: !canChartSel || rangeName(sel) === chart.range, run: () => changeChart({ range: rangeName(sel) }) },
+          ],
+          remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
+        } : null}
+        name={wholeSheet} share={share} tools={[{ label: 'Cells', entries: [...cellTools, { label: 'Find and replace', keys: 'Ctrl+H', run: () => openFind(true) }] }, ...functionGroups.map((g) => ({ label: g.label, entries: g.entries }))]} />}
+      {!one && <>
+      <SheetToolbarTabs />
+      <ChartTab when={chart !== null} />
       {/* Home: the clipboard, how numbers look, finding, and taking rows and columns out. */}
       <ToolbarControls label="Clipboard">
         {toolText('Cut', 'Cut the chosen cells (Ctrl+X)', back(() => document.execCommand('cut')))}
@@ -1281,6 +1330,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </ToolbarControls>
         </>
       )}
+      </>}
       <div className="sheet-formula-row">
         {nameBox !== null ? (
           <input className="sheet-address sheet-name-box" aria-label="Name box" value={nameBox} autoFocus spellCheck={false} list="sheet-names"
@@ -1291,7 +1341,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
             onClick={() => setNameBox(rangeName(sel))}>{rangeName(sel)}</button>
         )}
         {names.length > 0 && <datalist id="sheet-names">{names.map((n) => <option key={n.name} value={n.name} />)}</datalist>}
-        <span className="sheet-fx" aria-hidden="true">ƒx</span>
+        {one ? <Menu label="Functions" entries={functionGroups.flatMap((g) => g.entries.map((f, i) => ({ ...f, separated: i === 0 })))}
+          trigger={<button type="button" className="sheet-fx" aria-label="Functions" title="Start a formula with a function" onMouseDown={keep}>ƒx</button>} />
+          : <span className="sheet-fx" aria-hidden="true">ƒx</span>}
         <input
           ref={barInput}
           className="sheet-formula"

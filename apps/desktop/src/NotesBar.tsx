@@ -65,9 +65,11 @@ interface NotesBarParts {
   markdown: { on: boolean; toggle: () => void };
   /** What Mobius is listening to, with the way to stop it. */
   stops: ReactNode;
+  /** The comments on the note, in their panel; null where they are not kept. */
+  comments: { count: number; open: boolean; toggle: () => void } | null;
 }
 
-function Bar({ words, mod, add, share, onChecklist, onListen, markdown, stops }: NotesBarParts & { words: Words | null }) {
+function Bar({ words, mod, add, share, onChecklist, onListen, markdown, stops, comments }: NotesBarParts & { words: Words | null }) {
   const s = words?.s;
   const checklist: BarTool = { label: 'Checklist', title: `Checklist (${mod}+Shift+9)`, icon: I.task, ...(s ? { pressed: s.task } : {}), run: onChecklist };
   const fixed: BarTool[] = [...(words ? [{ label: 'Style', title: 'Style: headings, marks and lists', icon: I.style, panel: (close: () => void) => <NoteStylePanel words={words} mod={mod} close={close} /> }] : []), checklist];
@@ -90,7 +92,7 @@ function Bar({ words, mod, add, share, onChecklist, onListen, markdown, stops }:
     { label: 'Share', entries: share.map(({ separated: _line, ...e }) => e) },
   ];
   return <>
-    <OneBarEnd>{stops}</OneBarEnd>
+    <OneBarEnd>{stops}{comments && <OneTool tool={{ label: 'Comments', title: 'Comments on this note', icon: I.comment, pressed: comments.open, run: comments.toggle, ...(comments.count > 0 ? { count: comments.count, name: comments.count === 1 ? '1 comment' : `${comments.count} comments` } : {}) }} />}</OneBarEnd>
     {markdown.on && <OneBarEnd><button type="button" className="note-insert-btn" aria-pressed title="Back to the formatted note" onClick={markdown.toggle}>Markdown</button></OneBarEnd>}
     <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: I.share, menu: share }} /></OneBarEnd>
     <OneBarTools app="notes" add={add} fixed={fixed} groups={[table]} name={[{ label: 'Read aloud', run: onListen }]} tools={tools} />
