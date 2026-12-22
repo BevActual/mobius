@@ -294,6 +294,12 @@ impl Host {
         }
     }
 
+    /// Whether Home's tools do for a question asked in this app.
+    #[must_use]
+    pub fn home_covers(&self, app: &str) -> bool {
+        self.engine.as_ref().is_some_and(|e| e.home_covers(app))
+    }
+
     /// As `send_with`, doing the turn's first reads (`TurnSetup::reads`) before the model is asked.
     pub fn send_reading(&mut self, core: &mut Core, conversation: &str, text: &str, setup: TurnSetup) -> Result<(u64, Vec<Out>), HostError> {
         let (turn_id, mut outs) = self.send_with(core, conversation, text, setup)?;
