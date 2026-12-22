@@ -220,11 +220,11 @@ Agents and Activity (Ctrl+K, then type "Changes").
 | **API keys** | OpenAI, Anthropic, Google Gemini, DeepSeek, Groq, Mistral, xAI, Together AI, Fireworks, Hugging Face, Cerebras, Perplexity and more, plus Azure OpenAI and Amazon Bedrock |
 | **On your computer** | A built-in llama.cpp engine that picks a model to fit your graphics card, or Ollama and LM Studio |
 
-Setting each one up is in [Models and gateways](docs/guide/models-and-gateways.md).
+Setting each one up is in [AI models and services](docs/guide/models-and-gateways.md).
 
 ### You decide how far it goes
 
-- Choose how far Mobius goes: **Ask each time**, **Review changes** (the default), **Apply changes** or **Auto**.
+- Choose how far Mobius goes: **Ask me first**, **Show me first** (the default), **Go ahead** or **Auto**.
 - With the first three, **sending, paying, deleting and running commands always ask**. Auto works on its own: it still
   asks before deleting files and before any command that does more than look, and gives you a few seconds to stop
   anything else that sends or deletes.

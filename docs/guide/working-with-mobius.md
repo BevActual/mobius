@@ -36,14 +36,14 @@ Triage whatever the message box says.
 
 ### Permission
 
-Pick a permission in the message box. The same choice is in **Settings › Approvals and safety**.
+Pick a permission in the message box. The same choice is in **Settings › What Mobius can do**.
 
 | Permission | What it does |
 | --- | --- |
-| **Ask each time** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › Approvals and safety › Always allowed**, where you can remove any of them. |
-| **Review changes** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
-| **Apply changes** | Like Review changes, but each turn's changes go in at once. **Undo** takes them back. |
-| **Auto** | Mobius runs on its own, and checks each step first. Your **Quick model** (see [Models and gateways](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
+| **Ask me first** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › What Mobius can do › Always allowed**, where you can remove any of them. |
+| **Show me first** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
+| **Go ahead** | Like Show me first, but each turn's changes go in at once. **Undo** takes them back. |
+| **Auto** | Mobius runs on its own, and checks each step first. Your model **For quick jobs** (see [AI models and services](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
 
 ### What always asks
 
@@ -75,7 +75,7 @@ still mislead it, so use it for work you can undo. Turn it off in the same menu.
 ### Using other programs
 
 Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
-beside the message box or in **Settings › Approvals and safety › Other programs on this computer**.
+beside the message box or in **Settings › What Mobius can do › Other programs on this computer**.
 
 - While it is on, Mobius opens, reads, clicks and types in other programs without asking each time. Sending, paying,
   deleting and confirming there still ask.
@@ -92,7 +92,7 @@ No other kind of step can be allowed this way.
 
 ### Per-app access
 
-**Settings › Approvals and safety › What Mobius may do in each app** sets each app to
+**Settings › What Mobius can do › What Mobius may do in each app** sets each app to
 **Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask as
 [above](#what-always-asks), whatever you pick here. A
 [space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.
@@ -126,7 +126,7 @@ changes with what Mobius is doing.
   it is listed with what needs you, with **Try again**, which sends the same request once more.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
-works, and when it is done the result waits in Home's Inbox with **Keep all** and **Open**. Text you have selected in
+works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in
 the app goes with a message as its own chip, which you can remove before sending.
 
 ## Keep, Discard, Try another
@@ -178,7 +178,7 @@ checkpoints live in their own store and never touch a folder's own git history.
 - **Assign to Mobius.** Right-click a task in Tasks, or a message in Mail (or use the open message's ⋯), and choose
   **Assign to Mobius**. It works on it in a chat of its own, in the background, without opening the panel or touching
   the chat you have open. Assigning it again while Mobius is still on it says so rather than starting a second run. A task it does as far as it can, ticking it off only when it is finished; a message it reads
-  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result lands in Home's Inbox,
+  and prepares what it needs (a draft reply, a task, an event), sending nothing. The result waits on Home,
   named after the item; one you stopped, or one that went wrong, says so there rather than that it finished.
   The same menu lists your own agents too (**Assign to Invoices**, say, up to four of them): the item goes to that agent
   instead, which works on it with its own instructions and model, and its result lands in the Inbox the same way.
@@ -206,18 +206,18 @@ Mobius. A page cannot tell Mobius to do something on your behalf.
 
 Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day into your **Inbox** in Home:
 tasks due today or overdue, today's events and mail waiting for you, a few short lines. It only reads to write it, so it
-changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Models › Speaking** (nothing is read until you
+changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Voice › Speaking** (nothing is read until you
 press it), **Open** shows it as a chat you can carry on, and **Done** clears it. Turn it off, or have one written now, in
-**Settings › Schedules › Check-ins**.
+**Settings › What Mobius can do › Schedules › Check-ins**.
 
 Mobius also checks in when you open an app. The first time each day you stay a moment in Mail, Tasks, Calendar or
 Notes, it looks there and leaves up to three suggestions for it in the Inbox (from the day after you first open that
 app). It only reads and suggests, and never acts on a suggestion by itself: **Open** carries on in its chat, where you
-can ask it to do one. Turn this off with **When I open an app** in **Settings › Schedules › Check-ins**.
+can ask it to do one. Turn this off with **When I open an app** in **Settings › What Mobius can do › Schedules › Check-ins**.
 
 ## Schedules
 
-**Settings › Schedules** asks Mobius something at a time of day, on the days you choose (a morning brief, say). Each
+**Settings › What Mobius can do › Schedules** asks Mobius something at a time of day, on the days you choose (a morning brief, say). Each
 run is a new conversation, and it asks before acting as usual. Schedules run while Mobius is open, including with its window closed
 and only its icon in the tray. When a run finishes, a notice says it is ready to review (if **When a request finishes**
 is on in Settings › Notifications), and clicking it opens that conversation. A run missed while Mobius was not running

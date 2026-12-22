@@ -12,7 +12,7 @@ press Esc and you are back where you were.
 - **A sum, a unit or a time zone.** `12% of 340`, `5 km in miles` or `3pm PT in London` is answered as you type, on this
   computer. Enter copies the answer.
 - **Words that match nothing.** The launcher offers to ask Mobius or search the web. Choose what it offers, and in what
-  order, in **Settings › Launcher › Fallbacks**.
+  order, in **Settings › Keyboard and shortcuts › Launcher › Fallbacks**.
 
 With nothing typed, it shows small cards (your next event, tasks due today, unread mail, model use), what waits for you,
 and your pinned apps. **All apps** is at the end of the pinned row.
@@ -29,7 +29,7 @@ and your pinned apps. **All apps** is at the end of the pinned row.
 
 ## Make it yours
 
-You make these in the launcher and manage them in **Settings › Launcher**:
+You make these in the launcher and manage them in **Settings › Keyboard and shortcuts › Launcher**:
 
 - **Quicklinks**: a web address under a short name, with the words you type after it put in.
 - **Snippets**: text you paste often, under a name.

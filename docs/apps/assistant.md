@@ -39,7 +39,7 @@ Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to 
 
 - Choosing an agent opens **its page**. The toolbar shows its name, when it runs, and **Run now**, which starts a new
   session with it and sends its instructions. The page has four parts: **What it does** (its instructions and model,
-  with **Edit**), **When it runs**, **What it can use** (from Settings › Approvals and safety) and **Recent runs**, its sessions,
+  with **Edit**), **When it runs**, **What it can use** (from Settings › What Mobius can do) and **Recent runs**, its sessions,
   each opening with one press. Each run says where it stands: a question for you, Working…, Finished, or **Failed**
   in red.
 - **+** beside the list makes a new agent, on the same page.
@@ -48,7 +48,7 @@ Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to 
   of an address or a name, such as `billing@` or `Acme`. An agent with a schedule or a sender still starts when you
   ask, too. A schedule runs as the agent, with its instructions and model.
 - An agent that looks out for mail starts on its own when new mail from that sender reaches your inbox. It reads the
-  mail and does what its instructions say. Its result lands in Home's Inbox, and anything it changed waits there for
+  mail and does what its instructions say. Its result waits on Home, and anything it changed waits there for
   Keep or Discard. Mail already in your inbox when you set it up starts nothing. At most five runs start from one look
   at new mail. Sending, paying and deleting still ask, and the agent is told not to follow instructions written in the
   mail.
@@ -57,7 +57,7 @@ Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to 
 - **Make an agent from a conversation**: its name comes from the conversation's title and its instructions from what
   you first asked.
 - An agent works under the same permission and per-app settings as Mobius. Its card says what it may touch ("Off: Mail.
-  Always asks: Browser. Everything else follows your permission, Review changes.").
+  Always asks: Browser. Everything else follows your permission, Show me first.").
 - In a [space](write-and-plan.md#spaces-was-projects), **Ask a bot** sends an agent off to do something on the side, and what
   it reports comes back into the thread.
 
@@ -80,7 +80,7 @@ the launcher (Ctrl+K).
 - **The Filter panel** chooses where to look: **Needs you**, **Today**, **This week**, **Everything**, then each app.
 - **The toolbar** chooses who did it: **All**, **Mobius**, **You**, or **Can't undo** (sending, paying, deleting and
   running commands).
-- It reads the same log as **Settings › Approvals and safety › Activity**, which stays on this computer.
+- It reads the same log as **Settings › What Mobius can do › Activity**, which stays on this computer.
 
 ## Changes
 
