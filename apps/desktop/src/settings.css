@@ -353,6 +353,15 @@
 .voice-speed > .btn { flex: none; }
 .voice-box-row .device-voice { display: flex; align-items: center; gap: var(--sp-3); }
 .voice-box-row .device-voice > p { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+/* Takes of a new voice: the card is heard when pressed, with Keep beside it. */
+.voice-takes { display: flex; flex-direction: column; gap: var(--sp-2); }
+.voice-take { flex-direction: row; align-items: center; gap: var(--sp-2); }
+.voice-take > .btn { position: relative; flex: none; }
+.voice-take-hear { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.voice-take-hear::before { content: ''; position: absolute; inset: 0; }
+.voice-take-hear:focus-visible { outline: none; }
+.voice-takes-making { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+.voice-ideas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
 .voice-cards-more { align-self: flex-start; }
 /* Settings most people never need, closed until asked for. */
 .settings-page .settings-fold { position: relative; border-top: var(--hairline-w) solid var(--line-soft); }

@@ -198,6 +198,8 @@ const DESIGNER: [Later; 5] = [
 /// What a new voice reads for Nano to copy, the line the base voices were made from: about eight seconds, with a list
 /// and a question in it.
 const DESIGN_LINE: &str = "Good morning. I've looked through your calendar, and it's a quiet day: one call at eleven, then nothing until the team review at four. Shall I hold your messages until then?";
+/// What a voice just made says, so it can be judged before it is kept.
+const MADE_LINE: &str = "You have two new messages. Shall I read them to you?";
 /// A voice made here, by its name in `speakVoice`: this, then what `voice_from` or `make_voice` called it.
 const MINE: &str = "nano:mine-";
 
@@ -967,32 +969,40 @@ impl DeviceVoice {
         if let Err(e) = std::fs::create_dir_all(self.dir.join("mine")).and_then(|()| std::fs::write(&recording, wav)) {
             return failed(format!("Mobius could not save the recording: {e}"));
         }
-        self.copy_voice(&recording, &voice, &kept)
+        match self.copy_voice(&recording, &kept, "Ready.", &Value::Null) {
+            Ok(_) => json!({ "ok": true, "voice": voice }),
+            Err(error) => failed(error),
+        }
     }
 
-    /// Keeps what Nano hears in the voice of `recording` as `kept` (`voice`), and takes the recording away.
-    fn copy_voice(&self, recording: &Path, voice: &str, kept: &Path) -> Value {
+    /// Keeps what Nano hears in the voice of `recording` as `kept`, and takes the recording away. Answers with the voice
+    /// saying `line`, with these effects, as a WAV.
+    fn copy_voice(&self, recording: &Path, kept: &Path, line: &str, tune: &Value) -> Result<Vec<u8>, String> {
         let path = |p: &Path| p.to_string_lossy().into_owned();
         let heard = PathBuf::from(format!("{}.nanovoice", path(recording)));
         let said = recording.with_extension("said.wav");
         let f = |n: usize| path(&self.file_path(&NANO[n].file));
         // Speaking once in the recording makes the program describe its voice beside it.
-        let request = json!({
-            "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "speak", "text": "Ready.", "out": path(&said), "speaker": path(recording),
+        let mut request = json!({
+            "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "speak", "text": line, "out": path(&said), "speaker": path(recording),
             "nano": { "embeddings": f(0), "language": f(1), "before": f(2), "step": f(3), "after": f(4), "tokenizer": f(6), "encoder": path(&self.file_path(&NANO_ENCODER.file)) },
         });
+        if tune.as_object().is_some_and(|t| !t.is_empty()) {
+            request["tune"] = tune.clone();
+        }
         let answer = self.ask(&request);
         let made = std::fs::rename(&heard, kept);
+        let sound = std::fs::read(&said).unwrap_or_default();
         for gone in [recording, &said, &heard] {
             let _ = std::fs::remove_file(gone);
         }
         let error = match answer {
-            Ok(v) if v["ok"] == true && made.is_ok() => return json!({ "ok": true, "voice": voice }),
+            Ok(v) if v["ok"] == true && made.is_ok() => return Ok(sound),
             Ok(v) => v["error"].as_str().unwrap_or("Mobius could not hear a voice in that recording.").to_owned(),
             Err(message) => message,
         };
         let _ = std::fs::remove_file(kept);
-        failed(error)
+        Err(error)
     }
 
     /// Makes a new voice from a description in words, a different one each time it is asked: its name for `speakVoice`,
@@ -1036,11 +1046,15 @@ impl DeviceVoice {
             let _ = std::fs::remove_file(&recording);
             return failed(error);
         }
-        let mut made = self.copy_voice(&recording, &voice, &kept);
-        if made["ok"] == true {
-            made["speakTune"] = crate::voice_design::effects(describe);
+        let effects = crate::voice_design::effects(describe);
+        match self.copy_voice(&recording, &kept, MADE_LINE, &effects) {
+            Ok(sound) => {
+                use base64::Engine as _;
+                let sample = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(sound));
+                json!({ "ok": true, "voice": voice, "speakTune": effects, "sample": sample })
+            }
+            Err(error) => failed(error),
         }
-        made
     }
 
     /// Forgets a voice made here, from a recording or a description. Any other voice is left alone.
@@ -1386,8 +1400,13 @@ mod tests {
         let describe = std::env::var("MOBIUS_DESCRIBE").unwrap_or_else(|_| "a masked villain, deep, slow and menacing".into());
         let started = Instant::now();
         let made = voice.make_voice(&describe);
-        eprintln!("made in {:.1} s: {made}", started.elapsed().as_secs_f32());
+        eprintln!("made in {:.1} s: {}", started.elapsed().as_secs_f32(), made["error"]);
         assert_eq!(made["ok"], true, "{made}");
+        if let Some(out) = std::env::var_os("MOBIUS_SAMPLE_OUT") {
+            use base64::Engine as _;
+            std::fs::write(out, base64::engine::general_purpose::STANDARD.decode(made["sample"].as_str().unwrap().rsplit(',').next().unwrap()).unwrap()).unwrap();
+        }
+        assert!(made["sample"].as_str().unwrap().len() > 50_000, "it can be heard before it is kept");
         assert_eq!(std::fs::read_dir(dir.path().join("mine")).unwrap().count(), 1, "only the voice is kept");
         voice.set_tune(&made["speakTune"]);
         let said = voice.speak("Your meeting moved to three, so there is time for lunch.", made["voice"].as_str().unwrap(), 1.0);

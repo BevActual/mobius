@@ -1,8 +1,10 @@
 import { startWordCanListen } from '../composer/start-word';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type MyVoice, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { RecordedVoice } from './RecordedVoice';
+import { VoiceTakes } from './VoiceTakes';
+import { voiceTakes } from './voice-takes';
 import { Fold, VoiceCards, type VoiceCard } from './VoicePicker';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
@@ -122,35 +124,46 @@ async function keepMade(onChange: Change, mine: readonly MyVoice[], made: string
   return kept;
 }
 
-/** A new voice, from a description or a recording. With the voice maker set up, a description makes one from nothing;
- * without it, the closest of Mobius's voices is tuned to fit, and the maker is offered. */
+/** Descriptions to start from: what is on the button, and what it asks for. */
+const IDEAS: ReadonlyArray<{ name: string; asks: string }> = [
+  { name: 'Calm narrator', asks: 'A calm man in his forties, deep and warm, reading slowly' },
+  { name: 'Bright friend', asks: 'A bright young woman, friendly and quick, close to laughing' },
+  { name: 'Old storyteller', asks: 'An old wizard, gentle and a bit husky, telling a story' },
+  { name: 'Masked villain', asks: 'A masked villain, very deep, slow and menacing' },
+];
+
+/** A new voice, from a description or a recording. With the voice maker set up, a description makes a few takes from
+ * nothing to choose from; without it, the closest of Mobius's voices is tuned to fit, and the maker is offered. */
 function NewVoice({ mine, onChange }: { mine: readonly MyVoice[]; onChange: Change }) {
-  const [description, setDescription] = useState('');
-  const [made, setMade] = useState<string | null>(null);
-  const [making, setMaking] = useState(false);
+  const { asked, making } = useSyncExternalStore(voiceTakes.subscribe, voiceTakes.get);
+  const [description, setDescription] = useState(asked);
+  const [tuned, setTuned] = useState<string | null>(null);
   const [encoder] = useDeviceModel('nano-encoder');
   const [designer] = useDeviceModel('designer');
   const closest = async () => {
     const r = await window.mobius.voice?.design?.(description.trim()).catch(() => null);
     if (r?.ok) onChange({ speakWith: 'device', speakVoice: r.speakVoice, speakTune: r.speakTune, ...(r.speakSpeed ? { speakSpeed: r.speakSpeed } : {}) });
-    setMade(!r ? 'Making a voice from a description is not available here.' : r.ok ? r.summary : r.error);
+    setTuned(!r ? 'Making a voice from a description is not available here.' : r.ok ? r.summary : r.error);
   };
-  const fresh = async () => {
-    const asked = description.trim();
-    setMaking(true);
-    setMade('Making your voice. This takes about a minute, and Mobius can’t speak meanwhile.');
-    const r = await window.mobius.voice?.make?.(asked).catch(() => null);
-    const kept = r?.ok ? await keepMade(onChange, mine, r.voice, asked, r.speakTune) : null;
-    setMaking(false);
-    setMade(kept ? `Saved as “${kept}”. Press Make again for another take.` : (r && !r.ok && r.error) || 'Mobius could not make that voice.');
+  const make = () => {
+    if (!description.trim() || making > 0) return;
+    setTuned(null);
+    void (designer?.state === 'ready' ? voiceTakes.make(description.trim()) : closest());
   };
   return (
     <div className="voice-box" data-testid="new-voice">
-      <form className="voice-box-ask" onSubmit={(e) => { e.preventDefault(); if (description.trim() && !making) void (designer?.state === 'ready' ? fresh() : closest()); }}>
+      <form className="voice-box-ask" onSubmit={(e) => { e.preventDefault(); make(); }}>
         <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm man, deep and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
-        <button type="submit" className="btn" disabled={making || !designer || !description.trim()}>Make</button>
+        <button type="submit" className="btn" disabled={making > 0 || !designer || !description.trim()}>Make</button>
       </form>
-      {made && <p className="srow-text" role="status">{made}</p>}
+      {!description && (
+        <div className="voice-ideas" role="group" aria-label="Ideas">
+          <span className="srow-text" aria-hidden="true">Try</span>
+          {IDEAS.map((i) => <button key={i.name} type="button" className="link-btn" onClick={() => setDescription(i.asks)}>{i.name}</button>)}
+        </div>
+      )}
+      {tuned && <p className="srow-text" role="status">{tuned}</p>}
+      <VoiceTakes onKeep={(take, words) => keepMade(onChange, mine, take.voice, words.split(/[,.;]/)[0]!, take.tune)} />
       {designer && designer.state !== 'ready' && designer.available && <BoxRow name="Make brand new voices"><DeviceModelSetup model="designer" name="the voice maker" /></BoxRow>}
       {encoder?.state === 'ready'
         ? <RecordedVoice onVoice={(voice, called) => void keepMade(onChange, mine, voice, called)} />

@@ -637,30 +637,47 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
   await expect(box().getByRole('alert')).toContainText('too little talking');
 });
 
-test('a brand new voice from a description is kept with its effects, and another take is kept beside it', async () => {
+test('a brand new voice from a description: three takes to hear, and only the one kept is saved', async () => {
   const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as { speakVoice?: string; speakTune?: unknown; myVoices?: { name: string }[] };
   const box = () => page().getByTestId('new-voice');
   const voice = (name: string) => page().getByRole('radio', { name, exact: true });
   await start([]);
-  // The voice maker is 1.4 GB, so its answers are made up: one that fails, then two voices.
+  // The voice maker is 1.4 GB, so its answers are made up: one that fails, then a voice each time.
   await shell().evaluate(() => {
     const voice = window.mobius.voice!;
+    const seen = window as unknown as { forgot: string[] };
+    seen.forgot = [];
     let take = 0;
+    const silence = `data:audio/wav;base64,${btoa(String.fromCharCode(82, 73, 70, 70, 36, 62, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 128, 62, 0, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 62, 0, 0) + '\0'.repeat(15_872))}`;
     voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 });
-    voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 } });
+    voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 }, sample: silence });
+    voice.forget = (gone) => { seen.forgot.push(gone); return Promise.resolve({ ok: true }); };
   });
   await openSettings();
   await go('Models', 'Speaking');
   await voice('Mobius').check();
-  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
+  await box().getByRole('button', { name: 'Masked villain' }).click();
+  await expect(box().getByRole('textbox', { name: 'Describe a voice' })).toHaveValue(/^A masked villain/);
   const make = box().getByRole('button', { name: 'Make' });
   await make.click();
   await expect(box().getByText('The computer ran out of memory.')).toBeVisible();
   await make.click();
+  await expect(box().getByRole('button', { name: 'Keep take 3' })).toBeVisible();
+  await expect(box().getByRole('alert')).toHaveCount(0);
+  // Hearing one saves nothing.
+  await box().getByRole('button', { name: 'Hear take 2' }).click();
+  await expect(box().locator('.voice-take[data-playing]')).toContainText('Take 2');
+  expect(saved()).toMatchObject({ speakVoice: 'mobius' });
+  await box().getByRole('button', { name: 'Keep take 2' }).click();
   await expect(voice('A masked villain')).toBeChecked();
-  await make.click();
+  await expect(box().getByText('Kept as A masked villain')).toBeVisible();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:mine-0a3', speakTune: { mask: 0.7 }, myVoices: [{ name: 'A masked villain' }] });
+  // Another can be kept beside it, and starting over takes away only the one nobody kept.
+  await box().getByRole('button', { name: 'Keep take 3' }).click();
   await expect(voice('A masked villain 2')).toBeChecked();
-  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:mine-0a3', speakTune: { mask: 0.7 }, myVoices: [{ name: 'A masked villain' }, { name: 'A masked villain 2' }] });
+  await make.click();
+  await expect(box().getByRole('button', { name: 'Keep take 3' })).toBeVisible();
+  expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a2']);
 });
 
 test('search at the top of the sidebar finds settings by their old names too', async () => {
