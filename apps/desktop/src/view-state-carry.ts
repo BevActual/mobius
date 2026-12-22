@@ -1,14 +1,15 @@
 /**
  * The window's view state (open tabs, layout, pane widths, hidden calendars) lives in the web view's own storage, which
- * belongs to one web engine: moving the interface from WebView2 to Chromium starts with it empty. So a copy is kept in
- * the profile's data folder (`uiState`), refreshed as it changes, and brought back when this engine's storage has none
- * or the other engine wrote the copy last (so switching back, or falling back, keeps what was opened there).
+ * belongs to one web engine: moving the interface to another starts with it empty. So a copy is kept in the profile's
+ * data folder (`uiState`), refreshed as it changes, and brought back when this engine's storage has none or another
+ * engine wrote the copy last. On Windows that is someone who used WebView2 up to 0.1.44, which could still be chosen.
  */
 
 /** The key in the copy saying which engine wrote it. Not a view state key: it never goes into storage. */
 export const WRITTEN_BY = '__engine';
 
-/** Which web engine this window runs in: WebView2 says Edg/ in its user agent; Mobius's Chromium does not. */
+/** Which web engine this window runs in: WebView2 (0.1.44 and before) says Edg/ in its user agent;
+ * Mobius's Chromium does not. */
 export function engineOf(userAgent: string): string {
   return userAgent.includes(' Edg/') ? 'webview2' : userAgent.includes(' Chrome/') ? 'chromium' : 'webkit';
 }

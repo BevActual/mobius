@@ -89,8 +89,8 @@ const tools = {
         }
       }
       const port = await freePort();
-      const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, MOBIUS_UI_ENGINE: 'webview' };
-      if (userData) Object.assign(env, { MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview') });
+      const env = { ...process.env, MOBIUS_REMOTE_DEBUGGING_PORT: String(port) };
+      if (userData) Object.assign(env, { MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData });
       else { delete env.MOBIUS_TEST; delete env.MOBIUS_USER_DATA; }
       if (!a.visible) env.MOBIUS_HIDE_WINDOW = '1'; else delete env.MOBIUS_HIDE_WINDOW;
       if (a.modelUrl) Object.assign(env, { MOBIUS_AGENT_URL: a.modelUrl, MOBIUS_AGENT_MODEL: a.model ?? 'fake-model' });
@@ -98,6 +98,9 @@ const tools = {
       let browser = null;
       for (const until = Date.now() + 30_000; Date.now() < until && !browser && child.exitCode === null;) {
         await wait(150);
+        // The window's page is in a Chromium profile of its own: Playwright sees it only if it is there when it connects.
+        const open = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
+        if (!open.some((p) => p.url.includes('tauri.localhost'))) continue;
         browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
       }
       if (!browser) { child.kill(); throw new Error('Mobius did not open its window.'); }

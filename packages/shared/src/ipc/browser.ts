@@ -20,7 +20,7 @@ export interface BrowserTabState {
   driver?: 'reading' | 'mobius' | 'yours' | null;
   /** How much the page is scaled (1 is its own size). Only the Tauri shell sets it. */
   zoom?: number;
-  /** The page is playing sound. Only WebView2 reports it; Chromium pages say false. */
+  /** The page is playing sound. No engine reports it yet, so it is always false. */
   audible?: boolean;
   /** The person silenced the page. */
   muted?: boolean;
@@ -31,7 +31,7 @@ export interface BrowserTabState {
 }
 
 /** Another screen for a page: its width in CSS pixels (200 to 3840) and what `prefers-color-scheme` answers. Only
- * WebView2 (Windows) applies it to the page; elsewhere the tab keeps it and the page is unchanged. */
+ * Chromium (Windows) applies it to the page; elsewhere the tab keeps it and the page is unchanged. */
 export interface BrowserEmulation {
   width?: number | null;
   colorScheme?: 'light' | 'dark' | null;

@@ -79,10 +79,8 @@ Escape, Close or a click outside closes it. Only the peek page is drawn while it
 as a dimmed picture taken just before. The shell routes the links and places the page (`browser.peek`,
 `browser.keepPeek`, `surface.setPeekBounds`).
 
-Known gap: on WebView2 a pinned tab's link to another site is still asked for twice (the tab's request leaves before
-the shell cancels it, then the peek loads it fresh, without the referer). The fix is to catch the click in the page
-before it becomes a navigation; it is planned as its own shell change. Shift+click peeks on Windows only, and on Linux
-pinned-tab links open in the tab.
+Peeks are on Windows: with the system web views of macOS and Linux, a pinned tab's links open in the tab and Shift+click
+opens a new tab.
 
 ## Camera, microphone and more (2026-12-16)
 
@@ -92,7 +90,7 @@ A page that asks to use the camera, microphone, screen, location or notification
 - **Allow this time.** The site may use it while the tab stays on that site. Leaving the site or closing the tab takes it back. Chromium keeps every grant it is given, so the engine sets the grant back to asking.
 - **Don't allow.** Refuses this once.
 
-The host decides (`crates/mobius-host/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (WebView2 or WebKitGTK) still refuses everything.
+The host decides (`crates/mobius-host/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
 
 ## Later
 

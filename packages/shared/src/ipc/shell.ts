@@ -259,18 +259,6 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
   }
 }
 
-export type UiEngineChoice = 'auto' | 'chromium' | 'webview';
-/** What draws Mobius's window: the choice, what this run uses, and whether Chromium failed and it fell back. */
-export interface UiEngineState {
-  choice: UiEngineChoice;
-  running: 'chromium' | 'webview';
-  fellBack: boolean;
-  chromiumByDefault: boolean;
-  available: boolean;
-  /** Whether Chromium draws with the GPU this start; null before it starts (older shells leave it out). */
-  gpu?: boolean | null;
-}
-
 export interface AboutInfo {
   app: string;
   /** The web engine that shows pages, e.g. "Chromium 156" or the system web view. */
@@ -478,10 +466,9 @@ export interface ShellBridge {
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
   };
-  /** Which web engine draws Mobius's own window, from the next start (Settings › General). */
+  /** Whether Chromium draws with the GPU this start (Windows); null before it starts, and on macOS and Linux. */
   uiEngine?: {
-    get(): Promise<UiEngineState>;
-    set(choice: UiEngineChoice): Promise<UiEngineState>;
+    get(): Promise<{ gpu: boolean | null }>;
   };
   /** Mobius as the default browser (Windows), and links other programs hand it. */
   defaultBrowser?: {
@@ -495,7 +482,8 @@ export interface ShellBridge {
   };
   /**
    * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
-   * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.
+   * carries over when the interface moves to another web engine, whose storage starts empty (on Windows, WebView2 up to
+   * 0.1.44 to Chromium).
    */
   uiState?: {
     save(state: Record<string, string>): Promise<void>;

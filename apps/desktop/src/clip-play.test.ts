@@ -17,12 +17,12 @@ describe('windowPlays', () => {
     // A window whose Chromium says it plays everything (as ours does, with or without the GPU).
     (globalThis as { document?: unknown }).document = { createElement: () => ({ canPlayType: () => 'probably' }) };
     try {
-      noteEngine({ running: 'chromium', gpu: false });
+      noteEngine({ gpu: false });
       expect(windowPlays('Holiday.mp4')).toBe(false);
       expect(windowPlays('voice.m4a')).toBe(true);
-      noteEngine({ running: 'chromium', gpu: true });
+      noteEngine({ gpu: true });
       expect(windowPlays('Holiday.mp4')).toBe(true);
-      noteEngine({ running: 'webview', gpu: null });
+      noteEngine({ gpu: null });
       expect(windowPlays('Holiday.mp4')).toBe(true);
     } finally {
       (globalThis as { document?: unknown }).document = was;

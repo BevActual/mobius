@@ -54,11 +54,8 @@ jobs:
   # The suite is split by file across six machines that run at once, so a full run takes about a sixth as long.
   # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
   # 45-minute globalTimeout, with 22 to 27 tests not run.)
-  # The six run with Chromium drawing Mobius's own window, as it does for a person (since 0.1.38). A seventh machine
-  # checks the fallback Mobius still ships, the system web view drawing it (MOBIUS_UI_ENGINE=webview), with a few files that
-  # between them start it, change its settings, use its windows and edit documents.
   shard:
-    name: ${{ matrix.shard == 'webview' && 'e2e on WebView2' || format('e2e shard {0}/6', matrix.shard) }}
+    name: e2e shard ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
@@ -66,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, webview]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -128,9 +125,7 @@ jobs:
           $data = Join-Path $env:RUNNER_TEMP 'mobius-probe'
           New-Item -ItemType Directory -Force $data | Out-Null
           $env:MOBIUS_TEST = '1'; $env:MOBIUS_USER_DATA = $data; $env:MOBIUS_HIDE_WINDOW = '1'
-          $env:MOBIUS_UI_ENGINE = '${{ matrix.shard == 'webview' && 'webview' || 'cef' }}'
-          if ($env:MOBIUS_UI_ENGINE -eq 'cef') { $env:MOBIUS_REMOTE_DEBUGGING_PORT = '9555' } else { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9555' }
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $data 'webview'
+          $env:MOBIUS_REMOTE_DEBUGGING_PORT = '9555'
           $p = Start-Process -FilePath target\debug\mobius-shell.exe -PassThru -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'probe-err.log')
           $start = Get-Date; $up = $false
           while (((Get-Date) - $start).TotalSeconds -lt 120 -and -not $p.HasExited) {
@@ -138,7 +133,6 @@ jobs:
           }
           $secs = [math]::Round(((Get-Date) - $start).TotalSeconds, 1)
           Write-Host "debugging port up: $up after $secs s; shell exited: $($p.HasExited) (code $($p.ExitCode))"
-          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object | ForEach-Object { Write-Host "web view processes: $($_.Count)" }
           # A shell that quits at once with 0xC0000135 could not find a DLL: say what is beside it and what it needs.
           if ($p.HasExited -and $p.ExitCode -eq -1073741515) {
             Write-Host "beside the shell: $((Get-ChildItem target\debug -Filter *.dll | ForEach-Object Name) -join ', ')"
@@ -147,24 +141,16 @@ jobs:
             if ($dumpbin) { & $dumpbin.FullName /nologo /dependents target\debug\mobius-shell.exe }
           }
           Get-Content (Join-Path $env:RUNNER_TEMP 'probe-err.log') -ErrorAction SilentlyContinue | Select-Object -First 40
-          $rt = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
-          Write-Host "WebView2 runtime: $($rt.pv)"
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "browser process: $($_.ProcessId) $($_.CommandLine)" }
-          $ids = (Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Id
-          Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess } | ForEach-Object { Write-Host "listening: $($_.LocalAddress):$($_.LocalPort) (process $($_.OwningProcess))" }
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           # mobius-shell too: Chromium's own processes are copies of it.
-          Get-Process mobius-shell, msedgewebview2, mobius-cored -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process mobius-shell, mobius-cored -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Run the end-to-end suite (this machine's share)
         working-directory: apps/desktop
         env:
           MOBIUS_SHELL: tauri
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-          MOBIUS_UI_ENGINE: ${{ matrix.shard == 'webview' && 'webview' || 'cef' }}
-        run: |
-          if ('${{ matrix.shard }}' -eq 'webview') { npx playwright test e2e/shell.spec.ts e2e/settings.spec.ts e2e/live-text.spec.ts e2e/notes.spec.ts }
-          else { npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }} }
+        run: npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }}
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
