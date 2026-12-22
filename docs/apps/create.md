@@ -292,7 +292,7 @@ library and for adjusting photos.
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
 - The top bar has four places to work, each with its own tools. **Draw**: **Brush** (**B**), **Eraser** (**E**),
-  **Smudge**, **Liquify**, **Clone stamp**, **Healing brush**, **Gradient**, **Paint bucket**, **Text** and
+  **Smudge**, **Liquify**, **Retouch** (the **Healing brush** and the **Clone stamp**), **Gradient**, **Paint bucket**, **Text** and
   **Eyedropper** (**I**, or hold Alt while painting). **Select**: picking a part, moving it, filling it, cutting it out.
   **Adjust**: filters, adjustment layers and clipping. **Image**: turning, flipping, sizing and animation. A tool's key
   goes to its place by itself; hold Space to move the picture about (or **H** for the hand).

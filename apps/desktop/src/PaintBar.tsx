@@ -55,8 +55,12 @@ export function PaintBar({ part, onPart, tool, add, name, has, act, clipped, lif
     { label: 'Select all', keys: 'Ctrl+A', run: act.all.run }, { label: 'Deselect', keys: 'Ctrl+D', disabled: act.none.off ?? false, run: act.none.run },
     { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: act.again.off ?? false, run: act.again.run }, { label: 'Invert selection', keys: 'Ctrl+Shift+I', run: act.invert.run },
   ];
+  // The two that mend a picture stand behind one icon, which shows the one in hand.
+  const mends = [tool('heal'), tool('clone')], mending = mends.find((t) => t.pressed);
+  const retouch: BarTool = { label: 'Retouch', title: 'Retouch: the healing brush (J) and the clone stamp (S)', icon: (mending ?? mends[0]!).icon, pressed: !!mending,
+    menu: mends.map((t, i) => ({ label: t.label, icon: t.icon, keys: i === 0 ? 'J' : 'S', checked: t.pressed ?? false, run: t.run! })) };
   const groups: Record<PaintPart, BarTool[][]> = {
-    draw: [['brush', 'eraser', 'smudge', 'liquify', 'clone', 'heal'].map(tool), ['gradient', 'bucket', 'text'].map(tool), [tool('picker')]],
+    draw: [[...['brush', 'eraser', 'smudge', 'liquify'].map(tool), retouch], ['gradient', 'bucket', 'text'].map(tool), [tool('picker')]],
     select: [['select', 'wand', 'move'].map(tool),
       [{ label: 'Selection', name: 'Selection: all, none, invert', title: 'Select all, none, or everything else', icon: ICONS.all, menu: selection }],
       [does('fill', 'Fill with color', 'Fill with the brush color (Alt+Backspace)', tool('bucket').icon), does('describe', 'Generative fill…', 'Fill the selection with what you describe, or remove what is there', ICONS.fill),

@@ -657,7 +657,7 @@ export async function choose(scope: Locator, name: string, option: string): Prom
 export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
 export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
 /** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
-const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
+const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
 /** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
 export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
   const bar = shell.locator('.one-bar');
