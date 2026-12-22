@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, removeTestData, runInPage, runTool, startFixture, views, type Fixture, type Launched } from './harness';
+import { launch, removeTestData, runInPage, barTools, runTool, startFixture, views, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -283,6 +283,7 @@ test('a vault locked with a key file as well opens only with both', async () => 
   // The settings name where the key file is; it is never in the workspace.
   expect(fs.readFileSync(path.join(userData, 'passwords.json'), 'utf8')).toContain('Home.keyx');
 
+  await expect(barTools(shell()).getByRole('button', { name: 'Lock the vault' })).toBeVisible();
   await runTool(shell(), 'Lock the vault');
   const unlock = view().getByRole('form', { name: 'Unlock' });
   const keyGroup = unlock.getByRole('group', { name: 'Key file' });
