@@ -77,4 +77,16 @@ test('a web page is told the theme chosen, as the interface is', async () => {
   await expect.poll(dark).toBe('true');
   await choose('light');
   await expect.poll(dark).toBe('false');
+  // A page opened after the choice is told as well, and one shown in its own colours (Code's preview) keeps them.
+  const tab = await shell.evaluate((url) => window.mobius.browser!.open(url), fixture.origin + '/');
+  await expect.poll(async () => (await views(app)).find((v) => v.visible)?.id).toBe(tab);
+  const emulate = (emulation: { colorScheme?: 'dark' }) => shell.evaluate(([id, emulation]) => window.mobius.browser!.emulate!(id!, emulation), [tab, emulation] as const);
+  await expect.poll(dark).toBe('false');
+  await emulate({ colorScheme: 'dark' });
+  await expect.poll(dark).toBe('true');
+  await choose('cool');
+  await choose('light');
+  await expect.poll(dark).toBe('true');
+  await emulate({});
+  await expect.poll(dark).toBe('false');
 });

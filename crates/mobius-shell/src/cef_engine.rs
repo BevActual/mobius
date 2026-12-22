@@ -77,6 +77,8 @@ mod chromium {
         /// What the tab was told while it had no page yet: its zoom level and whether it is muted, given to the page when it is made.
         pub zoom_level: Option<f64>,
         pub muted: Option<bool>,
+        /// Seen in dark or in light whatever Mobius's theme is (Code's preview offers it).
+        pub dark: Option<bool>,
         /// The page has finished loading once.
         pub loaded: bool,
         /// A private tab: its page is made in the private request context (`Shared::private`).
@@ -747,6 +749,7 @@ mod chromium {
                         if let Some(muted) = state.muted.take() {
                             host.set_audio_muted(i32::from(muted));
                         }
+                        interface::tell_scheme(&self.shared, &host, state.dark);
                     }
                 }
                 // A page asking what it may do is told "denied", not "ask me", except for what the person is asked about.
@@ -1189,9 +1192,6 @@ mod chromium {
         let mut private = lock(&shared.private);
         if private.is_none() {
             *private = request_context_create_context(Some(&RequestContextSettings::default()), None::<&mut RequestContextHandler>);
-            if let Some(context) = private.as_ref() {
-                interface::set_scheme(context, interface::chosen_dark(shared));
-            }
         }
         private.clone()
     }
@@ -2142,6 +2142,23 @@ impl Engine for CefEngine {
             self.shared.ui(move || {
                 if let Some(host) = browser.host() {
                     host.set_zoom_level(level);
+                }
+            });
+        }
+    }
+
+    // The width is the page's real width (Browser lays the page out that wide), so only the colours are left to tell.
+    fn emulate(&self, tab: &str, emulation: mobius_browser::tabs::Emulation) {
+        use cef::ImplBrowser;
+        let own = emulation.scheme.map(|scheme| scheme == mobius_browser::tabs::Scheme::Dark);
+        if let Some(state) = lock(&self.shared.tabs).get_mut(tab) {
+            state.dark = own;
+        }
+        if let Some(browser) = chromium::with_browser(&self.shared, tab, Clone::clone) {
+            let shared = self.shared.clone();
+            self.shared.ui(move || {
+                if let Some(host) = browser.host() {
+                    interface::tell_scheme(&shared, &host, own);
                 }
             });
         }
