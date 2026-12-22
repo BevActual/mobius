@@ -1,0 +1,54 @@
+# Ease: setting Mobius up and changing it
+
+Andrew, 22 December 2026: make Mobius more Apple-like in presentation and ease of use, with a way to show people how to set up and change things, and make everything more modern and intuitive.
+
+Status: proposed. The new look (coloured app icons, one left panel) waits for Andrew's choice. The drawings are in the project's shared folder under `design/ease/`. They are drawings, not working screens.
+
+This was ranked from screenshots of the dev preview, the 18 December settings audit, and what the Builder and Apps lead know from the code. Nobody new to Mobius has been watched using it yet.
+
+## Rules
+
+1. One question per screen, with a good answer already picked where there is one.
+2. Say what a thing does, not what we call it. Our own words (gateway, fallback, connector) live under Advanced.
+3. Show the work first. Help, notices and rarely used controls wait until asked for.
+4. One way to do each main thing on screen; other ways can stay as keys and menus.
+5. Anything set up once can be changed in the same words, in Settings, in Guide, or by asking Mobius.
+
+## What to fix, in order
+
+| # | Problem | Change | Builds it |
+| --- | --- | --- | --- |
+| 1 | First run asks for approval level and a model on one page, before anything works. Mail, calendar, look and Chrome import are never offered. | Setup in six screens: welcome, look, bring your things, AI, how Mobius works with you, ready. Every step after the welcome can be passed over, and setup can be opened again from Guide. | Builder |
+| 2 | Nothing shows how to change things after setup. | Guide: a page of short tasks, each opening the real place. It grows out of Learn, so there is one help, not two. | Builder |
+| 3 | Settings has over 20 sections, several named in our words. Choosing an AI is spread over Accounts, Models and Gateways. | Fewer sections in plain words; one AI model page, with gateways and per-task models under Advanced. | Builder |
+| 4 | Most apps open empty. | A real example or a few templates on first open, marked as an example and removable in one step. | Apps lead |
+| 5 | Home leads with notices, and shows running work twice. | Needs you, then Today, then one message box. Notices show once, below. | Builder |
+| 6 | The left side stacks two framed panels, each with its own heading and search. | One panel: open tabs, then the current app's own list. | Builder, then Apps lead per app |
+| 7 | Every app icon is the same grey line drawing, so finding one means reading. | A colour tile per app, in the launcher, tabs and Settings. | Builder |
+| 8 | Features live in different places from app to app, and some icon buttons have no words. | Main tools get words; switches in status lines move to Settings. | Apps lead |
+| 9 | Mobius can't be told to change every setting. | "Make the text bigger" works for any safe setting, shown as a change to keep or discard. Approval level, privacy and accounts are never changed this way. | Builder |
+
+Items 1 to 5, 8 and 9 don't depend on the new look. Items 6 and 7 do.
+
+## Plain words
+
+| Today | Proposed |
+| --- | --- |
+| Models, Gateways, Model Plans | AI model |
+| Approvals and safety | What Mobius can do |
+| Memory | What Mobius remembers |
+| Ask each time | Ask me first |
+| Review changes | Show me, then I decide |
+| Auto | Work on its own |
+
+Settings search keeps finding the old words.
+
+## What stays
+
+Tabs on the left, Word-style tabs for document apps, the three layout families, neutral colours for controls, the uncoloured Mobius mark, and the dashed edge on what Mobius suggests. The drawings leave out the tool rows on Home and Mail to show the idea; whether those apps lose theirs is a separate choice.
+
+## Before building setup
+
+- The AI step may only say a plan was found when Mobius has checked it is signed in, and must give the real download size for a local model.
+- Mail, calendar and Chrome import use the existing account and import screens; setup only opens them.
+- Existing users never see setup by surprise.
