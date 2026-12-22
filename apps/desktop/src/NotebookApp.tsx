@@ -6,8 +6,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { BarsPreview } from './StartChoices';
+import { NOTEBOOK_STARTS } from './notebook-starts';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
@@ -106,7 +108,8 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   if (!notes.page || !path) {
     return (
       <section className="notebook-view notebook-empty-view" aria-label="Notebook">
-        <EmptyState waiting={!notes.arrived} app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases and sheets, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState waiting={!notes.arrived} app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases and sheets, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }}
+          starts={NOTEBOOK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <BarsPreview bars={s.bars} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: s.content }, NOTEBOOK_WORDS.defaultGroup ?? 'Notebooks') }))} />
       </section>
     );
   }

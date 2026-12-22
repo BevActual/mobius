@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { CARD_STARTS, DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines, workedOut } from './starts';
 import { parseDeck, parseTheme } from './slides-format';
 import { itemsOf, parseDeck as parseCards, startedDeck, writeDeck } from './cards-format';
+import { chartOf, parseNotebook, serializeNotebook } from './code-notebook';
+import { HOME_STARTS } from './home-starts';
+import { NOTEBOOK_STARTS } from './notebook-starts';
+import { parseHome, writeHome } from './rooms-format';
+import { onPiece } from './rooms-furniture';
+import { roomsOf } from './rooms-plan';
 import { fillTemplate } from './docs-view';
 
 describe('what a first one can start from', () => {
@@ -60,6 +66,26 @@ describe('what a first one can start from', () => {
       expect(got.deck.cards).toHaveLength(s.cards.length);
       expect(itemsOf(got.deck)).toHaveLength(s.cards.length);
       for (const c of got.deck.cards) expect(!!c.back || /\{\{c1::/.test(c.front), c.front).toBe(true);
+    }
+  });
+
+  it('makes homes whose rooms close and are all named, read back as written, with nothing standing in anything else', () => {
+    for (const { name, home } of HOME_STARTS) {
+      const got = parseHome(writeHome(home));
+      if (!('home' in got)) throw new Error(got.problem);
+      expect(writeHome(got.home)).toBe(writeHome(home));
+      const rooms = roomsOf(home, 'l1');
+      expect(rooms.map((r) => r.label?.name).sort(), name).toEqual(home.rooms.map((r) => r.name).sort());
+      const solid = home.furniture.filter((f) => f.kind !== 'rug');
+      for (const a of solid) for (const b of solid) if (a !== b) expect(onPiece(a, b.at), `${name}: ${b.kind} in ${a.kind}`).toBe(false);
+    }
+  });
+
+  it('makes notebooks Jupyter could have written, each with a chart to draw', () => {
+    for (const s of NOTEBOOK_STARTS) {
+      const nb = parseNotebook(s.content)!;
+      expect(JSON.parse(serializeNotebook(nb))).toEqual(JSON.parse(s.content));
+      expect(nb.cells.filter((c) => chartOf(c)), s.name).toHaveLength(1);
     }
   });
 });

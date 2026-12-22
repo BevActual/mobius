@@ -61,3 +61,13 @@ export function FormPreview({ title, questions }: { title: string; questions: re
     </span>
   );
 }
+
+/** A small chart, for what a notebook draws. */
+export function BarsPreview({ bars }: { bars: readonly number[] }) {
+  return <span className="starts-item-bars">{bars.map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}</span>;
+}
+
+/** A picture kept as SVG text (a home's plan), whole. */
+export function SvgPreview({ svg }: { svg: string }) {
+  return <span className="starts-item-svg"><img alt="" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} /></span>;
+}
