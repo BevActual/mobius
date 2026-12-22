@@ -1,5 +1,5 @@
 import { startWordCanListen } from '../composer/start-word';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_VOICES, isVoiceUrl, type DeviceModel, type DeviceVoiceStatus, type ListenModel, type ListenWith, type MyVoice, type PreferencesSettings, type NanoBaseVoice, type SpeakMood, type SpeakTune, type SpeakWith } from '@mobius/shared';
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
@@ -40,6 +40,11 @@ const MODELS: ReadonlyArray<{ id: ListenModel; label: string }> = [
   { id: 'small.en', label: 'Whisper small' },
   { id: 'parakeet-v3', label: 'Most accurate (Parakeet)' },
 ];
+
+/** A choice in the voice box, named on the left like its sliders. */
+function BoxRow({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="voice-box-row"><span className="ui-slider-name" aria-hidden="true">{name}</span><div className="voice-box-pick">{children}</div></div>;
+}
 
 /** The listener's own name, as Settings shows it. */
 export const listenerName = (model: ListenModel): string => (model === 'parakeet-v3' ? 'Parakeet' : model === 'moonshine' ? 'Moonshine' : 'Whisper');
@@ -120,29 +125,29 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
   const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k))) as SpeakTune);
   return (
     <div className="voice-box" data-testid="voice-box">
-      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (description.trim()) void describe(); }}>
+      <form className="voice-box-ask" onSubmit={(e) => { e.preventDefault(); if (description.trim()) void describe(); }}>
         <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm man, deep and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
         <button type="submit" className="btn" disabled={!description.trim()}>Make it</button>
       </form>
       {made && <p className="srow-text" role="status">{made}</p>}
       {mine.length > 0 && (
-        <div className="inline-form">
+        <BoxRow name="My voices">
           <PopUp label="My voices" value={using?.name ?? ''} options={[...(using ? [] : [{ id: '', label: 'None of mine' }]), ...mine.map((m) => ({ id: m.name, label: m.name }))]}
             onChange={(id) => { const m = mine.find((v) => v.name === id); if (m) onChange({ speakVoice: m.voice, speakTune: m.tune, speakSpeed: m.speed }); }} />
           {using && <button type="button" className="btn" onClick={() => onChange({ myVoices: mine.filter((m) => m !== using) })}>Remove {using.name}</button>}
-        </div>
+        </BoxRow>
       )}
-      <PopUp label="Base voice" value={baseVoice(voice)} options={BASE_VOICES} onChange={(speakVoice) => onChange({ speakVoice })} />
-      <PopUp label="Blend in" value={shown.blend?.with ?? 'none'} options={BLEND_WITH} onChange={(w) => { const next = { ...shown, blend: w === 'none' ? undefined : { with: w, amount: shown.blend?.amount ?? 0.4 } }; setShown(next); commit(next); }} />
+      <BoxRow name="Base voice"><PopUp label="Base voice" value={baseVoice(voice)} options={BASE_VOICES} onChange={(speakVoice) => onChange({ speakVoice })} /></BoxRow>
+      <BoxRow name="Blend in"><PopUp label="Blend in" value={shown.blend?.with ?? 'none'} options={BLEND_WITH} onChange={(w) => { const next = { ...shown, blend: w === 'none' ? undefined : { with: w, amount: shown.blend?.amount ?? 0.4 } }; setShown(next); commit(next); }} /></BoxRow>
       {shown.blend && (
         <Slider label="Blend amount" value={shown.blend.amount} min={0} max={1} step={0.05} bigStep={0.2} origin={0} reset={0.4} format={percent} ends={['A little', 'Mostly']}
           onChange={(amount) => setShown({ ...shown, blend: shown.blend && { ...shown.blend, amount } })} onCommit={(amount) => commit({ ...shown, blend: shown.blend && { ...shown.blend, amount } })} />
       )}
       {TUNE_GROUPS.map((g) => (
-        <div key={g.label} role="group" aria-label={g.label}>
-          <p className="srow-text">{g.label}</p>
+        <div key={g.label} className="voice-box-group" role="group" aria-label={g.label}>
+          <p className="voice-box-head">{g.label}</p>
           {g.label === 'Delivery' && (
-            <PopUp label="Mood" value={shown.mood ?? 'none'} options={MOODS} onChange={(m) => { const next = { ...shown, mood: m === 'none' ? undefined : m }; setShown(next); commit(next); }} />
+            <BoxRow name="Mood"><PopUp label="Mood" value={shown.mood ?? 'none'} options={MOODS} onChange={(m) => { const next = { ...shown, mood: m === 'none' ? undefined : m }; setShown(next); commit(next); }} /></BoxRow>
           )}
           {g.knobs.map((k) => (
             <Slider key={k.key} label={k.label} value={shown[k.key] ?? k.origin} min={k.min} max={k.max} step={k.step} bigStep={k.step * 4} origin={k.origin} reset={k.origin} format={k.format} ends={k.ends}
@@ -150,7 +155,7 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
           ))}
         </div>
       ))}
-      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(); }}>
+      <form className="voice-box-ask" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save(); }}>
         <input type="text" aria-label="Name this voice" value={name} placeholder="Name this voice to keep it" maxLength={40} onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="btn" disabled={!name.trim()}>{mine.some((m) => m.name === name.trim()) ? 'Replace' : 'Save voice'}</button>
       </form>

@@ -520,6 +520,47 @@ test('Models, Listening and Speaking (Voice folded in): who listens and who spea
   await expect(page().getByRole('textbox', { name: 'Voice', exact: true })).toHaveValue('Rachel');
 });
 
+test("the voice box: a voice described, tuned, saved under a name, and back with one pick after a restart", async () => {
+  // The voice's models are 400 MB, so only their state is made up here. Everything else is the real thing.
+  const ready = () => shell().evaluate(() => {
+    const voice = window.mobius.voice!;
+    voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 407_000_000 });
+  });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
+  const box = () => page().getByTestId('voice-box');
+  await start([]);
+  await ready();
+  await openSettings();
+  await go('Models', 'Speaking');
+  await choose(page(), 'Speak with', 'This computer (free)');
+  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('An old wizard, slow and a bit husky');
+  await box().getByRole('button', { name: 'Make it' }).click();
+  await expect(box().getByText('Starting from Walter', { exact: false })).toBeVisible();
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Walter');
+  await box().getByRole('slider', { name: 'Pitch', exact: true }).press('ArrowLeft');
+  await expect.poll(() => (saved().speakTune as Record<string, number>).pitch).toBeLessThan(0);
+  const tune = saved().speakTune;
+  await box().getByRole('textbox', { name: 'Name this voice' }).fill('Grandad');
+  await box().getByRole('button', { name: 'Save voice' }).click();
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('Grandad');
+  // Changing it leaves the saved one as it was.
+  await choose(page(), 'Base voice', 'Rose (woman, grandmother, warm)');
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('None of mine');
+
+  const userData = mobius!.userData;
+  await mobius!.close({ keepUserData: true });
+  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' }, userData });
+  await expect(composer()).toBeEnabled({ timeout: 15_000 });
+  await ready();
+  await openSettings();
+  await go('Models', 'Speaking');
+  await choose(page(), 'My voices', 'Grandad');
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Walter');
+  await expect.poll(() => saved().speakTune).toEqual(tune);
+  await box().getByRole('button', { name: 'Remove Grandad' }).click();
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveCount(0);
+});
+
 test('search at the top of the sidebar finds settings by their old names too', async () => {
   await start([]);
   await openSettings();
