@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - crates/mobius-voice/**
+      - scripts/voice-nano-check.mjs
       - .github/workflows/voice.yml
 
 permissions:
@@ -37,6 +38,8 @@ env:
   # Chatterbox Nano (Resemble AI, MIT) as owensong converted it to ONNX, at a fixed revision: the expressive voice.
   NANO: https://huggingface.co/owensong/chatterbox-nano-ONNX/resolve/4a66d7dab72a9e98f24b515d49a1d7a81632df2e
   NANO_GRAPHS: embed_tokens_fp16 language_model_q4f16 conditional_decoder_q4 speech_encoder_q4f16
+  # The same files as Mobius downloads them (each graph in one file), pinned in crates/mobius-host/src/voice_local.rs.
+  NANO_PUBLISHED: https://github.com/BevActual/mobius/releases/download/voice-0.5.0
   # The Studio voice's recording, which Nano speaks in (Mobius's own studio-voice-0.1.0 prerelease).
   STUDIO_REF: https://github.com/BevActual/mobius/releases/download/studio-voice-0.1.0/ref.wav
 
@@ -82,7 +85,8 @@ jobs:
           curl -sSfL -o speakers/four-speakers.wav "$SPEAKERS/0-four-speakers-zh.wav"
           curl -sSfL "$MODELS/$MOONSHINE.tar.bz2" | tar xjf -
           curl -sSfL "$TTS_MODELS/$SUPERTONIC.tar.bz2" | tar xjf -
-      # Nano is about 570 MB, so only the Linux run reads a line with it; its code is the same on all three.
+      # The conversion's own files (570 MB), for the test that describes a recording: on Linux only. All three read lines
+      # with the published files below.
       - name: Fetch Nano
         if: ${{ runner.os == 'Linux' }}
         run: |
@@ -106,6 +110,14 @@ jobs:
           answer=$(echo '{"id":1,"op":"ping"}' | "target/${{ matrix.target }}/release/${{ matrix.exe }}")
           echo "$answer"
           echo "$answer" | grep -q '"ok":true'
+      # Mobius's voice, run as Mobius runs it: the published files, one line after another, with and without
+      # listening back. Built is not the same as run, and most people are on Windows.
+      - name: Speak as Mobius does
+        run: |
+          mkdir -p "$RUNNER_TEMP/models/published" && cd "$RUNNER_TEMP/models/published"
+          for f in nano-embed_tokens_fp16.onnx nano-language_model_q4f16.onnx nano-conditional_decoder_q4.onnx nano-tokenizer.json nano-studio.nanovoice; do curl -sSfL -o "$f" "$NANO_PUBLISHED/$f"; done
+          cd "$GITHUB_WORKSPACE"
+          node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/published" "$RUNNER_TEMP/models/$MOONSHINE"
 
   build:
     if: ${{ github.event_name == 'workflow_dispatch' }}
