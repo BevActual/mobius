@@ -8823,12 +8823,14 @@ impl Bridge {
 
     /// Mobius reading or changing its own settings for the person (settings_tools.rs: only the safe ones).
     fn settings_tool(&self, tool: &str, args: &Value) -> Result<String, String> {
-        use crate::settings_tools::{Kept, READ, changed, read, split};
+        use crate::settings_tools::{Kept, READ, changed, read, split, voice};
         let (looks, prefs) = (lock(&self.appearance).get(), lock(&self.preferences).get());
         if tool == READ {
             return Ok(read(&looks, &prefs));
         }
-        let wanted = split(args)?;
+        let mut args = args.clone();
+        let said = voice(&mut args, &prefs, self.device_voice.ready(crate::voice_local::NANO_MODEL))?;
+        let wanted = split(&args)?;
         let mut done = Vec::new();
         let mut refused = Vec::new();
         for (kept, store, name, before, change) in [(Kept::Appearance, &self.appearance, "appearance", &looks, wanted.appearance), (Kept::Preferences, &self.preferences, "preferences", &prefs, wanted.preferences)] {
@@ -8849,7 +8851,7 @@ impl Bridge {
         if !refused.is_empty() {
             return Err(format!("Not changed, a value does not fit: {}. settings.read says what each can be.{}", refused.join(", "), if done.is_empty() { String::new() } else { format!(" Changed: {}", json!(done)) }));
         }
-        Ok(if done.is_empty() { "It was already set that way.".into() } else { format!("Changed: {}. The person can undo it.", json!(done)) })
+        Ok(if done.is_empty() { "It was already set that way.".into() } else { format!("Changed: {}. {said}{}The person can undo it.", json!(done), if said.is_empty() { "" } else { " " }) })
     }
 
     fn change(&self, store: &Mutex<Settings>, name: &str, change: &Value) -> Value {
