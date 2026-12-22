@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
 /// Where the program is published. It can be newer than the models: a later voice release republishes the models
 /// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
-const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.1/";
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.7.0/";
 /// Where the models added in voice 0.4.0 (Moonshine and Supertonic) are published.
 const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.4.0/";
 /// Where the files added in voice 0.5.0 (Chatterbox Nano and the Studio voice described for it) are published.
@@ -33,11 +33,11 @@ const RELEASE_0_6: &str = "https://github.com/BevActual/mobius/releases/download
 const RELEASE_0_7: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.7.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.5.1-x86_64-pc-windows-msvc.gz", "6b6776d5f478b17b4270711c296692c85478ce27f541963ee22a288e40239c6a"),
-    ("macos-aarch64", "mobius-voice-0.5.1-aarch64-apple-darwin.gz", "d9a60f9823cc6740e11bba93eed0313540c803b824c79cb6973bed0289d76132"),
+    ("windows-x86_64", "mobius-voice-0.7.0-x86_64-pc-windows-msvc.gz", "976c814094bf5ea0a834fdd2bf46a1c52b8e1e60477087d8a549f25e623d0109"),
+    ("macos-aarch64", "mobius-voice-0.7.0-aarch64-apple-darwin.gz", "2d744b242b0ea8d547914879c91aac1c807df8d6f736def485b5173e07c1744e"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.5.1";
+const PROGRAM: &str = "mobius-voice-0.7.0";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
@@ -184,7 +184,7 @@ const DESIGNER: [Later; 5] = [
     Later { release: RELEASE_0_7, file: File { name: "design-text.onnx", size: 204_600_225, sha: "556d32d2abcfe3c7edbedcf755c75b61d2105bc63aee184927b4e3d59882617a" } },
     Later { release: RELEASE_0_7, file: File { name: "design-speaker.onnx", size: 930_180_535, sha: "faa163183899c724a8159bd62ce0c31b450f33a12460f140a4712cc8b0874eb1" } },
     Later { release: RELEASE_0_7, file: File { name: "design-detail.onnx", size: 157_801_097, sha: "07802d3b97f20cac055528189b9b62b1e075c5847a79487ce09f4e62981126bc" } },
-    Later { release: RELEASE_0_7, file: File { name: "design-sound.onnx", size: 125_866_198, sha: "320ebe647b489038c07460a4f3e33573201832ce64844b7311c58e08937dee47" } },
+    Later { release: RELEASE_0_7, file: File { name: "design-sound.onnx", size: 126_028_048, sha: "ad42fbd9deeddce38ac2dad15ea155753aab1bf615dd0ce2c0e5f0b9971dbee7" } },
     Later { release: RELEASE_0_7, file: File { name: "design-tokenizer.json", size: 4_754_883, sha: "5e1530226c2b1a50e442d05aadd77739691d6b300e9602946bd657a762ff3b22" } },
 ];
 /// What a new voice reads for Nano to copy, the line the base voices were made from: about eight seconds, with a list

@@ -172,7 +172,7 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   (4.4 semitones against 2.4-4.1); three of the six new ones matched it on words, none on the rest. It stays.
 - **Your own voices** (2026-12-22): the voice box saves what you made under a name (`myVoices`: a base voice, its voice
   box and its speed, up to 100), and "My voices" brings one back with one pick. The 15 designed voices are in the base
-  voices, fetched from voice-0.6.0; the program stays 0.5.1, whose code is the same.
+  voices, fetched from voice-0.6.0.
 - **Characters** (Andrew, 2026-12-22: "something like darth vader", and people can make whatever they want: nothing is
   blocked). Six effects in the voice box, all on the sound (`voicebox.rs`): deeper layers, mask, mask breathing, robot
   (a channel vocoder), radio and echo; pitch now goes an octave either way. Describe a voice knows ten kinds of
