@@ -28,6 +28,7 @@ import { DotCharacter, type CharacterState } from './ui';
 import type { LauncherWidget } from './launcher-widgets';
 import { chosenEngine, fallbackName, onFallbacksChanged, readFallbacks, searchUrl, type FallbackSettings } from './launcher-fallbacks';
 import { stopFinding } from './launcher-sources';
+import { useFreshCallback } from './useFreshCallback';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
 
@@ -358,7 +359,7 @@ export function Launcher({
     setSaved(readSaved()); setLinks(readQuicklinks()); setSnippets(readSnippets()); setShortcuts(readShortcuts());
   }, [open]);
   // A command or question about the selection, answered here; what is typed becomes its name, so the answer stays with it.
-  const askAboutSelection = useCallback((name: string, instruction: string) => {
+  const askAboutSelection = useFreshCallback((name: string, instruction: string) => {
     if (!askInline || !aboutNow) return;
     stopListening.current?.();
     setQuery(name);
@@ -478,7 +479,7 @@ export function Launcher({
   // Read as it opens, so what was opened since shows.
   const lastOpen = useMemo(() => recent ?? (open ? recentItems(6) : []), [recent, open]);
 
-  const pin = useCallback((id: AppId, on: boolean) => {
+  const pin = useFreshCallback((id: AppId, on: boolean) => {
     if (!onPinned) return;
     const was = pinnedApps(pinned);
     if (on === was.includes(id)) return;
@@ -494,7 +495,7 @@ export function Launcher({
   narrowRef.current = narrow;
 
   /** Give a row an alias or a key of its own, or take one away. Shown in its actions; the launcher stays open. */
-  const shortcutActs = useCallback((item: LauncherItem): LauncherItem[] => {
+  const shortcutActs = useFreshCallback((item: LauncherItem): LauncherItem[] => {
     const target = targetOf(item.id);
     if (!target) return [];
     const label = item.kind === 'command' || item.kind === 'place' || item.kind === 'alias' ? item.label : item.label.replace(/^Open /, '');
@@ -510,7 +511,7 @@ export function Launcher({
   }, [shortcuts, keepShortcuts]);
 
   /** What can be done with a row: shown by Shift+Enter. */
-  const actionsOf = useCallback((item: LauncherItem): LauncherItem[] => {
+  const actionsOf = useFreshCallback((item: LauncherItem): LauncherItem[] => {
     const act = (id: string, label: string, run: () => void, detail?: string): LauncherItem => ({ id: `act-${id}`, kind: 'command', label, detail, run });
     const pinned = item.app ? pins.includes(item.app) : false;
     const mine = item.id.startsWith('about-mine-') ? item.id.slice('about-mine-'.length) : null;
@@ -544,7 +545,7 @@ export function Launcher({
   const pending = useRef<{ text: string; answer: Promise<readonly FoundItem[]> } | null>(null);
   const [later, setLater] = useState<{ text: string; items: readonly FoundItem[] } | null>(null);
   useEffect(() => { if (!open) { pending.current = null; setLater(null); } }, [open]);
-  const findNow = useCallback((text: string): readonly FoundItem[] => {
+  const findNow = useFreshCallback((text: string): readonly FoundItem[] => {
     if (!find || !text) return [];
     if (later?.text === text) return later.items;
     if (pending.current?.text !== text) {
@@ -558,7 +559,7 @@ export function Launcher({
   }, [find, later]);
 
   /** A row for an alias or key of your own, opening what it stands for; null when that is gone. */
-  const resolveShortcut = useCallback((s: Shortcut): LauncherItem | null => {
+  const resolveShortcut = useFreshCallback((s: Shortcut): LauncherItem | null => {
     const t = s.target;
     const base = { id: `alias-${t.type}-${t.ref}`, kind: 'alias' as const, label: s.label, detail: [s.alias, s.key].filter(Boolean).join(' · ') || undefined };
     if (t.type === 'app') { const app = t.ref as AppId; return isAvailable(app) ? { ...base, app, label: appName(app), run: () => onOpenApp(app) } : null; }
@@ -569,7 +570,7 @@ export function Launcher({
     return n ? { ...base, label: n.name, run: () => { void navigator.clipboard?.writeText(n.text).catch(() => undefined); } } : null;
   }, [onOpenApp, places, commands, links, snippets, onOpenUrl]);
 
-  const listFor = useCallback((text: string): LauncherItem[] => {
+  const listFor = useFreshCallback((text: string): LauncherItem[] => {
     const q = text.trim().toLowerCase();
     const typed = text.trim();
     const has = (words: string) => words.toLowerCase().includes(q);
@@ -746,13 +747,13 @@ export function Launcher({
   }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, widgets, tasks, onStartTask, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
   const [choices, setChoices] = useState<Choices>(() => (typeof window === 'undefined' ? {} : readChoices()));
   // Nothing in your apps matched the words: the fallbacks chosen, in their order, take the place of Ask alone.
-  const withFallbacks = useCallback((list: LauncherItem[], text: string): LauncherItem[] => {
+  const withFallbacks = useFreshCallback((list: LauncherItem[], text: string): LauncherItem[] => {
     const typed = text.trim();
     if (!typed || actionsFor || naming || scope || view !== 'start' || aboutNow || !list.every((item) => item.kind === 'ask')) return list;
     if (inlineAnswer && inlineAnswer.question === typed) return list;
     return fallbackRows(list, typed, fallbacks, links, onOpenUrl, onStartTask, taskWhere);
   }, [actionsFor, naming, scope, view, aboutNow, inlineAnswer, fallbacks, links, onOpenUrl, onStartTask, taskWhere]);
-  const listRanked = useCallback((text: string) => {
+  const listRanked = useFreshCallback((text: string) => {
     const list = withFallbacks(text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text), text);
     // An alias typed alone: what it stands for comes first after Ask, and Enter opens it.
     const hit = !actionsFor && !naming && !scope && view === 'start' ? aliasHit(shortcuts, text) : null;
