@@ -52,7 +52,7 @@ export interface Conversation {
   /** The app showing, set as it changes: a message counts its tokens there (Settings, Usage). */
   sentFrom: { current: string | undefined };
   /** The project open in Code, sent with a message from Code so its own rule files count for the turn. */
-  codeOpen: { current: string | undefined };
+  codeOpen: { current: { project: string; beside: string[] } | undefined };
 }
 
 export function useConversation(coreStatus: CoreStatus, knownBots: readonly string[] = [MAIN_BOT_ID]): Conversation {
@@ -60,7 +60,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   knownRef.current = knownBots;
   const appRef = useRef<string | undefined>(undefined);
   // The code project open in Code: a message sent from there carries it, so the core adds that project's own rules.
-  const codeRef = useRef<string | undefined>(undefined);
+  const codeRef = useRef<{ project: string; beside: string[] } | undefined>(undefined);
   const botRef = useRef<string>(MAIN_BOT_ID);
   const [id, setId] = useState<string>(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -159,7 +159,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       sending.current = id;
       ownTurn.current = id;
       const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off');
-      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current } : {}) };
+      const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();
       const result = await window.mobius.agent.send(id, text, context, Object.keys(extra).length > 0 ? extra : undefined);

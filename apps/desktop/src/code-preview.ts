@@ -85,8 +85,11 @@ export function pickedLine(fileText: string, pick: Pick<PreviewPick, 'selector' 
 
 export function useCodePreview(code: CodeState) {
   const api = window.mobius.code;
-  const project = code.project;
   const [url, setUrl] = useState<string | null>(null);
+  // With several folders open together, the preview stays the site's while a file of another folder is worked on.
+  const shown = useRef<string | null>(null);
+  if (!url || !shown.current || !code.folders.some((f) => f.name === shown.current)) shown.current = code.project;
+  const project = shown.current;
   const [errors, setErrors] = useState<PreviewError[]>([]);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<PreviewPick | null>(null);
@@ -147,7 +150,7 @@ export function useCodePreview(code: CodeState) {
     if (!api?.preview || !project) return;
     const got = await api.preview(project).catch(() => null);
     if (!got || isNotesFailure(got)) { setMessage(got?.message ?? 'The preview could not start.'); return; }
-    const page = code.open && /\.html?$/i.test(code.open.path) ? code.open.path.split('/').map(encodeURIComponent).join('/') : '';
+    const page = code.open && project === code.project && /\.html?$/i.test(code.open.path) ? code.open.path.split('/').map(encodeURIComponent).join('/') : '';
     const target = new URL(page, got.url).toString();
     if (!besideUrlOk(target)) return;
     setUrl(got.url);
@@ -170,8 +173,8 @@ export function useCodePreview(code: CodeState) {
   const savedAt = useRef(0);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (live.current.url) { savedAt.current = Date.now(); void say('reload'); }
-  }, [saved, say]);
+    if (live.current.url && live.current.project === code.project) { savedAt.current = Date.now(); void say('reload'); }
+  }, [saved, say]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!api) return undefined;
     return api.onChanged((change) => {

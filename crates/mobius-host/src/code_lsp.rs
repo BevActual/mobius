@@ -723,15 +723,12 @@ fn workspace_edit_of(dir: &Path, edit: &Value) -> Value {
 }
 
 /// The places a symbol is used, each with its line's text (read from the file as saved), nearest files first as the
-/// server gave them. Places outside the project are left out: they cannot be opened here.
+/// server gave them. One outside the project keeps its whole path, for the bridge to find the project it is in.
 fn references_of(dir: &Path, result: &Value) -> Value {
     let mut texts: HashMap<String, Vec<String>> = HashMap::new();
     let mut out = vec![];
     for place in places_of(dir, result).as_array().into_iter().flatten().take(MAX_ITEMS) {
         let Some(path) = place.get("path").and_then(Value::as_str) else { continue };
-        if Path::new(path).is_absolute() || path.starts_with('/') {
-            continue;
-        }
         let lines = texts.entry(path.to_owned()).or_insert_with(|| std::fs::read_to_string(dir.join(path)).map(|t| t.lines().map(str::to_owned).collect()).unwrap_or_default());
         let line = place.get("line").and_then(Value::as_u64).and_then(|l| usize::try_from(l).ok()).and_then(|l| lines.get(l));
         let mut place = place.clone();

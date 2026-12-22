@@ -165,6 +165,8 @@ pub struct SendRequest {
     /// The code project open in Code when the message was sent from there: its own rule files (`project_rules.rs`) are
     /// added to the turn's instructions.
     pub code_project: Option<String>,
+    /// The other folders open with it in Code.
+    pub code_beside: Vec<String>,
     /// How hard the model thinks for this suggestion's turn (`none`, `low`, `medium` or `high`): a suggestion whose work
     /// is fully laid out starts sooner without thinking. A mode's own effort comes first; none keeps the person's setting.
     pub effort: Option<&'static str>,
@@ -315,7 +317,8 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => None,
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, effort, run_everything })
+    let code_beside = v.get("codeBeside").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|c| !c.is_empty() && c.len() <= 120).take(12).map(str::to_owned).collect()).unwrap_or_default();
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, code_beside, effort, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).

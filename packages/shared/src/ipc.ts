@@ -598,7 +598,7 @@ export interface CodeProblems { project: string; path: string; items: CodeProble
 /** A completion: `insert` replaces from `from` (or the word before the cursor) to the cursor; `caret` is where the cursor lands in it. */
 export interface CodeCompletion { label: string; kind: string; detail?: string | null; documentation?: string | null; insert: string; caret: number | null; filter: string; from: { line: number; character: number } | null }
 export interface CodeTextEdit { line: number; character: number; endLine: number; endCharacter: number; text: string }
-export interface CodePlace { path: string; line: number; character: number }
+export interface CodePlace { path: string; line: number; character: number; /** The Code project it is in, when not the one asked about. */ project?: string }
 /** What the Code editor asks its language server about a place. */
 /** A suggestion as you type, or why there is none: no model running here, or one that cannot fill in code. */
 export type CodeSuggestion = { ok: true; text: string } | { ok: false; reason: 'no-model' | 'no-fill' | 'failed'; message: string };
