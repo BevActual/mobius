@@ -785,7 +785,7 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
 - **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
   story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
   line apart, to line frames up by.
-- **Start from a template** (on the empty page, or **New from a template…** in the Publish menu): a flyer, a tri-fold
+- **Start from a template** (a flyer, newsletter or CV on the empty page, **All templates…** there, or **New from a template…** in the Publish menu): a flyer, a tri-fold
   brochure, a zine, a newsletter or a CV, with frames placed, text styles to suit and words to write over.
 - **Lay out a doc…** (in the Publish menu, or from the templates) makes a new publication from a doc: its title across
   the first page, its words in columns, each picture on a page of its own with the words carrying on under it, pages

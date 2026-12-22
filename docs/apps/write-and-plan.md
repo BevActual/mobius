@@ -256,10 +256,10 @@ count beside it, and **Data**, **Structure** and **SQL** sit in the toolbar.
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
   type in **Filter rows** in the toolbar to keep the rows where any column holds those words.
   In a table you can change, double-click a cell to type a new value (Enter keeps it, Escape puts it back), and
-  **+** (Add row) in the toolbar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, set it to
-  NULL or delete its row. The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
+  **+** (Add row) in the toolbar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
+  it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
-  sets it to NULL, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
+  clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
   shown read-only: change it in SQL.
 - **Structure** lists the columns with their types, which ones need a value, defaults and the key, and the statement
   that made the table.
@@ -329,8 +329,9 @@ A household's money in plain files: accounts and their balances, spending by cat
 subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
 
 - **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
-  its decimal mark are guessed; check them in the dialog, whose preview shows the rows as they will be read, then
-  **Bring in**. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
+  its decimal mark are worked out, and the dialog shows the rows as they will come in; then **Bring in**. When
+  something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
+  otherwise they wait behind **Something wrong? Change how it is read**. With no book yet, **Bring in a bank file…** makes one. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
   bringing in an overlapping file adds only what is new. A file can start a new account.
 - **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
@@ -369,6 +370,7 @@ transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which
 Flashcards that come back just before you would forget them. Each card's next review is worked out by FSRS, the open
 spaced-repetition scheduler Anki now uses (Mobius's own code, from the published formulas).
 
+- **Starting**: with no deck yet, three small ones (first Spanish words, world capitals, the human body) are a click away.
 - **Study**: today's cards one at a time: cards forgotten earlier first, then those due, then new ones (20 a day unless
   the deck says otherwise). **Show answer** (Space), then **Again**, **Hard**, **Good** or **Easy** (1 to 4); each
   button says when the card would come back. Again brings it back in ten minutes. Undo takes back the last rating.
@@ -395,6 +397,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
 read every answer in one place. Nothing is collected over the internet by itself.
 
+- **Starting**: with no form yet, start from an event sign-up, feedback or meeting times.
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
   **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,
   meeting times, and

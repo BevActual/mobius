@@ -68,6 +68,13 @@ export function guessOrder(values: readonly string[]): DateOrder {
   return yearFirst ? 'ymd' : monthFirst && !dayFirst ? 'mdy' : dayFirst ? 'dmy' : 'mdy';
 }
 
+/** Whether the file's dates could be read day first or month first alike: neither part ever passes 12, and they differ. */
+export function datesUnsure(rows: readonly string[][], cols: Pick<CsvColumns, 'date' | 'header' | 'order'>): boolean {
+  if (cols.date < 0 || cols.order === 'ymd') return false;
+  const parts = rows.slice(cols.header + 1).flatMap((r) => { const p = /^(\d{1,2})[-/. ](\d{1,2})[-/. ]\d{2,4}/.exec((r[cols.date] ?? '').trim()); return p ? [[+p[1]!, +p[2]!] as const] : []; });
+  return parts.some(([a, b]) => a !== b) && parts.every(([a, b]) => a <= 12 && b <= 12);
+}
+
 /** An amount as cents ("1,234.56", "-12,50", "(12.00)", "$ 4.00 DR", "12.00-"); null when it is not one. */
 export function parseAmount(text: string, decimal: '.' | ','): number | null {
   let t = text.trim();

@@ -112,7 +112,11 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   await expect(dialog.getByRole('table', { name: 'Preview' })).toContainText('NETFLIX.COM');
   await expect(dialog.getByRole('table', { name: 'Preview' })).toContainText('Subscriptions');
   await expect(dialog.getByRole('table', { name: 'Preview' })).toContainText('+$3,000.00');
+  // Read whole, so nothing is asked: the choices wait until they are wanted.
+  await expect(dialog.getByLabel('Decimal mark')).toBeHidden();
   await shot('01-import-preview.png');
+  await dialog.getByText('Something wrong? Change how it is read').click();
+  await expect(dialog.getByLabel('Decimal mark')).toHaveValue(',');
   await dialog.getByRole('button', { name: 'Bring in 15' }).click();
   await expect(dialog).toBeHidden();
 
