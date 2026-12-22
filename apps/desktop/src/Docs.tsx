@@ -22,9 +22,11 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import { liveTitle } from './notes-state';
-import { newItemIn } from './NotesSidebar';
+import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
 import { EmptyState } from './EmptyState';
+import { PagePreview } from './Starts';
+import { DOC_STARTS } from './starts';
 import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
@@ -1313,7 +1315,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     // The editor stays mounted (hidden), so it is ready the moment a document opens.
     return (
       <section className="doc-editor empty" aria-label="Document">
-        <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }} />
+        <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }}
+          starts={DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }))} />
         <EditorContent editor={editor} hidden />
         {docs.justTrashed && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       </section>

@@ -1,3 +1,4 @@
+import { freeName, type SheetStart } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { changedCells } from './sheets-view';
@@ -205,6 +206,48 @@ export function useSheets(active = true) {
     return made.name;
   }, [api, refresh, open]);
 
+  /** A workbook made from one of the starts (starts.ts), with its numbers, look and chart, then opened. */
+  const startWorkbook = useCallback(async (start: SheetStart) => {
+    if (!api) return null;
+    const made = await api.createWorkbook(freeName(start.name, workbooks));
+    if (isNotesFailure(made)) { setMessage(made.message); return null; }
+    const { name, sheet } = made;
+    const cells = start.cells.flatMap((r, row) => r.flatMap((text, col) => (text ? [{ row, col, text }] : [])));
+    const put = await api.set(name, sheet, cells, null);
+    if (isNotesFailure(put)) setMessage(put.message);
+    await api.styles?.(name, sheet, start.styles);
+    await api.view?.(name, sheet, start.view);
+    if (start.charts) await api.charts?.(name, sheet, [...start.charts]);
+    await refresh();
+    await open(name, sheet);
+    return name;
+  }, [api, workbooks, refresh, open]);
+
+  // A workbook moved to the Trash from the list: said for a moment, with Undo, as Notes and Docs do.
+  const [justTrashed, setJustTrashed] = useState<{ name: string; held: string } | null>(null);
+  const clearJustTrashed = useCallback(() => setJustTrashed(null), []);
+  useEffect(() => { if (!justTrashed) return undefined; const t = window.setTimeout(clearJustTrashed, 8000); return () => window.clearTimeout(t); }, [justTrashed, clearJustTrashed]);
+  /** Moves a workbook's folder to the workspace's Trash, after anything still being written to it. */
+  const trashWorkbook = useCallback((name: string) => inTurn(async () => {
+    const gone = await window.mobius.files?.trash?.(`sheets/${name}`);
+    if (!gone) return false;
+    if (!gone.ok) { setMessage(gone.error); return false; }
+    if (live.current?.workbook === name) { live.current = null; setData(null); }
+    setJustTrashed({ name, held: gone.path });
+    await refresh();
+    return true;
+  }), [inTurn, refresh]);
+  const restoreWorkbook = useCallback(async () => {
+    if (!justTrashed) return;
+    const back = await window.mobius.files?.putBack?.(justTrashed.held, `sheets/${justTrashed.name}`);
+    setJustTrashed(null);
+    if (!back) return;
+    if (!back.ok) { setMessage(back.error); return; }
+    const name = back.path.split('/').pop() ?? justTrashed.name;
+    const list = await refresh();
+    await open(name, list.find((w) => w.name === name)?.sheets[0] ?? 'Sheet 1');
+  }, [justTrashed, refresh, open]);
+
   const addSheet = useCallback(async (name: string) => {
     const d = live.current;
     if (!api || !d) return false;
@@ -277,7 +320,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

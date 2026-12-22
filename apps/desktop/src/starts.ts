@@ -1,0 +1,267 @@
+import type { ChartChange, SheetStyles, SheetView, TaskListInfo } from '@mobius/shared';
+
+/**
+ * What a first document, workbook, deck, note or list can start from, offered where an app has nothing open. Each says
+ * in its own words what goes where, so it teaches the app while it is filled in. Nothing is made until one is chosen,
+ * and it is then an ordinary file of the person's own. `{{date}}` becomes today.
+ */
+export interface PageStart { id: string; name: string; title: string; content: string }
+
+export const DOC_STARTS: readonly PageStart[] = [
+  { id: 'proposal', name: 'Proposal', title: 'Proposal', content: `# Proposal
+
+{{date}}
+
+## In short
+
+Say what you want to do and why it matters, in two sentences. Many people read only this.
+
+## The problem
+
+What is wrong or missing today, and who it affects.
+
+## What we would do
+
+1. The first step, and what it gives
+2. The next one
+3. How we will know it worked
+
+## Cost and time
+
+| Part | Cost | Ready by |
+| --- | --- | --- |
+| Design |  |  |
+| Build |  |  |
+| **Total** |  |  |
+
+## What we need from you
+
+The one decision you are asking for, and by when.
+` },
+  { id: 'report', name: 'Report', title: 'Report', content: `# Report
+
+{{date}}
+
+> The main finding, in one sentence.
+
+## Summary
+
+- What you looked at
+- What you found
+- What should happen next
+
+## What we found
+
+Start with the finding that matters most, and say how you know.
+
+### Detail
+
+Numbers, quotes and pictures that back it up. Insert › Picture adds one, and a table can come from Sheets.
+
+## Recommendations
+
+- [ ] The first thing to do, and who does it
+- [ ] The second
+
+## Sources
+
+Where the facts came from.
+` },
+  { id: 'letter', name: 'Letter', title: 'Letter', content: `# Letter
+
+Your name
+Your address
+
+{{date}}
+
+Dear …,
+
+Say why you are writing in the first line.
+
+Then the detail: what happened, what you would like, and anything they need to know to help.
+
+Thank you for your time.
+
+Yours sincerely,
+
+Your name
+`.replace('Your name\nYour address', 'Your name  \nYour address') },
+];
+
+export const DECK_STARTS: readonly PageStart[] = [
+  { id: 'pitch', name: 'Pitch', title: 'Pitch', content: `<!-- theme: {"palette":"ocean"} -->
+
+<!-- style: accent -->
+### Your name
+# The idea in one line
+Notes:
+Say who you are and why you care about this.
+
+---
+
+### The problem
+## What is hard today
+- Who has this problem
+- What they do about it now
+- What it costs them
+
+---
+
+<!-- style: dark -->
+### The idea
+## How it works
+- The one thing it does
+- Why now
+- Why you
+
+---
+
+### Proof
+## It is already working
+<!-- box: {"kind":"chart","x":50,"y":22,"w":44,"h":60,"chart":{"type":"column","labels":["Q1","Q2","Q3","Q4"],"series":[{"name":"Example","values":[4,7,12,19]}]}} -->
+- Put your own numbers in the chart
+
+---
+
+<!-- style: warm -->
+## What you are asking for
+Notes:
+End on the one thing you want them to do.
+` },
+  { id: 'update', name: 'Project update', title: 'Project update', content: `<!-- style: dark -->
+### {{date}}
+# Project update
+
+---
+
+### In short
+## On track, and what changed
+- The main news
+- What moved since last time
+- What you need from the room
+
+---
+
+### Plan
+## What happens when
+<!-- box: {"kind":"table","x":8,"y":45,"w":84,"h":40,"table":{"rows":[["Step","Who","By"],["First step","",""],["Next step","",""],["Finish","",""]],"header":true}} -->
+
+---
+
+### Risks
+## What could slow us down
+- The risk, and what you will do about it
+
+---
+
+<!-- style: accent -->
+## Next steps
+- Who does what, by when
+` },
+  { id: 'lesson', name: 'Lesson', title: 'Lesson', content: `<!-- theme: {"palette":"forest","heading":"serif"} -->
+
+<!-- style: warm -->
+### Lesson 1
+# What we will learn today
+
+---
+
+### Start here
+## What do you already know?
+- A question to get people talking
+- Another one
+
+---
+
+### The idea
+## Explain it simply
+- One point a slide
+- A picture says more: Insert › Picture
+
+---
+
+<!-- build -->
+### Try it
+## Your turn
+- A small exercise
+- The answer comes in with a click
+
+---
+
+<!-- style: accent -->
+## What to remember
+- The one thing
+` },
+];
+
+export const NOTE_STARTS: readonly PageStart[] = [
+  { id: 'meeting', name: 'Meeting', title: 'Meeting, {{date}}', content: '# Meeting, {{date}}\n\n**With:** \n\n## Agenda\n\n- \n\n## Notes\n\n\n\n## Decisions\n\n- \n\n## Next steps\n\n- [ ] \n' },
+  { id: 'trip', name: 'Trip', title: 'Trip', content: '# Trip\n\n**When:** \n**Where:** \n\n## Getting there\n\n- Flight or train, and its number\n- Where you are staying\n\n## Do and see\n\n- \n\n## Pack\n\n- [ ] Passport or ID\n- [ ] Chargers\n- [ ] Something warm\n'.replace('**When:** \n', '**When:**  \n') },
+  { id: 'recipe', name: 'Recipe', title: 'Recipe', content: '# Recipe\n\n**For:** 4 people, 40 minutes\n\n## You need\n\n- [ ] \n- [ ] \n\n## Do this\n\n1. \n2. \n\n## Next time\n\nWhat you would change.\n' },
+];
+
+export interface SheetStart { id: string; name: string; cells: readonly (readonly string[])[]; styles: SheetStyles; view: SheetView; charts?: readonly ChartChange[] }
+const bold = (...cells: string[]): SheetStyles => Object.fromEntries(cells.map((c) => [c, { b: true }]));
+
+export const SHEET_STARTS: readonly SheetStart[] = [
+  {
+    id: 'budget', name: 'Monthly budget',
+    cells: [
+      ['Example numbers: type over them', 'Planned', 'Spent', 'Left'],
+      ['Rent', '1200', '1200', '=B2-C2'], ['Groceries', '450', '380', '=B3-C3'], ['Getting around', '120', '95', '=B4-C4'],
+      ['Eating out', '150', '175', '=B5-C5'], ['Fun', '100', '40', '=B6-C6'], ['Savings', '300', '300', '=B7-C7'],
+      ['Total', '=SUM(B2:B7)', '=SUM(C2:C7)', '=B8-C8'],
+    ],
+    styles: { ...bold('A8', 'B8', 'C8', 'D8') },
+    view: { header: true, freeze: true, formats: { 1: 'currency', 2: 'currency', 3: 'currency' }, widths: { 0: 230 } },
+    charts: [{ at: 'F2', kind: 'column', range: 'A1:C7', title: 'Planned and spent' }],
+  },
+  {
+    id: 'plan', name: 'Project plan',
+    cells: [
+      ['Task', 'Who', 'Status', 'Days', 'Done'],
+      ['Agree the goal', '', 'Done', '2', '=IF(C2="Done",D2,0)'], ['First draft', '', 'Doing', '5', '=IF(C3="Done",D3,0)'],
+      ['Review', '', 'To do', '3', '=IF(C4="Done",D4,0)'], ['Finish', '', 'To do', '4', '=IF(C5="Done",D5,0)'],
+      ['Total days', '', '', '=SUM(D2:D5)', '=SUM(E2:E5)'],
+    ],
+    styles: { ...bold('A6', 'D6', 'E6'), ...Object.fromEntries(['C2', 'C3', 'C4', 'C5'].map((c) => [c, { pick: ['To do', 'Doing', 'Done'] }])) },
+    view: { header: true, freeze: true, widths: { 0: 200 } },
+  },
+  {
+    id: 'invoice', name: 'Invoice',
+    cells: [
+      ['Item', 'Quantity', 'Price', 'Amount'],
+      ['What you did or sold', '1', '100', '=B2*C2'], ['Another line', '2', '50', '=B3*C3'], ['', '', '', '=B4*C4'],
+      ['', '', 'Subtotal', '=SUM(D2:D4)'], ['', '', 'Tax rate', '10%'], ['', '', 'Tax', '=D5*D6'], ['', '', 'To pay', '=D5+D7'],
+    ],
+    styles: { ...bold('C8', 'D8') },
+    view: { header: true, widths: { 0: 240 } },
+  },
+];
+
+export const TASK_STARTS: readonly { id: string; name: string; text: string }[] = [
+  { id: 'week', name: 'This week', text: '## Must happen\n\n- [ ] The one thing this week is for (flagged)\n- [ ] Something you promised someone\n\n## If there is time\n\n- [ ] Something small\n\n## Waiting on others\n\n- [ ] Who, and what for\n' },
+  { id: 'project', name: 'Project', text: '## Start\n\n- [ ] Write down what done looks like\n- [ ] List who needs to know\n\n## Do\n\n- [ ] The first piece\n  - [ ] A step of it\n- [ ] The next piece\n\n## Finish\n\n- [ ] Check it with someone else\n- [ ] Tell everyone it is done\n' },
+  { id: 'move', name: 'Moving home', text: '## Before\n\n- [ ] Book the van\n- [ ] Tell the bank, work and the post office\n- [ ] Move the internet and power\n\n## On the day\n\n- [ ] Read the meters\n- [ ] Keep keys, chargers and kettle apart\n\n## After\n\n- [ ] Change the locks\n- [ ] Meet the neighbours\n' },
+];
+
+/** `name`, or "name 2" and so on when a list or workbook has it already (case aside, as files are named). */
+export function freeName(name: string, taken: readonly Pick<TaskListInfo, 'name'>[]): string {
+  const has = new Set(taken.map((t) => t.name.toLowerCase()));
+  for (let n = 1; ; n++) { const tried = n === 1 ? name : `${name} ${n}`; if (!has.has(tried.toLowerCase())) return tried; }
+}
+
+/** The first lines of a page or list as its small picture shows them. */
+export type PreviewLine = { kind: 'title' | 'heading' | 'text' | 'point' | 'check' | 'row'; words: string };
+export function previewLines(markdown: string, most = 14): PreviewLine[] {
+  return markdown.split('\n').flatMap((line): PreviewLine[] => {
+    const words = line.trim().replace(/,? ?\{\{date\}\}/g, '').replace(/\*\*/g, '').replace(/ \((?:flagged|due [^)]*|when [^)]*)\)/g, '');
+    if (!words || /^\|[\s:|-]+\|$/.test(words)) return [];
+    if (words.startsWith('# ')) return [{ kind: 'title', words: words.slice(2) }];
+    if (/^##+ /.test(words)) return [{ kind: 'heading', words: words.replace(/^#+ /, '') }];
+    if (/^- \[.\]/.test(words)) return [{ kind: 'check', words: words.slice(5).trim() }];
+    if (/^(?:- |-$|\d+\. |\d+\.$)/.test(words)) return [{ kind: 'point', words: words.replace(/^(?:-|\d+\.)\s*/, '') }];
+    if (words.startsWith('|')) return [{ kind: 'row', words: words.split('|').map((c) => c.trim()).filter(Boolean).join('   ') }];
+    return [{ kind: 'text', words: words.replace(/^> /, '') }];
+  }).slice(0, most);
+}

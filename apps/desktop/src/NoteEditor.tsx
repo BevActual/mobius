@@ -1,7 +1,9 @@
 import { EmptyState } from './EmptyState';
+import { PagePreview } from './Starts';
+import { NOTE_STARTS } from './starts';
 import { notePlace, placeOf } from './doc-places';
 import { openWebLink } from './web-link';
-import { newItemIn } from './NotesSidebar';
+import { newItemIn, startPage } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -1086,7 +1088,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
     return (
       <section className="note-editor empty" aria-label="Note">
-        <EmptyState app="notes" label="No note open" title={notes.notebooks.some((n) => n.pages.length) ? 'No note open' : 'No notes yet'} line="Choose one on the left, or start a new one." action={{ label: 'New note', run: () => newItemIn(notes, null, 'Notes') }} />
+        <EmptyState app="notes" label="No note open" title={notes.notebooks.some((n) => n.pages.length) ? 'No note open' : 'No notes yet'} line="Choose one on the left, or start a new one." action={{ label: 'New note', run: () => newItemIn(notes, null, 'Notes') }}
+          starts={NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }))} />
         <EditorContent editor={editor} hidden />
         {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
       </section>

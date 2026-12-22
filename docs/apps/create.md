@@ -6,6 +6,8 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
+  slide.
 - **Print or save as PDF** (Slides menu, Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
   edge, as Play shows it. Choose a PDF printer in the dialog to save the deck as a PDF.
 - **Slides** down the side, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J

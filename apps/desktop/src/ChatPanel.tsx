@@ -337,8 +337,12 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
     const problem = await undo(step);
     setUndoProblem(problem);
     setUndoing(false);
-    // The Undo button goes: the focus stays on the row, on its Details, and the change is said.
-    if (!problem) { setPutBack(true); queueMicrotask(() => detailsButton.current?.focus()); }
+    // The Undo button goes: the focus stays on the row, on its Details, and the change is said. Not when the person has
+    // gone on to something else meanwhile: words typed in the page would land on this button instead, and be lost.
+    if (!problem) {
+      setPutBack(true);
+      queueMicrotask(() => { if (!document.activeElement || document.activeElement === document.body) detailsButton.current?.focus(); });
+    }
   };
   const shownArgs = describeArguments(item.args);
   // What a screen reader says for the step: the words shown, never the tool's own name.
