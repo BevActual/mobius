@@ -180,3 +180,11 @@ others). Three causes, the first in the measurement itself:
 
 Locally, two runs each without the trace: the median switch went from 62 and 65 ms to 55 and 49, Notes from 69 and 78 to
 69 and 64. The budgets stay until CI has a few days of the new figures.
+
+The same day, a heap snapshot before and after 60 more switches showed about 0.1 MB kept for good by each one. The
+launcher is always in the window and had nine `useCallback`s that change at different times. Functions made in one draw
+share that draw's variables, so each kept one held an earlier draw, and that one the draw before it, back to the start.
+They now use `useFreshCallback` (`src/useFreshCallback.ts`), which holds only the newest draw. Prefer it in anything that
+is always on screen and draws often. Locally, growth over the 120 switches went from 17 to 21 MB to 5.5 MB; much of what
+is left is the test's own scripts. Part of the local figure, and all of its DOM growth (3,000 to 4,200 nodes against 132
+on CI), was the dev bridge keeping listeners Tauri lets go, also fixed, so the speed test passes locally again.
