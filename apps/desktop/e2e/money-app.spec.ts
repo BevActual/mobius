@@ -133,7 +133,7 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
   await shot('02-transactions.png');
 
   // Undo puts the rule and all four back as one step.
-  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await shell().keyboard.press('Control+z');
   await expect.poll(() => rows('2026').filter((r) => r.includes('CORNER SHOP') && r.includes(',groceries,')).length).toBe(0);
   await expect.poll(() => book().rules).toEqual([]);
   await shell().getByRole('button', { name: 'Redo' }).first().click();

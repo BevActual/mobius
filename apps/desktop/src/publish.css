@@ -60,6 +60,9 @@
 .pub-overset { position: absolute; right: -6px; bottom: -6px; width: 13px; height: 13px; display: grid; place-items: center; border: 1px solid #d93025; background: #fff; color: #d93025; font: 700 11px/1 var(--font, system-ui), sans-serif; }
 .pub-picture-clip { position: absolute; inset: 0; overflow: hidden; }
 .pub-picture { width: 100%; height: 100%; display: block; }
+.pub-view .pub-item[data-cropping] { z-index: 2; cursor: grab; touch-action: none; }
+.pub-view .pub-item[data-cropping]:active { cursor: grabbing; }
+.pub-crop-ghost { position: absolute; max-width: none; opacity: 0.3; pointer-events: none; }
 .pub-picture-empty { position: absolute; inset: 0; background:
   linear-gradient(to top right, transparent calc(50% - 0.5px), #b8c0ca calc(50% - 0.5px), #b8c0ca calc(50% + 0.5px), transparent calc(50% + 0.5px)),
   linear-gradient(to bottom right, transparent calc(50% - 0.5px), #b8c0ca calc(50% - 0.5px), #b8c0ca calc(50% + 0.5px), transparent calc(50% + 0.5px)), #f1f3f5; }

@@ -7,11 +7,11 @@
  * draw, so what it shows is what the exported font will do.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
+import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   ACCENTED, accentPlan, correctDirections, decompose, familyOf, glyphFor, hasOutline, layoutLine, makeAccented, MARKS, nameFor, nameOk, onCurve, outlineOf, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
@@ -79,13 +79,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   }, [notes, history]);
   const undo = useCallback(() => { lastEdit.current = null; history.undo(); }, [history]);
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
-  const undoNow = useRef({ undo, redo });
-  undoNow.current = { undo, redo };
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { undoNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { undoNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.type-view', undo, redo);
 
   if (!notes.page || !path) {
     return (
