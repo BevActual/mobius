@@ -5,14 +5,14 @@ Andrew adopted on 13 November 2026 ("One Mobius layout for every app"). That dir
 Guidelines, Linear, Dia, Notion, Microsoft's agent guidance, VS Code and Ableton Live, and on design reviews of the real
 app. Each review that settles a question adds or changes a rule here.
 
-[Workspace layout](workspace-layout.md) describes the window, the views and panels, and what each one
+[Workspace layout](design-workspace-layout.md) describes the window, the views and panels, and what each one
 does. This page says how they must look and behave. Where the two disagree, this page wins.
 
 [Instrument](../design/instrument.md) is the full specification of the look: every size, every element, pop-out, and the Mobius
 panel with its composer. Andrew agreed it on 13 November 2026. This page is the short checklist for a review. Where this
 page is silent, Instrument decides.
 
-> **The panel look (22 November 2026).** [The panel look](panel-look.md) changes the frame: rounded panels on a
+> **The panel look (22 November 2026).** [The panel look](design-panel-look.md) changes the frame: rounded panels on a
 > darker frame, a centred tool row, Mobius and Comments as icons, indigo only for Mobius. Where it disagrees with this
 > page, it wins.
 
@@ -51,7 +51,7 @@ piece, not three app fixes. The design reviewer sends it to the Builder.
 
 Since 2026-11-17 the shell draws three things: the top bar, the content, and Mobius at the right edge. Each app owns
 its panels (left, right of the content, bottom) and their default layout; there is no app rail and no shared
-sidebar. [Panel layouts](panel-layouts.md) has the frame, the Go button and Ctrl+K, and every app's panels.
+sidebar. [Panel layouts](design-panel-layouts.md) has the frame, the Go button and Ctrl+K, and every app's panels.
 
 | Part | Its job | Always the same | Filled by the app |
 | --- | --- | --- | --- |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findInSources, registerLauncherSource, sourceCommands } from './launcher-sources';
+import { findInSources, registerLauncherSource, sourceCommands, stopFinding } from './launcher-sources';
 import type { FoundItem } from './Launcher';
 
 const item = (id: string, app: FoundItem['app'] = 'notes'): FoundItem => ({ id, app, label: id, run: () => {} });
@@ -34,6 +34,15 @@ describe('launcher sources', () => {
     findInSources('p');
     findInSources('pl');
     expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+    off();
+  });
+
+  it('drops the question still waiting when the launcher closes', () => {
+    const signals: AbortSignal[] = [];
+    const off = registerLauncherSource({ app: 'notes', find: (_q, signal) => { signals.push(signal); return []; } });
+    findInSources('notes');
+    stopFinding();
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
     off();
   });
 

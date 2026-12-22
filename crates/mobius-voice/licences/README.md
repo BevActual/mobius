@@ -37,3 +37,6 @@ prerelease, and `scripts/check-licences.mjs` checks that each one is here.
   LICENSE, read 2026-12-21) and https://huggingface.co/ResembleAI/chatterbox-nano (model card: mit), as converted to
   ONNX by https://huggingface.co/owensong/chatterbox-nano-ONNX (mit; revision 4a66d7da). The workflow puts each graph's
   weights inside it (one file per graph) and changes nothing else.
+- `LICENSE-qwen3-tts.txt`: Qwen3-TTS by Alibaba Cloud, Apache-2.0, from https://github.com/QwenLM/Qwen3-TTS (read
+  2026-12-22), whose 1.7B VoiceDesign weights (https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) the
+  `design-*` files are made from.

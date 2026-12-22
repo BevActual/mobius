@@ -12,6 +12,7 @@ Presentations, played as Keynote plays them.
   shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
   Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
+- **PowerPoint files:** **Open a PowerPoint file…** and **Export as PowerPoint (.pptx)**, in the Slides menu.
 - **Pictures:** add one with the toolbar's **Insert picture** button, or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
@@ -269,8 +270,8 @@ and fills in the album's hidden `.layers` folder.
 
 ## Canvas
 
-Canvas (called Paint before) is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
-library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
+Canvas (called Paint before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
+library and for adjusting photos.
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
@@ -378,7 +379,7 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
 
 ## Music
 
-A small studio for writing songs as notes.
+A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
@@ -399,7 +400,7 @@ A small studio for writing songs as notes.
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** is drawn dashed in indigo and unfilled until you keep it. Keep, Discard and Try another are in
+- **A part from Mobius** is drawn dashed and unfilled until you keep it. Keep, Discard and Try another are in
   the bar above the tracks. The panel on the right is always Mobius.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header

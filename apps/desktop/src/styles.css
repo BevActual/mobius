@@ -26,7 +26,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 .app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--context) minmax(0, 1fr); height: 100%; background: var(--shell); }
-.app > .context-strip, .app > .body { grid-column: 1; }
+/* Every row spans the window, the tabs' column at the left too when it shows (data-work-side, below). Said here for every
+   child rather than there: a rule for "any child of .app with that attribute" styles the whole window again each time the
+   attribute comes or goes, which it does on switching between an app with a left dock and one without. */
+.app > * { grid-column: 1 / -1; }
 
 /* The strip: as thin as possible. The operating system draws the window buttons into the space reserved on the right. */
 .strip {
@@ -3305,7 +3308,6 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* As wide as the list is in a left dock (DOCK_SIZE.left.initial, 248) with its margins, so it keeps its width going
    from an app with a dock (Docs, Board) to one without (the Browser). */
 .app[data-work-side] { grid-template-columns: var(--work-side, calc(248px + 2 * var(--sp-2))) minmax(0, 1fr); }
-.app[data-work-side] > * { grid-column: 1 / -1; }
 .app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
 .app[data-work-side] > .body { grid-column: 2; padding-left: 0; }
 .work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel, 10px); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }

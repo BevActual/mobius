@@ -3,6 +3,7 @@ import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
+import { picturesForOffice } from './drawn-picture';
 import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -473,7 +474,10 @@ export async function deckForPowerPoint(markdown: string, title: string, deck?: 
       if (png) charts.set(`${i}:${j}`, png);
     }
   }
-  return JSON.stringify(pptxDeck(slides, theme, title, charts));
+  // Drawings and other pictures PowerPoint can't be counted on to show go drawn.
+  const refs = slides.flatMap((s) => [s.picture, s.background ?? '', ...s.boxes.flatMap((b) => (b.kind === 'picture' && b.src ? [b.src] : []))]).filter(Boolean);
+  const pictures = deck ? await picturesForOffice(refs, (ref) => slidePicture(deck, ref)) : {};
+  return JSON.stringify({ ...pptxDeck(slides, theme, title, charts), pictures });
 }
 
 /** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
