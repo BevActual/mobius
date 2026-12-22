@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
+import { choose, findSetting, launch, startFixture, type Fixture, type Launched, removeTestData, openSettings, goToSection } from './harness';
 import { fakeLlama, patterned, startHub, type FakeHub, type FakeRepo } from './hub-fixture';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
@@ -196,6 +196,7 @@ test('the context size chosen in settings is the one the model is started with',
   await suggest();
   await results().getByRole('button', { name: 'Download Tiny-1B-Q8_0' }).click();
   await expect(mine().getByRole('listitem')).toHaveCount(1, { timeout: 20_000 });
+  await findSetting(shell(), 'Context size');
   await choose(page(), 'Context size', '32,768 tokens');
   await expect.poll(() => shell().evaluate(() => window.mobius.preferences.get().then((p) => p?.localContext))).toBe(32768);
   await mine().getByRole('button', { name: 'Run Tiny-1B-Q8_0' }).click();

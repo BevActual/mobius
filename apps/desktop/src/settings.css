@@ -362,3 +362,6 @@
 .voice-box-group + .voice-box-ask { padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
 .voice-box-recording { display: flex; flex-direction: column; gap: var(--sp-2); }
 .voice-box-script { margin: 0; padding: var(--sp-3); border-radius: var(--radius-control); background: var(--soft); font-size: var(--fs-md); }
+
+/* A group whose rows are all tucked away (primitives.tsx Row) has nothing to head. */
+.settings-group:has(> .settings-card:empty) { display: none; }

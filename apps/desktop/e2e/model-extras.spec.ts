@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { choose, launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
+import { choose, findSetting, launch, startFixture, type Fixture, type Launched, openSettings, goToSection } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -43,6 +43,7 @@ test('choosing a provider fills in its address and says where to get a key', asy
 test('the context size for local models is chosen from a list and remembered', async () => {
   mobius = await launch(fixture.origin + '/');
   await open('Models on this computer');
+  await findSetting(shell(), 'Context size');
   const size = page().getByRole('combobox', { name: 'Context size' });
   await expect(size).toHaveText('16,384 tokens');
   await choose(page(), 'Context size', '32,768 tokens');
