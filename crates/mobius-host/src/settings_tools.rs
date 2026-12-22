@@ -48,7 +48,7 @@ pub const SAFE: [Safe; 23] = [
     pref("weekStart", "Week starts on", "auto, monday, sunday or saturday"),
     pref("clock", "Clock", "auto, 12 or 24, as text"),
     pref("minimizeToTray", "Minimise to the tray", "true or false"),
-    pref("keepAwake", "Keep the computer awake while working", "true or false"),
+    pref("stayAwake", "Keep the computer awake while working", "plugged (while plugged in), always or never"),
     pref("speakReplies", "Read replies aloud", "auto, always or never"),
     pref("speakSpeed", "Speaking speed", "a number from 0.5 to 2, 1 is normal"),
     pref("morningBrief", "Morning brief", "true or false"),

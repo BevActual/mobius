@@ -631,6 +631,13 @@ export async function goToSection(shell: Page, name: string): Promise<void> {
   if (under) await shell.getByRole('region', { name: `More in ${under}` }).getByRole('button').filter({ has: shell.getByText(name, { exact: true }) }).click();
 }
 
+/** Finds a setting by name with Settings' own search and goes to it: the way to a technical one, which its page leaves out
+ *  while it is as it came. */
+export async function findSetting(shell: Page, name: string): Promise<void> {
+  await shell.getByRole('searchbox', { name: 'Search settings' }).fill(name);
+  await shell.getByRole('region', { name: 'Settings', exact: true }).getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+}
+
 /** Waits for the turn that is running to end, as a person must before the next message: while Mobius works the
  *  message box has Stop instead of Send, and a message typed then is not sent. */
 export async function turnEnded(box: import('@playwright/test').Locator): Promise<void> {

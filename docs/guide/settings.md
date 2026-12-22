@@ -45,7 +45,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 The accounts for **Mail**, **Calendar**, **Contacts** and **Messages** are on each app's page under **Apps**. Until you
 add the app, they have a row of their own there.
 
-**Advanced** holds steps per request, letting other apps use Mobius over MCP ([Store](abilities.md#mobius-for-other-apps)),
+**Advanced** holds letting other apps use Mobius over MCP ([Store](abilities.md#mobius-for-other-apps)),
 and [profiles](privacy-and-profiles.md#profiles).
 
 ## Accounts
@@ -74,8 +74,22 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 - **Theme:** follow the system (light by day, dark by night), or always use Light, Mid grey, Dark or Cool dark. Every theme keeps the frame neutral so your own colours stand out.
 - **Typography:** interface zoom, and the conversation's text size and font (system, serif or mono).
 - **Layout:** the apps pinned at the top of Go (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
-  attached or floats over the page and its size, list density, **Panels on the frame**, and key hints under lists.
-- **Conversation:** text direction, and whether finished tool steps are shown or hidden.
+  attached or floats over the page and its size, and list density.
+- **Conversation:** whether finished tool steps are shown or hidden.
+
+## Settings Mobius decides for you
+
+A few technical settings are left off their pages, because Mobius picks well by itself. Type a name in Settings' search
+to find one. Once you change it, it stays on its page until it is back as it came.
+
+| Setting | What it does |
+| --- | --- |
+| **Panels on the frame** | Rounded panels with a gap between them, or flush |
+| **Key hints** | A small bar under lists with their most useful keys |
+| **Text direction** | Left to right, right to left, or decided by each message |
+| **Steps per request** | The most model calls one request may use before Mobius stops |
+| **Window engine** | What draws Mobius's own window |
+| **Engine** and **Context size** | For [models on this computer](models-and-gateways.md): the program that runs them, and how much text they keep in view |
 
 ## Usage
 

@@ -6,22 +6,45 @@ use std::collections::HashSet;
 pub trait Blocker: Send {
     fn start(&mut self);
     fn stop(&mut self);
+    /// Whether the computer is on mains power. A computer that cannot say is taken to be.
+    fn plugged_in(&self) -> bool {
+        true
+    }
+}
+
+/// When the person wants the computer kept awake (the preference stayAwake).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StayAwake {
+    #[default]
+    Plugged,
+    Always,
+    Never,
+}
+
+impl StayAwake {
+    pub fn from_word(word: &str) -> StayAwake {
+        match word {
+            "always" => StayAwake::Always,
+            "never" => StayAwake::Never,
+            _ => StayAwake::Plugged,
+        }
+    }
 }
 
 pub struct KeepAwake {
     blocker: Box<dyn Blocker>,
     working: HashSet<String>,
-    enabled: bool,
+    when: StayAwake,
     held: bool,
 }
 
 impl KeepAwake {
-    pub fn new(blocker: Box<dyn Blocker>, enabled: bool) -> KeepAwake {
-        KeepAwake { blocker, working: HashSet::new(), enabled, held: false }
+    pub fn new(blocker: Box<dyn Blocker>, when: StayAwake) -> KeepAwake {
+        KeepAwake { blocker, working: HashSet::new(), when, held: false }
     }
 
-    pub fn set_enabled(&mut self, on: bool) {
-        self.enabled = on;
+    pub fn set_when(&mut self, when: StayAwake) {
+        self.when = when;
         self.update();
     }
 
@@ -51,7 +74,13 @@ impl KeepAwake {
     }
 
     fn update(&mut self) {
-        let want = self.enabled && !self.working.is_empty();
+        // Asked again at each sign of work, so unplugging lets go at the next one.
+        let want = !self.working.is_empty()
+            && match self.when {
+                StayAwake::Always => true,
+                StayAwake::Plugged => self.blocker.plugged_in(),
+                StayAwake::Never => false,
+            };
         if want && !self.held {
             self.blocker.start();
             self.held = true;
@@ -64,7 +93,7 @@ impl KeepAwake {
 
 impl Drop for KeepAwake {
     fn drop(&mut self) {
-        self.enabled = false;
+        self.when = StayAwake::Never;
         self.working.clear();
         self.update();
     }
@@ -86,9 +115,9 @@ mod tests {
         }
     }
 
-    fn awake(enabled: bool) -> (KeepAwake, Arc<Mutex<Vec<&'static str>>>) {
+    fn awake(when: StayAwake) -> (KeepAwake, Arc<Mutex<Vec<&'static str>>>) {
         let log = Arc::new(Mutex::new(Vec::new()));
-        (KeepAwake::new(Box::new(Log(log.clone())), enabled), log)
+        (KeepAwake::new(Box::new(Log(log.clone())), when), log)
     }
     fn delta(c: &str) -> serde_json::Value {
         json!({ "method": "agent.delta", "params": { "conversation": c, "turn": 1, "text": "x" } })
@@ -99,7 +128,7 @@ mod tests {
 
     #[test]
     fn the_computer_is_held_awake_only_while_enabled_and_working() {
-        let (mut a, log) = awake(true);
+        let (mut a, log) = awake(StayAwake::Always);
         a.note(&delta("c1"));
         assert!(a.is_holding());
         a.note(&event("c1", "done"));
@@ -109,19 +138,19 @@ mod tests {
 
     #[test]
     fn nothing_is_held_while_off_and_the_setting_takes_effect_at_once() {
-        let (mut a, log) = awake(false);
+        let (mut a, log) = awake(StayAwake::Never);
         a.note(&delta("c1"));
         assert!(!a.is_holding());
-        a.set_enabled(true);
+        a.set_when(StayAwake::Always);
         assert!(a.is_holding(), "work was already going on");
-        a.set_enabled(false);
+        a.set_when(StayAwake::Never);
         assert!(!a.is_holding());
         assert_eq!(log.lock().unwrap().clone(), vec!["start", "stop"]);
     }
 
     #[test]
     fn waiting_for_an_answer_is_not_work_and_several_conversations_share_one_hold() {
-        let (mut a, log) = awake(true);
+        let (mut a, log) = awake(StayAwake::Always);
         a.note(&delta("c1"));
         a.note(&delta("c2"));
         a.note(&event("c1", "needs_approval"));
@@ -136,7 +165,7 @@ mod tests {
 
     #[test]
     fn notices_and_malformed_notifications_change_nothing() {
-        let (mut a, log) = awake(true);
+        let (mut a, log) = awake(StayAwake::Always);
         a.note(&json!({ "method": "agent.notice", "params": { "conversation": "c1", "turn": 1 } }));
         a.note(&json!({ "method": "agent.delta" }));
         a.note(&json!({}));
@@ -145,9 +174,30 @@ mod tests {
 
     #[test]
     fn dropping_lets_go() {
-        let (mut a, log) = awake(true);
+        let (mut a, log) = awake(StayAwake::Always);
         a.note(&delta("c1"));
         drop(a);
         assert_eq!(log.lock().unwrap().clone(), vec!["start", "stop"]);
+    }
+
+    #[test]
+    fn while_plugged_in_lets_go_once_unplugged() {
+        struct Power(Arc<std::sync::atomic::AtomicBool>);
+        impl Blocker for Power {
+            fn start(&mut self) {}
+            fn stop(&mut self) {}
+            fn plugged_in(&self) -> bool {
+                self.0.load(std::sync::atomic::Ordering::SeqCst)
+            }
+        }
+        let mains = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let mut a = KeepAwake::new(Box::new(Power(mains.clone())), StayAwake::Plugged);
+        a.note(&delta("c1"));
+        assert!(a.is_holding());
+        mains.store(false, std::sync::atomic::Ordering::SeqCst);
+        a.note(&delta("c1"));
+        assert!(!a.is_holding(), "on battery it sleeps as usual");
+        a.set_when(StayAwake::Always);
+        assert!(a.is_holding());
     }
 }

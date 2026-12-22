@@ -71,7 +71,7 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, StayAwake, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
@@ -276,10 +276,10 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
         <Row path={path('density')} title="List density" description="How tightly tabs and conversations are packed." highlight={highlight === 'density'}>
           <Choice label="List density" name="density" value={appearance.density} options={DENSITIES} onChange={(density) => set({ density })} />
         </Row>
-        <Row path={path('panel-gaps')} title="Panels on the frame" description="Each panel is rounded and sits apart from the others on the window's frame. Off puts them flush, with one line between." highlight={highlight === 'panel-gaps'}>
+        <Row path={path('panel-gaps')} title="Panels on the frame" description="Each panel is rounded and sits apart from the others on the window's frame. Off puts them flush, with one line between." highlight={highlight === 'panel-gaps'} tucked={appearance.panelGaps}>
           <Toggle label="Panels on the frame" checked={appearance.panelGaps} onChange={(panelGaps) => set({ panelGaps })} />
         </Row>
-        <Row path={path('key-hints')} title="Key hints" description="A small bar under lists with their most useful keys. It hides itself once you use them." highlight={highlight === 'key-hints'}>
+        <Row path={path('key-hints')} title="Key hints" description="A small bar under lists with their most useful keys. It hides itself once you use them." highlight={highlight === 'key-hints'} tucked={appearance.keyHints}>
           <Toggle label="Key hints" checked={appearance.keyHints} onChange={(keyHints) => set({ keyHints })} />
         </Row>
       </>
@@ -288,7 +288,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
   if (subpage === 'chat-display') {
     return (
       <>
-        <Row path={path('text-direction')} title="Text direction" description="Left to right, right to left, or decided by each message." highlight={highlight === 'text-direction'}>
+        <Row path={path('text-direction')} title="Text direction" description="Left to right, right to left, or decided by each message." highlight={highlight === 'text-direction'} tucked={appearance.textDirection === 'auto'}>
           <Choice label="Text direction" name="text-direction" value={appearance.textDirection} options={DIRECTIONS} onChange={(textDirection) => set({ textDirection })} />
         </Row>
         <Row path={path('tool-steps')} title="Tool steps" description="Keep finished tool steps in the conversation, or show only the ones that need you." highlight={highlight === 'tool-steps'}>
@@ -1453,7 +1453,7 @@ function WindowEngine({ path, highlight }: { path: string; highlight: boolean })
   const note = state.fellBack ? ' Chromium failed to start several times, so Mobius went back to the Windows web view. Choose Chromium to try again.'
     : wanted !== state.running ? ` Restart Mobius to switch to ${ENGINE_NAMES[wanted]}.` : '';
   return (
-    <Row path={path} title="Window engine" description={`What draws Mobius's own window. It uses ${ENGINE_NAMES[state.running]} now.${note}`} highlight={highlight}>
+    <Row path={path} title="Window engine" description={`What draws Mobius's own window. It uses ${ENGINE_NAMES[state.running]} now.${note}`} highlight={highlight} tucked={state.choice === 'auto' && !state.fellBack}>
       <Select label="Window engine" hideLabel value={state.choice} onChange={(choice: string) => void change(choice)} choices={ENGINE_CHOICES} />
       {problem && <p className="field-error" role="alert">{problem}</p>}
     </Row>
@@ -1462,6 +1462,8 @@ function WindowEngine({ path, highlight }: { path: string; highlight: boolean })
 
 const WEEK_START_CHOICES: Array<{ value: WeekStartChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: 'monday', label: 'Monday' }, { value: 'sunday', label: 'Sunday' }, { value: 'saturday', label: 'Saturday' }];
 const CLOCK_CHOICES: Array<{ value: ClockChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: '24', label: '24-hour (13:00)' }, { value: '12', label: '12-hour (1:00 PM)' }];
+const STAY_AWAKE_CHOICES: Array<{ value: StayAwake; label: string }> = [{ value: 'plugged', label: 'While plugged in' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }];
+const isStayAwake = (v: string): v is StayAwake => STAY_AWAKE_CHOICES.some((c) => c.value === v);
 const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
 const isClock = (v: string): v is ClockChoice => CLOCK_CHOICES.some((c) => c.value === v);
 
@@ -1496,14 +1498,14 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
           <Select label="Clock" hideLabel value={preferences.clock} onChange={(clock: string) => { if (isClock(clock)) void onPreferences({ clock }); }} choices={CLOCK_CHOICES} />
         </Row>
         <Row path={rowPath('advanced', subpage, 'keep-awake')} title="Keep the computer awake while working" description="Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you." highlight={highlight === 'keep-awake'}>
-          <Toggle label="Keep the computer awake while working" checked={preferences.keepAwake} onChange={(keepAwake) => void onPreferences({ keepAwake })} />
+          <Select label="Keep the computer awake while working" hideLabel value={preferences.stayAwake} onChange={(stayAwake: string) => { if (isStayAwake(stayAwake)) void onPreferences({ stayAwake }); }} choices={STAY_AWAKE_CHOICES} />
         </Row>
         <WindowEngine path={rowPath('advanced', subpage, 'window-engine')} highlight={highlight === 'window-engine'} />
       </>
     );
   }
   return (
-    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="A safety stop. Mobius carries on until a request is done, and stops early to check with you if it goes in circles or uses a great deal. At this many model calls it answers with what it found and what is left." highlight={highlight === 'max-steps'}>
+    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="A safety stop. Mobius carries on until a request is done, and stops early to check with you if it goes in circles or uses a great deal. At this many model calls it answers with what it found and what is left." highlight={highlight === 'max-steps'} tucked={(settings?.maxSteps ?? 500) === 500}>
       {!settings?.baseUrl ? (
         <Empty>Set up a model first (Model).</Empty>
       ) : (
