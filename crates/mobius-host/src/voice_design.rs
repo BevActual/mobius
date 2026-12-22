@@ -3,7 +3,7 @@
 //! answers at once, offline, and the same description always makes the same voice. The agent can go further with
 //! the same settings; this is what Settings' "Describe a voice" uses.
 
-use crate::voice_local::{NANO_VOICE, NANO_VOICES};
+use crate::voice_local::{BaseVoice, NANO_VOICE, NANO_VOICES};
 use serde_json::{Map, Value, json};
 
 /// A word that sets a knob: the words, the knob, and how far (scaled by "a bit" or "very" before it).
@@ -25,6 +25,21 @@ const KNOBS: &[(&[&str], &str, f64)] = &[
     (&["distant", "echoey", "hall", "room", "roomy"], "room", 0.45),
 ];
 
+/// Characters: the words, the base voice they start from, and the voice box they set. Nobody's own voice: each is a kind
+/// of voice, and the person can turn every knob from there.
+const CHARACTERS: &[(&[&str], &str, &[(&str, f64)])] = &[
+    (&["villain", "masked", "warlord", "overlord", "vader", "darth"], "victor", &[("pitch", -4.0), ("layers", 0.35), ("mask", 0.7), ("breathing", 0.7), ("echo", 0.15)]),
+    (&["robot", "android", "cyborg", "machine"], "victor", &[("robot", 0.9)]),
+    (&["computer", "ai"], "claire", &[("robot", 0.3), ("range", -0.6), ("room", 0.2)]),
+    (&["demon", "devil", "monster", "beast"], "hank", &[("pitch", -5.0), ("layers", 1.0), ("echo", 0.35)]),
+    (&["giant", "ogre", "troll"], "hank", &[("pitch", -5.0), ("size", 0.8), ("echo", 0.2)]),
+    (&["ghost", "spirit", "phantom"], "luna", &[("breath", 0.7), ("echo", 0.9)]),
+    (&["wizard", "sorcerer", "mage"], "walter", &[("pitch", -1.0), ("echo", 0.3)]),
+    (&["goblin", "gremlin", "imp"], "toby", &[("pitch", 4.0), ("size", -0.7), ("breath", 0.3)]),
+    (&["fairy", "pixie", "elf", "sprite"], "pip", &[("pitch", 2.0), ("size", -0.4), ("echo", 0.2)]),
+    (&["pilot", "captain", "astronaut", "walkie-talkie", "dispatcher"], "miles", &[("radio", 0.9)]),
+];
+
 /// Words for a mood of the Studio voice's delivery.
 const MOODS: &[(&[&str], &str)] = &[
     (&["calm", "gentle", "soothing", "soft", "quiet", "peaceful", "relaxed"], "calm"),
@@ -41,6 +56,17 @@ const BRITISH: &[&str] = &["british", "english", "uk", "london", "posh", "englan
 const ACCENTS: &[&str] = &["accent", "scottish", "irish", "welsh", "australian", "indian", "french", "german", "italian", "spanish", "southern", "scotland", "ireland", "australia"];
 const AMERICAN: &[&str] = &["american", "us", "usa", "states", "california"];
 
+/// The character effects a description asks for, for a voice newly made from it (`DeviceVoice::make_voice`). The voice
+/// already has the pitch, pace and manner described; a mask, a radio or a hall is added as it speaks.
+#[must_use]
+pub fn effects(description: &str) -> Value {
+    let mut tune = design(description)["speakTune"].take();
+    if let Some(tune) = tune.as_object_mut() {
+        tune.retain(|knob, _| ["layers", "mask", "breathing", "robot", "radio", "echo"].contains(&knob.as_str()));
+    }
+    tune
+}
+
 /// The voice described: `speakVoice` (Mobius's own, or `nano:<base voice>`), `speakTune`, `speakSpeed` when it was
 /// asked for, and a line saying what was chosen.
 #[must_use]
@@ -50,6 +76,10 @@ pub fn design(description: &str) -> Value {
     let has = |set: &[&str]| words.iter().any(|w| set.contains(w));
     let (woman, man, british, american) = (has(WOMAN), has(MAN), has(BRITISH), has(AMERICAN));
     let mut tune = Map::new();
+    let character = CHARACTERS.iter().find(|(set, ..)| has(set));
+    for (knob, by) in character.map_or(&[][..], |c| c.2) {
+        tune.insert((*knob).to_owned(), json!(by));
+    }
     let mut said = Vec::new();
     for (n, word) in words.iter().enumerate() {
         // "a bit husky", "slightly deep": half; "very deep", "really husky": half again as much.
@@ -82,21 +112,17 @@ pub fn design(description: &str) -> Value {
     } else {
         None
     };
-    // The base voice: the Studio voice unless a man is asked for, then the base voice that best fits what was asked.
-    let studio = !man;
-    let base = if studio {
-        None
-    } else {
-        NANO_VOICES
-            .iter()
-            .max_by_key(|v| {
-                let sex = if woman { i32::from(v.woman) } else { i32::from(!v.woman) };
-                let traits = v.traits.split(' ').filter(|t| words.contains(t)).count();
-                sex * 100 + i32::try_from(traits).unwrap_or(0)
-            })
-    };
+    // The base voice: one made for the character asked for ("storyteller", "butler"); else, for a man, the voice that
+    // best fits the traits named; else the Studio voice.
+    let traits = |v: &BaseVoice| v.traits.split(' ').filter(|t| words.contains(t)).count();
+    let fits = |v: &&BaseVoice| if woman { v.woman } else { !man || !v.woman };
+    let base = NANO_VOICES.iter().filter(fits).filter(|v| man && !woman || v.designed && traits(v) > 0).max_by_key(|v| traits(v));
+    let base = character.and_then(|c| NANO_VOICES.iter().filter(fits).find(|v| v.id == c.1)).or(base);
     let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({})", v.label, if v.woman { "woman" } else { "man" })));
     let mut summary = format!("Starting from {name}");
+    if let Some((set, ..)) = character {
+        summary.push_str(&format!(", as a {}", set[0]));
+    }
     if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
         summary.push_str(&format!(", {mood}"));
     }
@@ -121,6 +147,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_voice_takes_only_the_effects_of_its_description() {
+        assert_eq!(effects("a masked villain, very deep"), json!({ "layers": 0.35, "mask": 0.7, "breathing": 0.7, "echo": 0.15 }));
+        assert_eq!(effects("a calm, deep man"), json!({}));
+    }
+
+    #[test]
     fn a_description_picks_the_base_voice_and_the_knobs() {
         let d = design("A calm British man, very deep and a bit husky");
         assert_eq!(d["speakVoice"], "nano:bm_lewis", "deep and calm, as Lewis is: {d}");
@@ -138,6 +170,25 @@ mod tests {
         assert_eq!(a["speakVoice"], "nano:am_puck", "{a}");
         assert_eq!(a["speakTune"]["size"], -0.4);
         assert!(!a["summary"].as_str().unwrap_or("").contains("accent"), "{a}");
+    }
+
+    #[test]
+    fn a_character_asked_for_is_the_voice_made_for_it() {
+        for (asked, voice) in [("an old storyteller", "walter"), ("a documentary narrator", "victor"), ("a posh butler", "edmund"), ("a news anchor", "claire"), ("a kind grandmother", "rose"), ("an encouraging coach", "marcus")] {
+            assert_eq!(design(asked)["speakVoice"], format!("nano:{voice}"), "{asked}");
+        }
+        assert_eq!(design("a woman who coaches")["speakVoice"], NANO_VOICE);
+        assert_eq!(design("a woman, a storyteller")["speakVoice"], NANO_VOICE, "no woman storyteller, so not a man's voice");
+    }
+
+    #[test]
+    fn a_kind_of_character_sets_the_effects_too() {
+        let v = design("a masked villain, like Darth Vader");
+        assert_eq!((&v["speakVoice"], &v["speakTune"]["mask"], &v["speakTune"]["breathing"]), (&json!("nano:victor"), &json!(0.7), &json!(0.7)), "{v}");
+        assert_eq!(design("an old robot")["speakTune"]["robot"], 0.9);
+        for (words, voice, _) in CHARACTERS {
+            assert!(NANO_VOICES.iter().any(|v| v.id == *voice), "{words:?} starts from a voice there is");
+        }
     }
 
     #[test]

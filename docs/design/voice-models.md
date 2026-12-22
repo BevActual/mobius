@@ -160,7 +160,7 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   31 of 48 needed one take, 6 two and 11 three (0.6 extra takes a line, about 1.5 s, mostly hidden while the line
   before plays). Only when Moonshine is the listener here, so it never pushes a Whisper or Parakeet listener out
   of memory.
-- **Designed voices: 15 kept of 24** (`crates/mobius-voice/voices`). Nano read six everyday lines in each of 56 takes
+- **Designed voices: 15 kept of 24, in the voice box from voice-0.6.0** (`crates/mobius-voice/voices`). Nano read six everyday lines in each of 56 takes
   (clear and casual), Parakeet writing them down: 251 of 336 exact, and neither delivery was better for every voice,
   so the best take of each was kept. Read again on four new lines, the best takes of 21 voices got 75 of 84 exact, where
   the Studio voice got 3 of 4. Six named for an accent were dropped (above), and an Irish, a London and a husky voice
@@ -170,11 +170,33 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   with and without "talking casually to a friend", and Nano read six everyday lines from each. Today's recording had
   no wrong words, the closest match to the Studio voice (CAM++ 0.84 against 0.70-0.77) and the most pitch movement
   (4.4 semitones against 2.4-4.1); three of the six new ones matched it on words, none on the rest. It stays.
+- **Your own voices** (2026-12-22): the voice box saves what you made under a name (`myVoices`: a base voice, its voice
+  box and its speed, up to 100), and "My voices" brings one back with one pick. The 15 designed voices are in the base
+  voices, fetched from voice-0.6.0.
+- **Characters** (Andrew, 2026-12-22: "something like darth vader", and people can make whatever they want: nothing is
+  blocked). Six effects in the voice box, all on the sound (`voicebox.rs`): deeper layers, mask, mask breathing, robot
+  (a channel vocoder), radio and echo; pitch now goes an octave either way. Describe a voice knows ten kinds of
+  character (`CHARACTERS` in `voice_design.rs`): a masked villain is Victor four semitones down with some layers, the
+  mask and the breathing. Parakeet wrote one line down word for word through all ten, and they add up to 0.8 s to a
+  4 s line on 4 cloud cores. What Mobius ships are kinds of voices made from descriptions, never an actor's recording.
+- **A voice from your own recording** (2026-12-22): read a few lines into the microphone or choose a sound file, and the
+  window finds the best five seconds of talking (`recorded-voice.ts`) and evens its level. Nano's speech encoder (177 MB,
+  its own one-time download) hears the voice in it (`DeviceVoice::voice_from`), about 7 s on 4 cloud cores with the
+  models loading. Only what Nano heard is kept, not the recording, and it stays when Mobius's voice is removed. Tried on
+  8 LibriSpeech readers: 32 of 40 lines exact (Parakeet), and each copy was closest to its own person: CAM++ 0.59-0.76,
+  where two recordings of one person match at 0.81-0.89 and the nearest other person at 0.46 or less.
+- **A brand new voice from any description** (2026-12-22): "Describe a voice" still answers at once from the base voices,
+  and "Make a new voice" beside it makes one from nothing. `scripts/voice-designer.py` turns Qwen3-TTS 1.7B VoiceDesign
+  into four ONNX graphs (4-bit language model, 8-bit sound decoder: 1.42 GB, from 4.5 GB), and our own Rust runs them
+  (`crates/mobius-voice/src/design.rs`, no Python) on the onnxruntime already in the voice program. It reads one line as
+  described; Moonshine listens, and a take with more than two wrong words is drawn again, up to three; Nano's encoder
+  then copies the clearest and only that copy (0.5 MB) is kept (`DeviceVoice::make_voice`). On 4 cloud cores a voice took
+  39 to 70 s, listening and copying included, with 1.85 GB of memory at its peak and none of it held afterwards. A
+  masked villain, a bubbly young woman, a grandmother and a goblin each then read a line that Parakeet wrote down with one
+  wrong letter in all. A mask, a radio or a hall in the description is added as an effect. Each asking makes another take.
 
 ## Next
 
-- Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"
-  sends the description to VoiceDesign (an optional download) once and saves the result as a Nano voice.
 - Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here

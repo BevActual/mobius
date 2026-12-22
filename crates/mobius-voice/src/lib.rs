@@ -36,6 +36,7 @@ use sherpa_onnx::{
 };
 
 pub mod check;
+pub mod design;
 pub mod g2p;
 pub mod nano;
 pub mod tags;
@@ -123,6 +124,8 @@ pub struct SupertonicFiles {
     pub voices: String,
 }
 
+/// Words a designed voice may get wrong before it is drawn again: a slip or two is an accent or a mishearing.
+const DESIGN_SLIPS: usize = 2;
 /// Nano's seed when Mobius names none: a fixed one, so a line already heard sounds the same again.
 pub const NANO_SEED: u64 = 7;
 
@@ -157,6 +160,18 @@ pub enum Op {
         language: Option<String>,
         #[serde(default)]
         speakers: Option<SpeakerFiles>,
+    },
+    /// A voice made from a written description, reading `line` into `out`: what a voice is copied from.
+    Design {
+        describe: String,
+        line: String,
+        files: design::DesignFiles,
+        #[serde(default)]
+        seed: u64,
+        /// Moonshine, to listen back and draw again a voice that lost words (`design_checked`).
+        #[serde(default)]
+        check: Option<MoonshineFiles>,
+        out: String,
     },
     Speak {
         text: String,
@@ -616,6 +631,36 @@ impl Listener {
         self.mouth.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
     }
 
+    /// A voice from a description, listened back to: the designer sometimes swallows words, and a voice copied from
+    /// that would mumble, so a take that lost more than `DESIGN_SLIPS` is drawn again. The clearest take is kept.
+    /// Gives the sound, how many takes it took, and the words still wrong.
+    fn design_checked(&mut self, files: &design::DesignFiles, describe: &str, line: &str, seed: u64, ear: Option<&MoonshineFiles>) -> Result<(Vec<f32>, usize, usize), String> {
+        // Nobody is being spoken to meanwhile: every core but one.
+        let threads = self.cores.saturating_sub(1).clamp(1, 8);
+        let mut best: Option<(usize, Vec<f32>)> = None;
+        let mut takes = 0;
+        for take in 0..if ear.is_some() { check::TAKES } else { 1 } {
+            // The designer is large, so nothing else stays loaded beside it.
+            *self = Listener::new(self.cores);
+            let samples = match design::design(files, describe, line, seed.wrapping_add(7919 * take as u64), threads) {
+                Ok(samples) => samples,
+                // A later take that fails leaves the one there is.
+                Err(_) if best.is_some() => break,
+                Err(message) => return Err(message),
+            };
+            takes = take + 1;
+            let slips = ear.and_then(|ear| self.heard(ear, &samples)).map_or(0, |heard| check::slips(line, &heard));
+            if best.as_ref().is_none_or(|(fewest, _)| slips < *fewest) {
+                best = Some((slips, samples));
+            }
+            if slips <= DESIGN_SLIPS {
+                break;
+            }
+        }
+        let (slips, samples) = best.unwrap_or_default();
+        Ok((samples, takes, slips))
+    }
+
     /// Read a text aloud into a WAV file in one voice, at the speed asked. Kokoro is given its phonemes, made here;
     /// Supertonic reads the words itself, with numbers, prices and dates first said in words.
     pub fn speak(&mut self, text: &str, voice: Voice<'_>, sid: i32, how: &Delivery, out: &str) -> Result<f32, String> {
@@ -721,6 +766,15 @@ impl Listener {
                     Err(message) => failed(&request.id, &message),
                 }
             }
+            Op::Design { describe, line, files, seed, check, out } => match self.design_checked(&files, &describe, &line, seed, check.as_ref()) {
+                Ok((samples, takes, slips)) if sherpa_onnx::write(&out, &samples, nano::SAMPLE_RATE) => {
+                    #[allow(clippy::cast_precision_loss)]
+                    let seconds = samples.len() as f32 / nano::SAMPLE_RATE as f32;
+                    json!({ "id": request.id, "ok": true, "seconds": (f64::from(seconds) * 100.0).round() / 100.0, "takes": takes, "slips": slips })
+                }
+                Ok(_) => failed(&request.id, "The voice could not write the sound."),
+                Err(message) => failed(&request.id, &message),
+            },
             Op::Speak { text, kokoro, supertonic, nano, speaker, seed, tune, check, voice, speed, steps, language, out } => {
                 let chosen = match (&nano, &supertonic, &kokoro) {
                     (Some(files), ..) => match speaker.as_deref() {

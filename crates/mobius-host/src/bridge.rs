@@ -1957,6 +1957,14 @@ impl Bridge {
             ("voice", "warm") => Ok(self.warm_voice()),
             // Settings, Voice box: a voice from a description, as settings for the window to save (nothing is saved here).
             ("voice", "design") => Ok(crate::voice_design::design(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
+            // A new voice made from a description by the voice designer.
+            ("voice", "make") => Ok(self.device_voice.make_voice(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
+            // A voice from the person's own recording, and forgetting one made here.
+            ("voice", "fromRecording") => Ok(match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, arg(0).as_str().unwrap_or("")) {
+                Ok(wav) => self.device_voice.voice_from(&wav),
+                Err(_) => json!({ "ok": false, "error": "The recording did not arrive whole." }),
+            }),
+            ("voice", "forget") => Ok(self.device_voice.forget_voice(arg(0).as_str().unwrap_or(""))),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
             ("comments", "list" | "all" | "set") => {
                 let store = mobius_workspace::comments::Comments::new(self.data_dir.join("workspace"));

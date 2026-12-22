@@ -129,6 +129,8 @@ pub struct Bpe {
     bytes: [char; 256],
     /// How many `<|endoftext|>` end the ids: two in owensong's conversion, one in exports matching the original.
     ends: usize,
+    /// Splits the text before merging: GPT-2's way, or Qwen's.
+    split: fn(&str) -> Vec<&str>,
 }
 
 impl Bpe {
@@ -151,12 +153,20 @@ impl Bpe {
         // The longest first, so "[clear throat]" isn't read as something shorter.
         added.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
         let ends = v["post_processor"]["single"].as_array().map_or(2, |s| s.iter().filter(|p| p.get("SpecialToken").is_some()).count());
-        Ok(Self { vocab, ranks, added, bytes: byte_chars(), ends })
+        Ok(Self { vocab, ranks, added, bytes: byte_chars(), ends, split: if v["qwen"] == true { qwen_pieces } else { pieces } })
     }
 
     /// The ids for `text`, ending as the tokenizer's template does (`<|endoftext|>`, once or twice).
     #[must_use]
     pub fn encode(&self, text: &str) -> Vec<i64> {
+        let mut ids = self.words(text);
+        ids.extend(std::iter::repeat_n(END_OF_TEXT, self.ends));
+        ids
+    }
+
+    /// The ids for `text` alone.
+    #[must_use]
+    pub fn words(&self, text: &str) -> Vec<i64> {
         let mut ids = Vec::new();
         let mut rest = text;
         while !rest.is_empty() {
@@ -173,12 +183,11 @@ impl Bpe {
                 }
             }
         }
-        ids.extend(std::iter::repeat_n(END_OF_TEXT, self.ends));
         ids
     }
 
     fn plain(&self, text: &str, ids: &mut Vec<i64>) {
-        for piece in pieces(text) {
+        for piece in (self.split)(text) {
             let mapped: Vec<String> = piece.bytes().map(|b| self.bytes[usize::from(b)].to_string()).collect();
             for word in self.merge(mapped) {
                 if let Some(id) = self.vocab.get(&word) {
@@ -268,11 +277,49 @@ pub fn pieces(text: &str) -> Vec<&str> {
     out
 }
 
+/// Qwen's pre-tokenizer: `(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+`.
+#[must_use]
+pub fn qwen_pieces(text: &str) -> Vec<&str> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let end = |i: usize| chars.get(i).map_or(text.len(), |(at, _)| *at);
+    let at = |i: usize| chars.get(i).map(|p| p.1);
+    let run = |from: usize, class: &dyn Fn(char) -> bool| from + chars[from.min(chars.len())..].iter().take_while(|p| class(p.1)).count();
+    let line = |c: char| c == '\r' || c == '\n';
+    let mark = |c: char| !c.is_whitespace() && !c.is_alphabetic() && !c.is_numeric();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = at(i) {
+        let short = if c == '\'' { ["re", "ve", "ll", "s", "t", "m", "d"].iter().find(|s| text[end(i + 1)..].get(..s.len()).is_some_and(|r| r.eq_ignore_ascii_case(s))) } else { None };
+        let word = if c.is_alphabetic() { i } else { i + 1 };
+        let marks = if c == ' ' { i + 1 } else { i };
+        let next = if let Some(s) = short {
+            i + 1 + s.len()
+        } else if !line(c) && !c.is_numeric() && at(word).is_some_and(char::is_alphabetic) {
+            run(word, &char::is_alphabetic)
+        } else if c.is_numeric() {
+            i + 1
+        } else if at(marks).is_some_and(mark) {
+            run(run(marks, &mark), &line)
+        } else {
+            // Spaces: up to the last line break among them, else all but the one before a word.
+            let all = run(i, &char::is_whitespace);
+            match (i..all).rev().find(|n| at(*n).is_some_and(line)) {
+                Some(n) => n + 1,
+                None if all < chars.len() && all - i > 1 => all - 1,
+                None => all,
+            }
+        };
+        out.push(&text[end(i)..end(next)]);
+        i = next;
+    }
+    out
+}
+
 /// A small, seeded random source (xorshift64*): the same seed reads the same way.
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn unit(&mut self) -> f64 {
+    pub(crate) fn unit(&mut self) -> f64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
@@ -320,12 +367,12 @@ fn sample(logits: &[f32], seen: &[i64], rng: &mut Rng, temperature: f64) -> i64 
     i64::try_from(order[keep - 1]).unwrap_or(STOP_SPEECH)
 }
 
-fn err(e: impl std::fmt::Display) -> String {
+pub(crate) fn err(e: impl std::fmt::Display) -> String {
     format!("The voice could not read that ({e}).")
 }
 
 /// The one onnxruntime environment a process may have, made on first use.
-fn environment() -> Result<&'static ort::environment::Environment, String> {
+pub(crate) fn environment() -> Result<&'static ort::environment::Environment, String> {
     static ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> = std::sync::OnceLock::new();
     ENV.get_or_init(|| ort::environment::init().with_name("mobius-voice").build().map_err(err)).as_ref().map_err(Clone::clone)
 }
