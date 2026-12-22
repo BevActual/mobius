@@ -121,6 +121,15 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
+/// Up to 100 voices, each a name nobody else has, a voice, a voice box and a speed.
+fn is_my_voices(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        let name = |x: &Value| x["name"].as_str().filter(|n| !n.trim().is_empty() && n.chars().count() <= 40 && !n.chars().any(char::is_control)).map(str::to_owned);
+        let names: std::collections::HashSet<String> = a.iter().filter_map(name).collect();
+        a.len() <= 100 && names.len() == a.len() && a.iter().all(|x| x.as_object().is_some_and(|o| o.len() == 4) && is_voice_name(&x["voice"]) && is_speak_tune(&x["tune"]) && x["speed"].as_f64().is_some_and(|s| (0.5..=2.0).contains(&s)))
+    })
+}
+
 static FIELDS: [Field; 48] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
@@ -165,6 +174,8 @@ static FIELDS: [Field; 48] = [
     // The voice box for Mobius's own voice: its knobs, mood and blend. Which knobs there are is the window's and the
     // voice's to know (packages/shared/src/ipc.ts SpeakTune, DeviceVoice::set_tune), so only the shape is checked here.
     Field { name: "speakTune", default: || json!({}), check: is_speak_tune },
+    // Voices the person made and named: a base voice, its voice box and its speed each.
+    Field { name: "myVoices", default: || json!([]), check: is_my_voices },
     // Mobius's voice listens back to each line and reads a slip again.
     Field { name: "speakCheck", default: || json!(true), check: is_flag },
     // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
@@ -258,6 +269,10 @@ mod access_tests {
         assert!(open(file.clone()).set(&json!({ "speakVoice": "nano:bm_lewis", "speakTune": tune, "speakCheck": false })));
         let kept = open(file.clone()).get();
         assert_eq!((&kept["speakTune"], &kept["speakCheck"]), (&tune, &json!(false)));
+        let mine = json!([{ "name": "Boss", "voice": "nano:bm_lewis", "tune": tune, "speed": 0.9 }]);
+        assert!(open(file.clone()).set(&json!({ "myVoices": mine })));
+        assert_eq!(open(file.clone()).get()["myVoices"], mine);
+        assert!(!open(file.clone()).set(&json!({ "myVoices": [mine[0], mine[0]] })), "two voices of one name");
         for bad in [json!("deep"), json!({ "pitch": [1] }), json!({ "blend": { "with": { "a": 1 } } })] {
             assert!(!open(file.clone()).set(&json!({ "speakTune": bad })), "{bad}");
         }

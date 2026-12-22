@@ -6,12 +6,16 @@
 //! - `mood`: a recording of the same voice in a mood; Nano takes its delivery (pace, energy, melody) and keeps the
 //!   voice's own print, so it is still the same person.
 //! - `blend`: another voice and how much of it (0-1), mixed into the voice's timbre (Nano's voice print).
-//! - `pitch` (semitones, -6 to 6), `warmth` (-1 brighter to 1 warmer), `breath` (0-1), `pauses` (-1 tight to 1
+//! - `pitch` (semitones, -12 to 12), `warmth` (-1 brighter to 1 warmer), `breath` (0-1), `pauses` (-1 tight to 1
 //!   relaxed: the silences between phrases, half to twice as long), `room` (0 close to 1 across a room) and
 //!   `presence` (0 as made to 1 broadcast: even loudness, fuller lows), `range` (-1 flat to 1 animated: how far the
 //!   pitch moves around its middle) and `size` (-1 smaller to 1 bigger: the voice's formants, as a smaller or larger
 //!   person, at the same pitch): done here on the sound. Range and size are TD-PSOLA, which moves pitch and keeps
 //!   formants.
+//! - The character effects, each 0-1 and done on the sound: `layers` (deeper voices under it), `robot` (spoken by a
+//!   buzz at one pitch), `mask` (speaking inside a helmet), `radio` (a narrow, gritty line), `echo` (a great hall) and
+//!   `breathing` (a mask's breath before the words). A masked villain is a low pitch, some layers, the mask and
+//!   the breathing.
 
 use serde::Deserialize;
 
@@ -33,6 +37,18 @@ pub struct Tune {
     pub room: f32,
     #[serde(default)]
     pub presence: f32,
+    #[serde(default)]
+    pub layers: f32,
+    #[serde(default)]
+    pub robot: f32,
+    #[serde(default)]
+    pub mask: f32,
+    #[serde(default)]
+    pub radio: f32,
+    #[serde(default)]
+    pub echo: f32,
+    #[serde(default)]
+    pub breathing: f32,
     #[serde(default)]
     pub expressive: Option<f32>,
     /// A mood: a recording (or `.nanovoice`) of the same voice speaking calm, excited, friendly, serious…, whose
@@ -75,7 +91,7 @@ impl Tune {
         if range.abs() > 0.01 || size.abs() > 0.01 {
             out = reshape(&out, range, size, sample_rate);
         }
-        let pitch = if self.pitch.is_finite() { self.pitch.clamp(-6.0, 6.0) } else { 0.0 };
+        let pitch = if self.pitch.is_finite() { self.pitch.clamp(-12.0, 12.0) } else { 0.0 };
         if pitch.abs() > 0.05 {
             out = shift(&out, pitch, sample_rate);
         }
@@ -92,6 +108,22 @@ impl Tune {
         if breath > 0.01 {
             out = breathe(&out, breath, sample_rate);
         }
+        let layers = knob(self.layers, 0.0);
+        if layers > 0.01 {
+            out = layered(&out, layers, sample_rate);
+        }
+        let robot = knob(self.robot, 0.0);
+        if robot > 0.01 {
+            out = robotic(&out, robot, sample_rate);
+        }
+        let mask = knob(self.mask, 0.0);
+        if mask > 0.01 {
+            out = masked(&out, mask, sample_rate);
+        }
+        let radio = knob(self.radio, 0.0);
+        if radio > 0.01 {
+            out = over_radio(&out, radio, sample_rate);
+        }
         let presence = knob(self.presence, 0.0);
         if presence > 0.01 {
             out = broadcast(&out, presence, sample_rate);
@@ -99,6 +131,14 @@ impl Tune {
         let room = knob(self.room, 0.0);
         if room > 0.01 {
             out = in_a_room(&out, room, sample_rate);
+        }
+        let breathing = knob(self.breathing, 0.0);
+        if breathing > 0.01 {
+            out = after_a_breath(&out, breathing, sample_rate);
+        }
+        let echo = knob(self.echo, 0.0);
+        if echo > 0.01 {
+            out = in_a_hall(&out, echo, sample_rate);
         }
         out
     }
@@ -395,6 +435,194 @@ fn in_a_room(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
     level_like(samples, out[..end].to_vec())
 }
 
+/// A second-order filter (the Audio EQ Cookbook's), run once over the sound.
+#[derive(Clone, Copy)]
+struct Biquad {
+    b: [f32; 3],
+    a: [f32; 2],
+}
+
+impl Biquad {
+    fn new(kind: Pass, hz: f32, q: f32, sample_rate: i32) -> Biquad {
+        #[allow(clippy::cast_precision_loss)]
+        let w = 2.0 * std::f32::consts::PI * (hz / sample_rate as f32).min(0.49);
+        let (cos, alpha) = (w.cos(), w.sin() / (2.0 * q));
+        let a0 = 1.0 + alpha;
+        let b = match kind {
+            Pass::Low => [(1.0 - cos) / 2.0, 1.0 - cos, (1.0 - cos) / 2.0],
+            Pass::High => [f32::midpoint(1.0, cos), -(1.0 + cos), f32::midpoint(1.0, cos)],
+            Pass::Band => [alpha, 0.0, -alpha],
+        };
+        Biquad { b: b.map(|v| v / a0), a: [-2.0 * cos / a0, (1.0 - alpha) / a0] }
+    }
+
+    fn run(self, samples: &[f32]) -> Vec<f32> {
+        let (mut z1, mut z2) = (0.0f32, 0.0f32);
+        samples
+            .iter()
+            .map(|x| {
+                let y = self.b[0] * x + z1;
+                z1 = self.b[1] * x - self.a[0] * y + z2;
+                z2 = self.b[2] * x - self.a[1] * y;
+                y
+            })
+            .collect()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Pass {
+    Low,
+    High,
+    Band,
+}
+
+/// White noise, the same every time.
+fn noise(len: usize, seed: u32) -> Vec<f32> {
+    let mut seed = seed | 1;
+    (0..len)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            #[allow(clippy::cast_precision_loss)]
+            let n = seed as f32 / u32::MAX as f32;
+            n * 2.0 - 1.0
+        })
+        .collect()
+}
+
+/// `dry` with `wet` mixed in, `amount` of it, at the loudness of `dry`.
+fn mixed(dry: &[f32], wet: Vec<f32>, amount: f32) -> Vec<f32> {
+    let wet = level_like(dry, wet);
+    level_like(dry, dry.iter().zip(&wet).map(|(d, w)| d * (1.0 - amount) + w * amount).collect())
+}
+
+/// Deeper voices under it: the same words five and twelve semitones lower.
+fn layered(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    let low = level_like(samples, shift(samples, -5.0, sample_rate));
+    let lowest = level_like(samples, shift(samples, -12.0, sample_rate));
+    let at = |v: &[f32], n: usize| v.get(n).copied().unwrap_or(0.0);
+    let out = samples.iter().enumerate().map(|(n, s)| s + amount * (0.8 * at(&low, n) + 0.5 * at(&lowest, n))).collect();
+    level_like(samples, out)
+}
+
+/// The words spoken by a buzz at one pitch: a channel vocoder, twenty bands from 110 Hz to 9 kHz.
+fn robotic(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    const BANDS: u8 = 20;
+    #[allow(clippy::cast_precision_loss)]
+    let sr = sample_rate as f32;
+    let hiss = noise(samples.len(), 0x5eed);
+    let (mut a, mut b) = (0.0f32, 0.0f32);
+    let buzz: Vec<f32> = hiss
+        .iter()
+        .map(|h| {
+            a = (a + 95.0 / sr).fract();
+            b = (b + 142.5 / sr).fract();
+            (2.0 * a - 1.0) + 0.6 * (2.0 * b - 1.0) + 0.25 * h
+        })
+        .collect();
+    let mut wet = vec![0.0f32; samples.len()];
+    let step = (9000.0f32 / 110.0).powf(1.0 / f32::from(BANDS));
+    // How quickly a band's loudness is followed: about 45 Hz, quick enough for consonants.
+    let follow = (-2.0 * std::f32::consts::PI * 45.0 / sr).exp();
+    for band in 0..BANDS {
+        let middle = 110.0 * step.powf(f32::from(band) + 0.5);
+        let filter = Biquad::new(Pass::Band, middle, 1.0 / (step.sqrt() - 1.0 / step.sqrt()), sample_rate);
+        let (voice, carrier) = (filter.run(&filter.run(samples)), filter.run(&filter.run(&buzz)));
+        let mut loud = 0.0f32;
+        for ((w, v), c) in wet.iter_mut().zip(&voice).zip(&carrier) {
+            loud = loud.mul_add(follow, v.abs() * (1.0 - follow));
+            *w += c * loud;
+        }
+    }
+    mixed(samples, wet, amount * 0.85)
+}
+
+/// Inside a helmet: three very short, ringing reflections, the edges of the sound taken off, and a little strain.
+fn masked(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    let mut wet = vec![0.0f32; samples.len()];
+    for ms in [1.1f32, 1.7, 2.6] {
+        #[allow(clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+        let delay = (ms / 1000.0 * sample_rate as f32) as usize;
+        let mut line = vec![0.0f32; delay.max(1)];
+        let mut at = 0;
+        for (w, s) in wet.iter_mut().zip(samples) {
+            let y = s + 0.32 * line[at];
+            line[at] = y;
+            at = (at + 1) % line.len();
+            *w += y / 3.0;
+        }
+    }
+    let wet = Biquad::new(Pass::High, 70.0, 0.7, sample_rate).run(&Biquad::new(Pass::Low, 3800.0, 0.7, sample_rate).run(&wet));
+    mixed(samples, strained(wet, 1.8), amount * 0.7)
+}
+
+/// Down a radio: only the middle of the sound, strained, with a hiss under it.
+fn over_radio(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    let narrow = |v: &[f32]| {
+        let (high, low) = (Biquad::new(Pass::High, 380.0, 0.8, sample_rate), Biquad::new(Pass::Low, 3000.0, 0.8, sample_rate));
+        low.run(&low.run(&high.run(&high.run(v))))
+    };
+    let voice = level_like(samples, strained(narrow(samples), 4.0));
+    let hiss = level_like(samples, narrow(&noise(samples.len(), 0xca11)));
+    mixed(samples, voice.iter().zip(&hiss).map(|(v, h)| v + 0.05 * h).collect(), amount)
+}
+
+/// Pushed into soft clipping, `drive` times its loudest.
+fn strained(samples: Vec<f32>, drive: f32) -> Vec<f32> {
+    let loudest = samples.iter().fold(1e-6f32, |m, s| m.max(s.abs()));
+    samples.into_iter().map(|s| (s / loudest * drive).tanh()).collect()
+}
+
+/// A mask's breath before the words: in, then out and lower. Only before, as a reply is spoken line by line and each
+/// line would otherwise wait for two.
+fn after_a_breath(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    #[allow(clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let count = |seconds: f32| (seconds * sample_rate as f32) as usize;
+    let puff = |seconds: f32, low: f32, high: f32, seed: u32| {
+        let air = Biquad::new(Pass::High, low, 0.7, sample_rate).run(&Biquad::new(Pass::Low, high, 0.7, sample_rate).run(&noise(count(seconds), seed)));
+        #[allow(clippy::cast_precision_loss)]
+        let n = air.len() as f32;
+        #[allow(clippy::cast_precision_loss)]
+        air.iter().enumerate().map(|(i, a)| a * (std::f32::consts::PI * (i as f32 / n).powf(0.7)).sin().max(0.0).powf(1.5)).collect::<Vec<f32>>()
+    };
+    let rms = |v: &[f32]| (v.iter().map(|s| s * s).sum::<f32>() / v.len().max(1) as f32).sqrt();
+    let at = |v: Vec<f32>, gain: f32| {
+        let g = rms(samples) * gain * amount / rms(&v).max(1e-6);
+        v.into_iter().map(move |s| (s * g).clamp(-1.0, 1.0)).collect::<Vec<f32>>()
+    };
+    let breath = [at(puff(0.7, 500.0, 2600.0, 0xb4ea), 0.6), vec![0.0; count(0.1)], at(puff(0.8, 220.0, 1300.0, 0x7e57), 0.55)].concat();
+    [breath, vec![0.0; count(0.12)], samples.to_vec()].concat()
+}
+
+/// A great hall: a long, darkening tail (eight combs of 50 to 80 ms), up to about two seconds.
+fn in_a_hall(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+    #[allow(clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+    let count = |ms: f32| (ms / 1000.0 * sample_rate as f32) as usize;
+    let mut dry = samples.to_vec();
+    dry.extend(std::iter::repeat_n(0.0, count(600.0 + 1400.0 * amount)));
+    let feedback = 0.7 + 0.17 * amount;
+    let mut wet = vec![0.0f32; dry.len()];
+    for (n, ms) in [50.3f32, 54.7, 58.9, 63.1, 67.3, 71.9, 75.7, 79.3].into_iter().enumerate() {
+        let mut line = vec![0.0f32; count(ms).max(1)];
+        let (mut at, mut dull) = (0usize, 0.0f32);
+        let sign = if n % 2 == 0 { 1.0 } else { -1.0 };
+        for (w, x) in wet.iter_mut().zip(&dry) {
+            let y = line[at];
+            dull = y * 0.6 + dull * 0.4;
+            line[at] = x + dull * feedback;
+            at = (at + 1) % line.len();
+            *w += y * sign * 0.125;
+        }
+    }
+    let wet = level_like(&dry, wet);
+    let out: Vec<f32> = dry.iter().zip(&wet).map(|(d, w)| d * (1.0 - 0.4 * amount) + w * 0.45 * amount).collect();
+    let end = out.iter().rposition(|s| s.abs() > 1e-3).map_or(samples.len(), |p| (p + 1).max(samples.len()));
+    let kept = &out[..end];
+    level_like(samples, kept.to_vec())
+}
+
 /// `out` at the loudness (RMS) of `like`.
 fn level_like(like: &[f32], mut out: Vec<f32>) -> Vec<f32> {
     let rms = |v: &[f32]| (v.iter().map(|s| s * s).sum::<f32>() / v.len().max(1) as f32).sqrt();
@@ -503,5 +731,35 @@ mod tests {
         let airy = Tune { breath: 1.0, ..Tune::default() }.shape(&t, 24_000);
         assert_ne!(airy, t);
         assert!(airy.iter().all(|s| s.abs() <= 1.0));
+    }
+
+    #[test]
+    fn character_effects_change_the_sound_and_keep_its_loudness() {
+        let said = tone(180.0);
+        let loud = |v: &[f32]| (v.iter().map(|s| s * s).sum::<f32>() / v.len() as f32).sqrt();
+        for (name, tune) in [
+            ("layers", Tune { layers: 1.0, ..Tune::default() }),
+            ("robot", Tune { robot: 1.0, ..Tune::default() }),
+            ("mask", Tune { mask: 1.0, ..Tune::default() }),
+            ("radio", Tune { radio: 1.0, ..Tune::default() }),
+        ] {
+            let out = tune.shape(&said, 24_000);
+            assert_eq!(out.len(), said.len(), "{name}");
+            assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 1.0), "{name}");
+            assert!((loud(&out) / loud(&said) - 1.0).abs() < 0.15, "{name}: {} against {}", loud(&out), loud(&said));
+            let moved = out.iter().zip(&said).map(|(a, b)| (a - b).abs()).sum::<f32>() / said.len() as f32;
+            assert!(moved > 0.01, "{name} changed nothing");
+        }
+    }
+
+    #[test]
+    fn a_hall_rings_on_and_a_mask_breathes_first() {
+        let said = tone(180.0);
+        let hall = Tune { echo: 1.0, ..Tune::default() }.shape(&said, 24_000);
+        assert!(hall.len() > said.len() + 6_000, "{} against {}", hall.len(), said.len());
+        let breathing = Tune { breathing: 1.0, ..Tune::default() }.shape(&said, 24_000);
+        // 1.6 s of breath and 0.12 s of quiet.
+        assert!(breathing.len().abs_diff(said.len() + 41_280) < 10, "{}", breathing.len());
+        assert!(breathing[10_000..12_000].iter().any(|s| s.abs() > 0.01), "a breath before the words");
     }
 }

@@ -85,6 +85,8 @@ export interface ComposerProps {
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
   started?: boolean;
+  /** The model the chat's last message was sent to, as its reply names it; '' when it is not known. Undefined in a new chat. */
+  lastModel?: string;
   /** How full the model's window is, when the core has said: a small ring with its percent. */
   contextUse?: { used: number; limit: number };
   /** Whether the message box takes the keyboard when it appears (not when a floating panel is only peeked at). */
@@ -140,7 +142,7 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -447,7 +449,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setProblem(null);
     if (pictures.length === 0 && context.length === 0 && voiceWords(draft, dictated.current)) return;
     if (!background) onAsked?.(dictated.current);
-    const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id);
+    const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
     const options = { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
