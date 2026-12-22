@@ -445,7 +445,8 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     const el = player.current;
     if (!el || !shot || isCard(shot)) return;
     setT(shotStart(cut, index) + shotTimeAt(shot, el.currentTime));
-    if (el.currentTime >= shot.out - 0.04) {
+    // On to the next shot as it plays. Stopped at the end of one (to look at it, or at its last move point), it stays.
+    if (playing && el.currentTime >= shot.out - 0.04) {
       if (index + 1 < cut.shots.length) cue(index + 1, cut.shots[index + 1]!.in, playing);
       else { el.pause(); setPlaying(false); }
     }
@@ -691,6 +692,9 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   // after the app, React would stop and leave the window blank.
   const [captionSel, setCaptionSel] = useState<string | null>(null);
   const srtInput = useRef<HTMLInputElement>(null);
+  // The picture held in the viewer to place it (a shot's own move).
+  const grab = useRef<{ x: number; y: number; from: Framing; moved: boolean } | null>(null);
+  const grabbed = useRef(false);
   if (!video.available) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" title="Video is not available here" /></section></PanelLayout>;
   if (!video.project) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" label="No project open" title={video.projects.length ? 'No project open' : 'No projects yet'} line="A project is a folder of clips and its cut. The clips are never changed." action={{ label: 'New project', run: () => void video.createProject('Project') }} /></section></PanelLayout>;
   const sel = cut.shots.find((s) => s.id === selected) ?? null;
@@ -779,8 +783,6 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const framing = sel?.points && pointTime !== null ? framingAt(sel.points, pointTime) : null;
   const point = sel?.points && pointTime !== null ? pointNear(sel.points, pointTime) : null;
   const reframe = (change: Partial<Framing>) => { if (sel && pointTime !== null) setShot(sel.id, `points-${Math.round(pointTime * 10)}`, (s) => { s.points = setFraming(s.points ?? [], pointTime, change); }); };
-  const grab = useRef<{ x: number; y: number; from: Framing; moved: boolean } | null>(null);
-  const grabbed = useRef(false);
   const framingHands = framing && !playing ? {
     onPointerDown: (e: ReactPointerEvent<HTMLVideoElement>) => { if (e.button !== 0) return; grab.current = { x: e.clientX, y: e.clientY, from: framing, moved: false }; grabbed.current = false; e.currentTarget.setPointerCapture(e.pointerId); },
     onPointerMove: (e: ReactPointerEvent<HTMLVideoElement>) => {
