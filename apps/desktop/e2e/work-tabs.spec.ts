@@ -575,6 +575,7 @@ test('one kind of new tab: Ctrl+T opens Home in a tab of its own, and an address
 test('a page typed into a new tab takes that tab’s place in the list', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await tabsAt('Tabs on the Left');
   const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
   await expect(tabs).toHaveText(['Fixture home']);
@@ -606,10 +607,10 @@ test('with the open work at the left, a web page’s tab still opens in the usua
   await tabs.first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' }).click();
   await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toBe(fixture.origin + '/');
-  // A document's tab has no such item.
+  // A document's tab, an app icon in Docs, has no such item.
   await go('Docs');
   await shell().locator('.notes-side').getByText('Offsite plan').first().click();
-  await tabs.filter({ hasText: 'Offsite plan' }).click({ button: 'right' });
+  await work().getByRole('tab', { name: /^Docs/ }).click({ button: 'right' });
   await expect(shell().getByRole('menuitem', { name: 'Close Other Tabs' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' })).toHaveCount(0);
   await shell().keyboard.press('Escape');
@@ -679,6 +680,7 @@ test('in the Browser the open work is the one list of pages: its own list starts
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   const state = () => shell().evaluate(async () => ((await window.mobius.browser.getState())?.tabs ?? []).map((t) => ({ url: t.url, active: t.active })));
   const showingUrl = async () => (await state()).find((t) => t.active)?.url ?? '';
   // The window starts in the Browser at one page: that page is the first tab, under the page's name.
