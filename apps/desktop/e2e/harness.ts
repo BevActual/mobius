@@ -409,6 +409,9 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     }
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
   }
+  // Playwright closes a page's alert by itself unless something listens for it, and on Chromium it sees the web pages
+  // as well as Mobius's window: those are asked in the Browser's strip, so leave them to it.
+  for (const context of browser?.contexts() ?? []) context.on('dialog', () => undefined);
   phase("debugging port", started);
   if (!browser) {
     child.kill();

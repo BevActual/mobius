@@ -99,8 +99,7 @@ fn start_profile(shared: &Arc<Shared>, dark: Option<bool>) {
     if kept.is_some() {
         return;
     }
-    // A folder directly inside Chromium's own: CEF accepts no other place for a second profile.
-    let folder = shared.cache.join("interface");
+    let folder = shared.cache.join(crate::cef_prefs::INTERFACE_PROFILE);
     let settings = RequestContextSettings { cache_path: CefString::from(folder.to_string_lossy().as_ref()), ..Default::default() };
     let mut handler = ProfileReady::new(shared.clone(), dark);
     *kept = request_context_create_context(Some(&settings), Some(&mut handler));
