@@ -46,6 +46,8 @@ export interface Conversation {
   /** `ask` sends it in Ask mode (it only reads); `tools` offers only those apps' tools. */
   assign(text: string, context: ContextItem[], app: string, options?: { ask?: boolean; tools?: readonly string[]; bot?: string }): Promise<{ id: string } | { error: string }>;
   select(id: string): void;
+  /** A message is on its way from the open chat, true from the moment it is sent (before the window draws it). */
+  isSending(): boolean;
   /** Resolves with an explanation when it could not be deleted, otherwise null. */
   remove(id: string): Promise<string | null>;
   refresh(): Promise<void>;
@@ -90,7 +92,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
   useEffect(
     () =>
       window.mobius.agent.onNotification((notification) => {
-        if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(notification.params.event.kind);
+        if (notification.method === 'agent.event' && TIMED.has(notification.params.event.kind)) turnLog(`${notification.params.event.kind}${notification.params.conversation === active.current ? '' : ' (in another chat)'}`);
         dispatch({ type: 'notification', notification });
         if (notification.method === 'agent.event' && ['done', 'failed', 'cancelled', 'needs_approval', 'tool_result', 'question'].includes(notification.params.event.kind)) void refresh();
         // A turn that started elsewhere (a schedule, the background) is listed as working from its first word, not only
@@ -265,26 +267,27 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     return { result: findToolResult(messages, callId), arguments: findToolArguments(messages, callId) };
   }, []);
 
-  const select = useCallback((next: string) => {
-    if (next === active.current) return;
+  // Counts from this moment, not from the next draw: a message sent in between goes to the chat it is shown in.
+  const open = useCallback((next: string) => {
+    active.current = next;
     dispatch({ type: 'switch', conversation: next });
     setId(next);
   }, []);
+  const select = useCallback((next: string) => {
+    if (next !== active.current) open(next);
+  }, [open]);
+  const isSending = useCallback(() => sending.current !== null && sending.current === active.current, []);
 
   const newConversation = useCallback((forBot?: string) => {
     const target = typeof forBot === 'string' ? forBot : botRef.current;
     // An empty conversation of the same bot is already a fresh start.
     if (state.items.length === 0 && !state.busy && target === botRef.current) return;
-    const next = newId(target);
-    dispatch({ type: 'switch', conversation: next });
-    setId(next);
-  }, [state.items.length, state.busy]);
+    open(newId(target));
+  }, [state.items.length, state.busy, open]);
 
   const startFresh = useCallback((forBot?: string) => {
-    const next = newId(forBot ?? botRef.current);
-    dispatch({ type: 'switch', conversation: next });
-    setId(next);
-  }, []);
+    open(newId(forBot ?? botRef.current));
+  }, [open]);
 
   const assign = useCallback(async (text: string, context: ContextItem[], app: string, { bot, ...options }: { ask?: boolean; tools?: readonly string[]; bot?: string } = {}): Promise<{ id: string } | { error: string }> => {
     // One of the person's agents when named, so the run has its instructions and model; Mobius otherwise.
@@ -303,13 +306,12 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       setList(rest);
       if (target === active.current) {
         const next = rest.find((c) => botOfConversation(c.id, knownRef.current) === botRef.current)?.id ?? newId(botRef.current);
-        dispatch({ type: 'switch', conversation: next });
-        setId(next);
+        open(next);
       }
       return null;
     },
-    [],
+    [open],
   );
 
-  return { state, id, list, send, stop, steer, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
+  return { state, id, list, send, stop, steer, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, isSending, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
 }
