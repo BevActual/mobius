@@ -3191,7 +3191,7 @@ impl Bridge {
             slow("tool", "waiting for the checkpoint before the turn", waited);
         }
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::settings_tools::is_settings_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_index::is_find_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
@@ -3230,6 +3230,9 @@ impl Bridge {
                 (self.emit)("mobius:schedules-changed", Value::Null);
             }
             return result;
+        }
+        if crate::settings_tools::is_settings_tool(tool) {
+            return self.settings_tool(tool, &args).map(Value::String);
         }
         if crate::data_tools::is_data_tool(tool) {
             return crate::data_tools::run(tool, &args, &self.sheets, &self.databases).map(Value::String);
@@ -8719,6 +8722,37 @@ impl Bridge {
         }
     }
 
+    /// Mobius reading or changing its own settings for the person (settings_tools.rs: only the safe ones).
+    fn settings_tool(&self, tool: &str, args: &Value) -> Result<String, String> {
+        use crate::settings_tools::{Kept, READ, changed, read, split};
+        let (looks, prefs) = (lock(&self.appearance).get(), lock(&self.preferences).get());
+        if tool == READ {
+            return Ok(read(&looks, &prefs));
+        }
+        let wanted = split(args)?;
+        let mut done = Vec::new();
+        let mut refused = Vec::new();
+        for (kept, store, name, before, change) in [(Kept::Appearance, &self.appearance, "appearance", &looks, wanted.appearance), (Kept::Preferences, &self.preferences, "preferences", &prefs, wanted.preferences)] {
+            if change.is_empty() {
+                continue;
+            }
+            let after = self.change(store, name, &Value::Object(change.clone()));
+            // The store refuses a whole change when one value does not fit.
+            if change.iter().any(|(field, value)| after[field] != *value) {
+                refused.extend(change.keys().cloned());
+            } else {
+                done.extend(changed(kept, before, &after));
+            }
+        }
+        if !done.is_empty() {
+            (self.emit)("mobius:settings-changed-by-mobius", json!(done));
+        }
+        if !refused.is_empty() {
+            return Err(format!("Not changed, a value does not fit: {}. settings.read says what each can be.{}", refused.join(", "), if done.is_empty() { String::new() } else { format!(" Changed: {}", json!(done)) }));
+        }
+        Ok(if done.is_empty() { "It was already set that way.".into() } else { format!("Changed: {}. The person can undo it.", json!(done)) })
+    }
+
     fn change(&self, store: &Mutex<Settings>, name: &str, change: &Value) -> Value {
         let mut s = lock(store);
         let before = s.get();
@@ -9071,7 +9105,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::settings_tools::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_index::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

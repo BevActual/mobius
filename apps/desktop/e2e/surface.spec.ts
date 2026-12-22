@@ -602,3 +602,26 @@ test('an invitation in the Inbox opens in Calendar, where Going? answers it, as 
     await servers.close();
   }
 });
+
+test('asked to change how Mobius looks, it does so without asking first, says it with Undo, and Undo puts it back', async () => {
+  await start([callsTool('settings-change', { changes: { chatFont: 'serif', density: 'compact' } }), says(['Done.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  const looks = () => shell().evaluate(async () => { const a = await window.mobius.appearance.get(); return [a.chatFont, a.density]; });
+  await composer().fill('use a serif font and pack the lists closer');
+  await composer().press('Enter');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Done.');
+  expect(await looks()).toEqual(['serif', 'compact']);
+  const said = shell().getByRole('status').filter({ hasText: 'Mobius changed 2 settings: conversation font, list density' });
+  await said.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(looks).toEqual(['system', 'comfortable']);
+  await expect(said).toHaveCount(0);
+});
+
+test('what Mobius may do on its own cannot be changed by asking it', async () => {
+  await start([callsTool('settings-change', { changes: { density: 'compact', approvalMode: 'smart' } }), says(['I cannot change that one.'])]);
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'propose' }));
+  await composer().fill('turn on Auto');
+  await composer().press('Enter');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('I cannot change that one.');
+  expect(await shell().evaluate(async () => [(await window.mobius.preferences.get()).approvalMode, (await window.mobius.appearance.get()).density])).toEqual(['propose', 'comfortable']);
+});

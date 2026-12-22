@@ -49,7 +49,7 @@ test('a second model answers when the first fails, and the conversation says so'
   await page().getByRole('switch', { name: 'Use a second model when the first cannot answer' }).check();
   await page().getByLabel('Second model address').fill(backup!.url);
   await page().getByLabel('Second model name').fill('backup-model');
-  await page().getByRole('button', { name: 'Save' }).click();
+  await page().getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   await shell().keyboard.press('Escape');
 
@@ -77,7 +77,7 @@ test('the second model is remembered across a restart, and can be switched off',
   await page().getByRole('switch', { name: 'Use a second model when the first cannot answer' }).check();
   await page().getByLabel('Second model address').fill(backup!.url);
   await page().getByLabel('Second model name').fill('backup-model');
-  await page().getByRole('button', { name: 'Save' }).click();
+  await page().getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   await mobius!.close({ keepUserData: true });
   // Start again with nothing seeded, so what comes back is what was saved.
@@ -87,7 +87,7 @@ test('the second model is remembered across a restart, and can be switched off',
   await expect(page().getByRole('switch', { name: 'Use a second model when the first cannot answer' })).toBeChecked();
   await expect(page().getByLabel('Second model name')).toHaveValue('backup-model');
   await page().getByRole('switch', { name: 'Use a second model when the first cannot answer' }).uncheck();
-  await page().getByRole('button', { name: 'Save' }).click();
+  await page().getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page().getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
   const settings = await shell().evaluate(() => window.mobius.agent.getSettings());
   expect(settings.fallbackModel).toBe('');
