@@ -45,3 +45,20 @@ test('the interface and a web page fill a window larger than the desktop', async
     return height > 1200 && near(width, tab.bounds.width) && near(height, tab.bounds.height) ? 'fills' : `${width} x ${height} in ${tab.bounds.width} x ${tab.bounds.height}`;
   }).toBe('fills');
 });
+
+// The window's pages are told the theme themselves: the profile's colour scheme does not reach them, so with Windows
+// in dark mode Light did nothing (the PC check, 22 December 2026). CI's Windows is light, so Dark is what proves it here.
+test('the theme chosen reaches the interface, whatever Windows uses', async () => {
+  mobius = await launch(fixture.origin + '/', { openMobius: true });
+  const { shell } = mobius;
+  const choose = (theme: string) => shell.evaluate(async (theme) => {
+    await (window as unknown as { mobius: { appearance: { set(change: object): Promise<unknown> } } }).mobius.appearance.set({ theme });
+  }, theme);
+  const dark = () => shell.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  await choose('dark');
+  await expect.poll(dark).toBe(true);
+  await choose('light');
+  await expect.poll(dark).toBe(false);
+  await choose('cool');
+  await expect.poll(dark).toBe(true);
+});

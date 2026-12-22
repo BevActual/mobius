@@ -3221,9 +3221,10 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); overflow: hidden; }
 .work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
 .work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
-/* While Settings is open its Sections share this column: the open work keeps three rows (the one showing stays in
-   sight, the rest scroll), so a long list of tabs cannot push Settings' sections off the bottom of the window. */
-.app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: calc(3 * 31px); }
+/* While Settings is open its Sections share this column: the open work takes what the 14 sections, their search
+   and the rows around them leave (about 720px), and never fewer than three rows. In a tall window nothing scrolls; in a
+   short one a long list of tabs cannot push the sections off the bottom. */
+.app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: max(calc(3 * 31px), calc(100vh - 720px)); }
 .work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
 /* A row here reads as a row of the app's own list under it: the same size, colour and indent. */
 .work-tabs[data-side] :is(.work-tab, .work-tab-add) { margin-inline: 2px; }
