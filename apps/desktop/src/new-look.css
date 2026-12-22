@@ -203,7 +203,7 @@
 /* Beside the open left panel the tools begin where the page does, whatever the name's length, so they never shift
    from app to app; the panel's button waits at the panel's edge. */
 @media (min-width: 721px) {
-  .app[data-one]:has(.work-side) .one-start { box-sizing: border-box; width: 236px; max-width: 236px; }
+  .app[data-one]:has(.work-side) .one-start { box-sizing: border-box; width: calc(var(--left-wide, 248px) - 12px); max-width: none; }
   .app[data-one]:has(.work-side) .one-start > .work-side-btn { margin-left: auto; }
 }
 /* A small window: less room between things before anything is lost. */

@@ -208,6 +208,8 @@ test('a panel moves to another dock from its header\'s menu or by dragging its h
   await expect(lists('right')).toBeVisible();
   await expect(lists('left')).toHaveCount(0);
   // Dragging its header near the page's left side moves it back; the docks it could go to show while it is held.
+  // Once it has slid into place: its header is not where it will be until then.
+  await expect.poll(() => shell().locator('.ui-dock[data-dock="right"]').evaluate((dock) => dock.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);
   const head = (await lists('right').locator('.ui-panel-head').boundingBox())!;
   const page = (await shell().locator('.ui-panels').boundingBox())!;
   await shell().mouse.move(head.x + 20, head.y + head.height / 2);
