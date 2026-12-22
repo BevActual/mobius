@@ -92,7 +92,8 @@ fn watch_at(root: &Path, project: Option<String>, changed: Changed) -> Option<Co
     let root = root.canonicalize().ok()?;
     let (send, receive) = std::sync::mpsc::channel::<(PathBuf, bool)>();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if let Ok(event) = event {
+        // Linux also tells of files only opened or read: a page reading its own script is not a change to reload it for.
+        if let Some(event) = event.ok().filter(|e| !e.kind.is_access()) {
             let made = matches!(event.kind, notify::EventKind::Create(_));
             for path in event.paths {
                 let _ = send.send((path, made));
@@ -201,5 +202,22 @@ mod tests {
         let heard = heard.lock().unwrap().clone();
         assert!(heard.contains(&("site".to_owned(), Some("src/app.ts".to_owned()))), "{heard:?}");
         assert!(heard.iter().all(|(_, f)| f.as_deref() != Some("node_modules/x/i.js")), "{heard:?}");
+    }
+
+    #[test]
+    fn a_file_only_read_is_not_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("code");
+        std::fs::create_dir_all(root.join("site")).unwrap();
+        std::fs::write(root.join("site/app.js"), "one").unwrap();
+        let heard = Arc::new(Mutex::new(0));
+        let into = Arc::clone(&heard);
+        let _watcher = watch(&root, Arc::new(move |_: &str, _: Option<&str>| *into.lock().unwrap() += 1)).unwrap();
+        // What macOS still tells of the write above is not what is asked here.
+        std::thread::sleep(Duration::from_millis(1200));
+        *heard.lock().unwrap() = 0;
+        assert_eq!(std::fs::read_to_string(root.join("site/app.js")).unwrap(), "one");
+        std::thread::sleep(Duration::from_millis(800));
+        assert_eq!(*heard.lock().unwrap(), 0);
     }
 }
