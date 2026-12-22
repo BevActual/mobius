@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { barNow, dropBar, findTools, foldFrom, onBar, onceEach, setBar } from './one-bar';
-import { tileGoes, tileName, tilesOf } from './work-tiles';
+import { tileGoes, tileMoves, tileName, tilesOf } from './work-tiles';
 
 const run = () => undefined;
 const groups = [
@@ -62,5 +62,18 @@ describe('open work as app icons', () => {
   it('says its name, how many are open, and what waits there', () => {
     expect(tileName(docs!)).toBe('Docs, 2 open, changes from Mobius wait here');
     expect(tileName(browser!)).toBe('Browser: northfield.com');
+  });
+  it('moves an app with all of its tabs, before the app that is to follow it or to the end', () => {
+    const mixed = [{ id: 'a', label: 'A', app: 'Docs' }, { id: 'b', label: 'B', app: 'Browser' }, { id: 'c', label: 'C', app: 'Docs' }, { id: 'd', label: 'D', app: 'Mail' }];
+    const after = (app: string, to: number) => {
+      const tabs = [...mixed];
+      for (const m of tileMoves(mixed, tilesOf(mixed), app, to)) { const at = tabs.findIndex((t) => t.id === m.id); const [t] = tabs.splice(at, 1); tabs.splice(m.to, 0, t!); }
+      return `${tilesOf(tabs).map((t) => t.app).join(' ')}: ${tabs.map((t) => t.id).join('')}`;
+    };
+    expect(after('Docs', 1)).toBe('Browser Docs Mail: bacd');
+    expect(after('Docs', 2)).toBe('Browser Mail Docs: bdac');
+    expect(after('Mail', 0)).toBe('Mail Docs Browser: dabc');
+    expect(after('Browser', 0)).toBe('Browser Docs Mail: bacd');
+    expect(tileMoves(mixed, tilesOf(mixed), 'Docs', 0)).toEqual([]);
   });
 });

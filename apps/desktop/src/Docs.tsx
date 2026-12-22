@@ -458,7 +458,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             : { label: 'Comments', title: 'All comments, with the done ones', icon: BAR_ICONS.comment, pressed: extras.commentsOpen, run: extras.onComments }} />}
         </OneBarEnd>
         {shares.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
-        <DocsBar state={state} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={insert}
+        <DocsBar state={state} share={shares.filter((e) => !e.label.startsWith('Print'))} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={insert}
           does={{
             bold: run((c) => c.toggleBold()), italic: run((c) => c.toggleItalic()), underline: run((c) => c.toggleUnderline()), strike: run((c) => c.toggleStrike()), code: run((c) => c.toggleCode()), highlight: run((c) => c.toggleHighlight()), sup: run((c) => c.toggleSuperscript()), sub: run((c) => c.toggleSubscript()),
             bullet: run((c) => c.toggleBulletList()), ordered: run((c) => c.toggleOrderedList()), task: run((c) => c.toggleTaskList()), quote: run((c) => c.toggleBlockquote()), link: () => { link(); },

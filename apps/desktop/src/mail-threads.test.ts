@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailMessage } from '@mobius/shared';
-import { earlierIn, fileKind, previewFor, sizeWords, threadKey, threads } from './mail-threads';
+import { earlierIn, fileKind, previewFor, sizeWords, threadKey, threads, toneOf } from './mail-threads';
 
 const m = (id: string, dateMs: number, extra: Partial<MailMessage> = {}): MailMessage => ({
   id, account: 'a', box: 'inbox', uid: 1, from: { name: 'Rui', email: 'rui@example.com' }, to: [], cc: [], subject: 'Plans', dateMs, seen: true, flagged: false, preview: '', category: 'primary', attachments: [], ...extra,
@@ -43,5 +43,14 @@ describe('a row\'s preview', () => {
     expect(previewFor('Lunch on the 13th', 'Hi! I can hold the terrace')).toBe('Hi! I can hold the terrace');
     expect(previewFor('Hi', 'Hi Ana, thanks')).toBe('Hi Ana, thanks');
     expect(previewFor('', 'Anything')).toBe('Anything');
+  });
+});
+
+describe('the color of a sender’s face', () => {
+  it('is one of the eight there are, and the same each time', () => {
+    const tones = Array.from({ length: 400 }, (_, i) => toneOf(`person${i}@example.com`));
+    expect(tones.every((t) => Number.isInteger(t) && t >= 0 && t < 8)).toBe(true);
+    expect(new Set(tones).size).toBe(8);
+    expect(toneOf('Priya@Northway.example')).toBe(toneOf('priya@northway.example'));
   });
 });
