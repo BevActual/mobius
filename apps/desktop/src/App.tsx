@@ -1,3 +1,4 @@
+import { AppBoundary, Boundary } from './AppBoundary';
 import { setAppReflexes } from './app-reflex';
 import { shellStandsDown } from './ui/keyboardClaim';
 import { plainText } from './terminal-ansi';
@@ -3809,11 +3810,12 @@ export function App() {
     >
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
-        {(inBrowser || inReader) && !settingsOpen && browserChrome}
+        {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
           {settingsOpen && (
             <div className="settings-frame">
+            <AppBoundary name="Settings" onHome={() => { closeSettings(); openApp('agent'); }}>
             <PanelLayout app="settings" panels={settingsPanels}>
             <SettingsPage
               {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
@@ -3836,6 +3838,7 @@ export function App() {
               ownsNav
             />
             </PanelLayout>
+            </AppBoundary>
             </div>
           )}
           {(split ? ([0, 1] as const) : ([focused] as const)).map((index, at) => {
@@ -3848,7 +3851,7 @@ export function App() {
                 <PanelsListed on={!split || focused === index}>
                   {/* Pieces sit at the window's right: in split view, in the right pane only, so each shows once. */}
                   <ShellPanelsContext.Provider value={!split || index === 1 ? shownPieces : NO_PANELS}>
-                    <TurnRunningContext.Provider value={conversation.state.busy}>{withOwnList(id, paneContent(id))}</TurnRunningContext.Provider>
+                    <TurnRunningContext.Provider value={conversation.state.busy}><AppBoundary name={id === 'agent' ? 'Home' : appName(id)} app={id} resetKey={`${id}:${work.active ?? ''}`} {...(id === 'agent' ? {} : { onHome: () => openApp('agent') })}>{withOwnList(id, paneContent(id))}</AppBoundary></TurnRunningContext.Provider>
                   </ShellPanelsContext.Provider>
                 </PanelsListed>
               </Pane>
@@ -3873,13 +3876,13 @@ export function App() {
         {(rightOpen || liveOn) && (
           <div ref={rightDock} className="dock right" data-floating={rightFloating || undefined} hidden={!rightOpen || undefined}>
             {/* The Mobius panel is just Mobius: never a tab, never sharing its dock. */}
-            {chatPanel(null)}
+            <AppBoundary name="Mobius" resetKey={conversation.id}>{chatPanel(null)}</AppBoundary>
             {resizer('right', 'Resize Mobius')}
           </div>
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} />
+            <Boundary name="Learn" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} /></Boundary>
             {resizer('right', 'Resize Learn')}
           </div>
         )}
@@ -3893,6 +3896,7 @@ export function App() {
         onClose={() => setSheetOpen(false)}
         onChange={() => { setSheetOpen(false); openSettingsAt('keyboard'); }}
       />
+      <Boundary name="All apps" resetKey={hubOpen} onFailed={closeHub}>
       <AppHub
         open={hubOpen}
         onClose={closeHub}
@@ -3903,6 +3907,8 @@ export function App() {
         status={hubStatus}
         actions={createActions}
       />
+      </Boundary>
+      <Boundary name="Comments" resetKey={`${app}:${commentDoc}:${commenting}`}>
       <CommentLayer
         app={app}
         doc={commentDoc}
@@ -3918,7 +3924,9 @@ export function App() {
           return conversation.send(text, context);
         }}
       />
+      </Boundary>
       <PointRing conversation={conversation.state.conversation} />
+      <Boundary name="The launcher" resetKey={launcherOpen} onFailed={() => { closeLauncher(); setToast('The launcher ran into a problem. Try it again.'); }}>
       <Launcher open={launcherOpen} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
@@ -3946,6 +3954,7 @@ export function App() {
         onContinue={(id) => { conversation.select(id); launch.openMobius(); }}
         onAskAbout={launch.askAbout}
         commands={allCommands} />
+      </Boundary>
       <TooltipLayer />
       <Confirm open={quitAsk > 0}
         title="Quit while Mobius is working?"
