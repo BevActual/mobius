@@ -101,7 +101,7 @@ test('a space is a place: its rules in Space settings, its memory page in Knowle
   // The rules sit folded in one line until asked for.
   await expect(sheet.getByRole('region', { name: 'Rules for this space' })).toContainText('Every app as in Settings');
   await sheet.getByRole('region', { name: 'Rules for this space' }).getByRole('button', { name: 'Change' }).click();
-  await expect(sheet.getByRole('region', { name: 'Rules for this space' })).toContainText('Paying, sending, deleting and commands always ask.');
+  await expect(sheet.getByRole('region', { name: 'Rules for this space' })).toContainText('Paying, sending, deleting and commands keep their own, stricter rules.');
   await sheet.getByRole('combobox', { name: 'Docs in Kestrel' }).selectOption('act');
   await expect.poll(() => saved()[0]?.rules).toEqual({ docs: 'act' });
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
