@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { goToPlace, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { goToPlace, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from './harness';
 import { startMailServers, startSieveServer, type MailFixture } from './mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -779,6 +779,7 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   await labels().getByRole('button', { name: /^Transactions/ }).click();
   await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
   await expect(page().locator('iframe.mail-html')).toBeVisible();
+  const prints = await standInForPrint(shell());
   await shell().keyboard.press('Control+p');
   const sheet = shell().locator('iframe.print-doc');
   await expect(sheet).toHaveCount(1);
@@ -786,4 +787,5 @@ test('Ctrl+P prints the open message on its own, with who it is from and no way 
   const inside = sheet.contentFrame();
   await expect(inside.getByRole('heading', { level: 1 }).first()).toContainText('Your booking LX7Q2M');
   await expect(inside.getByRole('banner')).toContainText('From');
+  await expect.poll(prints).toBe(1);
 });

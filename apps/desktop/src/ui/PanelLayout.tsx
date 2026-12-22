@@ -329,7 +329,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   useEffect(() => {
     const onFind = (e: KeyboardEvent) => {
       const node = root.current;
-      if (e.defaultPrevented || !asksToFind(e) || !answersFind(node) || node.querySelector('.ui-panels')) return;
+      // The Browser's own find is for the page (App answers it), whoever has the keyboard.
+      if (appId === 'browser' || e.defaultPrevented || !asksToFind(e) || !answersFind(node) || node.querySelector('.ui-panels')) return;
       const go = () => { const box = findBox(node); box?.focus(); box?.select(); return !!box && document.activeElement === box; };
       if (go()) { e.preventDefault(); return; }
       const list = panels.find((p) => p.id === 'list' && !isShown(p));
@@ -342,7 +343,7 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
     };
     window.addEventListener('keydown', onFind);
     return () => window.removeEventListener('keydown', onFind);
-  }, [panels, isShown, toggle]);
+  }, [appId, panels, isShown, toggle]);
 
   const main = useRef<HTMLDivElement>(null);
   // The content's height, for how tall the bottom dock may be: kept from a ResizeObserver, since reading it while
