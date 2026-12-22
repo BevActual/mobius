@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { APP_ICONS } from './Rail';
+import { Starts, type Start } from './Starts';
 import { KeyCaps } from './ui/Tooltip';
 
 export interface EmptyStateProps {
@@ -16,27 +17,32 @@ export interface EmptyStateProps {
   label?: string;
   /** A second, quieter way to start (Cards: "Bring in Anki decks…"), shown as a link under the action. */
   also?: { label: string; run: () => void };
+  /** Things a new one can start from, each with a small picture, under the action. */
+  starts?: readonly Start[];
 }
 
 /**
  * What an app shows when there is nothing to show: its icon, a bold title, one grey line, and the one thing to do next,
  * as macOS apps do. Every app uses this one, so empty places look and read the same everywhere.
  */
-export function EmptyState({ app, icon, title, line, action, label, also }: EmptyStateProps) {
+export function EmptyState({ app, icon, title, line, action, label, also, starts }: EmptyStateProps) {
   const glyph = icon ?? (app ? APP_ICONS[app] : null);
+  // With things to start from in view, "Start a new one." says nothing more.
   const said = shownLine(title, line);
+  const needed = !(starts?.length && said === 'Start a new one.');
   return (
-    <section className="empty-state" aria-label={label ?? title} data-app={app}>
+    <section className="empty-state" data-starts={starts?.length ? true : undefined} aria-label={label ?? title} data-app={app}>
       {glyph && (
         <span className="empty-state-icon" aria-hidden="true" style={app ? { background: `var(--app-${app})` } : undefined}>
           <svg viewBox="0 0 20 20">{glyph}</svg>
         </span>
       )}
       <h2 className="empty-state-title">{title}</h2>
-      {said && <p className="empty-state-line">{said}</p>}
+      {said && needed && <p className="empty-state-line">{said}</p>}
       {action && <button type="button" className="btn primary empty-state-action" onClick={action.run} aria-keyshortcuts={action.keys}>{action.label}</button>}
       {action?.keys && <KeyCaps keys={action.keys} className="empty-state-keys" />}
       {also && <button type="button" className="btn quiet empty-state-also" onClick={also.run}>{also.label}</button>}
+      {starts && starts.length > 0 && <Starts starts={starts} label="Or start from" />}
     </section>
   );
 }

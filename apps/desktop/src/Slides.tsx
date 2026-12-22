@@ -8,8 +8,9 @@ import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
@@ -1103,7 +1104,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return (
       <PanelLayout app="slides" panels={listPanels}>
         <section className="slides-page empty" aria-label="Deck">
-          <EmptyState app="slides" label="No deck open" title={deck.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New deck', run: () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup) }} />
+          <EmptyState app="slides" label="No deck open" title={deck.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New deck', run: () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup) }}
+            starts={DECK_STARTS.map((s) => ({ id: s.id, name: s.name, run: () => void startPage(deck, s, SLIDES_WORDS.defaultGroup ?? 'Presentations'),
+              preview: <ThemeVars.Provider value={themeVars(parseTheme(s.content))}><SlideFace slide={parseDeck(s.content)[0]!} /></ThemeVars.Provider> }))} />
         </section>
       </PanelLayout>
     );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type NotesFailure, type TaskAt, type TaskChange, type TaskHeading, type TaskItem, type TaskList, type TaskListInfo, type TaskRepeat } from '@mobius/shared';
 import { SMART_VIEWS, type SmartView } from './tasks-view';
 
+import { freeName } from './starts';
 import { renamePieceItem } from './pieces';
 export type TasksView = { kind: 'list'; name: string } | { kind: 'smart'; id: SmartView };
 const FRESH_MS = 4000;
@@ -282,6 +283,15 @@ export function useTasks() {
     return made.name;
   }, [api, refresh, setView]);
 
+  /** A list made from one of the starts (starts.ts), then shown. */
+  const startList = useCallback(async (start: { name: string; text: string }) => {
+    const made = await api?.restoreList?.(freeName(start.name, lists), start.text);
+    if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
+    await refresh();
+    setView({ kind: 'list', name: made.name });
+    return made.name;
+  }, [api, lists, refresh, setView]);
+
   const renameList = useCallback(async (list: string, to: string) => {
     const done = await api?.renameList?.(list, to);
     if (!done || isNotesFailure(done)) { if (done) setMessage(done.message); return null; }
@@ -313,7 +323,7 @@ export function useTasks() {
     finished, undoComplete, dismissFinished: () => setFinished(null),
     /** Undo for whatever was last done that offers it: a delete or a tick. */
     undoLast: () => (deleted ? undoDelete() : finished ? undoComplete() : Promise.resolve(false)),
-    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, renameList, deleteList, isFresh, refresh,
+    add, change, complete, remove, move, clearDone, addHeading, renameHeading, removeHeading, moveInto, createList, startList, canStart: Boolean(api?.restoreList), renameList, deleteList, isFresh, refresh,
   };
 }
 

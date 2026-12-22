@@ -1,3 +1,5 @@
+import type { PageStart } from './starts';
+import { fillTemplate, isTemplate } from './docs-view';
 import { createdOf, sortPages, type NoteSort } from './note-sort';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { onCommand } from './commands';
@@ -53,6 +55,12 @@ export function newItemIn(notes: NotesState, group: string | null | undefined, f
   const into = group || notes.notebooks[0]?.name;
   if (into) void notes.createPage(into);
   else if (fallback) void notes.createNotebook(fallback).then((made) => { if (made) void notes.createPage(made); });
+}
+/** A page made from one of the app's starts (starts.ts), in the first folder, or a folder made with the default name. */
+export async function startPage(notes: NotesState, start: PageStart, fallback: string): Promise<void> {
+  const into = notes.notebooks.find((n) => !isTemplate(`${n.name}/`))?.name ?? (await notes.createNotebook(fallback));
+  const now = new Date();
+  if (into) await notes.createPage(into, fillTemplate(start.title, now), fillTemplate(start.content, now));
 }
 /** The list panel's name for each app that uses this list, as the panel's header names it (App.tsx OWN_LIST). */
 const LIST_NAME: Record<string, string> = { Notes: 'Notebooks', Docs: 'Documents', Slides: 'Decks', Design: 'Designs', Board: 'Boards', Music: 'Songs', Research: 'Reports', Dashboards: 'Dashboards' };

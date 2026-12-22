@@ -1,3 +1,5 @@
+import { PagePreview, Starts } from './Starts';
+import { TASK_STARTS } from './starts';
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -1023,6 +1025,10 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           {tasks.message && <p className="tasks-message" role="alert">{tasks.message}</p>}
           {body}
           {empty && <p className="tasks-empty">{empty}</p>}
+          {/* Nothing in any list yet: a list to start from. */}
+          {!query && tasks.loaded && tasks.canStart && Object.values(tasks.all).every((l) => l.length === 0) && (
+            <Starts label="Start a list from" starts={TASK_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview title={s.name} markdown={s.text} />, run: () => void tasks.startList(s) }))} />
+          )}
         </div>
         {tasks.finished && !tasks.deleted && (
           <UndoToast text={`Completed “${tasks.finished.text}”`} onUndo={() => void tasks.undoComplete()} onDismiss={tasks.dismissFinished} />

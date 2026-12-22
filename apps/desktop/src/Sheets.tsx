@@ -1,6 +1,8 @@
 import { RowMark } from './RowMark';
 import { noteView, viewOf } from './doc-places';
 import { EmptyState } from './EmptyState';
+import { SheetPreview } from './Starts';
+import { SHEET_STARTS } from './starts';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,7 +27,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
-import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
+import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
@@ -111,7 +113,7 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
         {shownBooks.length > 0 && <ul role="list" className="ui-side-list">
           {shownBooks.map((w) => (
             <li key={w.name}>
-              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} {...(space ? { onContextMenu: (e: { preventDefault: () => void; clientX: number; clientY: number }) => { e.preventDefault(); setBookMenu({ x: e.clientX, y: e.clientY, name: w.name }); } } : {})} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
+              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} onContextMenu={(e) => { e.preventDefault(); setBookMenu({ x: e.clientX, y: e.clientY, name: w.name }); }} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
                 <span className="list-name">{w.name}</span>
                 <RowMark changed={changed?.has(w.name) === true} changedTitle="Changed by Mobius in its last turn" />
                 {!changed?.has(w.name) && <span className="list-count">{w.sheets.length > 1 ? w.sheets.length : ''}</span>}
@@ -121,10 +123,12 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
         </ul>}
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
-      {bookMenu && space && (
+      {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
+      {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
           { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
-          space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) },
+          ...(space ? [space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) }] : []),
+          ...(window.mobius.files?.trash ? [{ label: 'Move to Trash', danger: true, separated: true, run: () => void sheets.trashWorkbook(bookMenu.name) }] : []),
         ]} />
       )}
     </AppSidebar>
@@ -585,7 +589,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => { if (namers > 0) window.dispatchEvent(new Event(NEW_WORKBOOK)); else void sheets.createWorkbook('Workbook'); } }} />
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => { if (namers > 0) window.dispatchEvent(new Event(NEW_WORKBOOK)); else void sheets.createWorkbook('Workbook'); } }}
+          starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );
   }

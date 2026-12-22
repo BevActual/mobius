@@ -6,6 +6,7 @@ Quick pages, saved as you type.
 
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
+- **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a grey line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write.
 - **Formatted as you write**: headings, lists, checklists you tick, tables, pictures, links between notes, and
@@ -34,6 +35,7 @@ Longer documents, with an outline and comments.
 
 ![The Docs app in Mobius](../readme/apps/docs.png)
 
+- **With no documents yet**, Docs offers a proposal, a report and a letter to start from, each shown as the page it makes.
 - **The Documents panel** lists each folder as a heading over its documents, with when each was last edited on the right.
   **From Mobius** lists documents Mobius changed that are waiting for you. Right-click a document to open it, move it
   to another folder, or **Move to Trash**, which asks nothing because the Undo pill brings it back. A folder's **⋯**
@@ -87,6 +89,7 @@ unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
 
+- **With no tasks yet**, Tasks offers three lists to start from: this week, a project and moving home.
 - **When and Deadline**, as in Things: **When** is the day you plan to do a task, or **Someday**; **Deadline** is the
   day it is due. A date typed at the end of a new task sets the deadline.
 - **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
@@ -197,6 +200,8 @@ Spreadsheets with formulas.
 
 ![The Sheets app in Mobius](../readme/apps/sheets.png)
 
+- **With no workbooks yet**, Sheets offers a monthly budget with its chart, a project plan and an invoice, their sums
+  already worked out. Right-click a workbook in the list to **Move to Trash**; Undo brings it back.
 - **Print or save as PDF** (Sheets menu, Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
   the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
 - The window's toolbar holds Undo and Redo, **Σ** (sum, average and more of the picked cells), **%** (number formats),
