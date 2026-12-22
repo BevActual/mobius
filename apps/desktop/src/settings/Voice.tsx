@@ -124,12 +124,16 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
     onChange({ myVoices: [...mine.filter((m) => m.name !== kept.name), kept] });
     setName('');
   };
-  // Voices from recordings are base voices too, by the first name each was saved under.
-  const recordings = [...new Set([...mine.map((m) => m.voice), voice])].filter(recorded).map((id) => ({ id, label: `${mine.find((m) => m.voice === id)?.name ?? 'Unsaved'} (your recording)` }));
-  const fromRecording = (made: string, called: string) => {
-    let kept = called.slice(0, 36).replace(/\p{Cc}/gu, ' ').trim() || 'My voice';
-    for (let n = 2; mine.some((m) => m.name === kept); n++) kept = `${called.slice(0, 36).trim()} ${n}`;
-    onChange({ speakVoice: made, speakTune: {}, speakSpeed: 1, myVoices: [...mine.slice(-99), { name: kept, voice: made, tune: {}, speed: 1 }] });
+  // Voices made here are base voices too, by the first name each was saved under.
+  const recordings = [...new Set([...mine.map((m) => m.voice), voice])].filter(recorded).map((id) => ({ id, label: `${mine.find((m) => m.voice === id)?.name ?? 'Unsaved'} (yours)` }));
+  // Making one can take a minute, so it joins the voices saved by then, even if Settings was left meanwhile.
+  const keepMade = async (made: string, called: string, effects: SpeakTune = {}) => {
+    const now = (await window.mobius.preferences.get().catch(() => null))?.myVoices ?? mine;
+    const short = called.slice(0, 36).replace(/\p{Cc}/gu, ' ').trim() || 'My voice';
+    let kept = short;
+    for (let n = 2; now.some((m) => m.name === kept); n++) kept = `${short} ${n}`;
+    onChange({ speakVoice: made, speakTune: effects, speakSpeed: 1, myVoices: [...now.slice(-99), { name: kept, voice: made, tune: effects, speed: 1 }] });
+    return kept;
   };
   const remove = (gone: MyVoice) => {
     const left = mine.filter((m) => m !== gone);
@@ -139,6 +143,8 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
     if (last) void window.mobius.voice?.forget?.(gone.voice).catch(() => undefined);
   };
   const [encoder] = useDeviceModel('nano-encoder');
+  const [designer] = useDeviceModel('designer');
+  const [making, setMaking] = useState(false);
   const onTune = (speakTune: SpeakTune) => onChange({ speakTune });
   const describe = async () => {
     const r = await window.mobius.voice?.design?.(description.trim()).catch(() => null);
@@ -147,17 +153,28 @@ function VoiceBox({ voice, tune, speed, mine, onChange }: { voice: string; tune:
     onChange({ speakVoice: r.speakVoice, speakTune: r.speakTune, ...(r.speakSpeed ? { speakSpeed: r.speakSpeed } : {}) });
     setMade(r.summary);
   };
+  const makeNew = async () => {
+    const asked = description.trim();
+    setMaking(true);
+    setMade('Making a new voice. This takes about a minute, and Mobius can’t speak meanwhile.');
+    const r = await window.mobius.voice?.make?.(asked).catch(() => null);
+    const kept = r?.ok ? await keepMade(r.voice, asked, r.speakTune) : null;
+    setMaking(false);
+    setMade(kept ? `Saved as “${kept}” in My voices. Make a new one again for another take.` : (r && !r.ok && r.error) || 'Mobius could not make that voice.');
+  };
   const resting = (k: string) => (k === 'mood' || k === 'blend' ? undefined : TUNE_KNOBS.find((t) => t.key === k)?.origin ?? 0);
   const commit = (next: SpeakTune) => onTune(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== undefined && v !== resting(k))) as SpeakTune);
   return (
     <div className="voice-box" data-testid="voice-box">
       <form className="voice-box-ask" onSubmit={(e) => { e.preventDefault(); if (description.trim()) void describe(); }}>
         <input type="text" aria-label="Describe a voice" value={description} placeholder="A calm man, deep and a bit husky" maxLength={400} onChange={(e) => setDescription(e.target.value)} />
-        <button type="submit" className="btn" disabled={!description.trim()}>Make it</button>
+        <button type="submit" className="btn" disabled={making || !description.trim()}>Make it</button>
+        {designer?.state === 'ready' && <button type="button" className="btn" disabled={making || !description.trim()} onClick={() => void makeNew()}>Make a new voice</button>}
       </form>
       {made && <p className="srow-text" role="status">{made}</p>}
+      {designer && designer.state !== 'ready' && designer.available && <BoxRow name="A brand new voice"><DeviceModelSetup model="designer" name="what makes a brand new voice from a description" /></BoxRow>}
       {encoder?.state === 'ready'
-        ? <RecordedVoice onVoice={fromRecording} />
+        ? <RecordedVoice onVoice={(made, called) => void keepMade(made, called)} />
         : encoder?.available && <BoxRow name="From a recording"><DeviceModelSetup model="nano-encoder" name="what copies a voice from a recording" /></BoxRow>}
       {mine.length > 0 && (
         <BoxRow name="My voices">
@@ -231,7 +248,7 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
   return (
     <div className="inline-form device-voice">
       {status.state === 'downloading' && <progress max={status.total || 1} value={status.done ?? 0} aria-label={`Downloading ${name}`} />}
-      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' || model === 'nano-encoder' ? `voice-device-${model}` : 'voice-device'}>{deviceText(status)}</p>
+      <p className={failed ? 'field-error' : 'srow-text'} role={failed ? 'alert' : 'status'} data-testid={model === 'kokoro' ? 'voice-device-speak' : model === 'speakers' ? 'voice-device-speakers' : model === 'studio' ? 'voice-device-studio' : model === 'nano' || model === 'nano-encoder' || model === 'designer' ? `voice-device-${model}` : 'voice-device'}>{deviceText(status)}</p>
       {status.state !== 'ready' && status.meanwhile && <p className="srow-note" role="note">{DEVICE_VOICE_NAMES[status.meanwhile]} is speaking until you set this up.</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
       {status.available && (status.state === 'absent' || failed) && (
@@ -433,7 +450,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
         )}
         {tunable && (
-          <Row path={path('speak-tune')} title="Voice box" description="Describe a voice, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room), or make it a character (a mask, a robot, a radio, an echo). Hear it below to try it." highlight={highlight === 'speak-tune'}>
+          <Row path={path('speak-tune')} title="Voice box" description="Describe a voice (made from a base voice at once, or brand new in about a minute), copy one from a recording, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room), or make it a character (a mask, a robot, a radio, an echo). Hear it below to try it." highlight={highlight === 'speak-tune'}>
             <VoiceBox voice={preferences.speakVoice} tune={preferences.speakTune ?? {}} speed={preferences.speakSpeed} mine={preferences.myVoices ?? []} onChange={set} />
           </Row>
         )}

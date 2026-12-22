@@ -1464,7 +1464,9 @@ export interface MobiusBridge {
     design?(description: string): Promise<{ ok: true; speakVoice: string; speakTune: SpeakTune; speakSpeed?: number; summary: string } | { ok: false; error: string }>;
     /** A voice from a recording of someone talking (base64 of a 24 kHz one-channel WAV, about five seconds): its name for speakVoice. The recording is not kept. */
     fromRecording?(wav: string): Promise<{ ok: true; voice: string } | { ok: false; error: string; setup?: boolean }>;
-    /** Takes a voice made from a recording off this computer. */
+    /** A new voice made from a description (about half a minute, another one each time): its name for speakVoice, and the character effects described. */
+    make?(description: string): Promise<{ ok: true; voice: string; speakTune: SpeakTune } | { ok: false; error: string; setup?: boolean }>;
+    /** Takes a voice made here off this computer. */
     forget?(voice: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** Listening on this computer, for free: whether the program and a Whisper model (the chosen one when none is named) are here. */
     deviceStatus?(model?: DeviceModel): Promise<DeviceVoiceStatus | { ok: false; error: string }>;
@@ -3512,7 +3514,7 @@ export type ListenModel = (typeof LISTEN_MODELS)[number];
  * label who spoke in a meeting's transcript. */
 /** `studio` is the Studio voice: MOSS on this computer's NVIDIA card. */
 /** `supertonic` is Supertonic 3, the light voice; `kokoro` is Kokoro. */
-export type DeviceModel = ListenModel | 'kokoro' | 'supertonic' | 'nano' | 'nano-encoder' | 'speakers' | 'studio';
+export type DeviceModel = ListenModel | 'kokoro' | 'supertonic' | 'nano' | 'nano-encoder' | 'designer' | 'speakers' | 'studio';
 /** Mobius's own voice on this computer (Chatterbox Nano speaking in the Studio voice), by its name in speakVoice. */
 export const MOBIUS_VOICE = 'mobius';
 /** The voice box for Mobius's voice: each knob 0 (or absent) leaves the voice as it is. */

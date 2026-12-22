@@ -56,6 +56,17 @@ const BRITISH: &[&str] = &["british", "english", "uk", "london", "posh", "englan
 const ACCENTS: &[&str] = &["accent", "scottish", "irish", "welsh", "australian", "indian", "french", "german", "italian", "spanish", "southern", "scotland", "ireland", "australia"];
 const AMERICAN: &[&str] = &["american", "us", "usa", "states", "california"];
 
+/// The character effects a description asks for, for a voice newly made from it (`DeviceVoice::make_voice`). The voice
+/// already has the pitch, pace and manner described; a mask, a radio or a hall is added as it speaks.
+#[must_use]
+pub fn effects(description: &str) -> Value {
+    let mut tune = design(description)["speakTune"].take();
+    if let Some(tune) = tune.as_object_mut() {
+        tune.retain(|knob, _| ["layers", "mask", "breathing", "robot", "radio", "echo"].contains(&knob.as_str()));
+    }
+    tune
+}
+
 /// The voice described: `speakVoice` (Mobius's own, or `nano:<base voice>`), `speakTune`, `speakSpeed` when it was
 /// asked for, and a line saying what was chosen.
 #[must_use]
@@ -134,6 +145,12 @@ pub fn design(description: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_voice_takes_only_the_effects_of_its_description() {
+        assert_eq!(effects("a masked villain, very deep"), json!({ "layers": 0.35, "mask": 0.7, "breathing": 0.7, "echo": 0.15 }));
+        assert_eq!(effects("a calm, deep man"), json!({}));
+    }
 
     #[test]
     fn a_description_picks_the_base_voice_and_the_knobs() {

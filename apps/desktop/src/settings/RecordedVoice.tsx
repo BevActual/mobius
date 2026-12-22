@@ -21,10 +21,11 @@ export function RecordedVoice({ onVoice }: { onVoice: (voice: string, name: stri
     };
   }, []);
 
-  const make = async (sound: Blob, name: string) => {
+  const make = async (sound: Blob, name: string, spoken = false) => {
     if (!here.current) return;
     setState('making');
-    const wav = await sound.arrayBuffer().then(voiceWav).catch(() => undefined);
+    // Stopped at once, the microphone's recording has no sound in it to play.
+    const wav = await sound.arrayBuffer().then(voiceWav).catch(() => (spoken ? null : undefined));
     const made = wav ? await window.mobius.voice?.fromRecording?.(wav).catch(() => null) : null;
     if (!here.current) return;
     setState('idle');
@@ -49,7 +50,7 @@ export function RecordedVoice({ onVoice }: { onVoice: (voice: string, name: stri
     const chunks: Blob[] = [];
     const next = new MediaRecorder(media);
     next.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-    next.onstop = () => { release(); clearTimeout(limit); void make(new Blob(chunks, { type: next.mimeType }), 'My voice'); };
+    next.onstop = () => { release(); clearTimeout(limit); void make(new Blob(chunks, { type: next.mimeType }), 'My voice', true); };
     const limit = setTimeout(() => { if (next.state === 'recording') next.stop(); }, LONGEST_MS);
     recorder.current = next;
     next.start();

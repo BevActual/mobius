@@ -29,6 +29,8 @@ const RELEASE_0_4: &str = "https://github.com/BevActual/mobius/releases/download
 const RELEASE_0_5: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.5.0/";
 /// Where the voices made from a description are published.
 const RELEASE_0_6: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.6.0/";
+/// Where the voice designer is published.
+const RELEASE_0_7: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.7.0/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
     ("windows-x86_64", "mobius-voice-0.5.1-x86_64-pc-windows-msvc.gz", "6b6776d5f478b17b4270711c296692c85478ce27f541963ee22a288e40239c6a"),
@@ -174,7 +176,21 @@ pub const NANO_VOICES: [BaseVoice; 34] = [
 /// recording (`voice_from`), so it is a download of its own.
 pub const NANO_ENCODER_MODEL: &str = "nano-encoder";
 const NANO_ENCODER: Later = Later { release: RELEASE_0_6, file: File { name: "nano-speech_encoder_q4f16.onnx", size: 177_439_811, sha: "506537da1a877e76ab55353e01276d9b073ec4efc385349babd3cc5af789a8fc" } };
-/// A voice made from a recording, by its name in `speakVoice`: this, then what `voice_from` called it.
+/// Makes a new voice from a written description: Qwen3-TTS 1.7B VoiceDesign (Apache-2.0), as scripts/voice-designer.py
+/// makes it smaller for the Voice workflow. It reads one line as described and Nano copies that voice (`make_voice`), so
+/// it needs Nano's speech encoder too, and nothing of it is loaded while Mobius speaks.
+pub const DESIGNER_MODEL: &str = "designer";
+const DESIGNER: [Later; 5] = [
+    Later { release: RELEASE_0_7, file: File { name: "design-text.onnx", size: 204_600_225, sha: "556d32d2abcfe3c7edbedcf755c75b61d2105bc63aee184927b4e3d59882617a" } },
+    Later { release: RELEASE_0_7, file: File { name: "design-speaker.onnx", size: 930_180_535, sha: "faa163183899c724a8159bd62ce0c31b450f33a12460f140a4712cc8b0874eb1" } },
+    Later { release: RELEASE_0_7, file: File { name: "design-detail.onnx", size: 157_801_097, sha: "07802d3b97f20cac055528189b9b62b1e075c5847a79487ce09f4e62981126bc" } },
+    Later { release: RELEASE_0_7, file: File { name: "design-sound.onnx", size: 125_866_198, sha: "320ebe647b489038c07460a4f3e33573201832ce64844b7311c58e08937dee47" } },
+    Later { release: RELEASE_0_7, file: File { name: "design-tokenizer.json", size: 4_754_883, sha: "5e1530226c2b1a50e442d05aadd77739691d6b300e9602946bd657a762ff3b22" } },
+];
+/// What a new voice reads for Nano to copy, the line the base voices were made from: about eight seconds, with a list
+/// and a question in it.
+const DESIGN_LINE: &str = "Good morning. I've looked through your calendar, and it's a quiet day: one call at eleven, then nothing until the team review at four. Shall I hold your messages until then?";
+/// A voice made here, by its name in `speakVoice`: this, then what `voice_from` or `make_voice` called it.
 const MINE: &str = "nano:mine-";
 
 /// The voices on this computer, in the order one speaks for another that isn't set up.
@@ -217,8 +233,8 @@ pub const DEFAULT_MODEL: &str = MOONSHINE_MODEL;
 const IDLE: Duration = Duration::from_secs(2 * 60);
 /// The longest one recording may take to write down before the program is stopped.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
-/// Larger than any file here (the largest is Parakeet's encoder, about 652 MB); a download past this is stopped.
-const MAX_BYTES: u64 = 768 * 1024 * 1024;
+/// Larger than any file here (the largest is the voice designer's speaker, about 930 MB); a download past this is stopped.
+const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 const EVENT: &str = "mobius:voice-device";
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -248,6 +264,7 @@ fn files(model: &str) -> Vec<&'static File> {
         SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
         NANO_MODEL => NANO.iter().map(|l| &l.file).chain(NANO_VOICES.iter().map(|v| &v.file)).collect(),
         NANO_ENCODER_MODEL => vec![&NANO_ENCODER.file],
+        DESIGNER_MODEL => DESIGNER.iter().map(|l| &l.file).chain([&NANO_ENCODER.file]).collect(),
         SPEAKERS_MODEL => SPEAKERS.iter().collect(),
         PARAKEET_MODEL => std::iter::once(&VAD).chain(PARAKEET.iter()).collect(),
         MOONSHINE_MODEL => std::iter::once(&VAD).chain(MOONSHINE.iter().map(|l| &l.file)).collect(),
@@ -263,7 +280,7 @@ fn needed(model: &str) -> Vec<&'static File> {
 
 /// The release a file is published in, when it is a later one than `RELEASE`.
 fn later_release(name: &str) -> Option<&'static str> {
-    MOONSHINE.iter().chain(SUPERTONIC.iter()).chain(NANO.iter()).chain([&NANO_ENCODER]).find(|l| l.file.name == name).map(|l| l.release).or_else(|| NANO_VOICES.iter().find(|v| v.file.name == name).map(|v| if v.designed { RELEASE_0_6 } else { RELEASE_0_5 }))
+    MOONSHINE.iter().chain(SUPERTONIC.iter()).chain(NANO.iter()).chain([&NANO_ENCODER]).chain(DESIGNER.iter()).find(|l| l.file.name == name).map(|l| l.release).or_else(|| NANO_VOICES.iter().find(|v| v.file.name == name).map(|v| if v.designed { RELEASE_0_6 } else { RELEASE_0_5 }))
 }
 
 /// Whether `model` is one Mobius listens with.
@@ -663,13 +680,15 @@ impl DeviceVoice {
             SUPERTONIC_MODEL => SUPERTONIC.iter().map(|l| &l.file).collect(),
             NANO_MODEL => files(NANO_MODEL),
             NANO_ENCODER_MODEL => files(NANO_ENCODER_MODEL),
+            // The speech encoder stays: a voice from a recording needs it too.
+            DESIGNER_MODEL => DESIGNER.iter().map(|l| &l.file).collect(),
             SPEAKERS_MODEL => SPEAKERS.iter().collect(),
             _ => listening,
         };
         for f in taken {
             result = result.and(gone(&self.file_path(f)));
         }
-        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, NANO_MODEL, NANO_ENCODER_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
+        let any_left = WHISPER.iter().any(|(m, ..)| self.ready(m)) || [PARAKEET_MODEL, MOONSHINE_MODEL, SPEAK_MODEL, SUPERTONIC_MODEL, NANO_MODEL, NANO_ENCODER_MODEL, DESIGNER_MODEL, SPEAKERS_MODEL].iter().any(|m| self.ready(m));
         if !any_left {
             result = result.and(gone(&self.program_path()));
         }
@@ -887,7 +906,7 @@ impl DeviceVoice {
         LISTEN_MODELS.iter().find(|m| self.ready(m)).map_or_else(|| asked.to_owned(), |m| (*m).to_owned())
     }
 
-    /// Where a voice made from a recording is kept, when `voice` names one: apart from the models, which can be
+    /// Where a voice made here is kept, when `voice` names one: apart from the models, which can be
     /// downloaded again.
     fn mine(&self, voice: &str) -> Option<PathBuf> {
         let id = voice.strip_prefix(MINE).filter(|id| !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit()))?;
@@ -912,41 +931,89 @@ impl DeviceVoice {
         if kept.is_file() {
             return json!({ "ok": true, "voice": voice });
         }
-        let folder = self.dir.join("mine");
-        let path = |p: &Path| p.to_string_lossy().into_owned();
-        let recording = folder.join(format!("{id}.wav"));
-        let heard = folder.join(format!("{id}.wav.nanovoice"));
-        let said = folder.join(format!("{id}-said.wav"));
-        if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&recording, wav)) {
+        let recording = self.dir.join("mine").join(format!("{id}.wav"));
+        if let Err(e) = std::fs::create_dir_all(self.dir.join("mine")).and_then(|()| std::fs::write(&recording, wav)) {
             return failed(format!("Mobius could not save the recording: {e}"));
         }
+        self.copy_voice(&recording, &voice, &kept)
+    }
+
+    /// Keeps what Nano hears in the voice of `recording` as `kept` (`voice`), and takes the recording away.
+    fn copy_voice(&self, recording: &Path, voice: &str, kept: &Path) -> Value {
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let heard = PathBuf::from(format!("{}.nanovoice", path(recording)));
+        let said = recording.with_extension("said.wav");
         let f = |n: usize| path(&self.file_path(&NANO[n].file));
         // Speaking once in the recording makes the program describe its voice beside it.
         let request = json!({
-            "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "speak", "text": "Ready.", "out": path(&said), "speaker": path(&recording),
+            "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "speak", "text": "Ready.", "out": path(&said), "speaker": path(recording),
             "nano": { "embed": f(0), "lm": f(1), "decoder": f(2), "tokenizer": f(3), "encoder": path(&self.file_path(&NANO_ENCODER.file)) },
         });
         let answer = self.ask(&request);
-        let made = std::fs::rename(&heard, &kept);
-        for gone in [&recording, &said, &heard] {
+        let made = std::fs::rename(&heard, kept);
+        for gone in [recording, &said, &heard] {
             let _ = std::fs::remove_file(gone);
         }
-        match answer {
-            Ok(v) if v["ok"] == true && made.is_ok() => json!({ "ok": true, "voice": voice }),
-            Ok(v) => {
-                let _ = std::fs::remove_file(&kept);
-                failed(v["error"].as_str().unwrap_or("Mobius could not hear a voice in that recording."))
-            }
-            Err(message) => {
-                let _ = std::fs::remove_file(&kept);
-                failed(message)
-            }
-        }
+        let error = match answer {
+            Ok(v) if v["ok"] == true && made.is_ok() => return json!({ "ok": true, "voice": voice }),
+            Ok(v) => v["error"].as_str().unwrap_or("Mobius could not hear a voice in that recording.").to_owned(),
+            Err(message) => message,
+        };
+        let _ = std::fs::remove_file(kept);
+        failed(error)
     }
 
-    /// Forgets a voice made from a recording. Any other voice is left alone.
+    /// Makes a new voice from a description in words, a different one each time it is asked: its name for `speakVoice`,
+    /// and the character effects the description asks for (a mask, a radio), which are added as it speaks.
+    pub fn make_voice(&self, description: &str) -> Value {
+        let describe = description.trim();
+        if describe.is_empty() {
+            return failed("Describe the voice first.");
+        }
+        if !self.ready(NANO_MODEL) {
+            return json!({ "ok": false, "error": "Set up Mobius's voice first.", "setup": true });
+        }
+        if !self.ready(DESIGNER_MODEL) {
+            return json!({ "ok": false, "error": "Making a new voice isn't set up yet.", "setup": true });
+        }
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs());
+        let id = hex(&Sha256::digest(format!("{seed} {describe}"))[..16]);
+        let voice = format!("{MINE}{id}");
+        let Some(kept) = self.mine(&voice) else { return failed("Mobius could not save the voice.") };
+        let recording = self.dir.join("mine").join(format!("{id}.wav"));
+        if let Err(e) = std::fs::create_dir_all(self.dir.join("mine")) {
+            return failed(format!("Mobius could not save the voice: {e}"));
+        }
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let f = |n: usize| path(&self.file_path(&DESIGNER[n].file));
+        let mut request = json!({
+            "id": self.next_id.fetch_add(1, Ordering::Relaxed), "op": "design", "describe": describe, "line": DESIGN_LINE, "seed": seed, "out": path(&recording),
+            "files": { "text": f(0), "speaker": f(1), "detail": f(2), "sound": f(3), "tokenizer": f(4) },
+        });
+        // A voice that lost words is drawn again, when Moonshine is here to hear it.
+        if self.ready(MOONSHINE_MODEL) {
+            let m = |n: usize| path(&self.file_path(&MOONSHINE[n].file));
+            request["check"] = json!({ "encoder": m(0), "decoder": m(1), "tokens": m(2) });
+        }
+        let error = match self.ask(&request) {
+            Ok(v) if v["ok"] == true => None,
+            Ok(v) => Some(v["error"].as_str().unwrap_or("Mobius could not make that voice.").to_owned()),
+            Err(message) => Some(message),
+        };
+        if let Some(error) = error {
+            let _ = std::fs::remove_file(&recording);
+            return failed(error);
+        }
+        let mut made = self.copy_voice(&recording, &voice, &kept);
+        if made["ok"] == true {
+            made["speakTune"] = crate::voice_design::effects(describe);
+        }
+        made
+    }
+
+    /// Forgets a voice made here, from a recording or a description. Any other voice is left alone.
     pub fn forget_voice(&self, voice: &str) -> Value {
-        let Some(kept) = self.mine(voice) else { return failed("That is not a voice made from a recording.") };
+        let Some(kept) = self.mine(voice) else { return failed("That is not a voice made here.") };
         match std::fs::remove_file(kept) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => failed(format!("Mobius could not remove the voice: {e}")),
             _ => json!({ "ok": true }),
@@ -967,7 +1034,7 @@ impl DeviceVoice {
         // Only Nano reads tags; the other voices would say them as words.
         let text = if family == NANO_MODEL { text.to_owned() } else { without_tags(text) };
         let text = text.as_str();
-        // A voice made from a recording; one that is gone is read in the Studio voice.
+        // A voice made here; one that is gone is read in the Studio voice.
         let mine = if family == NANO_MODEL { self.mine(voice).filter(|p| p.is_file()) } else { None };
         let key = (text.to_owned(), format!("{}{tune}", if mine.is_some() { voice } else { name }), speed.to_bits());
         let short = text.chars().count() <= SPOKEN_CHARS;
@@ -1250,6 +1317,53 @@ mod tests {
         assert!(dir.path().join("mine/0a1b.nanovoice").is_file());
         assert_eq!(voice.forget_voice("nano:mine-0a1b")["ok"], true);
         assert!(!dir.path().join("mine/0a1b.nanovoice").exists());
+    }
+
+    #[test]
+    fn a_new_voice_needs_its_parts_and_removing_them_keeps_the_encoder() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("prog.gz".into(), "0".repeat(64))));
+        assert_eq!(voice.make_voice("  ")["error"], "Describe the voice first.");
+        assert_eq!(voice.make_voice("a calm man")["setup"], true);
+        set_up(&voice, NANO_MODEL);
+        assert!(voice.make_voice("a calm man")["error"].as_str().unwrap().contains("new voice isn't set up"));
+        assert!(!dir.path().join("mine").exists());
+        for f in files(DESIGNER_MODEL) {
+            assert!(f.size > 0 && f.size < MAX_BYTES, "{}", f.name);
+        }
+        set_up(&voice, DESIGNER_MODEL);
+        assert!(voice.ready(DESIGNER_MODEL) && voice.ready(NANO_ENCODER_MODEL), "one set-up brings both");
+        voice.remove(DESIGNER_MODEL);
+        assert!(!voice.ready(DESIGNER_MODEL) && voice.ready(NANO_ENCODER_MODEL));
+        let live = DeviceVoice::new(dir.path().to_path_buf(), quiet());
+        assert_eq!(live.address("design-text.onnx"), format!("{RELEASE_0_7}design-text.onnx"));
+    }
+
+    /// Needs MOBIUS_VOICE_PROGRAM and MOBIUS_NANO_FILES (the release's nano, moonshine and design files).
+    #[test]
+    #[ignore = "needs the built program, Nano, Moonshine and the voice designer on disk"]
+    fn a_new_voice_from_a_description_speaks_with_the_real_program() {
+        let (Some(program), Some(nano)) = (std::env::var_os("MOBIUS_VOICE_PROGRAM"), std::env::var_os("MOBIUS_NANO_FILES")) else { return };
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("prog.gz".into(), "0".repeat(64))));
+        std::fs::create_dir_all(dir.path().join("models")).unwrap();
+        std::fs::copy(program, voice.program_path()).unwrap();
+        for f in [NANO_MODEL, DESIGNER_MODEL, MOONSHINE_MODEL].into_iter().flat_map(needed) {
+            std::fs::copy(std::path::Path::new(&nano).join(f.name), voice.file_path(f)).unwrap();
+        }
+        let describe = std::env::var("MOBIUS_DESCRIBE").unwrap_or_else(|_| "a masked villain, deep, slow and menacing".into());
+        let started = Instant::now();
+        let made = voice.make_voice(&describe);
+        eprintln!("made in {:.1} s: {made}", started.elapsed().as_secs_f32());
+        assert_eq!(made["ok"], true, "{made}");
+        assert_eq!(std::fs::read_dir(dir.path().join("mine")).unwrap().count(), 1, "only the voice is kept");
+        voice.set_tune(&made["speakTune"]);
+        let said = voice.speak("Your meeting moved to three, so there is time for lunch.", made["voice"].as_str().unwrap(), 1.0);
+        assert_eq!(said["ok"], true, "{said}");
+        if let Some(out) = std::env::var_os("MOBIUS_VOICE_OUT") {
+            use base64::Engine as _;
+            std::fs::write(out, base64::engine::general_purpose::STANDARD.decode(said["audio"].as_str().unwrap().rsplit(',').next().unwrap()).unwrap()).unwrap();
+        }
     }
 
     /// Needs MOBIUS_VOICE_PROGRAM, MOBIUS_NANO_FILES (the release's nano files) and MOBIUS_NANO_VOICE (a 24 kHz WAV).

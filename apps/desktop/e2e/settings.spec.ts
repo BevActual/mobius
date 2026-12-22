@@ -594,7 +594,7 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
   await expect(box().getByRole('alert')).toContainText('too little talking');
   await file.setInputFiles({ name: 'Aunt May.wav', mimeType: 'audio/wav', buffer: sound });
   await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('Aunt May');
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('Aunt May (your recording)');
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('Aunt May (yours)');
   const heard = Buffer.from((await shell().evaluate(() => (window as unknown as { heard: string[] }).heard))[0]!, 'base64');
   expect([heard.readUInt16LE(22), heard.readUInt32LE(24), heard.length]).toEqual([1, 24_000, 44 + 24_000 * 5 * 2]);
   await expect.poll(() => saved().speakVoice).toBe('nano:mine-0a1b2c');
@@ -606,6 +606,32 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
   await expect(box().getByText('Read this aloud', { exact: false })).toBeVisible();
   await box().getByRole('button', { name: 'Done reading' }).click();
   await expect(box().getByRole('alert')).toContainText('too little talking');
+});
+
+test('a brand new voice from a description is kept with its effects, and another take is kept beside it', async () => {
+  const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as { speakVoice?: string; speakTune?: unknown; myVoices?: { name: string }[] };
+  const box = () => page().getByTestId('voice-box');
+  await start([]);
+  // The voice maker is 1.4 GB, so its answers are made up: one that fails, then two voices.
+  await shell().evaluate(() => {
+    const voice = window.mobius.voice!;
+    let take = 0;
+    voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 });
+    voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 } });
+  });
+  await openSettings();
+  await go('Models', 'Speaking');
+  await choose(page(), 'Speak with', 'This computer (free)');
+  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
+  const make = box().getByRole('button', { name: 'Make a new voice' });
+  await make.click();
+  await expect(box().getByText('The computer ran out of memory.')).toBeVisible();
+  await make.click();
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('A masked villain');
+  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('A masked villain (yours)');
+  await make.click();
+  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('A masked villain 2');
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:mine-0a3', speakTune: { mask: 0.7 }, myVoices: [{ name: 'A masked villain' }, { name: 'A masked villain 2' }] });
 });
 
 test('search at the top of the sidebar finds settings by their old names too', async () => {

@@ -185,11 +185,18 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   models loading. Only what Nano heard is kept, not the recording, and it stays when Mobius's voice is removed. Tried on
   8 LibriSpeech readers: 32 of 40 lines exact (Parakeet), and each copy was closest to its own person: CAM++ 0.59-0.76,
   where two recordings of one person match at 0.81-0.89 and the nearest other person at 0.46 or less.
+- **A brand new voice from any description** (2026-12-22): "Describe a voice" still answers at once from the base voices,
+  and "Make a new voice" beside it makes one from nothing. `scripts/voice-designer.py` turns Qwen3-TTS 1.7B VoiceDesign
+  into four ONNX graphs (4-bit language model, 8-bit sound decoder: 1.42 GB, from 4.5 GB), and our own Rust runs them
+  (`crates/mobius-voice/src/design.rs`, no Python) on the onnxruntime already in the voice program. It reads one line as
+  described; Moonshine listens, and a take with more than two wrong words is drawn again, up to three; Nano's encoder
+  then copies the clearest and only that copy (0.5 MB) is kept (`DeviceVoice::make_voice`). On 4 cloud cores a voice took
+  39 to 70 s, listening and copying included, with 1.85 GB of memory at its peak and none of it held afterwards. A
+  masked villain, a bubbly young woman, a grandmother and a goblin each then read a line that Parakeet wrote down with one
+  wrong letter in all. A mask, a radio or a hall in the description is added as an effect. Each asking makes another take.
 
 ## Next
 
-- Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"
-  sends the description to VoiceDesign (an optional download) once and saves the result as a Nano voice.
 - Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
