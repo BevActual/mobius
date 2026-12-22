@@ -433,15 +433,20 @@ test('Ask from anywhere: Ctrl+Shift+J on words in a note asks about them in a ca
   await shell().getByRole('button', { name: 'Trip', exact: true }).click();
   const note = shell().getByRole('textbox', { name: 'Note text' });
   await expect(note).toContainText('Piraeus');
-  await note.evaluate((el) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const at = n.textContent?.indexOf('Piraeus') ?? -1;
-      if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 'Piraeus'.length); const s = document.getSelection()!; s.removeAllRanges(); s.addRange(r); break; }
-    }
-  });
-  await shell().keyboard.press('Control+Shift+J');
   const card = shell().getByRole('dialog', { name: 'Ask Mobius about the selection' });
+  // A note still opening can draw its text once more and drop what a script chose in it a moment before: chosen again.
+  await expect(async () => {
+    await note.focus();
+    await note.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const at = n.textContent?.indexOf('Piraeus') ?? -1;
+        if (at >= 0) { const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 'Piraeus'.length); const s = document.getSelection()!; s.removeAllRanges(); s.addRange(r); break; }
+      }
+    });
+    await shell().keyboard.press('Control+Shift+J');
+    await expect(card).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await expect(card).toContainText('Piraeus');
   const field = card.getByRole('textbox', { name: 'Ask about the selection' });
   await expect(field).toBeFocused();
