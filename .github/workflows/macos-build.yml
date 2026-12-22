@@ -2,9 +2,9 @@
 # Nothing here runs the app: there is no end-to-end suite on macOS yet.
 name: macOS build
 
-# On a pull request it runs only when something macOS compiles changed. GitHub's macOS runners are scarce: a job
-# that waits 15 minutes for one is cancelled, which cost a re-run on most front-end PRs although the interface
-# build is already checked on Linux by ci.yml. Every merge to main still builds here.
+# It runs only when something macOS compiles changed, on a pull request and on main alike. GitHub's macOS runners are
+# scarce: a job that waits 15 minutes for one is cancelled, which reads as a failure although nothing was built. The
+# interface is already checked on Linux by ci.yml. A release candidate can be built here by hand (Run workflow).
 on:
   pull_request:
     paths:
@@ -17,6 +17,13 @@ on:
   push:
     # release/* holds a release candidate that needed a fix after main moved on (docs/developers/releasing.md).
     branches: [main, 'release/**']
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain*'
+      - '.cargo/**'
+      - '.github/workflows/macos-build.yml'
   workflow_dispatch:
 
 # A newer push to a pull request replaces its run. On main every merge is tested on its own: each commit gets its own
