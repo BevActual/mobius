@@ -91,5 +91,12 @@ export function tauriStandIn({ url, token }: { url: string; token: string }): vo
       return reply.ok;
     },
   };
-  w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener(event: string, id: number) { listeners.get(event)?.delete(id); } };
+  w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    // The function goes too, as Tauri's own does: kept, each one would hold the draw of the window it came from.
+    unregisterListener(event: string, id: number) {
+      const callback = listeners.get(event)?.get(id);
+      if (callback !== undefined) callbacks.delete(callback);
+      listeners.get(event)?.delete(id);
+    },
+  };
 }

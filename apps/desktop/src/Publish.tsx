@@ -14,6 +14,7 @@ import {
   pictureLook, writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { panned, pictureBox, zoomed, type Crop } from './publish-crop';
+import { drawnAsPng } from './drawn-picture';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import { checkPublication, type Issue } from './publish-check';
 import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
@@ -191,19 +192,6 @@ async function pictureSize(path: string, src: string): Promise<{ w: number; h: n
     pictureCache.set(key, url);
   }
   return new Promise((res) => { const img = new Image(); img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight }); img.onerror = () => res(null); img.src = url!; });
-}
-
-/** A drawing (SVG) as a sharp picture, since a publication's files are pictures: 3000 pixels on its longer side. */
-async function drawnAsPng(url: string): Promise<string | null> {
-  const img = new Image();
-  img.src = url;
-  if (!(await img.decode().then(() => true, () => false)) || !img.naturalWidth || !img.naturalHeight) return null;
-  const by = 3000 / Math.max(img.naturalWidth, img.naturalHeight);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(img.naturalWidth * by));
-  canvas.height = Math.max(1, Math.round(img.naturalHeight * by));
-  canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/png');
 }
 
 export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; onPrint?: () => void; onAsk?: (prompt: string) => void }) {
@@ -453,7 +441,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     if (file.type === 'image/svg+xml') {
       const png = await drawnAsPng(url);
       if (!png) { setNote('That picture could not be read.'); return; }
-      url = png;
+      url = png.url;
       name = name.replace(/\.svg$/i, '') + '.png';
     }
     const got = await api.attach(path, name, url.slice(url.indexOf(',') + 1));

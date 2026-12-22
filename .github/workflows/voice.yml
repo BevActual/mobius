@@ -39,6 +39,8 @@ env:
   # Chatterbox Nano (Resemble AI, MIT) as owensong converted it to ONNX, at a fixed revision: the expressive voice.
   NANO: https://huggingface.co/owensong/chatterbox-nano-ONNX/resolve/4a66d7dab72a9e98f24b515d49a1d7a81632df2e
   NANO_GRAPHS: embed_tokens_fp16 language_model_q4f16 conditional_decoder_q4 speech_encoder_q4f16
+  # Qwen3-TTS 1.7B VoiceDesign (Apache-2.0), at a fixed revision: makes a new voice from a description.
+  DESIGNER: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/resolve/5ecdb67327fd37bb2e042aab12ff7391903235d3
   # The same files as Mobius downloads them (each graph in one file), pinned in crates/mobius-host/src/voice_local.rs.
   NANO_PUBLISHED: https://github.com/BevActual/mobius/releases/download/voice-0.5.0
   # The Studio voice's recording, which Nano speaks in (Mobius's own studio-voice-0.1.0 prerelease).
@@ -280,6 +282,23 @@ jobs:
           cp ../nano/tokenizer.json nano-tokenizer.json
           ls -la
           sha256sum *
+      # The voice designer, made smaller by our own script (about 1.4 GB from 4.5 GB). Its weights and tools go again
+      # before the rest, which needs the disk.
+      - name: Make the voice designer smaller
+        run: |
+          mkdir -p designer/speech_tokenizer
+          for f in config.json generation_config.json merges.txt model.safetensors preprocessor_config.json tokenizer_config.json vocab.json \
+            speech_tokenizer/config.json speech_tokenizer/configuration.json speech_tokenizer/model.safetensors speech_tokenizer/preprocessor_config.json; do
+            curl -sSfL -o "designer/$f" "$DESIGNER/$f"
+          done
+          python3 -m venv designer-tools
+          designer-tools/bin/pip install --quiet torch==2.16.0 torchaudio==2.11.1 --index-url https://download.pytorch.org/whl/cpu
+          designer-tools/bin/pip install --quiet qwen-tts==0.1.1 onnx==1.24.0 onnxscript==0.7.2 onnx-ir==1.2.0 safetensors==0.8.0
+          designer-tools/bin/python3 scripts/voice-designer.py designer designed-model
+          mv designed-model/design-* out/
+          rm -r designer designer-tools
+          ls -la out/design-*
+          sha256sum out/design-*
       # The Studio voice, described for Nano once here, so Mobius never needs the speech encoder for it.
       - uses: dtolnay/rust-toolchain@stable
       - name: Describe the Studio voice for Nano
@@ -361,7 +380,7 @@ jobs:
           tag="voice-$version"
           cd out
           sha256sum *
-          notes="mobius-voice $version: listening on this computer with Moonshine, Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Chatterbox Nano, Supertonic or Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The moonshine-* files are Moonshine v2 English by Moonshine AI (MIT, https://github.com/moonshine-ai/moonshine), quantised as sherpa-onnx exports it. The supertonic-* files are Supertonic 3 by Supertone (code MIT; weights BigScience OpenRAIL-M, https://huggingface.co/Supertone/supertonic-3, whose use restrictions apply to them: LICENSE-supertonic-model.txt), int8 as sherpa-onnx exports it. The nano-* files are Chatterbox Nano by Resemble AI (MIT, https://huggingface.co/ResembleAI/chatterbox-nano) as owensong converted it to ONNX (MIT, https://huggingface.co/owensong/chatterbox-nano-ONNX, revision 4a66d7da), each graph with its weights put inside it; nano-studio.nanovoice is the Studio voice (studio-voice-0.1.0's ref.wav) described for it, and nano-mood-* the same voice in four moods (crates/mobius-voice/moods), and nano-voice-* its base voices, described for it: nineteen each a line read by one of Kokoro's English voices, and fifteen made from a written description by Qwen3-TTS 1.7B VoiceDesign (Apache-2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign; crates/mobius-voice/voices). The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
+          notes="mobius-voice $version: listening on this computer with Moonshine, Whisper or Parakeet and Silero VAD, telling speakers apart, and speaking with Chatterbox Nano, Supertonic or Kokoro, through sherpa-onnx (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). The kokoro-* files are Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M) with misaki's word lists (Apache-2.0, https://github.com/hexgrad/misaki), from sherpa-onnx's tts-models release. The whisper-* and silero_vad files are the int8 models from sherpa-onnx's asr-models release: Whisper by OpenAI (MIT, https://github.com/openai/whisper) and Silero VAD (MIT, https://github.com/snakers4/silero-vad). The parakeet-v3-* files are Parakeet TDT 0.6B v3 by NVIDIA (CC-BY-4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), int8 as sherpa-onnx exports it. The moonshine-* files are Moonshine v2 English by Moonshine AI (MIT, https://github.com/moonshine-ai/moonshine), quantised as sherpa-onnx exports it. The supertonic-* files are Supertonic 3 by Supertone (code MIT; weights BigScience OpenRAIL-M, https://huggingface.co/Supertone/supertonic-3, whose use restrictions apply to them: LICENSE-supertonic-model.txt), int8 as sherpa-onnx exports it. The nano-* files are Chatterbox Nano by Resemble AI (MIT, https://huggingface.co/ResembleAI/chatterbox-nano) as owensong converted it to ONNX (MIT, https://huggingface.co/owensong/chatterbox-nano-ONNX, revision 4a66d7da), each graph with its weights put inside it; nano-studio.nanovoice is the Studio voice (studio-voice-0.1.0's ref.wav) described for it, and nano-mood-* the same voice in four moods (crates/mobius-voice/moods), and nano-voice-* its base voices, described for it: nineteen each a line read by one of Kokoro's English voices, and fifteen made from a written description by Qwen3-TTS 1.7B VoiceDesign (Apache-2.0, https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign; crates/mobius-voice/voices). The design-* files are that same VoiceDesign model, which makes a new voice from a description, turned into 4-bit and 8-bit ONNX by scripts/voice-designer.py. The speakers-* files tell the voices in a meeting apart: pyannote segmentation-3.0 (MIT, https://huggingface.co/pyannote/segmentation-3.0) and 3D-Speaker's CAM++ English voice print (Apache-2.0, https://github.com/modelscope/3D-Speaker), from sherpa-onnx's speaker models releases. sherpa-onnx's library links onnxruntime (MIT, https://github.com/microsoft/onnxruntime). Each licence is beside the files, as LICENSE-*.txt. Mobius downloads what it needs and checks each file against the SHA-256 pinned in its own build.
 
           $(sha256sum *)"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then

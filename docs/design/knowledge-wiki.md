@@ -1,8 +1,8 @@
 # Knowledge as Mobius's Wikipedia
 
 Andrew, 2 December 2026: "what if we make knowledge more like mobiuses wikipedia", and "it can be for general
-knowledge as well". This page sets out what that means for the Knowledge app. It is a design only: nothing changes in
-the app until Andrew says go.
+knowledge as well". This page sets out what that means for the Knowledge app. Much of it is in
+the app: pages with kinds and an infobox, links, sources and Check against sources.
 
 ## The idea in one paragraph
 

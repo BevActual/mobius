@@ -409,3 +409,9 @@ export function replySources(items: readonly Item[], index: number): string[] {
   if (start < 0) return [];
   return appsSeen({ ...initialConversation(''), items: items.slice(start, index) });
 }
+
+/** The model the last message was sent to: '' when it was not kept, undefined when nothing was sent yet. */
+export function lastModelOf(items: readonly Item[]): string | undefined {
+  const last = items.findLast((i) => i.kind === 'user');
+  return last?.kind === 'user' ? last.model ?? '' : undefined;
+}

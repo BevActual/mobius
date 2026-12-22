@@ -1,6 +1,7 @@
 # Accounts on a Mobius server
 
-Status: design, for the Builder to build next on the Mobius server ([mobius-server.md](mobius-server.md)).
+Status: teams, accounts and sharing with people and groups are built on the Mobius server
+([mobius-server.md](mobius-server.md)); what is left is in [Build order](#build-order).
 
 ## What Andrew asked for
 

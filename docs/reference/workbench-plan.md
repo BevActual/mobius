@@ -4,8 +4,8 @@ Workbench lets people, and Mobius, build their own devices in Music: a device is
 Workbench is the view that shows and edits it. Ableton's Max for Live is the bar for what this makes possible; the
 names, format and look here are Mobius's own.
 
-Andrew asked for this on 15 November 2026 ("go ahead"). It was checked against the build plan's test in
-[A new app, or part of one that exists](build-plan.md#a-new-app-or-part-of-one-that-exists): Workbench works on what
+Andrew asked for this on 15 November 2026 ("go ahead"). It was checked against the test for a new app at the
+time ([A new app, or part of one that exists](../archive/build-plan.md#a-new-app-or-part-of-one-that-exists)): Workbench works on what
 Music holds (a track's devices), is reached from the device itself, fits as a view beside Session and Arrange, and has
 no moment without a song playing through it. So it is a view in Music, not an app. Only its canvas of boxes and
 cables goes to the shared component library.

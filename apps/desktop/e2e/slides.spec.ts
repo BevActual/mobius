@@ -689,3 +689,20 @@ test('Ctrl+N makes a new deck with the deck list put away', async () => {
   await expect(nav().getByRole('button')).toHaveCount(1);
   expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md'))).toHaveLength(2);
 });
+
+test('a drawing (SVG) on a slide shows when its deck is opened, and goes to PowerPoint as a picture', async () => {
+  const files = path.join(path.dirname(file()), 'Offsite kickoff files');
+  fs.mkdirSync(files);
+  fs.writeFileSync(path.join(files, 'site.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#cfe3f5"/><circle cx="120" cy="100" r="60" fill="#f0a13a"/></svg>');
+  fs.writeFileSync(file(), `${DECK}\n![](Offsite%20kickoff%20files/site.svg)\n`);
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await expect.poll(() => page().locator('.slides-canvas img.slide-picture').evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-svg.png') });
+  // The slide's picture has its own tab; the app's menu is on Home.
+  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Export as PowerPoint (.pptx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx')).toString('latin1')).toContain('ppt/media/image1.png');
+});

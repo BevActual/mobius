@@ -1,6 +1,7 @@
 # Pieces: apps as parts Mobius can bring beside your work
 
-Status: proposal, 27 November 2026.
+Status: the first pieces are in the app ([Built so far](#built-so-far-27-november-2026)); the rest is a proposal from
+27 November 2026.
 
 Andrew asked whether Mobius would work better if apps became modes of one app, with Mobius summoning panels as it
 works: "it would also need to feel dynamic and not jarring... so Mobius feels almost like a Iron Man Jarvis while

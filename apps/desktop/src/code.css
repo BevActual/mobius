@@ -276,7 +276,7 @@
 
 /* Changes: the branch on one quiet line, then each changed file with git's letter, as plain rows. Commit… and Push
    stay in view: they are the section's work, not a hover extra. */
-.ui-dock[data-dock="left"] .code-side .code-git .side-head .side-actions { opacity: 1; }
+.ui-dock[data-dock="left"] .code-side .code-git .side-head .side-actions, .ui-dock[data-dock="left"] .code-side .side-actions:has(> .code-add-project) { opacity: 1; }
 .code-side .code-git { display: flex; flex-direction: column; }
 .code-side .code-git .side-actions { display: flex; gap: 0; }
 .code-side .code-git-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-side); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
@@ -355,6 +355,7 @@
 .code-page .code-status-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .code-page .code-status-btn[aria-pressed="false"] { opacity: 0.7; }
 .code-page .code-status-btn[aria-pressed="true"] { color: var(--ink); }
+.code-page .code-status-options { margin-left: auto; }
 .code-page .code-status-warn { margin-left: var(--sp-1); }
 .code-page .code-status-note { color: var(--ink); }
 .code-panel.code-problems { overflow: auto; height: 100%; padding: var(--sp-1) 0; font-size: var(--fs-sm); }

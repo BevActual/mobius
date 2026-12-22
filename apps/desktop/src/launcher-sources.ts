@@ -66,6 +66,13 @@ export function findInSources(query: string, first: readonly FoundItem[] = []): 
   return Promise.all(answers.map((a) => Promise.resolve(a).then(listOf, () => []))).then(tagged);
 }
 
+/** Drops the question still waiting: the launcher closed. Words typed and chosen quickly (under the sources' short wait)
+ *  would otherwise search every app's pages, mail and history just as the chosen app opens. */
+export function stopFinding(): void {
+  asking?.abort();
+  asking = null;
+}
+
 /** Every source's commands, after the ones given first; a label already there is not offered twice. */
 export function sourceCommands<T extends { label: string }>(first: readonly T[]): (T | LauncherCommand)[] {
   const all: (T | LauncherCommand)[] = [...first];

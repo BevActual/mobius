@@ -65,6 +65,7 @@ export const DOWNLOADED = [
   { name: 'U-2-Net small (u2netp), built into mobius-host', version: 'rembg v0.0.0', license: 'Apache-2.0', file: 'crates/mobius-host/models/u2net/LICENSE' },
   { name: 'acestep.cpp MP3 encoder, ported into mobius-audio', version: '973517be', license: 'MIT', file: 'crates/mobius-audio/src/mp3/LICENSE-acestep.cpp' },
   { name: '3D-Speaker CAM++ English voice print', version: 'voxceleb 16k', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-3d-speaker.txt' },
+  { name: 'Qwen3-TTS 1.7B VoiceDesign (Alibaba Cloud), ONNX by scripts/voice-designer.py', version: '5ecdb673', license: 'Apache-2.0', file: 'crates/mobius-voice/licences/LICENSE-qwen3-tts.txt' },
   { name: 'Chatterbox Nano (Resemble AI), ONNX q4/q4f16 by owensong', version: '4a66d7da', license: 'MIT', file: 'crates/mobius-voice/licences/LICENSE-chatterbox.txt' },
 ];
 

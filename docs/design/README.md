@@ -1,0 +1,118 @@
+# Design pages
+
+How Mobius looks and behaves, and why. This list says what each page is for and whether it is in the app yet, so that
+nobody builds from a page that something newer has replaced.
+
+## Which page wins
+
+1. **The [design guide](guide.md)** is the one set of rules. Every other page here gives way to it. A change to a rule
+   goes into the guide, in the same pull request as the change to the app.
+2. **[Shaping Mobius](shaping-mobius.md#the-rule-app-or-feature)** decides whether something is an app or a feature.
+3. **The page for an app or a part of Mobius**, below, adds the detail the guide leaves out.
+4. **What the app does today** is in the [user guide](../README.md#user-guide) and the [app pages](../apps/README.md). A
+   plan never overrides them.
+5. **[The archive](../archive/README.md)** is history. Don't work from it.
+
+When two pages disagree and this order doesn't settle it, the later decision stands. Fix the older page in the same pull
+request, or move it to the archive with a line saying what replaced it.
+
+**In** means in the app; the page explains how it works. **Partly** means some is in and the page says what is left.
+**Plan** means not built.
+
+## Rules and shared looks
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Design guide](guide.md) | How everything looks and behaves | The rules |
+| [Instrument](instrument.md) | Detailed reference for the Mobius panel, its composer and cards | In; the guide wins |
+| [Shaping Mobius](shaping-mobius.md) | What is an app, what is a feature, agents and search across apps | The rule holds; the rest partly |
+| [Layout families](layout-families.md) | Documents, triage and studio: the layout comes from the kind of work | Partly |
+| [Panel layouts](panel-layouts.md) | An app with a second layout (the rest moved to the guide) | In |
+| [Design mocks](mocks/README.md) | The mock-ups behind Instrument | Pictures only |
+
+[Design rules](rules.md), [Panel look](panel-look.md), [Theme tokens](theme-tokens.md) and
+[Workspace layout](workspace-layout.md) only point to the guide, for older links.
+
+## The workspace
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Spaces](spaces.md) | Grouping work across apps; replaced the Projects app | In |
+| [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
+| [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
+| [Home](home.md) | One Inbox for what needs you | In |
+| [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
+| [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
+| [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |
+| [Pieces](pieces.md) | Parts of an app shown beside other work | Partly |
+
+## Mobius, the agent
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Mobius the agent](mobius-agent.md) | How the agent and its panel grow | Partly |
+| [Agent skills](agent-skills.md) | Checking its own work, reading documents, exact numbers | Partly |
+| [Data analysis](data-analysis.md) | Statistics and charts on your own data | In |
+| [Computer control](computer-control.md) | Mobius using other programs | In, on Windows |
+| [Talk while it works](talk-while-working.md) | Steering a running turn by voice or text | In |
+| [Mobius Live](mobius-live.md) | Talking with Mobius while it works, as one thing | In |
+| [Instant](instant.md) | Where the time goes, and making it shorter | Partly |
+| [Live game bench](live-game-bench.md) | Measuring Live by playing games | In use |
+| [Task speed suite](task-speed-suite.md) | Measuring everyday tasks | In use |
+| [Antigravity](antigravity.md) | Google's agent as a second one | In |
+| [Better models](model-tuning.md) | Tuning local models | Plan; one experiment run |
+
+## Voice and sound
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Voice models](voice-models.md) | The models in use, and the numbers behind the choice | In |
+| [Talking at the speed of a conversation](voice-speed.md) | Shorter waits when talking | In |
+| [Voice designer](voice-designer.md) | Making and keeping voices | Partly |
+| [Voice, audio and capabilities](voice-and-capabilities.md) | Voice features on your own computer | Partly; for the models, Voice models is newer |
+| [Hearing sound](audio-understanding.md) | Mobius analysing music and voices | Partly |
+| [Making sounds and loops](sample-generation.md) | Samples from a local model | Partly |
+| [Plug-ins in Music](plugins.md) | Hosting instruments and effects you own | Partly |
+
+## Apps
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Docs](docs.md), [Notes](notes.md), [Tasks](tasks.md), [Calendar](calendar.md), [Mail](mail.md), [Files](files.md) | The look of each app's November round | In |
+| [Browser](browser.md) | History in the tabs panel | In |
+| [Main browser](main-browser.md) | What it takes to replace Chrome | Partly |
+| [Sheets and Excel](sheets-excel.md), [Slides and PowerPoint](slides-powerpoint.md) | What survives the trip in and out, item by item | Partly |
+| [Lists](lists.md) | A database a team changes at once | In |
+| [Knowledge as a wiki](knowledge-wiki.md) | Pages with kinds, facts, links and sources | Partly |
+| [Messages](messages.md) | The look of Messages | In |
+| [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Publish](publish.md), [Motion](motion.md) | The plan each app was built from | In |
+| [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
+| [CAD and Scene](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
+| [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
+| [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
+| [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |
+
+## Server and teams
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Mobius Server](mobius-server.md) | Sync, sharing and how they are sealed | Partly |
+| [Accounts](mobius-accounts.md) | Teams, people and sharing on a server you run | Partly |
+| [Team calendars](mobius-team-calendars.md) | Calendars a team shares | In |
+| [Team chat and meetings](mobius-team-chat.md) | How chat and calls sit on the server | In |
+| [Our own chat and calls](own-chat-and-calls.md) | Why Mobius has its own, and what follows | Partly |
+| [Jobs on a server](mobius-job-runner.md) | Work that goes on when the laptop is shut | In |
+
+## The shell
+
+| Page | What it is | State |
+| --- | --- | --- |
+| [Mobius's window on Chromium](cef-window.md) | Chromium draws the window | In, on Windows |
+| [Chromium's sandbox](cef-sandbox.md) | Pages run sandboxed | In, on Windows |
+| [Our Chromium build](chromium-patches.md) | The small changes we make, and which we don't | Partly |
+| [Leaving Tauri](tauri-exit.md) | A thin shell of our own | Plan |
+
+## Adding a page
+
+Add it to this list in the same pull request, and update its state here when it is built. A page that something newer has
+replaced moves to the archive.

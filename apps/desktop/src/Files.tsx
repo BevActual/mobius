@@ -22,6 +22,7 @@ import { PairDialog, SignInDialog, SyncConflicts, SyncDeletes, SyncGlyph, SyncSu
 import { conflictStem, pairFor } from './sync-view';
 import { useFolderSharing } from './folder-sharing';
 import { RenameManyDialog } from './FilesRenameMany';
+import { useBoxSelect } from './files-box-select';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -811,6 +812,13 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const [foundAt, setFoundAt] = useState<{ entry: FoundEntry; x: number; y: number } | null>(null);
   const adding = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // A box dragged over items picks them. Columns open a folder as soon as it is picked, so there it stays off.
+  const boxing = useBoxSelect({
+    list: listRef, picked, off: view === 'columns',
+    onPick: (paths) => { setPicked(new Set(paths)); setOne(paths.at(-1) ?? null); anchor.current = paths[0] ?? null; },
+    onClear: () => setSelected(null),
+    onDone: () => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
+  });
   const here = files.place.kind === 'folder' ? files.place.path : '';
   useEffect(() => { setSelected(null); setRenaming(null); }, [files.place]); // eslint-disable-line react-hooks/exhaustive-deps
   // Alt+Left and Alt+Right go Back and Forward, as in Explorer and a browser.
@@ -1181,7 +1189,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); jumpTo(e.key); }
   };
   return (
-    <section className="skills-page files-page" aria-label="Files" {...(files.can.add && files.can.change ? files.drop(here) : {})}>
+    <section className="skills-page files-page" aria-label="Files" onPointerDown={boxing.onPointerDown} {...(files.can.add && files.can.change ? files.drop(here) : {})}>
       <FilesTools files={files} onNewFolder={files.can.change ? () => void startNewFolder() : undefined}>
         {/* List or grid, as Finder and Drive switch: one two-way control. */}
         <span className="seg files-view" role="radiogroup" aria-label="View">
@@ -1189,7 +1197,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'grid'} title="As a grid" aria-label="Grid" onClick={() => changeView('grid')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z" /></svg></button>
           <button type="button" role="radio" className="seg-btn" aria-checked={view === 'columns'} title="In columns" aria-label="Columns" onClick={() => changeView('columns')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM8 4.5v11M12.5 4.5v11" /></svg></button>
         </span>
-        {files.can.add && files.can.change && <IconButton label="Add files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
+        {files.can.add && files.can.change && <IconButton label="Add files" text="Add Files" title="Add files from this computer" icon={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13.5V4.5M6.5 8 10 4.5 13.5 8M4.5 12.5v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2" /></svg>} onClick={() => adding.current?.click()} />}
         {herePair && <>
           <IconButton label={herePair.paused ? 'Resume syncing' : 'Pause syncing'} icon={<svg viewBox="0 0 20 20" aria-hidden="true">{herePair.paused ? <path d="M7 5.5v9l7.5-4.5z" /> : <path d="M7.5 5.5v9M12.5 5.5v9" />}</svg>} onClick={() => void files.sync.pause(herePair, !herePair.paused)} />
           <Button kind="quiet" disabled={herePair.paused} onClick={() => void files.sync.syncNow(herePair)}>Sync now</Button>
@@ -1282,6 +1290,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
         ))}
       </nav>}
       {fileMenu}
+      {boxing.box}
       {peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} onOpen={() => { setPeeking(null); onOpenFile(peeking); }} />}
       <PanelTab id="info" name="Info">{(() => {
         if (picked.size > 1) return <PickedInfo rows={rows.filter((r) => picked.has(r.path))} />;

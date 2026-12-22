@@ -7,7 +7,7 @@ agent works across apps, but it shows three apps and gives nobody a reason to op
 now a tour: **each app gets one moment that makes someone want to use that app.**
 
 The orchestrator keeps this page. Each lead builds the moments in their column and changes a row's status in the same
-pull request that makes it true. The order of work is in the [build plan](../reference/build-plan.md); the steps before sharing are
+pull request that makes it true. The order of work is in the [build plan](build-plan.md); the steps before sharing are
 in the [launch checklist](../launch.md).
 
 ## What a moment is
@@ -119,7 +119,7 @@ others are a first read that the owning lead corrects.
 5. **Everything else,** strongest first. An app whose moment is still a Gap at launch is labelled "early" in the
    README and left out of the reel, not shown weak.
 
-An app round that builds its moment comes before that app's other rounds on the [apps roadmap](../reference/apps-roadmap.md).
+An app round that builds its moment comes before that app's other rounds on the [apps roadmap](apps-roadmap.md).
 
 ## Timing
 

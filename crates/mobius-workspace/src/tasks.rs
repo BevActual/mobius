@@ -520,7 +520,7 @@ pub struct Tasks {
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
-    crate::batch::with_more(tool_list(), &["tasks.add", "tasks.update"], "list")
+    crate::batch::with_more(tool_list(), &["tasks.update"], "list")
 }
 
 fn tool_list() -> Vec<Value> {
@@ -528,8 +528,8 @@ fn tool_list() -> Vec<Value> {
     vec![
         json!({ "name": "tasks.list", "description": "Read the person's task lists in the Tasks app: every list with its tasks (done or not, and due dates), or one list.", "capability": "tasks.read",
             "input_schema": { "type": "object", "properties": { "list": { "type": "string", "description": "One list to read. Leave out to read them all." } } } }),
-        json!({ "name": "tasks.add", "description": "Add a task to one of the person's lists in the Tasks app. Creates the list if it is not there yet.", "capability": "tasks.write", "resource_arg": "list",
-            "input_schema": { "type": "object", "properties": { "list": list, "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, today or tomorrow, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, today, tomorrow or someday. Apart from due, which is its deadline." } }, "required": ["list", "text"] } }),
+        json!({ "name": "tasks.add", "description": "Add tasks to one of the person's lists in the Tasks app: all of them in one call. Creates the list if it is not there yet.", "capability": "tasks.write", "resource_arg": "list",
+            "input_schema": { "type": "object", "properties": { "list": list, "tasks": { "type": "array", "minItems": 1, "description": "Every task to add, one or many.", "items": { "type": "object", "properties": { "text": { "type": "string", "description": "What to do, in a few words." }, "due": { "type": "string", "description": "A due date as YYYY-MM-DD, today or tomorrow, if there is one." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), if it has one. Needs a due date." }, "repeat": { "type": "string", "description": "How it repeats, if it does: ticking it off moves it to its next day. day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; add ' after done' to count from when it is ticked off ('3 days after done')." }, "flagged": { "type": "boolean", "description": "Flag it as important." }, "when": { "type": "string", "description": "The day the person plans to do it, as YYYY-MM-DD, today, tomorrow or someday. Apart from due, which is its deadline." } }, "required": ["text"] } } }, "required": ["list", "tasks"] } }),
         json!({ "name": "tasks.update", "description": "Change a task in the Tasks app: tick it off (a repeating task moves to its next day instead), untick it, reword it, set or clear its due date, time or repeat, flag or unflag it, or replace its notes. The task is found by its exact words and must be in the list only once.", "capability": "tasks.write", "resource_arg": "list",
             "input_schema": { "type": "object", "properties": { "list": list, "task": { "type": "string", "description": "The task's exact words now." }, "done": { "type": "boolean" }, "text": { "type": "string", "description": "New words for it." }, "due": { "type": "string", "description": "A new due date as YYYY-MM-DD, or an empty text to clear it (and its time)." }, "time": { "type": "string", "description": "A time on the due date as HH:MM (24-hour), or an empty text to clear it." }, "repeat": { "type": "string", "description": "day, weekday, week, month or year; '2 weeks' (2-99 days, weeks, months or years); chosen days 'mon, wed, fri'; ' after done' at the end counts from when it is ticked off; an empty text stops it repeating." }, "flagged": { "type": "boolean" }, "notes": { "type": "string", "description": "The task's notes, replacing what is there; an empty text clears them." }, "when": { "type": "string", "description": "The day the person plans to do it as YYYY-MM-DD, or someday; an empty text clears it." } }, "required": ["list", "task"] } }),
     ]
@@ -1056,6 +1056,11 @@ impl Tasks {
     /// tasks.update take `more`: further tasks in the same list, done in the same call, so a plan of six tasks is one
     /// call the model writes, not six. Each gets its own answer; one that fails says why and the rest still go.
     pub fn run(&self, tool: &str, args: &Value) -> Res<String> {
+        if tool == "tasks.add"
+            && let Some(args) = from_tasks(args)?
+        {
+            return self.run(tool, &args);
+        }
         if matches!(tool, "tasks.add" | "tasks.update") {
             if let Some(all) = crate::batch::run_more(args, "list", |one| self.run(tool, one)) {
                 return Ok(all);
@@ -1169,6 +1174,37 @@ fn check_time_and_repeat(due: Option<&str>, time: Option<&str>, repeat: Option<&
 }
 
 /// Today on this computer's clock, as `YYYY-MM-DD`.
+/// The arguments of a tasks.add that names its `tasks`, as the first task with the rest in `more`; None for one that
+/// gives a single task's words itself, as older conversations and abilities do. One list of tasks is how a model
+/// writes several in one call: with an optional `more` beside `text` it wrote a call for each.
+fn from_tasks(args: &Value) -> Res<Option<Value>> {
+    let Some(all) = args.get("tasks") else { return Ok(None) };
+    let mut items = Vec::new();
+    for item in all.as_array().ok_or("tasks is a list of tasks")? {
+        items.push(match item {
+            Value::String(words) => json!({ "text": words }),
+            Value::Object(_) => item.clone(),
+            _ => return Err("each task is an object with its text".into()),
+        });
+    }
+    if items.is_empty() {
+        return Err("tasks needs at least one task".into());
+    }
+    let mut first = items.remove(0);
+    // The call's own list is what was approved: never one a task names for itself.
+    if let Some(o) = first.as_object_mut() {
+        o.remove("list");
+        o.remove("more");
+        if let Some(list) = args.get("list") {
+            o.insert("list".into(), list.clone());
+        }
+    }
+    if !items.is_empty() {
+        first["more"] = Value::Array(items);
+    }
+    Ok(Some(first))
+}
+
 /// A tool's arguments with "today" and "tomorrow" in `due` and `when` written as dates: a model says them as a person
 /// does, and being told to write a date instead costs a round, or the task.
 fn in_dates(args: &Value) -> Value {
@@ -1284,6 +1320,23 @@ mod tests {
         fn delete(&self, _: &TaskMirror, uid: &str) -> Res<()> {
             self.sent.lock().unwrap().push(format!("delete {uid}"));
             Ok(())
+        }
+    }
+
+    #[test]
+    fn the_agent_adds_every_task_in_one_call() {
+        let (_dir, tasks) = setup();
+        let added: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Work", "tasks": [{ "text": "Send the budget", "due": "2026-12-24" }, "Order chairs", { "text": "Pay", "due": "soon" }] })).unwrap()).unwrap();
+        assert!(added[2]["error"].is_string(), "one that fails says why: {added}");
+        let read = tasks.read("Work").unwrap();
+        assert_eq!((&read["tasks"][0]["text"], &read["tasks"][0]["due"], &read["tasks"][1]["text"]), (&json!("Send the budget"), &json!("2026-12-24"), &json!("Order chairs")), "{read}");
+        // One task answers as it always has.
+        let one: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Home", "tasks": [{ "text": "Water the plants" }] })).unwrap()).unwrap();
+        assert_eq!(one["tasks"][0]["text"], "Water the plants");
+        tasks.run("tasks.add", &json!({ "tasks": [{ "text": "Call", "list": "Work" }] })).unwrap();
+        assert_eq!(tasks.read("Inbox").unwrap()["tasks"][0]["text"], "Call", "not a list only the task names");
+        for bad in [json!([]), json!("x"), json!([3])] {
+            assert!(tasks.run("tasks.add", &json!({ "list": "Home", "tasks": bad })).is_err(), "{bad}");
         }
     }
 
@@ -1727,7 +1780,7 @@ mod tests {
         assert!(fs::read_to_string(dir.path().join("work/tasks/Work.md")).unwrap().contains("Book van (due 2026-11-20 11:00)"));
         let described = tool_descriptions();
         let add = described.iter().find(|d| d["name"] == "tasks.add").unwrap();
-        assert!(add["input_schema"]["properties"]["more"]["items"]["properties"].get("list").is_none());
+        assert!(add["input_schema"]["properties"]["tasks"]["items"]["properties"]["text"].is_object() && add["input_schema"]["properties"].get("more").is_none());
     }
 
     #[test]

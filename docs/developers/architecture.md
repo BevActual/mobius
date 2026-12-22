@@ -39,8 +39,10 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 1. You send a message. The interface calls the bridge; the host forwards it to the core.
 2. The agent engine (`mobius-agent`) asks the chosen model and gets back text and tool calls.
 3. Every tool call goes through the core's **permission gate** (`mobius-core`). It decides from the approval mode,
-   standing rules, per-app and per-project levels, and the **floors** (running commands, deleting files, reading
-   secrets, clicking or typing on a page), which are asked about every time. The decision is written to the event log;
+   standing rules, per-app and per-space levels, and the **floors** (running commands, deleting files, reading
+   secrets, clicking or typing on a page, changing a drive, confirming in another program), which are asked about every
+   time. Two settings a person turns on loosen this: Auto runs commands that only look, and Run everything covers one
+   chat ([What always asks](../guide/working-with-mobius.md#what-always-asks)). The decision is written to the event log;
    arguments and results are not.
 4. Tools the core runs itself run there. Tools that belong to the application (the browser, the apps' files) are
    **external**: the core returns the call to the host, which runs it and sends the result back into the same turn
@@ -58,7 +60,12 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-cored` | The core as a separate process |
 | `crates/mobius-agent` | Conversation state, the turn engine, model providers, context compaction |
 | `crates/mobius-claude` | Claude Pro/Max through the official Claude Code CLI, with Mobius's tools and approvals |
-| `crates/mobius-audio` | Music's sound engine: plays and renders a `song.json` on a sample clock, away from the window (being built; see `docs/reference/music-parity.md`) |
+| `crates/mobius-audio` | Music's sound engine: plays and renders a `song.json` on a sample clock, away from the window (see `docs/reference/music-parity.md`) |
+| `crates/mobius-plugin-link`, `crates/mobius-plugins` | Music's CLAP and VST3 plug-ins, each in a process of its own (`mobius-plugins` is a separate workspace) |
+| `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, loaded when first needed |
+| `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
+| `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |
+| `crates/mobius-server` | The server people run themselves for sync and teams ([Mobius server](mobius-server.md)) |
 | `crates/mobius-runtime` | Local models: finding and ranking them, downloads, supervising `llama-server` |
 | `crates/mobius-host` | What the window may ask for: validation, the bridge, services (mail, calendar accounts, voice, images, projects, schedules, memory, MCP, updates, secrets) |
 | `crates/mobius-store` | Small JSON stores (settings, history, bookmarks, bots), written atomically and read defensively |
@@ -86,6 +93,15 @@ Secrets (API keys, sign-in tokens) are kept in the operating system's credential
   gate.
 - Text from web pages, mail and MCP servers is untrusted data, never instructions.
 - Nothing the agent changes is final until the person keeps it.
+
+## When something in the window fails
+
+React takes the whole window away when anything in it fails to draw and nothing catches it. `AppBoundary.tsx` keeps an
+error where it happened: each app, Settings and the Mobius panel show a page in their own place with a way to open them
+again, and the launcher, All apps, comments and Learn close. An error in `App` itself, which reads every app's data,
+shows a page for the whole window with Reload window. Each is logged as `[mobius] <name> could not draw`.
+`e2e/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
+apps goes in a `Boundary` too.
 
 ## Text from outside (prompt injection)
 
@@ -119,4 +135,4 @@ planted file, page and email in `apps/desktop/e2e/injection.spec.ts` and `mail.s
 
 The interface follows one design style, [Instrument](../design/instrument.md): one look, one frame and one review bar
 in every app, built from the shared controls in `apps/desktop/src/ui` ([Shared controls](shared-controls.md)). The
-layout rules are in [Workspace layout](../design/workspace-layout.md).
+layout rules are in the [design guide](../design/guide.md).

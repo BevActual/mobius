@@ -10,6 +10,7 @@ use mobius_agent::fallback::FallbackProvider;
 use mobius_agent::engine::TurnSetup;
 use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, MAX_MAX_STEPS, Out};
 use mobius_agent::openai::OpenAiProvider;
+use mobius_agent::message::Message;
 use mobius_agent::provider::{ChatRequest, Completion, Provider, ProviderError, Usage};
 use mobius_core::core::Core;
 use mobius_core::model::{Principal, PrincipalKind};
@@ -36,6 +37,9 @@ the results do not show.";
 const MAX_MODEL_NAME_CHARS: usize = 200;
 /// How many recent turns Best fit's choice of the quick model is remembered for.
 const MAX_QUICK_TURNS: usize = 32;
+/// Rounds the quick model has for a turn Best fit gave it. A short question needs a look or two and an answer; one that
+/// needs more was not short, and the chat model carries on from there.
+const QUICK_ROUNDS: u32 = 3;
 const MAX_SYSTEM_PROMPT_CHARS: usize = 8_000;
 /// What a conversation may use for its instructions: the usual ones and a bot's added to them.
 const MAX_TURN_SYSTEM_CHARS: usize = 16_000;
@@ -182,8 +186,8 @@ pub struct Agent {
     fallback: Option<(Arc<dyn Provider>, String)>,
     /// The model for quick jobs, if one is chosen; the chat model answers when it cannot.
     quick: Option<(Arc<dyn Provider>, String)>,
-    /// Turns Best fit sent to the quick model.
-    quick_turns: VecDeque<u64>,
+    /// Turns Best fit sent to the quick model, each with the rounds it has had.
+    quick_turns: VecDeque<(u64, u32)>,
     model: Option<String>,
     max_steps: u32,
     inbox: SyncSender<Inbox>,
@@ -379,6 +383,24 @@ impl Agent {
     }
 
     /// A second model took over a turn.
+    /// Counts a round of a turn the quick model has. Past its share, or once every step of its last round failed, the
+    /// turn is the chat model's from here on: says why, in the words of the notice the person gets.
+    fn leave_quick(&mut self, turn_id: u64, messages: &[Message]) -> Option<&'static str> {
+        let at = self.quick_turns.iter().position(|(id, _)| *id == turn_id)?;
+        self.quick.as_ref()?;
+        let steps: Vec<bool> = messages.iter().rev().map_while(|m| match m { Message::Tool { is_error, .. } => Some(*is_error), _ => None }).collect();
+        let why = if !steps.is_empty() && steps.iter().all(|failed| *failed) {
+            "the quick model's steps did not work"
+        } else if self.quick_turns[at].1 >= QUICK_ROUNDS {
+            "this needed more than a quick answer"
+        } else {
+            self.quick_turns[at].1 += 1;
+            return None;
+        };
+        self.quick_turns.remove(at);
+        Some(why)
+    }
+
     pub fn on_switched(&mut self, turn_id: u64, model: &str, why: &str) -> Vec<Out> {
         self.host.notice(turn_id, "fallback", model, why)
     }
@@ -464,9 +486,12 @@ impl Agent {
                     };
                     let mut request = request;
                     // Best fit sent this turn to the quick model; the chat model answers when it cannot.
-                    if self.quick_turns.contains(&turn_id)
-                        && let Some((quick, quick_model)) = self.quick.clone()
-                    {
+                    let handed = self.leave_quick(turn_id, &request.messages);
+                    if let Some(why) = handed {
+                        inbox.send(Inbox::Switched { turn_id, model: request.model.clone(), why: why.to_owned() }).ok();
+                    }
+                    let on_quick = self.quick_turns.iter().any(|(id, _)| *id == turn_id) && self.quick.is_some();
+                    if on_quick && let Some((quick, quick_model)) = self.quick.clone() {
                         let chat_model = std::mem::replace(&mut request.model, quick_model);
                         provider = Arc::new(FallbackProvider::new(quick, provider, chat_model, Box::new(|_, _| {})));
                     }
@@ -519,7 +544,7 @@ impl Agent {
                         let usage = result.as_ref().ok().and_then(|c| c.usage.clone()).unwrap_or_default();
                         let calls = result.as_ref().map_or(0, |c| c.tool_calls.len());
                         inbox.send(Inbox::Notify(json!({ "jsonrpc": "2.0", "method": "agent.timing", "params": {
-                            "conversation": conversation, "turn": turn_id, "step": "model", "model": model,
+                            "conversation": conversation, "turn": turn_id, "step": "model", "model": model, "picked": if on_quick { "quick" } else { "chat" },
                             "startup_ms": usage.startup_ms, "first_text_ms": first_text, "thinking_ms": usage.thinking_ms, "calls_at_ms": calls_at, "ms": asked.elapsed().as_millis(),
                             "input": usage.input, "cached": usage.cached, "output": usage.output, "tools_offered": tools, "tool_calls": calls,
                             "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string().chars().take(300).collect::<String>()),
@@ -735,7 +760,7 @@ impl Extension for Agent {
                     if self.quick_turns.len() >= MAX_QUICK_TURNS {
                         self.quick_turns.pop_front();
                     }
-                    self.quick_turns.push_back(turn);
+                    self.quick_turns.push_back((turn, 0));
                 }
                 self.queued.extend(outs);
                 Ok(json!({ "turn": turn }))

@@ -22,7 +22,7 @@ import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
-import { endedWithReply, isReadTool, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
+import { endedWithReply, isReadTool, lastModelOf, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
 import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
@@ -1174,6 +1174,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
             offerBackground={variant === 'panel'}
             takeFocus={takeFocus}
             contextUse={state.context}
+            lastModel={lastModelOf(state.items)}
             {...(onOpenVoice ? { onOpenVoice } : {})}
             {...(hint ? { hint } : {})}
             spaceRules={spaceRules}

@@ -21,7 +21,14 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Mobius on the page.** Ask about the page, or select text and act on it. Opening a site the agent hasn't been allowed
   asks first, and clicking or typing on a page asks every time. When a page needs a sign-in, you sign in yourself.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
-
+- **Your main browser**: **Settings › Browser › Default browser** makes links from other programs open in Mobius. **Bring
+  over from another browser**, under Bookmarks there, copies bookmarks and history from Chrome, Edge or Brave.
+- **Extensions**: add Chrome extensions, such as Bitwarden or 1Password, from the Chrome Web Store. Their buttons sit in
+  the toolbar.
+- **Private tabs** (Ctrl+Shift+N, or right-click a tab) keep no history, and forget their cookies when the last one
+  closes. They wear a mask, and a Private mark shows by the address.
+- **The bookmarks bar** (Ctrl+Shift+B) sits under the address, and the **bookmarks manager** (Ctrl+Shift+O) sorts bookmarks
+  into folders.
 - **History** (Ctrl+H, or History in the Tabs panel's ⋯) shows the pages you visited in the Tabs panel, under Today,
   Yesterday and each earlier day, with a search. A click goes there in the open tab, a middle-click opens a new tab, and
   right-click copies the address or removes the page (or Delete on the row). **Clear history…** asks first. Escape or the head goes back to
@@ -35,7 +42,8 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Peek**: Shift+click a link, or follow a link off a pinned tab's site, to see it in a card over the page. **Open as tab** keeps it; Escape closes it.
 - **Split view**: right-click a tab and choose **Open in split view** to show it beside the page you are on, or press **Ctrl+Shift+=**. Drag the divider to resize; **End split view** (or Ctrl+Shift+= again) goes back to one page.
 
-Settings: **Settings › Browser** (allowed sites, local addresses, bookmarks, history).
+Settings: **Settings › Browser** (default browser, page zoom, spelling, cookies and other privacy choices, downloads,
+allowed sites, local addresses, bookmarks and history).
 
 ## Mail
 
@@ -43,7 +51,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 
 ![The Mail app in Mobius](../readme/apps/mail.png)
 
-- **Accounts** are in **Settings › Mail**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
+- **Accounts** are on Mail's page in **Settings › All apps**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
@@ -110,11 +118,12 @@ the plan, [contacts-app.md](../design/contacts-app.md).
 
 ## Messages
 
-Slack, Matrix, Teams chats and Telegram in one place, with a catch-up when you come back. Add it from **Store**.
+Slack, Matrix, Teams chats and Telegram in one place, and chat and calls with your own team. Add it from **Store**.
 
 - **Accounts** use each service's official API: Slack, Matrix (encrypted rooms and bridges included), Teams chats and Telegram. Until one is added, Messages says so. Signing in to some of them waits on Mobius being registered with the service ([what it needs](../reference/messages-sign-in.md)).
 - **Conversations** has a rail down its left: **All conversations**, then **Mobius space**, then one mark for each account. The list beside it shows the chosen one's channels, then group and direct messages, most recent first. A number shows mentions, or else unread messages. **Find a conversation** narrows the list.
 - **Mobius space** is your own space, run on this computer. The first time you choose it, Mobius downloads its server (about 44 MB, checked against a pinned hash) and shows the progress. After that it opens straight to its first channel.
+- **Your team**: signed in to a [team](../guide/sync-and-teams.md#work-as-a-team) whose server has chat, you see its channels and people here, encrypted from end to end. **+** on the team makes a channel or starts a direct message, and a conversation can hold a call.
 - **A channel** shows each person's messages together under their name, with reactions. **N replies** opens the thread in place, and **Back to #channel** returns.
 - **Write** at the bottom. Enter sends and Shift+Enter starts a new line. Only you send: Mobius never sends a message.
 - **Catch me up** (in the toolbar) attaches the open channel as someone else's words, which Mobius treats as data, as it does an email. It puts the ask in Mobius's box: at most five lines on what was said and decided, and a reply drafted to anything that waits on you, for you to send.
@@ -186,7 +195,7 @@ Your whole workspace as a drive.
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
   has a **Sorted by** menu instead), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
-  has an indigo dot (hover it for how many).
+  has a dot (hover it for how many).
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
 - **The toolbar** names the open folder with how many items it holds, and has Back, Forward and New folder. The
@@ -200,7 +209,8 @@ Your whole workspace as a drive.
   Undo in a toast. The folder it would land in is ringed while you hover. From the keyboard, **Cut** (Ctrl+X) and then
   **Paste** (Ctrl+V) in another folder; Escape lets go. Something Mobius made stays put until you keep or discard it.
 - **Pick several**, as in Explorer: Ctrl+click adds or takes out one row, Shift+click (or Shift with the arrows) picks
-  the rows between, and Ctrl+A picks everything in the folder. Delete, Cut, Copy, Duplicate and dragging act on all of
+  the rows between, and Ctrl+A picks everything in the folder. In the list and the pictures view you can also drag a box
+  over them, starting on empty space; hold Ctrl to add to what is picked, and Escape stops. Delete, Cut, Copy, Duplicate and dragging act on all of
   them, with one Undo. The Info panel says how many are picked and how big the files are together.
 - **Copy** (Ctrl+C) and **Paste** (Ctrl+V) make copies in the folder open; the originals stay, and you can paste again.
   **Duplicate** (Ctrl+D) copies beside the original, named as Explorer names them ("Plan - Copy.md", then
@@ -236,6 +246,8 @@ Your whole workspace as a drive.
 - **Delete** on a drive deletes from the server for good, after asking. If someone changed the file on the server
   since Files listed it, the delete is refused and Files says so; the server's version stays. Right-click a drive in
   the Places panel to remove it: Files forgets its password, and everything on the server stays.
+- **Share a folder** with other people through your own Mobius server: right-click it and choose **Share…**. See
+  [Sync and teams](../guide/sync-and-teams.md#share-a-folder).
 - **Sync a folder with a drive**: right-click a workspace folder and choose **Sync with a Drive…**, then the drive and
   the folder on it. From then on changes go both ways. When both sides changed a file, both are kept: yours as a
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would

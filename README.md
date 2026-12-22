@@ -47,7 +47,7 @@ Beside every app sits the **Mobius panel**: a glance at what you have open (what
 sum of the cells you picked), a short list of what Mobius can do with it, and the conversation. Some apps add a mode of
 their own, such as **Triage** in Mail or **Analyse** in Sheets.
 
-It suggests and you decide. Nothing is sent, paid for, deleted or run without your OK.
+It suggests and you decide. As it comes, nothing is sent, paid for, deleted or run without your OK.
 
 New here? [Install it](docs/getting-started/install.md), then take the [two-minute tour](docs/getting-started/tour.md).
 
@@ -70,14 +70,16 @@ own models, and are happy to try something unfinished and tell us what breaks.
 
 ## How we're building it
 
-- **Refine before adding.** A small core of apps made genuinely good first. The rest are added when you want them.
+- **Start small, add what you need.** A new install has six everyday apps. The rest wait in the Store, and each one is
+  worked on until it can stand beside the app people use for that job today.
 - **Designed with care.** One [design guide](docs/design/guide.md) for every screen:
   calm, precise and labelled, with one window layout and one way of reviewing changes in every app.
 - **You stay in charge.** Mobius proposes and you approve. Keep, Discard and Rewind make its work undoable.
 - **Your AI, your choice.** Use your ChatGPT, Claude or GitHub Copilot plan, an API key, OpenRouter, or a model on your
   own computer, and pick a different model for each job.
 - **Local and open.** Your notes, documents and settings live in files on your computer, keys sit in the system's
-  secret store, and the code is MIT licensed.
+  secret store, and the code is MIT licensed. There is no Mobius account. To keep several computers in step or work with
+  a team, you run [your own Mobius server](docs/guide/sync-and-teams.md).
 - **Built by using it.** Mobius is developed with AI agents that also use Mobius to do real work, so problems surface
   from real use rather than guesses.
 
@@ -85,9 +87,14 @@ own models, and are happy to try something unfinished and tell us what breaks.
 
 ## Every app
 
-A new install starts with **Notes, Tasks, Calendar, Mail, Docs and Browser**, beside Mobius's own Home, Agents, Activity,
-Changes, Store, Settings, Files and Views. Add the rest from **Store** whenever you want them; apps load the first time you open them, so the ones you don't use cost nothing. Every app shares one
-window layout, one look and one way of reviewing what Mobius changed: rounded panels on a darker frame, with Mobius in its own panel that you open when you want it. Pictures follow your light or dark setting. More in the [app guide](docs/apps/README.md), and how the look is coming along app by app in the [design guide](docs/design/panel-look.md).
+A new install starts with **Notes, Tasks, Calendar, Mail, Docs and Browser**, beside Mobius's own **Home** (with Agents,
+Activity and Changes), **Files**, **Store** and **Settings**. Add the rest from **Store** whenever you want them. Apps load
+the first time you open them, so the ones you don't use cost nothing. Every app shares one look and one way of reviewing
+what Mobius changed, with Mobius in its own panel that you open when you want it. Each app has its own section in the
+[app guide](docs/apps/README.md).
+
+The look is being refined right now, so the app you install may differ a little from these pictures. They follow your
+light or dark setting.
 
 ### Assistant
 
@@ -109,18 +116,18 @@ Mobius's own apps, always there.
 <table>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/notes-dark.png"><img src="docs/readme/apps/notes.png" alt="The Notes app in Mobius"></picture><br><b>Notes</b> · Quick pages, saved as you type, kept as Markdown files.<br><sub>Capture ideas, checklists and #tags. Mobius tidies, links and fills them in on request.</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/docs-dark.png"><img src="docs/readme/apps/docs.png" alt="The Docs app in Mobius"></picture><br><b>Docs</b> · Longer documents with an outline, comments and history.<br><sub>Write briefs and reports. Mobius drafts, proofreads and answers comments in place.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/docs-dark.png"><img src="docs/readme/apps/docs.png" alt="The Docs app in Mobius"></picture><br><b>Docs</b> · Longer documents with an outline, comments and history.<br><sub>Opens and exports Word files. Mobius drafts, proofreads and answers comments in place.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/tasks-dark.png"><img src="docs/readme/apps/tasks.png" alt="The Tasks app in Mobius"></picture><br><b>Tasks</b> · Lists of things to do, in the spirit of Apple's Reminders.<br><sub>Keep track of what's due. Mobius adds and plans tasks, and you keep what you like.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/calendar-dark.png"><img src="docs/readme/apps/calendar.png" alt="The Calendar app in Mobius"></picture><br><b>Calendar</b> · Your calendars by day, week or month, with due tasks.<br><sub>See your time at a glance. Quick add in plain words, and Mobius finds time for things.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/sheets-dark.png"><img src="docs/readme/apps/sheets.png" alt="The Sheets app in Mobius"></picture><br><b>Sheets</b> · Spreadsheets with formulas, saved as CSV files.<br><sub>Budgets and lists any spreadsheet app can open. Mobius fills cells and explains formulas.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/sheets-dark.png"><img src="docs/readme/apps/sheets.png" alt="The Sheets app in Mobius"></picture><br><b>Sheets</b> · Spreadsheets with formulas, saved as CSV files.<br><sub>Opens and exports Excel files. Mobius fills cells and explains formulas.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/database-dark.png"><img src="docs/readme/apps/database.png" alt="The Database app in Mobius"></picture><br><b>Database</b> · SQLite tables to browse, sort and filter, or query with SQL.<br><sub>Ask questions of your data in words; Mobius writes the query, read-only.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/knowledge-dark.png"><img src="docs/readme/apps/knowledge.png" alt="The Knowledge app in Mobius"></picture><br><b>Knowledge</b> · What Mobius knows, on pages you can read and edit.<br><sub>No hidden memory: your How I work page and each project's memory, in plain sight.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/knowledge-dark.png"><img src="docs/readme/apps/knowledge.png" alt="The Knowledge app in Mobius"></picture><br><b>Knowledge</b> · What Mobius knows, on pages you can read and edit.<br><sub>No hidden memory: your How I work page and each space's memory, in plain sight.</sub></td>
 </tr>
 </table>
 
@@ -128,7 +135,7 @@ Mobius's own apps, always there.
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/browser-dark.png"><img src="docs/readme/apps/browser.png" alt="The Browser app in Mobius"></picture><br><b>Browser</b> · A full web browser with tabs, favourites and downloads.<br><sub>Mobius can read pages, compare and pull facts out for you. Signing in and paying stay yours.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/browser-dark.png"><img src="docs/readme/apps/browser.png" alt="The Browser app in Mobius"></picture><br><b>Browser</b> · A full web browser on Chromium, with extensions and private tabs.<br><sub>Bring your bookmarks and history over from Chrome, Edge or Brave. Mobius can read pages, compare and pull facts out for you.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/mail-dark.png"><img src="docs/readme/apps/mail.png" alt="The Mail app in Mobius"></picture><br><b>Mail</b> · Your mail on this computer, sorted, with drafts in your tone.<br><sub>Get to inbox zero faster. Mobius writes drafts; it never sends, you press Send.</sub></td>
 </tr>
 <tr>
@@ -145,7 +152,7 @@ Mobius's own apps, always there.
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/slides-dark.png"><img src="docs/readme/apps/slides.png" alt="The Slides app in Mobius"></picture><br><b>Slides</b> · Presentations with layouts, pictures, presenter notes and a player.<br><sub>Build a deck fast. Mobius makes slides from a document and writes speaker notes.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/slides-dark.png"><img src="docs/readme/apps/slides.png" alt="The Slides app in Mobius"></picture><br><b>Slides</b> · Presentations with layouts, pictures, presenter notes and a player.<br><sub>Opens and exports PowerPoint files. Mobius makes slides from a document and writes speaker notes.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/design-dark.png"><img src="docs/readme/apps/design.png" alt="The Design app in Mobius"></picture><br><b>Design</b> · Frames on a canvas, with layers, styles and smart guides.<br><sub>Sketch screens and layouts; reuse parts as components with editable copies; borders and PNG export; lock, hide and drag layers. Mobius's changes come dashed, to keep or discard.</sub></td>
 </tr>
 <tr>
@@ -158,23 +165,46 @@ Mobius's own apps, always there.
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/terminal-dark.png"><img src="docs/readme/apps/terminal.png" alt="The Terminal in Mobius"></picture><br><b>Terminal</b> · Code's Terminal panel, or opened alone from Ctrl+K: run commands in a folder of your workspace.<br><sub>For the jobs that need a command line. Mobius always asks before running one.</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/canvas-dark.png"><img src="docs/readme/apps/canvas.png" alt="The Board app in Mobius"></picture><br><b>Canvas</b> · A whiteboard of stickies, shapes, arrows and pen lines.<br><sub>Think out loud on a board. Send a sticky to Mobius to turn it into a plan.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/canvas-dark.png"><img src="docs/readme/apps/canvas.png" alt="The Board app in Mobius"></picture><br><b>Board</b> · A whiteboard of stickies, shapes, arrows and pen lines.<br><sub>Think out loud on a board. Send a sticky to Mobius to turn it into a plan.</sub></td>
 </tr>
 </table>
 
-### Views and Activity
+### And more
+
+These have no picture here yet.
+
+| App | What it's for |
+|---|---|
+| [**Messages**](docs/apps/browse-and-find.md#messages) | Slack, Matrix, Teams chats and Telegram in one place, and chat and calls with your team |
+| [**Contacts**](docs/apps/browse-and-find.md#contacts) | One address book for Mail and Calendar, kept in step with iCloud, Fastmail or Nextcloud |
+| [**Passwords**](docs/apps/browse-and-find.md#passwords) | Logins and one-time codes in a KeePass vault, filled in for you in the Browser |
+| [**Media**](docs/apps/browse-and-find.md#media) | Films, shows, music, podcasts and audiobooks in one player |
+| [**PDF**](docs/apps/write-and-plan.md#pdf) | Read, mark up, fill in and sign PDFs, and put their pages in order |
+| [**Notebook**](docs/apps/write-and-plan.md#notebook) | Notes, code and charts on one page, in Jupyter's own format |
+| [**Money**](docs/apps/write-and-plan.md#money) | Accounts, spending, budgets and subscriptions, from the files your bank gives you |
+| [**Forms**](docs/apps/write-and-plan.md#forms) | Surveys, sign-ups, quizzes and checklists |
+| [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |
+| [**Canvas**](docs/apps/create.md#canvas) | Painting and drawing in layers |
+| [**Publish**](docs/apps/create.md#publish) | Flyers, brochures and newsletters laid out for print and PDF |
+| [**Motion**](docs/apps/create.md#motion) | Titles and short animations on a keyframe timeline |
+| [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
+| [**Scene**](docs/apps/create.md#scene) | 3D scenes with materials, lights and cameras |
+| [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
+| [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
+
+### Dashboards and Activity
 
 What Mobius did, at a glance, and what is waiting for you. Everything Mobius changed is in **Changes**, in Home beside
-Agents and Activity (Ctrl+K, "Changes" or "Review").
+Agents and Activity (Ctrl+K, then type "Changes").
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/views-dark.png"><img src="docs/readme/apps/views.png" alt="The Views app in Mobius"></picture><br><b>Views</b> · Database's dashboards of live tiles from your other apps; pin one to Home.<br><sub>Tasks due, today's events, unread mail, recent notes and what Mobius is doing, at a glance. Ask Mobius to make one.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/views-dark.png"><img src="docs/readme/apps/views.png" alt="Dashboards in Mobius"></picture><br><b>Dashboards</b> · Live tiles from your other apps, kept in Database.<br><sub>Tasks due, today's events, unread mail, recent notes and what Mobius is doing, at a glance. Ask Mobius to make one.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/activity-dark.png"><img src="docs/readme/apps/activity.png" alt="The Activity app in Mobius"></picture><br><b>Activity</b> · What Mobius did across your apps, a day at a time, and what needs you.<br><sub>Filter by who did it, by app, or to what can't be undone. Rewind a conversation from here.</sub></td>
 </tr>
 </table>
 
-<sub>Screenshots from the current build, with sample data.</sub>
+<sub>Screenshots of the real app, with sample data.</sub>
 
 ## Your AI, your rules
 
@@ -185,16 +215,19 @@ Agents and Activity (Ctrl+K, "Changes" or "Review").
 | **ChatGPT plan** | Sign in with ChatGPT, OpenAI's official sign-in for open-source apps |
 | **Claude plan** | Through Claude Code on your computer; use counts against your plan's limits |
 | **GitHub Copilot plan** | Through GitHub's Copilot CLI; use counts against your premium requests |
+| **Google Antigravity** | Through Google's Antigravity CLI, as a second agent beside Mobius's own |
 | **OpenRouter** | Sign in on OpenRouter's own page, no key to paste |
 | **API keys** | OpenAI, Anthropic, Google Gemini, DeepSeek, Groq, Mistral, xAI, Together AI, Fireworks, Hugging Face, Cerebras, Perplexity and more, plus Azure OpenAI and Amazon Bedrock |
 | **On your computer** | A built-in llama.cpp engine that picks a model to fit your graphics card, or Ollama and LM Studio |
 
 Setting each one up is in [Models and gateways](docs/guide/models-and-gateways.md).
 
-### Safety rules that don't bend
+### You decide how far it goes
 
 - Choose how far Mobius goes: **Ask each time**, **Review changes** (the default), **Apply changes** or **Auto**.
-- **Sending, paying, deleting and running commands always ask**, whatever the mode.
+- With the first three, **sending, paying, deleting and running commands always ask**. Auto works on its own: it still
+  asks before deleting files and before any command that does more than look, and gives you a few seconds to stop
+  anything else that sends or deletes.
 - Every change is recorded, and **Rewind to here** takes your work back to any step.
 - Keys are kept in the system's secret store and never shown to the interface.
 
@@ -208,10 +241,10 @@ Mobius is an **early preview**. The apps above run today, and the agent works ac
 missing features and changes between versions. It is not yet ready to be the only place you keep important work.
 
 - **Windows** is the first platform. A macOS build compiles in CI but isn't released yet.
-- **Releases** will appear on the [Releases page](https://github.com/BevActual/mobius/releases) as a Windows installer.
-  The first, 0.1.0, is being prepared.
-- **Coming next:** the panel look across every app, Music at parity with Ableton Live on its own audio engine, and
-  fewer, fuller apps. See the [roadmap](docs/roadmap.md).
+- **Releases** come often. The [latest one](https://github.com/BevActual/mobius/releases/latest) is a signed Windows
+  installer, and Mobius updates itself after that.
+- **Coming next:** easier setup, a calmer look, quicker answers, and the Browser as your main browser. See the
+  [roadmap](docs/roadmap.md).
 
 Found a bug or have an idea? [Open an issue](https://github.com/BevActual/mobius/issues/new/choose).
 

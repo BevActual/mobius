@@ -16,6 +16,7 @@ Presentations, played as Keynote plays them.
   shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
   Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
+- **PowerPoint files:** **Open a PowerPoint file…** and **Export as PowerPoint (.pptx)**, in the Slides menu.
 - **Pictures:** add one with the toolbar's **Insert picture** button, or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
@@ -273,8 +274,8 @@ and fills in the album's hidden `.layers` folder.
 
 ## Canvas
 
-Canvas (called Paint before) is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
-library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
+Canvas (called Paint before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
+library and for adjusting photos.
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
@@ -382,7 +383,7 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
 
 ## Music
 
-A small studio for writing songs as notes.
+A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
@@ -403,7 +404,7 @@ A small studio for writing songs as notes.
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** is drawn dashed in indigo and unfilled until you keep it. Keep, Discard and Try another are in
+- **A part from Mobius** is drawn dashed and unfilled until you keep it. Keep, Discard and Try another are in
   the bar above the tracks. The panel on the right is always Mobius.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
@@ -528,6 +529,10 @@ Cut footage into a short film.
   in the toolbar.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Move**, in the Shot panel, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
+  moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
+  to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
+  diamonds on the chosen shot, and stay on their moments when it is trimmed, split or sped up.
 - **Over the shots**, a second picture track: with no shot chosen, the Film panel puts a clip over the shots at the
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
@@ -571,8 +576,8 @@ A code editor for projects in your workspace.
   definition, Ctrl+F12 to its implementation (a list when there are several), the editor's menu to its type's
   definition, Shift+F12 lists every place it is used (narrow the list by file or text, Enter goes there), Shift+Alt+H
   lists what calls the function, Ctrl+T goes to a function, class or type in any file of the project, F2 renames
-  it everywhere, Shift+Alt+F formats (**Format on save** is a switch in the status line) and Shift+Alt+O organizes
-  the file's imports (**Organize imports on save** is in the editor's menu). Ctrl+. (or **Quick fix…**
+  it everywhere, Shift+Alt+F formats (**Format on save** is under **Options** in the status line) and Shift+Alt+O organizes
+  the file's imports (**Sort imports on save** is under **Options**). Ctrl+. (or **Quick fix…**
   on a problem's hover) lists the server's fixes for the cursor's place, such as adding a missing import; one is a
   single step to undo. Right-click in the editor for all of these and cut, copy, paste and comment. A server that is
   missing or would not start says so in the status line, with Retry.
@@ -581,7 +586,7 @@ A code editor for projects in your workspace.
   there shown struck through below the box. **Keep** (Ctrl+Enter) or carry on typing keeps it; **Discard** (Esc) puts
   the lines back; **Try another** asks again; typing another request ("and handle the empty list") changes it further.
   Mobius only answers here (it changes no files itself), and each edit has a chat of its own.
-- **Suggestions** (the switch in the status line, off at first) show the code a model running on this computer would
+- **Mobius suggests as you type** (under **Options** in the status line, off at first) shows the code a model running on this computer would
   write next, as grey text at the cursor a moment after you stop typing at the end of a line. Tab takes it, Ctrl+Right
   (Alt+Right on a Mac) takes its next word, typing what it says keeps the rest showing, and Esc puts it away. It needs a
   coder model with fill-in-the-middle, such as Qwen2.5-Coder, started in Settings, Models; nothing leaves the computer.
@@ -590,14 +595,14 @@ A code editor for projects in your workspace.
   (in the project's `.venv` or on your path) for Python. It works without a language server. Otherwise the language
   server formats.
 - **Reference counts**: with a language server, the end of each function, class or type's line says how many places
-  use it; a click lists them (Shift+F12). **Reference counts** in the editor's menu turns them off.
+  use it; a click lists them (Shift+F12). **Reference counts** under **Options** turns them off.
 - **Inlay hints**: with a language server that gives them (TypeScript, Rust, Go and others), types and parameter names
-  show faintly in the line; **Inlay hints** in the editor's menu turns them off.
+  show faintly in the line; **Type and parameter hints** under **Options** turns them off.
 - **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
 - **Coverage**: **Run with coverage** in Tests runs the test command so it also writes which lines ran (Vitest, Jest,
   `node --test`, pytest with pytest-cov, `go test`). The margin shows them green, and lines that did not run red; Tests
   gives the share. Code also reads `coverage/lcov.info`, `lcov.info` or `coverage.out` written by any other tool.
-- **Vim**: **Vim** in the status line turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
+- **Vim**: **Vim keys**, under **Options** in the status line, turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
   w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
   change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
 - **Several folders open together**: the folder button beside **Files** (or **Add folder to this project…** in the Code
@@ -605,8 +610,12 @@ A code editor for projects in your workspace.
   (Ctrl+P) and Search cover them all, the split can hold a file of each, and Go to definition opens a file in another
   folder. Git, tests and the console are those of the folder whose file is showing. Mobius is told which folders are open
   together, with each one's own rules. **×** beside a folder's name takes it out; nothing on disk changes.
+- **Options**, at the end of the status line, holds the editor's switches in one list, in the words Settings uses:
+  Vim keys, suggestions, word wrap, the minimap, line blame, formatting on save and the rest.
+- **The + beside Projects** opens a folder, clones a repository, opens a folder on another computer or starts a new
+  project. The **Tests** panel comes up when a run starts, or from the Run tab.
 - **Minimap**: a file longer than its view is drawn small beside the editor. Click to go there, or drag the shaded part to
-  scroll. Turn it off in the editor's right-click menu or in Settings, Code.
+  scroll. Turn it off under **Options** in the status line or in Settings, Code.
 - **Notebooks**: a `.ipynb` file opens as cells. Code cells run in the notebook's own Python (the project's `.venv`, or
   this computer's), one namespace for all its cells, so no Jupyter install is needed: Shift+Enter runs a cell and moves
   on, Ctrl+Enter runs it and stays, Alt+Enter adds a cell below. What it printed, its last value, matplotlib figures
@@ -630,19 +639,19 @@ A code editor for projects in your workspace.
 - **Keyboard shortcuts** (View menu): the editor's commands and their keys. **Change** takes the next keys pressed, and
   the command then answers those only; a warning marks keys two commands share; **Reset** gives the usual keys back.
 - **Semantic colours**: with a language server that gives them, parameters, properties, constants, types and
-  functions are coloured by what they are, over the text's own colours; **Semantic colours** in the editor's menu
+  functions are coloured by what they are, over the text's own colours; **Colours from the language server** under **Options**
   turns them off.
 - **Emmet**: in HTML (and Vue, Svelte, JSX and TSX at a line's start or after a tag) Tab after an abbreviation such as
   `ul>li.item*3`, `.card` or `a[href=/x]` writes the elements out with the caret in the first; in CSS, `m10`, `w100p`
-  or `df` writes the property. Other words are left for Tab to indent. **Emmet** in the editor's menu turns it off.
-- **Fit indent on paste** (editor's menu, on): several pasted lines lose their shared indent and take the indent of the
+  or `df` writes the property. Other words are left for Tab to indent. **Emmet** under **Options** turns it off.
+- **Fit pasted lines to the indent** (**Options**, on): several pasted lines lose their shared indent and take the indent of the
   line they land on.
 - **Pull requests** (View menu, in a project that is a git repository): its open pull requests on GitHub, through
   your own GitHub CLI (`gh`, signed in with `gh auth login`; Mobius keeps no GitHub token). One opens to its description,
   its changes file by file with the comments on their lines (each thread with a reply box), and its conversation, with a
   box to comment; **Check out** switches the project to its branch.
 - **Blame**: in a project that is a git repository, the end of the cursor's line says who last changed it, when and
-  why (the commit's subject), or that it is not committed yet; **Blame** in the status line turns it off. A click on it,
+  why (the commit's subject), or that it is not committed yet; **Line blame** under **Options** turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
   that commit open; **Branch** shows every commit again.
 - **Run a task** (Ctrl+Shift+B, the Code menu, or **Tasks…** in the Console) lists what the project names: its

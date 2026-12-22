@@ -76,6 +76,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
   /** Folders of the ones open together that are closed up to their names. */
   const [closedUp, setClosedUp] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
+  const [addingProject, setAddingProject] = useState<{ x: number; y: number } | null>(null);
   return (
     <AppSidebar label="Explorer" className="code-side">
       {code.project && (
@@ -98,23 +99,14 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           <SideNew item="project" onNew={() => setNaming('project')} />
           <button type="button" className="btn quiet code-remote-open" onClick={() => void code.openFolder()}>Open folder…</button>
           {!cloneForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setRemoteForm(false); setCloneForm(true); }}>Clone repository…</button>}
-          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setCloneForm(false); setRemoteForm(true); }}>Open remote folder…</button>}
+          {!remoteForm && <button type="button" className="btn quiet code-remote-open" onClick={() => { setCloneForm(false); setRemoteForm(true); }}>Folder on another computer…</button>}
           <p className="side-empty notes-empty">No projects yet.</p>
         </>
       )}
       {code.projects.length > 0 && (
         <SidebarSection title="Projects" action={<>
           {pin}
-          <button type="button" className="strip-btn" aria-label="Open folder" title="Open a folder on this computer, where it is" onClick={() => { setNaming(null); void code.openFolder(); }}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-          </button>
-          <button type="button" className="strip-btn" aria-label="Clone repository" title="Copy a git repository from its address" onClick={() => { setNaming(null); setRemoteForm(false); setCloneForm(true); }}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="6" cy="5" r="1.8" /><circle cx="6" cy="15" r="1.8" /><circle cx="14" cy="7" r="1.8" /><path d="M6 6.8v6.4M14 8.8c0 3-8 2-8 4.4" /></svg>
-          </button>
-          <button type="button" className="strip-btn" aria-label="Open remote folder" title="Open a folder on another machine (SSH or WSL)" onClick={() => { setNaming(null); setRemoteForm(true); }}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9" rx="1.5" /><path d="M7 16.5h6M10 13v3.5" /></svg>
-          </button>
-          <button type="button" className="strip-btn" aria-label="New project" title="New project" onClick={() => { setNaming('project'); setName(''); }}>
+          <button type="button" className="strip-btn code-add-project" aria-label="Add a project" title="Open a folder, clone a repository or start a new project" aria-haspopup="menu" onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); setAddingProject({ x: at.left, y: at.bottom }); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
           </button>
         </>}>
@@ -189,6 +181,14 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           // A new file or a delete is this folder's; another's file is opened first, so what follows is about it.
           { label: 'New file beside it', run: () => { const m = menu; void (m.project === code.project ? Promise.resolve(true) : code.openIn(m.project, m.path)).then(() => { setNaming('file'); setName(m.path.split('/').slice(0, -1).concat('').join('/')); }); } },
           { action: 'delete', label: 'Delete…', danger: true, separated: true, run: () => { const m = menu; void (m.project === code.project ? Promise.resolve(true) : code.openIn(m.project, m.path)).then(() => setRemoving(m.path)); } },
+        ]} />
+      )}
+      {addingProject && (
+        <FileMenu x={addingProject.x} y={addingProject.y} label="Add a project" onClose={() => setAddingProject(null)} items={[
+          { label: 'Open folder…', run: () => { setNaming(null); void code.openFolder(); } },
+          { label: 'Clone repository…', run: () => { setNaming(null); setRemoteForm(false); setCloneForm(true); } },
+          { label: 'Folder on another computer…', run: () => { setNaming(null); setCloneForm(false); setRemoteForm(true); } },
+          { label: 'New project…', separated: true, run: () => { setNaming('project'); setName(''); } },
         ]} />
       )}
       {adding && (
@@ -1378,6 +1378,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   }, [code.project]);
   const [showTests, setShowTests] = useState(0);
+  // The Tests panel waits until there is something to say: it comes up as a run starts, the person's or Mobius's.
+  useEffect(() => { if (code.tests.running) setShowTests((n) => n + 1); }, [code.tests.running]);
   // Debugging: breakpoints in the gutter, the Debug panel (left) and Debug console (bottom), F5 and the steps.
   const debug = useDebugger(code);
   const [showDebug, setShowDebug] = useState(0);
@@ -1481,7 +1483,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'Open folder…', run: () => void code.openFolder() }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
-    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} {...(onAsk && !busy && code.project ? { onFix: (failures: CodeTestFailure[]) => onAsk(testFixPrompt(code.project!, failures)) } : {})} /> },
+    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: false, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} {...(onAsk && !busy && code.project ? { onFix: (failures: CodeTestFailure[]) => onAsk(testFixPrompt(code.project!, failures)) } : {})} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
     ...(code.git.repo && window.mobius.code?.prList ? [{ id: 'pulls', name: 'Pull requests', dock: 'bottom' as const, group: 'run', shown: false, reveal: showPulls, render: () => <PullRequestsPanel code={code} /> }] : []),
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: (historyAsk?.n ?? 0) + showHistory, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),

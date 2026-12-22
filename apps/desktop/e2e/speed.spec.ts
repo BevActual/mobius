@@ -12,6 +12,10 @@ import { corePid, launch, removeTestData, resizeWindow, type Launched } from './
 // test. Budgets live in speed-budgets.json and are explained in docs/developers/speed.md.
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'Measured on the Tauri shell');
 test.describe.configure({ timeout: 300_000 });
+// Playwright's trace recorder walks the whole page around every key it presses, inside the time measured here: it added
+// a quarter to a half to each switch, most in the app with the most on screen. Nothing here needs a trace to explain it:
+// the figures and the profile are in the log.
+test.use({ trace: 'off' });
 
 const budgets = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'speed-budgets.json'), 'utf8')) as Record<string, number>;
 type Name = string;

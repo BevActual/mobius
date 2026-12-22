@@ -253,3 +253,6 @@
 .files-goto-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
 .files-goto-list button { display: block; width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .files-goto-list button:hover, .files-goto-list button:focus-visible { background: var(--soft); }
+
+/* The box drawn over items to pick them. */
+.files-box { position: fixed; z-index: 30; pointer-events: none; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 2px; }

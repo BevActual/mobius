@@ -1,8 +1,9 @@
 # Adding an app
 
 What it takes to add an app to Mobius, from the first screen to the README picture. Whether something should be an
-app at all is decided first, by the test in the build plan ([A new app, or part of one that
-exists](../reference/build-plan.md)). This page starts once the answer is yes.
+app at all is decided first, by [the rule: app or
+feature](../design/shaping-mobius.md#the-rule-app-or-feature), and adding one is the owner's call. This page starts
+once the answer is yes.
 
 An app is spread over more places than its own file: the shell needs to know its name and icon, the agent needs to
 know its folder and what it may touch, and Review, Rewind and Search need to know how to name its files. Reader
@@ -11,8 +12,7 @@ and `reading/` to see every place below in a working app.
 
 ## Before you start
 
-- [ ] The new-app test is passed and recorded in the build plan, with a row in the
-  [Apps roadmap](../reference/apps-roadmap.md).
+- [ ] The rule says it is an app, the owner has agreed to it, and it has a page in [Design pages](../design/README.md).
 - [ ] Shared data goes in the core, not in the app. If the app holds something another app also needs (people,
   messages, events), the store lives in a crate and the app is one view of it.
 - [ ] It uses [Instrument](../design/instrument.md) from the first screen and only the [shared
@@ -24,13 +24,13 @@ and `reading/` to see every place below in a working app.
 | Step | Where |
 | --- | --- |
 | Add the id to `AppId` and an entry to `APPS` with its name, group and the other words it is found by (`also`) | `apps/desktop/src/apps.ts` |
-| Leave it out of `DEFAULT_APPS`: a new app is added from Abilities. Add it to `COMPACT_APPS` if it is a pro app | `apps/desktop/src/apps.ts` |
+| Leave it out of `DEFAULT_APPS`: a new app is added from Store. Add it to `COMPACT_APPS` if it is a pro app | `apps/desktop/src/apps.ts` |
 | Its page and its sidebar, in one file named after the app | `apps/desktop/src/<App>.tsx` and `<app>.css` |
 | Open it from `App.tsx`: the `in<App>` flag, the sidebar, the page in the content switch, and the window title and subtitle | `apps/desktop/src/App.tsx` |
 | Its icon, drawn on the 20 px grid like the others | `ICONS` in `apps/desktop/src/Rail.tsx` |
 | Its colour token, in every theme | `--app-<id>` in `apps/desktop/src/tokens.css` |
 | The icon backgrounds in the launcher, hub, access list, review filter and search | `[data-app="<id>"]` rules in `apps/desktop/src/styles.css` |
-| Its menu in the menu bar | `apps/desktop/src/menus.ts` |
+| Its menu | `apps/desktop/src/menus.ts` |
 | Its starts in the Mobius panel: two or three things to ask with something open, and one or two with nothing open | `apps/desktop/src/surface.ts` |
 | Its own panels go in the inspector column, or the bottom dock if wide. Never as tabs beside Mobius | [Panel layouts](../design/panel-layouts.md) |
 
@@ -73,5 +73,5 @@ that place, so check each.
 
 ## Not built yet
 
-- The "early" label the build plan asks for on a new app in Abilities does not exist in the code yet. The first new
+- The "early" label the build plan asks for on a new app in Store does not exist in the code yet. The first new
   app adds it to `AppInfo` in `apps.ts` and shows it in the hub (`AppHub.tsx`).

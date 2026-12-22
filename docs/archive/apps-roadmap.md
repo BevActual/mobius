@@ -1,11 +1,14 @@
 # Apps roadmap
 
+> **History.** Where each app stood in November 2026. What an app does today is in the [app guide](../apps/README.md),
+> and what comes next in the [roadmap](../roadmap.md) and each app's own [design page](../design/README.md).
+
 Where every Mobius app stands and what its next rounds are. The apps lead keeps this page current: a line changes in
-the same pull request as the round it describes. Music has its own, longer [Music roadmap](music-roadmap.md) because it
+the same pull request as the round it describes. Music has its own, longer [Music roadmap](../reference/music-roadmap.md) because it
 is where the shared component library is proven.
 
-What "finished" means for an app is [the bar for each app](app-bar.md). How an app looks is
-[Instrument](../design/instrument.md) and the [design rules](../design/rules.md).
+What "finished" means for an app is [the bar for each app](../reference/app-bar.md). How an app looks is
+[Instrument](../design/instrument.md) and the [design rules](design-rules.md).
 
 ## How a round runs
 
@@ -60,7 +63,7 @@ does, which pages were read, and what Mobius copies, adapts or skips. A referenc
 | Meetings (in Calendar and Notes) | Decided 15 November: no app of its own | Record on an event or in Notes; the transcript and a summary in a note linked to the event; actions to Tasks, waiting for Keep. Notes' demo moment | After the demo moments and live marks | Granola ([Granola docs](https://docs.granola.ai)) |
 | People (in Mail and Calendar) | Decided 15 November: an address book in the core, no app for now | Names filled in as you address or invite; a person card from a sender or attendee; Mobius knows who "Priya" is | Builder: the contacts store and CardDAV account | Apple Contacts ([Contacts guide](https://support.apple.com/guide/contacts/welcome/mac)) |
 | Messages (new, early) | Decided 15 November: its own app, in Abilities, labelled early | Accounts on official APIs; "catch me up" across channels; only the person sends. Arrives whole: Instrument, docs page, demo moment | After the demo, then People | Slack ([Slack help](https://slack.com/help)) |
-| Music | See the [Music roadmap](music-roadmap.md) | | | Ableton Live 12 ([Live 12 manual](https://www.ableton.com/en/live-manual/12/), [Ableton help](https://help.ableton.com)) |
+| Music | See the [Music roadmap](../reference/music-roadmap.md) | | | Ableton Live 12 ([Live 12 manual](https://www.ableton.com/en/live-manual/12/), [Ableton help](https://help.ableton.com)) |
 
 ## Rounds that cross apps
 

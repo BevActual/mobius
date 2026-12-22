@@ -1,8 +1,7 @@
 # Launch checklist
 
-What has to be true before Mobius is shared beyond a few testers, and who does each part. The order and the reasons
-are in the [build plan](reference/build-plan.md#launch); this page only tracks the steps. Tick a box in the same pull
-request that makes it true. Nothing is posted publicly until Andrew says so.
+What has to be true before Mobius is shared beyond a few testers, and who does each part. This page only tracks
+the steps. Tick a box in the same pull request that makes it true. Nothing is posted publicly until Andrew says so.
 
 ## In order
 
@@ -21,16 +20,16 @@ request that makes it true. Nothing is posted publicly until Andrew says so.
        Launch times it*
 4. - [ ] **Pictures and short clips of real features** for the README and the site, chosen at launch. No scripted
        story or made-up team (Andrew, 22 November 2026). *Launch*
-5. - [ ] **Signed installer** with Azure Artifact Signing (Andrew chose it on 14 November 2026; testers get unsigned
-       builds until it's in place). *Andrew sets up Azure, Launch wired the workflow*
+5. - [ ] **Signed installer** with Azure Artifact Signing (Andrew chose it on 14 November 2026; releases are signed since
+       v0.1.18). *Andrew set up Azure, Launch wired the workflow*
      - [x] Release workflow signs the installer once its settings exist.
-     - [ ] Artifact Signing account, identity validation, certificate profile, and the GitHub settings: the steps in
+     - [x] Artifact Signing account, identity validation, certificate profile, and the GitHub settings: the steps in
            [Setting up Azure Artifact Signing](reference/code-signing-options.md#setting-up-azure-artifact-signing).
            *Andrew*
      - [x] Update-signing secret `TAURI_SIGNING_PRIVATE_KEY` (Andrew, 14 November 2026).
      - [ ] Installed on a clean Windows account: no SmartScreen warning, the app opens, an update installs. *Launch*
-6. - [ ] **v0.1.0 published** as an unsigned tester build. The tag moved to a811375 on 14 November 2026. *Andrew decides and publishes, Launch writes
-       the release notes and updates "Where it stands" in the README*
+6. - [x] **A first release published.** v0.1.0 stayed a draft; signed v0.1.x releases are on the
+       [releases page](https://github.com/BevActual/mobius/releases), and Mobius updates itself from them. *Launch*
 7. - [ ] **Calendar sign-in** (Google and Microsoft) so the workflow runs on the accounts people already have. *Builder, waiting on Andrew registering
        Mobius with each*
 

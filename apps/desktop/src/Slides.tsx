@@ -3,6 +3,7 @@ import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
+import { picturesForOffice } from './drawn-picture';
 import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -477,7 +478,10 @@ export async function deckForPowerPoint(markdown: string, title: string, deck?: 
       if (png) charts.set(`${i}:${j}`, png);
     }
   }
-  return JSON.stringify(pptxDeck(slides, theme, title, charts));
+  // Drawings and other pictures PowerPoint can't be counted on to show go drawn.
+  const refs = slides.flatMap((s) => [s.picture, s.background ?? '', ...s.boxes.flatMap((b) => (b.kind === 'picture' && b.src ? [b.src] : []))]).filter(Boolean);
+  const pictures = deck ? await picturesForOffice(refs, (ref) => slidePicture(deck, ref)) : {};
+  return JSON.stringify({ ...pptxDeck(slides, theme, title, charts), pictures });
 }
 
 /** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
@@ -1163,7 +1167,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         {barText('Decks', 'Show your decks, to open another one', () => setShowDecks((n) => n + 1))}
       </ToolbarControls>
       <ToolbarControls label="Slides">
-        <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
+        <button type="button" className="strip-btn bar-tool-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /><span>Slide</span></button>
         <ToolbarItem priority="keep" menu={layoutEntries}>
           <Menu label="Slide layouts" entries={layoutEntries}
             trigger={<button type="button" className="strip-btn slides-more" aria-label="Choose a layout" title="Add a slide from a layout"><Icon d={ICON.chevron} /></button>} />
@@ -1174,7 +1178,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       </ToolbarControls>
       {onTool && (
         <ToolbarControls label="Mobius">
-          {TOOLS.filter((t) => t.id === 'tighten' || t.id === 'from-doc').map((t) => <ToolbarItem key={t.id} priority="low">{barText(t.label, `Ask Mobius: ${t.label.toLowerCase()}`, () => onTool(t.id, at), { disabled: busy })}</ToolbarItem>)}
+          <ToolbarItem priority="low" menu={TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, at) }))}>
+            <Menu label="With Mobius" entries={TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, at) }))}
+              trigger={<button type="button" className="strip-btn bar-text-btn" title="Things Mobius can do with this deck">With Mobius…</button>} />
+          </ToolbarItem>
         </ToolbarControls>
       )}
       <ToolbarControls label="Play">

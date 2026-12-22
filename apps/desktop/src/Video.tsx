@@ -2,11 +2,12 @@ import { FromMobius } from './FromMobius';
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
-import { FILM_SIZES, MOVES, moveAt, type FilmSize, type Move, CARD_COLOURS, LOOKS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
+import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from './cut-points';
+import { FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, LOOKS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, titleBox, type Adjust, type Cut, type Look, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -212,10 +213,10 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
 }
 
 /** One shot in the timeline: its filmstrip, its title above it, and handles at its ends to trim it. */
-function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onSelect, onTrim, onDragStart, onMenu }: {
+function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
   shot: Shot; index: number; width: number; selected: boolean; playing: boolean; proposed: boolean;
   frame: (clip: string, t: number) => string | undefined;
-  onSelect: () => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
+  onSelect: () => void; /** Go to a point of its move (clip seconds). */ onPoint: (at: number) => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
   onMenu: (e: ReactMouseEvent) => void;
 }) {
   const card = isCard(shot);
@@ -240,6 +241,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
         {card && <span className="video-shot-card">{shot.title || 'Title card'}</span>}
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} /> : null}</span>; })}
       </span>
+      {selected && shot.points?.filter((p) => p.at >= shot.in && p.at <= shot.out).map((p) => <span key={p.at} className="video-shot-point" aria-hidden="true" title={`Move point at ${timecode(p.at)}`} style={{ left: `${((p.at - shot.in) / (shot.out - shot.in)) * 100}%` }} onClick={(e) => { e.stopPropagation(); onPoint(p.at); }} />)}
       {shot.title && !card && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
       <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? (card ? 'Title card' : shot.clip.replace(/\.[^.]+$/, '')) : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
       {selected && <>
@@ -444,7 +446,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     const el = player.current;
     if (!el || !shot || isCard(shot)) return;
     setT(shotStart(cut, index) + shotTimeAt(shot, el.currentTime));
-    if (el.currentTime >= shot.out - 0.04) {
+    // On to the next shot as it plays. Stopped at the end of one (to look at it, or at its last move point), it stays.
+    if (playing && el.currentTime >= shot.out - 0.04) {
       if (index + 1 < cut.shots.length) cue(index + 1, cut.shots[index + 1]!.in, playing);
       else { el.pause(); setPlaying(false); }
     }
@@ -691,6 +694,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const [captionSel, setCaptionSel] = useState<string | null>(null);
   const srtInput = useRef<HTMLInputElement>(null);
   const writer = useCaptionWriter(video.project, live, (captions) => { edit(withCaptions(live.current.cut, captions)); setCaptionSel(null); });
+  // The picture held in the viewer to place it (a shot's own move).
+  const grab = useRef<{ x: number; y: number; from: Framing; moved: boolean } | null>(null);
+  const grabbed = useRef(false);
   if (!video.available) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" title="Video is not available here" /></section></PanelLayout>;
   if (!video.project) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" label="No project open" title={video.projects.length ? 'No project open' : 'No projects yet'} line="A project is a folder of clips and its cut. The clips are never changed." action={{ label: 'New project', run: () => void video.createProject('Project') }} /></section></PanelLayout>;
   const sel = cut.shots.find((s) => s.id === selected) ?? null;
@@ -773,6 +779,27 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <button type="button" className="video-remove" onClick={() => { edit(removeSound(cut, selSound.id)); setSoundSel(null); }}>Remove sound</button>
     </>
   );
+  // The chosen shot's own move: the picture is framed at the playhead, by the sliders or by hand in the viewer.
+  const seekPoint = (i: number, at: number) => { const s = cut.shots[i]!; seek(shotStart(cut, i) + Math.max(0, Math.min(shotLength(s) - 0.02, shotTimeAt(s, at)))); };
+  const pointTime = sel?.points && selIndex === index ? clipTimeAt(sel, t - shotStart(cut, selIndex)) : null;
+  const framing = sel?.points && pointTime !== null ? framingAt(sel.points, pointTime) : null;
+  const point = sel?.points && pointTime !== null ? pointNear(sel.points, pointTime) : null;
+  const reframe = (change: Partial<Framing>) => { if (sel && pointTime !== null) setShot(sel.id, `points-${Math.round(pointTime * 10)}`, (s) => { s.points = setFraming(s.points ?? [], pointTime, change); }); };
+  const framingHands = framing && !playing ? {
+    onPointerDown: (e: ReactPointerEvent<HTMLVideoElement>) => { if (e.button !== 0) return; grab.current = { x: e.clientX, y: e.clientY, from: framing, moved: false }; grabbed.current = false; e.currentTarget.setPointerCapture(e.pointerId); },
+    onPointerMove: (e: ReactPointerEvent<HTMLVideoElement>) => {
+      const g = grab.current, box = e.currentTarget.parentElement?.getBoundingClientRect();
+      if (!g || !box) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 4) return;
+      g.moved = true;
+      grabbed.current = true;
+      reframe({ x: g.from.x - dx / box.width / g.from.zoom, y: g.from.y - dy / box.height / g.from.zoom });
+    },
+    onPointerUp: () => { grab.current = null; },
+    onPointerCancel: () => { grab.current = null; },
+    onWheel: (e: ReactWheelEvent<HTMLVideoElement>) => { if (e.deltaY) reframe({ zoom: framing.zoom * Math.exp(-e.deltaY / 600) }); },
+  } : {};
   const shotLabel = (i: number) => `Shot ${i + 1}`;
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
@@ -837,9 +864,30 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           <section className="video-group" aria-label="Move">
             <h3>Move</h3>
             <div className="video-looks" role="radiogroup" aria-label="Move">
-              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={(sel.move ?? '') === m.id} className="video-look" onClick={() => setShot(sel.id, 'move', (s) => { if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
+              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={!sel.points && (sel.move ?? '') === m.id} className="video-look" onClick={() => setShot(sel.id, 'move', (s) => { delete s.points; if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
+              <button type="button" role="radio" aria-checked={Boolean(sel.points)} className="video-look" onClick={() => { if (!sel.points) setShot(sel.id, 'move', (s) => { s.points = moveToPoints(s); delete s.move; }); }}>Your own</button>
             </div>
-            <p className="video-note">A slow push or pan over the shot, eased at both ends.</p>
+            {!sel.points && <p className="video-note">A slow push or pan over the shot, eased at both ends.</p>}
+            {sel.points && <>
+              <p className="video-note">{framing ? 'Go to a moment, then zoom and place the picture. It glides from point to point. In the viewer, scroll to zoom and drag to move.' : 'Put the playhead in this shot to place the picture.'}</p>
+              {([['zoom', 'Zoom', 1, MAX_ZOOM], ['x', 'Left to right', 0, 1], ['y', 'Top to bottom', 0, 1]] as const).map(([k, label, lo, hi]) => {
+                const v = framing?.[k] ?? (k === 'zoom' ? 1 : 0.5);
+                // How far across the picture can go at this zoom is the slider's whole length.
+                const half = 0.5 / (framing?.zoom ?? 1);
+                const share = half >= 0.5 ? 0.5 : (v - half) / (1 - 2 * half);
+                return (
+                  <label key={k} className="video-field video-slider"><span>{label}</span>
+                    <input type="range" aria-label={k === 'zoom' ? 'Picture zoom' : label} min={lo} max={hi} step={0.01} value={k === 'zoom' ? v : share} disabled={!framing || (k !== 'zoom' && half >= 0.5)}
+                      onChange={(e) => { const n = Number(e.target.value); reframe({ [k]: k === 'zoom' ? n : half + n * (1 - 2 * half) }); }} />
+                    <output>{`${Math.round((k === 'zoom' ? v : share) * 100)}%`}</output>
+                  </label>
+                );
+              })}
+              <div className="video-points" role="group" aria-label="Points">
+                {sel.points.filter((p) => p.at >= sel.in && p.at <= sel.out).map((p) => <button key={p.at} type="button" className="video-look" aria-pressed={point === p} title="Go to this point" onClick={() => seekPoint(selIndex, p.at)}>{timecode(shotTimeAt(sel, p.at))}</button>)}
+              </div>
+              <button type="button" className="btn" disabled={!framing} onClick={() => { if (!point) { reframe({}); return; } setShot(sel.id, 'point-remove', (s) => { const left = (s.points ?? []).filter((p) => p.at !== point.at); if (left.length) s.points = left; else delete s.points; }); }}>{point ? 'Remove this point' : 'Add a point here'}</button>
+            </>}
           </section>
           </>}
           <section className="video-group" aria-label="Fades">
@@ -1025,6 +1073,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {cut.shots.map((s, i) => (
             <ShotBlock key={s.id} shot={s} index={i} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
               onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); showTab('shot'); }}
+              onPoint={(at) => seekPoint(i, at)}
               onTrim={trimDown(s.id)}
               onDragStart={(e) => { e.dataTransfer.setData(SHOT_TYPE, s.id); e.dataTransfer.effectAllowed = 'move'; }}
               onMenu={shotMenu(s, i)} />
@@ -1156,8 +1205,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {/* The picture's own box, its clip's shape, as large as fits: the title sits on the picture, not the page. */}
           <div className="video-frame" data-shape={cut.shape} style={{ '--ar': shapeRatio(cut.shape) ?? aspect } as CSSProperties}>
             <video ref={player} className="video-player" aria-label="Viewer" playsInline onTimeUpdate={onTime} onEnded={onTime} onError={() => setUnplayable(true)}
-              style={{ filter: shot ? lookFilter(shot) : undefined, ...(shot?.move ? moveStyle(moveAt(shot, t - shotStart(cut, index))) : {}) }}
-              onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }} onClick={toggle} />
+              style={{ filter: shot ? lookFilter(shot) : undefined, ...(shot?.move || shot?.points ? moveStyle(moveAt(shot, t - shotStart(cut, index))) : {}) }}
+              onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }}
+              data-framing={(framing && !playing) || undefined} {...framingHands} onClick={() => { if (grabbed.current) { grabbed.current = false; return; } toggle(); }} />
             {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
             <canvas ref={dissolveLayer} className="video-dissolve" aria-hidden="true" style={{ opacity: 0 }} />
             {(cut.overlays ?? []).map((v) => <video key={v.id} ref={(el) => { if (el) overlayPlayers.current.set(v.id, el); else overlayPlayers.current.delete(v.id); }} className="video-overlay" data-place={v.place} data-overlay={v.id} hidden={overlayTimeAt(v, t) === null} src={overlaySrc[v.clip] || undefined} preload="auto" playsInline muted={v.volume === 0} aria-hidden="true" />)}

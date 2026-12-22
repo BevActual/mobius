@@ -43,18 +43,45 @@ Pick a permission in the message box. The same choice is in **Settings › Appro
 | **Ask each time** | Mobius asks before every step. When it asks, you can allow it once or **always allow** that tool. Standing allowances are listed under **Settings › Approvals and safety › Always allowed**, where you can remove any of them. |
 | **Review changes** (the default) | Mobius reads and changes your notes, documents, tasks, sheets and other workspace files without asking. Every change is drawn **dashed** in its app until you keep it. Browsing, mail, running commands and deleting files still ask. |
 | **Apply changes** | Like Review changes, but each turn's changes go in at once. **Undo** takes them back. |
-| **Auto** | Mobius runs on its own in the apps you switched on, and checks each step first. Your **Quick model** (see [Models and gateways](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. |
+| **Auto** | Mobius runs on its own, and checks each step first. Your **Quick model** (see [Models and gateways](models-and-gateways.md#a-model-for-each-job)) looks at the tool and its arguments and approves what is clearly safe, for that one time. A risky or unclear step stops as **Needs you**. Reading your own work, and commands that only look (such as `git status`), run without a check. |
 
 ### What always asks
 
-In every mode, these are asked about each time and can never be allowed for good:
+These are asked about each time and can never be allowed for good:
 
 - running a command,
 - deleting files,
 - reading a secret,
-- clicking or typing on a web page.
+- clicking or typing on a web page,
+- writing to or deleting from a drive,
+- confirming something in another program, such as pressing its Send or Delete.
+
+There are two exceptions, and you turn both on yourself: **Auto** runs commands that only look, and
+[Run everything](#run-everything-in-one-chat) answers some of these for you in one chat.
+
+Under Auto, a step that sends, shares or deletes something outside this list, and that passes the check, doesn't ask.
+Mobius counts down four seconds first, with **Stop** and **Go now**. Once it has read text from outside, such as a web page
+or a message, it asks instead.
 
 Mobius never sends mail itself: it writes a draft and you press Send. Whatever you blocked stays blocked.
+
+### Run everything in one chat
+
+**Run everything in this chat…**, in the Permission menu, lets Mobius work in that one chat without asking, commands and
+web pages included. It still asks before paying, sending to other people, deleting, pushing or publishing, reading
+secrets and confirming in another program. A script it runs can still change or remove files, and something it reads can
+still mislead it, so use it for work you can undo. Turn it off in the same menu.
+
+### Using other programs
+
+Mobius can also read and use other programs' windows on Windows. It is off until you turn it on, with the screen button
+beside the message box or in **Settings › Approvals and safety › Other programs on this computer**.
+
+- While it is on, Mobius opens, reads, clicks and types in other programs without asking each time. Sending, paying,
+  deleting and confirming there still ask.
+- A frame round the screen shows when Mobius is acting. Moving your mouse or pressing a key pauses it, and **Esc twice**
+  stops it from anywhere.
+- It never types into a password field, and what it reads goes only to the model you chose.
 
 ### Reading the web for one question
 
@@ -66,8 +93,8 @@ No other kind of step can be allowed this way.
 ### Per-app access
 
 **Settings › Approvals and safety › What Mobius may do in each app** sets each app to
-**Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask whatever you
-pick. A
+**Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask as
+[above](#what-always-asks), whatever you pick here. A
 [space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.
 
 ## The Mobius panel
@@ -95,12 +122,12 @@ changes with what Mobius is doing.
 - **Done.** A card naming each app the turn changed, and, where the app has one, its own **Result** view of what was
   made. Both end in **Discard**, **Try another** and **Keep**. Each step that changed something has its own **Undo**,
   which puts back only what that step changed; a file a later step changed again is left as it is.
+- **Failed.** A turn that failed is marked in red until the next one. In [Activity](../apps/assistant.md#activity)
+  it is listed with what needs you, with **Try again**, which sends the same request once more.
 
 **Send in the background** (Alt+Enter, or the plus menu) hands a message off: the panel steps aside while Mobius
 works, and when it is done the result waits in Home's Inbox with **Keep all** and **Open**. Text you have selected in
 the app goes with a message as its own chip, which you can remove before sending.
-- **Failed.** A turn that failed is marked in red until the next one. In [Activity](../apps/assistant.md#activity)
-  it is listed with what needs you, with **Try again**, which sends the same request once more.
 
 ## Keep, Discard, Try another
 
@@ -122,7 +149,7 @@ turn ends, a card in the conversation names every app it changed. Apps open on w
 
 ## Rewind to here
 
-In the **Activity** app, every turn of the open conversation has **Rewind to here**. It puts every app back as it was right after that
+In [Activity](../apps/assistant.md#activity), every turn of the open conversation has **Rewind to here**. It puts every app back as it was right after that
 turn and removes the turns that came after. It asks once and names what will change ("Rewind 3 later turns? Mail,
 Sheets will change."), and it can be undone for a moment afterwards.
 
@@ -179,7 +206,7 @@ Mobius. A page cannot tell Mobius to do something on your behalf.
 
 Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day into your **Inbox** in Home:
 tasks due today or overdue, today's events and mail waiting for you, a few short lines. It only reads to write it, so it
-changes nothing. **Play** reads it aloud with the voice chosen in Settings › Models › Speaking (nothing is read until you
+changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Models › Speaking** (nothing is read until you
 press it), **Open** shows it as a chat you can carry on, and **Done** clears it. Turn it off, or have one written now, in
 **Settings › Schedules › Check-ins**.
 

@@ -136,7 +136,7 @@ export function lastAddress(value: string): { before: string; typing: string } {
 export const addressOf = (name: string, email: string) => (name && name !== email ? `${name} <${email}>` : email);
 
 /**
- * Names from the address book as an address is typed (docs/reference/build-plan.md, People): the whole field as it
+ * Names from the address book as an address is typed (docs/design/contacts-app.md): the whole field as it
  * would read with each match in place of the address being typed, for a native `<datalist>` under the field.
  */
 export function useAddressSuggestions(value: string): string[] {

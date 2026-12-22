@@ -2054,7 +2054,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
         </ToolbarItem>
         <span className="photo-tb-spacer" aria-hidden="true" />
         {/* Holding M still shows the original when this button has moved into the ⋯ menu, where a row cannot be held. */}
-        <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} /></ToolbarItem>
+        <ToolbarItem priority="low" menu={[]}><HoldButton hold={hold} text="Original" /></ToolbarItem>
         <ToolbarItem priority="low" menu={[
           { label: 'Copy edits', keys: 'Ctrl+Shift+C', run: () => copyNow(copyParts()) },
           { label: 'Paste edits', keys: 'Ctrl+Shift+V', disabled: !photos.copied, run: () => pasteNow() },

@@ -1,6 +1,7 @@
 # Mobius's own chat and calls
 
-Status: plan. Andrew decided this on 2026-12-16 at 09:32 UTC: "the point of our mobius should be to own these types
+Status: partly built (step 2a, and what is listed under
+[already built](#what-is-already-built-2026-12-11-to-12-12-all-on-main)). Andrew decided this on 2026-12-16 at 09:32 UTC: "the point of our mobius should be to own these types
 of things so we can actually build a true workspace competitor".
 
 ## The decision
