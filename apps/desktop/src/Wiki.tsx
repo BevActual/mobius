@@ -11,7 +11,7 @@ import { SideNew } from './SideNew';
 import { PanelTab, UndoToast } from './ui';
 import { linkedFrom } from './note-links';
 import { relativeTime } from './relative-time';
-import { DocEditor } from './Docs';
+import { DocEditor, type DocBarOwn } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
 import { wantedPages } from './wiki-links';
 import { DraftBar } from './KnowledgeDrafts';
@@ -559,6 +559,7 @@ function marked(line: string, query: string): ReactNode {
 
 const pageName = (path: string) => path.split('/').pop()?.replace(/\.md$/, '') ?? path;
 
+const CHECK_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5 8 14.5 16 5.5" /><path d="M3.5 3.5h6M3.5 6.5h3" /></svg>;
 /**
  * A Knowledge page: the shared document editor, with Versions as one more button at the end of its toolbar. Versions
  * opens in place of the page, as History does in Docs and Notes.
@@ -591,10 +592,17 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
     </button>
   ) : null;
   const tools = <>{path && !head && <AddInfoBox onAdd={(k) => setHead(newHead(k))} />}{check}{button}</>;
+  // The same three in the one-row bar: the check beside Style, an info box under Add, Versions under the page's name.
+  const barOwn: DocBarOwn = {
+    app: 'wiki',
+    tools: path && onAsk ? [{ label: 'Check against sources', title: 'Check against sources: Mobius re-reads each source and offers fixes', icon: CHECK_ICON, disabled: busy, run: () => onAsk(checkPrompt(`wiki/${path}`, isoDay(new Date()))) }] : [],
+    add: path && !head ? PAGE_KINDS.map((k, i) => ({ label: `Info box: ${k.name}`, separated: i === 0, run: () => setHead(newHead(k.id)) })) : [],
+    name: canLook ? [{ label: 'Versions', checked: open, run: () => setOpen((o) => !o) }] : [],
+  };
   return (
     <div className="wiki-doc" data-draft={path?.startsWith(`${DRAFTS}/`) || undefined}>
       {path?.startsWith(`${DRAFTS}/`) && <DraftBar wiki={wiki} path={path} />}
-      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={(head && head.kind !== undefined) || sections.length >= CONTENTS_FROM ? (
+      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} barOwn={barOwn} inFrame flush besidePage={(head && head.kind !== undefined) || sections.length >= CONTENTS_FROM ? (
         <div className="kn-beside">
           {head && head.kind !== undefined && <InfoBox title={title} head={head} onChange={setHead} />}
           {sections.length >= CONTENTS_FROM && <PageContents sections={sections} />}

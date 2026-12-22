@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -134,7 +134,7 @@ test('a wiki page keeps its earlier versions from the checkpoints, and one can b
   await openWiki();
   await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Tuesdays');
-  await shell().getByRole('button', { name: 'Versions' }).click();
+  await runTool(shell(), 'Versions');
   const versions = shell().getByRole('region', { name: 'Versions' });
   await versions.getByRole('listitem').first().getByRole('button').click();
   await expect(versions.getByLabel('That version')).toContainText('Builds start on Mondays.');
@@ -150,10 +150,7 @@ test('Links here, on the right, lists the pages that link to this one, and a cli
   await start();
   await openWiki();
   await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Links here' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await runTool(shell(), 'Links here');
   const links = shell().getByRole('list', { name: 'Pages that link here' });
   await links.getByRole('button', { name: /Onboarding/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Read the');
@@ -391,8 +388,7 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
 
   // A page with no box gets one from the toolbar, as the kind chosen; then it is listed under By kind.
   await side.getByRole('button', { name: 'Veltro', exact: true }).click();
-  await shell().getByRole('button', { name: 'Add an info box' }).click();
-  await shell().getByRole('menuitemradio', { name: 'Organisation' }).click();
+  await runTool(shell(), 'Info box: Organisation');
   await expect(box.getByRole('textbox', { name: 'What it does' })).toBeVisible();
   await box.getByRole('textbox', { name: 'What it does' }).fill('Battery cells');
   await box.getByRole('button', { name: 'Done' }).click();
@@ -488,7 +484,7 @@ test('Knowledge facts carry numbered sources, and Check against sources has Mobi
   expect(fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toBe(page('Supplier contact'));
 
   // Check against sources: Mobius gets the page and what to do; its fixes come back dashed, and the box says when.
-  await shell().getByRole('button', { name: 'Check against sources' }).click();
+  await runTool(shell(), 'Check against sources');
   const log = shell().getByRole('log', { name: 'Conversation' });
   await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(log.locator('.msg.assistant').last()).toContainText('head of supply');

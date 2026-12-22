@@ -84,7 +84,7 @@ test('a first notebook and page are real files, and typing is saved as Markdown'
   // with the notebook beside it.
   await expect(side().getByRole('button', { name: 'Launch plan', exact: true })).toBeVisible();
   await expect(side().getByRole('button', { name: 'Launch plan', exact: true })).toContainText('Ship Notes this week.');
-  await expect(shell().locator('.strip-title')).toHaveText('Notes');
+  await expect(shell().locator('.strip-title')).toHaveText('Launch plan');
   await expect(shell().locator('.toolbar-sub')).toContainText('Work');
 });
 

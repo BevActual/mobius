@@ -628,7 +628,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const locked = (cells?: readonly Pos[]) => {
     const at = cells?.find((p) => !isOpen(p.r, p.c));
     if (!protect || (cells && !at)) return false;
-    setNotice(at && nextOpen(data.styles, at) ? `This sheet is protected, and ${cellName(at.r, at.c)} is not one of the cells left open.` : 'This sheet is protected. Data › Protect sheet to change its cells.');
+    setNotice(at && nextOpen(data.styles, at) ? `This sheet is protected, and ${cellName(at.r, at.c)} is not one of the cells left open.` : 'This sheet is protected. Turn Protect sheet off to change its cells.');
     return true;
   };
   const cellsOf = (changes: readonly Change[]) => changes.map((ch) => ({ r: ch.row, c: ch.col }));

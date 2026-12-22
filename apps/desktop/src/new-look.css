@@ -173,10 +173,13 @@
 .app[data-one] { --changed: color-mix(in srgb, #6f8cff 7%, transparent); --changed-edge: linear-gradient(180deg, #5b8cff, #9b6bff); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one] { --changed: color-mix(in srgb, #6f8cff 14%, transparent); } }
 /* The bar over the work that says so, with Discard and Keep, and a row Mobius would add or change. */
-.app[data-one] :is(.note-review, .files-review, .skill-review, .photo-review) { position: relative; overflow: hidden; border: 0; border-radius: 10px; padding-left: 16px; background: var(--changed); }
-.app[data-one] :is(.note-review, .files-review, .skill-review, .photo-review)::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--changed-edge); }
+.app[data-one] :is(.note-review, .files-review, .skill-review, .photo-review) { border: 0; border-radius: 10px; padding-left: 16px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, linear-gradient(var(--changed), var(--changed)), var(--page); }
 .app[data-one] .task[data-proposed] { outline: 0; }
 .app[data-one] :is(.note-row, .list-row, .files-row)[data-proposed], .app[data-one] .task[data-proposed] > .task-line { outline: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
+.app[data-one] :is(.wiki-page .kn-group[data-waiting] .wiki-lines, .wiki-page .wiki-ask, .wiki-page .kn-changes) { outline: 0; border-radius: 10px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }
+.app[data-one] .wiki-page .wiki-line[data-proposed] { background: none; padding-left: 16px; }
+.app[data-one] .kn-draft { border: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
+.app[data-one] .wiki-doc[data-draft] .doc-sheet > .doc-paper { outline: 0; }
 
 /* Home: its own light at the top of the page, by the part of the day (Desk.tsx): warm in the morning, clear by day, rose in the evening, blue at night. */
 .app[data-one][data-app="agent"] { --home-light: #fff1e4; }

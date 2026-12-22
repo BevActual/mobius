@@ -9,7 +9,7 @@ const KEY = 'mobius.look.new';
 const CHANGED = 'mobius:new-look';
 
 /** The apps that have the new look when it is on. */
-export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent', 'photo', 'tasks', 'contacts', 'calendar', 'notes', 'passwords', 'money', 'cards', 'forms', 'media', 'pdf', 'notebook', 'sheets']);
+export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent', 'photo', 'tasks', 'contacts', 'calendar', 'notes', 'passwords', 'money', 'cards', 'forms', 'media', 'pdf', 'notebook', 'sheets', 'slides', 'wiki', 'database']);
 
 /** Those with nothing of their own to undo: their bar has no Undo and Redo. */
 export const NO_UNDO_APPS: ReadonlySet<string> = new Set(['mail', 'messages', 'files', 'agent', 'passwords', 'media']);

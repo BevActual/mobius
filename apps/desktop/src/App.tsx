@@ -2175,6 +2175,16 @@ export function App() {
     ...(exportWorkbook ? [{ label: 'Export as Excel', run: exportWorkbook }] : []),
     { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
   ] : [];
+  const exportDeck = window.mobius.slides?.exportPptx && slides.page ? () => { const page = slides.page; if (!page) return; void (async () => {
+    await slides.flush?.();
+    const deck = await deckForPowerPoint(slides.text, page.title, page.path);
+    const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
+    setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
+  })(); } : null;
+  const deckShares: MenuEntry[] = slides.page ? [
+    ...(exportDeck ? [{ label: 'Export as PowerPoint', run: exportDeck }] : []),
+    { label: 'Save as PDF', run: () => sendCommand('save-pdf') }, { label: 'Print', keys: 'Ctrl+P', separated: true, run: () => sendCommand('print') },
+  ] : [];
   const createActions: HubAction[] = [
     { id: 'conversation', label: 'New chat', app: 'agent', run: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); } },
     { id: 'note', label: 'New note', app: 'notes', run: () => { closeSettings(); openApp('notes'); void (async () => { const nb = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name ?? (await notes.createNotebook('Notes')); if (nb) await notes.createPage(nb); })(); } },
@@ -2867,7 +2877,7 @@ export function App() {
         saveAsTemplate: () => { const page = notes.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = notes.text;
           const book = templatesNotebook(notes.notebooks) ?? (await notes.createNotebook(TEMPLATES_FOLDER));
-          if (book && await notes.createPage(book, page.title, text)) setToast(`Saved as a template. New from ${templateName(page.title)} is in the Notes menu.`);
+          if (book && await notes.createPage(book, page.title, text)) setToast(`Saved as a template. New from ${templateName(page.title)} is under the note's name.`);
         })(); },
       },
       tasks: {
@@ -2894,12 +2904,7 @@ export function App() {
           await slides.open(made.path, made.title);
           setToast(`Opened ${file.name} as a deck of ${made.slides} slide${made.slides === 1 ? '' : 's'}.`);
         })(); }) } : {}),
-        ...(window.mobius.slides?.exportPptx && slides.page ? { exportPowerPoint: () => { const page = slides.page; if (!page) return; void (async () => {
-          await slides.flush?.();
-          const deck = await deckForPowerPoint(slides.text, page.title, page.path);
-          const saved = await window.mobius.slides?.exportPptx?.(page.path, deck).catch(() => null);
-          setToast(saved && !('ok' in saved) ? `Saved to Exports/${saved.name}` : `${page.title} could not be exported${saved && 'message' in saved ? `: ${saved.message}` : ''}.`);
-        })(); } } : {}),
+        ...(exportDeck ? { exportPowerPoint: exportDeck } : {}),
       },
       video: {
         newProject: () => void video.createProject('Project'),
@@ -2986,7 +2991,7 @@ export function App() {
         saveAsTemplate: () => { const page = docs.page; if (!page || isTemplate(page.path)) return; void (async () => {
           const text = docs.text;
           const folder = docs.notebooks.find((n) => isTemplate(`${n.name}/`))?.name ?? (await docs.createNotebook(TEMPLATES_FOLDER));
-          if (folder && await docs.createPage(folder, page.title, text)) setToast(`Saved as a template. New from ${page.title} is in the Docs menu`);
+          if (folder && await docs.createPage(folder, page.title, text)) setToast(`Saved as a template. New from ${page.title} is under the document's name.`);
         })(); },
       },
       calendar: {
@@ -3374,7 +3379,7 @@ export function App() {
       case 'docs':
         return <DocEditor docs={docs} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
-        return <SlidesEditor slides={slides} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
+        return <SlidesEditor slides={slides} share={deckShares} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
       case 'skills':
         if (extPlace !== 'skills') return <ExtensionsPage place={extPlace} onOpenApp={openApp} onAdjust={openSettingsAt} />;
         return <>

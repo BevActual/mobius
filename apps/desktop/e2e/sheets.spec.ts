@@ -920,7 +920,9 @@ test('Leave open: those cells are still filled in on a protected sheet, Tab goes
   await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toBeVisible();
   await cell('B3').click({ button: 'right' });
   await expect(leave).toBeDisabled();
+  await expect(shell().getByRole('menu', { name: 'Cells' })).toBeFocused();
   await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menu')).toHaveCount(0);
   await expect(cell('B2')).toHaveAttribute('data-open', 'true');
   await expect(cell('B3')).not.toHaveAttribute('data-open', 'true');
   // The view is written a moment after the press.
