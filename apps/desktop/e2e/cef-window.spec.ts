@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { goTo, launch, mainWindowAgain, resizeWindow, runInPage, startFixture, views, type Fixture, type Launched } from './harness';
+import { chromiumDrawsWindow, goTo, launch, mainWindowAgain, resizeWindow, runInPage, startFixture, views, type Fixture, type Launched } from './harness';
 
 // Mobius's own window drawn by Chromium (docs/design/cef-window.md).
-test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.env.MOBIUS_UI_ENGINE !== 'cef', 'Only when Chromium draws the window');
+test.skip(process.env.MOBIUS_SHELL !== 'tauri' || !chromiumDrawsWindow(), 'Only when Chromium draws the window');
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
