@@ -122,10 +122,15 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   Nano by the workflow (`nano-voice-*`, 469 KB each). Nano read the test line exactly in 17 of 19 (af_sarah dropped
   an "Okay", am_onyx changed a word); CAM++ likeness to the Kokoro original 0.40 (bm_george) to 0.80 (af_sky), so
   they are new voices near the originals rather than copies. Base voice and "Blend in" are in the voice box.
+- **No accents.** An accent detector (Jzuluaga/accent-id-commonaccent_ecapa) heard all seven of Kokoro's British voices
+  as English, and the same seven through Nano as American, with 9 s of recording instead of 5 and at temperature 0.8
+  as well. So no Nano voice is named by an accent, and Describe a voice says when one was asked for. For British
+  English, choose one of Kokoro's British voices. VoiceDesign itself gave a British voice once when told so firmly,
+  and never a Scottish, Irish, Australian or Indian one, so accents need another model.
 - **Describe a voice** (`voice_design.rs`, `voice.design`): words in the description pick a base voice (woman/man,
-  British/American, deep/bright, calm/lively) and move the knobs ("a bit" half as far, "very" half again). "Calm
+  deep/bright, calm/lively) and move the knobs ("a bit" half as far, "very" half again). "Calm
   British man, very deep, a bit husky" gave bm_lewis, pitch -3.75, breath 0.23, mood calm. Instant, nothing
-  downloaded; the Studio voice stays unless a man or an accent is asked for.
+  downloaded; the Studio voice stays unless a man is asked for.
 
 ## New kinds of voices and a more natural sound (research, 2026-12-21)
 
@@ -150,12 +155,17 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   are draws, not the voice: another seed reads the line right. So each take is written down by Moonshine (about
   0.2 s for a 4 s line) and compared word for word with the line (numbers in words, tags and "hmm"/"ha" left out);
   a take with a slip is read again, up to three takes, and the one with the fewest slips is kept. On the 24 designed
-  voices and two hard lines, an independent transcription found 30 of 48 lines exact against 22 of 48 without it;
+  voices and two hard lines, Parakeet, which takes no part in the choice, heard 19 wrong words against 39 without it,
+  and 36 of 48 lines exact against 34. (Moonshine's own count, 30 against 22, flatters it: it chose the takes.)
   31 of 48 needed one take, 6 two and 11 three (0.6 extra takes a line, about 1.5 s, mostly hidden while the line
   before plays). Only when Moonshine is the listener here, so it never pushes a Whisper or Parakeet listener out
   of memory.
-- **Designed voices so far** (24, not shipped yet): asking VoiceDesign for "casual" delivery made Nano slur more
-  (15 of 48 exact against 22 with "clear, natural speech"), so designed voices are asked for clear speech.
+- **Designed voices: 15 kept of 24** (`crates/mobius-voice/voices`). Nano read six everyday lines in each of 56 takes
+  (clear and casual), Parakeet writing them down: 251 of 336 exact, and neither delivery was better for every voice,
+  so the best take of each was kept. Read again on four new lines, the best takes of 21 voices got 75 of 84 exact, where
+  the Studio voice got 3 of 4. Six named for an accent were dropped (above), and an Irish, a London and a husky voice
+  read badly in every take. The 15 differ: middle pitch 107 to 349 Hz, and CAM++ match to the nearest other kept voice
+  0.75 or less (Kokoro's nearest pair is 0.76).
 
 ## Next
 

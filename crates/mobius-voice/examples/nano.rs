@@ -1,14 +1,14 @@
 //! Chatterbox Nano by hand. `nano voice <model dir> <recording>…` describes each voice into `<recording>.nanovoice` (the
 //! voice workflow makes the Studio voice's this way); `nano say <model dir> <voice> <out.wav> <seed> <text…>` reads a
 //! line with its tags twice and prints how long each took; `nano check <model dir> <moonshine dir> <voice> <out.wav>
-//! <seed> <text…>` reads it as Mobius does with listening back on, and prints the takes and slips; `nano lines <model dir> <lines.txt> <out
-//! dir> <voice>…` reads every line in every voice on one thread, at 16 kHz, to be written down and scored. The model
-//! dir holds `onnx/` and `tokenizer.json`.
+//! <seed> <text…>` reads it as Mobius does with listening back on, and prints the takes and slips; `nano lines <model
+//! dir> <lines.txt> <out dir> <voice>…` reads every line in every voice on one thread, at 16 kHz, to be written down
+//! and scored. The model dir holds `onnx/` and `tokenizer.json`.
 use mobius_voice::nano::{Nano, NanoFiles, SAMPLE_RATE};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().collect();
-    let usage = "usage: nano voice <model dir> <recording>… | nano say <model dir> <voice> <out.wav> <seed> <text…>";
+    let usage = "usage: nano voice <model dir> <recording>… | nano say <model dir> <voice> <out.wav> <seed> <text…> | nano check <model dir> <moonshine dir> <voice> <out.wav> <seed> <text…> | nano lines <model dir> <lines.txt> <out dir> <voice>…";
     let dir = std::path::PathBuf::from(a.get(2).ok_or(usage)?);
     let f = |n: &str| dir.join("onnx").join(n).to_string_lossy().into_owned();
     let files = NanoFiles {
