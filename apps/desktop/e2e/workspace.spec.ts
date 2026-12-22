@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expectOnApp, goButton, goTo, goToPlace, launch, openAllApps, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
+import { expectOnApp, goButton, goTo, goToPlace, launch, openAllApps, resizeWindow, showMobius, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -330,7 +330,7 @@ test('Mobius beside the page is a panel of its own on the frame, a gap and its o
       await shell().keyboard.press('Enter');
       await expect(shell().locator('.app')).toHaveAttribute('data-app', id!);
       // The Browser closes Mobius on arriving, so the page has the room; open it there to look at it.
-      if (id === 'browser') await shell().getByRole('button', { name: 'Show Mobius' }).click();
+      if (id === 'browser') await showMobius(shell());
       await expect(shell().locator('.dock.right:not([data-floating]) > .chat')).toBeVisible();
       // Every element whose left or right edge is where the panel starts: none draws a second line beside its own edge.
       const lines = await shell().evaluate(() => {

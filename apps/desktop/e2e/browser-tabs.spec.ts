@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, runInPage, startFixture, type Fixture, type Launched } from './harness';
+import { launch, runInPage, runTool, startFixture, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -196,6 +196,8 @@ test('a tab opens in the usual browser from its menu, web pages only', { tag: '@
 });
 
 test('Air Traffic Control: a site set to open in a space sends its new tabs there', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  // Spaces of the Browser's own are the two-row look's: on the one-row bar the window's spaces are the only ones.
+  await runTool(shell(), 'New look');
   // A second space, named in place; it opens on a new tab, which goes to the fixture.
   await shell().locator('.space-name', { hasText: 'Personal' }).click();
   await shell().getByRole('menuitem', { name: 'New space' }).click();

@@ -9,7 +9,7 @@ const KEY = 'mobius.look.new';
 const CHANGED = 'mobius:new-look';
 
 /** The apps that have the new look when it is on. */
-export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent']);
+export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent', 'browser', 'reader']);
 
 export function newLookOn(): boolean {
   try { return localStorage.getItem(KEY) !== '0'; } catch { return true; }

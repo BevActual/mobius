@@ -7,7 +7,7 @@ import type { Item } from './conversation';
 import { withoutToolTags } from './markdown';
 import { MobiusMark } from './MobiusMark';
 import { RichText } from './RichText';
-import { Popover } from './ui';
+import { Popover, useMenuCounted } from './ui';
 
 /** Opens Ask about the words chosen now (the page's own bar beside them). */
 export const ASK_HERE = 'mobius:ask-here';
@@ -60,6 +60,8 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, pan
   const chosen = useRef<Range | null>(null);
   const about = open && !turn && words !== null;
   useEffect(() => { if (!about) return undefined; markChosen(chosen.current); return () => markChosen(null); }, [about]);
+  // A web page is drawn by the system over the window, so it steps aside for this box as it does for a menu.
+  useMenuCounted(open);
   const needsYou = !!activity?.needsYou;
 
   // Read as the press starts, before it takes the keyboard from the page.

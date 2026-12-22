@@ -152,7 +152,7 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Home, Docs, Mail, Files and Messages have it, on from the start.** View › New look turns it off. For these apps
+good"). **Home, Docs, Mail, Files, Messages and the Browser with its Reader have it, on from the start.** View › New look turns it off. For these apps
 the rules here replace "two rows" and "Toolbars and tabs". Every other app is still on tabs, and split view shows two rows
 whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
 the list above in the same change.
@@ -191,6 +191,11 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **Several things ticked**: the bar says how many ("3 chosen"), then only what can be done to all of them, with Clear
   last. Esc clears too.
 - Ctrl+N does what Add's first row does.
+- **The Browser's bar** is Back, Forward, Reload and the address, up to 560px wide in the middle, with Reader and the star
+  inside it. What is done to the page is under its name: Find, Split view, Zoom, Pin. Share has Copy link, Print and
+  saving it. Find takes the address's place while it is open.
+- **Web pages are drawn by the system over the window**, so in the Browser the page starts under the bar, and anything
+  that opens over it counts itself open (`useMenuCounted`): the page steps aside for it.
 
 ### The left panel
 
@@ -200,6 +205,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   moved with Alt and the arrows; the names open below the last row of icons, never over one.
 - **The app's list stays under it**, also with something open. Its icons are in the app's color, and what is picked is
   in the app's color too, here and in the lists beside it.
+- **In the Browser that list is its pages by name**: New tab, search, Pinned, Today, Read later, feeds in Reader, and
+  Library (Bookmarks, History). The icons above count the pages; they don't name them a second time.
 
 ### Side panels
 
@@ -483,7 +490,7 @@ moved on to [the new look](#the-new-look).
   everything change, is in [What always asks](../guide/working-with-mobius.md#what-always-asks). A "never" rule
   always wins.
 - An app extends the panel only through the shared slots and cards in [Instrument](instrument.md#the-mobius-panel-shaped-by-the-app).
-- Browser has "Ask about this page (Ctrl L)" at the foot of its Tabs panel; nothing floats over the web page.
+- Nothing floats over the web page in the Browser: Ask in the bar offers what to do with the page.
 
 ## Text, dates and numbers
 

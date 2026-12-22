@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -41,7 +41,7 @@ async function go(words: string): Promise<void> {
 }
 async function tabsAt(where: 'Tabs on Top' | 'Tabs on the Left' | 'No Tabs'): Promise<void> {
   // The one-row bar has the open work at the left and nowhere else; along the top and none are the old look's.
-  if (await barTools(shell()).isVisible()) {
+  if (await shell().locator('.one-bar').isVisible()) {
     if (where === 'Tabs on the Left') { await expect(work()).toBeVisible(); return; }
     await runTool(shell(), 'New look');
   }
@@ -58,6 +58,7 @@ async function openNow(app: string, name: string): Promise<void> {
 }
 /** The two-row look, as every app not yet on the one-row bar has it: its View is where tabs along the top are chosen, and at the left the open work is a list of names. */
 async function oldLook(): Promise<void> {
+  if (await shell().locator('.one-bar').isVisible()) { await runTool(shell(), 'New look'); await expect(toolbar()).toBeVisible(); return; }
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
   await shell().getByRole('button', { name: 'New look', exact: true }).click();
   await toolbar().getByRole('tab').first().click();
@@ -1239,6 +1240,7 @@ test('documents chosen one after another from the Docs list each keep a tab, and
 test('Ctrl+L in the Browser with its View tab showing brings its tools back, with the address box ready', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Browser');
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeHidden();
@@ -1300,8 +1302,9 @@ test("the Browser keeps a space of tabs for the window's space, and choosing one
   await side.getByRole('button', { name: 'Space: Lisbon offsite' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Everything').click();
   await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Personal', linked: false });
-  // With the open work hidden, the Browser's own list is its Tabs, spaces and all. Chosen there, the project's space is
+  // In the two-row look, with the open work hidden, the Browser's own list is its Tabs, spaces and all. Chosen there, the project's space is
   // the window's too; Personal is Everything.
+  await oldLook();
   await go('Browser');
   await shell().getByRole('button', { name: 'Hide open work' }).click();
   await expect(side).toHaveCount(0);
@@ -1352,6 +1355,7 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
 test('a space is made, renamed, given rules and deleted from the switcher, with no app of its own', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });
   const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { name: string; rules?: Record<string, string>; about?: string }[]; } catch { return []; } };

@@ -35,6 +35,8 @@ const overview = (name: string): Locator => shell().getByRole('region', { name: 
 const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as Array<Record<string, any>>; } catch { return []; } };
 /** Spaces are chosen in the list of open work at the left, so these tests put the tabs there. */
 async function tabsLeft(): Promise<void> {
+  // On the one-row bar it is always there.
+  if (await shell().locator('.one-bar').isVisible()) { await expect(work()).toBeVisible(); return; }
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
   const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Tabs on the Left', exact: true });
   await button.click();

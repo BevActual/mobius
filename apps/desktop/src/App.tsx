@@ -1291,11 +1291,11 @@ export function App() {
   // On the one-row bar the open work is one row of icons, so the list has the rest of the panel and stays.
   const tucked = (id: string): boolean => workBeside && !(newLook && NEW_LOOK_APPS.has(id as AppId)) && ((id === 'docs' && Boolean(docs.page)) || (id === 'notes' && Boolean(notes.page)) || (id === 'sheets' && Boolean(sheets.data)));
   const [listAsked, setListAsked] = useState(0);
-  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || workBeside) ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
+  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || (workBeside && !newLook)) ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   const tuckedNow = { docs: tucked('docs'), notes: tucked('notes'), sheets: tucked('sheets') };
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
-    { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside ? 'Saved' : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
-  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+    { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside && !newLook ? 'Saved' : name, dock: 'left', shown: listShown(id), ...(id in tuckedNow ? { reveal: listAsked } : {}), render: () => ownListRef.current(id as AppId) },
+  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside, newLook, tuckedNow.docs, tuckedNow.notes, tuckedNow.sheets, listAsked]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
@@ -2042,6 +2042,8 @@ export function App() {
   // The Browser's address: its tools come back first when the View tab is showing, where they are hidden.
   const toAddress = useCallback((select: boolean) => {
     window.dispatchEvent(new Event(SHOW_TOOLS));
+    // Find stands in the address's place while it is open.
+    setFindOpen(false);
     // The tools show a frame or two after they are asked for, so it is tried until the box can take the cursor.
     const go = (tries: number) => {
       address.current?.focus();
@@ -2221,7 +2223,7 @@ export function App() {
   const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name !== READING_LIST })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
-    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside} />;
+    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside && !newLook} one={newLook} />;
     const list = (() => {
       switch (id) {
         case 'agent':
@@ -2795,7 +2797,7 @@ export function App() {
         back: () => { if (active) window.mobius.browser.back(active.id); },
         forward: () => { if (active) window.mobius.browser.forward(active.id); },
         reload: () => { if (active) window.mobius.browser.reload(active.id); },
-        address: () => { address.current?.focus(); address.current?.select(); },
+        address: () => toAddress(true),
         bookmark: () => void window.mobius.bookmarks.toggle(),
         pin: () => { if (active) togglePin({ kind: 'page', id: active.url, title: active.title || active.url }); },
         reopen: () => void window.mobius.browser.reopenClosed?.(),
@@ -3738,6 +3740,7 @@ export function App() {
   // The browser's own controls: back, forward, reload and the address, in the toolbar's middle (five zones).
   const browserChrome = (
     <BrowserChrome
+      {...(onOneBar ? { one: { app, onFind: openFind, tabs: browser.tabs, split: browser.split ?? null } } : {})}
       active={active}
       saved={saved}
       selectionMenu={selectionMenu}
