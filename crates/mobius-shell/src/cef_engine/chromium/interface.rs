@@ -27,6 +27,8 @@ struct Page {
     /// What the window's page runs before its own scripts.
     script: String,
     zoom: f64,
+    /// Dark, light or (`None`) as Windows is.
+    dark: Option<bool>,
     /// When its page's process ended, lately.
     deaths: Vec<std::time::Instant>,
     /// Answers its page's calls, and passes events on to it.
@@ -68,7 +70,7 @@ pub fn show(shared: &Arc<Shared>, app: &tauri::AppHandle, window: isize, label: 
         }
     }));
     let _ = shared.interface.app.set(app.clone());
-    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, deaths: Vec::new(), ipc });
+    lock(&shared.interface.pages).insert(label.to_owned(), Page { browser: None, _answers: None, parent: window, key, script: script.to_owned(), zoom: 1.0, dark, deaths: Vec::new(), ipc });
     let (shared, label) = (shared.clone(), label.to_owned());
     let again = shared.clone();
     let make = move || {
@@ -140,12 +142,29 @@ fn set_scheme(context: &RequestContext, dark: Option<bool>) {
     context.set_chrome_color_scheme(variant.into(), 0);
 }
 
-/// Light, dark or (`None`) as Windows is: what `prefers-color-scheme` says in the interface.
+/// The call that makes `prefers-color-scheme` light or dark in a page, or (`None`) what Windows says again. The profile's
+/// colour scheme does not reach the interface: its windows are in CEF's Alloy style, whose pages follow Windows alone.
+fn scheme_message(dark: Option<bool>) -> String {
+    let value = dark.map_or("", |dark| if dark { "dark" } else { "light" });
+    serde_json::json!({ "id": 1_999_999_998, "method": "Emulation.setEmulatedMedia", "params": { "features": [{ "name": "prefers-color-scheme", "value": value }] } }).to_string()
+}
+
+/// Light, dark or (`None`) as Windows is, in every window of the interface. A page keeps it as it loads again.
 pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
+    let browsers: Vec<cef::Browser> = lock(&shared.interface.pages)
+        .values_mut()
+        .filter_map(|page| {
+            page.dark = dark;
+            page.browser.clone()
+        })
+        .collect();
     let again = shared.clone();
     shared.ui(move || {
         if let Some(context) = lock(&again.interface.context).as_ref() {
             set_scheme(context, dark);
+        }
+        for host in browsers.iter().filter_map(|browser| browser.host()) {
+            host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
         }
     });
 }
@@ -309,14 +328,17 @@ wrap_life_span_handler! {
             any_size(&host);
             let mut observer = TabDevTools::new(self.shared.clone());
             let registration = host.add_dev_tools_message_observer(Some(&mut observer));
-            let factor = {
+            let (factor, dark) = {
                 let mut pages = lock(&self.shared.interface.pages);
                 let Some(page) = pages.get_mut(&self.label) else { return };
                 page.browser = Some(browser);
                 page._answers = registration;
-                page.zoom
+                (page.zoom, page.dark)
             };
             host.set_zoom_level(level(factor));
+            if dark.is_some() {
+                host.send_dev_tools_message(Some(scheme_message(dark).as_bytes()));
+            }
             // The window may have changed size while its page was being made.
             fit(&self.shared, &self.label);
         }

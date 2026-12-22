@@ -426,4 +426,23 @@ describe('work tabs', () => {
     back = withPages(back, [{ id: 'n1', label: 'News today', url: a.url, titled: true }, { id: 'n2', label: 'maps.example', url: b.url, titled: false }], before);
     expect(labels(back)).toEqual(['News today', 'Plan', 'Maps']);
   });
+
+  it('has one pin for a page, wherever it is set: pinned in the Browser its tab is pinned, and let go there it is let go', () => {
+    const a = { id: 't1', label: 'News', url: 'https://news.example/' };
+    const b = { id: 't2', label: 'Maps', url: 'https://maps.example/' };
+    // Pinned in the Browser before the left panel had pins (0.1.43): the tab kept from then has none of its own.
+    const old = restored(kept(withPages(NO_WORK, [a, b])), () => true);
+    let s = withPages(old, [{ ...a, id: 'n1' }, { ...b, id: 'n2', pinned: true }], pagesKept(old));
+    expect(s.tabs.map((t) => [t.label, Boolean(t.pinned)])).toEqual([['Maps', true], ['News', false]]);
+    s = withPages(s, [{ ...a, id: 'n1' }, { ...b, id: 'n2' }]);
+    expect(s.tabs.some((t) => t.pinned)).toBe(false);
+    // Pinned here, it stays pinned while the Browser has still to be told, and after.
+    s = pinned(s, s.tabs.find((t) => t.label === 'News')!.id, true);
+    s = withPages(s, [{ ...a, id: 'n1', label: 'News today' }, { ...b, id: 'n2' }]);
+    expect(s.tabs.find((t) => t.label === 'News today')!.pinned).toBe(true);
+    const both = [{ ...a, id: 'n1', label: 'News today', pinned: true }, { ...b, id: 'n2' }];
+    s = withPages(s, both);
+    expect(s.tabs.filter((t) => t.pinned).map((t) => t.label)).toEqual(['News today']);
+    expect(withPages(s, both)).toBe(s);
+  });
 });

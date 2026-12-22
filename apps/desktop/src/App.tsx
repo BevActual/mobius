@@ -178,7 +178,7 @@ import type { HubFilter } from './search-hub';
 import { activityOf, appOfTool, appOfTurn } from './activity';
 import { WorkingPill } from './WorkingPill';
 import { usePauseOnTyping } from './pauseOnTyping';
-import { findInSources, sourceCommands, useLauncherSource } from './launcher-sources';
+import { findInSources, sourceCommands, useLauncherSource, type LauncherCommand } from './launcher-sources';
 import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher';
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
@@ -1036,7 +1036,7 @@ export function App() {
   // The Browser's pages are work tabs too: each page open has one, named as the page is. The Browser gives its pages
   // new ids each time Mobius starts, so the tabs kept from last time wait until the pages are read, and a page that
   // comes back at the address it had takes its tab's name (until it loads), space and pin.
-  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}`).join('\u0001');
+  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}\u0000${t.pinned ? 1 : 0}`).join('\u0001');
   const pagesBefore = useRef<ReturnType<typeof workPagesKept> | null | undefined>(undefined);
   useEffect(() => {
     if (browser.tabs.length === 0 && pagesBefore.current === undefined) return;
@@ -1046,7 +1046,7 @@ export function App() {
       window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
     }
     const before = pagesBefore.current ?? undefined;
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url })), before));
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url, ...(t.pinned ? { pinned: true } : {}) })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A page opened from a new tab's message box takes that tab's place in the list, once that page's own tab is there.
   // Only that page: the Browser may first show the page it had before (the PC check, 15 December 2026).
@@ -2693,7 +2693,14 @@ export function App() {
   const setupAsked = useRef(false);
   const newPerson = setupOpens({ loaded: preferences.loaded, setupDone: preferences.value.setupDone === true }, settings);
   useEffect(() => { if (newPerson && !setupAsked.current) { setupAsked.current = true; setSetup('open'); } }, [newPerson]);
-  const finishSetup = () => { setSetup('closed'); closeSettings(); if (!preferences.value.setupDone) void preferences.set({ setupDone: true }); };
+  const finishSetup = () => {
+    setSetup('closed');
+    closeSettings();
+    if (preferences.value.setupDone) return;
+    void preferences.set({ setupDone: true });
+    // A new person starts at Home, not on the Browser's empty page. Setup run again leaves them where they were.
+    openApp('agent');
+  };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
   const openLearn = () => {
     learnFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2996,8 +3003,8 @@ export function App() {
   const homeMenu = buildHomeMenu(menuContext);
   // The launcher finds every menu command by name. Going to apps is already there, and editing needs the place you
   // were typing in, so those are left out.
-  const launcherCommands = menus.flatMap((m) => m.items.flatMap((i) => (i.kind === 'item' && !i.disabled && !i.id.startsWith('go-') && !['undo', 'redo', 'cut', 'copy', 'paste', 'select-all', 'launcher', 'all-apps'].includes(i.id)
-    ? [{ id: `${m.id}-${i.id}`, label: i.label.replace(/…$/, ''), detail: [m.label, i.keys ? describeCombo(i.keys, window.mobius.platform) : ''].filter(Boolean).join(' · '), run: i.run }]
+  const launcherCommands: LauncherCommand[] = menus.flatMap((m) => m.items.flatMap((i) => (i.kind === 'item' && !i.disabled && !i.id.startsWith('go-') && !['undo', 'redo', 'cut', 'copy', 'paste', 'select-all', 'launcher', 'all-apps'].includes(i.id)
+    ? [{ id: `${m.id}-${i.id}`, label: i.label.replace(/…$/, ''), ...(i.id === 'setup' ? { also: 'setup start over first run onboarding' } : {}), detail: [m.label, i.keys ? describeCombo(i.keys, window.mobius.platform) : ''].filter(Boolean).join(' · '), run: i.run }]
     : [])));
   // And everything you can start (New document, New deck…), wherever you are: the menus only hold the open app's.
   for (const a of createActions) if (!launcherCommands.some((c) => c.label === a.label)) launcherCommands.push({ id: `new-${a.id}`, label: a.label, detail: appName(a.app), run: a.run });
@@ -3817,7 +3824,13 @@ export function App() {
           add: () => homeTab.current(),
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
-          pin: (id, on) => setWork((w) => workPinned(w, id, on)),
+          pin: (id, on) => {
+            setWork((w) => workPinned(w, id, on));
+            // A page's pin is the Browser's too, so its own list and the open work never disagree.
+            const tab = work.tabs.find((t) => t.id === id);
+            const page = tab ? workPageOf(tab) : null;
+            if (page !== null) window.mobius.browser.pin?.(page, on);
+          },
           ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           manageProfiles: () => openSettingsAt('profiles'),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),

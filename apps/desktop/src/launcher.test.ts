@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankApps, settingNamed } from './Launcher';
+import { commandStarts, rankApps, settingNamed } from './Launcher';
 
 describe('launcher', () => {
   it('offers the apps used last first, and names that start with what was typed before others', () => {
@@ -44,5 +44,14 @@ describe('settings found from the launcher', () => {
     expect(settingNamed({ label: 'Typeface', where: 'Apps › Docs' }, 'typeface')).toBe(true);
     expect(settingNamed({ label: 'Week numbers', where: 'Apps › Calendar' }, 'calendar')).toBe(true);
     expect(settingNamed({ label: 'Theme', where: 'Appearance › Theme' }, 'dark mode')).toBe(true);
+  });
+});
+
+describe('commands by the start of their name', () => {
+  it('finds setup as one word or two', () => {
+    const setup = { label: 'Set up Mobius', also: 'setup start over first run onboarding' };
+    expect(commandStarts(setup, 'set up')).toBe(true);
+    expect(commandStarts(setup, 'setup')).toBe(true);
+    expect(commandStarts(setup, 'mobius')).toBe(false);
   });
 });

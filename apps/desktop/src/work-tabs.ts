@@ -6,7 +6,7 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
-export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean ; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean; /** A page's tab: whether the Browser had the page pinned when it was last read (`withPages`). Not kept between openings. */ pagePinned?: boolean; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
 /** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
 export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
 /** A thing a project holds, by reference: it is the project's with or without a tab. */
@@ -238,7 +238,7 @@ export function marksOf(s: WorkState, at: { busyIn: string | null; files: readon
 }
 
 /** One page open in the Browser. */
-export interface WorkPage { id: string; label: string; url: string; /** False while the page has no title of its own yet (not loaded since Mobius started): `label` is then its address. */ titled?: boolean }
+export interface WorkPage { id: string; label: string; url: string; /** False while the page has no title of its own yet (not loaded since Mobius started): `label` is then its address. */ titled?: boolean; /** Pinned in the Browser. */ pinned?: boolean }
 /** What a page's tab was like, by the page's address: Mobius's Browser gives its pages new ids each time it starts, so this is how a page that comes back is known again. */
 export type PagesKept = ReadonlyMap<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>;
 const urlOf = (tab: Pick<WorkItem, 'ref'>): string => { try { const u = (JSON.parse(tab.ref) as { url?: unknown }).url; return typeof u === 'string' ? u : ''; } catch { return ''; } };
@@ -259,6 +259,7 @@ export function pageOf(tab: Pick<WorkItem, 'app' | 'ref'>): string | null {
  * The Browser's pages as work tabs: each page open has a tab, named as the page is, and a tab whose page has gone
  * goes with it. New pages are put after the Browser's last tab. The tab showing is not changed here (`showing` does
  * that, from what the Browser says it shows); when its page went, nothing shows until then.
+ * A page pinned in the Browser, or let go there, has its tab pinned or let go too: there is one pin, wherever it is set.
  */
 export function withPages(s: WorkState, pages: readonly WorkPage[], kept?: PagesKept): WorkState {
   const ids = new Set(pages.map((p) => p.id));
@@ -305,8 +306,21 @@ export function withPages(s: WorkState, pages: readonly WorkPage[], kept?: Pages
     const at = last >= 0 ? last + 1 : plainAt >= 0 && pages.length > 0 ? Math.min(plainAt, tabs.length) : tabs.length;
     tabs = [...tabs.slice(0, at), ...fresh, ...tabs.slice(at)];
   }
-  if (!changed) return s;
-  return { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : null, made };
+  const out: WorkState = changed ? { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : null, made } : s;
+  return withPins(out, pages);
+}
+
+/** The Browser's pins on its pages' tabs, only where the Browser's own changed since it was last read: a tab just pinned here is not let go while the Browser is still being told. */
+function withPins(s: WorkState, pages: readonly WorkPage[]): WorkState {
+  let out = s;
+  for (const p of pages) {
+    const tab = out.tabs.find((t) => pageOf(t) === p.id);
+    const now = p.pinned === true;
+    if (!tab || (tab.pagePinned ?? false) === now) continue;
+    out = pinned(out, tab.id, now);
+    out = { ...out, tabs: out.tabs.map((t) => (t.id === tab.id ? { ...t, pagePinned: now } : t)) };
+  }
+  return out;
 }
 
 /** A tab put under a project by the person (`''`: under none), or left to be worked out again (`null`). */

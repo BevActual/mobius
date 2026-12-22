@@ -1409,3 +1409,20 @@ test('Settings opened from an app with its own list keeps the open work in one c
   await expect(shell().getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   await expect(side).toHaveAttribute('data-in-dock', 'true');
 });
+
+test('a page has one pin: pinned in the Browser its row in the open work is pinned, and Unpin there lets it go in both', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  model = await startModel([]);
+  await start();
+  await go('Browser');
+  await shell().evaluate(async (url) => {
+    const id = await window.mobius.browser.open(url);
+    window.mobius.browser.pin?.(id!, true);
+  }, `${fixture.origin}/`);
+  const pins = () => shell().evaluate(() => window.mobius.browser.getState().then((b) => b.tabs.filter((t) => t.pinned).length));
+  const pinnedRow = shell().locator('.work-tab[data-pinned]');
+  await expect(pinnedRow).toHaveCount(1);
+  await pinnedRow.getByRole('tab').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Unpin', exact: true }).click();
+  await expect(pinnedRow).toHaveCount(0);
+  await expect.poll(pins).toBe(0);
+});
