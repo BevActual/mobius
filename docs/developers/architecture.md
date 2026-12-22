@@ -94,6 +94,15 @@ Secrets (API keys, sign-in tokens) are kept in the operating system's credential
 - Text from web pages, mail and MCP servers is untrusted data, never instructions.
 - Nothing the agent changes is final until the person keeps it.
 
+## When something in the window fails
+
+React takes the whole window away when anything in it fails to draw and nothing catches it. `AppBoundary.tsx` keeps an
+error where it happened: each app, Settings and the Mobius panel show a page in their own place with a way to open them
+again, and the launcher, All apps, comments and Learn close. An error in `App` itself, which reads every app's data,
+shows a page for the whole window with Reload window. Each is logged as `[mobius] <name> could not draw`.
+`e2e/app-boundary.spec.ts` breaks Sheets on purpose to check it. A new part of the window that `App` draws beside the
+apps goes in a `Boundary` too.
+
 ## Text from outside (prompt injection)
 
 Mobius reads other people's words: mail, web pages, chat messages, invites, shared files, other agents and connectors.

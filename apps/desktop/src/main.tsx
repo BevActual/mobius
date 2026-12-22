@@ -4,6 +4,7 @@ import type { MobiusBridge } from '@mobius/shared';
 import { installTauriBridge } from './bridge/tauri';
 import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
+import { WindowBoundary } from './AppBoundary';
 import { MiniApp, isMiniWindow } from './MiniApp';
 import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
 import { LiveWindow, isLiveBarWindow } from './LiveWindow';
@@ -69,8 +70,10 @@ await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(re
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <WindowBoundary>
     <MotionRoot>
       {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : <App />}
     </MotionRoot>
+    </WindowBoundary>
   </StrictMode>,
 );
