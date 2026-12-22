@@ -49,8 +49,15 @@ async function home(): Promise<void> {
 /** A new space from the switcher (there is no Projects app): the window goes to it, and Home shows it. */
 async function newSpace(name: string): Promise<void> {
   if (await work().count() === 0) await tabsLeft();
-  await work().getByRole('button', { name: /^Space: / }).click();
-  await shell().getByRole('menu', { name: 'Spaces' }).getByText('New Space…').click();
+  const switcher = work().getByRole('button', { name: /^Space: / });
+  if (await switcher.count()) {
+    await switcher.click();
+    await shell().getByRole('menu', { name: 'Spaces' }).getByText('New Space…').click();
+  } else {
+    // The new look has no switcher before the first space: an open app's own menu makes it.
+    await work().getByRole('tab').last().click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'New Space…' }).click();
+  }
   const dialog = shell().getByRole('dialog', { name: 'New space' });
   await dialog.getByRole('textbox', { name: 'Space name' }).fill(name);
   await dialog.getByRole('button', { name: 'Create' }).click();
