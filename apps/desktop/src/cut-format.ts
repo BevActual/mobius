@@ -26,10 +26,14 @@
  *   seconds, starting `at` seconds in, over the whole picture (`full`, a cutaway) or small in a corner (`tl`, `tr`,
  *   `bl`, `br`, picture in picture), under the shot's title; `volume` is its own sound (0, silent, unless set),
  * - a shot's `move`: a slow push in or pull out, or a pan left or right, over the shot (the Ken Burns effect),
+ * - or a shot's `points`, a move of its own (cut-points.ts), in place of `move`: each `{"at":2.5,"zoom":1.8,"x":0.6,"y":0.4}`
+ *   has the picture that far in at `at` seconds of its clip, with that part of it in the middle,
  * - the cut's `captions`: words shown at the bottom of the picture from `at` to `end` seconds of the film, each
  *   `{"id":"c1","at":1.5,"end":4,"text":"Welcome to the terrace."}` (as an .srt file has them), drawn into the film,
  * - the cut's `size`: the export's height in lines (720, 1080 or 2160; 1080 when left out).
  */
+import { framingAt, readPoints, type MovePoint } from './cut-points';
+
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
 export type TitleAt = 'top' | 'middle' | 'bottom';
@@ -51,6 +55,8 @@ export interface Shot {
   card?: string;
   speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; dissolve?: number; titleAt?: TitleAt; titleSize?: TitleSize;
   move?: Move;
+  /** A move of its own, in place of `move`. */
+  points?: MovePoint[];
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
@@ -136,7 +142,9 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
-    if (typeof o.move === 'string' && MOVE_IDS.includes(o.move)) shot.move = o.move as Move;
+    const points = readPoints(o.points);
+    if (points.length) shot.points = points;
+    else if (typeof o.move === 'string' && MOVE_IDS.includes(o.move)) shot.move = o.move as Move;
     return [shot];
   });
   const cut: Cut = { version: 1, shots };
@@ -192,7 +200,7 @@ export function writeCut(cut: Cut): string {
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
     ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}), ...(s.dissolve ? { dissolve: s.dissolve } : {}),
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
-    ...(s.move && !isCard(s) ? { move: s.move } : {}),
+    ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
@@ -414,6 +422,10 @@ export function overlayRect(place: Place, ratio: number, w: number, h: number): 
 
 /** How far a shot's slow move is drawn `dt` seconds in: its scale, and how far its centre has moved (fractions of the frame). */
 export function moveAt(s: Shot, dt: number): { scale: number; x: number; y: number } {
+  if (s.points?.length) {
+    const f = framingAt(s.points, clipTimeAt(s, dt));
+    return { scale: f.zoom, x: (0.5 - f.x) * f.zoom, y: (0.5 - f.y) * f.zoom };
+  }
   if (!s.move) return { scale: 1, x: 0, y: 0 };
   const p = Math.min(1, Math.max(0, dt / Math.max(0.1, shotLength(s))));
   // Eased at both ends, as a camera move is.
@@ -424,4 +436,10 @@ export function moveAt(s: Shot, dt: number): { scale: number; x: number; y: numb
   // A pan across a picture enlarged enough that its edge never shows.
   const shift = (ZOOM / 2) * (2 * e - 1);
   return { scale: 1 + ZOOM, x: s.move === 'left' ? shift : -shift, y: 0 };
+}
+
+/** The points a shot's own move starts from: its ready-made move's two ends, or the whole picture held. */
+export function moveToPoints(s: Shot): MovePoint[] {
+  const end = (dt: number, at: number): MovePoint => { const m = moveAt(s, dt); return { at, zoom: m.scale, x: 0.5 - m.x / m.scale, y: 0.5 - m.y / m.scale }; };
+  return readPoints(s.move ? [end(0, s.in), end(shotLength(s), s.out)] : [end(0, s.in)]);
 }
