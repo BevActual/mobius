@@ -224,6 +224,10 @@ Spreadsheets with formulas.
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
   Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
   checkboxes go out as TRUE and FALSE.
+- **Protect sheet** (Data) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
+  password: it guards against slips. Choose cells and **Leave open** first, and those can still be filled in, such as the
+  inputs of a calculator: they are tinted, and Tab goes from one to the next. Excel files keep both (Protect Sheet, and
+  the cells' Locked setting).
 - **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.

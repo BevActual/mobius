@@ -1,12 +1,12 @@
 import type { CellStyle, RuleTone, SheetStyles } from '@mobius/shared';
-import { cellName } from './sheets-view';
+import { cellName, parseRange } from './sheets-view';
 import { toneColour } from './sheets-rules';
 
 /** The most cells one change styles at once (the core keeps styles for 20,000 cells a sheet). */
 export const MAX_STYLED = 20_000;
 
 type Range = { r0: number; c0: number; r1: number; c1: number };
-export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { border: BorderKind } | { clear: true } | { pick: string[] | null } | { check: boolean };
+export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { border: BorderKind } | { clear: true } | { pick: string[] | null } | { check: boolean } | { open: boolean };
 /** Excel's Borders menu: lines on every cell's sides, round the outside of the range, along its top or bottom, or none. */
 export type BorderKind = 'all' | 'outside' | 'top' | 'bottom' | 'none';
 
@@ -49,6 +49,7 @@ export function restyle(styles: SheetStyles | undefined, g: Range, change: Style
       else if ('align' in change) { if (change.align) s.align = change.align; else delete s.align; }
       else if ('pick' in change) { if (change.pick?.length) { s.pick = [...change.pick]; delete s.check; } else delete s.pick; }
       else if ('check' in change) { if (change.check) { s.check = true; delete s.pick; } else delete s.check; }
+      else if ('open' in change) { if (change.open) s.open = true; else delete s.open; }
       else if ('border' in change) {
         // None takes every line off; the others add their lines to what the cell has.
         const sides = change.border === 'none' ? '' : sidesOf((s.border ?? '') + borderFor(change.border, g, r, c));
@@ -108,6 +109,21 @@ export const isTicked = (value: string): boolean => /^(true|yes|1|x|✓)$/i.test
 export function allChecks(styles: SheetStyles | undefined, g: Range): boolean {
   for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (!styles?.[cellName(r, c)]?.check) return false;
   return true;
+}
+
+/** Whether every chosen cell is left open on a protected sheet, so the button takes that away rather than adding it. */
+export function allOpen(styles: SheetStyles | undefined, g: Range): boolean {
+  for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (!styles?.[cellName(r, c)]?.open) return false;
+  return true;
+}
+
+/** The open cell Tab goes to on a protected sheet, as Excel: the next one along the rows, back to the first after the last. Null when none is open. */
+export function nextOpen(styles: SheetStyles | undefined, from: { r: number; c: number }, back = false): { r: number; c: number } | null {
+  const open = Object.entries(styles ?? {}).filter(([, s]) => s.open).map(([k]) => parseRange(k)).filter((g): g is Range => g !== null).map((g) => ({ r: g.r0, c: g.c0 }));
+  if (open.length === 0) return null;
+  const by = back ? -1 : 1;
+  open.sort((a, b) => (a.r - b.r || a.c - b.c) * by);
+  return open.find((p) => (p.r - from.r || p.c - from.c) * by > 0) ?? open[0]!;
 }
 
 /** The colours Format as table offers, as Excel's table styles: the header row in the colour, bands in grey. */
