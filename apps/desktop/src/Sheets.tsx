@@ -27,6 +27,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
+import { onFindKey } from './ui/find-box';
 import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
@@ -321,6 +322,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   useEffect(() => { if (!notice) return undefined; const t = window.setTimeout(() => setNotice(null), 4000); return () => window.clearTimeout(t); }, [notice]);
   // A column's own menu, from the chevron on its letter, as in Numbers.
   const [colMenu, setColMenu] = useState<{ c: number; x: number; y: number } | null>(null);
+  // Ctrl+F finds in the sheet from anywhere in the app, not only with the keyboard in the cells.
+  const openFindNow = useRef<() => void>(() => undefined);
+  useEffect(() => onFindKey(() => document.querySelector('.sheet-page'), () => openFindNow.current()), []);
   // Find in the sheet (Ctrl+F): what is looked for, and which match is current.
   const [finding, setFinding] = useState<{ query: string; at: number } | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
@@ -934,6 +938,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (replace) setReplacing((v) => v ?? ''); 
     afterPaint(() => { findInput.current?.focus(); findInput.current?.select(); });
   };
+  openFindNow.current = openFind;
   const goMatch = (at: number) => {
     if (!finding || matches.length === 0) return;
     const i = ((at % matches.length) + matches.length) % matches.length;

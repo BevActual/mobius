@@ -905,3 +905,24 @@ test('Go to folder takes a typed path, in any case, offers the folders that fit,
   await box.press('Enter');
   await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
 });
+
+test('the pictures view says what it is sorted by, and its menu changes it', async () => {
+  const work = path.join(userData, 'workspace', 'notes', 'Work');
+  fs.writeFileSync(path.join(work, 'Budget.md'), '# Budget, with rather more to say than the plan has\n');
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  await expect(page.getByRole('row', { name: 'Budget.md', exact: true })).toBeVisible();
+  await shell().getByRole('radio', { name: 'Grid', exact: true }).click();
+  const names = () => page.locator('[role="row"][data-path]').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')));
+  expect(await names()).toEqual(['Budget.md', 'Plan.md']);
+  await page.getByRole('button', { name: /Sorted by name/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Size' }).click();
+  await expect(page.getByRole('button', { name: /Sorted by size/ })).toBeVisible();
+  expect(await names()).toEqual(['Plan.md', 'Budget.md']);
+  await page.getByRole('button', { name: /Sorted by size/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Largest first' }).click();
+  await expect.poll(names).toEqual(['Budget.md', 'Plan.md']);
+});

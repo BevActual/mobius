@@ -1345,3 +1345,11 @@ test('one photo open has the room: the album list steps aside for editing, comes
   await open();
   await expect(albums).toBeVisible();
 });
+
+test('Ctrl+F goes to the search box, bringing the albums back when they have stepped aside', async () => {
+  await start();
+  const search = shell().getByRole('searchbox', { name: 'Search albums' });
+  await expect(search).toHaveCount(0);
+  await shell().keyboard.press('Control+f');
+  await expect(search).toBeFocused();
+});

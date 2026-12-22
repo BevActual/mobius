@@ -182,7 +182,8 @@ Your whole workspace as a drive.
 
 ![The Files app in Mobius](../readme/apps/files.png)
 
-- **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first), and each
+- **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
+  has a **Sorted by** menu instead), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
   has an indigo dot (hover it for how many).
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The

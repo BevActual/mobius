@@ -426,8 +426,8 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         if (finding) setFinding(false); else if (tool !== 'select') setTool('select');
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [path, finding, tool]);
 
   // Bring in PDFs: picked or dropped, into the open PDF's folder (or the first one).

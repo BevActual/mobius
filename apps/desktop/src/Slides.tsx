@@ -17,6 +17,9 @@ import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { FindReplaceDialog } from './FindReplace';
+import { countOnSlide, replaceInSlides } from './slides-find';
+import { onFindKey } from './ui/find-box';
 import { CHART_ORDER, chartTicks } from './ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
 import './slides.css';
@@ -882,6 +885,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return () => window.clearTimeout(t);
   }, [printing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Find and replace across the deck (Ctrl+F).
+  const [finding, setFinding] = useState(false);
+
   const change = (patch: Partial<Slide>, tag = '') => {
     const next = { ...current, ...patch };
     setDraft(next);
@@ -1083,6 +1089,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  useEffect(() => onFindKey(() => pageRef.current, () => setFinding(true)), []);
   const onPageKey = (e: ReactKeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
     if (typing(e.target)) return;
@@ -1140,6 +1147,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
           <button type="button" className="btn" onClick={() => void deck.resolve(false)}>Use that version</button>
           <button type="button" className="btn primary" onClick={() => void deck.resolve(true)}>Keep mine</button>
         </div>
+      )}
+      {finding && (
+        <FindReplaceDialog description="Words on every slide of this deck, in its boxes, tables and charts, and in the presenter notes." unit={['slide', 'slides']}
+          search={(find, matchCase) => slides.flatMap((s, i) => { const count = countOnSlide(s, find, matchCase); return count ? [{ key: String(i), label: s.title.trim() || `Slide ${i + 1}`, where: `Slide ${i + 1}`, count }] : []; })}
+          onReplace={(find, repl, matchCase) => { setDraft(null); save(replaceInSlides(slides, find, repl, matchCase)); setFinding(false); }}
+          onShow={(key) => { setFinding(false); setAt(Number(key)); }}
+          onClose={() => setFinding(false)} />
       )}
       <SlideTabs />
       <PictureTab when={!!current.picture} />

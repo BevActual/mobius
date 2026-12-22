@@ -663,3 +663,20 @@ test('a picture behind a slide is kept beside the deck, drawn under the words, a
   await expect.poll(() => fs.readFileSync(opened, 'utf8')).not.toContain('<!-- background:');
   await expect(page().locator('.slides-canvas .slide-face')).not.toHaveAttribute('data-backdrop', 'true');
 });
+
+test('Ctrl+F finds words across the deck, notes too, and replaces them in one step Undo takes back', async () => {
+  await start();
+  await shell().keyboard.press('Control+f');
+  const find = shell().getByRole('dialog', { name: 'Find and replace' });
+  await find.getByLabel('Find', { exact: true }).fill('two');
+  await expect(find.getByRole('status')).toHaveText('1 match in 1 slide');
+  await find.getByLabel('Find', { exact: true }).fill('welcome');
+  await expect(find.getByRole('list', { name: 'Found in' })).toContainText('Slide 1');
+  await find.getByLabel('Find', { exact: true }).fill('eight people');
+  await find.getByLabel('Replace with').fill('ten people');
+  await find.getByRole('button', { name: 'Replace all' }).click();
+  await expect(find).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Three days, ten people');
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Three days, eight people');
+});
