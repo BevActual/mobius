@@ -81,14 +81,14 @@ export const TASKS = [
   {
     id: 'answer', kind: 'model only', apps: ['facts'],
     say: "What's 18% of 2,450?",
-    target_ms: 2000,
+    target_ms: 1000,
     seed() {},
     check: (ws, answer) => ok(/\b441\b/.test(answer.replace(/,/g, '')), 'the answer does not say 441'),
   },
   {
     id: 'note-find', kind: 'find in notes', apps: ['notes', 'search', 'files'],
     say: "What's the phone number for Northwind Packaging?",
-    target_ms: 4000,
+    target_ms: 1500,
     seed(ws) {
       write(ws, 'notes/Suppliers/Packaging.md', '# Packaging\n\nNorthwind Packaging: boxes and mailers. Contact Ruth Okafor, phone 0161 496 0732. Orders over 500 boxes need a week.\n\nFabrikam Tape: phone 0113 496 0019.\n');
       write(ws, 'notes/Suppliers/Printing.md', '# Printing\n\nContoso Print, phone 020 7946 0321, for flyers and labels.\n');
@@ -98,7 +98,7 @@ export const TASKS = [
   {
     id: 'note-new', kind: 'write a note', apps: ['files', 'notes'],
     say: 'Make a note called Launch checklist with 5 bullet points for launching a small app.',
-    target_ms: 6000,
+    target_ms: 2000,
     seed() {},
     check(ws) {
       const found = notesTitled(ws, 'Launch checklist');
@@ -109,7 +109,7 @@ export const TASKS = [
   {
     id: 'task-add', kind: 'add a task', apps: ['tasks'],
     say: 'Add a task to call the bank on Friday.',
-    target_ms: 4000,
+    target_ms: 1500,
     seed(ws) { write(ws, 'tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n- [x] Book the terrace\n'); },
     check(ws, answer, today) {
       const days = comingDays(today, 5);
@@ -121,7 +121,7 @@ export const TASKS = [
   {
     id: 'tasks-from-note', kind: 'note to tasks', apps: ['notes', 'files', 'tasks'],
     say: 'Turn the action items in my Team sync note into tasks.',
-    target_ms: 8000,
+    target_ms: 3000,
     seed(ws) {
       write(ws, 'notes/Work/Team sync.md', '# Team sync\n\nAttending: Priya, Tom, Lee.\n\nWe talked about the spring offsite and the office move. Tom thinks the budget is tight.\n\n## Action items\n- Priya to send the budget to finance\n- Order new chairs for the meeting room\n- Book the venue for March\n\nNext sync in two weeks.\n');
       write(ws, 'tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n');
@@ -135,7 +135,7 @@ export const TASKS = [
   {
     id: 'event-add', kind: 'add an event', apps: ['calendar'],
     say: 'Put a dentist appointment in my calendar next Tuesday at 3 pm.',
-    target_ms: 5000,
+    target_ms: 1500,
     seed(ws) { write(ws, 'calendar/Calendar.ics', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nEND:VCALENDAR\r\n'); },
     check(ws, answer, today) {
       const days = comingDays(today, 2);
@@ -147,7 +147,7 @@ export const TASKS = [
   {
     id: 'sheet-question', kind: 'read a sheet', apps: ['sheets'],
     say: 'In my Expenses sheet, which month did I spend the most?',
-    target_ms: 5000,
+    target_ms: 1500,
     seed(ws) {
       write(ws, 'sheets/Expenses/2026.csv', `Month,Spent\n${MONTHS.map((m, i) => `${m},${SPEND[i]}`).join('\n')}\n`);
       write(ws, 'sheets/Expenses/.order', '2026\n');
@@ -157,7 +157,7 @@ export const TASKS = [
   {
     id: 'sheet-total', kind: 'change a sheet', apps: ['sheets'],
     say: 'Add a total row at the bottom of my Expenses sheet.',
-    target_ms: 8000,
+    target_ms: 2500,
     seed(ws) {
       write(ws, 'sheets/Expenses/2026.csv', `Month,Spent\n${MONTHS.map((m, i) => `${m},${SPEND[i]}`).join('\n')}\n`);
       write(ws, 'sheets/Expenses/.order', '2026\n');
@@ -175,7 +175,7 @@ export const TASKS = [
   {
     id: 'files-rename', kind: 'many file changes', apps: ['files'],
     say: 'Rename the 20 photos in the Lisbon trip folder to Lisbon 01.jpg through Lisbon 20.jpg, keeping their order.',
-    target_ms: 10000,
+    target_ms: 2500,
     seed(ws) {
       for (let i = 1; i <= 20; i++) write(ws, `Lisbon trip/IMG_${String(4100 + i)}.jpg`, `photo ${i}\n`);
     },
@@ -189,7 +189,7 @@ export const TASKS = [
   {
     id: 'doc-summary', kind: 'read a file, write a note', apps: ['files', 'notes'],
     say: 'Summarise the Q3 review in my Reports folder into a new note called Q3 summary, in 3 bullet points.',
-    target_ms: 10000,
+    target_ms: 3000,
     seed(ws) {
       write(ws, 'Reports/Q3 review.txt', 'Q3 review\n\nRevenue grew 18% on the quarter, to 2.4 million, mostly from the new Porto office, which opened in July and signed 40 customers.\n\nCosts rose 6%: two hires in support and the Porto lease. Margins held at 31%.\n\nThe mobile app slipped from September to November because the payments partner changed its API. Support tickets fell by a quarter after the help centre launched.\n\nFor Q4 we will hire a second engineer for the app, close the old Leeds office in December, and aim for 3 million in revenue.\n');
     },
@@ -205,7 +205,7 @@ export const TASKS = [
   {
     id: 'chain', kind: 'several apps', apps: ['notes', 'files', 'calendar', 'tasks'],
     say: 'Read my Offsite plan note, then put the offsite in my calendar and add a task to book the hotel, due the day before.',
-    target_ms: 12000,
+    target_ms: 3500,
     seed(ws) {
       write(ws, 'notes/Work/Offsite plan.md', '# Offsite plan\n\nThe team offsite is on Thursday 14 January 2027 at the Old Mill, all day.\n\nTo do: book the hotel for the six of us, order lunch, plan two workshops.\n');
       write(ws, 'tasks/Inbox.md', '# Inbox\n\n- [ ] Buy tulip bulbs\n');
@@ -222,7 +222,7 @@ export const TASKS = [
   {
     id: 'web-summary', kind: 'read the web', apps: ['web'], extra: true,
     say: 'Read https://example.com and tell me in one sentence what the page is for.',
-    target_ms: 6000,
+    target_ms: 3000,
     seed() {},
     check: (ws, answer) => ok(/example|illustrat|documentation|domain/i.test(answer), 'the answer does not say the page is an example domain'),
   },

@@ -4,12 +4,18 @@
 //   node scripts/task-speed/compare.mjs <results.json> [more results.json ...]
 import fs from 'node:fs';
 import path from 'node:path';
+import { TASKS, scoreOf } from './tasks.mjs';
 
 const files = process.argv.slice(2);
 if (!files.length) { console.error('usage: node scripts/task-speed/compare.mjs <results.json> [...]'); process.exit(2); }
 const runs = files.map((f) => ({ name: path.basename(f, '.json').replace(/^task-speed-/, ''), ...JSON.parse(fs.readFileSync(f, 'utf8')) }));
 const ids = [...new Set(runs.flatMap((r) => r.tasks.map((t) => t.task)))];
 const s = (ms) => (ms == null ? '-' : `${(ms / 1000).toFixed(1)}s`);
+// Scored again with today's targets, so a run from before they were tightened compares with one after.
+for (const r of runs) {
+  for (const t of r.tasks) { const task = TASKS.find((x) => x.id === t.task); if (task) t.score = scoreOf(task, t); }
+  r.speed_score = Math.round(r.tasks.reduce((sum, t) => sum + t.score, 0) / Math.max(1, r.tasks.length));
+}
 const cell = (t) => (t ? `${String(t.score).padStart(3)} ${s(t.ms).padStart(6)} ${t.ok ? ' ' : 'x'}${t.model_rounds ?? '-'}r` : '-');
 const w = 20;
 console.log('task'.padEnd(16) + runs.map((r) => r.name.slice(0, w - 2).padEnd(w)).join(''));
