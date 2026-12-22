@@ -457,6 +457,8 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
     await expect.poll(started, { timeout: 3_000 }).toBe(true);
   }).toPass({ timeout: 20_000 });
   await expect.poll(films, { timeout: 15_000 }).toHaveLength(1);
+  // The file is there a moment before its bytes are.
+  await expect.poll(() => fs.statSync(path.join(folder(), 'Still life files', films()[0]!)).size, { timeout: 15_000 }).toBeGreaterThan(1000);
   const film = fs.readFileSync(path.join(folder(), 'Still life files', films()[0]!));
   expect(film.length).toBeGreaterThan(1000);
   if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, `15-film.${films()[0]!.split('.').pop()}`), film);

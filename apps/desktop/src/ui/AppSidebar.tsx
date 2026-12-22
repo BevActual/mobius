@@ -15,9 +15,9 @@ export function AppSidebar({ label, children, className, ...rest }: {
 }
 
 /** The sidebar's search: it narrows the app's own places and items, never all of Mobius. */
-export function SidebarSearch({ label, value, onChange, placeholder = 'Search' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
+export function SidebarSearch({ label, value, onChange, placeholder = 'Search', onEnter }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; /** Enter in it (Files goes to the folder typed). */ onEnter?: () => void }) {
   // Escape clears it, as the browser's own search fields do.
-  return <input type="search" className="side-search" aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && value) { event.stopPropagation(); onChange(''); } }} />;
+  return <input type="search" className="side-search" aria-label={label} placeholder={placeholder} value={value} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && onEnter && !event.nativeEvent.isComposing) onEnter(); if (event.key === 'Escape' && value) { event.stopPropagation(); onChange(''); } }} />;
 }
 
 /** A named section of places ("Mailboxes", "Lists"), with at most one small action beside its name (New list). */

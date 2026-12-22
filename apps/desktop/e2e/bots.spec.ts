@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expectOnApp, goToPlace, launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, showMobius } from './harness';
+import { barTools, expectOnApp, goToPlace, launch, openAllApps, startFixture, type Fixture, type Launched, removeTestData, showMobius } from './harness';
 import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -114,7 +114,7 @@ test('a bot is made, its sessions use its instructions and model, and other sess
   expect(JSON.stringify(first.messages)).toContain('Be brief.');
   expect(JSON.stringify(first.messages)).toContain('Always cite sources.');
   // A plain session keeps the usual setup.
-  await shell().locator('.app-side-new').click();
+  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
   await openAgents();
   await fromMenu('Mobius', 'New session');
   await say('hello plain');
@@ -182,7 +182,7 @@ test('removing a bot asks first, takes its sessions with it, and leaves the othe
   await newBot('Temp');
   await say('to the bot');
   await expect(log().locator('.msg.assistant')).toHaveText('bot said');
-  await shell().locator('.app-side-new').click().catch(() => undefined);
+  await barTools(shell()).getByRole('button', { name: 'New chat' }).click().catch(() => undefined);
   await openAgents();
   await fromMenu('Mobius', 'New session');
   await say('to mobius');

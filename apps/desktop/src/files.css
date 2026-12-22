@@ -14,7 +14,7 @@
 .files-table[aria-label="Made by Mobius"] .files-row { grid-template-columns: minmax(0, 1fr) 90px minmax(0, 200px); }
 /* The panel look: rows float, with no lines between them or under the header. */
 .files-head { padding: 0 var(--sp-3) var(--sp-1); }
-.files-col { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; margin-left: -4px; border-radius: var(--radius-small, 4px); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.files-col { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; margin-left: -4px; border-radius: var(--radius-small); font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
 .files-col:hover { background: var(--wash); color: var(--ink); }
 /* The column the list is sorted by reads in ink, with its arrow. */
 .files-col[aria-sort="ascending"], .files-col[aria-sort="descending"] { color: var(--ink); }
@@ -68,7 +68,7 @@
 .files-tool:hover:not(:disabled) { background: var(--wash); }
 .files-tool:disabled { color: var(--muted); opacity: 0.45; }
 .files-tool svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.files-rename { flex: 1; min-width: 0; margin: -2px 0; padding: 2px 6px; border: 1px solid var(--accent); border-radius: var(--radius-small, 4px); background: var(--bg); color: var(--ink); font: inherit; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.files-rename { flex: 1; min-width: 0; margin: -2px 0; padding: 2px 6px; border: 1px solid var(--accent); border-radius: var(--radius-small); background: var(--bg); color: var(--ink); font: inherit; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .files-notice { display: flex; align-items: center; gap: var(--sp-2); width: var(--files-col); margin: 0 auto; padding: 6px 6px 6px 12px; border-radius: var(--radius-panel); background: var(--wash); font-size: var(--fs-sm); }
 .files-notice { background: var(--red-wash); }
 .files-notice .review-btn { margin-left: auto; }
@@ -93,7 +93,7 @@
 /* Loading: placeholder bars in the list's place, never a spinner. */
 .files-loading { display: grid; width: var(--files-col); margin-inline: auto; }
 .files-loading span { height: 32px; display: flex; align-items: center; padding: 0 var(--sp-3); }
-.files-loading span::before { content: ""; height: 10px; width: var(--w, 40%); border-radius: var(--radius-small, 4px); background: var(--sel, var(--wash)); }
+.files-loading span::before { content: ""; height: 10px; width: var(--w, 40%); border-radius: var(--radius-small); background: var(--sel, var(--wash)); }
 @media (prefers-reduced-motion: no-preference) { .files-loading span::before { animation: files-pulse var(--dur-loop) var(--ease) infinite alternate; } }
 @keyframes files-pulse { to { opacity: 0.45; } }
 /* The shared empty state fills the space between the toolbar and the path bar, not the whole page. */
@@ -111,7 +111,7 @@
 .sync-glyph svg[data-busy] { animation: sync-turn var(--dur-loop) linear infinite; }
 @media (prefers-reduced-motion: reduce) { .sync-glyph svg[data-busy] { animation: none; } }
 @keyframes sync-turn { to { transform: rotate(360deg); } }
-.sync-dot { position: absolute; right: -1px; bottom: -1px; width: 6px; height: 6px; border-radius: 3px; background: var(--c-amber); box-shadow: 0 0 0 1.5px var(--paper); }
+.sync-dot { position: absolute; right: -1px; bottom: -1px; width: 6px; height: 6px; border-radius: var(--radius-small); background: var(--c-amber); box-shadow: 0 0 0 1.5px var(--paper); }
 .sync-glyph[data-tone="error"] .sync-dot { background: var(--danger); }
 .files-name .sync-glyph { margin-left: 2px; }
 .ui-side-row-trail .sync-glyph { align-self: center; margin-right: var(--sp-2); }
@@ -155,8 +155,8 @@
 .files-peek:focus, .files-peek:focus-visible { outline: none; }
 /* Grid view: tiles with the picture (or the file's icon) over its name; the columns other than the name step aside. */
 .files-view { margin-left: var(--sp-1); }
-.files-view .seg-btn { display: inline-flex; align-items: center; padding: 2px 6px; }
-.files-view svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.files-view .seg-btn { display: inline-flex; align-items: center; height: calc(var(--control-h) - var(--sp-1)); padding: 0 var(--sp-2); }
+.files-view svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; }
 .files-table[data-view="grid"] .files-head { display: none; }
 .files-table[data-view="grid"] > [role="rowgroup"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--sp-2); padding-top: var(--sp-2); }
 .files-table[data-view="grid"] .files-row { border: 0; box-shadow: none; display: flex; flex-direction: column; align-items: stretch; height: auto; padding: var(--sp-2); border-radius: var(--radius-panel); }
@@ -192,11 +192,11 @@
 /* Where a search looks: the folder open, or everywhere. */
 .files-scope { display: flex; align-items: center; gap: var(--sp-1); width: var(--files-col); margin: 0 auto var(--sp-2); font-size: var(--fs-sm); }
 .files-scope-label { color: var(--muted); margin-right: var(--sp-1); }
-.files-scope-btn { height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: 999px; background: transparent; font: inherit; color: var(--ink); cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.files-scope-btn { height: 24px; padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; font: inherit; color: var(--ink); cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .files-scope-btn:hover { background: var(--wash); }
 .files-scope-btn[aria-checked="true"] { background: var(--sel, var(--wash)); border-color: var(--line-strong, var(--line)); font-weight: var(--fw-medium); }
 /* Files from this computer dragged over the folder open. */
-.files-page[data-drop] { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -6px; border-radius: var(--radius-panel, 10px); }
+.files-page[data-drop] { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -6px; border-radius: var(--radius-panel); }
 /* Colour tags after a name, as Finder draws them: small dots overlapping, each ringed in the row's colour. */
 .files-tags { flex: none; display: inline-flex; align-items: center; margin-left: var(--sp-1); }
 .files-tags .ui-dot { --dot-size: 8px; box-shadow: 0 0 0 1.5px var(--paper); }
@@ -250,5 +250,43 @@
 .files-goto-list button { display: block; width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .files-goto-list button:hover, .files-goto-list button:focus-visible { background: var(--soft); }
 
+/* ---- The new look (new-look.css): where you are, the order and the ways to look stand over the files; the workspace
+   starts with what was worked on last. */
+.app[data-one] .files-page { padding-top: calc(var(--bar-h) + 16px); background: none; }
+.files-over { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; width: var(--files-col); margin-inline: auto; }
+.files-over .files-crumbs { flex: 1; width: auto; min-width: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
+.files-over .files-view { border-radius: 10px; }
+.files-steps { display: inline-flex; }
+.files-steps button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); }
+.files-steps button:hover:not(:disabled) { background: var(--hover); }
+.files-steps button:disabled { color: var(--faint); }
+.files-steps button:focus-visible, .files-sort:focus-visible, .files-recent-card:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
+.files-steps svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.files-sort { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; margin-left: auto; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
+.files-sort:is(:hover, [data-popup-open]) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.files-sort svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.app[data-one] .files-table .files-row { border-radius: 10px; }
+.app[data-one] .files-table .files-row[aria-selected="true"] { background: var(--pick); }
+.files-recent { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-4); width: var(--files-col); margin-inline: auto; }
+.files-recent-card { min-width: 0; max-width: 260px; display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 0 10px; border: 0; border-radius: 13px; overflow: hidden; background: var(--raised); color: var(--ink); font: inherit; text-align: left; cursor: default; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 14%, transparent), 0 10px 26px -16px rgba(20, 24, 40, 0.4); transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.files-recent-card:hover { transform: translateY(-2px); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 18%, transparent), 0 16px 32px -16px rgba(20, 24, 40, 0.5); }
+@media (prefers-reduced-motion: reduce) { .files-recent-card, .files-recent-card:hover { transform: none; transition: none; } }
+.files-recent-look { position: relative; display: grid; place-items: center; height: 116px; margin-bottom: 9px; overflow: hidden; background: linear-gradient(145deg, color-mix(in srgb, var(--app-tile, #8b93a5) 26%, var(--raised)), color-mix(in srgb, var(--app-tile, #8b93a5) 12%, var(--raised))); }
+.files-recent-look > img { width: 100%; height: 100%; object-fit: cover; }
+.files-recent-look .files-icon { width: 44px; height: 44px; color: color-mix(in srgb, var(--app-tile, #8b93a5) 80%, var(--ink)); stroke-width: 1; }
+/* The first lines, as on a sheet of paper that runs off the card's foot. */
+.files-recent-page { position: absolute; left: 50%; top: 16px; width: 260px; height: 220px; margin-left: -65px; box-sizing: border-box; padding: 20px; overflow: hidden; border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px rgba(20, 24, 40, 0.4); font-size: 13px; line-height: 1.45; white-space: pre-line; transform: scale(0.5); transform-origin: 0 0; }
+.files-recent-page[data-cells] { display: grid; align-content: start; padding: 0; }
+.files-recent-page[data-cells] > span { min-width: 0; height: 26px; padding: 3px 8px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.files-recent-page :is(h1, h2, h3) { margin: 0 0 6px; font-size: 17px; }
+.files-recent-page :is(p, ul, ol) { margin: 0 0 6px; }
+.files-recent-name, .files-recent-about { padding: 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-recent-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.files-recent-about { color: var(--muted); font-size: var(--fs-sm); }
+.files-all { flex: none; width: var(--files-col); margin: var(--sp-3) auto 0; font-size: 17px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; }
+/* Folders in their app's color, as on any desktop: a folder reads as a folder before its name is read. */
+.app[data-one] .files-icon[data-glyph="folder"]:not([data-size="side"]) { --folder: var(--app-tile, #7d8db0); stroke: color-mix(in srgb, var(--folder) 85%, #000); }
+.app[data-one] .files-icon[data-glyph="folder"]:not([data-size="side"]) > path:first-of-type { fill: color-mix(in srgb, var(--folder) 36%, var(--raised)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one] .files-icon[data-glyph="folder"]:not([data-size="side"]) { stroke: color-mix(in srgb, var(--folder) 70%, #fff); } }
 /* The box drawn over items to pick them. */
 .files-box { position: fixed; z-index: 30; pointer-events: none; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 2px; }

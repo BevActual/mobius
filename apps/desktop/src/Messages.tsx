@@ -1,5 +1,5 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { AppSidebar, Avatar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
+import { AppSidebar, Avatar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
 import { TeamChatAdd } from './messages-team';
@@ -586,6 +586,7 @@ function FindBar({ text, onText, at, count, onMove, onClose }: { text: string; o
 /** The open channel: its messages by sender, threads to open beside it, and a box to write in. Only the person sends. */
 export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { messages: MessagesState; /** Opens Settings at Messages' accounts. */ onAddAccount?: () => void; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const { account, channel, open, thread } = messages;
+  const one = useOneBar();
   const rail = useRailChoice();
   const space = useSpace();
   const spaceChosen = rail === 'space' && space.available;
@@ -643,6 +644,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   const lists = useMemo(() => (reveal ? listPanels.map((p) => (p.dock === 'left' ? { ...p, reveal } : p)) : listPanels), [listPanels, reveal]);
   const empty = (title: string, line: string, action?: { label: string; run: () => void }, choose = false) => (
     <PanelLayout app="messages" panels={lists}>
+      {one && <OneBarTools app="messages" />}
       <section className="messages-page empty" aria-label="Messages" data-choose={choose || undefined}>
         <EmptyState app="messages" title={title} line={line} action={action} />
         {choose && <p className="empty-state-line messages-with-list">Choose a channel or a person on the left.</p>}
@@ -718,7 +720,18 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   const muted = prefs.muted.includes(key);
   return (
     <PanelLayout app="messages" panels={panels}>
-    <ToolbarControls label="Conversation">
+    {one ? <>
+      <OneBarTools app="messages"
+        groups={[[{ label: 'Find', name: 'Find in conversation', title: 'Find in conversation (Ctrl+F)', icon: BAR_ICONS.find, pressed: finding, disabled: channel.encrypted, run: () => setFinding((f) => !f) }]]}
+        name={[
+          { label: 'Pin to the top', icon: BAR_ICONS.pin, checked: pinned, run: () => setPinned(key, !pinned) },
+          { label: 'Mute', icon: BAR_ICONS.mute, checked: muted, run: () => setMuted(key, !muted) },
+          ...conversationMenu(messages, channel, prefs).slice(2).map((e, i) => ({ ...e, separated: i === 0 })),
+        ]}
+        tools={[{ label: 'Conversation', entries: [{ label: 'Find in conversation', icon: BAR_ICONS.find, keys: 'Ctrl+F', disabled: channel.encrypted, run: () => setFinding(true) }] }]} />
+      {teamHere && !callHere && <OneBarEnd last><OneTool align="end" tool={{ label: 'Call', name: inCallHere.length > 0 ? `Join call (${inCallHere.length} in it)` : 'Call: start a call', title: inCallHere.length > 0 ? `Join the call: ${inCallHere.length} in it` : 'Start a call in this conversation',
+        icon: BAR_ICONS.call, disabled: channel.encrypted, ...(inCallHere.length > 0 ? { count: inCallHere.length } : {}), run: () => void joinCall(account.id, channel.id, name) }} /></OneBarEnd>}
+    </> : <ToolbarControls label="Conversation">
       {teamHere && !callHere && (
         <button type="button" className="strip-btn messages-call-start" aria-label={inCallHere.length > 0 ? `Join call (${inCallHere.length} in it)` : 'Start a call'} title={inCallHere.length > 0 ? `Join the call: ${inCallHere.length} in it` : 'Start a call in this conversation'} data-live={inCallHere.length > 0 || undefined} disabled={channel.encrypted} onClick={() => void joinCall(account.id, channel.id, name)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5h2l1.2 3.2-1.6 1.1a8 8 0 0 0 4.4 4.4l1.1-1.6 3.2 1.2v2a1.6 1.6 0 0 1-1.7 1.6A12.5 12.5 0 0 1 4.6 5.2 1.6 1.6 0 0 1 6.2 3.5Z" /></svg>
@@ -736,7 +749,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
       </button>
       <Menu label="Mark read" entries={conversationMenu(messages, channel, prefs).slice(2)}
         trigger={<button type="button" className="strip-btn" aria-label="Mark read" title="Mark read"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5 6.5 13.5 12 7M9.5 13.5 16.5 6.5" /></svg></button>} />
-    </ToolbarControls>
+    </ToolbarControls>}
     <section className="messages-page" aria-label={`Messages: ${name}`}>
       {call && callHere && <CallBar call={{ ...call, name }} team={teamHere} />}
       {call && !callHere && call.status !== 'ended' && <CallElsewhere call={call} onOpen={() => messages.choose({ account: call.account, channel: call.room })} />}

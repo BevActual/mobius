@@ -3220,7 +3220,7 @@ export const DEFAULT_SIDEBAR_APPS: SidebarApp[] = SIDEBAR_APPS.filter((id) => id
 export type SidebarMode = 'attached' | 'floating';
 export const SIDEBAR_WIDTH = { left: { min: 200, max: 420, default: 248 }, right: { min: 300, max: 640, default: 340 }, inspector: { min: 240, max: 440, default: 280 } } as const;
 export const DEFAULT_APPEARANCE: AppearanceSettings = { theme: 'system', zoom: 1, chatTextScale: 1, chatFont: 'system', textDirection: 'auto', density: 'comfortable', toolSteps: 'show', keyHints: true, panelGaps: true, resumeLast: true, rightSidebar: 'attached', agentPlace: 'beside', rightWidth: SIDEBAR_WIDTH.right.default, sidebarApps: [...DEFAULT_SIDEBAR_APPS], favourites: [], clippingsPage: '' };
-export const ZOOM_RANGE = { min: 0.75, max: 1.5 } as const;
+export const ZOOM_RANGE = { min: 0.75, max: 2 } as const;
 export const CHAT_TEXT_RANGE = { min: 0.85, max: 1.4 } as const;
 
 export interface AboutInfo {

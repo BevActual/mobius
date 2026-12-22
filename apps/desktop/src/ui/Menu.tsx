@@ -32,6 +32,8 @@ export interface MenuEntry {
  */
 let openMenus = 0;
 const menuListeners = new Set<() => void>();
+/** Counts something that opens over the page as a menu does (the names behind an app's icon). */
+export const useMenuCounted = (open: boolean): void => useCountedOpen(open);
 function useCountedOpen(open: boolean) {
   useEffect(() => {
     if (!open) return;
@@ -125,7 +127,7 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
       disabled={entry.disabled}
       closeOnClick={false}
       checked={entry.checked}
-      data-separated={entry.separated || undefined}
+      data-separated={(entry.separated && i > 0) || undefined}
       onClick={() => pick(entry.run)}
     >
       {entry.checked ? TICK : GAP}
@@ -147,7 +149,7 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
       disabled={entry.disabled}
       closeOnClick={false}
       data-danger={entry.danger || undefined}
-      data-separated={entry.separated || undefined}
+      data-separated={(entry.separated && i > 0) || undefined}
       onClick={() => pick(entry.run)}
     >
       {entry.icon ?? (gutter && GAP)}
@@ -193,11 +195,17 @@ export function Menu({ label, entries, trigger, side = 'bottom', align = 'start'
 }) {
   const { open, show, close, popupRef, finalFocus } = useMorphingOpen(false);
   useCountedOpen(open);
+  const button = useRef<HTMLButtonElement>(null);
+  // A tool folded into the toolbar's ⋯ menu is not drawn, so its own menu opens under the ⋯ it was chosen from.
+  const anchor = () => {
+    const el = button.current;
+    return el && el.getClientRects().length === 0 ? el.closest('.ui-toolbar-slot')?.querySelector('[data-place="menu"] button') ?? el : el;
+  };
   return (
     <Base.Root open={open} onOpenChange={(next) => { if (next) show(); else close(); }}>
-      <Base.Trigger render={trigger} />
+      <Base.Trigger ref={button} render={trigger} />
       <Base.Portal>
-        <Base.Positioner className="ui-menu-positioner" side={side} align={align} sideOffset={4} collisionPadding={8}>
+        <Base.Positioner className="ui-menu-positioner" anchor={anchor} side={side} align={align} sideOffset={4} collisionPadding={8}>
           <Base.Popup ref={popupRef} finalFocus={finalFocus} className="ui-menu glass" aria-label={label}>
             <Rows entries={entries} pick={(run) => close(run)} />
           </Base.Popup>

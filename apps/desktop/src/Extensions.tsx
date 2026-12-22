@@ -304,7 +304,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
     ...(adjust(app) ? [{ label: 'Adjust in Settings', run: adjust(app)! }] : []),
     { label: 'Remove', keys: 'Delete', danger: true, separated: true, run: () => void set(app, false) },
   ];
-  const icon = (app: AppInfo, size = 20) => <svg viewBox="0 0 20 20" aria-hidden="true" className="abl-icon" style={{ width: size, height: size }}>{APP_ICONS[app.id]}</svg>;
+  const icon = (app: AppInfo, size = 20) => <svg viewBox="0 0 20 20" aria-hidden="true" className="abl-icon" data-app={app.id} style={{ width: size, height: size }}>{APP_ICONS[app.id]}</svg>;
   const more = (app: AppInfo) => <Menu label={`${app.name} actions`} align="end" entries={entries(app)} trigger={<button type="button" className="strip-btn abl-more" aria-label={`More for ${app.name}`} title="More actions"><MoreGlyph /></button>} />;
   const toast = (
     <>

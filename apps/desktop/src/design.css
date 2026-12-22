@@ -12,7 +12,7 @@
 .design-tool:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
 .design-tool svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* The active tool is ink, inverted (rules.md, Controls). */
-.design-tool[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.design-tool[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .design-tool:disabled { opacity: 0.35; }
 .design-zoom { min-width: calc(var(--control-h) * 1.75); height: var(--control-h); padding: 0 var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; font: var(--fs-sm) var(--font-mono); color: var(--body, var(--ink)); font-variant-numeric: tabular-nums; }
 .design-zoom:hover { background: var(--soft); color: var(--ink); }
@@ -83,7 +83,7 @@
 .design-color-label { min-width: calc(var(--sp-8) + var(--sp-3)); color: var(--muted); font-size: var(--fs-sm); }
 .design-color input[type="color"], .design-styles input[type="color"] { width: var(--control-h); height: var(--control-h); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: none; }
 .design-eyedrop { display: grid; place-items: center; flex: none; width: var(--control-h); height: var(--control-h); padding: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: none; color: var(--muted); }
-.design-eyedrop:hover { color: var(--ink); background: var(--hover, color-mix(in srgb, var(--ink) 6%, transparent)); }
+.design-eyedrop:hover { color: var(--ink); background: var(--hover); }
 .design-eyedrop svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .design-color select { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-6) 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--bg)) var(--chevron) no-repeat right var(--sp-2) center / var(--sp-3); appearance: none; font: inherit; font-size: var(--fs-md); color: inherit; }
 .design-styles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -93,7 +93,7 @@
 .design-mode { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .design-mode input { width: 8em; min-height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--fs-md); }
 .design-mode-remove { display: inline-grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); cursor: pointer; }
-.design-mode-remove:hover { color: inherit; background: var(--hover, color-mix(in srgb, currentColor 8%, transparent)); }
+.design-mode-remove:hover { color: inherit; background: var(--hover); }
 .design-mode-remove svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Add style: the one-line add row, as in Knowledge and Tasks, its plus where the swatches sit. */
 .design-inspector .design-add-style { margin-top: var(--sp-1); padding-left: calc((var(--control-h) - var(--sp-4)) / 2); color: var(--muted); }
@@ -245,16 +245,16 @@
 .design-asset { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
 .design-asset-row { display: flex; align-items: center; gap: var(--sp-1); }
 .design-asset-row .design-asset { flex: 1; min-width: 0; }
-.design-asset:hover:not(:disabled) { background: var(--hover, color-mix(in srgb, currentColor 8%, transparent)); }
+.design-asset:hover:not(:disabled) { background: var(--hover); }
 .design-asset:disabled { opacity: 0.55; cursor: default; }
 .design-asset:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .design-asset-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .design-asset-size { color: var(--muted); font: var(--fs-sm) var(--font-mono); font-variant-numeric: tabular-nums; }
-.design-asset-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
+.design-asset-swatch { flex: none; width: 14px; height: 14px; border-radius: var(--radius-small); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
 
 /* Images fill their box and are cropped to it; one still loading shows a quiet picture mark. Never dashed: that is Mobius's. */
 .design-image { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.design-image-missing { display: grid; place-items: center; width: 100%; height: 100%; background: var(--fill, color-mix(in srgb, var(--ink) 6%, transparent)); color: var(--faint); }
+.design-image-missing { display: grid; place-items: center; width: 100%; height: 100%; background: var(--field); color: var(--faint); }
 .design-image-missing svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 /* A line is drawn corner to corner across its box, which may be flat; it is picked by a wider unseen stroke. */
 .design-node[data-type="line"] { overflow: visible; pointer-events: none; }
@@ -329,7 +329,7 @@
 .design-measure[data-axis="x"] { height: calc(1px / var(--z, 1)); }
 .design-measure[data-axis="y"] { width: calc(1px / var(--z, 1)); }
 .design-measure-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0.1em 0.4em; border-radius: 0.3em; background: #ff2d55; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.design-ruler { position: absolute; z-index: 8; overflow: hidden; background: var(--panel, #f5f5f7); color: var(--muted, #8e8e93); font-size: 10px; font-variant-numeric: tabular-nums; user-select: none; }
+.design-ruler { position: absolute; z-index: 8; overflow: hidden; background: var(--panel, #f5f5f7); color: var(--muted, #8e8e93); font-size: var(--fs-floor); font-variant-numeric: tabular-nums; user-select: none; }
 .design-ruler[data-axis="x"] { left: 20px; right: 0; top: 0; height: 20px; border-bottom: 1px solid var(--line, #d1d1d6); cursor: ns-resize; }
 .design-ruler[data-axis="y"] { top: 20px; bottom: 0; left: 0; width: 20px; border-right: 1px solid var(--line, #d1d1d6); cursor: ew-resize; }
 .design-ruler span { position: absolute; }

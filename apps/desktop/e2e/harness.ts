@@ -568,7 +568,7 @@ export function removeTestData(folder: string): void {
 }
 
 /** The Go button at the top bar's start: the open app's name, and the way to every other (the launcher). */
-export const goButton = (shell: Page) => shell.locator('.strip-left .go-button');
+export const goButton = (shell: Page) => shell.locator('.go-button');
 
 /** The launcher, opened from the Go button as a person would. */
 async function openLauncherFromGo(shell: Page) {
@@ -651,4 +651,42 @@ export async function turnEnded(box: import('@playwright/test').Locator): Promis
 export async function choose(scope: Locator, name: string, option: string): Promise<void> {
   await scope.getByRole('combobox', { name, exact: true }).click();
   await scope.page().getByRole('option', { name: option, exact: true }).click();
+}
+
+/** The one-row bar's tools (docs/design/guide.md, The top bar), and Share at its end. */
+export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
+export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
+/** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
+const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'More tools'] as const;
+/** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
+export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
+  const bar = shell.locator('.one-bar');
+  const direct = barTools(shell).or(shell.locator('.doc-tools')).getByRole('button', { name, ...(typeof name === 'string' ? { exact: true } : {}) });
+  if (await direct.count() && await direct.first().isVisible()) { await direct.first().click(); return; }
+  for (const menu of TOOL_MENUS) {
+    const opener = (menu === 'More for this email' ? shell : bar).getByRole('button', { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) }).first();
+    if (!(await opener.isVisible())) continue;
+    // The menu used last may still be on its way out.
+    await expect(shell.locator('.ui-menu, .ui-popover')).toHaveCount(0);
+    await opener.click();
+    const box = shell.locator('.ui-menu, .ui-popover').last();
+    await box.waitFor();
+    const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
+    // Style keeps fonts, sizes and colors behind its last row.
+    if (menu === 'Style' && !(await find().count())) await box.locator('.doc-style-more').click();
+    if (await find().count()) {
+      await find().click();
+      await shell.waitForTimeout(150);
+      if (menu === 'Style' && await shell.locator('.doc-style').isVisible()) { await shell.keyboard.press('Escape'); await shell.locator('.doc-style').waitFor({ state: 'hidden' }); }
+      return;
+    }
+    await shell.keyboard.press('Escape');
+    await box.waitFor({ state: 'hidden' });
+  }
+  // The rest are found by name.
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(typeof name === 'string' ? name : name.source.replace(/[^\w ]/g, ''));
+  const found = shell.getByRole('option').filter({ hasText: typeof name === 'string' ? name.replace(/…$/, '') : name, hasNotText: /“/ }).first();
+  if (await found.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await found.click(); return; }
+  throw new Error(`No tool called ${String(name)} in the bar or its menus`);
 }

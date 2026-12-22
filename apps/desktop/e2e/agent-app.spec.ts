@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { expectOnApp, goButton, launch, startFixture, views, type Fixture, type Launched, goToSection } from './harness';
+import { barTools, expectOnApp, goButton, launch, startFixture, views, type Fixture, type Launched, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -73,7 +73,7 @@ test('the conversation list shows saved conversations, switches, starts new ones
   await openApp('Agent');
   await say('Alpha topic');
   await expect(log().locator('.msg.assistant')).toHaveText('Alpha reply.');
-  await shell().locator('.app-side-new').click();
+  await barTools(shell()).getByRole('button', { name: 'New chat' }).click();
   await expect(log().locator('.msg')).toHaveCount(0);
   await say('Beta topic');
   await expect(log().locator('.msg.assistant')).toHaveText('Beta reply.');

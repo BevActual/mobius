@@ -13,7 +13,7 @@
 .proj-more svg { fill: currentColor; stroke: none; }
 .proj-name-field { flex: 1; min-width: 180px; height: 32px; padding: 0 10px; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-xl); font-weight: 600; }
 .proj-name-field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.proj-confirm { padding: var(--sp-3) var(--sp-4); border-radius: 12px; background: var(--field); }
+.proj-confirm { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-sheet); background: var(--field); }
 .proj-confirm-text { flex: 1 1 320px; margin: 0; font-size: var(--fs-md); line-height: 1.45; }
 
 .proj-group { display: grid; gap: 6px; }
@@ -49,7 +49,7 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-fact { padding-left: 0; min-height: 40px; }
 .proj-rows > li.proj-fact + li.proj-fact::before { left: 0; }
 .proj-fact .proj-row-title { font-weight: 400; white-space: normal; }
-.proj-fact[data-proposed] { margin: 4px; width: auto; border-radius: 9px; outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
+.proj-fact[data-proposed] { margin: 4px; width: auto; border-radius: var(--radius-panel); outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
 .proj-fact[data-proposed]::before { display: none; }
 .proj-fact .btn { height: 26px; }
 
@@ -72,7 +72,7 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .side-thread-report { margin: 0; white-space: pre-wrap; }
 .side-thread > .review-btn { justify-self: start; }
 .side-thread-ask { display: flex; gap: 6px; }
-.side-thread-ask input { flex: 1; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
+.side-thread-ask input { flex: 1; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); color: inherit; font: inherit; }
 
 /* An empty list: one plain line and its New action. */
 .proj-empty-new { display: flex; align-items: center; gap: var(--sp-3); }
@@ -123,7 +123,7 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-update-field { width: 100%; box-sizing: border-box; resize: vertical; min-height: 88px; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.5; }
 .proj-update-field:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
 /* What Mobius drafted is dashed until kept, as everywhere Mobius proposes. */
-.proj-update-draft { padding: var(--sp-2); border-radius: 9px; outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
+.proj-update-draft { padding: var(--sp-2); border-radius: var(--radius-panel); outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
 .proj-update-draft[aria-busy="true"] .proj-update-text { color: var(--muted); }
 .proj-update-who { display: inline-flex; align-items: center; gap: 6px; }
 .proj-update-bar { display: flex; align-items: center; gap: var(--sp-2); }
@@ -153,25 +153,6 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-link { display: flex; align-items: center; gap: var(--sp-1); }
 .proj-link > .proj-row { flex: 1; min-width: 0; }
 
-/* Timeline: months across the top, a row per project, its bar from start to target; today a thin line. */
-.proj-timeline-page { display: flex; flex-direction: column; gap: var(--sp-4); }
-.proj-timeline-head h1 { margin: 0; font-size: var(--fs-lg, 18px); font-weight: var(--fw-semibold); }
-.proj-timeline-head p { margin: 2px 0 0; }
-.proj-timeline-scroll { overflow-x: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); }
-.proj-timeline { position: relative; min-width: max(100%, calc(var(--days) * 12px)); padding: 32px 0 var(--sp-3); }
-.proj-timeline-months { position: absolute; inset: 0 0 0 0; pointer-events: none; }
-.proj-timeline-months > span { position: absolute; top: 0; bottom: 0; padding: 8px var(--sp-2); border-left: var(--hairline-w) solid var(--line-soft); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
-.proj-timeline-today { position: absolute; top: 24px; bottom: 0; width: 0; border-left: 1.5px solid var(--danger); opacity: 0.7; pointer-events: none; }
-.proj-timeline-row { position: relative; height: 44px; }
-.proj-timeline-bar { position: absolute; top: 6px; height: 24px; min-width: 24px; display: flex; align-items: center; gap: 6px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: 12px; background: var(--soft); color: var(--ink); font: inherit; font-size: var(--fs-sm); white-space: nowrap; overflow: visible; cursor: default; transition: background var(--dur-fast) var(--ease); }
-.proj-timeline-bar:hover { background: var(--field); }
-.proj-timeline-bar[data-status="started"] { background: color-mix(in srgb, var(--ink) 10%, var(--raised)); }
-.proj-timeline-bar[data-status="completed"], .proj-timeline-bar[data-status="canceled"] { color: var(--muted); }
-.proj-timeline-bar[data-open] { border-style: dashed; background: none; }
-.proj-timeline-bar[data-late] { border-color: var(--danger); }
-.proj-timeline-bar > span { overflow: visible; }
-.proj-timeline-mark { position: absolute; top: 32px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1.5px solid var(--ink); background: var(--raised); border-radius: 1.5px; }
-.proj-timeline-mark[data-done] { background: var(--ink); }
 /* A milestone's tasks: those under the heading of its name in the project's list. */
 .proj-milestone-tasks { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .proj-milestone-tasks .proj-progress-bar { width: 48px; }

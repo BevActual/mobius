@@ -9,7 +9,7 @@ export const OPEN_SPEAKING_SETTINGS = 'mobius:open-speaking-settings';
  * Settings, Voice. Pressed again, or Esc, it stops. Nothing is read until it is pressed. When speaking isn't set up,
  * it says so beside the button, with the way to set it up.
  */
-export function ListenButton({ id, text, className = 'doc-tool' }: { id: string; text: () => string; /** The look of the toolbar it sits in: `ui-icon-button` draws its icon in a span, as IconButton does. */ className?: string }) {
+export function ListenButton({ id, text, className = 'doc-tool', startNow = false }: { id: string; text: () => string; /** Reads as soon as it shows: it was chosen from a list, and stands here to stop it. */ startNow?: boolean; /** The look of the toolbar it sits in: `ui-icon-button` draws its icon in a span, as IconButton does. */ className?: string }) {
   const { speech, speak, stop, dismiss } = useSpeech('page');
   const mine = speech.state !== 'idle' && speech.id === id;
   const loading = mine && speech.state === 'loading';
@@ -19,6 +19,8 @@ export function ListenButton({ id, text, className = 'doc-tool' }: { id: string;
   useEffect(() => {
     if (shown.current !== id) { shown.current = id; stop(); }
   }, [id, stop]);
+  // Once, when it first shows.
+  useEffect(() => { if (startNow) void speak(id, text()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const label = loading ? 'Getting the voice…' : speaking ? 'Stop listening' : 'Listen';
   const icon = (
     <svg viewBox="0 0 20 20" aria-hidden="true">

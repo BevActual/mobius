@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, barTools, runTool, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -45,12 +45,12 @@ test('a new document is written on the page with formatting and kept as Markdown
   await expect.poll(() => fs.existsSync(file('Documents/Untitled.md'))).toBe(true);
   await page().click();
   await shell().keyboard.press('Control+End');
-  // The paragraph's style is the first thing in the window's toolbar ("Body ⌄"); the keys still go to the page after.
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: /^Paragraph style/ }).click();
-  await shell().getByRole('menu', { name: 'Paragraph style' }).getByRole('menuitemcheckbox', { name: /^Heading\b/ }).click();
-  // The choice applies once the menu has closed, and the keys go back to the page then.
-  await expect(shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Paragraph style: Heading' })).toBeVisible();
-  await expect(shell().getByRole('menu', { name: 'Paragraph style' })).toHaveCount(0);
+  // The paragraph's style is in the bar; the keys still go to the page after.
+  await shell().getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Style' }).click();
+  await shell().getByRole('group', { name: 'Paragraph style' }).getByRole('button', { name: 'Heading', exact: true }).click();
+  // Style closes, and the keys go back to the page.
+  await expect(page().locator('h2')).toHaveCount(1);
+  await expect(shell().locator('.doc-style')).toHaveCount(0);
   await shell().keyboard.type('Plan');
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Book the ');
@@ -59,11 +59,10 @@ test('a new document is written on the page with formatting and kept as Markdown
   await shell().keyboard.press('Control+b');
   await shell().keyboard.type(' early.');
   await expect.poll(() => fs.readFileSync(file('Documents/Untitled.md'), 'utf8'), { timeout: 5000 }).toContain('## Plan\n\nBook the **terrace** early.');
-  // The outline is the right dock's Outline panel (from the window's ⋯), never a column beside the page; it lists the
+  // The outline is the right dock's Outline panel (from More), never a column beside the page; it lists the
   // headings (not the Documents list), and the line under the title counts its words.
   await expect(editor().getByRole('navigation', { name: 'Outline' })).toHaveCount(0);
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Show the outline' }).click();
+  await runTool(shell(), 'Outline');
   await expect(shell().getByRole('complementary', { name: 'Inspector' }).getByRole('navigation', { name: 'Outline' }).getByRole('button', { name: 'Plan', exact: true })).toHaveCount(1);
   await expect(shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Plan', exact: true })).toHaveCount(0);
   await expect(page().locator('.doc-meta')).toContainText(/\d+ words/);
@@ -77,8 +76,7 @@ test('a document starts from a template in the Templates folder, and any documen
   fs.writeFileSync(file('Templates/Weekly update.md'), '# Weekly update, {{date}}\n\n## Done\n\n## Next\n');
   await start();
   const docsMenu = async (item: string) => {
-    await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-    await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: item }).click();
+    await runTool(shell(), item);
   };
   await docsMenu('New from Weekly update');
   // Says what went wrong, if anything did.
@@ -146,9 +144,13 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   ]);
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  // Mobius's writing tools are at the top of the window's one ⋯, on the whole document when nothing is chosen.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Make it shorter' }).click();
+  // Ask has Mobius's writing tools, on the whole document when nothing is chosen. The panel is open: Ask closes it first.
+  await shell().locator('.one-ask').click();
+  await expect(shell().locator('.one-ask')).toHaveAccessibleName('Ask Mobius');
+  await shell().locator('.one-ask').click();
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  await box.getByRole('button', { name: 'Make it shorter' }).click();
+  await box.getByRole('button', { name: 'See what it needs' }).click();
   // The Mobius panel is just Mobius: the document's Outline waits, hidden, in the inspector, never as a tab beside it.
   await expect(shell().getByRole('tablist', { name: 'Panel' }).getByRole('tab', { name: 'Mobius' })).toHaveCount(0);
   await expect(shell().getByRole('complementary', { name: 'Inspector' })).toBeHidden();
@@ -214,12 +216,13 @@ test('a comment on chosen words, a link to another document, and Share all work 
 
   // A comment: kept beside the document, its words marked in the page.
   await page().getByText('Arrive on the 12th').dblclick({ position: { x: 5, y: 8 } });
-  await shell().getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Comment' }).click();
+  await shell().getByRole('toolbar', { name: 'Chosen words' }).getByRole('button', { name: 'Comment' }).click();
   const composer = shell().getByRole('dialog', { name: 'New comment' });
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Or the 11th?');
-  await composer.getByRole('button', { name: 'Comment' }).click();
-  // Comments are the inspector's Comments panel, beside the outline; commenting brings it forward.
-  await expect(shell().getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Comments' })).toContainText('Or the 11th?');
+  await shell().keyboard.press('Enter');
+  // With Mobius beside it the page has no room for a margin, so the count goes to the comment, under its words.
+  await shell().getByRole('button', { name: '1 comment waiting' }).click();
+  await expect(shell().getByRole('article', { name: /^Comment on “/ })).toContainText('Or the 11th?');
   await expect(page().locator('.note-commented')).toHaveCount(1);
   const kept = path.join(userData, 'workspace', 'docs', 'Work', '.comments', 'Offsite brief.json');
   await expect.poll(() => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept, 'utf8'))[0]?.text).toBe('Or the 11th?');
@@ -228,16 +231,15 @@ test('a comment on chosen words, a link to another document, and Share all work 
   await page().getByText('Plan on the 13th').click();
   await shell().keyboard.press('End');
   await shell().keyboard.type(', see ');
-  // Link is in the toolbar when there is room, and in the window's ⋯ always (the test window is narrow beside Mobius).
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Add a link…' }).click();
+  // Link is in the bar for chosen words, and in More always.
+  await runTool(shell(), 'Add a link…');
   await shell().getByRole('combobox', { name: 'Link to' }).fill('venu');
   await expect(shell().getByRole('option', { name: /Venues/ })).toBeVisible();
   await shell().keyboard.press('Enter');
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Plan on the 13th, see [Venues](Venues.md)');
 
   // Share: a copy saved in Exports.
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Markdown' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.md' })).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.md'), 'utf8')).toContain('[Venues](Venues.md)');
@@ -307,15 +309,10 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  const bar = () => shell().getByRole('toolbar', { name: 'Format' });
-  // The document's mode is on the Review tab; while Suggesting is on, its name shows by Comments on every tab.
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  const review = () => shell().getByRole('group', { name: /^(Mode|Suggestions)$/ });
-  await tabs.getByRole('tab', { name: 'Review', exact: true }).click();
-  await review().getByRole('button', { name: 'Document mode: Editing' }).click();
-  await shell().getByRole('menu', { name: 'Document mode' }).getByRole('menuitemcheckbox', { name: 'Suggesting' }).click();
-  await expect(review().getByRole('button', { name: 'Document mode: Suggesting' })).toBeVisible();
-  await expect(shell().locator('.bar-mode')).toHaveText('Suggesting');
+  const bar = () => barTools(shell());
+  // How the document is worked on is in More; while Suggesting is on, the bar says so.
+  await runTool(shell(), 'Suggest changes');
+  await expect(shell().locator('.one-mode')).toHaveText('Suggesting');
   // Typed words are an added suggestion, kept in the file as CriticMarkup.
   await page().getByText('Plan on the 13th').click();
   await shell().keyboard.press('End');
@@ -333,18 +330,16 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await shell().getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Reject the removal' }).click();
   await expect(page().locator('del.doc-suggest-del')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Arrive on the 12th\n');
-  // Accept all (Review) keeps the addition as ordinary text.
-  await review().getByRole('button', { name: 'Accept all (1)' }).click();
+  // Accept, under Review while suggestions wait, keeps the addition as ordinary text.
+  await runTool(shell(), 'Accept all suggestions (1)');
   await expect(page().locator('ins.doc-suggest-add')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Plan on the 13th or 14th\n');
   // Viewing: the page only reads, and the writing tools leave the tool row.
-  await review().getByRole('button', { name: 'Document mode: Suggesting' }).click();
-  await shell().getByRole('menu', { name: 'Document mode' }).getByRole('menuitemcheckbox', { name: 'Viewing' }).click();
+  await runTool(shell(), 'Just read');
   await expect(page()).toHaveAttribute('contenteditable', 'false');
-  await expect(shell().locator('.bar-mode')).toBeEmpty();
-  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
-  await expect(bar().getByRole('button', { name: 'Bold' })).toHaveCount(0);
-  await expect(shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' })).toBeVisible();
+  await expect(shell().locator('.one-mode')).toHaveText('Just reading');
+  await expect(bar().getByRole('button')).toHaveCount(1);
+  await expect(barShare(shell())).toBeVisible();
 });
 
 test('Page setup sets the paper and margins the page is as wide as and prints on, kept for the next document', async () => {
@@ -353,8 +348,7 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  await runTool(shell(), 'Page setup…');
   const sheet = shell().getByRole('dialog', { name: 'Page setup' });
   await sheet.getByRole('radiogroup', { name: 'Paper' }).getByRole('radio', { name: 'A4' }).click();
   await sheet.getByRole('radiogroup', { name: 'Orientation' }).getByRole('radio', { name: 'Portrait' }).click();
@@ -376,8 +370,7 @@ test('a watermark set in Page setup lies behind the page, is kept at the end of 
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  await runTool(shell(), 'Page setup…');
   const sheet = shell().getByRole('dialog', { name: 'Page setup' });
   await sheet.getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'Draft' }).click();
   await expect(sheet.getByRole('textbox', { name: 'Watermark (this document)' })).toHaveValue('DRAFT');
@@ -397,21 +390,18 @@ test('a watermark set in Page setup lies behind the page, is kept at the end of 
   await shell().emulateMedia({ media: 'screen' });
 
   // In Word, Word's own watermark; opened again, it comes back.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief marked.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief marked.md')) ? fs.readFileSync(file('Work/Brief marked.md'), 'utf8') : ''))
     .toContain('<!-- watermark: Board only -->');
   await expect(page().locator('.doc-watermark-words')).toHaveText('Board only');
   // None takes it off.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  await runTool(shell(), 'Page setup…');
   await shell().getByRole('dialog', { name: 'Page setup' }).getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'None' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Brief marked.md'), 'utf8'), { timeout: 5000 }).not.toContain('watermark');
 });
@@ -426,8 +416,7 @@ test('a caption is numbered in order down the page, numbered again when another 
   const caption = async (after: string, words: string) => {
     await page().getByText(after).click();
     await shell().waitForTimeout(200);
-    await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
-    await shell().getByRole('group', { name: 'Captions and equations' }).getByRole('button', { name: 'Caption' }).click();
+    await runTool(shell(), 'Caption');
     await shell().keyboard.type(words);
   };
   await caption('Plan on the 13th', 'Three days in all');
@@ -442,14 +431,12 @@ test('a caption is numbered in order down the page, numbered again when another 
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-captions.png') }); }
 
   // In Word, its Caption style numbered by Word; opened again, the same.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief captioned.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief captioned.md')) ? fs.readFileSync(file('Work/Brief captioned.md'), 'utf8') : ''))
     .toContain('<!-- caption -->\nFigure 1: Why we go');
@@ -483,10 +470,8 @@ test('highlight, raised words, a page break, a symbol and today\'s date go in th
   await shell().keyboard.press('Control+Enter');
   await expect(page().locator('.doc-page-break')).toHaveText('Page break');
   await shell().keyboard.type('Day two costs 40');
-  // Insert › Symbol: found by its name, Enter puts it at the caret. Then Insert › Date.
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
-  await shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Symbol…' }).click();
+  // Symbol, in More: found by its name, Enter puts it at the caret. Then the date.
+  await runTool(shell(), 'Symbol…');
   const symbols = shell().getByRole('dialog', { name: 'Insert a symbol' });
   await symbols.getByRole('textbox', { name: 'Find a symbol' }).fill('euro');
   await expect(symbols.getByRole('button', { name: 'euro', exact: true })).toBeVisible();
@@ -494,19 +479,17 @@ test('highlight, raised words, a page break, a symbol and today\'s date go in th
   await symbols.getByRole('textbox', { name: 'Find a symbol' }).press('Enter');
   await expect(symbols).toHaveCount(0);
   await shell().keyboard.type(' on ');
-  await expect(shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Date' })).toBeVisible();
   await shell().keyboard.press('Alt+Shift+d');
   const today = await shell().evaluate(() => new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
     .toContain(`Bring ==passports== and 10^3^ euros\n\n<!-- page break -->\n\nDay two costs 40€ on ${today}`);
   // The symbol chosen comes first next time.
-  await shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Symbol…' }).click();
+  await runTool(shell(), 'Symbol…');
   await expect(symbols.getByRole('group', { name: 'Used lately' }).getByRole('button', { name: 'euro', exact: true })).toBeVisible();
   await symbols.getByRole('button', { name: 'Done' }).click();
 
   // Page setup: the number at the foot on the right, the title at the top, neither on the first page.
-  await tabs.getByRole('tab', { name: 'Layout', exact: true }).click();
-  await shell().getByRole('group', { name: 'Page' }).getByRole('button', { name: 'Page setup…' }).click();
+  await runTool(shell(), 'Page setup…');
   const sheet = shell().getByRole('dialog', { name: 'Page setup' });
   await expect(sheet.getByRole('switch', { name: 'Not on the first page' })).toBeDisabled();
   await sheet.getByRole('radiogroup', { name: 'Page numbers' }).getByRole('radio', { name: 'Foot, right' }).click();
@@ -519,8 +502,7 @@ test('highlight, raised words, a page break, a symbol and today\'s date go in th
   await expect.poll(rule).toContain('@top-center { content: "Offsite brief";');
   await expect.poll(rule).toContain('@page :first {');
   // The Word copy goes out with them (the parts are checked in docx.rs's tests).
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   await page().locator('.doc-page-break').scrollIntoViewIfNeeded();
@@ -541,11 +523,10 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await shell().keyboard.type('Three days, Tuesday to Thursday.');
   await expect(page().locator('sup[data-footnote]')).toHaveText(['1']);
   await expect(page().locator('p[data-footnote]')).toHaveText(['Three days, Tuesday to Thursday.']);
-  // Insert › Footnote: the next number.
+  // Footnote, in More: the next number.
   await page().getByText('Plan on the 13th').click();
   await shell().keyboard.press('End');
-  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
-  await shell().getByRole('group', { name: 'Notes' }).getByRole('button', { name: 'Footnote' }).click();
+  await runTool(shell(), 'Footnote');
   await shell().keyboard.type('The room is booked from 9.');
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
     .toContain('for a few days.[^1]\n\n## Agenda\n\n- Arrive on the 12th\n- Plan on the 13th[^2]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: The room is booked from 9.');
@@ -562,14 +543,12 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-footnotes.png') }); }
 
   // In Word they sit at the foot of the page; opened again, they come back as they were.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief with notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief with notes.md')) ? fs.readFileSync(file('Work/Brief with notes.md'), 'utf8') : ''))
     .toContain('- Arrive on the 12th[^2]\n- Plan on the 13th[^3]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: Flights land at 7.\n\n[^3]: The room is booked from 9.');
@@ -609,14 +588,12 @@ test('an equation is typed as LaTeX between dollar signs, shown as maths, and go
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-equations.png') }); }
 
   // In Word they are its own maths; opened again, they come back as LaTeX.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief with maths.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief with maths.md')) ? fs.readFileSync(file('Work/Brief with maths.md'), 'utf8') : ''))
     .toContain('$$\n\\frac{a+b}{2}\n$$');
@@ -627,9 +604,8 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'reviewed.docx'));
   await expect(shell().getByRole('status').filter({ hasText: 'Opened reviewed.docx as a document, with its comment.' })).toBeVisible();
   // What Priya removed and added in Word are suggestions here, to accept or reject.
@@ -647,16 +623,14 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   fs.writeFileSync(keptAt, JSON.stringify([...first, { id: 'r1', quote: 'harbour hotel', text: 'Per night, yes.', by: 'you', whenMs: 1796119260000, resolved: false, replyTo: first[0]!.id }]));
 
   // Back to Word: the suggestions are tracked changes again.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
   // Opened once more, the round trip kept them (the Word parts themselves are checked in docx.rs's tests).
   const exports = path.join(userData, 'workspace', 'Exports');
   const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const again = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await again).setFiles({ name: 'Back again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Back again.md')) ? fs.readFileSync(file('Work/Back again.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
   // Her comment went to Word with the suggestions, around the same words, and came back with the reply under it.
@@ -702,10 +676,11 @@ test('asked to, Mobius shows a document beside the work, and it stays as the per
   await expect(piece).not.toHaveAttribute('data-mobius', /.*/);
 });
 
-test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, and leaving the table goes back', async () => {
+test('with the new look off, the top bar’s tabs: View swaps the tools, a table brings the Table tab, and leaving the table goes back', async () => {
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'New document', exact: true }).click();
   await expect(page()).toBeVisible();
+  await runTool(shell(), 'New look');
   const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
   const format = shell().getByRole('toolbar', { name: 'Format' });
   // Home first, then View; Undo and Redo are pinned at the tools' start in every tab.
@@ -724,8 +699,12 @@ test('the top bar’s tabs: View swaps the tools, a table brings the Table tab, 
   await expect(format.getByRole('button', { name: 'Bold' })).toBeVisible();
   // A table: the Table tab comes after a divider and is chosen, with its rows and columns as buttons.
   await page().click();
+  await expect(page()).toBeFocused();
+  // The editor puts its selection back a moment after it takes the keyboard: the title was still chosen in it.
+  await shell().waitForTimeout(100);
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('Before the table');
+  await expect(page()).toContainText('Before the table');
   await format.getByRole('button', { name: 'Table' }).click();
   await expect(page().locator('table')).toHaveCount(1);
   const table = tabs.getByRole('tab', { name: 'Table' });
@@ -760,22 +739,19 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await expect(page()).toContainText('We have been talking');
   // The title is centred from the toolbar: a comment on the line above it in the file, and Word keeps it centred.
   await page().locator('h1').click();
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Left' }).click();
-  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitemcheckbox', { name: 'Center' }).click();
+  await runTool(shell(), 'Align center');
   await expect(page().locator('h1')).toHaveCSS('text-align', 'center');
-  await expect(shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Center' })).toBeVisible();
   const CENTRED = `<!-- align: center -->\n${BRIEF}`;
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe(CENTRED);
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
   expect(word.subarray(0, 2).toString()).toBe('PK');
 
   // Opened again from Word: a new document in the folder open now, named after the file.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief from Word.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   // The page is made with its title and filled just after: wait for the words, not only the file.
   await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(CENTRED);
@@ -793,8 +769,7 @@ test('a table of contents lists the headings as links, and a click on one goes t
   await page().getByText('Contents below.').click();
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');
-  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
-  await shell().getByRole('group', { name: 'Blocks' }).getByRole('button', { name: 'Table of contents' }).click();
+  await runTool(shell(), 'Table of contents');
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- [Why we are going](#why-we-are-going)\n- [Agenda](#agenda)');
   await page().getByRole('link', { name: 'Agenda' }).click();
   await expect.poll(() => page().evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Agenda');
@@ -812,28 +787,24 @@ test("words take a font, a size and a colour from the toolbar, kept in the file 
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('Then ');
   // Chosen with nothing selected, the look goes on what is typed next, as in Word.
-  const bar = shell().getByRole('toolbar', { name: 'Format' });
-  await bar.getByRole('button', { name: /^Font:/ }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Georgia' }).or(shell().getByRole('menuitem', { name: 'Georgia' })).click();
-  await bar.getByRole('button', { name: /^Size:/ }).click();
-  await shell().getByRole('menuitemcheckbox', { name: '14', exact: true }).or(shell().getByRole('menuitem', { name: '14', exact: true })).click();
-  await bar.getByRole('button', { name: /^Text colour:/ }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Dark red' }).or(shell().getByRole('menuitem', { name: 'Dark red' })).click();
+  await runTool(shell(), 'Georgia');
+  await runTool(shell(), '14 point');
   await shell().keyboard.type('arrive early');
+  for (let i = 0; i < 'arrive early'.length; i++) await shell().keyboard.press('Shift+ArrowLeft');
+  await shell().getByRole('toolbar', { name: 'Chosen words' }).getByRole('button', { name: 'Text color' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Dark red' }).click();
   const span = '<span style="color:#c00000; font-family:Georgia; font-size:14pt">arrive early</span>';
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain(`Then ${span}`);
   await expect(page().locator('.doc-words-look')).toHaveText('arrive early');
-  await expect(bar.getByRole('button', { name: 'Font: Georgia' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-words-look.png') }); }
 
   // Out to Word and back: the same look on the same words.
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles({ name: 'Brief back.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
 });
@@ -899,9 +870,8 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
 
 test('a Word table keeps its own column widths and table style in Docs, and goes back to Word in them', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'costs-table.docx'));
   const look = /<!-- table: widths (\d+) (\d+) (\d+); style LightGrid-Accent1 -->\n\| Item/;
   // Every page in Docs, read together (the file is named by the Word file's own title).
@@ -919,24 +889,21 @@ test('a Word table keeps its own column widths and table style in Docs, and goes
   await shell().keyboard.press('End');
   await shell().keyboard.type(' and desks');
   await expect.poll(() => pages().filter((p) => p.includes('Chairs and desks') && look.test(p)).length).toBe(1);
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
   const exports = path.join(userData, 'workspace', 'Exports');
   const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const again = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await again).setFiles({ name: 'Costs again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => p.includes('Chairs and desks') && look.test(p)).length).toBe(2);
 });
 
 test('a Word list keeps its letters and goes on counting after a paragraph, in Docs and back in Word', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   // Made with python-docx: Word's own List Number style, counting A., B. and going on to C. after a paragraph.
   await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'opening-steps.docx'));
   const first = /<!-- list: A\.[^\n]* -->\n1\. Check the doors\n2\. Count the till/;
@@ -967,24 +934,21 @@ test('a Word list keeps its letters and goes on counting after a paragraph, in D
   await shell().keyboard.press('Enter');
   await shell().keyboard.type('Open the till');
   await expect.poll(() => pages().filter((p) => /\n5\. Open the till/.test(p) && later.test(p)).length).toBe(1);
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
   const exports = path.join(userData, 'workspace', 'Exports');
   const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const again = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await again).setFiles({ name: 'Opening again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => first.test(p) && later.test(p) && /\n5\. Open the till/.test(p)).length).toBe(2);
 });
 
 test('a Word file’s sections come through: landscape pages and columns show as section breaks in Docs and go back to Word', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   // Made with python-docx: upright pages, then landscape ones, upright again, then two columns on the same page.
   await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'report-sections.docx'));
   const sections = /below\.\n\n<!-- section break: landscape -->\n\nA wide table[^\n]*\n\n<!-- section break -->\n\nBack to upright[^\n]*\n\n<!-- section break: continuous; 2 columns -->\n\nShort notes/;
@@ -1005,32 +969,27 @@ test('a Word file’s sections come through: landscape pages and columns show as
     })).toContain('Short notes');
   }).toPass({ timeout: 10_000 });
   await shell().keyboard.press('End');
-  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
-  await shell().getByRole('button', { name: 'Section break' }).click();
-  await shell().getByRole('menuitem', { name: 'Landscape pages from here' }).click();
+  await runTool(shell(), 'Landscape pages from here');
   await shell().keyboard.type('An appendix on its side.');
   const added = /Short notes[^\n]*\n\n<!-- section break: landscape -->\n\nAn appendix on its side\./;
   await expect.poll(() => pages().filter((p) => sections.test(p) && added.test(p)).length).toBe(1);
 
   // To Word and in again: every section came back.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
   const exports = path.join(userData, 'workspace', 'Exports');
   const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const again = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await again).setFiles({ name: 'Report again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => sections.test(p) && added.test(p)).length).toBe(2);
 });
 
 test('a Word table keeps its row shading and lines: shaded rows in Docs, and the same in Word again', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   // Made with python-docx: a dark header row, a pale South row and a green Total, with lines across only.
   await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'sales-shaded.docx'));
   const look = /<!-- table: fills 1F4E79 - EDF2F9 E2EFD9; borders rows -->\n\| Region/;
@@ -1048,15 +1007,13 @@ test('a Word table keeps its row shading and lines: shaded rows in Docs, and the
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-table-shading.png') });
 
   // To Word and in again: the same fills and lines.
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
   const exports = path.join(userData, 'workspace', 'Exports');
   const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   const again = shell().waitForEvent('filechooser');
-  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await runTool(shell(), 'Open a Word file…');
   await (await again).setFiles({ name: 'Sales again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(2);
 });
@@ -1069,8 +1026,7 @@ test('a word goal shows the count against it under the title, fills toward it, a
   const count = page().locator('.doc-meta-count');
   await expect(count).toHaveText(/^\d+ words$/);
   const words = Number((await count.textContent())!.split(' ')[0]);
-  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Review', exact: true }).click();
-  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await runTool(shell(), 'Word goal…');
   const dialog = shell().getByRole('dialog', { name: 'Word goal' });
   await dialog.getByRole('textbox', { name: 'Words' }).fill('100');
   await dialog.getByRole('button', { name: 'Set goal' }).click();
@@ -1078,12 +1034,12 @@ test('a word goal shows the count against it under the title, fills toward it, a
   await expect(count).toHaveAttribute('data-goal', 'under');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-goal.png') });
   // Met: a goal under the count.
-  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await runTool(shell(), 'Word goal…');
   await dialog.getByRole('textbox', { name: 'Words' }).fill(String(words - 1));
   await dialog.getByRole('button', { name: 'Set goal' }).click();
   await expect(count).toHaveAttribute('data-goal', 'met');
   // Remove goal puts the plain count back.
-  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await runTool(shell(), 'Word goal…');
   await dialog.getByRole('button', { name: 'Remove goal' }).click();
   await expect(count).toHaveText(`${words} words`);
   await expect(count).not.toHaveAttribute('data-goal');
@@ -1099,7 +1055,7 @@ test('a drawing (SVG) shows when its document is opened, and goes to Word as a p
   const picture = page().getByRole('img', { name: 'The site' });
   await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
   if (process.env.MOBIUS_SCREENS) { await picture.scrollIntoViewIfNeeded(); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-svg.png') }); }
-  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await barShare(shell()).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx')).toString('latin1')).toContain('word/media/image1.png');

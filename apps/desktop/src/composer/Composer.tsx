@@ -62,9 +62,15 @@ type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: Mode
 /** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result shows on Home. */
 export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
+/** What Home's message box keeps under +. */
+type Put = 'mode' | 'model' | 'speaker';
+
 export interface ComposerProps {
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
   offerBackground?: boolean;
+  /** Home's message box: +, the permission, Talk, Dictate and Send. What is chosen now and then (mode, model, this
+   *  computer, speaking aloud) is under +, and stands in the row only once it is brought out or set differently. */
+  tidy?: boolean;
   /** In an empty conversation: where three starters go, as plain text under the greeting, instead of chips here. */
   startersIn?: HTMLElement | null;
   /** How the ideas show where they are placed: centred chips (an empty chat), or rows of the panel's Actions list. */
@@ -142,7 +148,7 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, lastModel, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, tidy = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -717,6 +723,16 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     watch.observe(row);
     return () => watch.disconnect();
   }, [bestFit, pillName, effortLabel, permission.name, modeInfo.name]);
+  // Home's row holds little (tidy): a choice brought out from + stands in the row from then on, with its menu open.
+  const [brought, setBrought] = useState<ReadonlySet<Put>>(() => new Set());
+  const [opening, setOpening] = useState<Put | null>(null);
+  const bring = (what: Put) => { setBrought((was) => new Set(was).add(what)); setOpening(what); };
+  useEffect(() => {
+    if (!opening) return;
+    setOpening(null);
+    formRef.current?.querySelector<HTMLElement>({ mode: '[data-put="mode"] button', model: '.pill-model', speaker: '.composer-speaker' }[opening])?.click();
+  }, [opening, formRef]);
+  const inRow = (what: Put, set: boolean) => !tidy || set || brought.has(what);
   const shown = models.state === 'ready' ? filterCatalog(models.catalog.groups, find) : [];
 
   return (
@@ -906,6 +922,13 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
                   </button>
                 )}
+                {tidy && <>
+                  <p className="popmenu-heading" aria-hidden="true">This chat</p>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={busy} title={`${modeInfo.hint}. Shift+Tab in the message box changes it.`} onClick={() => { close(); bring('mode'); }}><span>Mode</span><span className="model-effort-value">{modeInfo.name}</span>{ARROW}</button>
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" disabled={!configured || busy} onClick={() => { close(); bring('model'); }}><span>Model</span><span className="model-effort-value">{modelShown === 'Model' ? '' : modelShown}</span>{ARROW}</button>
+                  {canUseComputer() && <button type="button" role="menuitemcheckbox" aria-checked={preferences.value.computerUse} className="popmenu-item popmenu-checkable" title="Mobius can see and use other programs on this computer. Sending, paying or deleting still asks." onClick={() => { close(); void preferences.set({ computerUse: !preferences.value.computerUse }); }}><Check on={preferences.value.computerUse} /><span>Use this computer</span></button>}
+                  <button type="button" role="menuitem" className="popmenu-item popmenu-arrow" onClick={() => { close(); bring('speaker'); }}><span>Speak out loud</span>{ARROW}</button>
+                </>}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-arrow popmenu-separated" onClick={() => { close(); onOpenSettings('safety'); }}>
                   <span>Apps Mobius can use</span>{ARROW}
                 </button>
@@ -921,7 +944,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
             )}
           </PopMenu>
           {/* Mode and Permission are the shared ChoiceMenu; the wrapper keeps the composer row's layout rules. */}
-          <span className="popmenu">
+          {inRow('mode', modeInfo.id !== 'agent') && <span className="popmenu" data-put="mode">
             <ChoiceMenu
               label="Mode"
               value={modeInfo.id}
@@ -930,7 +953,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               footer={[{ label: 'Next mode', keys: 'Shift+Tab', run: () => setMode(nextChatMode(mode, surface?.app)) }]}
               trigger={<button type="button" className="pill pill-compact" aria-label={`Mode: ${modeInfo.name}`} disabled={busy} title={`Mode: ${modeInfo.name}. ${modeInfo.hint}. Shift+Tab in the message box changes it.`}><span className="pill-text">{modeInfo.name}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
-          </span>
+          </span>}
           {/* Research mode: how deep and where Mobius looks, as Perplexity's focus (kept for the next question). */}
           {modeInfo.id === 'research' && (
             <>
@@ -967,7 +990,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this chat: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
-          <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>
+          {inRow('model', false) && <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>
             {(close) => (
               <div className="model-menu">
                 <input type="search" className="model-find" aria-label="Find a model" placeholder="Find a model" value={find} autoFocus onChange={(event) => setFind(event.target.value)} />
@@ -1010,13 +1033,13 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                 )}
               </div>
             )}
-          </PopMenu>
+          </PopMenu>}
         </div>
         <div className="composer-actions">
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {canUseComputer() && (
+          {canUseComputer() && (!tidy || preferences.value.computerUse) && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>
@@ -1030,7 +1053,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
-          <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />
+          {inRow('speaker', false) && <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />}
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}
           {busy && !(onAnswer && draft.trim()) ? (
             <button type="button" className="round stop" aria-label="Stop" title="Stop" onClick={onStop}>

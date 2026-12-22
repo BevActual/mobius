@@ -19,6 +19,7 @@ import { trayShown, type TrayShown } from './tray';
 import { ChatPanel } from './ChatPanel';
 import { morphOut, switchIn, useMorphIn } from './motion';
 import { ConversationSidebar, type SideMode } from './ConversationSidebar';
+import { HomeBar } from './HomeBar';
 import { ActivityPage, ActivitySidebar, activitySub, useActivityFeed } from './ActivityApp';
 import { AgentPage, agentWhen, useSchedules, type AgentView } from './AgentPage';
 import { useBookmarks } from './useBookmarks';
@@ -125,7 +126,9 @@ import { ASSIGN_EVENT, setAssignAgents, type Assignment } from './assign';
 import { START_BRANCH_EVENT } from './code-branch';
 import { ABILITY_ITEM, abilityAsk, jobSteps, markSaved } from './ability-offer';
 import { AskHere, inlineAnswer, pickedNow, plainAnswer, type Picked } from './AskHere';
-import { hereOf } from './surface';
+import { hereOf, withSelection } from './surface';
+import { NEW_LOOK_APPS, setNewLook, useNewLook } from './new-look';
+import { AskBox, type AskOffer } from './AskBox';
 import { itemChatFor, useItemChats } from './itemChats';
 import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
@@ -163,7 +166,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { DiscardWhy } from './DiscardWhy';
-import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, OneBarTools, oneBarNow, findTools, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
@@ -174,7 +177,7 @@ import type { HubFilter } from './search-hub';
 import { activityOf, appOfTool, appOfTurn } from './activity';
 import { WorkingPill } from './WorkingPill';
 import { usePauseOnTyping } from './pauseOnTyping';
-import { findInSources, sourceCommands } from './launcher-sources';
+import { findInSources, sourceCommands, useLauncherSource } from './launcher-sources';
 import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher';
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
@@ -315,6 +318,17 @@ const entryItems = (entries: MenuEntry[], prefix: string): MenuItem[] => entries
   { kind: 'item', id: `${prefix}-${i}`, label: e.label, run: e.run, ...(e.keys ? { keys: e.keys } : {}), ...(e.disabled ? { disabled: true } : {}), ...(e.checked !== undefined ? { checked: e.checked } : {}) },
 ]);
 
+/** A menu's rows as the one-row bar lists them (the file name's menu, and Ctrl+K). */
+const moreEntries = (items: readonly MenuItem[]): MenuEntry[] => {
+  let line = false;
+  return items.flatMap((i) => {
+    if (i.kind === 'separator') { line = true; return []; }
+    const row: MenuEntry = { label: i.label, run: i.run, ...(i.keys ? { keys: describeCombo(i.keys, window.mobius.platform) } : {}), ...(i.disabled ? { disabled: true } : {}), ...(i.checked !== undefined ? { checked: i.checked } : {}), ...(line ? { separated: true } : {}) };
+    line = false;
+    return [row];
+  });
+};
+
 /** The shell's menus with the open app's own commands in its menu (`AppMenu`). */
 function withAppMenu(base: Menu[], own: AppMenuState | null): Menu[] {
   if (!own) return base;
@@ -350,6 +364,7 @@ function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | n
       {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
     </div>
     <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
+      {toggle('New look', s.newLook, d.toggleNewLook, 'One row of tools, Ask in a small box and comments beside their words')}
       {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
       {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
     </div>
@@ -375,6 +390,7 @@ export function App() {
   const [agentView, setAgentView] = useState<AgentView | null>(null);
   const [agentRun, setAgentRun] = useState<{ bot: string; text: string } | null>(null);
   const appearance = useAppearance();
+  const newLook = useNewLook();
   const downloads = useDownloads();
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
@@ -1271,7 +1287,8 @@ export function App() {
   // In Docs, Notes and Sheets with something open, the open work at the left is how you go between files: their own
   // list starts tucked away (two lists stacked squeezed each other at 1300 px), and "All documents" at the foot of the
   // open work brings it back. Mail, Calendar and Tasks keep theirs: there the list is the work.
-  const tucked = (id: string): boolean => workBeside && ((id === 'docs' && Boolean(docs.page)) || (id === 'notes' && Boolean(notes.page)) || (id === 'sheets' && Boolean(sheets.data)));
+  // On the one-row bar the open work is one row of icons, so the list has the rest of the panel and stays.
+  const tucked = (id: string): boolean => workBeside && !(newLook && NEW_LOOK_APPS.has(id as AppId)) && ((id === 'docs' && Boolean(docs.page)) || (id === 'notes' && Boolean(notes.page)) || (id === 'sheets' && Boolean(sheets.data)));
   const [listAsked, setListAsked] = useState(0);
   const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || workBeside) ? false : tucked(id) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   const tuckedNow = { docs: tucked('docs'), notes: tucked('notes'), sheets: tucked('sheets') };
@@ -2097,12 +2114,12 @@ export function App() {
       else if (action === 'find' && app === 'browser') { claim(); openFind(); }
       else if (action === 'splitView') { claim(); toggleSplit(); }
       else if (action === 'littleMobius') { claim(); toggleMini(); }
-      // New (Cmd-N, Ctrl-N elsewhere) is fixed too: it presses the open sidebar's New, whatever that makes there.
+      // New (Cmd-N, Ctrl-N elsewhere) is fixed too: it presses the open left panel's New, or the one-row bar's, whatever that makes there.
       else if (action === null && (press.ctrl || press.meta) && !press.alt && !press.shift && press.code === 'KeyN') {
         // The app's own panel, in the pane being worked in when two apps are side by side.
         const within: ParentNode = document.activeElement?.closest('.pane') ?? document;
         const NEW = '.app-side .side-new > .side-new-row, .app-side .app-side-new';
-        const create = within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW);
+        const create = within.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>(NEW) ?? document.querySelector<HTMLButtonElement>('.one-group[data-new] > .one-tool');
         if (create && !create.disabled) { claim(); create.click(); }
         // Calendar's New event is in its tool row, not its panel: the key makes one all the same.
         else if (!create && app === 'calendar') { claim(); setEventToken((n) => n + 1); }
@@ -2725,7 +2742,7 @@ export function App() {
     apps: APPS.filter((a) => isListed(a) && isAvailable(a.id)),
     keys: bindings,
     state: {
-      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', glow: look === 'glow',
+      commenting, split, canSplit: !narrow, miniOpen, todayBeside: openPieces.some((p) => p.kind === 'calendar.day'), trefoil: look === 'trefoil', newLook, glow: look === 'glow',
       zoom: appearance.value.zoom,
       browser: { hasPage: active !== undefined && /^https?:/.test(active.url), canBack: active?.canGoBack ?? false, canForward: active?.canGoForward ?? false, bookmarked: saved, pinned: pagePinned },
       notes: { hasPage: notes.page !== null, locked: notes.lock && notes.page && notes.lock.path === notes.page.path ? notes.lock.state : null, anyOpenLocked: notes.lock?.state === 'open', pinned: notes.page !== null && pinnedNotes.has(notes.page.path), changed: notes.page !== null && turnMarks.notes.has(notes.page.path), checkedLast: checkedLastOn, sort: notesSort, isTemplate: isTemplate(notes.page?.path), templates: noteTemplates(notes.notebooks) },
@@ -2749,6 +2766,7 @@ export function App() {
       toggleComments: () => setCommenting((on) => !on),
       toggleSplit,
       toggleMini,
+      toggleNewLook: () => setNewLook(!newLook),
       toggleTrefoil: () => setWorkingLook(look === 'trefoil' ? 'matrix' : 'trefoil'),
       toggleGlow: () => setWorkingLook(look === 'glow' ? 'matrix' : 'glow'),
       toggleTodayBeside: () => { if (openPieces.some((p) => p.kind === 'calendar.day')) putAway('calendar.day', 'today'); else showPiece('calendar.day', 'today'); },
@@ -3130,6 +3148,27 @@ export function App() {
     void conversation.send(action === 'summarise' ? 'Summarise the attached text from this page in a few lines.' : 'Explain the attached text from this page in plain words.', [item]);
   };
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
+  /** A new thread kept in a space, and open. */
+  const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
+  const onOneBar = newLook && NEW_LOOK_APPS.has(app) && !settingsOpen && !split && other === null;
+  // The open app's own tools, by name (the one-row bar shows only a few of them).
+  useLauncherSource({ app: onOneBar ? app : 'agent', find: (query) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []) });
+  /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */
+  const askFromBox = (question: string, words: string | null) => {
+    const here = hereOf(surface);
+    void conversation.send(question, here ? [words ? withSelection(here.item, words) : here.item] : []);
+  };
+  const askOffers = (words: string | null): AskOffer[] => {
+    // Every other app offers what Mobius's panel offers for what is open, asked and answered in the box.
+    if (app !== 'docs') return suggestionsFor(surface).filter((s) => !isStarter(s) && !s.box).slice(0, 4).map((s) => ({ label: s.label, run: () => {
+      const here = hereOf(surface);
+      void conversation.send(withSteps(s.label, s.prompt), s.attach && here ? [here.item] : []);
+    } }));
+    const tool = (label: string, id: WritingTool): AskOffer => ({ label, run: (w) => onWritingTool(id, w) });
+    return words
+      ? [tool('Make it shorter', 'shorter'), tool('Make it friendlier', 'friendlier'), tool('Check the spelling', 'proofread'), { label: 'Turn it into tasks', run: (w) => askFromBox(withSteps('Turn it into tasks', 'Turn the selected words into tasks: one task for each thing to do, in my task list. Do not change the document.'), w) }]
+      : [tool('Check the spelling', 'proofread'), tool('Make it shorter', 'shorter'), tool('Sum it up', 'summarise'), { label: 'What is missing?', run: () => askFromBox(withSteps('What is missing?', 'What is missing from this document, or unclear in it? A few short points. Do not change it.'), null) }];
+  };
   const onWritingTool = (tool: WritingTool, selection: string | null) => {
     const page = docs.page;
     if (!page) return;
@@ -3146,9 +3185,12 @@ export function App() {
       comment: `Answer this comment on "${title}" with comments.reply (page ${where}; its id is in brackets, or find it with comments.list):\n${selection ?? ''}\nIf it asks for a change, make it with files.edit and say in the reply what you changed.`,
     }[tool];
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
-    if (!shows('agent')) setChatOpen(true);
+    // On the one-row bar the steps show in the Ask box and the change in the page: the panel opens only when it has to.
+    if (!shows('agent') && (!onOneBar || !ready)) setChatOpen(true);
     if (!ready) { setIncoming({ token: Date.now(), item }); return; }
-    void conversation.send(prompt, [item]);
+    // In the Ask box the short name of what was asked is its title; the steps go with it.
+    const label = { proofread: 'Check the spelling', friendlier: 'Make it friendlier', shorter: 'Make it shorter', summarise: 'Sum it up', comment: 'Answer a comment' }[tool];
+    void conversation.send(onOneBar ? withSteps(label, prompt) : prompt, [item]);
   };
   /** Slides' Ask Mobius menu: a request about the deck; the slides it changes come back dashed to keep or discard. */
   const onSlidesTool = (tool: SlidesTool, slide: number) => {
@@ -3460,7 +3502,7 @@ export function App() {
       case 'code':
         return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
-        return <MailPage mail={mail} onDraftReply={onDraftReply} />;
+        return <MailPage mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
       case 'messages':
         return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
       case 'sheets':
@@ -3519,7 +3561,7 @@ export function App() {
                   more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
                     onForget={(id) => void conversation.remove(id)}
                     onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
-                    onNewThread={(pid) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(pid, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); }}
+                    onNewThread={threadIn}
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
                     onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
                     onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
@@ -3738,6 +3780,19 @@ export function App() {
         appControls: !settingsOpen,
         // Settings has no tools of its own: the title row only, with the Mobius button in it.
         plain: settingsOpen,
+        // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
+        ...(onOneBar ? {
+          one: {
+            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop}
+              panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
+              ready={settings?.configured === true && coreStatus === 'ready'}
+              setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
+            // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
+            name: homeMenu ? moreEntries(homeMenu.items) : [],
+            more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New Space…', run: () => setSpaceSheet('new') }] }] : [])],
+            panels: shellPanels,
+          },
+        } : {}),
         altKeys: window.mobius.platform !== 'darwin',
         // File, in the title row (macOS: in the system menu bar with the rest).
         ...(nativeMenus ? {} : { file: <MenuBar menus={[fileMenu]} compact={false} onOpenChange={setMenuOpen} /> }),
@@ -3749,7 +3804,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
@@ -3774,12 +3829,12 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} />
+          <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen ? <FilesCrumbs files={files} /> : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
@@ -3787,6 +3842,7 @@ export function App() {
           : inAgent ? (!settings?.configured ? 'No model connected' : ((c) => (c ? agoLabel(c.updated_ms, new Date()) : undefined))(conversation.list.find((c) => c.id === conversation.id)))
           : inNotes && notes.page ? <>{notes.page.path.split('/')[0]} · <span className="note-status" role="status" data-status={notes.status}>{notes.message || statusText(notes.status)}</span></>
           // Docs (marked, Docs' own line): the document's folder and whether it is saved, as Notes has it.
+          : onOneBar && inDocs && docs.page ? <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span>
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
@@ -3822,8 +3878,8 @@ export function App() {
           return home.length ? <MenuBar menus={home} compact label="App menu" button={home.length === 1 ? { name: home[0]!.label, title: `${home[0]!.label} commands` } : undefined} onOpenChange={setMenuOpen} /> : null;
         },
         edit: (command) => menuContext.do.edit(command),
-        // The Browser's Back and Forward stand where Undo and Redo would.
-        history: !inBrowser,
+        // The Browser's Back and Forward stand there; Home has nothing to take back.
+        history: !inBrowser && !(onOneBar && app !== 'docs'),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
@@ -3840,6 +3896,8 @@ export function App() {
     >
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
+        {onOneBar && !inAgent && <OneBarTools app={app} bare />}
+        {onOneBar && inAgent && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}

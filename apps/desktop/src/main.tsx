@@ -21,6 +21,7 @@ import './tokens.css';
 import './editor-base.css';
 import './styles.css';
 import './app-tiles.css';
+import './new-look.css';
 
 declare global {
   interface Window {

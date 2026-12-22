@@ -59,7 +59,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Driving the app from an agent](developers/driving-the-app.md) | The `mobius-drive` MCP server for Claude Code |
 | [Releases and updates](developers/releasing.md) | Packaging the installer, signing, and the in-app updater |
 | [Architecture decisions](adr/README.md) | Why Mobius is built the way it is (ADRs) |
-| [Design guide](design/guide.md) | The one guide to how Mobius looks and behaves: principles, the frame and panels, panel names, colour, type and density, shadows, Mobius, motion, and where each app's style stands |
+| [Interface guidelines](design/guide.md) | How Mobius looks, behaves and speaks: principles, setup and help, the frame, open work, layout, panels, colour, type, controls, Mobius, words, motion, a checklist, and what changed and why |
 | [Design pages](design/README.md) | Every design page, whether it is built yet, and which one wins when two disagree |
 | [Settings: Accounts and Back and Forward](design/settings-accounts.md) | The look of the Accounts page, an account's own page, and Settings' Back and Forward |
 | [Notes](design/notes.md) | The look of what Notes adds next: managing notebooks, the Trash, Ctrl+O, note links and Mobius citing notes |

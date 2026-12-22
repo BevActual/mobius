@@ -128,7 +128,7 @@
 .settings-page .settings-card .srow.usage-chart-row, .settings-page .settings-card .srow.usage-summary { display: block; }
 .usage-chart-row .srow-title { margin: 0 0 10px; }
 .usage-chart { display: flex; align-items: stretch; gap: 2px; height: 140px; }
-.usage-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; outline: none; border-radius: 4px; }
+.usage-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; outline: none; border-radius: var(--radius-small); }
 .usage-col:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent); }
 .usage-bar-track { flex: 1; width: 100%; max-width: 56px; display: flex; align-items: flex-end; border-bottom: 1px solid var(--hairline); }
 .usage-bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); transition: height var(--dur-med) var(--ease); }
@@ -182,8 +182,8 @@
 
 /* Loading: placeholder bars, not "Loading…" text or a spinner. */
 .settings-placeholder { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; width: 100%; }
-.settings-placeholder-bar { display: block; height: 10px; border-radius: 3px; background: var(--field); }
-.settings-pending { display: inline-block; width: 72px; height: 10px; border-radius: 3px; background: var(--field); vertical-align: middle; }
+.settings-placeholder-bar { display: block; height: 10px; border-radius: var(--radius-small); background: var(--field); }
+.settings-pending { display: inline-block; width: 72px; height: 10px; border-radius: var(--radius-small); background: var(--field); vertical-align: middle; }
 
 /* First run: the model choice under the welcome (ChatPanel). */
 .first-run-models { display: grid; gap: var(--sp-3); width: 100%; max-width: 420px; margin: 0 auto; padding: 0 var(--sp-4) var(--sp-4); box-sizing: border-box; }
@@ -287,9 +287,9 @@
 .settings-page .theme-tiles { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .settings-page .theme-tile { position: relative; display: grid; justify-items: center; gap: 6px; cursor: pointer; }
 .settings-page .theme-tile input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: 8px; box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
-.theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: 3px; }
-.theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: 3px; }
+.theme-pic { position: relative; display: flex; gap: 3px; width: 112px; height: 72px; padding: 6px; border-radius: var(--radius-panel); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.theme-pic-side { flex: 0 0 26px; display: grid; align-content: start; gap: 4px; padding: 5px 4px; border-radius: var(--radius-small); }
+.theme-pic-page { flex: 1 1 auto; display: grid; align-content: start; gap: 4px; padding: 6px 6px; border-radius: var(--radius-small); }
 .theme-pic i { display: block; height: 2px; border-radius: 1px; opacity: 0.55; }
 .theme-pic-page i:first-child { width: 60%; opacity: 0.85; }
 .theme-pic-page i:last-child { width: 80%; }
@@ -312,9 +312,9 @@
 
 /* Settings › Sync: the recovery key, in its groups of four, to read out or write down. */
 .sync-recovery-key { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; user-select: all; }
-.sync-recovery-key code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 14px; letter-spacing: 0.04em; padding: 3px 6px; border-radius: 6px; background: var(--soft); }
+.sync-recovery-key code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 14px; letter-spacing: 0.04em; padding: 3px 6px; border-radius: var(--radius-control); background: var(--soft); }
 .sync-share-link { margin: 4px 0 8px; user-select: all; word-break: break-all; }
-.sync-share-link code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; padding: 4px 6px; border-radius: 6px; background: var(--soft); display: block; }
+.sync-share-link code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; padding: 4px 6px; border-radius: var(--radius-control); background: var(--soft); display: block; }
 .sync-shares, .sync-members { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .sync-shares li { display: flex; flex-direction: column; gap: 4px; }
 .sync-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

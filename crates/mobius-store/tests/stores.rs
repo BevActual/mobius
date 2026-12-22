@@ -34,7 +34,7 @@ fn appearance_refuses_every_bad_value_whole_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = appearance::open(dir.path().join("a.json"));
     for bad in [
-        json!({ "theme": "purple" }), json!({ "zoom": 0.74 }), json!({ "zoom": 1.51 }), json!({ "zoom": "1" }), json!({ "zoom": null }),
+        json!({ "theme": "purple" }), json!({ "zoom": 0.74 }), json!({ "zoom": 2.01 }), json!({ "zoom": "1" }), json!({ "zoom": null }),
         json!({ "chatTextScale": 0.84 }), json!({ "chatTextScale": 1.41 }), json!({ "leftWidth": 300 }),
         json!({ "rightWidth": 299 }), json!({ "rightWidth": 641 }), json!({ "rightWidth": "400" }), json!({ "rightSidebar": "hidden" }), json!({ "sidebarApps": [] }), json!({ "sidebarApps": ["agent", "agent"] }), json!({ "sidebarApps": ["code"] }), json!({ "sidebarApps": "agent" }), json!({ "favourites": [{ "kind": "site", "id": "x", "title": "x" }] }), json!({ "clippingsPage": "Work/Reading" }), json!({ "clippingsPage": 3 }), json!({ "favourites": [{ "kind": "note", "id": "", "title": "x" }] }),
         json!({ "keyHints": "yes" }), json!({ "density": 1 }), json!([1]), json!("x"), json!(null), json!({}), json!({ "unknown": 1 }),
@@ -43,7 +43,7 @@ fn appearance_refuses_every_bad_value_whole_and_changes_nothing() {
         assert!(!a.set(&bad), "{bad}");
     }
     assert_eq!(a.get(), appearance::defaults(), "nothing leaked through a refused change");
-    for good in [json!({ "zoom": 0.75 }), json!({ "zoom": 1.5 }), json!({ "rightWidth": 300 }), json!({ "rightWidth": 640 })] {
+    for good in [json!({ "zoom": 0.75 }), json!({ "zoom": 2 }), json!({ "rightWidth": 300 }), json!({ "rightWidth": 640 })] {
         assert!(a.set(&good), "{good}");
     }
 }

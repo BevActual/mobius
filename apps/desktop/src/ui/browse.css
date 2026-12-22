@@ -22,7 +22,7 @@
 .ui-preview-toggle, .ui-preview-raw {
   display: inline-grid; place-items: center; flex: none; height: var(--letter-size); min-width: var(--letter-size); padding: 0 calc(var(--sp-1) / 2);
   border: var(--hairline-w) solid var(--line-strong); border-radius: var(--radius-small); background: transparent; color: var(--muted);
-  font: var(--fw-semibold) var(--fs-xs) / 1 var(--font-sans); cursor: default;
+  font: var(--fw-semibold) var(--fs-xs) / 1 var(--font); cursor: default;
 }
 .ui-preview-toggle svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linejoin: round; }
 :is(.ui-preview-toggle, .ui-preview-raw):hover { background: color-mix(in srgb, var(--sel) 50%, transparent); color: var(--ink); }

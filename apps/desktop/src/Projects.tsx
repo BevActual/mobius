@@ -4,7 +4,7 @@ import { conversationIdFor, type Bot, type ConversationInfo, type Message, type 
 import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ContextMenu } from './ContextMenu';
-import { PointMenu, ToolbarControls } from './ui';
+import { PointMenu, ToolbarControls, useOneBar } from './ui';
 import { progressOf, projectThreads, ruleApps, threadLine } from './projects-view';
 import './projects.css';
 import type { WikiIncoming } from './Wiki';
@@ -232,6 +232,8 @@ export function SideThreads({ projects, conversation, bots, onOpen }: { projects
 
 /** New thread in the tool row while a space's Home shows. */
 function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThread: () => void }) {
+  // The one-row bar has New thread itself (HomeBar).
+  if (useOneBar()) return null;
   return (
     <ToolbarControls label="Space">
       <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>

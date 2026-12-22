@@ -177,26 +177,26 @@
 /* A tab's ⋯ shows on hover or focus, with the same choices as its right-click menu. */
 .sheet-tab-wrap { position: relative; display: inline-flex; align-items: center; }
 .sheet-page .sheet-tab-wrap .sheet-tab { padding-right: 26px; }
-.sheet-tab-more { display: none; position: absolute; right: 4px; width: 18px; height: 18px; place-items: center; padding: 0; border: 0; border-radius: 4px; background: var(--paper); color: var(--muted); cursor: pointer; }
+.sheet-tab-more { display: none; position: absolute; right: 4px; width: 18px; height: 18px; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: var(--paper); color: var(--muted); cursor: pointer; }
 .sheet-tab-more svg { width: 14px; height: 14px; fill: currentColor; }
 .sheet-tab-wrap:hover .sheet-tab-more, .sheet-tab-wrap:focus-within .sheet-tab-more { display: grid; }
 .sheet-tab-more:hover { background: var(--soft); color: var(--ink); }
 
 /* Filter on the header row (Excel's AutoFilter): a funnel at the right of each header cell, filled while filtered. */
 .sheet-page .sheet-table td:has(> .sheet-filter-btn) { padding-right: 26px; }
-.sheet-page .sheet-filter-btn { position: absolute; top: 50%; right: 3px; width: 20px; height: 20px; padding: 0; transform: translateY(-50%); border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: default; display: inline-grid; place-items: center; }
+.sheet-page .sheet-filter-btn { position: absolute; top: 50%; right: 3px; width: 20px; height: 20px; padding: 0; transform: translateY(-50%); border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); cursor: default; display: inline-grid; place-items: center; }
 .sheet-page .sheet-filter-btn:hover { background: var(--sel); color: var(--ink); }
 .sheet-page .sheet-filter-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .sheet-page .sheet-filter-btn[data-active] { color: var(--ink); }
 .sheet-page .sheet-filter-btn[data-active] svg { fill: currentColor; }
 .sheet-page .sheet-filter-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border-bottom: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-sm); }
 .sheet-page .sheet-filter-note svg { width: 14px; height: 14px; fill: currentColor; }
-.sheet-filter-pop { position: fixed; z-index: 60; width: 260px; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel, 10px); background: var(--panel); box-shadow: var(--shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18)); font-size: var(--fs-sm); }
+.sheet-filter-pop { position: fixed; z-index: 60; width: 260px; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--panel); box-shadow: var(--shadow-2); font-size: var(--fs-sm); }
 .sheet-filter-sorts { display: flex; gap: var(--sp-1); }
 .sheet-filter-sorts .btn { flex: 1; }
 .sheet-filter-search { height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
 .sheet-filter-list { max-height: 240px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-.sheet-filter-list label { display: flex; align-items: center; gap: var(--sp-2); padding: 3px var(--sp-1); border-radius: 4px; }
+.sheet-filter-list label { display: flex; align-items: center; gap: var(--sp-2); padding: 3px var(--sp-1); border-radius: var(--radius-small); }
 .sheet-filter-list label:hover { background: var(--sel); }
 .sheet-filter-none { padding: var(--sp-1); color: var(--muted); }
 .sheet-filter-bar { display: flex; align-items: center; gap: var(--sp-1); }
@@ -239,12 +239,12 @@ body:has(.ask-here) .sheet-selection { display: none; }
 /* Data validation: a checkbox cell shows a box to tick, a dropdown cell its value as a chip with a list button. */
 .sheet-page .sheet-check { display: block; margin: 0 auto; width: 14px; height: 14px; accent-color: var(--ink); cursor: default; }
 .sheet-page .sheet-pick { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.sheet-page .sheet-pick-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 7px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 8%, transparent); line-height: 18px; }
+.sheet-page .sheet-pick-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 7px; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 8%, transparent); line-height: 18px; }
 .sheet-page .sheet-pick[data-off] .sheet-pick-chip { background: none; border: 1px dashed var(--red); line-height: 16px; }
-.sheet-page .sheet-pick-btn { margin-left: auto; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); display: inline-grid; place-items: center; cursor: default; }
+.sheet-page .sheet-pick-btn { margin-left: auto; flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); display: inline-grid; place-items: center; cursor: default; }
 .sheet-page .sheet-pick-btn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .sheet-page .sheet-pick-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
-.sheet-pick-choices { width: 100%; min-height: 10em; box-sizing: border-box; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: var(--fs-sm) var(--font-sans, inherit); resize: vertical; }
+.sheet-pick-choices { width: 100%; min-height: 10em; box-sizing: border-box; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: var(--fs-sm) var(--font); resize: vertical; }
 .sheet-pick-note { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-xs); }
 
 /* Print or save as PDF: only the used cells, as a table, the header row on every page. */

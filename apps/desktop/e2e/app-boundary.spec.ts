@@ -39,7 +39,7 @@ test('an app that cannot draw says so in its own place, and the rest of Mobius w
   const stopped = shell.getByRole('alert').filter({ hasText: 'Sheets ran into a problem' });
   await expect(stopped).toBeVisible();
   // Everything around it is still there, and other apps open.
-  await expect(shell.locator('.strip-left .go-button')).toBeVisible();
+  await expect(shell.locator('.go-button')).toBeVisible();
   await goTo(shell, 'Tasks');
   await expect(stopped).toHaveCount(0);
   await expect(shell.locator('.tasks-page')).toBeVisible();
@@ -74,6 +74,6 @@ test('when the frame itself cannot draw, the window offers to reload instead of 
   await stopped.getByRole('button', { name: 'Reload window' }).click();
   // Reloaded, the break is gone with the page, and Sheets opens.
   await expect(shell.locator('html[data-keys-ready]')).toBeAttached({ timeout: 20_000 });
-  await expect(shell.locator('.strip-left .go-button')).toBeVisible();
+  await expect(shell.locator('.go-button')).toBeVisible();
   await expect(stopped).toHaveCount(0);
 });

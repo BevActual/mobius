@@ -8,6 +8,20 @@ async function foldersIn(folder: string): Promise<string[] | null> {
   return got && 'entries' in got ? got.entries.filter((e) => e.type === 'folder').map((e) => e.name) : null;
 }
 
+/** The workspace folder a typed path means ("notes/P2 build", "/docs"), part by part in any case, or what is not there. */
+export async function folderTyped(typed: string, shownAs: (name: string) => string): Promise<{ path: string } | { problem: string }> {
+  const parts = typedFolderParts(typed);
+  if (!parts) return { problem: 'That is above the workspace.' };
+  let at = '';
+  for (const part of parts) {
+    const names = await foldersIn(at);
+    const found = names ? folderNamed(names, part, at ? undefined : shownAs) : null;
+    if (!found) return { problem: `There is no folder “${part}” in ${at ? at.split('/').map((p, i) => (i === 0 ? shownAs(p) : p)).join(' › ') : 'Workspace'}.` };
+    at = at ? `${at}/${found}` : found;
+  }
+  return { path: at };
+}
+
 /**
  * Go to folder, as Finder's ⌘⇧G: type a path in the workspace ("notes/P2 build", "/docs", "../Receipts" from here),
  * with the folders that fit the last part offered under it; parts match in any case, and a top folder by the app name
@@ -35,19 +49,12 @@ export function GoToFolderDialog({ here, shownAs, onGo, onClose }: { here: strin
     return () => { live = false; };
   }, [parent, start]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** The workspace path a typed path means, part by part, or null with the problem set. */
-  async function resolve(typed: string, say = false): Promise<string | null> {
-    const parts = typedFolderParts(typed);
-    if (!parts) { if (say) setProblem('That is above the workspace.'); return null; }
-    let at = '';
-    for (const part of parts) {
-      const names = await foldersIn(at);
-      const found = names ? folderNamed(names, part, at ? undefined : shownAs) : null;
-      if (!found) { if (say) setProblem(`There is no folder “${part}” in ${at ? at.split('/').map((p, i) => (i === 0 ? shownAs(p) : p)).join(' › ') : 'Workspace'}.`); return null; }
-      at = at ? `${at}/${found}` : found;
-    }
-    return at;
-  }
+  /** The workspace path a typed path means, or null with the problem shown. */
+  const resolve = async (typed: string, say = false): Promise<string | null> => {
+    const got = await folderTyped(typed, shownAs);
+    if ('problem' in got) { if (say) setProblem(got.problem); return null; }
+    return got.path;
+  };
   const go = async () => {
     const relative = here && text.trim().startsWith('..') ? `${here}/${text}` : text;
     const to = await resolve(relative, true);
