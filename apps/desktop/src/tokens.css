@@ -149,6 +149,8 @@
   --danger-wash: var(--red-wash);
   /* A quiet neutral fill (fields, tags, code); buttons sit on the frame with no fill until hovered. */
   --field: color-mix(in srgb, var(--ink) 5%, transparent);
+  /* Hover everywhere: half the strength of selected. */
+  --hover: color-mix(in srgb, var(--sel) 50%, transparent);
   --capsule: transparent;
 
   /* Density: comfortable here, compact under data-density. The rail stays the same in both. --row-side is a sidebar

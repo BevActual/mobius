@@ -28,7 +28,7 @@
 .agent-side .ui-side-row-trail > .bot-more { position: absolute; right: var(--sp-1); top: 50%; transform: translateY(-50%); margin: 0; }
 .agent-side .ui-side-row-trail > .bot-confirm, .agent-side .ui-side-row-trail > .field-error { flex-basis: 100%; }
 .bot-more:hover { background: var(--wash); color: var(--ink); }
-.bot-confirm { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; margin: 0 8px 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft); font-size: var(--fs-sm); }
+.bot-confirm { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; margin: 0 8px 8px; padding: 8px 10px; border-radius: var(--radius-panel); background: var(--soft); font-size: var(--fs-sm); }
 .bot-confirm p { margin: 0; }
 
 /* An agent's page: a header, then inset groups with small titles above them, as in Apple's Settings. */

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, barTools, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 // The tool row (docs/design/guide.md, Toolbars and tabs): tools from the left edge after Undo, the app's commands as ⋯,
@@ -66,22 +66,20 @@ test('tools start at the left after Undo; With Mobius… and the view switch sit
   await expect(shell().locator('.rooms-inspector').getByRole('button', { name: 'Plan (SVG)' })).toHaveCount(0);
 });
 
-test('Find and Share sit at the end of Docs’ row, and Mobius’s suggestion shows there while its panel is closed', async () => {
+test('Docs’ one row has Ask, then Share, at the right end, and what Mobius offers is in Ask', async () => {
   await open('Docs', 'Plan');
-  const doc = shell().getByRole('group', { name: 'Document' });
-  await expect(doc.getByRole('button', { name: 'Share' })).toBeVisible();
-  expect((await doc.boundingBox())!.x).toBeGreaterThan(await left('Link'));
-  await expect(shell().getByRole('group', { name: 'Mobius suggests' })).toHaveCount(0);
-  // The Mobius panel closed: its first offer for this document shows in the row; × hides it.
-  await shell().locator('.strip-right').getByRole('button').last().click();
-  const offer = shell().getByRole('group', { name: 'Mobius suggests' });
-  await expect(offer).toContainText('One-page brief');
-  await offer.getByRole('button', { name: 'Dismiss the suggestion' }).click();
-  await expect(offer).toHaveCount(0);
+  const ask = shell().locator('.one-ask');
+  // The panel is open beside the page: Ask closes it, and pressed again opens its own box.
+  await ask.click();
+  await expect(ask).toHaveAccessibleName('Ask Mobius');
+  expect((await barShare(shell()).boundingBox())!.x).toBeGreaterThan((await ask.boundingBox())!.x);
+  expect((await ask.boundingBox())!.x).toBeGreaterThan((await barTools(shell()).boundingBox())!.x);
+  await ask.click();
+  await expect(shell().getByRole('dialog', { name: 'Ask Mobius' }).getByRole('group', { name: 'With Plan' }).getByRole('button').first()).toBeVisible();
 });
 
 test('at a 1317 px window the View tab keeps Tabs Top, Left and Off clear of the ⋯ at the end; what does not fit is in the ⋯', async () => {
-  await open('Docs', 'Plan');
+  await open('Rooms', 'Flat');
   await resizeWindow(mobius!.app, 1317, 777);
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
   const off = shell().getByRole('button', { name: 'No Tabs' });

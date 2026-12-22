@@ -19,7 +19,7 @@
 
 /* An account's page: the mark at 40px beside its address and state, then its cards, then Remove Account… alone. */
 .settings-page .acct-head { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-1) 0 var(--sp-5); }
-.settings-page .conn-mark.acct-mark-large { width: 40px; height: 40px; border-radius: 10px; font-size: var(--fs-lg); }
+.settings-page .conn-mark.acct-mark-large { width: 40px; height: 40px; border-radius: var(--radius-panel); font-size: var(--fs-lg); }
 .settings-page .acct-head-text { min-width: 0; }
 .settings-page .acct-head .settings-heading { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-page .acct-state { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); }
@@ -31,5 +31,5 @@
 .settings-page .acct-remove:disabled { opacity: 0.5; cursor: default; }
 
 /* Settings › All apps: each app's tile, as in Approvals' app list, and larger at the head of its page. */
-.settings-page .app-settings-icon { width: 28px; height: 28px; padding: 5px; flex: none; border-radius: 7px; color: #fff; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.settings-page .app-settings-icon.large { width: 40px; height: 40px; padding: 8px; border-radius: 10px; }
+.settings-page .app-settings-icon { width: 28px; height: 28px; padding: 5px; flex: none; border-radius: var(--radius-control); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.settings-page .app-settings-icon.large { width: 40px; height: 40px; padding: 8px; border-radius: var(--radius-panel); }

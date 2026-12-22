@@ -21,25 +21,27 @@
 .doc-bar { gap: var(--sp-2); }
 .doc-bar-group { display: inline-flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
 .doc-bar > :not(.doc-bar-group) { flex-shrink: 0; }
+.doc-bar-group:not(:has(> :not([data-dropped]))) { display: none; }
 .doc-bar-group + .doc-bar-group { padding-left: var(--sp-2); border-left: 1px solid var(--line); }
 .doc-bar .strip-btn { border-radius: var(--radius-control); color: var(--body, var(--ink)); }
 .doc-bar .strip-btn:hover { background: var(--soft); color: var(--ink); }
 .doc-bar .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .doc-bar .strip-btn :is(b, i, u) { font-size: var(--fs-md); font-family: inherit; }
-.doc-bar-style { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); margin-right: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font-size: var(--fs-sm); }
-.doc-bar-style:hover, .doc-bar-style[aria-expanded="true"] { border-color: var(--line-strong); }
+.doc-bar-style { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); margin-right: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: var(--fs-sm); }
+.doc-bar-style:hover { background: var(--hover); }
+.doc-bar-style[aria-expanded="true"] { background: var(--sel); }
 .doc-bar-font span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-bar-size { min-width: 3.4em; }
 .doc-bar-colour { position: relative; flex-direction: column; gap: 1px; }
 .doc-colour-a { font-weight: var(--fw-semibold); line-height: 1; }
 .doc-colour-bar { width: 14px; height: 3px; border-radius: 1px; }
-.doc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
+.doc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: var(--radius-small); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
 .doc-bar-style svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; opacity: 0.7; }
 
 /* The canvas and the paper (the wiki's page, off the frame). */
 .doc-editor .doc-body { background: color-mix(in srgb, var(--panel) 80%, var(--bg)); }
 .doc-editor .doc-scroll { padding: 28px var(--sp-6) 96px; scroll-padding-top: 24px; }
-.doc-editor .doc-paper { max-width: 816px; width: 100%; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+.doc-editor .doc-paper { max-width: 816px; width: 100%; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--line); }
 .doc-editor .doc-page { min-height: min(1056px, 80vh); padding: 72px 88px 96px; font-size: var(--fs-reading); line-height: var(--lh-body); caret-color: var(--accent); }
 .doc-editor .doc-page h1 { font-size: var(--fs-display); font-weight: 700; letter-spacing: -0.022em; line-height: var(--lh-tight); }
 .doc-editor .doc-page h2 { font-size: var(--fs-2xl); font-weight: var(--fw-semibold); letter-spacing: -0.012em; line-height: var(--lh-tight); }
@@ -59,14 +61,14 @@
 .doc-editor .doc-page li[data-checked="true"] > div { color: var(--muted); text-decoration: line-through; }
 /* Tables, as in Pages: a rounded frame, a tinted header row with a firmer line under it, and light lines inside so
    the words lead, not the grid. */
-.doc-editor .doc-page table { border-radius: 8px; overflow: hidden; border-style: hidden; box-shadow: 0 0 0 1px var(--line-strong); }
+.doc-editor .doc-page table { border-radius: var(--radius-panel); overflow: hidden; border-style: hidden; box-shadow: 0 0 0 1px var(--line-strong); }
 .doc-editor .doc-page :is(th, td) { padding: var(--sp-2) var(--sp-3); font-variant-numeric: tabular-nums; border-color: color-mix(in srgb, var(--line) 75%, transparent); }
 .doc-editor .doc-page th { background: color-mix(in srgb, var(--ink) 5%, var(--bg)); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: color-mix(in srgb, var(--ink) 80%, var(--muted)); }
 .doc-editor .doc-page tr:hover > td { background: color-mix(in srgb, var(--ink) 2%, transparent); }
 .doc-editor .doc-page .note-figure { margin: 16px 0; }
-.doc-editor .doc-page .note-figure img { display: block; max-width: 100%; max-height: 560px; border-radius: 8px; }
+.doc-editor .doc-page .note-figure img { display: block; max-width: 100%; max-height: 560px; border-radius: var(--radius-panel); }
 .doc-editor .doc-page .note-figure.ProseMirror-selectednode img { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
-.doc-editor .doc-page .note-figure[data-missing="true"] { display: inline-flex; padding: 10px 14px; border-radius: 10px; background: var(--field); color: var(--muted); font-size: var(--fs-sm); }
+.doc-editor .doc-page .note-figure[data-missing="true"] { display: inline-flex; padding: 10px 14px; border-radius: var(--radius-panel); background: var(--field); color: var(--muted); font-size: var(--fs-sm); }
 .doc-editor .doc-page .note-figure[data-missing="true"]::before { content: attr(title); }
 .doc-editor .doc-page .note-figure[data-missing="true"] img { display: none; }
 /* A commented passage: the same soft warm tint as Notes, no underline. */
@@ -75,13 +77,13 @@
 /* The toolbar: one row, grouped, quiet until used. */
 .doc-editor .doc-toolbar { gap: 1px; padding: 6px var(--sp-3); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: color-mix(in srgb, var(--bg) 88%, transparent); border-bottom: 0.5px solid var(--hairline, var(--line)); }
 .doc-editor .doc-toolbar select { height: var(--control-h); min-width: 112px; font-size: var(--fs-sm); }
-.doc-toolbar .doc-tool { flex: none; min-width: var(--control-h); height: var(--control-h); border-radius: 7px; color: color-mix(in srgb, var(--ink) 85%, var(--muted)); }
+.doc-toolbar .doc-tool { flex: none; min-width: var(--control-h); height: var(--control-h); border-radius: var(--radius-control); color: color-mix(in srgb, var(--ink) 85%, var(--muted)); }
 .doc-toolbar .doc-tool:disabled { opacity: 0.35; background: none; }
 .doc-toolbar .doc-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .doc-toolbar .doc-tool[aria-expanded="true"] { background: var(--soft); }
 .doc-toolbar .doc-tool-sep { flex: none; height: 16px; margin: 0 5px; background: var(--hairline, var(--line)); }
 .doc-tool-count { position: relative; }
-.doc-count { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--c-amber); color: var(--on-content); font-size: var(--fs-floor); font-weight: var(--fw-semibold); line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+.doc-count { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-control); background: var(--c-amber); color: var(--on-content); font-size: var(--fs-floor); font-weight: var(--fw-semibold); line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; }
 .doc-tool-mobius { padding: 0 4px 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--mobius); white-space: nowrap; }
 .doc-toolbar .doc-tool:has(.doc-tool-mobius) { padding: 0 6px; border: 1px solid color-mix(in srgb, var(--mobius) 35%, transparent); border-radius: var(--radius-pill); margin-left: 4px; }
 .doc-toolbar .doc-tool:has(.doc-tool-mobius):hover { background: color-mix(in srgb, var(--mobius) 10%, transparent); }
@@ -95,17 +97,17 @@
 
 /* Linking: a field under the toolbar, with the documents whose names match. */
 .doc-linkbar { position: relative; z-index: 4; display: flex; align-items: center; gap: var(--sp-2); padding: 8px var(--sp-3); border-bottom: 0.5px solid var(--hairline, var(--line)); background: var(--bg); }
-.doc-linkbar input { flex: 1; min-width: 0; height: var(--control-h-lg); padding: 0 10px; border-radius: 8px; border: 1px solid transparent; background: var(--field); font: inherit; color: inherit; }
+.doc-linkbar input { flex: 1; min-width: 0; height: var(--control-h-lg); padding: 0 10px; border-radius: var(--radius-panel); border: 1px solid transparent; background: var(--field); font: inherit; color: inherit; }
 .doc-linkbar input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); background: var(--bg); }
 .doc-link-pages { position: absolute; top: calc(100% - 2px); left: var(--sp-3); width: min(420px, calc(100% - 24px)); margin: 0; padding: 5px; list-style: none; border-radius: var(--radius-group); background: var(--bg); box-shadow: var(--shadow-3); }
-.doc-link-pages li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: var(--fs-sm); }
+.doc-link-pages li { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; border-radius: var(--radius-control); cursor: pointer; font-size: var(--fs-sm); }
 .doc-link-pages li[aria-selected="true"], .doc-link-pages li:hover { background: var(--accent); color: var(--on-accent); }
 .doc-link-folder { margin-left: auto; font-size: var(--fs-xs); opacity: 0.7; }
 
 /* The outline: the heading you are in is marked. */
 .doc-editor .doc-outline { flex-basis: 184px; padding: 20px 8px; border-right: 0.5px solid var(--hairline, var(--line)); background: var(--bg); }
 .doc-editor .doc-outline-title { padding: 0 8px 8px; text-transform: none; }
-.doc-editor .doc-outline-item { position: relative; padding-top: 5px; padding-bottom: 5px; border-radius: 6px; color: color-mix(in srgb, var(--ink) 80%, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-editor .doc-outline-item { position: relative; padding-top: 5px; padding-bottom: 5px; border-radius: var(--radius-control); color: color-mix(in srgb, var(--ink) 80%, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-editor .doc-outline-item[data-level="1"] { color: var(--ink); }
 .doc-editor .doc-outline-item[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 
@@ -166,7 +168,7 @@
 }
 
 /* The count in the foot: one at a time, a click shows the next (words, characters, reading time). */
-.doc-editor .doc-count-btn { margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: default; }
+.doc-editor .doc-count-btn { margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; cursor: default; }
 .doc-editor .doc-count-btn:hover { background: var(--soft); }
 
 
@@ -180,9 +182,9 @@
 .doc-aa { font-weight: 600; font-size: var(--fs-md); letter-spacing: -0.01em; }
 .doc-toolbar .doc-aa-btn[aria-expanded="true"], .doc-toolbar .doc-aa-btn[data-marked] { color: var(--accent); }
 .doc-toolbar .doc-aa-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.doc-aa-panel { position: fixed; z-index: 60; width: 272px; display: grid; gap: 10px; padding: 10px; border-radius: 14px; border: 0.5px solid var(--hairline); box-shadow: var(--shadow-3); animation: app-in var(--dur-fast) var(--ease); }
+.doc-aa-panel { position: fixed; z-index: 60; width: 272px; display: grid; gap: 10px; padding: 10px; border-radius: var(--radius-sheet); border: 0.5px solid var(--hairline); box-shadow: var(--shadow-3); animation: app-in var(--dur-fast) var(--ease); }
 .doc-aa-styles { display: grid; gap: 1px; }
-.doc-aa-style { text-align: left; padding: 5px 10px; border-radius: 8px; color: var(--ink); line-height: 1.25; transition: background-color var(--dur-fast) var(--ease); }
+.doc-aa-style { text-align: left; padding: 5px 10px; border-radius: var(--radius-panel); color: var(--ink); line-height: 1.25; transition: background-color var(--dur-fast) var(--ease); }
 .doc-aa-style:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .doc-aa-style[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .doc-aa-style[data-style="h1"] { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -191,8 +193,8 @@
 .doc-aa-style[data-style="p"] { font-size: var(--fs-md); }
 .doc-aa-style[data-style="code"] { font-family: var(--font-mono); font-size: var(--fs-sm); }
 .doc-aa-row { display: flex; gap: 8px; }
-.doc-aa-group { flex: 1; display: flex; justify-content: space-between; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.doc-aa-group .doc-tool { flex: 1; color: var(--ink); border-radius: 8px; }
+.doc-aa-group { flex: 1; display: flex; justify-content: space-between; padding: 2px; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.doc-aa-group .doc-tool { flex: 1; color: var(--ink); border-radius: var(--radius-panel); }
 .doc-aa-group .doc-tool:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .doc-aa-group .doc-tool[aria-pressed="true"] { color: var(--accent); background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
 @media (prefers-reduced-motion: reduce) { .doc-aa-panel { animation: none; } }
@@ -262,11 +264,11 @@
 .doc-symbols { display: grid; gap: var(--sp-3); min-width: 380px; }
 .doc-symbols-head { display: block; margin-bottom: 4px; font-size: var(--fs-xs); color: var(--muted); }
 .doc-symbols-groups { display: flex; flex-wrap: wrap; gap: 4px; }
-.doc-symbols-group { padding: 3px 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.doc-symbols-group { padding: 3px 9px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
 .doc-symbols-group:hover { background: var(--soft); color: var(--ink); }
 .doc-symbols-group[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .doc-symbols-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; }
-.doc-symbol { height: 36px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
+.doc-symbol { height: 36px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font-size: 18px; line-height: 1; }
 .doc-symbol:hover, .doc-symbol:focus-visible { background: var(--soft); }
 .doc-symbols-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 
@@ -298,14 +300,14 @@
 .doc-editor .doc-page tr[data-dark] > td, .doc-editor .doc-page tr[data-dark] > th { color: #fff; }
 
 /* Equations (doc-math.ts): MathML from Temml, in the page's own colour; click to change the LaTeX. */
-.doc-page .doc-math { display: inline-block; position: relative; padding: 0 2px; border-radius: 3px; cursor: text; vertical-align: baseline; }
+.doc-page .doc-math { display: inline-block; position: relative; padding: 0 2px; border-radius: var(--radius-small); cursor: text; vertical-align: baseline; }
 .doc-page .doc-math-block { display: block; margin: 0.8em 0; padding: 6px 0; text-align: center; }
 .doc-page .doc-math math { font-size: 1.05em; color: inherit; }
 .doc-page .doc-math:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .doc-page .doc-math.ProseMirror-selectednode { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 .doc-page .doc-math-shown[data-empty] { color: var(--muted); font-style: italic; }
 .doc-page .doc-math.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
-.doc-page .doc-math-edit { display: block; min-width: 14ch; margin: 4px auto 0; padding: 4px 6px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--raised); color: var(--ink); font: var(--fs-sm)/1.4 var(--font-mono, monospace); }
+.doc-page .doc-math-edit { display: block; min-width: 14ch; margin: 4px auto 0; padding: 4px 6px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control); background: var(--raised); color: var(--ink); font: var(--fs-sm)/1.4 var(--font-mono, monospace); }
 .doc-page .doc-math-block .doc-math-edit { width: min(100%, 60ch); resize: vertical; }
 .doc-page .doc-math:not(.doc-math-block) .doc-math-edit { position: absolute; z-index: 3; left: 0; top: 100%; }
 @media print { .doc-page .doc-math-edit { display: none; } }

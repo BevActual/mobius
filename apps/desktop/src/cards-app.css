@@ -10,12 +10,12 @@
 .cards-study { outline: none; align-items: stretch; }
 .cards-counts { display: flex; justify-content: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cards-counts strong { color: var(--ink); font-weight: 600; }
-.cards-card { min-height: 280px; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-5); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 12px); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.06)); }
+.cards-card { min-height: 280px; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-5); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); box-shadow: var(--shadow-2); }
 .cards-face { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; }
 .cards-front { margin: 0; font-size: 24px; line-height: 1.4; white-space: pre-wrap; }
 .cards-back { margin: 0; font-size: 20px; line-height: 1.45; white-space: pre-wrap; }
 .cards-rule { width: 60%; border: 0; border-top: var(--hairline-w) solid var(--hairline); margin: var(--sp-1) 0; }
-.cards-blank { background: var(--sel); color: var(--muted); border-radius: 4px; padding: 0 0.25em; }
+.cards-blank { background: var(--sel); color: var(--muted); border-radius: var(--radius-small); padding: 0 0.25em; }
 .cards-blank[data-shown] { color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--success) 16%, transparent); }
 .cards-picture { max-width: 100%; max-height: 260px; border-radius: var(--radius-control); object-fit: contain; }
 .cards-actions { display: flex; justify-content: center; gap: var(--sp-2); }
@@ -56,18 +56,18 @@
 .cards-edit-foot { margin-top: auto; }
 
 .cards-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--sp-2); }
-.cards-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.cards-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); }
 .cards-stat span { color: var(--muted); font-size: var(--fs-sm); }
 .cards-stat strong { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cards-forecast h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
 .cards-forecast ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .cards-forecast li { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
-.cards-bar { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
-.cards-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--ink); opacity: 0.6; }
+.cards-bar { position: relative; height: 8px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
+.cards-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-small); background: var(--ink); opacity: 0.6; }
 .cards-day-n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .cards-progress > .cards-faint { margin: 0; font-size: var(--fs-sm); }
 
-.cards-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); max-width: 80%; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 4px 16px rgb(0 0 0 / 0.18)); }
+.cards-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); max-width: 80%; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-2); }
 .cards-words { display: flex; flex-direction: column; gap: var(--sp-1); }
 .cards-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
 .cards-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }

@@ -43,7 +43,7 @@
 [data-app="type"] { --app-tile: var(--app-type); }
 [data-app="views"] { --app-tile: var(--app-views); }
 
-:is(.launcher-icon svg, .work-tabs svg.work-tab-icon)[data-app]:not([data-app="agent"]), .hub-icon[data-app]:not([data-app="agent"]) {
+:is(.launcher-icon svg, .work-tabs svg.work-tab-icon, .work-tile > svg, .work-names svg.work-tab-icon, .abl-icon)[data-app]:not([data-app="agent"]), .hub-icon[data-app]:not([data-app="agent"]) {
   background: var(--app-tile, var(--muted));
   color: #fff;
   box-shadow: none;
@@ -58,9 +58,13 @@
 .launcher-scope .launcher-icon svg[data-app]:not([data-app="agent"]) { padding: 3px; }
 .work-tabs svg.work-tab-icon[data-app] { width: 18px; height: 18px; }
 .work-tabs svg.work-tab-icon[data-app]:not([data-app="agent"]) { padding: 3px; border-radius: 26%; stroke-width: 1.8; }
+.work-tile > svg[data-app]:not([data-app="agent"]) { padding: 4px; border-radius: 26%; stroke-width: 1.7; }
+.work-names svg.work-tab-icon[data-app]:not([data-app="agent"]) { padding: 2.5px; border-radius: 26%; stroke-width: 1.8; }
 .work-tabs img.work-tab-favicon { width: 16px; height: 16px; margin: 0 1px; }
+/* The Store lists apps too: the same tile, sized by the card or page it is on. */
+.abl-icon[data-app]:not([data-app="agent"]) { box-sizing: content-box; padding: 6px; border-radius: 26%; stroke: currentColor; }
 
 /* Windows' contrast themes replace backgrounds, so the icon goes back to a line drawing in the theme's text colour. */
 @media (forced-colors: active) {
-  :is(.launcher-icon svg, .work-tabs svg.work-tab-icon, .hub-icon)[data-app]:not([data-app="agent"]) { color: CanvasText; }
+  :is(.launcher-icon svg, .work-tabs svg.work-tab-icon, .work-tile > svg, .work-names svg.work-tab-icon, .abl-icon, .hub-icon)[data-app]:not([data-app="agent"]) { color: CanvasText; }
 }

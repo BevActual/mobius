@@ -11,7 +11,7 @@ import { Turns, turnOfLine } from './Rewind';
 import { EmptyState } from './EmptyState';
 import { relativeTime } from './relative-time';
 import { dateTimeLabel, longDateLabel, timeLabel } from './dates';
-import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, type ViewChoice } from './ui';
+import { AppSidebar, SidebarRow, SidebarSection, ToolbarControls, ViewSwitch, useOneBar, type ViewChoice } from './ui';
 import './activity.css';
 
 /** How many log entries the page reads: about a week of ordinary use. */
@@ -109,7 +109,7 @@ export function ActivitySidebar({ feed, conversations, pin }: { feed: ActivityFe
   );
 }
 
-const WHO_VIEWS: readonly ViewChoice<ActivityWho>[] = [
+export const WHO_VIEWS: readonly ViewChoice<ActivityWho>[] = [
   { id: 'everything', name: 'All' },
   { id: 'mobius', name: 'Mobius' },
   { id: 'you', name: 'You' },
@@ -228,6 +228,7 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const { place, who } = feed;
   const picked: Picked = feed.picked ?? (active && conversations.some((c) => c.id === active) ? { kind: 'conversation', id: active } : null);
   const needs = place === 'needs';
+  const one = useOneBar();
   const lead = place === 'today' || needs;
   const shown = needs ? [] : feed.items.filter((i) => inPlace(i, place, now) && byWho(i, who));
   const days = byDay(shown, now);
@@ -246,7 +247,7 @@ export function ActivityPage({ feed, conversations, active, onOpenConversation, 
   const [title, line] = PLACE_EMPTY[place] ?? [`Nothing in ${appName(place.slice(4) as AppId)}`, 'Nothing has happened here yet.'];
   return (
     <section className="act-page" aria-label="Activity">
-      {!needs && <ToolbarControls label="Who"><ViewSwitch label="Who did it" views={WHO_VIEWS} value={who} onChange={feed.setWho} /></ToolbarControls>}
+      {!needs && !one && <ToolbarControls label="Who"><ViewSwitch label="Who did it" views={WHO_VIEWS} value={who} onChange={feed.setWho} /></ToolbarControls>}
       <div className="act-scroll">
         {lead && convo('Needs you', board.needsYou)}
         {lead && convo('Running', board.running)}

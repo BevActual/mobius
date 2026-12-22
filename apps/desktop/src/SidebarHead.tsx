@@ -1,3 +1,4 @@
+import { useOneBar } from './ui';
 import { Reorder } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { describeCombo, type Favourite } from '@mobius/shared';
@@ -28,6 +29,7 @@ interface Props {
  * then New, then what the person pinned, then the app's own places.
  */
 export function SidebarHead({ title, create, favourites = [], onOpenFavourite, onUnpin, onReorderFavourites, currentFavourite, children }: Props) {
+  const one = useOneBar();
   // Pinned items being dragged: shown in their new order, saved when the drag ends.
   const [pinDrag, setPinDrag] = useState<Favourite[] | null>(null);
   const pinDragged = useRef(false);
@@ -41,7 +43,8 @@ export function SidebarHead({ title, create, favourites = [], onOpenFavourite, o
           <h2 className="app-side-title">{title}</h2>
         </div>
       )}
-      {create && (
+      {/* The one-row bar has New first. */}
+      {create && !one && (
         <button type="button" className="app-side-new" title={create.keys ? `${create.label} (${describeCombo(create.keys, window.mobius?.platform ?? '')})` : create.label} onClick={create.run}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
           <span>{create.label}</span>

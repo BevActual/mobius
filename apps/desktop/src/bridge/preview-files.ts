@@ -112,6 +112,11 @@ export const PREVIEW_FILES: Record<string, (...args: never[]) => unknown> = {
       return { held: p, name: held.slice(cut + 1), from: FROM.get(p) ?? '', trashed: Number(held.slice(0, cut)), type: item.type, ...(item.type === 'file' ? { bytes: item.bytes } : {}) };
     }).sort((a, b) => b.trashed - a.trashed),
   })) as never,
+  // Recents: the files changed most lately, wherever they are.
+  'files.recent': ((most?: number) => ({
+    entries: [...TREE].filter(([p, item]) => item.type === 'file' && !p.startsWith('.')).map(([p, item]) => ({ name: nameOf(p), path: p, type: 'file' as const, modified: item.modified, ...(item.type === 'file' ? { bytes: item.bytes } : {}) }))
+      .sort((a, b) => b.modified - a.modified).slice(0, most ?? 100),
+  })) as never,
   // Space's preview: a short sample for Markdown and text, as the core would read it.
   'files.peek': ((path: string) => {
     const item = TREE.get(path);

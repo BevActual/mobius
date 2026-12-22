@@ -291,7 +291,7 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   if (shots) await shell().screenshot({ path: path.join(shots, 'messages-rich-text.png') });
 
   // Find in conversation: Ctrl+F, how many, older and newer.
-  await log.click({ position: { x: 20, y: 20 } });
+  await log.click({ position: { x: 20, y: 120 } });
   await shell().keyboard.press('Control+f');
   const find = shell().getByRole('searchbox', { name: 'Find in conversation' });
   await expect(find).toBeFocused();
@@ -330,7 +330,8 @@ test('rich text, find, @ and : suggestions, pin and mute, drafts kept, earlier m
   await shell().getByRole('menuitem', { name: 'Mute' }).click();
   await expect(side.getByRole('button', { name: /^random/ })).toHaveAttribute('title', /Muted/);
   await expect(side.getByRole('button', { name: /^random/ })).not.toContainText('3');
-  await shell().getByRole('button', { name: 'Pin conversation' }).click();
+  await shell().getByRole('button', { name: /^File: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Pin to the top' }).click();
   await expect(side.getByRole('region', { name: 'Pinned' }).getByRole('button', { name: /^general/ })).toBeVisible();
   if (shots) await shell().screenshot({ path: path.join(shots, 'messages-pinned.png') });
 

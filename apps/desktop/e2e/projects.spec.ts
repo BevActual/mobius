@@ -278,8 +278,8 @@ test('deleting a space keeps its threads, its folder and its memory page', async
   sheet = await settings('Kestrel');
   await sheet.getByRole('button', { name: 'Delete space…' }).click();
   await shell().getByRole('alertdialog', { name: 'Delete Kestrel?' }).getByRole('button', { name: 'Delete space' }).click();
-  await expect(work().getByRole('button', { name: 'Space: Everything' })).toBeVisible();
-  expect(saved()).toEqual([]);
+  await expect(work().getByRole('button', { name: 'Space: Kestrel' })).toHaveCount(0);
+  await expect.poll(saved).toEqual([]);
   expect(fs.readFileSync(workspace('projects', 'Kestrel', 'brief.md'), 'utf8')).toBe('brief');
   expect(fs.readFileSync(workspace('wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('Builds start on Mondays');
 });

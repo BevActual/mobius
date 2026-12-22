@@ -69,7 +69,7 @@
 .studio-track-sub[data-problem] { color: var(--danger); }
 .studio-track-input { text-align: left; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .studio-track-input:hover { color: var(--ink); }
-.studio-track-input:focus-visible { outline: 2px solid var(--focus, var(--ink)); outline-offset: 1px; border-radius: 2px; }
+.studio-track-input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 2px; }
 /* Monitor In or Off (Live 12, 19.2); Auto shows nothing. In is live input, so it takes the record colour. */
 .studio-track-monitor { flex: none; padding: 0 var(--sp-1); border-radius: var(--radius-small); border: var(--hairline-w) solid var(--line); font-size: var(--fs-xs); line-height: 1.4; }
 .studio-track-monitor[data-monitor='in'] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
@@ -527,7 +527,7 @@
 .studio-sample[data-over] { border-color: var(--ink); border-style: solid; }
 .studio-sample-name { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .studio-sample-actions { display: flex; gap: 4px; }
-.studio-sample-btn { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; border-radius: 4px; }
+.studio-sample-btn { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; border-radius: var(--radius-small); }
 .studio-sample-btn:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .studio-sample-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .studio-sample-problem { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--danger); }
@@ -760,7 +760,7 @@
 .studio-sing-lyrics .ui-field-box { height: auto; padding: var(--sp-1) var(--sp-2); align-items: stretch; }
 .studio-sing-lyrics textarea { resize: vertical; min-height: 4.5em; line-height: 1.4; }
 /* Sing: a note's word, written on it, and the picked note's Word field. */
-.studio-page .studio-note-word { position: absolute; left: 3px; right: 6px; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: 10px; line-height: 1; color: var(--paper); pointer-events: none; }
+.studio-page .studio-note-word { position: absolute; left: 3px; right: 6px; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: var(--fs-floor); line-height: 1; color: var(--paper); pointer-events: none; }
 .studio-note-word-field { width: 9ch; height: var(--button-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .studio-note-word-field:focus { outline: 0; border-color: var(--ink); }
 

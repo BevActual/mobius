@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startMailServers, type MailFixture } from './mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -127,7 +127,7 @@ test('the keys are told in the hint bar at the list\'s foot, not a tooltip over 
 test('Send later on a kept draft: Scheduled by you, and Unschedule', async () => {
   await start();
   await inbox().getByRole('option').filter({ hasText: 'Terrace' }).click();
-  await shell().getByRole('toolbar', { name: 'Message' }).getByRole('button', { name: 'Reply', exact: true }).click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
   const reply = page().getByRole('form', { name: 'Reply' });
   await reply.getByRole('textbox', { name: 'Message' }).fill('We are 8.');
   await reply.getByRole('textbox', { name: 'Subject' }).click();

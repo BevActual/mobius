@@ -1,0 +1,220 @@
+/* The one-row bar and the look that comes with it (docs/design/guide.md, The top bar and Light and depth). Only where
+   App.tsx turns it on (`data-one` on the window): the left panel runs to the window's edge in a light tint of the app's
+   color, the page beside it runs the full height, and the bar's icons lie on both, one even row. */
+.app[data-one] {
+  --bar-h: 56px;
+  --one-tint: var(--app-tile, var(--accent));
+  --one-round: 14px;
+  /* What is picked: a tint of the app's color, its words in a deeper one. */
+  --pick: color-mix(in srgb, var(--one-tint) 15%, transparent);
+  --tint-ink: color-mix(in srgb, var(--one-tint) 72%, var(--ink));
+  --side-icon: var(--one-tint);
+  --side: color-mix(in srgb, var(--one-tint) 11%, color-mix(in srgb, var(--raised) 50%, var(--frame)));
+  --side-top: 17%;
+  --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
+  --page: var(--raised);
+  grid-template-rows: var(--bar-h) minmax(0, 1fr);
+}
+.app[data-one][data-app="agent"] { --one-tint: #5b6cf0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]) .app[data-one] {
+    --side: color-mix(in srgb, var(--one-tint) 11%, #17181b);
+    --side-top: 20%;
+    --pick: color-mix(in srgb, var(--one-tint) 32%, transparent);
+    --tint-ink: color-mix(in srgb, var(--one-tint) 45%, #fff);
+    --side-icon: color-mix(in srgb, var(--one-tint) 65%, #fff);
+  }
+}
+:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: linear-gradient(180deg, color-mix(in srgb, var(--one-tint) var(--side-top), var(--side)), var(--side) 46%); }
+
+/* ---- The row */
+.one-bar { grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); -webkit-app-region: drag; }
+.app[data-platform="darwin"] > .one-bar { padding-left: 82px; }
+.one-bar :is(button, input, .one-tools) { -webkit-app-region: no-drag; }
+.one-start, .one-end, .one-history { display: flex; align-items: center; }
+.one-start { gap: var(--sp-2); min-width: 0; max-width: 300px; }
+.one-end { justify-content: flex-end; }
+.one-history { flex: none; }
+.one-name { display: grid; min-width: 0; }
+.one-name .strip-title { margin: 0; min-width: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 20px; letter-spacing: -0.005em; }
+.one-name .toolbar-sub { padding-left: 6px; color: color-mix(in srgb, var(--ink) 74%, transparent); font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.one-file { height: 22px; padding: 0 6px; gap: 5px; font-weight: inherit; }
+.one-file svg { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.one-file:hover, .one-file[data-popup-open] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.one-place { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.one-slot { flex: 0 0 auto; display: flex; }
+.one-slot > .ui-toolbar-group { display: contents; }
+
+/* The tools: icons alone, one size at both ends of the bar. A tool's name and keys are its tip. */
+.one-tools { display: flex; align-items: center; }
+/* Sized for a moment with every tool showing (OneBar's useFit), before anything is painted. */
+.one-tools[data-measuring] { width: max-content; }
+/* The shell's own bar, with no tools, gives way to the app's. */
+.one-slot:has(.one-tools:not([data-bare])) .one-tools[data-bare] { display: none; }
+.one-group { position: relative; display: flex; align-items: center; }
+.one-group + .one-group { margin-left: 6px; padding-left: 6px; }
+.one-group + .one-group:not(.one-over)::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.one-item { display: flex; }
+.one-tools:not([data-measuring]) [data-gone] { display: none; }
+.one-tools[data-measuring] .one-over { display: none; }
+.one-tool, .one-history .strip-btn { position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 1px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.one-tool svg:not(.mobius-mark), .one-history .strip-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.one-tool .mobius-mark { width: 20px; height: 20px; color: inherit; }
+.one-tool .one-dots { fill: currentColor; stroke: none; }
+:is(.one-tool, .one-history .strip-btn):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.one-tool:active:not(:disabled) { transform: scale(0.94); }
+.one-tool:is([aria-pressed="true"], [data-popup-open]) { background: var(--pick); color: var(--tint-ink); }
+:is(.one-tool, .one-history .strip-btn):disabled { opacity: 0.35; }
+:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* How many wait on a tool (Comments, a call). */
+.one-badge, .work-tile-count { position: absolute; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: var(--fw-semibold); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.one-badge { top: 1px; left: calc(50% + 3px); background: var(--ink); color: var(--bg); }
+/* Tools that come with a new choice arrive quickly, in place. */
+@keyframes one-in { from { opacity: 0; transform: scale(0.9); } }
+@media (prefers-reduced-motion: no-preference) { .one-group[data-folds] .one-tool { animation: one-in var(--dur-fast) var(--ease) backwards; } }
+/* How many are chosen, before their tools. */
+.one-note { padding: 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
+
+/* Ways of working to switch between, in studio apps: words, because they are places rather than tools. */
+.one-modes { display: inline-flex; gap: 2px; margin: 0 var(--sp-3) 0 var(--sp-1); padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.one-modes button, .one-mode-now { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
+.one-modes button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.one-modes button[aria-checked="true"] { background: var(--raised); font-weight: var(--fw-semibold); box-shadow: 0 0 0 0.5px var(--one-line), 0 2px 6px -2px rgba(20, 24, 40, 0.3); }
+.one-mode-now { display: inline-flex; align-items: center; gap: 6px; margin: 0 var(--sp-1); background: color-mix(in srgb, var(--ink) 7%, transparent); font-weight: var(--fw-semibold); }
+.one-mode-now .one-down { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+/* The end: Comments, Ask, Share, then the window's buttons, on the same line and in the same style as the tools. */
+.one-end > .bar-mode { display: contents; }
+.one-own { order: 3; display: contents; }
+.one-own > * { order: 3; }
+.one-own[data-last] > * { order: 5; }
+.one-end .one-ask { order: 4; }
+.one-end .one-ask:has(.one-ask-word) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 36px; }
+.one-ask-word { padding-right: 10px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; }
+.one-end > .window-buttons { order: 9; height: var(--bar-h); margin: 0 calc(-1 * var(--sp-2)) 0 var(--sp-2); }
+.one-end .window-btn { height: var(--bar-h); }
+
+/* The buttons in the boxes that open from the bar (Share, Find, a comment). */
+.one-pill { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 30px; padding: 0 13px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-semibold); white-space: nowrap; cursor: default; }
+.one-pill:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.one-pill[data-main] { background: var(--ink); color: var(--bg); }
+.one-pill[data-main]:hover { background: color-mix(in srgb, var(--ink) 86%, var(--bg)); }
+.one-pill:disabled { opacity: 0.45; }
+.one-pill svg:not(.mobius-mark) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.one-pill .mobius-mark { color: inherit; }
+.ask-box:focus-visible { outline: 0; }
+.one-field { display: grid; gap: 6px; width: 280px; padding: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.one-field input { height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-md); }
+
+/* The app's own icon leads the row: larger, and the launcher opens from it, so it needs no arrow. */
+.one-start .go-button { position: relative; padding: 0; gap: 4px; }
+.one-start .go-button .launcher-icon svg { width: 30px; height: 30px; padding: 5px; border-radius: 9px; }
+.one-start .go-button .launcher-dot { position: absolute; top: -2px; right: -2px; box-shadow: 0 0 0 2px var(--raised); }
+.one-start .go-button svg.go-button-chevron { display: none; }
+.one-start .work-side-btn, .one-start .work-side-btn[aria-pressed="true"] { background: none; border-radius: 10px; }
+.one-start .work-side-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+/* ---- The page: the window's full height, its top strip under the bar. What a page scrolls passes under the strip. */
+.app[data-one] > .body { grid-row: 1 / -1; }
+:root:not([data-panels="flat"]) .app[data-one] > .body, .app[data-one] > .body { padding: 0; }
+.app[data-one] :is(.ui-panels, .ui-panels-main) { gap: 0; }
+:root:not([data-panels="flat"]) .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock:is([data-dock="right"], [data-dock="bottom"]) > .ui-panel, .dock.right:not([data-floating]) > .chat, .dock.inspector) {
+  border: 0; border-radius: 0; background: var(--page-light, var(--page)); box-shadow: -1px 0 0 var(--one-line);
+}
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="bottom"] > .ui-panel { box-shadow: 0 -1px 0 var(--one-line); }
+:root:not([data-panels="flat"]) .app[data-one] .dock:is(.right, .inspector):not([data-floating]) { margin: 0; padding: var(--bar-h) 0 0; }
+.app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { position: relative; }
+.app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before {
+  content: ""; position: absolute; z-index: 4; inset: 0 0 auto; height: var(--bar-h); box-sizing: border-box; pointer-events: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); background: color-mix(in srgb, var(--page) 86%, transparent); backdrop-filter: blur(24px) saturate(1.5);
+}
+.app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector) { padding-top: var(--bar-h); }
+
+.app[data-one] .resizer:is(:hover, :active, :focus-visible) { background: linear-gradient(var(--one-tint), var(--one-tint)) center / 2px 100% no-repeat; }
+
+/* ---- The left panel, on the window itself: open work as app icons, then the app's own list. */
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"], .app[data-one] .ui-dock[data-dock="left"] { padding: var(--bar-h) 6px var(--sp-2); background: none; }
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
+.app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place)[aria-current] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+.app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row, .side-row, .files-place) svg:not(.mobius-mark) { color: var(--side-icon); }
+.app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
+.work-tiles-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }
+.work-tiles-list { display: contents; }
+.work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.work-tile > svg { width: 24px; height: 24px; box-sizing: border-box; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.work-tile:hover { background: color-mix(in srgb, var(--raised) 55%, transparent); }
+.work-tile:active { transform: scale(0.94); }
+.work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
+.work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
+.work-tile-add { color: var(--muted); }
+.work-tile-add > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.work-tile[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
+@media (prefers-reduced-motion: no-preference) { .work-tile[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
+@keyframes work-tile-busy { 50% { opacity: 0.35; } }
+/* What an app has open, by name, under its icon. */
+.work-names { position: fixed; z-index: 70; box-sizing: border-box; width: 284px; margin-left: 6px; max-height: calc(100vh - 140px); overflow-y: auto; padding: 5px; border-radius: 14px; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 22px 50px -14px rgba(20, 24, 40, 0.45); transform-origin: 20px 0; }
+@media (prefers-reduced-motion: no-preference) { .work-names { animation: work-names-in var(--dur-fast) var(--ease); } }
+@keyframes work-names-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.work-names-row { position: relative; display: flex; align-items: center; border-radius: 9px; }
+.work-names-row:is(:hover, :focus-within) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.work-names-row[data-current] { font-weight: var(--fw-semibold); }
+.work-names-row > [role] { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: default; }
+.work-names-row > [role] > :is(svg, img) { flex: none; width: 16px; height: 16px; }
+.work-names-row .work-tab-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-names-close { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: 4px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); opacity: 0; }
+.work-names-row:hover .work-names-close { opacity: 1; }
+@media (hover: none) { .work-names-close { opacity: 1; } }
+.work-names-close:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.work-names-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+
+/* ---- What Mobius changed: a colored edge and one light tint, the same in every app. */
+.app[data-one] { --changed: color-mix(in srgb, #6f8cff 7%, transparent); --changed-edge: linear-gradient(180deg, #5b8cff, #9b6bff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one] { --changed: color-mix(in srgb, #6f8cff 14%, transparent); } }
+
+/* Home: its own light at the top of the page, by the part of the day (Desk.tsx): warm in the morning, clear by day, rose in the evening, blue at night. */
+.app[data-one][data-app="agent"] { --home-light: #fff1e4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one][data-app="agent"] { --home-light: #2a1e17; } }
+.app[data-one][data-app="agent"]:has(.desk[data-part="afternoon"]) { --home-light: #e9f3fd; }
+.app[data-one][data-app="agent"]:has(.desk[data-part="evening"]) { --home-light: #fdeaee; }
+.app[data-one][data-app="agent"]:has(.desk[data-part="night"]) { --home-light: #ebecfa; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]) .app[data-one][data-app="agent"]:has(.desk[data-part="afternoon"]) { --home-light: #17222c; }
+  :root:not([data-theme="mid"]) .app[data-one][data-app="agent"]:has(.desk[data-part="evening"]) { --home-light: #2a1a20; }
+  :root:not([data-theme="mid"]) .app[data-one][data-app="agent"]:has(.desk[data-part="night"]) { --home-light: #1b1c2c; }
+}
+.app[data-one][data-app="agent"] .stage { --page-light: linear-gradient(180deg, var(--home-light), var(--page) 38%); }
+.app[data-one][data-app="agent"] :is(.stage:not(:has(.ui-panels)), .ui-panels-content)::before { border: 0; background: none; backdrop-filter: none; }
+
+/* The left panel in a column of its own, where the app has no list there (Docs, Home with its chats put away). */
+.app[data-one][data-work-side] { grid-template-columns: 248px minmax(0, 1fr); }
+.app[data-one][data-work-side] > .work-side { grid-row: 2; margin: 0 6px var(--sp-2); }
+
+/* Beside the open left panel the tools begin where the page does, whatever the name's length, so they never shift
+   from app to app; the panel's button waits at the panel's edge. */
+@media (min-width: 721px) {
+  .app[data-one]:has(.work-side) .one-start { box-sizing: border-box; width: 236px; max-width: 236px; }
+  .app[data-one]:has(.work-side) .one-start > .work-side-btn { margin-left: auto; }
+}
+/* A small window: less room between things before anything is lost. */
+@media (max-width: 1000px) { .one-start { max-width: 200px; } }
+/* Not enough room for the page and a panel beside it: the panel slides over the page from the right, and the page keeps
+   its width. */
+.app[data-one] .ui-panels { position: relative; }
+@media (max-width: 1100px) {
+  .app[data-one] > .body { grid-template-columns: 0px minmax(0, 1fr) auto 0px; }
+  :root:not([data-panels="flat"]) .app[data-one] .dock.right:not([data-floating]) { grid-area: 1 / 1 / -1 / -1; left: auto; width: var(--right-w); }
+  :root:not([data-panels="flat"]) .app[data-one] :is(.ui-dock[data-dock="right"], .dock.right:not([data-floating])), .app[data-one] :is(.ui-dock[data-dock="right"], .dock.right:not([data-floating])) { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; max-width: calc(100% - 40px); background: var(--page); box-shadow: -1px 0 0 var(--one-line), -24px 0 60px -30px rgba(20, 24, 40, 0.5); }
+}
+:root .app[data-one] .dock.right[data-floating] { top: 0; right: 0; bottom: 0; box-sizing: border-box; padding-top: var(--bar-h); border-radius: 0; background: var(--page); box-shadow: -1px 0 0 var(--one-line), -24px 0 60px -30px rgba(20, 24, 40, 0.5); }
+@media (max-width: 860px) { .one-ask-word { display: none; } }
+@media (max-width: 720px) { .one-start { max-width: 150px; } .one-history [aria-label="Redo"] { display: none; } }
+@media (prefers-contrast: more) {
+  .app[data-one], :root:not([data-panels="flat"]) .app[data-one] { --one-line: var(--ink); background: var(--frame); }
+  .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; }
+  .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+}
+@media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
+@media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; } }
+@media print { .one-bar { display: none; } }

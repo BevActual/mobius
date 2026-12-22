@@ -1474,10 +1474,12 @@ export interface MobiusBridge {
     warm?(): Promise<{ ok: true }>;
     /** Mobius's voice from a description: the base voice, voice box and speed it reads as. Nothing is saved. */
     design?(description: string): Promise<{ ok: true; speakVoice: string; speakTune: SpeakTune; speakSpeed?: number; summary: string } | { ok: false; error: string }>;
+    /** A voice box and speed changed by saying so ("warmer and a bit slower"). Nothing is saved. */
+    change?(asked: string, tune: SpeakTune, speed: number): Promise<{ ok: true; speakTune: SpeakTune; speakSpeed: number; summary: string } | { ok: false; error: string }>;
     /** A voice from a recording of someone talking (base64 of a 24 kHz one-channel WAV, about five seconds): its name for speakVoice. The recording is not kept. */
     fromRecording?(wav: string): Promise<{ ok: true; voice: string } | { ok: false; error: string; setup?: boolean }>;
-    /** A new voice made from a description (about half a minute, another one each time): its name for speakVoice, and the character effects described. */
-    make?(description: string): Promise<{ ok: true; voice: string; speakTune: SpeakTune } | { ok: false; error: string; setup?: boolean }>;
+    /** A new voice made from a description (about half a minute, another one each time): its name for speakVoice, the character effects described, and a line said in it as a data: URL. */
+    make?(description: string): Promise<{ ok: true; voice: string; speakTune: SpeakTune; sample: string } | { ok: false; error: string; setup?: boolean }>;
     /** Takes a voice made here off this computer. */
     forget?(voice: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** Listening on this computer, for free: whether the program and a Whisper model (the chosen one when none is named) are here. */
@@ -3229,7 +3231,7 @@ export const DEFAULT_SIDEBAR_APPS: SidebarApp[] = SIDEBAR_APPS.filter((id) => id
 export type SidebarMode = 'attached' | 'floating';
 export const SIDEBAR_WIDTH = { left: { min: 200, max: 420, default: 248 }, right: { min: 300, max: 640, default: 340 }, inspector: { min: 240, max: 440, default: 280 } } as const;
 export const DEFAULT_APPEARANCE: AppearanceSettings = { theme: 'system', zoom: 1, chatTextScale: 1, chatFont: 'system', textDirection: 'auto', density: 'comfortable', toolSteps: 'show', keyHints: true, panelGaps: true, resumeLast: true, rightSidebar: 'attached', agentPlace: 'beside', rightWidth: SIDEBAR_WIDTH.right.default, sidebarApps: [...DEFAULT_SIDEBAR_APPS], favourites: [], clippingsPage: '' };
-export const ZOOM_RANGE = { min: 0.75, max: 1.5 } as const;
+export const ZOOM_RANGE = { min: 0.75, max: 2 } as const;
 export const CHAT_TEXT_RANGE = { min: 0.85, max: 1.4 } as const;
 
 export interface AboutInfo {

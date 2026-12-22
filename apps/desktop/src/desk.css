@@ -19,7 +19,7 @@
 /* A small grey heading over each card, as in Settings. */
 .desk-head { margin: 0 0 var(--sp-2); padding-left: 2px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: 0.01em; color: var(--muted); }
 /* One card per group, its rows parted by a hairline that starts at the words. */
-.desk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--card, var(--bg)); box-shadow: inset 0 0 0 var(--hairline-w) var(--hairline); }
+.desk-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--bg); box-shadow: inset 0 0 0 var(--hairline-w) var(--hairline); }
 .desk-rows > li { position: relative; }
 .desk-rows > li + li::before { content: ""; position: absolute; top: 0; left: 50px; right: 0; height: var(--hairline-w); background: var(--hairline); }
 /* A row: the app's tile, what it is, a quieter line under it, and when at the end. */
@@ -115,3 +115,16 @@ button.desk-row:is(:hover, :focus-visible):not(:disabled) > .desk-go, .desk-open
 /* The space's own page under the things it holds: in the desk's column, flowing with it, not a page over the stage. */
 .chat.full[data-empty] .desk .project-page { position: static; inset: auto; z-index: auto; overflow: visible; margin: var(--sp-6) 0 var(--sp-5); padding: 0; background: none; }
 .chat.full[data-empty] .desk .project-page > * { max-width: none; }
+
+/* ---- The new look (new-look.css): a larger hello, headings in ink, rows with more air, Mobius's changes by their edge. */
+.app[data-one] .stage .chat.full { padding-top: calc(var(--bar-h) - 24px); background: none; }
+.app[data-one] .chat.full[data-empty] .desk .greeting { font-size: 40px; line-height: 46px; letter-spacing: -0.035em; }
+.app[data-one] .desk-title { font-size: 17px; letter-spacing: -0.01em; }
+.app[data-one] .desk-head { font-size: 17px; letter-spacing: -0.01em; color: var(--ink); }
+.app[data-one] .desk-rows { border-radius: 14px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent), 0 10px 30px -20px rgba(80, 50, 20, 0.35); }
+.app[data-one] .desk-row { min-height: 56px; }
+.app[data-one] .desk-row[data-changed] { position: relative; outline: 0; border-radius: 0; background: var(--changed); }
+.app[data-one] .desk-row[data-changed]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--changed-edge); }
+.app[data-one] .chat.full .composer { border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 14px 36px -20px rgba(80, 50, 20, 0.45); }
+.app[data-one] .chat.full .composer:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent), 0 14px 36px -18px rgba(80, 50, 20, 0.5); }
+@media (max-width: 720px) { .app[data-one] .chat.full[data-empty] .desk .greeting { font-size: 32px; line-height: 38px; } }

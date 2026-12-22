@@ -1,6 +1,6 @@
 /* Model (docs/design/model.md): the shapes in order on the left, the 3D view, the Inspector on the right. */
 /* The canvas's colour and border colour tell the view the theme's ink and accent. */
-.cad-view { position: relative; display: grid; height: 100%; min-height: 0; background: var(--canvas, var(--bg)); }
+.cad-view { position: relative; display: grid; height: 100%; min-height: 0; background: var(--bg); }
 .cad-empty-view { place-items: center; }
 .cad-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
 .cad-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 0; }
@@ -11,7 +11,7 @@
 .cad-params-add { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .cad-params-add:hover { color: var(--text); }
 .cad-param { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto auto; align-items: center; gap: 4px; padding: 2px 0; }
-.cad-param input { min-width: 0; height: 24px; padding: 0 5px; border: 0.5px solid var(--hairline); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-family: var(--font-mono, monospace); font-size: 11.5px; }
+.cad-param input { min-width: 0; height: 24px; padding: 0 5px; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: var(--bg); color: var(--text); font: inherit; font-family: var(--font-mono, monospace); font-size: 11.5px; }
 .cad-param input[aria-invalid] { border-color: var(--danger, #d93025); }
 .cad-param-value { min-width: 28px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11.5px; }
 .cad-param[data-bad] .cad-param-value { color: var(--danger, #d93025); font-weight: 700; }
@@ -22,24 +22,24 @@
 .cad-sum-value { font-size: 11px; font-variant-numeric: tabular-nums; }
 .cad-shapes-head { display: flex; justify-content: space-between; padding: 4px 6px 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .cad-shapes-head span { font-weight: 400; text-transform: none; letter-spacing: 0; }
-.cad-shape-row { display: flex; align-items: center; border-radius: 6px; }
+.cad-shape-row { display: flex; align-items: center; border-radius: var(--radius-control); }
 .cad-shape-row[data-selected] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .cad-shape-row[data-hidden] .cad-shape-name { opacity: 0.5; }
-.cad-shape-name { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cad-shape-name { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cad-shape-name:hover { background: var(--soft); }
 .cad-shape-row[data-selected] .cad-shape-name { color: var(--accent); }
-.cad-op { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px; background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; font-weight: 700; font-size: 12px; line-height: 1; }
+.cad-op { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: var(--radius-small); background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; font-weight: 700; font-size: 12px; line-height: 1; }
 .cad-op[data-op="cut"] { background: color-mix(in srgb, #e5484d 16%, transparent); color: #d1373c; }
 .cad-op[data-op="keep"] { background: color-mix(in srgb, #8e7cff 18%, transparent); color: #6e5bea; }
 .cad-op[data-op="finish"] { background: color-mix(in srgb, #d97706 16%, transparent); color: #b45309; }
-.cad-eye { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; }
+.cad-eye { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); opacity: 0; }
 .cad-shape-row:hover .cad-eye, .cad-eye[aria-pressed="true"], .cad-eye:focus-visible { opacity: 1; }
 .cad-eye:hover { background: var(--soft); color: var(--ink); }
 .cad-eye svg { width: 15px; height: 15px; }
 .cad-shapes-empty { padding: 6px; line-height: 1.45; }
 
 .cad-stage:focus, .cad-stage:focus-visible { outline: none; box-shadow: none; }
-.cad-stage { position: relative; min-height: 0; outline: none; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--canvas, var(--bg))), var(--canvas, var(--bg))); }
+.cad-stage { position: relative; min-height: 0; outline: none; background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--bg)), var(--bg)); }
 .cad-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; color: var(--muted); border: 0 solid var(--accent); }
 .cad-stage[data-gesture="orbit"] .cad-canvas, .cad-stage[data-gesture="pan"] .cad-canvas { cursor: grabbing; }
 .cad-stage[data-gesture="move"] .cad-canvas { cursor: move; }
@@ -56,8 +56,8 @@
 .cad-row > .cad-field { flex: 1 1 70px; }
 .cad-field { display: grid; gap: 3px; min-width: 0; }
 .cad-field > span { color: var(--muted); font-size: 11px; }
-.cad-field input[type="number"], .cad-field input[type="text"] { width: 100%; min-width: 0; height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
-.cad-colour input { width: 48px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.cad-field input[type="number"], .cad-field input[type="text"] { width: 100%; min-width: 0; height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.cad-colour input { width: 48px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: none; }
 .cad-triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; border: 0; }
 .cad-triple legend { grid-column: 1 / -1; padding: 0 0 4px; font-weight: 600; }
 .cad-facts { display: grid; gap: 4px; margin: 0; }
@@ -73,7 +73,7 @@
 /* The outline editor. */
 .cad-outline { display: grid; gap: 10px; }
 .cad-outline-starts { display: flex; flex-wrap: wrap; gap: 4px; }
-.cad-outline-draw { width: 100%; height: min(380px, 52vh); border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--canvas, var(--bg)); touch-action: none; cursor: crosshair; outline: none; }
+.cad-outline-draw { width: 100%; height: min(380px, 52vh); border: 0.5px solid var(--hairline); border-radius: var(--radius-panel); background: var(--bg); touch-action: none; cursor: crosshair; outline: none; }
 .cad-outline-draw:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .cad-outline-grid { stroke: var(--muted); opacity: 0.18; }
 .cad-outline-grid[data-major] { opacity: 0.35; }
@@ -92,9 +92,9 @@
 .cad-measure { color: #c2410c; font-weight: 600; }
 .cad-words { display: grid; gap: 4px; }
 .cad-words > span { color: var(--muted); font-size: var(--fs-sm); }
-.cad-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.cad-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .cad-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.cad-printer select { height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; }
+.cad-printer select { height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: inherit; font: inherit; }
 .cad-checks { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
 .cad-checks li { display: flex; gap: 10px; align-items: flex-start; }
 .cad-checks li > span:last-child { display: grid; gap: 2px; }
@@ -112,7 +112,7 @@
 .cad-outline-rules .cad-field { width: 120px; }
 .cad-outline-list { display: grid; gap: 4px; font-size: var(--fs-sm); }
 .cad-outline-list ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.cad-outline-list li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border: 0.5px solid var(--hairline); border-radius: 999px; }
+.cad-outline-list li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border: 0.5px solid var(--hairline); border-radius: var(--radius-pill); }
 .cad-outline-list li[data-bad] { border-color: var(--danger, #d93025); color: var(--danger, #d93025); }
 .cad-outline-unrule { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; font: inherit; }
 .cad-outline-unrule:hover { color: var(--text); }
@@ -127,7 +127,7 @@
 .cad-drawing-scale { width: 120px; }
 .cad-drawing-scale select { height: 28px; }
 .cad-drawing-page { width: 100%; max-height: 62vh; }
-.cad-drawing-sheet { display: block; width: 100%; height: 100%; border: 0.5px solid var(--hairline); border-radius: 6px; background: #fff; }
+.cad-drawing-sheet { display: block; width: 100%; height: 100%; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: #fff; }
 @media screen { .cad-print { display: none; } }
 @media print {
   body * { visibility: hidden !important; }
@@ -139,24 +139,24 @@
 .cad-field input[type="text"][aria-invalid] { border-color: var(--danger, #d93025); }
 
 /* The timeline: the shapes as steps along the bottom of the view, with the marker after the last one built. */
-.cad-timeline { container-type: inline-size; position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel, var(--bg)) 88%, transparent); backdrop-filter: blur(10px); font-size: var(--fs-sm); }
+.cad-timeline { container-type: inline-size; position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--panel, var(--bg)) 88%, transparent); backdrop-filter: blur(10px); font-size: var(--fs-sm); }
 .cad-steps { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; margin: 0; padding: 0 2px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
 .cad-step-item { flex: none; }
-.cad-step { display: flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 8px 0 5px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink); font: inherit; white-space: nowrap; }
+.cad-step { display: flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 8px 0 5px; border: 1px solid transparent; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; white-space: nowrap; }
 .cad-step > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .cad-step:hover { background: var(--soft); }
 .cad-step[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 .cad-step[data-hidden] > span:last-child { text-decoration: line-through; opacity: 0.6; }
 .cad-step[data-after] { opacity: 0.45; }
-.cad-roll { flex: none; display: grid; place-items: center; width: 14px; height: 30px; margin: 0 1px; border-radius: 4px; cursor: ew-resize; touch-action: none; }
+.cad-roll { flex: none; display: grid; place-items: center; width: 14px; height: 30px; margin: 0 1px; border-radius: var(--radius-small); cursor: ew-resize; touch-action: none; }
 .cad-roll > span { width: 4px; height: 26px; border-radius: 2px; background: var(--accent); }
 .cad-roll:hover > span, .cad-roll:focus-visible > span { width: 6px; }
 .cad-roll:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
-.cad-tl-btn { display: grid; place-items: center; flex: none; width: 26px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.cad-tl-btn { display: grid; place-items: center; flex: none; width: 26px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
 .cad-tl-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
 .cad-tl-btn:disabled { opacity: 0.35; }
 .cad-tl-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.cad-tl-end { flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel, var(--bg)); color: var(--ink); font: inherit; }
+.cad-tl-end { flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel, var(--bg)); color: var(--ink); font: inherit; }
 .cad-tl-end:hover { background: var(--soft); }
 .cad-stage[data-timeline] .cad-status { bottom: 56px; }
 .cad-stage[data-timeline] ~ .cad-note, .cad-body:has(.cad-stage[data-timeline]) ~ .cad-note { bottom: 96px; }

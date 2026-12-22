@@ -58,7 +58,7 @@ export const GUIDE_TASKS: readonly GuideTask[] = [
     icon: 'M7.5 5.5a2.5 2.5 0 0 1 5 0v4a2.5 2.5 0 0 1-5 0zM4.8 9.5a5.2 5.2 0 0 0 10.4 0M10 14.7v2.5',
     steps: [
       { say: 'Choose what listens to you. This computer can do it, free and private.', setting: 'listen-with' },
-      { say: 'Choose the voice that answers.', setting: 'speak-with' },
+      { say: 'Choose the voice that answers.', setting: 'speak-pick' },
       { say: 'Let it speak when you speak, always, or never. The speaker in the message box changes this too.', setting: 'read-aloud' },
     ],
   },

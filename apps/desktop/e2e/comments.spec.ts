@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startMailServers, type MailFixture } from './mail-fixture';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -143,9 +143,8 @@ test('a comment on a mail message goes to Mobius with the message, and the reply
   const message = shell().locator('.mail-page').getByRole('article');
   await expect(message).toContainText('hold the terrace');
 
-  // In Mail, C writes a new message; comment mode is on the button.
-  await comments().click();
-  await expect(comments()).toHaveAttribute('aria-pressed', 'true');
+  // In Mail, C writes a new message; comment mode is in More.
+  await runTool(shell(), 'Comments');
   await message.click({ position: { x: 40, y: 120 } });
   await shell().getByRole('dialog', { name: 'New comment' }).getByRole('textbox', { name: 'Comment' }).fill('What do they need from me?');
   await shell().getByRole('dialog', { name: 'New comment' }).getByRole('textbox', { name: 'Comment' }).press('Enter');

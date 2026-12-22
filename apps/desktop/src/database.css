@@ -30,7 +30,7 @@
 
 /* The toolbar's middle: the Data view's filter and Add row, a hairline, then the view switch. */
 .db-tools-sep { width: var(--hairline-w); height: var(--sp-4); margin: 0 var(--sp-2); background: var(--line); }
-.db-filter { width: calc(8 * var(--sp-4)); height: var(--control-h); margin: 0; }
+input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--control-h); margin: 0; border-radius: var(--radius-control); }
 .db-side > .side-search { margin: 0 var(--sp-2) var(--sp-2); }
 
 /* Under the rows, one quiet line: which rows these are, and the pager when there is more than one page. */
@@ -124,7 +124,7 @@
 .db-cond-btn { position: relative; }
 .db-cond-btn svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .db-cond-btn[data-on] { color: var(--ink); background: var(--soft); }
-.db-cond-count { position: absolute; top: 1px; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ink); color: var(--bg); font-size: 10px; line-height: 14px; font-variant-numeric: tabular-nums; }
+.db-cond-count { position: absolute; top: 1px; right: 1px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-control); background: var(--ink); color: var(--bg); font-size: 10px; line-height: 14px; font-variant-numeric: tabular-nums; }
 .db-conds { min-width: 30rem; padding: var(--sp-2); }
 .db-cond-none { margin: var(--sp-1) var(--sp-2) var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .db-cond { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-1); }
@@ -160,7 +160,7 @@
 .db-lane-add:hover { background: var(--raised); color: var(--ink); }
 
 /* Pick-list columns: each choice a pill in its colour (Airtable's single select). */
-.db-choice { display: inline-flex; align-items: center; max-width: 100%; height: 20px; padding: 0 var(--sp-2); border-radius: 10px; background: color-mix(in srgb, var(--choice) 22%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--choice) 40%, transparent); color: var(--ink); font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.db-choice { display: inline-flex; align-items: center; max-width: 100%; height: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--choice) 22%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--choice) 40%, transparent); color: var(--ink); font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 .db-choose { position: relative; }
 .db-choose-list { position: absolute; z-index: 20; top: 100%; left: 0; min-width: max(100%, 180px); font-style: normal; max-height: 240px; overflow: auto; margin: 4px 0 0; padding: var(--sp-1); list-style: none; border-radius: var(--radius-control); background: var(--raised); box-shadow: var(--shadow-2); }
 .db-choose-list > li { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
@@ -187,7 +187,7 @@
 .db-cal-day[data-other] .db-cal-date { color: var(--muted); }
 .db-cal-day[data-over] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .db-cal-date { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); }
-.db-cal-day[data-today] .db-cal-date span { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: var(--on-accent, white); }
+.db-cal-day[data-today] .db-cal-date span { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: var(--radius-sheet); background: var(--accent); color: var(--on-accent, white); }
 .db-cal-add { width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; opacity: 0; }
 .db-cal-day:hover .db-cal-add, .db-cal-add:focus-visible { opacity: 1; }
 .db-cal-add:hover { background: var(--sel); color: var(--ink); }

@@ -1,0 +1,228 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { runTool, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+
+// The new look (src/new-look.ts), in Docs: the one-row bar, the Ask box and comments beside their words.
+let fixture: Fixture;
+let model: ModelFixture | undefined;
+let mobius: Launched | undefined;
+let userData: string;
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-look-'));
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+const shell = () => mobius!.shell;
+const page = (): Locator => shell().getByRole('textbox', { name: 'Document text' });
+const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
+const file = (p: string) => path.join(userData, 'workspace', 'docs', p);
+/** The names of the tools on screen in the bar, which shows icons alone. */
+const named = (names: string[]) => expect.poll(() => tools().getByRole('button').evaluateAll((all) => all.filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label')))).toEqual(names);
+/** The small bar beside what is chosen in the page. */
+const beside = (name: string): Locator => shell().getByRole('toolbar', { name });
+const BRIEF = '# Offsite brief\n\nWe have been talking about getting out of the office together.\n\n- Arrive on the 12th\n- Plan on the 13th\n';
+
+async function start(replies: ModelReply[] = [], newPerson = false): Promise<void> {
+  fs.mkdirSync(path.dirname(file('Documents/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Documents/Offsite brief.md'), BRIEF);
+  model = await startModel(replies);
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false, newPerson, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await shell().setViewportSize({ width: 1400, height: 860 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
+  await shell().keyboard.press('Enter');
+  await expect(tools()).toBeVisible();
+  await expect(shell().getByRole('tablist', { name: 'Toolbar' })).toHaveCount(0);
+  if (!(await page().isVisible())) await shell().getByRole('button', { name: 'Offsite brief', exact: true }).first().click();
+  await expect(page()).toContainText('We have been talking');
+}
+const choose = async (text: string) => { await page().getByText(text).click({ clickCount: 3 }); };
+
+test('the bar stays still, the tools for what is chosen stand beside it, and Ctrl+K finds the rest by name', async () => {
+  await start();
+  const still = ['Add', 'Style', 'Review'];
+  await page().getByText('We have been talking').click();
+  await named(still);
+  await expect(beside('Chosen words')).toHaveCount(0);
+  // Icons alone: no words in the bar, and each says its name when the pointer rests on it.
+  await expect(tools()).toHaveText('');
+  await expect(tools().getByRole('button', { name: 'Style' })).toHaveAttribute('title', /^Style/);
+
+  await choose('We have been talking');
+  await named(still);
+  const chosen = beside('Chosen words');
+  await chosen.getByRole('button', { name: 'Bold' }).click();
+  await expect(page().locator('strong')).toContainText('We have been talking');
+  await expect(chosen.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+  // Over the words, not on them, and under the bar.
+  const at = (await chosen.boundingBox())!, line = (await page().locator('strong').boundingBox())!;
+  expect(at.y + at.height).toBeLessThanOrEqual(line.y + 2);
+  expect(at.y).toBeGreaterThan((await tools().boundingBox())!.y + 36);
+  // The bar's own Undo takes it back.
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page().locator('strong')).toHaveCount(0);
+
+  // Every tool by name, run on the words still chosen.
+  await choose('We have been talking');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('strikethrough');
+  await expect(shell().getByRole('option', { selected: true })).toContainText('Strikethrough');
+  await shell().keyboard.press('Enter');
+  await expect(page().locator('s')).toContainText('We have been talking');
+
+  // A table brings its rows and columns, over the table.
+  await page().getByText('We have been talking').click();
+  await shell().keyboard.press('Control+End');
+  await runTool(shell(), 'Table');
+  await beside('Table').getByRole('button', { name: 'Rows' }).click();
+  await shell().getByRole('menuitem', { name: 'Add a row below' }).click();
+  await expect(page().locator('tr')).toHaveCount(4);
+  await named(still);
+});
+
+test('what is for the whole document is under its name, and nothing in the bar runs under Ask in a small window', async () => {
+  await start();
+  await shell().getByRole('button', { name: /^File: / }).click();
+  for (const name of ['Rename', 'Duplicate', 'Page setup…']) await expect(shell().getByRole('menuitem', { name })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  for (const width of [1000, 760]) {
+    await shell().setViewportSize({ width, height: 700 });
+    await named(['Add', 'Style', 'Review']);
+    const bar = (await tools().boundingBox())!, ask = (await shell().getByRole('button', { name: 'Ask Mobius' }).boundingBox())!;
+    expect(bar.x + bar.width).toBeLessThanOrEqual(ask.x);
+  }
+});
+
+test('Ask answers in its box, and a change shows in the page to keep or discard', async () => {
+  await start([
+    says(['Nobody has booked the lodge.']),
+    callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: 'We have been talking about getting out of the office together.', new: 'We are leaving the office together.' }),
+    says(['Shorter now.']),
+  ], true);
+  const ask = shell().locator('.one-ask');
+  await expect(ask).toBeVisible();
+  await ask.click();
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('What is missing?');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Nobody has booked the lodge.');
+  // The side panel stays closed for a short question.
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+
+  await choose('We have been talking');
+  await ask.click();
+  await expect(box.getByRole('group', { name: 'With the words you selected' })).toBeVisible();
+  await box.getByRole('button', { name: 'Make it shorter' }).click();
+  await expect(page().locator('.doc-change-new')).toContainText('We are leaving the office together.', { timeout: 20_000 });
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('Offsite brief (selection)');
+  await expect(box).toHaveCount(0);
+  // The cursor waits where it was, so the tools are still for writing.
+  await named(['Add', 'Style', 'Review']);
+  await page().locator('.doc-change').getByRole('button', { name: 'Keep this change' }).click();
+  await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
+});
+
+test('when Mobius needs a yes, Ask says so and shows where to give it', async () => {
+  await start([
+    callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: 'Plan on the 13th', new: 'Plan on the 14th' }),
+    says(['Moved it.']),
+  ]);
+  await shell().locator('.one-ask').click();
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('Move the plan to the 14th');
+  await shell().keyboard.press('Enter');
+  await expect(shell().locator('.one-ask')).toContainText('Needs you');
+  await box.getByRole('button', { name: 'See what it needs' }).click();
+  await expect(box).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: /^Allow/ }).first()).toBeVisible();
+  // While the side panel is open, the button only closes it.
+  await shell().getByRole('button', { name: 'Close Mobius' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toHaveCount(0);
+});
+
+test('a comment stands beside its words, and the page takes the middle again when it is done', async () => {
+  await start();
+  const left = async () => (await page().boundingBox())!.x;
+  const middle = await left();
+  await choose('Arrive on the 12th');
+  await beside('Chosen words').getByRole('button', { name: 'Comment' }).click();
+  const box = shell().getByRole('dialog', { name: 'New comment' });
+  await box.getByRole('textbox', { name: 'Comment' }).fill('Or the 11th?');
+  await shell().keyboard.press('Enter');
+  const card = shell().getByRole('article', { name: /^Comment on “Arrive on the 12th”/ });
+  await expect(card).toContainText('Or the 11th?');
+  await expect(shell().getByRole('button', { name: '1 comment waiting' })).toBeVisible();
+  // Level with the words, beside the page and not over it.
+  await expect.poll(async () => { const c = (await card.boundingBox())!; const w = (await page().locator('.note-commented').first().boundingBox())!; return Math.abs(c.y - w.y) < 24 && c.x > w.x + w.width; }).toBe(true);
+  expect(await left()).toBeLessThan(middle);
+
+  await card.getByRole('textbox', { name: 'Reply' }).fill('The 11th is full.');
+  await shell().keyboard.press('Enter');
+  await expect(card).toContainText('The 11th is full.');
+  const kept = path.join(path.dirname(file('Documents/x')), '.comments', 'Offsite brief.json');
+  await expect.poll(() => (JSON.parse(fs.readFileSync(kept, 'utf8')) as { text: string; replyTo?: string }[]).filter((c) => c.replyTo).map((c) => c.text)).toEqual(['The 11th is full.']);
+  await card.getByRole('button', { name: 'Done' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: /comments? waiting/ })).toHaveCount(0);
+  await expect.poll(left).toBe(middle);
+});
+
+test('Home has the short bar, and View gives the old look back and the new one again', async () => {
+  await start();
+  await goToPlace(shell(), 'Home');
+  await named(['New chat']);
+  // Home is where you ask, so there is no second way to ask in its bar.
+  await expect(shell().locator('.one-ask')).toHaveCount(0);
+  await runTool(shell(), 'New look');
+  await expect(tools()).toHaveCount(0);
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('button', { name: 'New look' }).click();
+  await expect(tools()).toBeVisible();
+});
+
+test('the open work is one icon for each app: it says how many, names them, goes there and closes them', async () => {
+  fs.mkdirSync(path.dirname(file('Documents/Venues.md')), { recursive: true });
+  fs.writeFileSync(file('Documents/Venues.md'), '# Venues\n\nThe lodge, or the farm.\n');
+  await start();
+  const open = shell().getByRole('tablist', { name: 'Open work' });
+  await expect(open.getByRole('tab', { name: /^Docs: Offsite brief/ })).toHaveAttribute('aria-selected', 'true');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Venues');
+  await shell().getByRole('option', { name: /^Venues/ }).first().click();
+  await expect(page()).toContainText('The lodge, or the farm.');
+  // Two documents, still one icon, with a count.
+  const docs = open.getByRole('tab', { name: /^Docs/ });
+  await expect(docs).toHaveCount(1);
+  await expect(docs).toHaveText('2');
+  // Rested on, it names them; one is chosen by its name.
+  await docs.hover();
+  const names = shell().getByRole('menu', { name: 'Docs: open now' });
+  await expect(names.getByRole('menuitemradio')).toHaveText(['Offsite brief', 'Venues']);
+  await names.getByRole('menuitemradio', { name: 'Offsite brief' }).click();
+  await expect(page()).toContainText('We have been talking');
+  await expect(names).toHaveCount(0);
+  // From the keyboard: Down opens the names, Delete closes the one it is on.
+  await docs.focus();
+  await shell().keyboard.press('ArrowDown');
+  await expect(names.getByRole('menuitemradio', { name: 'Offsite brief' })).toBeFocused();
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Delete');
+  await expect(docs).toHaveText('');
+  // Another app, and back by the icon.
+  await goToPlace(shell(), 'Home');
+  await expect(page()).toHaveCount(0);
+  await open.getByRole('tab', { name: /^Docs/ }).click();
+  await expect(page()).toContainText('We have been talking');
+});

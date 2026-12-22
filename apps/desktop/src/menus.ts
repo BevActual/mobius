@@ -30,6 +30,8 @@ export interface MenuContext {
     todayBeside: boolean;
     /** Polish pilot: the living trefoil in place of the dot matrix while Mobius works. */
     trefoil: boolean;
+    /** The one-row bar and the look that comes with it, in the apps that have it (new-look.ts). */
+    newLook: boolean;
     /** Polish pilot: the glow round the app Mobius works in, and the shimmering caption. */
     glow: boolean;
     zoom: number;
@@ -58,6 +60,7 @@ export interface MenuContext {
     toggleMini: () => void;
     toggleTodayBeside: () => void;
     toggleTrefoil: () => void;
+    toggleNewLook: () => void;
     toggleGlow: () => void;
     zoom: (zoom: number) => void;
     open: (app: AppId) => void;
@@ -90,7 +93,7 @@ export interface MenuContext {
 export const STOP_KEYS = 'mod+.';
 
 /** The zoom steps View offers, within what appearance allows. */
-export const ZOOM_STEPS = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5] as const;
+export const ZOOM_STEPS = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 /** The next step up (or down) from `zoom`, even when it sits between steps; at either end it stays. */
 export const nextZoom = (zoom: number, step: 1 | -1): number =>
   step === 1 ? ZOOM_STEPS.find((z) => z > zoom + 1e-9) ?? ZOOM_STEPS.at(-1)! : [...ZOOM_STEPS].reverse().find((z) => z < zoom - 1e-9) ?? ZOOM_STEPS[0];
@@ -98,7 +101,7 @@ export const nextZoom = (zoom: number, step: 1 | -1): number =>
 export function buildMenus(c: MenuContext): Menu[] {
   const { state: s, do: d, keys } = c;
   const file: Menu = { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New conversation', d.create.conversation),
+    item('new-conversation', 'New chat', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -130,6 +133,7 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('zoom-out', 'Zoom out', () => d.zoom(nextZoom(s.zoom, -1)), { disabled: s.zoom <= ZOOM_STEPS[0] }),
     item('zoom-reset', 'Actual size', () => d.zoom(1), { disabled: s.zoom === 1 }),
     separator,
+    item('new-look', 'New look', d.toggleNewLook, { checked: s.newLook }),
     item('trefoil', 'Living trefoil (preview)', d.toggleTrefoil, { checked: s.trefoil }),
     item('glow', 'Glow and shimmer (preview)', d.toggleGlow, { checked: s.glow }),
   ] };
@@ -168,7 +172,7 @@ export function buildMenus(c: MenuContext): Menu[] {
 export function buildFileMenu(c: MenuContext): Menu {
   const { state: s, do: d, keys } = c;
   return { id: 'file', label: 'File', items: [
-    item('new-conversation', 'New conversation', d.create.conversation),
+    item('new-conversation', 'New chat', d.create.conversation),
     item('new-tab', 'New tab', d.create.tab, { keys: keys.newTab }),
     item('new-note', 'New note', d.create.note),
     item('new-task', 'New task', d.create.task),
@@ -277,7 +281,7 @@ function appMenu(c: MenuContext): Menu | null {
     case 'mail':
       return { id: 'app', label: 'Mail', items: [
         item('new-message', 'New message', d.mail.newMessage),
-        item('get-mail', 'Get mail', d.mail.getMail),
+        item('get-mail', 'Check for mail', d.mail.getMail),
       ] };
     case 'video':
       return { id: 'app', label: 'Video', items: [
@@ -387,7 +391,7 @@ function appMenu(c: MenuContext): Menu | null {
       ] };
     case 'agent':
       return { id: 'app', label: 'Conversation', items: [
-        item('new-conversation-here', 'New conversation', c.do.create.conversation),
+        item('new-conversation-here', 'New chat', c.do.create.conversation),
         item('stop', 'Stop', d.agent.stop, { keys: STOP_KEYS, disabled: !s.agent.busy }),
       ] };
     default:

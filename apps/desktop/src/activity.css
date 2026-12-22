@@ -18,7 +18,7 @@
 .act-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 6px 18px 1fr auto; align-items: center; gap: var(--sp-3); padding: 10px 16px 10px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
 .act-main:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.act-mark { width: 6px; height: 6px; border-radius: 3px; }
+.act-mark { width: 6px; height: 6px; border-radius: var(--radius-small); }
 .act-mark[data-mobius] { background: var(--mobius, var(--accent)); }
 .act-mark[data-state="needs"] { background: var(--ink); }
 .act-mark[data-state="working"] { background: var(--ink); }
@@ -54,7 +54,7 @@
 /* Loading: placeholder bars where the rows will be, never a spinner. */
 .act-loading .act-row { padding: 0 16px 0 46px; min-height: 56px; }
 .act-loading .act-row:hover { background: none; }
-.act-bar { display: block; height: 10px; border-radius: 5px; background: var(--soft, var(--wash)); }
+.act-bar { display: block; height: 10px; border-radius: var(--radius-control); background: var(--soft, var(--wash)); }
 .act-scroll > .empty-state { margin-top: 20vh; }
 
 /* The detail, on the right */

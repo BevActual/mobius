@@ -35,6 +35,11 @@ import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { tidyMarkdown } from './note-insert';
 import { fileAddress, fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
+import { chosenRange, markChosen } from './chosen-words';
+import { DocMargin } from './DocMargin';
+import { DocBeside } from './DocBeside';
+import { DocsBar } from './DocsBar';
+import { ASK_HERE } from './AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from './NoteComments';
 import { NoteHistory, dayOf } from './NoteHistory';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
@@ -45,7 +50,7 @@ import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -69,6 +74,7 @@ import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
+import './docs-one.css';
 import { afterPaint } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
 
@@ -84,7 +90,7 @@ export const WRITING_TOOLS: { id: WritingTool; label: string }[] = [
   { id: 'proofread', label: 'Proofread' },
   { id: 'friendlier', label: 'Rewrite · friendlier' },
   { id: 'shorter', label: 'Make it shorter' },
-  { id: 'summarise', label: 'Summarise the doc' },
+  { id: 'summarise', label: 'Summarize the doc' },
 ];
 
 /** The ways a paragraph can sit, as Word names them, each with its lines drawn that way. */
@@ -265,6 +271,17 @@ const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0], STYLES[4]];
 
 /** Docs' tabs in the window's top bar, with their Alt letters. */
 const DOC_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'layout', label: 'Layout', key: 'P' }, { id: 'review', label: 'Review', key: 'R' }] as const;
+/** Share's choices: a copy, a file in another form, or paper. */
+const shareRows = (onShare: (how: ShareHow) => void): MenuEntry[] => [
+  { label: 'Copy', run: () => onShare('formatted') },
+  { label: 'Copy as Markdown', run: () => onShare('markdown') },
+  { label: 'Export as web page', run: () => onShare('html'), separated: true },
+  { label: 'Export as Markdown', run: () => onShare('md') },
+  { label: 'Export as Word (.docx)', run: () => onShare('docx') },
+  { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
+  { label: 'Save to PDFs', run: () => onShare('pdf') },
+];
+
 /** Declares Docs' tabs, only while its toolbar is the window's (the wiki keeps its bar on the page). */
 function DocTabs() {
   useToolbarTabs(DOC_TABS);
@@ -273,6 +290,7 @@ function DocTabs() {
 
 /** Earlier versions' key, as in Google Docs: Ctrl+Alt+Shift+H (⌘⌥⇧H on a Mac). */
 const HISTORY_KEYS = /Mac|iPhone|iPad/.test(typeof navigator === 'undefined' ? '' : navigator.platform) ? '⌘⌥⇧H' : 'Ctrl+Alt+Shift+H';
+const docMod = HISTORY_KEYS.startsWith('⌘') ? '⌘' : 'Ctrl+';
 const isHistoryKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && e.altKey && e.shiftKey && e.code === 'KeyH';
 
 /**
@@ -289,7 +307,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { /** What is done to the whole document: rename, move, trash. */ file?: readonly MenuEntry[]; onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; onComment?: () => void; onNextComment?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; onGoal?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -336,9 +354,12 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   // The tabs (the window's top bar, docs/design/guide.md): Home for writing, Insert, Layout for the page, and Review for
   // the document's mode, suggestions, comments, versions and Mobius's read of it.
   // While the caret is in a table, the Table tab comes and is chosen; leaving the table goes back to the tab before.
-  useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && state.table });
+  const one = useOneBar() && inFrame;
+  // Read aloud, chosen from Review: its button stands in the bar while it is wanted.
+  const [reading, setReading] = useState(false);
+  useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'T', when: inFrame && !one && state.table });
   // A picture chosen on the page: its Picture tab.
-  useContextualTab({ id: 'image', label: 'Picture', icon: imageIcon, key: 'J', when: inFrame && state.image });
+  useContextualTab({ id: 'image', label: 'Picture', icon: imageIcon, key: 'J', when: inFrame && !one && state.image });
   if (inFrame) {
     // The timeless toolbar (Docs on the frame): the style, B I U, then lists, table and link, then Share. What is used
     // less often is at the top of the window's one ⋯ (AppMenu): the other lists and marks, Insert, Mobius's writing tools
@@ -409,18 +430,60 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
     const share = extras.onShare && (() => {
       const onShare = extras.onShare;
       return (
-        <Menu label="Share" align="end" entries={[
-          { label: 'Copy', run: () => onShare('formatted') },
-          { label: 'Copy as Markdown', run: () => onShare('markdown') },
-          { label: 'Export as web page', run: () => onShare('html'), separated: true },
-          { label: 'Export as Markdown', run: () => onShare('md') },
-          { label: 'Export as Word (.docx)', run: () => onShare('docx') },
-          { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
-          { label: 'Save to PDFs', run: () => onShare('pdf') },
-        ]} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
+        <Menu label="Share" align="end" entries={shareRows(onShare)} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
       );
     })();
     const link = () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink());
+    // The one-row bar: Add, Style and Review; what is for the whole document is under its name (DocsBar.tsx).
+    if (one) {
+      const modes: MenuEntry[] = extras.mode && extras.onMode ? DOC_MODES.map((m) => ({ label: m.id === 'editing' ? 'Edit the document' : m.id === 'suggesting' ? 'Suggest changes' : 'Just read', checked: m.id === extras.mode, run: () => extras.onMode!(m.id) })) : [];
+      const addable = new Map([['Insert a picture or file…', 'Picture or file…'], ['Insert a table', 'Table'], ['Insert a divider', 'Line across the page'], ['Insert a code block', 'Code block'], ['Insert a table of contents', 'Table of contents'], ['Insert a page break', 'Page break'], ['Insert a footnote', 'Footnote'], ['Insert an equation', 'Equation'], ['Insert a symbol…', 'Symbol…'], ['Insert today’s date', 'Today’s date']]);
+      const pictures: Record<string, ReactNode> = { 'Picture or file…': BAR_ICONS.picture, Table: BAR_ICONS.table, 'Code block': BAR_ICONS.code };
+      const order = [...addable.values()];
+      const insert = [
+        ...formats.filter((e) => e.label.startsWith('Insert ')).map(({ separated: _line, ...e }) => {
+          const name = addable.get(e.label);
+          return { ...e, label: name ?? (e.label.slice(7).replace(/^an? /, '').replace(/^./, (c) => c.toUpperCase())), ...(name ? { add: true, ...(pictures[name] ? { icon: pictures[name] } : {}) } : {}) };
+        }).sort((a, b) => (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99)),
+        ...SECTION_WAYS.map((w) => ({ label: w.label.startsWith('On ') ? `New section ${w.label.replace('On', 'on')}` : w.label, run: run((c) => c.setSectionBreak(w.look)) })),
+      ];
+      const shares = extras.onShare ? shareRows(extras.onShare) : [];
+      return (<>
+        {!viewing && <ToolbarUndoFrom undo={run((c) => c.undo())} redo={run((c) => c.redo())} />}
+        <OneBarEnd>
+          {reading && <ListenButton id="docs" text={() => editor.getText({ blockSeparator: '\n\n' })} className="one-tool one-listen" startNow />}
+          {extras.mode && extras.mode !== 'editing' && <button type="button" className="one-pill one-mode" title="Back to editing" onClick={() => extras.onMode?.('editing')}>{viewing ? 'Just reading' : 'Suggesting'}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3.5 3.5 5 5M8.5 3.5l-5 5" /></svg></button>}
+          {extras.onComments && <OneTool tool={extras.comments > 0 && extras.onNextComment
+            ? { label: 'Comments', name: `${extras.comments} ${extras.comments === 1 ? 'comment' : 'comments'} waiting`, title: 'Go to the next comment', icon: BAR_ICONS.comment, count: extras.comments, run: extras.onNextComment }
+            : { label: 'Comments', title: 'All comments, with the done ones', icon: BAR_ICONS.comment, pressed: extras.commentsOpen, run: extras.onComments }} />}
+        </OneBarEnd>
+        {shares.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy, export or print', icon: BAR_ICONS.share, menu: shares }} /></OneBarEnd>}
+        <DocsBar state={state} viewing={viewing} mod={mod} aligns={ALIGN_WAYS} insert={insert}
+          does={{
+            bold: run((c) => c.toggleBold()), italic: run((c) => c.toggleItalic()), underline: run((c) => c.toggleUnderline()), strike: run((c) => c.toggleStrike()), code: run((c) => c.toggleCode()), highlight: run((c) => c.toggleHighlight()), sup: run((c) => c.toggleSuperscript()), sub: run((c) => c.toggleSubscript()),
+            bullet: run((c) => c.toggleBulletList()), ordered: run((c) => c.toggleOrderedList()), task: run((c) => c.toggleTaskList()), quote: run((c) => c.toggleBlockquote()), link: () => { link(); },
+            style: setStyle, align: (id) => { run((c) => c.setDocAlign(id as DocAlign | null))(); }, look: (change) => { run((c) => c.setWordsLook(change))(); },
+          }}
+          file={[
+            ...(extras.file ?? []),
+            ...(extras.onPageSetup ? [{ label: 'Page setup…', separated: true, run: extras.onPageSetup }] : []),
+            ...(extras.onHistory ? [{ label: 'Earlier versions…', keys: HISTORY_KEYS, run: extras.onHistory }] : []),
+            ...(extras.onShare ? [{ label: 'Print…', run: () => extras.onShare!('print') }] : []),
+            { label: 'Outline', checked: extras.outline, separated: true, run: extras.onOutline },
+            { label: 'Serif font', checked: extras.font === 'serif', run: () => extras.onFont(extras.font === 'serif' ? 'sans' : 'serif') },
+            ...(extras.onGoal ? [{ label: 'Word goal…', run: extras.onGoal }] : []),
+            ...(extras.count ? [{ label: `Show ${extras.count.next} under the title`, run: extras.count.onNext }] : []),
+          ]}
+          review={[
+            ...(state.suggestions > 0 ? [{ label: `Accept all suggestions (${state.suggestions})`, icon: BAR_ICONS.tick, run: () => { settleAll(editor, true); } }, { label: 'Reject all suggestions', icon: BAR_ICONS.cross, run: () => { settleAll(editor, false); } }] : []),
+            ...modes.map((m, i) => ({ ...m, separated: i === 0 })),
+            ...(extras.onComment ? [{ label: 'Comment on the chosen words', separated: true, disabled: state.empty, run: extras.onComment }] : []),
+            ...(extras.onComments ? [{ label: 'All comments', checked: extras.commentsOpen, run: extras.onComments }] : []),
+            ...(extras.onFind ? [{ label: 'Find and replace…', separated: true, keys: `${mod}F`, run: extras.onFind }] : []),
+            { label: 'Read aloud', checked: reading, run: () => setReading((on) => !on) },
+          ]} />
+      </>);
+    }
     return (<>
       <DocTabs />
       {/* Undo and Redo are the shell's, pinned at the tool row's start on every tab: they press the document's own. */}
@@ -442,8 +505,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
             {btn('Highlight', `Highlight (${mod}Shift+H)`, state.highlight, run((c) => c.toggleHighlight()),
               <Icon d="m11.5 4 4.5 4.5-6 6H5.5v-4.5zM9 6.5l4.5 4.5M4 16.5h12" />, { gives: true })}
-            <ToolbarItem priority="low"><Menu label="Text colour" entries={[{ label: 'Automatic', checked: !state.look.color, run: run((c) => c.setWordsLook({ color: undefined })) }, ...DOC_COLOURS.map((k, i) => ({ label: k.name, checked: state.look.color === k.value, separated: i === 0, icon: <span className="doc-swatch" style={{ background: k.value }} aria-hidden="true" />, run: run((c) => c.setWordsLook({ color: k.value })) }))]}
-              trigger={<button type="button" className="strip-btn doc-bar-btn doc-bar-colour" aria-label={`Text colour: ${DOC_COLOURS.find((k) => k.value === state.look.color)?.name ?? 'Automatic'}`} title="Text colour"><span className="doc-colour-a">A</span><span className="doc-colour-bar" style={{ background: state.look.color ?? 'currentColor' }} aria-hidden="true" /></button>} /></ToolbarItem>
+            <ToolbarItem priority="low"><Menu label="Text color" entries={[{ label: 'Automatic', checked: !state.look.color, run: run((c) => c.setWordsLook({ color: undefined })) }, ...DOC_COLOURS.map((k, i) => ({ label: k.name, checked: state.look.color === k.value, separated: i === 0, icon: <span className="doc-swatch" style={{ background: k.value }} aria-hidden="true" />, run: run((c) => c.setWordsLook({ color: k.value })) }))]}
+              trigger={<button type="button" className="strip-btn doc-bar-btn doc-bar-colour" aria-label={`Text color: ${DOC_COLOURS.find((k) => k.value === state.look.color)?.name ?? 'Automatic'}`} title="Text color"><span className="doc-colour-a">A</span><span className="doc-colour-bar" style={{ background: state.look.color ?? 'currentColor' }} aria-hidden="true" /></button>} /></ToolbarItem>
             {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <Icon d="M3.5 7.5 9.5 15M9.5 7.5 3.5 15M12 4.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
             {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <Icon d="M3.5 5 9.5 12.5M9.5 5 3.5 12.5M12 12.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
           </span>
@@ -546,7 +609,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         <ToolbarControls label="Mobius" tab="review">
           {WRITING_TOOLS.map((t) => (
             <ToolbarItem key={t.id} priority="low">
-              <button type="button" className="strip-btn bar-text-btn" disabled={busy} title={t.id === 'summarise' ? 'Have Mobius summarise the document' : `Have Mobius ${t.label.toLowerCase()}: the chosen words, or the whole document`}
+              <button type="button" className="strip-btn bar-text-btn" disabled={busy} title={t.id === 'summarise' ? 'Have Mobius summarize the document' : `Have Mobius ${t.label.toLowerCase()}: the chosen words, or the whole document`}
                 onPointerDown={keep} onClick={() => onTool(t.id, t.id === 'summarise' ? null : selectedText())}>{t.label}</button>
             </ToolbarItem>
           ))}
@@ -738,6 +801,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   notebooksNow.current = docs.notebooks;
   const image = useMemo(() => noteImage(() => pathNow.current ?? undefined, 'docs'), []);
   const commentState = useNoteComments(own ? path ?? undefined : undefined, 'docs');
+  // Whether comments stand in the margin, and those there now, for the page's own click.
+  const oneNow = useRef(false);
+  const threadsNow = useRef<NoteComment[]>([]);
   const toThread = useRef<(quote: string) => void>(() => {});
   const quotesNow = useRef<string[]>([]);
   quotesNow.current = commentState.comments.filter((c) => !c.resolved).map((c) => c.quote);
@@ -967,6 +1033,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     else if (kept) editor.chain().focus(undefined, { scrollIntoView: false }).run();
     else if (opened) editor.chain().focus('start', { scrollIntoView: false }).run();
     else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
+    // Changed while the keyboard was elsewhere (asked from the Ask box): the cursor still waits where it was, not at the end.
+    else if (!opened) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))))).setMeta('mobius-load', true).setMeta('addToHistory', false));
   }, [editor, docs.text, path]); // eslint-disable-line react-hooks/exhaustive-deps
   // Once the editor shows the document, it joins the document's live copy.
   useEffect(() => {
@@ -1066,6 +1134,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     else inspector.setOpen(false);
   };
   toThread.current = (quote: string) => {
+    if (oneNow.current) { setActiveComment(threadsNow.current.find((c) => c.quote === quote)?.id ?? null); return; }
     setCommentsOpen(true);
     // The panel may only now be drawn: find the thread once it is, bring it into view and mark it for a moment.
     window.setTimeout(() => {
@@ -1076,6 +1145,33 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       window.setTimeout(() => card.removeAttribute('data-flash'), 1200);
     }, 60);
   };
+  // The one-row bar (Docs in the window): comments stand beside their words, not in a panel (DocMargin.tsx).
+  const oneBar = useOneBar() && !!inFrame;
+  const [activeComment, setActiveComment] = useState<string | null>(null);
+  const openThreads = commentState.comments.filter((c) => !c.resolved && !c.replyTo);
+  /** The words a comment is about, brought into view without taking the keyboard from where it is. */
+  const revealQuote = (quote: string) => {
+    const mark = [...(editor?.view.dom.querySelectorAll<HTMLElement>('.note-commented') ?? [])].find((el) => el.dataset.quote === quote);
+    mark?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  oneNow.current = oneBar;
+  threadsNow.current = openThreads;
+  const nextComment = () => {
+    const at = openThreads.findIndex((c) => c.id === activeComment);
+    const next = openThreads[(at + 1) % openThreads.length];
+    if (next) { setActiveComment(next.id); revealQuote(next.quote); }
+  };
+  const compose = () => {
+    if (!editor || !section.current) return;
+    const { from, to, empty } = editor.state.selection;
+    const quote = empty ? '' : editor.state.doc.textBetween(from, to, '\n').trim();
+    if (quote.length < 2) return;
+    const box = section.current.getBoundingClientRect();
+    setComposing({ quote, top: editor.view.coordsAtPos(to).bottom - box.top + 10, left: Math.min(Math.max(8, editor.view.coordsAtPos(from).left - box.left - 40), Math.max(8, box.width - 380)) });
+    if (!oneBar) setCommentsOpen(true);
+    markChosen(chosenRange());
+    setSelection(null);
+  };
   const [composing, setComposing] = useState<{ quote: string; top: number; left: number } | null>(null);
   // The page's own right-click menu, in place of the web view's (which offers Inspect Element and the like).
   const [editMenu, setEditMenu] = useState<{ x: number; y: number } | null>(null);
@@ -1083,16 +1179,13 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!editor) return [];
     const { from, to, empty } = editor.state.selection;
     const words = empty ? '' : editor.state.doc.textBetween(from, to, '\n');
-    const box = section.current?.getBoundingClientRect();
     const items: ContextMenuItem[] = [
       { action: 'cut', disabled: !words, run: () => { void navigator.clipboard?.writeText(words).then(() => editor.chain().focus().deleteSelection().run()).catch(() => {}); } },
       { action: 'copy', disabled: !words, run: () => { void navigator.clipboard?.writeText(words).catch(() => {}); editor.commands.focus(); } },
       { action: 'paste', run: () => { void navigator.clipboard?.readText().then((t) => { if (t) editor.chain().focus().insertContent(t, { contentType: 'markdown' }).run(); }).catch(() => editor.commands.focus()); } },
     ];
-    if (words.trim().length >= 2 && own && commentState.available && box) {
-      const end = editor.view.coordsAtPos(to);
-      const at = editor.view.coordsAtPos(from);
-      items.push({ label: 'Comment', separated: true, run: () => { setComposing({ quote: words.trim(), top: end.bottom - box.top + 10, left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)) }); setCommentsOpen(true); } });
+    if (words.trim().length >= 2 && own && commentState.available) {
+      items.push({ label: 'Comment', separated: true, run: compose });
     }
     if (words.trim() && mode !== 'viewing') items.push({ label: 'Link…', separated: items.length === 3, run: () => setLinking('') });
     // A suggestion where the page was right-clicked: accept or reject it there.
@@ -1315,6 +1408,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     // The editor stays mounted (hidden), so it is ready the moment a document opens.
     return (
       <section className="doc-editor empty" aria-label="Document">
+        {oneBar && <OneBarTools app="docs" first={{ label: 'New', name: 'New document', title: 'Start a new document (Ctrl+N)', icon: BAR_ICONS.write, run: () => newItemIn(docs, null, DEFAULT_FOLDER) }} />}
         <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }}
           starts={DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }))} />
         <EditorContent editor={editor} hidden />
@@ -1333,6 +1427,17 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   };
   if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask) : null };
   const saving = docs.status === 'saving' || docs.status === 'unsaved' ? 'Saving…' : docs.status === 'error' ? 'Not saved' : 'Saved';
+  // Under the document's name in the one-row bar: what is done to the whole of it.
+  const folderNow = path?.split('/')[0];
+  const wholeDocument: MenuEntry[] = !oneBar || !path || !editor ? [] : [
+    { label: 'Rename', icon: BAR_ICONS.rename, run: () => { const first = editor.state.doc.firstChild; if (first) editor.chain().focus().setTextSelection({ from: 1, to: Math.max(1, first.nodeSize - 1) }).scrollIntoView().run(); } },
+    { label: 'Duplicate', icon: BAR_ICONS.duplicate, run: () => void docs.duplicate(path) },
+    ...(docs.move ? docs.notebooks.filter((nb) => nb.name !== folderNow).slice(0, 8).map((nb, i) => ({ label: `Move to ${nb.name}`, ...(i === 0 ? { separated: true } : {}), run: () => void docs.move!(path, nb.name) })) : []),
+    ...(docs.trash ? [{ label: 'Move to Trash', icon: BAR_ICONS.trash, separated: true, run: () => void docs.trash!(path) }] : []),
+  ];
+  // Beside the page: what is there is what is open, being written, or can be commented on (some words are chosen).
+  const beside = oneBar && !!own && commentState.available;
+  const besideWide = beside && (openThreads.length > 0 || !!composing);
   const margin = !inFrame && own && commentState.available && commentsOpen && commentState.comments.length > 0;
   return (
     <section ref={section} className="doc-editor" data-frame={inFrame || undefined} aria-label={`Document: ${title}`} data-margin={margin || undefined} data-font={font}
@@ -1374,13 +1479,15 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           font, onFont: setFont,
           ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
           ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
+          file: wholeDocument,
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
           ...(own?.versions ? { onHistory: () => setHistory(true) } : {}),
           ...(own ? { onShare: (how: ShareHow) => void share(how) } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
           onOutline: inFrame ? () => (inspector.open && inspector.active === 'outline' ? inspector.setOpen(false) : inspector.show('outline')) : toggleOutline,
-          comments: openComments, commentsOpen: commentsOpen && (inFrame || commentState.comments.length > 0),
+          comments: oneBar ? openThreads.length : openComments, commentsOpen: commentsOpen && (inFrame || commentState.comments.length > 0),
+          ...(own && commentState.available ? { onComment: compose, onNextComment: nextComment } : {}),
           ...(own && commentState.available ? { onComments: () => setCommentsOpen(!commentsOpen) } : {}),
         }} />
       )}
@@ -1441,10 +1548,17 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             )}
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
             {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
-            <div className="doc-sheet" data-new={wholeNew || undefined}>
+            <div className="doc-sheet" data-new={wholeNew || undefined} data-beside={beside || undefined} data-comments={besideWide || undefined}>
               <EditorContent editor={editor} className="doc-paper" onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
               {besidePage}
+              {oneBar && editor && !history && <DocBeside editor={editor} viewing={mode === 'viewing'} busy={!!composing || linking !== null} mod={docMod}
+                onLink={() => { if (editor.isActive('link')) editor.chain().focus().extendMarkRange('link').unsetLink().run(); else setLinking(''); }}
+                onComment={beside ? compose : undefined} onAsk={onAsk ? () => window.dispatchEvent(new Event(ASK_HERE)) : undefined} onFile={own?.attach ? () => picker.current?.click() : undefined} />}
+              {beside && (
+                <DocMargin state={commentState} text={editor?.state.doc.textContent ?? ''} page={editor && !editor.isDestroyed ? editor.view.dom : null} composing={composing} active={activeComment}
+                  onActive={setActiveComment} onClose={() => { setComposing(null); editor?.commands.focus(); }} onShow={revealQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
+              )}
               {margin && (
                 <aside className="doc-margin" aria-label="Comments on this document">
                   <CommentList state={commentState} text={editor?.state.doc.textContent ?? ''} onShow={showQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
@@ -1455,7 +1569,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           </div>
         </div>
       )}
-      {selection && !history && (
+      {selection && !history && !oneBar && (
         <div className="selection-bar doc-selection" role="toolbar" aria-label="Selected text" style={{ top: selection.top, left: selection.left }}>
           {own && commentState.available && (
             <button type="button" className="selection-btn" data-action="comment" title="Comment on these words" onPointerDown={keep}
@@ -1477,7 +1591,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         </div>
       )}
       {editMenu && createPortal(<ContextMenu x={editMenu.x} y={editMenu.y} label="Edit" items={editItems()} onClose={() => setEditMenu(null)} />, document.body)}
-      {composing && <CommentComposer quote={composing.quote} top={composing.top} left={composing.left} add={commentState.add} onDone={() => setComposing(null)}
+      {composing && !oneBar && <CommentComposer quote={composing.quote} top={composing.top} left={composing.left} add={commentState.add} onDone={() => setComposing(null)}
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { docs.edit(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}

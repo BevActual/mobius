@@ -13,14 +13,14 @@
 .messages-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
 .messages-edited { color: var(--muted); font-size: var(--fs-sm); }
 .messages-reactions { display: flex; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
-.messages-reactions li { padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.messages-reactions li { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-pill); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .messages-reactions li:has(button) { padding: 0; }
-.messages-reactions button { padding: 0 6px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
-.messages-reactions button:hover { background: var(--hover, var(--sel)); }
+.messages-reactions button { padding: 0 6px; border: 0; border-radius: var(--radius-pill); background: none; color: inherit; font: inherit; cursor: pointer; }
+.messages-reactions button:hover { background: var(--hover); }
 .messages-reactions li[data-mine] { border-color: var(--ink); background: var(--soft); }
 /* A thread under a message: a quiet button with who replied, the count in ink and when the last came, muted. */
 .messages-thread { display: inline-flex; align-items: center; gap: var(--sp-2); align-self: flex-start; margin: 4px 0 0 -6px; padding: 3px 8px 3px 6px; border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.messages-thread:hover { background: var(--hover, var(--sel)); }
+.messages-thread:hover { background: var(--hover); }
 .messages-thread:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .messages-thread-who { display: inline-flex; }
 .messages-thread-who .ui-avatar { width: 18px; height: 18px; font-size: 8px; box-shadow: 0 0 0 1.5px var(--paper); }
@@ -29,7 +29,7 @@
 .messages-thread-last { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* A mention of the person: a chip in ink on the soft tone, and a faint tint on the whole message. */
-.messages-mention { padding: 0 3px; border-radius: 4px; background: var(--soft); color: var(--ink); font-weight: var(--fw-semibold); }
+.messages-mention { padding: 0 3px; border-radius: var(--radius-small); background: var(--soft); color: var(--ink); font-weight: var(--fw-semibold); }
 .messages-run[data-mention] { margin: 0 -8px; padding: 4px 8px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--sel) 45%, transparent); }
 
 /* Where the unread messages began when the conversation was opened. */
@@ -42,7 +42,7 @@
 .messages-one { position: relative; }
 .messages-tools { position: absolute; top: -14px; right: 0; display: none; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line), 0 2px 6px rgba(0, 0, 0, 0.06); }
 .messages-one:hover > .messages-tools, .messages-one:has(:focus-visible) > .messages-tools, .messages-tools[data-open], .messages-tools:has([aria-expanded="true"]) { display: inline-flex; }
-.messages-tools .icon-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.messages-tools .icon-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); cursor: pointer; }
 .messages-tools .icon-btn:hover { background: var(--sel); color: var(--ink); }
 .messages-tools svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -53,7 +53,7 @@
 .messages-box:has(textarea:focus-visible) { border-color: var(--line-strong); }
 .messages-box textarea { flex: 1; min-height: 24px; max-height: 200px; field-sizing: content; resize: none; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.45; }
 .messages-box textarea:focus, .messages-box textarea:focus-visible { outline: none; box-shadow: none; }
-.messages-send { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: var(--soft); color: var(--muted); cursor: pointer; }
+.messages-send { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--soft); color: var(--muted); cursor: pointer; }
 .messages-send:not(:disabled) { background: var(--ink); color: var(--paper); }
 .messages-send:disabled { cursor: default; }
 .messages-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -93,13 +93,13 @@
 .messages-side:has(> .msg-rail-wrap) { padding: 0; overflow: hidden; }
 .messages-side .msg-rail-wrap { display: flex; height: 100%; min-height: 0; }
 .messages-side .msg-rail { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 44px; padding: 8px 0; border-right: var(--hairline-w) solid var(--line-soft); overflow-y: auto; }
-.messages-side .msg-rail-entry { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+.messages-side .msg-rail-entry { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-panel); background: none; color: var(--muted); cursor: pointer; }
 .messages-side .msg-rail-entry:hover { background: var(--soft); color: var(--ink); }
 .messages-side .msg-rail-entry[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .messages-side .msg-rail-entry[aria-pressed="true"]::before { content: ''; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 2px 2px 0; background: var(--ink); }
 .messages-side .msg-rail-entry:focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: 1px; }
 .messages-side .msg-rail-entry > svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.messages-side .msg-rail-chip { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1; color: #fff; background: var(--chip, var(--muted)); }
+.messages-side .msg-rail-chip { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-control); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1; color: #fff; background: var(--chip, var(--muted)); }
 .msg-rail-chip[data-hue="0"] { --chip: #4a86c8; }
 .msg-rail-chip[data-hue="1"] { --chip: #c99a2e; }
 .msg-rail-chip[data-hue="2"] { --chip: #3f9f74; }
@@ -123,8 +123,8 @@
 /* Rich text in a message: links, code and quotes, as the services show them. */
 .messages-link { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
 .messages-link:hover { text-decoration-color: currentColor; }
-.messages-code { padding: 1px 4px; border-radius: 4px; background: var(--soft); font-family: var(--font-mono); font-size: 0.9em; }
-.messages-block { margin: 4px 0; padding: 8px 10px; border-radius: 6px; background: var(--soft); white-space: pre-wrap; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; }
+.messages-code { padding: 1px 4px; border-radius: var(--radius-small); background: var(--soft); font-family: var(--font-mono); font-size: 0.9em; }
+.messages-block { margin: 4px 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--soft); white-space: pre-wrap; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; }
 .messages-quote { margin: 2px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
 
 /* Find in conversation: a slim bar over the messages; each place found is marked, the one shown more strongly. */
@@ -143,7 +143,7 @@
 
 /* Writing: suggestions for @ and :, above the box; the box while one of the person's messages is being changed. */
 .messages-compose { position: relative; }
-.messages-suggest { position: absolute; left: var(--sp-3); bottom: calc(100% - 4px); z-index: 5; min-width: 220px; max-width: 320px; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-panel, 10px); background: var(--panel, var(--paper)); box-shadow: var(--shadow-menu); border: 1px solid var(--line); }
+.messages-suggest { position: absolute; left: var(--sp-3); bottom: calc(100% - 4px); z-index: 5; min-width: 220px; max-width: 320px; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-panel); background: var(--panel, var(--paper)); box-shadow: var(--shadow-menu); border: 1px solid var(--line); }
 .messages-suggest li { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2); border-radius: var(--radius-control); cursor: default; font-size: var(--fs-sm); }
 .messages-suggest li[aria-selected="true"] { background: var(--sel, var(--soft)); }
 .messages-suggest-emoji { width: 20px; text-align: center; font-size: 16px; }
@@ -154,7 +154,7 @@
 
 /* Files in a conversation (Matrix): the paperclip in the box, a drop on it, pictures in the log, other files as a card. */
 .messages-box:has(.messages-attach) { padding-left: 6px; }
-.messages-attach { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.messages-attach { flex: none; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--muted); cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .messages-attach:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
 .messages-attach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .messages-attach svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -202,13 +202,23 @@
 .messages-call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
 .messages-call-start { position: relative; }
 .messages-call-start[data-live] { color: var(--success); }
-.messages-call-count { position: absolute; top: 1px; right: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 6px; background: var(--success); color: var(--paper); font-size: 9px; line-height: 12px; text-align: center; }
+.messages-call-count { position: absolute; top: 1px; right: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: var(--radius-control); background: var(--success); color: var(--paper); font-size: 9px; line-height: 12px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .messages-call-tile { transition: none; } }
 
 /* "@Mobius" (messages-mobius.tsx): Mobius's answer in its dashed edge, said to be Mobius's, and a dashed line while it works. */
-.messages-one[data-mobius] { margin: 2px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: var(--radius-control, 6px); background: color-mix(in srgb, var(--mobius) 4%, transparent); }
+.messages-one[data-mobius] { margin: 2px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: var(--radius-control); background: color-mix(in srgb, var(--mobius) 4%, transparent); }
 .messages-mobius-by { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px; font-size: var(--fs-xs, 11px); font-weight: 600; color: var(--muted); }
-.messages-mobius-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-control, 6px); font-size: var(--fs-sm); color: var(--muted); }
+.messages-mobius-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); }
 .messages-mobius-review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .messages-mobius-review-what { flex: 1 1 auto; min-width: 0; }
 .messages-mobius-review[data-done] { margin-top: 4px; }
+
+/* ---- The new look (new-look.css): the conversation is a column in the middle of its page, the box under it. */
+.app[data-one] .messages-page > .messages-log > * { width: 100%; max-width: 720px; margin-inline: auto; }
+.app[data-one] .messages-page > .messages-compose > * { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
+.app[data-one] .messages-page { background: none; }
+.app[data-one] .messages-page > .messages-log { padding-top: calc(var(--bar-h) + 16px); }
+/* What stands over the conversation (a call going on elsewhere, find) starts under the bar, and the conversation under it. */
+.app[data-one] .messages-page > :first-child:not(.messages-log) { margin-top: calc(var(--bar-h) + var(--sp-2)); }
+.app[data-one] .messages-page > :not(.messages-log) ~ .messages-log { padding-top: 16px; }
+.app[data-one] .messages-box { border-radius: 14px; padding: 7px 7px 7px 16px; }

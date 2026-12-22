@@ -58,13 +58,14 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Conversations:** opening one shows its latest message, with the earlier ones folded above it; click one to read it. Done and Later act on the whole conversation. A conversation of three or more messages starts with one line from Mobius on what it is about and where it stands; it is made once by the quick model and kept, and stays away when no model is set up.
 - **Invitations:** a calendar invitation shows at the top of its message with what, when, where and who sent it, and **Accept**, **Maybe** and **Decline**. Your answer goes to the organizer (an iCalendar reply, from the account it came to) and the event goes in your Calendar, or comes out of it on Decline. You can change your answer later. An invitation that was called off says so.
 - **Attachments** are chips under the message with their size. Click one to save it to Downloads. Programs are never saved.
-- **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from the toolbar’s ⋯ or from its right-click menu.
-- **The message toolbar** in the window's top row, as in Apple Mail: Reply, Reply All and Forward; Archive and Flag; and, at the top of the toolbar’s ⋯, Mark as Unread, Remind Me Tomorrow and moving it to another category. Archive and Remind Me Tomorrow can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
+- **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from its ⋯ or its right-click menu. Labels are folded at the end of the list until you open them.
+- **The bar** has what you do all day, as icons: Write, Reply, Done, Later and Delete. The rest is under the **⋯** on the email itself: Reply all, Forward, Flag, Mark as unread, Print, moving it, and making a rule. Checking for mail, rules and the away reply are under the mailbox's name at the top left. Done, Later and Delete can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
+- **With nothing open**, the right side shows your day: what is on the calendar and what waits for a reply.
 - **Replies quote the message** under where you write, and forwards carry who it was from and to, and its attached files (not programs, and not the pictures inside the message's text).
-- **Print** (Ctrl+P, or the toolbar's ⋯) puts the open message on paper as you see it, under its subject, sender and date.
-- **Keys:** the up and down arrows (or J and K) move through the list; E archives, R replies, Shift+R replies to all, F forwards, S flags, U marks it unread and H brings the message back later. C writes a new message and / goes to Search. G then a letter goes to a place: I Inbox, S Flagged, T Sent, D Drafts, E Done, H Later, W Waiting, # Trash. X chooses a conversation (or Ctrl+click, Shift+click for a run); with some chosen, E, #, S and U act on all of them. Menus and tooltips show each key. In Mail, C writes rather than turning on comments; comments are on the Comments button.
+- **Print** (Ctrl+P, or the email's ⋯) puts the open message on paper as you see it, under its subject, sender and date.
+- **Keys:** the up and down arrows (or J and K) move through the list; E archives, R replies, Shift+R replies to all, F forwards, S flags, U marks it unread and H brings the message back later. C writes a new message and / goes to Search. G then a letter goes to a place: I Inbox, S Flagged, T Sent, D Drafts, E Done, H Later, W Waiting, # Trash. X chooses a conversation (or Ctrl+click, Shift+click for a run); with some chosen, E, #, S and U act on all of them. Menus and tooltips show each key. In Mail, C writes rather than turning on comments; find Comments with Ctrl+K.
 - **Email is shown safely:** no scripts, frames or style sheets from the web, and its pictures from the web wait until you press **Show pictures**, so the sender can't tell you opened it. **Always…** shows them every time for that sender, or for everyone at their domain; such a message then says so in a quiet line, with **Stop** to hide them again. Shown or not, tracking pixels (a hidden or 1×1 picture) never load. A link in a message opens in the Browser (with Ctrl, in the background), and keys like Ctrl+K still work after clicking in a message.
-- **Suggested replies** sit under the message as one dashed block, marked Draft from Mobius, until you choose **Keep and edit** (it opens as your draft), **Discard** or **Try another**. **From Mobius › Suggested replies** in the Mailboxes panel lists the ones waiting. A reply you kept, here or with Keep all, waits under the message it answers with **Send** and **Edit**.
+- **Suggested replies** sit under the message with a colored edge, marked Mobius drafted this, until you choose **Edit and send** (it opens as your draft), **Discard** or **Try another**. **From Mobius › Suggested replies** in the Mailboxes panel lists the ones waiting. A reply you kept, here or with Keep all, waits under the message it answers with **Send** and **Edit**.
 - **Take care of this** (in the Mobius panel with an email open) does the whole job in one ask: to-dos go to Tasks with their due dates, a meeting it asks for goes in Calendar (at the time the email names if you are free, otherwise at a free time it picks), and a reply is suggested. Each waits for you.
 - **Get to zero** (in the Mobius panel while no email is open) proposes a plan for the whole inbox, dashed until kept.
 - **Triage** (in the Mobius panel: *Triage the unread*, or *Triage this message* with one open) sends its turn in Mail's [Triage mode](../guide/working-with-mobius.md#app-modes): Mobius sorts into Reply, Later and Archive and drafts the replies, and never sends. Triage is also in the composer's Mode menu while you are in Mail.
@@ -193,14 +194,16 @@ Your whole workspace as a drive.
 ![The Files app in Mobius](../readme/apps/files.png)
 
 - **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
-  has a **Sorted by** menu instead), and each
+  is sorted from **Sort** over the files), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
   has a dot (hover it for how many).
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
-- **The toolbar** names the open folder with how many items it holds, and has Back, Forward and New folder. The
-  **path bar** at the foot shows where the folder is; click any part to go back up.
-- **Search**, at the top of the Places panel, narrows the open folder by name. **Right-click** a row to open (Enter), rename (F2), copy its path
+- **The bar** has **Add** (a new folder, or files from this computer), and what you can do with what is picked. The open
+  folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
+  the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work.
+- **Search**, at the top of the Places panel, narrows the open folder by name; type a
+  folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
   at the foot of the page. The Trash is
