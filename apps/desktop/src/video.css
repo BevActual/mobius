@@ -205,3 +205,10 @@ select.video-text { padding-right: var(--sp-1); }
 .video-page .video-sound-wave { position: absolute; inset: 3px 2px; width: calc(100% - 4px); height: calc(100% - 6px); stroke: none; pointer-events: none; }
 .video-page .video-sound-wave rect { fill: color-mix(in srgb, var(--success) 55%, transparent); }
 .video-sound-name { position: relative; }
+
+/* A shot's own move: its points on the chosen shot, and the picture held by hand in the viewer. */
+.video-shot-point { position: absolute; z-index: 1; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 2px; background: var(--panel); box-shadow: 0 0 0 1.5px var(--ink); transform: rotate(45deg); }
+.video-player[data-framing] { cursor: grab; touch-action: none; }
+.video-player[data-framing]:active { cursor: grabbing; }
+.video-points { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-2) 0; }
+.video-look[aria-pressed='true'] { border-color: transparent; background: var(--sel); color: var(--ink); }

@@ -36,6 +36,8 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 | `look` | shot | `bw`, `warm`, `cool`, `vivid`, `faded` | none |
 | `adjust` | shot | `{brightness, contrast, saturation}`, each 0 to 200 percent | all 100 |
 | `fadeIn`, `fadeOut` | shot | seconds from or to black, 0 to 5 | none |
+| `move` | shot | a slow move over the shot: `in` (push in), `out` (pull out), `left`, `right` (pan) | none |
+| `points` | shot | a move of its own, in place of `move`: up to 100 `{at, zoom, x, y}`, sorted. `at` is seconds of the clip (between `in` and `out`), `zoom` 1 (whole picture) to 4, `x` and `y` the part of the picture in the middle of the frame (0 to 1, left to right and top to bottom; 0.5, 0.5 is its centre). The picture glides between points and holds before the first and after the last; one point alone reframes the whole shot, such as filling a `9:16` film with a wide clip at zoom 3.2 | none |
 | `dissolve` | shot | seconds, up to 2: a cross dissolve, the shot before fading out over this one as it starts (the first shot has none; a split keeps it on the first part) | none |
 | `music` | cut | `{clip, volume 0 to 1, fadeOut seconds}`: a sound clip that plays under the whole film, looping, and fades out at the end | none |
 | `card` | shot | a title card in place of a clip: `{"id":"c1","card":"#1d2b53","in":0,"out":3,"title":"Day two","titleAt":"middle","titleSize":"l"}`, a plain `#rrggbb` colour for `out` seconds (0.5 to 30) under its title, words dark or light to suit it. Leave `clip` out; `speed`, `volume`, `look` and `adjust` don't apply | none |

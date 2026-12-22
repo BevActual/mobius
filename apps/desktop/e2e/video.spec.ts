@@ -528,3 +528,52 @@ test('a sound in the lane shows its waveform: quiet where it is quiet, loud wher
   expect(Math.min(...heights.slice(0, firstLoud))).toBeGreaterThan(4);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-sound-wave.png') }); }
 });
+
+test('a shot moves by points of its own: zoomed and placed at the playhead, by hand in the viewer, each a diamond on the shot', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  type Point = { at: number; zoom: number; x: number; y: number };
+  const points = () => (JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as { shots: { move?: string; points?: Point[] }[] }).shots[0]!.points ?? [];
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  const block = timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ });
+  await block.click();
+  const move = panel.getByRole('radiogroup', { name: 'Move' });
+  // From a push in: its two ends become the first two points.
+  await move.getByRole('radio', { name: 'Push in' }).click();
+  await move.getByRole('radio', { name: 'Your own' }).click();
+  await expect.poll(() => points().map((p) => p.zoom)).toEqual([1, 1.12]);
+  await expect(block.locator('.video-shot-point')).toHaveCount(2);
+  // The end, closer: the slider changes the point there. The whole picture has nowhere to go; closer, it has.
+  const list = panel.getByRole('group', { name: 'Points' });
+  await expect(panel.getByRole('slider', { name: 'Left to right' })).toBeDisabled();
+  await list.getByRole('button').last().click();
+  await panel.getByRole('slider', { name: 'Picture zoom' }).fill('2');
+  await expect.poll(() => points().map((p) => p.zoom)).toEqual([1, 2]);
+  await panel.getByRole('slider', { name: 'Left to right' }).fill('1');
+  await expect.poll(() => points()[1]!.x).toBe(0.75);
+  await expect(shell().getByLabel('Viewer')).toHaveCSS('transform', /^matrix\((2|1\.99\d*), 0, 0, (2|1\.99\d*), -/);
+  // By hand, near the top (a window that can't play the clip says so in the middle): dragged right, the picture shows
+  // more of its left, and letting go does not play it.
+  const box = (await shell().locator('.video-frame').boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height * 0.08);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.08, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => points()[1]!.x).toBeCloseTo(0.65, 1);
+  await expect(shell().getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await shell().mouse.wheel(0, -200);
+  await expect.poll(() => points()[1]!.zoom).toBeGreaterThan(2.5);
+  // Stepped back a second, a third point goes in where the glide has got to; taken out again, and undone.
+  await shell().keyboard.press('Shift+ArrowLeft');
+  await panel.getByRole('button', { name: 'Add a point here' }).click();
+  await expect.poll(() => points().length).toBe(3);
+  if (process.env.MOBIUS_SCREENS) { await move.scrollIntoViewIfNeeded(); await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-points.png') }); }
+  await panel.getByRole('button', { name: 'Remove this point' }).click();
+  await expect.poll(() => points().length).toBe(2);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => points().length).toBe(3);
+  // A ready-made move takes its place.
+  await move.getByRole('radio', { name: 'None' }).click();
+  await expect.poll(() => points().length).toBe(0);
+  await expect(block.locator('.video-shot-point')).toHaveCount(0);
+});

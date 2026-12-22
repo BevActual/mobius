@@ -527,6 +527,10 @@ Cut footage into a short film.
   in the toolbar.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Move**, in the Shot panel, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
+  moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
+  to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
+  diamonds on the chosen shot, and stay on their moments when it is trimmed, split or sped up.
 - **Over the shots**, a second picture track: with no shot chosen, the Film panel puts a clip over the shots at the
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
