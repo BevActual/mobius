@@ -1991,6 +1991,15 @@ export function App() {
   });
   // An app opened while the last turn's changes in it wait for Keep opens on them (once for each set of changes).
   const openedOnChanges = useRef(new Set<string>());
+  // The person typed in the open item (or took over) while this turn ran: it stays open, with their cursor in it.
+  const tookOver = useRef(false);
+  const turnSeen = useRef(conversation.state.turn);
+  useEffect(() => {
+    const { turn, control } = conversation.state;
+    // By the turn, not by busy: busy can come on once more as a turn ends.
+    if (turn !== null && turn !== turnSeen.current) { turnSeen.current = turn; tookOver.current = false; }
+    if (control) tookOver.current = true;
+  }, [conversation.state.turn, conversation.state.control]);
   const openTargetNow = useRef(openTarget);
   openTargetNow.current = openTarget;
   // Save to PDFs from Docs, Notes, Sheets or Slides: the PDF it made opens in the PDF app.
@@ -2015,7 +2024,7 @@ export function App() {
     // reload what is open in the middle of its review and lose the change being shown.
     const now = showing[app];
     if (now === undefined) return;
-    const target = openOnChanges(app, turnMarks.files, now, openedOnChanges.current);
+    const target = openOnChanges(app, turnMarks.files, now || tookOver.current, openedOnChanges.current);
     if (target) openTargetNow.current(target);
     // Only on coming to an app or when a turn's changes arrive, not as its item changes.
   }, [app, turnMarks, conversation.state.busy]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,0 +1,127 @@
+/** Sheets and databases. */
+import type { MobiusBridge } from '../ipc';
+import type { NotesFailure } from './notes';
+
+/** A sheet in the Sheets app: each cell as typed (`cells`, a formula starts with =) and as worked out (`values`). */
+/** A chart on a sheet, kept in the workbook's .charts.json: drawn from `range` (first row the series names, first column the categories), its corner at the cell `at`. */
+export interface SheetChart { sheet: string; kind: 'column' | 'line' | 'area'; range: string; at: string; title?: string }
+/** A chart to add or replace at the cell `at`, or take away there with `remove`. */
+export type ChartChange = { at: string; remove: true } | { at: string; kind: SheetChart['kind']; range: string; title?: string };
+/** Colours a conditional-formatting rule may paint with. */
+export type RuleTone = 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'stone' | 'ink';
+/** When a rule paints a cell: compared with `value` (and `value2` for between), empty or not, or `scale` (a colour scale, lightest to `fill` over the range's numbers). */
+export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'blank' | 'notBlank' | 'scale';
+/** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
+export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
+export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
+export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
+export interface SheetName { name: string; sheet: string; range: string }
+/** Names a cell or range (or points a name somewhere else), or takes a name away. */
+export type NameChange = { name: string; sheet?: string; range: string } | { name: string; remove: true };
+/** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[]; /** Protected (Excel's Protect Sheet): its cells can't be changed until it is unprotected. */ protect?: boolean }
+/** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
+export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean; /** Left open: it can still be changed while its sheet is protected (Excel's Locked, off). */ open?: boolean }
+export type SheetStyles = Record<string, CellStyle>;
+export interface WorkbookInfo { name: string; sheets: string[] }
+export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
+/** The Database app: SQLite files in `databases/`, their tables, and what a query gave. */
+/** A pick-list column's choice: its name, as written in the cells, and its colour. */
+export interface DbChoice { name: string; colour: 'stone' | 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'coral' }
+export interface DbColumn { name: string; type: string; /** A pick-list column's choices, kept beside the database (older cores send none). */ choices?: DbChoice[]; /** A link column: the table whose rows it points at by rowid (older cores send none). */ link?: string }
+/** A row another table can link to: its rowid and the text that names it. */
+export interface DbLinkRow { rowid: number; label: string }
+export interface DbTable { name: string; columns: DbColumn[]; rows: number }
+/** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
+export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
+/** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
+export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
+export type DbCell = string | number | null;
+export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
+export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
+export interface CellChange { row: number; col: number; text: string }
+
+/** What the bridge does for this area (a part of `MobiusBridge`). */
+export interface SheetsBridge {
+  /** The Sheets app: workbooks of CSV sheets in `sheets/<workbook>/`. Only the Tauri shell has it. */
+  sheets?: {
+    list(): Promise<WorkbookInfo[] | NotesFailure>;
+    read(workbook: string, sheet: string): Promise<SheetData | NotesFailure>;
+    /** Refused with `conflict` when the sheet changed since `version`. */
+    set(workbook: string, sheet: string, cells: CellChange[], version: string | null): Promise<SheetData | NotesFailure>;
+    shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean): Promise<SheetData | NotesFailure>;
+    createWorkbook(name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
+    addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
+    renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
+    removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
+    /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
+    goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
+    /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
+    duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
+    /** An Excel file (base64) as a new workbook named after it; `cut` when part of it was past Sheets' limits. */
+    importXlsx?(name: string, base64: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
+    /** The workbook as an Excel file in the workspace's Exports folder. */
+    exportXlsx?(workbook: string): Promise<{ workbook: string; saved: string; name: string } | NotesFailure>;
+    /** One read-only SQL statement on a workbook: each sheet it names is a table (its first row the column names), and
+     * `"Sheet!A1:D40"` a table of that range. For Notebook's `%%sql sheet:<workbook>`. */
+    sql?(workbook: string, query: string): Promise<DbResult>;
+    /** Moves a tab to place `to`, counted from 0; answers the new order. */
+    moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
+    /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */
+    charts?(workbook: string, sheet: string, charts: ChartChange[]): Promise<SheetData | NotesFailure>;
+    /** Adds, changes (by id) or removes conditional-formatting rules on one sheet. */
+    rules?(workbook: string, sheet: string, rules: RuleChange[]): Promise<SheetData | NotesFailure>;
+    /** Names cells or ranges of the workbook, or takes names away; gives the sheet back. */
+    names?(workbook: string, sheet: string, names: NameChange[]): Promise<SheetData | NotesFailure>;
+    /** Every styled cell of a sheet (what is left out is plain); gives the sheet back. */
+    styles?(workbook: string, sheet: string, styles: SheetStyles): Promise<SheetData | NotesFailure>;
+    /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
+    view?(workbook: string, sheet: string, view: SheetView): Promise<{ workbook: string; sheet: string; view: SheetView } | NotesFailure>;
+    onChanged(listener: (change: SheetsChanged) => void): () => void;
+  };
+  /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
+  money?: NonNullable<MobiusBridge['notes']> & {
+    /** The book's transactions, one CSV a year (`<book> files/<year>.csv`), oldest year first. */
+    years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
+    /** Writes one year's CSV, taking the place of what was there. */
+    setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+  };
+  /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
+  views?: NonNullable<MobiusBridge['notes']>;
+  databases?: {
+    list(): Promise<DbInfo[]>;
+    create(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    remove(name: string): Promise<{ ok: true } | NotesFailure>;
+    /** A new, empty list: a database a team can change at once. */
+    createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** A database or list under another name, or in a folder of databases/ (`Leads` to `Team/Leads`). */
+    rename?(name: string, to: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** The views saved for a database's tables, and setting them all. What comes back is checked by the app before use. */
+    views?(name: string): Promise<{ ok: true; views: unknown[] } | NotesFailure>;
+    setViews?(name: string, views: DbSavedView[]): Promise<{ ok: true } | NotesFailure>;
+    /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
+    setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
+    /** A CSV as a new table; the first row names the columns. */
+    importCsv(name: string, table: string, csv: string): Promise<{ ok: true; table: string; columns: string[]; rows: number } | NotesFailure>;
+    /** One statement, which may change the database; at most 1000 rows come back. */
+    query(name: string, sql: string): Promise<DbResult>;
+    /** Every row of a table to workspace/Exports as a .csv or .xlsx file; gives its path in the workspace. */
+    export?(name: string, table: string, format: 'csv' | 'xlsx'): Promise<{ ok: true; saved: string } | NotesFailure>;
+    /** One statement on a read-only connection (a view's tile): a statement that would change anything is refused. */
+    read?(name: string, sql: string): Promise<DbResult>;
+    /** Makes a column a pick list with these choices, or a plain column again with none. */
+    setChoices?(name: string, table: string, column: string, choices: DbChoice[]): Promise<{ ok: true } | NotesFailure>;
+    /** Pictures for a gallery: by rowid, the `data:` picture a column holds (a picture blob, a data: address, or a picture file's path in the workspace). */
+    covers?(name: string, table: string, column: string, rowids: number[]): Promise<{ ok: true; covers: Record<string, string> } | NotesFailure>;
+    /** Make a column point at another table's rows ('' = plain column again). */
+    setLink?(name: string, table: string, column: string, to: string): Promise<{ ok: true } | NotesFailure>;
+    /** Rows of a table whose name matches q, for picking a link. */
+    linkRows?(name: string, table: string, q: string): Promise<{ ok: true; rows: DbLinkRow[] } | NotesFailure>;
+    /** The names of the given rows of a table. */
+    linkLabels?(name: string, table: string, rowids: number[]): Promise<{ ok: true; labels: Record<string, string> } | NotesFailure>;
+    /** Rows in other tables whose link columns point at this row. */
+    linkedFrom?(name: string, table: string, rowid: number): Promise<{ ok: true; rows: { table: string; column: string; rowid: number; label: string }[] } | NotesFailure>;
+    onChanged(listener: (change: DbChange) => void): () => void;
+  };
+}
