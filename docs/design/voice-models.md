@@ -166,12 +166,15 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   the Studio voice got 3 of 4. Six named for an accent were dropped (above), and an Irish, a London and a husky voice
   read badly in every take. The 15 differ: middle pitch 107 to 349 Hz, and CAM++ match to the nearest other kept voice
   0.75 or less (Kokoro's nearest pair is 0.76).
+- **A conversational Studio recording is no better** (2026-12-22). The Studio voice (MOSS) read three chatty scripts, each
+  with and without "talking casually to a friend", and Nano read six everyday lines from each. Today's recording had
+  no wrong words, the closest match to the Studio voice (CAM++ 0.84 against 0.70-0.77) and the most pitch movement
+  (4.4 semitones against 2.4-4.1); three of the six new ones matched it on words, none on the rest. It stays.
 
 ## Next
 
 - Voice design in Settings: "Describe a voice" first picks base voices and knobs (instant); "Make a new voice"
   sends the description to VoiceDesign (an optional download) once and saves the result as a Nano voice.
-- The Studio voice recorded again, conversationally, and the v2 export after a bigger word test.
 - Tags in what Mobius says aloud (Talk and Live), and Nano streaming its first words sooner.
 
 - Personal dictionary ("Priya", product names): Parakeet takes hotwords in sherpa-onnx, and Moonshine's misses here
