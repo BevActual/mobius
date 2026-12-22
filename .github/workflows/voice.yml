@@ -14,6 +14,7 @@ on:
     paths:
       - crates/mobius-voice/**
       - scripts/voice-nano-check.mjs
+      - scripts/voice-had-check.mjs
       - scripts/voice-nano-parts.py
       - crates/mobius-host/src/voice_local.rs
       - .github/workflows/voice.yml
@@ -175,8 +176,11 @@ jobs:
           gunzip -c "$packed" > "${{ matrix.exe }}" && chmod +x "${{ matrix.exe }}"
           for f in nano-embeddings.f16 nano-language.onnx nano-before.onnx nano-step.onnx nano-after.onnx nano-weights.bin; do fetch voice-0.8.0 "$f"; done
           for f in nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
-          for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; mv "moonshine-$f" "ears/$f"; done
+          for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; cp "moonshine-$f" "ears/$f"; done
+          # What people had before Mobius's own voice: Kokoro and Whisper, which the program must go on working with.
+          for f in kokoro-model.onnx kokoro-voices.bin kokoro-tokens.txt kokoro-lexicon-us-en.txt kokoro-lexicon-gb-en.txt silero_vad.onnx whisper-base.en-encoder.int8.onnx whisper-base.en-decoder.int8.onnx whisper-base.en-tokens.txt; do fetch voice-0.3.1 "$f"; done
           cd "$GITHUB_WORKSPACE"
+          node scripts/voice-had-check.mjs "$RUNNER_TEMP/published/${{ matrix.exe }}" "$RUNNER_TEMP/published"
           node scripts/voice-nano-check.mjs "$RUNNER_TEMP/published/${{ matrix.exe }}" "$RUNNER_TEMP/published" "$RUNNER_TEMP/published/ears"
 
   build:
