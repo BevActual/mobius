@@ -49,6 +49,19 @@ fn is_voice_name(v: &Value) -> bool {
     v.as_str().is_some_and(|s| s.chars().count() <= 100 && !s.chars().any(char::is_control))
 }
 
+/// A voice box: up to 40 named settings, each a number, a flag, a short name, or a small group of those (a blend).
+fn is_speak_tune(v: &Value) -> bool {
+    fn small(v: &Value, deep: bool) -> bool {
+        match v {
+            Value::Number(_) | Value::Bool(_) => true,
+            Value::String(s) => s.chars().count() <= 100 && !s.chars().any(char::is_control),
+            Value::Object(o) => deep && o.len() <= 10 && o.values().all(|v| small(v, false)),
+            _ => false,
+        }
+    }
+    v.as_object().is_some_and(|o| o.len() <= 40 && o.keys().all(|k| k.len() <= 40) && o.values().all(|v| small(v, true)))
+}
+
 /// Who listens (speech to text) and who speaks (text to speech), each with a fallback: Whisper on this computer
 /// (`device`, downloaded when set up), the chat model's server, a speech server on this computer (OpenAI's audio
 /// format, as faster-whisper and Kokoro speak it), or ElevenLabs.
@@ -108,7 +121,7 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 45] = [
+static FIELDS: [Field; 47] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -149,6 +162,11 @@ static FIELDS: [Field; 45] = [
     Field { name: "speakSpeed", default: || json!(1.0), check: |v| v.as_f64().is_some_and(|n| (0.5..=2.0).contains(&n)) },
     // Words and names the voice says wrongly, each with how to say it ("Nguyen" as "Win"), whatever voice speaks.
     Field { name: "speakSayAs", default: || json!([]), check: is_say_as },
+    // The voice box for Mobius's own voice: its knobs, mood and blend. Which knobs there are is the window's and the
+    // voice's to know (packages/shared/src/ipc.ts SpeakTune, DeviceVoice::set_tune), so only the shape is checked here.
+    Field { name: "speakTune", default: || json!({}), check: is_speak_tune },
+    // Mobius's voice listens back to each line and reads a slip again.
+    Field { name: "speakCheck", default: || json!(true), check: is_flag },
     // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
     // Mobius's own add-on runs one (docs/design/sample-generation.md).
     Field { name: "soundUrl", default: || json!("http://127.0.0.1:8080"), check: is_voice_url },
@@ -225,6 +243,31 @@ pub fn renew_app_access(access: &Value) -> Value {
 #[cfg(test)]
 mod access_tests {
     use super::*;
+
+    #[test]
+    fn the_voice_box_and_listening_back_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("prefs.json");
+        let tune = json!({ "pitch": -3.5, "mood": "calm", "blend": { "with": "am_onyx", "amount": 0.3 } });
+        assert!(open(file.clone()).set(&json!({ "speakVoice": "nano:bm_lewis", "speakTune": tune, "speakCheck": false })));
+        let kept = open(file.clone()).get();
+        assert_eq!((&kept["speakTune"], &kept["speakCheck"]), (&tune, &json!(false)));
+        for bad in [json!("deep"), json!({ "pitch": [1] }), json!({ "blend": { "with": { "a": 1 } } })] {
+            assert!(!open(file.clone()).set(&json!({ "speakTune": bad })), "{bad}");
+        }
+    }
+
+    /// A preference the window has and this list doesn't is dropped without a word when it is changed.
+    #[test]
+    fn every_preference_the_window_has_is_kept_here() {
+        let shared = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/shared/src/ipc.ts")).unwrap();
+        let start = shared.find("export interface PreferencesSettings {").unwrap();
+        let body = &shared[start..start + shared[start..].find("\n}").unwrap()];
+        let names: Vec<&str> = body.lines().skip(1).filter(|l| l.starts_with("  ") && !l.starts_with("   ")).filter_map(|l| l.trim().split_once(':')).map(|(n, _)| n.trim_end_matches('?')).filter(|n| n.chars().all(char::is_alphanumeric)).collect();
+        assert!(names.len() > 30, "{names:?}");
+        let missing: Vec<&&str> = names.iter().filter(|n| !FIELDS.iter().any(|f| f.name == **n)).collect();
+        assert!(missing.is_empty(), "not kept: {missing:?}");
+    }
 
     #[test]
     fn app_ids_from_before_the_rename_carry_over_once() {
