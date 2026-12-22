@@ -61,7 +61,9 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 ### Best fit
 
 The model menu in the message box starts with **Best fit**: short questions go to your quick model, and everything
-else to the chat model. It needs a quick model, so it is off until you choose one; the menu links to the setting.
+else to the chat model. Anything that asks for something to be done ("rename these photos") is not a short question,
+and a chat your chat model is in stays with it. If the quick model needs more than a few steps, or its steps fail, the
+chat model takes over and the chat says so. It needs a quick model, so it is off until you choose one; the menu links to the setting.
 App modes such as Triage always use the chat model. Each reply names the model that wrote it, under the reply.
 
 ## What it costs
