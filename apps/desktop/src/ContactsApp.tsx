@@ -14,6 +14,7 @@ import {
 import { useMeetingsWith } from './ContactPanel';
 import { localDate } from './calendar-view';
 import { EmptyState } from './EmptyState';
+import { onNewKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import './contacts-app.css';
 
@@ -117,9 +118,13 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
 
   useEffect(() => { if (!c.message) return undefined; const t = window.setTimeout(() => c.setMessage(''), 6000); return () => window.clearTimeout(t); }, [c, c.message]);
 
+  // Ctrl+N makes a person from anywhere in the app, not only with the keyboard in the list.
+  const newNow = useRef<() => void>(() => undefined);
+  useEffect(() => onNewKey(() => document.querySelector('.ct-view'), () => newNow.current()), []);
   if (!people) return <section className="ct-view" aria-label="Contacts" />;
 
   const startNew = () => setEditing({ before: null, book: placeBook || c.books[0] || 'Contacts' });
+  newNow.current = startNew;
   const pick = (p: Contact, e: ReactMouseEvent) => {
     const key = keyOf(p);
     setEditing(null);
@@ -183,13 +188,10 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
     </>
   );
 
-  const keys = (e: ReactKeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); startNew(); }
-  };
 
   if (people.length === 0 && !editing) {
     return (
-      <section className="ct-view" aria-label="Contacts" onKeyDown={keys}>
+      <section className="ct-view" aria-label="Contacts">
         {toolbar}
         <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />
         {c.message && <p className="ct-toast" role="status">{c.message}</p>}
@@ -199,7 +201,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
 
   let letter = '';
   return (
-    <section className="ct-view" aria-label="Contacts" onKeyDown={keys}>
+    <section className="ct-view" aria-label="Contacts">
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
         <div className="ct-body">

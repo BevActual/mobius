@@ -680,3 +680,12 @@ test('Ctrl+F finds words across the deck, notes too, and replaces them in one st
   await shell().getByRole('button', { name: 'Undo', exact: true }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Three days, eight people');
 });
+
+test('Ctrl+N makes a new deck with the deck list put away', async () => {
+  await start([], false);
+  await expect(page()).toBeVisible();
+  await expect(shell().getByRole('complementary', { name: 'Decks' })).toHaveCount(0);
+  await shell().keyboard.press('Control+n');
+  await expect(nav().getByRole('button')).toHaveCount(1);
+  expect(fs.readdirSync(path.dirname(file())).filter((f) => f.endsWith('.md'))).toHaveLength(2);
+});

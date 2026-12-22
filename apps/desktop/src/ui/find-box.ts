@@ -22,9 +22,17 @@ export function answersFind(node: Element | null): node is Element {
   return !from || from.contains(node) || node.contains(from);
 }
 
-/** Runs `find` on Ctrl+F while the app drawn in `node` is the one being worked in. It hears the key before the search box does. */
-export function onFindKey(node: () => Element | null, find: () => void): () => void {
-  const onKey = (e: KeyboardEvent) => { if (!e.defaultPrevented && asksToFind(e) && answersFind(node())) { e.preventDefault(); find(); } };
+/** Runs `run` on a key while the app drawn in `node` is the one being worked in. It hears the key before the search box does. */
+function onAppKey(asks: (e: KeyboardEvent) => boolean, node: () => Element | null, run: () => void): () => void {
+  const onKey = (e: KeyboardEvent) => { if (!e.defaultPrevented && asks(e) && answersFind(node())) { e.preventDefault(); run(); } };
   document.addEventListener('keydown', onKey);
   return () => document.removeEventListener('keydown', onKey);
 }
+/** Ctrl+F opens the app's own find. */
+export const onFindKey = (node: () => Element | null, find: () => void) => onAppKey(asksToFind, node, find);
+/** Ctrl+P prints what the app has open. */
+export const onPrintKey = (node: () => Element | null, print: () => void) =>
+  onAppKey((e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p', node, print);
+/** Ctrl+N makes the app's new thing. */
+export const onNewKey = (node: () => Element | null, make: () => void) =>
+  onAppKey((e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n', node, make);

@@ -773,3 +773,17 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   // Kept with the draft.
   await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');
 });
+
+test('Ctrl+P prints the open message on its own, with who it is from and no way to run a script', async () => {
+  await start();
+  await labels().getByRole('button', { name: /^Transactions/ }).click();
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click();
+  await expect(page().locator('iframe.mail-html')).toBeVisible();
+  await shell().keyboard.press('Control+p');
+  const sheet = shell().locator('iframe.print-doc');
+  await expect(sheet).toHaveCount(1);
+  expect(await sheet.getAttribute('sandbox')).toBe('allow-same-origin allow-modals');
+  const inside = sheet.contentFrame();
+  await expect(inside.getByRole('heading', { level: 1 }).first()).toContainText('Your booking LX7Q2M');
+  await expect(inside.getByRole('banner')).toContainText('From');
+});
