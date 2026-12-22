@@ -1189,6 +1189,9 @@ mod chromium {
         let mut private = lock(&shared.private);
         if private.is_none() {
             *private = request_context_create_context(Some(&RequestContextSettings::default()), None::<&mut RequestContextHandler>);
+            if let Some(context) = private.as_ref() {
+                interface::set_scheme(context, interface::chosen_dark(shared));
+            }
         }
         private.clone()
     }

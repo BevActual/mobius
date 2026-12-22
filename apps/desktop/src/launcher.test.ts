@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandStarts, rankApps, settingNamed } from './Launcher';
+import { commandStarts, rankApps, sectionsOf, settingNamed } from './Launcher';
 
 describe('launcher', () => {
   it('offers the apps used last first, and names that start with what was typed before others', () => {
@@ -53,5 +53,13 @@ describe('commands by the start of their name', () => {
     expect(commandStarts(setup, 'set up')).toBe(true);
     expect(commandStarts(setup, 'setup')).toBe(true);
     expect(commandStarts(setup, 'mobius')).toBe(false);
+  });
+});
+
+describe('the order of the groups', () => {
+  it('draws the group of the row Enter opens right after Ask Mobius', () => {
+    expect(sectionsOf(['ask', 'command', 'place', 'item'], 'command')).toEqual(['ask', 'command', 'place', 'item']);
+    expect(sectionsOf(['ask', 'app', 'place'], 'app')).toEqual(['ask', 'app', 'place']);
+    expect(sectionsOf(['pinned', 'recent', 'place'], null)).toEqual(['pinned', 'recent', 'place']);
   });
 });

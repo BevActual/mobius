@@ -183,6 +183,14 @@ export const GRID_COLS = 7;
 const SECTION: Record<LauncherItem['kind'], string> = {
   widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
+/** The groups in the order they are drawn. Typed, the group of the row Enter opens (`first`) comes right after Ask Mobius, so the highlighted row is never below others. */
+export function sectionsOf(kinds: readonly LauncherItem['kind'][], first: LauncherItem['kind'] | null): LauncherItem['kind'][] {
+  const all = (Object.keys(SECTION) as LauncherItem['kind'][]).filter((kind) => kinds.includes(kind));
+  if (!first || first === 'ask') return all;
+  const rest = all.filter((kind) => kind !== first);
+  rest.splice(rest.indexOf('ask') + 1, 0, first);
+  return rest;
+}
 /** The kinds laid out in a row (left and right move along them). */
 const ACROSS = new Set<LauncherItem['kind']>(['widget', 'pinned', 'place', 'grid']);
 
@@ -943,7 +951,7 @@ export function Launcher({
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = (Object.keys(SECTION) as Array<LauncherItem['kind']>).filter((kind) => items.some((item) => item.kind === kind));
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() && found > 0 ? items[found]!.kind : null);
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());

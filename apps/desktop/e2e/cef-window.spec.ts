@@ -62,3 +62,19 @@ test('the theme chosen reaches the interface, whatever Windows uses', async () =
   await choose('cool');
   await expect.poll(dark).toBe(true);
 });
+
+test('a web page is told the theme chosen, as the interface is', async () => {
+  mobius = await launch(fixture.origin + '/');
+  const { shell, app } = mobius;
+  const choose = (theme: string) => shell.evaluate(async (theme) => {
+    await (window as unknown as { mobius: { appearance: { set(change: object): Promise<unknown> } } }).mobius.appearance.set({ theme });
+  }, theme);
+  const dark = async () => {
+    const tab = (await views(app)).find((v) => v.visible);
+    return tab ? String(await runInPage(app, tab.id, 'String(matchMedia("(prefers-color-scheme: dark)").matches)')) : 'no page';
+  };
+  await choose('dark');
+  await expect.poll(dark).toBe('true');
+  await choose('light');
+  await expect.poll(dark).toBe('false');
+});

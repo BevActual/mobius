@@ -2700,6 +2700,9 @@ export function App() {
     void preferences.set({ setupDone: true });
     // A new person starts at Home, not on the Browser's empty page. Setup run again leaves them where they were.
     openApp('agent');
+    // The empty page the Browser opened with goes: nothing was opened in it.
+    const only = browser.tabs.length === 1 ? browser.tabs[0]! : null;
+    if (only && (!only.url || only.url === 'about:blank')) window.mobius.browser.close(only.id);
   };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
   const openLearn = () => {

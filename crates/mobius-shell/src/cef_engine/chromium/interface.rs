@@ -45,6 +45,8 @@ pub struct Pages {
     /// sooner would look for its address on the network.
     ready: AtomicBool,
     before: Mutex<Vec<Work>>,
+    /// Dark, light or (`None`) as Windows is: what the web's pages are told, also those of a private profile made later.
+    dark: Mutex<Option<bool>>,
 }
 
 impl Pages {
@@ -132,7 +134,12 @@ wrap_request_context_handler! {
     }
 }
 
-fn set_scheme(context: &RequestContext, dark: Option<bool>) {
+/// The theme chosen, for a web profile that is made after it was chosen.
+pub fn chosen_dark(shared: &Shared) -> Option<bool> {
+    *lock(&shared.interface.dark)
+}
+
+pub fn set_scheme(context: &RequestContext, dark: Option<bool>) {
     use sys::cef_color_variant_t as V;
     let variant = match dark {
         Some(true) => V::CEF_COLOR_VARIANT_DARK,
@@ -149,7 +156,8 @@ fn scheme_message(dark: Option<bool>) -> String {
     serde_json::json!({ "id": 1_999_999_998, "method": "Emulation.setEmulatedMedia", "params": { "features": [{ "name": "prefers-color-scheme", "value": value }] } }).to_string()
 }
 
-/// Light, dark or (`None`) as Windows is, in every window of the interface. A page keeps it as it loads again.
+/// Light, dark or (`None`) as Windows is, in every window of the interface and in the web's pages, so a site that has both
+/// looks as Mobius does. A page keeps it as it loads again.
 pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
     let browsers: Vec<cef::Browser> = lock(&shared.interface.pages)
         .values_mut()
@@ -161,6 +169,14 @@ pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
     let again = shared.clone();
     shared.ui(move || {
         if let Some(context) = lock(&again.interface.context).as_ref() {
+            set_scheme(context, dark);
+        }
+        *lock(&again.interface.dark) = dark;
+        // The web's profiles. Their pages are in CEF's Chrome style, which follows the profile.
+        if let Some(context) = request_context_get_global_context() {
+            set_scheme(&context, dark);
+        }
+        if let Some(context) = lock(&again.private).as_ref() {
             set_scheme(context, dark);
         }
         for host in browsers.iter().filter_map(|browser| browser.host()) {
