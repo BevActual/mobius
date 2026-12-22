@@ -9,8 +9,8 @@ export function localStatusText(job: 'listen' | 'speak', ready: boolean, url: st
   return `Not running at ${url}. Start ${which} on this computer at that address, then check again.`;
 }
 
-/** Megabytes, rounded, for a download's size. */
-export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000))} MB`;
+/** A download's size: whole megabytes, or gigabytes to one place. */
+export const megabytes = (bytes: number) => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1_000_000))} MB`);
 
 /** What listening on this computer is doing, in a few words beside its button: the row's description already says it is
  *  free, private and a one-time download, so this line does not say it again (docs/design/guide.md, no help text). */

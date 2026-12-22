@@ -67,6 +67,106 @@ pub fn effects(description: &str) -> Value {
     tune
 }
 
+/// A word as the lists above have it: "huskier" is husky, "deeper" deep, "bigger" big, "slower" slow.
+fn plain(word: &str) -> String {
+    let Some(stem) = word.strip_suffix("er").filter(|s| s.len() > 2) else { return word.to_owned() };
+    if let Some(y) = stem.strip_suffix('i') {
+        return format!("{y}y");
+    }
+    let mut last = stem.chars().rev();
+    if last.next().is_some_and(|a| Some(a) == last.next()) && stem.ends_with(['g', 't', 'n', 'm']) { stem[..stem.len() - 1].to_owned() } else { stem.to_owned() }
+}
+
+/// A voice changed by saying so: "warmer and a bit slower", "less husky", "add a mask". Starts from the voice box and
+/// speed it has now and answers with new ones and a line saying what changed; the voice itself stays the same person.
+#[must_use]
+pub fn change(asked: &str, tune: &Value, speed: f64) -> Value {
+    let lower = asked.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '\'')).filter(|w| !w.is_empty()).collect();
+    let mut now = tune.as_object().cloned().unwrap_or_default();
+    let (mut pace, mut said) = (speed, Vec::<String>::new());
+    // "less husky and robotic", "a bit warmer": how it was said holds for the word after it, up to an "and" or "but".
+    let (mut less, mut scale) = (false, 1.0);
+    for word in &words {
+        match *word {
+            "less" | "not" | "too" | "without" | "no" | "remove" | "stop" | "isn't" => {
+                less = true;
+                continue;
+            }
+            "more" | "add" => {
+                less = false;
+                continue;
+            }
+            "bit" | "slightly" | "little" | "somewhat" | "touch" => {
+                scale = 0.5;
+                continue;
+            }
+            "much" | "very" | "really" | "far" | "lot" | "way" => {
+                scale = 1.75;
+                continue;
+            }
+            "and" | "but" | "then" => {
+                (less, scale) = (false, 1.0);
+                continue;
+            }
+            _ => {}
+        }
+        let stem = plain(word);
+        let is = |set: &[&str]| set.contains(word) || set.contains(&stem.as_str());
+        let mut heard = false;
+        if let Some((_, knob, by)) = KNOBS.iter().find(|(set, ..)| is(set)) {
+            let rests = if *knob == "expressive" { 0.4 } else { 0.0 };
+            let (low, high) = match *knob {
+                "pitch" => (-12.0, 12.0),
+                "breath" | "room" | "presence" | "expressive" => (0.0, 1.0),
+                _ => (-1.0, 1.0),
+            };
+            let step = (by - rests) * 0.7 * scale * if less { -1.0 } else { 1.0 };
+            let was = now.get(*knob).and_then(Value::as_f64).unwrap_or(rests);
+            now.insert((*knob).to_owned(), json!(((was + step).clamp(low, high) * 100.0).round() / 100.0));
+            heard = true;
+        }
+        if let Some((_, mood)) = MOODS.iter().find(|(set, _)| is(set)) {
+            if !less {
+                now.insert("mood".to_owned(), json!(mood));
+            } else if now.get("mood").and_then(Value::as_str) == Some(*mood) {
+                now.remove("mood");
+            }
+            heard = true;
+        }
+        let quick = is(&["fast", "quick", "quickly", "rapid"]);
+        if quick || is(&["slow", "slowly", "leisurely"]) {
+            pace *= if quick == less { 1.0 - 0.1 * scale } else { 1.0 + 0.1 * scale };
+            heard = true;
+        }
+        // One effect by its name, or a character with all of its own.
+        let effect = [("mask", "mask", 0.7), ("helmet", "mask", 0.7), ("breathing", "breathing", 0.7), ("robotic", "robot", 0.5), ("echo", "echo", 0.4)].iter().find(|e| e.0 == *word).map(|e| (e.1, e.2));
+        let character = CHARACTERS.iter().find(|(set, ..)| is(set)).map_or(&[][..], |c| c.2);
+        for (knob, by) in effect.iter().chain(character) {
+            if less {
+                now.remove(*knob);
+            } else {
+                now.insert((*knob).to_owned(), json!(by));
+            }
+            heard = true;
+        }
+        if heard {
+            said.push(format!("{}{word}", if less { "less " } else { "" }));
+        }
+    }
+    let accent = words.iter().any(|w| BRITISH.contains(w) || ACCENTS.contains(w));
+    if said.is_empty() {
+        return json!({ "ok": false, "error": if accent { "Mobius's voice can't change its accent yet." } else { "Try words like deeper, warmer, slower, calmer or less husky." } });
+    }
+    let list = said.join(", ");
+    let mut summary = list.chars().take(1).flat_map(char::to_uppercase).chain(list.chars().skip(1)).collect::<String>();
+    summary.push('.');
+    if accent {
+        summary.push_str(" It can't change its accent yet.");
+    }
+    json!({ "ok": true, "speakTune": now, "speakSpeed": (pace.clamp(0.5, 2.0) * 20.0).round() / 20.0, "summary": summary })
+}
+
 /// The voice described: `speakVoice` (Mobius's own, or `nano:<base voice>`), `speakTune`, `speakSpeed` when it was
 /// asked for, and a line saying what was chosen.
 #[must_use]
@@ -188,6 +288,26 @@ mod tests {
         assert_eq!(design("an old robot")["speakTune"]["robot"], 0.9);
         for (words, voice, _) in CHARACTERS {
             assert!(NANO_VOICES.iter().any(|v| v.id == *voice), "{words:?} starts from a voice there is");
+        }
+    }
+
+    #[test]
+    fn a_voice_is_changed_by_saying_so() {
+        let from = json!({ "pitch": -1.0, "mask": 0.7, "blend": { "with": "am_onyx", "amount": 0.4 } });
+        let c = change("A bit deeper, and much slower", &from, 1.0);
+        assert_eq!(c["speakTune"], json!({ "pitch": -1.88, "mask": 0.7, "blend": { "with": "am_onyx", "amount": 0.4 } }), "{c}");
+        assert_eq!((&c["speakSpeed"], &c["summary"]), (&json!(0.85), &json!("Deeper, slower.")), "{c}");
+        let c = change("less husky but warmer, without the mask", &json!({ "breath": 0.45, "mask": 0.7 }), 1.0);
+        assert_eq!(c["speakTune"], json!({ "breath": 0.14, "warmth": 0.35 }), "{c}");
+        assert_eq!(change("calmer", &json!({}), 1.0)["speakTune"]["mood"], "calm");
+        assert_eq!(change("not so calm", &json!({ "mood": "calm" }), 1.0)["speakTune"], json!({}));
+        assert_eq!(change("too fast", &json!({}), 1.0)["speakSpeed"], 0.9);
+        assert_eq!(change("make it a robot", &json!({}), 1.0)["speakTune"], json!({ "robot": 0.9 }));
+        assert_eq!(change("much deeper", &json!({ "pitch": -11.0 }), 1.0)["speakTune"]["pitch"], -12.0, "it stops at the end of the slider");
+        assert_eq!(change("purple", &json!({}), 1.0)["ok"], false);
+        assert!(change("more Scottish", &json!({}), 1.0)["error"].as_str().unwrap_or("").contains("accent"));
+        for (word, is) in [("bigger", "big"), ("huskier", "husky"), ("warmer", "warm"), ("smaller", "small"), ("her", "her")] {
+            assert_eq!(plain(word), is);
         }
     }
 

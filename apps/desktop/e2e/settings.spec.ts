@@ -499,10 +499,14 @@ test('the approvals page lists everything that is asked about every time, includ
   await expect(row).toContainText('clicking or typing on a web page');
 });
 
+/** Opens what a voice page keeps closed until asked. */
+const advanced = (page_: 'Listening' | 'Speaking') => page().getByRole('region', { name: page_, exact: true }).getByRole('button', { name: 'Advanced' }).click();
+
 test('Voice: who listens and who speaks are saved, checked, and still there after a restart', async () => {
   await start([]);
   await openSettings();
   await go('Voice', 'Listening');
+  await advanced('Listening');
   // The chat model's server in these tests is a plain OpenAI-format one, so listening through it is offered.
   await expect(page().getByRole('combobox', { name: 'Listen with' })).toHaveText('Chat server');
   // Listening on this computer: the one-time download and the accuracy (Moonshine first), and no speech model to name.
@@ -525,6 +529,7 @@ test('Voice: who listens and who speaks are saved, checked, and still there afte
   await page().getByRole('button', { name: 'Try listening' }).click();
   await expect(page().locator('.settings-group[aria-label="Listening"]').getByRole('alert')).toContainText('127.0.0.1:9');
   await go('Voice', 'Speaking');
+  await advanced('Speaking');
   // On this computer, Mobius's own voice is the one offered, with no voice list. Its voice box waits until it is set up.
   await choose(page(), 'Speak with', 'This computer (free)');
   await expect(page().getByRole('combobox', { name: 'Voice on this computer' })).toHaveText("Mobius's voice (expressive)");
@@ -546,9 +551,12 @@ test('Voice: who listens and who speaks are saved, checked, and still there afte
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await openSettings();
   await go('Voice', 'Listening');
+  // With a speech server of the person's own in use, Advanced is open already.
   await expect(page().getByRole('combobox', { name: 'Listen with' })).toHaveText('Speech server on this computer');
   await expect(page().getByRole('textbox', { name: 'Listening server address' })).toHaveValue('http://127.0.0.1:9/v1');
   await go('Voice', 'Speaking');
+  await expect(page().getByText('ElevenLabs is speaking.', { exact: false })).toBeVisible();
+  await advanced('Speaking');
   await expect(page().getByRole('combobox', { name: 'Speak with' })).toHaveText('ElevenLabs');
   await expect(page().getByRole('textbox', { name: 'Voice', exact: true })).toHaveValue('Rachel');
 });
@@ -557,28 +565,50 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   // The voice's models are 400 MB, so only their state is made up here. Everything else is the real thing.
   const ready = () => shell().evaluate(() => {
     const voice = window.mobius.voice!;
-    voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 407_000_000 });
+    voice.deviceStatus = (model) => Promise.resolve({ state: model === 'designer' ? 'absent' : 'ready', model: model ?? 'nano', available: true, bytes: 407_000_000 });
   });
   const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
   const box = () => page().getByTestId('voice-box');
+  const making = () => page().getByTestId('new-voice');
+  const voice = (name: string) => page().getByRole('radio', { name, exact: true });
   await start([]);
   await ready();
   await openSettings();
-  await go('Voice');
-  await choose(page(), 'Speak with', 'This computer (free)');
-  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('An old wizard, slow and a bit husky');
-  await box().getByRole('button', { name: 'Make it' }).click();
-  await expect(box().getByText('Starting from Walter', { exact: false })).toBeVisible();
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Walter');
+  await go('Voice', 'Speaking');
+  // Speaking is off at first. A press picks a voice, turns speaking on, and plays the sample kept with the app.
+  await expect(page().getByText('Speaking is off. Pick a voice', { exact: false })).toBeVisible();
+  await expect(voice('Rose')).toHaveCount(0);
+  await voice('Miles').check();
+  await expect(page().locator('.voice-card[data-playing]')).toContainText('Miles');
+  await expect.poll(saved).toMatchObject({ speakWith: 'device', speakVoice: 'nano:miles' });
+  await page().getByRole('button', { name: 'All voices' }).click();
+  await expect(voice('Rose')).toBeAttached();
+  await page().getByRole('button', { name: 'Fewer voices' }).click();
+  // Without the voice maker, a description gets the closest voice, tuned to fit.
+  await making().getByRole('textbox', { name: 'Describe a voice' }).fill('An old wizard, slow and a bit husky');
+  await making().getByRole('button', { name: 'Make' }).click();
+  await expect(making().getByText('Starting from Walter', { exact: false })).toBeVisible();
+  await expect(voice('Walter')).toBeChecked();
+  await expect(box()).toHaveCount(0);
+  await page().getByRole('button', { name: 'Fine-tune' }).click();
   await box().getByRole('slider', { name: 'Pitch', exact: true }).press('ArrowLeft');
   await expect.poll(() => (saved().speakTune as Record<string, number>).pitch).toBeLessThan(0);
   const tune = saved().speakTune;
+  // Another voice starts as it was made, and the tuning can be put back.
+  await voice('Claire').check();
+  await expect.poll(() => saved().speakTune).toEqual({});
+  await page().getByRole('button', { name: 'Put back my fine-tuning' }).click();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:claire', speakTune: tune });
+  await voice('Walter').check();
+  await page().getByRole('button', { name: 'Put back my fine-tuning' }).click();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:walter', speakTune: tune });
   await box().getByRole('textbox', { name: 'Name this voice' }).fill('Grandad');
   await box().getByRole('button', { name: 'Save voice' }).click();
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('Grandad');
+  await expect(voice('Grandad')).toBeChecked();
   // Changing it leaves the saved one as it was.
-  await choose(page(), 'Base voice', 'Rose (woman, grandmother, warm)');
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('None of mine');
+  await voice('Claire').check();
+  await expect(voice('Grandad')).not.toBeChecked();
+  await expect.poll(() => saved().speakVoice).toBe('nano:claire');
 
   const userData = mobius!.userData;
   await mobius!.close({ keepUserData: true });
@@ -586,17 +616,16 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await ready();
   await openSettings();
-  await go('Voice');
-  await choose(page(), 'My voices', 'Grandad');
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Walter');
-  await expect.poll(() => saved().speakTune).toEqual(tune);
-  await box().getByRole('button', { name: 'Remove Grandad' }).click();
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveCount(0);
-  // A kind of character brings its effects.
-  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
-  await box().getByRole('button', { name: 'Make it' }).click();
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Victor');
-  await expect(box().getByText('as a villain', { exact: false })).toBeVisible();
+  await go('Voice', 'Speaking');
+  await voice('Grandad').check();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:walter', speakTune: tune });
+  await page().getByRole('button', { name: 'Remove Grandad' }).click();
+  await expect(voice('Grandad')).toHaveCount(0);
+  // A kind of character brings its effects, and a voice outside the first six joins them while it is in use.
+  await making().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
+  await making().getByRole('button', { name: 'Make' }).click();
+  await expect(voice('Victor')).toBeChecked();
+  await expect(making().getByText('as a villain', { exact: false })).toBeVisible();
   await expect.poll(() => saved().speakTune).toMatchObject({ mask: 0.7, breathing: 0.7, pitch: -4 });
 });
 
@@ -608,7 +637,8 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
   sound.writeUInt32LE(rate, 24); sound.writeUInt32LE(rate * 2, 28); sound.writeUInt16LE(2, 32); sound.writeUInt16LE(16, 34); sound.write('data', 36); sound.writeUInt32LE(sound.length - 44, 40);
   for (let i = rate * 2; i < rate * 8; i++) if (i % 5600 < 4800) sound.writeInt16LE(Math.round(Math.sin(i / 12) * 1500), 44 + i * 2);
   const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
-  const box = () => page().getByTestId('voice-box');
+  const box = () => page().getByTestId('new-voice');
+  const voice = (name: string) => page().getByRole('radio', { name, exact: true });
   await start([]);
   // The models are 600 MB, so what needs them is made up; the file is really played, trimmed and handed over.
   await shell().evaluate(() => {
@@ -620,18 +650,17 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
     voice.forget = (gone) => { seen.forgot.push(gone); return Promise.resolve({ ok: true }); };
   });
   await openSettings();
-  await go('Voice');
-  await choose(page(), 'Speak with', 'This computer (free)');
+  await go('Voice', 'Speaking');
+  await voice('Mobius').check();
   const file = box().getByLabel('Sound file to make a voice from');
   await file.setInputFiles({ name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.concat([sound.subarray(0, 44), Buffer.alloc(sound.length - 44)]) });
   await expect(box().getByRole('alert')).toContainText('too little talking');
   await file.setInputFiles({ name: 'Aunt May.wav', mimeType: 'audio/wav', buffer: sound });
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('Aunt May');
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('Aunt May (yours)');
+  await expect(voice('Aunt May')).toBeChecked();
   const heard = Buffer.from((await shell().evaluate(() => (window as unknown as { heard: string[] }).heard))[0]!, 'base64');
   expect([heard.readUInt16LE(22), heard.readUInt32LE(24), heard.length]).toEqual([1, 24_000, 44 + 24_000 * 5 * 2]);
   await expect.poll(() => saved().speakVoice).toBe('nano:mine-0a1b2c');
-  await box().getByRole('button', { name: 'Remove Aunt May' }).click();
+  await page().getByRole('button', { name: 'Remove Aunt May' }).click();
   await expect.poll(() => saved().speakVoice).toBe('mobius');
   expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a1b2c']);
   // The microphone (a pretend one here): the words to read are shown until it is done.
@@ -641,30 +670,76 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
   await expect(box().getByRole('alert')).toContainText('too little talking');
 });
 
-test('a brand new voice from a description is kept with its effects, and another take is kept beside it', async () => {
+test('a brand new voice from a description: three takes to hear, and only the one kept is saved', async () => {
   const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as { speakVoice?: string; speakTune?: unknown; myVoices?: { name: string }[] };
-  const box = () => page().getByTestId('voice-box');
+  const box = () => page().getByTestId('new-voice');
+  const voice = (name: string) => page().getByRole('radio', { name, exact: true });
   await start([]);
-  // The voice maker is 1.4 GB, so its answers are made up: one that fails, then two voices.
+  // The voice maker is 1.4 GB, so its answers are made up: one that fails, then a voice each time.
   await shell().evaluate(() => {
     const voice = window.mobius.voice!;
+    const seen = window as unknown as { forgot: string[] };
+    seen.forgot = [];
     let take = 0;
+    const silence = `data:audio/wav;base64,${btoa(String.fromCharCode(82, 73, 70, 70, 36, 62, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 128, 62, 0, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 62, 0, 0) + '\0'.repeat(15_872))}`;
     voice.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 });
-    voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 } });
+    voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 }, sample: silence });
+    voice.forget = (gone) => { seen.forgot.push(gone); return Promise.resolve({ ok: true }); };
   });
   await openSettings();
-  await go('Voice');
-  await choose(page(), 'Speak with', 'This computer (free)');
-  await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
-  const make = box().getByRole('button', { name: 'Make a new voice' });
+  await go('Voice', 'Speaking');
+  await voice('Mobius').check();
+  await box().getByRole('button', { name: 'Masked villain' }).click();
+  await expect(box().getByRole('textbox', { name: 'Describe a voice' })).toHaveValue(/^A masked villain/);
+  const make = box().getByRole('button', { name: 'Make' });
   await make.click();
   await expect(box().getByText('The computer ran out of memory.')).toBeVisible();
   await make.click();
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('A masked villain');
-  await expect(box().getByRole('combobox', { name: 'Base voice' })).toHaveText('A masked villain (yours)');
+  await expect(box().getByRole('button', { name: 'Keep take 3' })).toBeVisible();
+  await expect(box().getByRole('alert')).toHaveCount(0);
+  // Hearing one saves nothing.
+  await box().getByRole('button', { name: 'Hear take 2' }).click();
+  await expect(box().locator('.voice-take[data-playing]')).toContainText('Take 2');
+  expect(saved()).toMatchObject({ speakVoice: 'mobius' });
+  await box().getByRole('button', { name: 'Keep take 2' }).click();
+  await expect(voice('A masked villain')).toBeChecked();
+  await expect(box().getByText('Kept as A masked villain')).toBeVisible();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:mine-0a3', speakTune: { mask: 0.7 }, myVoices: [{ name: 'A masked villain' }] });
+  // Another can be kept beside it, and starting over takes away only the one nobody kept.
+  await box().getByRole('button', { name: 'Keep take 3' }).click();
+  await expect(voice('A masked villain 2')).toBeChecked();
   await make.click();
-  await expect(box().getByRole('combobox', { name: 'My voices' })).toHaveText('A masked villain 2');
-  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:mine-0a3', speakTune: { mask: 0.7 }, myVoices: [{ name: 'A masked villain' }, { name: 'A masked villain 2' }] });
+  await expect(box().getByRole('button', { name: 'Keep take 3' })).toBeVisible();
+  expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a2']);
+});
+
+test('a voice is changed by saying so, undone, and kept as a voice of its own with the first one as it was', async () => {
+  const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
+  const voice = (name: string) => page().getByRole('radio', { name, exact: true });
+  const box = () => page().getByRole('group', { name: 'Change this voice' });
+  await start([]);
+  // The models are 340 MB, so they are only said to be here; the change itself is the real one.
+  await shell().evaluate(() => { window.mobius.voice!.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 }); });
+  await openSettings();
+  await go('Voice', 'Speaking');
+  await voice('Miles').check();
+  const say = async (words: string) => {
+    await box().getByRole('textbox', { name: 'Say what to change' }).fill(words);
+    await box().getByRole('button', { name: 'Change', exact: true }).click();
+  };
+  await say('purple');
+  await expect(box().getByRole('alert')).toContainText('Try words like deeper');
+  await say('deeper and a bit slower');
+  await expect(box().getByText('Deeper, slower.')).toBeVisible();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:miles', speakTune: { pitch: -1.75 }, speakSpeed: 0.95 });
+  await box().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(saved).toMatchObject({ speakTune: {}, speakSpeed: 1 });
+  await say('warmer');
+  await expect.poll(saved).toMatchObject({ speakTune: { warmth: 0.35 } });
+  await box().getByRole('button', { name: 'Keep as a new voice' }).click();
+  await expect(voice('Miles, warmer')).toBeChecked();
+  await voice('Miles').check();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:miles', speakTune: {}, myVoices: [{ name: 'Miles, warmer', voice: 'nano:miles', tune: { warmth: 0.35 }, speed: 1 }] });
 });
 
 test('search at the top of the sidebar finds settings by their old names too', async () => {

@@ -1,12 +1,13 @@
 //! Chatterbox Nano (Resemble AI, MIT): a 110M voice that speaks in the voice of a short recording and reads
-//! expression tags ([laugh], [sigh], [whispering], [happy], …). It runs from four ONNX graphs, as the community
-//! conversion `owensong/chatterbox-nano-ONNX` exports them, through the onnxruntime sherpa-onnx already brings:
+//! expression tags ([laugh], [sigh], [whispering], [happy], …). It runs from ONNX graphs, as the community conversion
+//! `owensong/chatterbox-nano-ONNX` exports them and `scripts/voice-nano-parts.py` makes them smaller and quicker,
+//! through the onnxruntime sherpa-onnx already brings:
 //!
 //! - `speech_encoder`: a recording (24 kHz) into the voice's conditioning. Run once per voice; the result is saved
 //!   beside it as `<voice>.nanovoice`, so a voice that has one never needs this graph, or its download.
-//! - `embed_tokens`: text and speech tokens into embeddings.
-//! - `language_model`: a 12-layer GPT-2 that writes speech tokens (25 a second), with its cache in f16.
-//! - `conditional_decoder`: the speech tokens, in the voice, into 24 kHz sound.
+//! - `embeddings`: a plain table, a row for each text and speech token, read from the disk a line at a time.
+//! - `language`: a 12-layer GPT-2 that writes speech tokens (25 a second), with its cache in f16.
+//! - `before`, `step`, `after`: the decoder, from speech tokens, in the voice, to 24 kHz sound. `step` runs twice.
 //!
 //! The text goes through GPT-2's byte-level BPE (`tokenizer.json`), done here, with its added tokens (the tags)
 //! matched first. This mirrors the conversion's own `run_onnx.py`: same inputs, same sampling (top-k 1000, top-p
@@ -42,9 +43,14 @@ const MAX_SPEECH_TOKENS: usize = 500;
 /// Nano's files. `encoder` is needed only for a voice that has no `.nanovoice` yet.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct NanoFiles {
-    pub embed: String,
-    pub lm: String,
-    pub decoder: String,
+    pub embeddings: String,
+    pub language: String,
+    /// The decoder's start: speech tokens and the voice into a first draft and what guides it.
+    pub before: String,
+    /// Its middle: one move from the draft towards the sound, run twice.
+    pub step: String,
+    /// Its end: the finished picture of the sound, into sound.
+    pub after: String,
     pub tokenizer: String,
     #[serde(default)]
     pub encoder: Option<String>,
@@ -380,14 +386,103 @@ pub(crate) fn environment() -> Result<&'static ort::environment::Environment, St
 /// Nano, loaded.
 pub struct Nano {
     files: NanoFiles,
-    embed: Session,
+    embeddings: Embeddings,
     lm: Session,
-    decoder: Session,
+    decoder: Decoder,
     encoder: Option<Session>,
     bpe: Bpe,
     voices: HashMap<String, Conditioning>,
-    /// The language model keeps its cache in f16 (owensong's q4f16) or f32 (exports with fused kernels).
-    half_cache: bool,
+    /// The language model's cache after the last voice it read in, so the next line in that voice starts at its text.
+    heard: Option<(Vec<f32>, Vec<DynValue>)>,
+}
+
+/// The embeddings: rows of 768 f16, the 50276 text tokens' and then the 6563 speech tokens'. A line needs a few rows, so
+/// they are read as they are needed and the 87 MB never sit in memory.
+struct Embeddings(std::fs::File);
+
+const TEXT_ROWS: i64 = 50276;
+const SPEECH_ROWS: i64 = 6563;
+const WIDTH: usize = 768;
+
+impl Embeddings {
+    fn open(path: &str) -> Result<Self, String> {
+        let file = std::fs::File::open(path).map_err(err)?;
+        let rows = u64::try_from(TEXT_ROWS + SPEECH_ROWS).unwrap_or(0);
+        if file.metadata().map_err(err)?.len() != rows * WIDTH as u64 * 2 {
+            return Err(err("the embeddings are not whole"));
+        }
+        Ok(Self(file))
+    }
+
+    fn add(&mut self, row: i64, out: &mut Vec<f32>) -> Result<(), String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut bytes = [0u8; WIDTH * 2];
+        self.0.seek(SeekFrom::Start(u64::try_from(row).map_err(err)? * bytes.len() as u64)).map_err(err)?;
+        self.0.read_exact(&mut bytes).map_err(err)?;
+        out.extend(bytes.as_chunks::<2>().0.iter().map(|b| f16::from_le_bytes(*b).to_f32()));
+        Ok(())
+    }
+
+    /// A line's text. The model was made to hear the end of the text as the start of speech, so those take that row.
+    fn text(&mut self, ids: &[i64]) -> Result<Vec<f32>, String> {
+        let words = ids.iter().rposition(|id| *id != END_OF_TEXT).map_or(0, |last| last + 1);
+        let mut out = Vec::with_capacity(ids.len() * WIDTH);
+        for (n, id) in ids.iter().enumerate() {
+            if n < words {
+                if !(0..TEXT_ROWS).contains(id) {
+                    return Err(err("a word is not in the table"));
+                }
+                self.add(*id, &mut out)?;
+            } else {
+                self.add(TEXT_ROWS + START_SPEECH, &mut out)?;
+            }
+        }
+        Ok(out)
+    }
+
+    fn speech(&mut self, token: i64) -> Result<Vec<f32>, String> {
+        let mut out = Vec::with_capacity(WIDTH);
+        self.add(TEXT_ROWS + token.clamp(0, SPEECH_ROWS - 1), &mut out)?;
+        Ok(out)
+    }
+}
+
+/// Speech tokens into sound. In three graphs, not one: onnxruntime's loading grows faster than a graph does, so three
+/// load in a quarter of the time, and the step that runs twice is kept once.
+struct Decoder {
+    before: Session,
+    step: Session,
+    after: Session,
+}
+
+/// What the first part hands to every move, besides the draft itself.
+const GUIDES: [&str; 6] = ["guide_0", "guide_1", "guide_2", "guide_3", "guide_4", "guide_5"];
+/// The moves from the draft to the sound.
+const MOVES: i64 = 2;
+
+impl Decoder {
+    fn run(&mut self, tokens: Vec<i64>, voice: &Conditioning) -> Result<Vec<f32>, String> {
+        let mut start = self
+            .before
+            .run(ort::inputs![
+                "speech_tokens" => Tensor::from_array(([1usize, tokens.len()], tokens)).map_err(err)?,
+                "speaker_embeddings" => Tensor::from_array(([1usize, 192], voice.speaker.clone())).map_err(err)?,
+                "speaker_features" => Tensor::from_array(([1usize, voice.speaker_features.0, 80], voice.speaker_features.1.clone())).map_err(err)?,
+            ])
+            .map_err(err)?;
+        let mut draft = start.remove("draft").ok_or_else(|| err("draft"))?;
+        for which in 0..MOVES {
+            let mut given: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![("draft".into(), draft.into()), ("move".into(), Tensor::from_array(([1usize], vec![which])).map_err(err)?.into())];
+            for name in GUIDES {
+                given.push((name.into(), start.get(name).ok_or_else(|| err(name))?.into()));
+            }
+            draft = self.step.run(given).map_err(err)?.remove("moved").ok_or_else(|| err("moved"))?;
+        }
+        let length = start.remove("prompt_length").ok_or_else(|| err("prompt_length"))?;
+        drop(start);
+        let out = self.after.run(ort::inputs!["picture" => draft, "prompt_length" => length]).map_err(err)?;
+        Ok(out.get("waveform").ok_or_else(|| err("waveform"))?.try_extract_tensor::<f32>().map_err(err)?.1.to_vec())
+    }
 }
 
 impl Nano {
@@ -396,21 +491,32 @@ impl Nano {
         let open = |path: &str| -> Result<Session, String> {
             let builder = Session::builder(env).map_err(err)?;
             let builder = builder.with_intra_threads(threads.max(1)).map_err(|e| err(e.to_string()))?;
-            let mut builder = builder.with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3).map_err(|e| err(e.to_string()))?;
+            let builder = builder.with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3).map_err(|e| err(e.to_string()))?;
+            // Lines differ in length, so memory kept from one is rarely right for the next: without the arena and the
+            // plans a long line peaks about 200 MB lower and gives it back after, at the same speed.
+            let builder = builder.with_memory_pattern(false).map_err(|e| err(e.to_string()))?;
+            let builder = builder.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()]).map_err(|e| err(e.to_string()))?;
+            // Each graph has its own threads, which otherwise keep turning after its run and slow the next graph's.
+            let mut builder = builder.with_config_entry("session.force_spinning_stop", "1").map_err(|e| err(e.to_string()))?;
             builder.commit_from_file(path).map_err(err)
         };
         let words = std::fs::read_to_string(&files.tokenizer).map_err(|_| "The voice's word list could not be read.".to_owned())?;
-        let lm = open(&files.lm)?;
-        let half_cache = lm.inputs().iter().find(|i| i.name() == "past_key_values.0.key").and_then(|i| i.dtype().tensor_type()) == Some(ort::value::TensorElementType::Float16);
+        // The graphs open side by side: the person is waiting on the first word.
+        let (lm, before, step, after) = std::thread::scope(|s| {
+            let (lm, before, step) = (s.spawn(|| open(&files.language)), s.spawn(|| open(&files.before)), s.spawn(|| open(&files.step)));
+            let after = open(&files.after);
+            let done = |t: std::thread::ScopedJoinHandle<'_, Result<Session, String>>| t.join().unwrap_or_else(|_| Err(err("loading stopped")));
+            (done(lm), done(before), done(step), after)
+        });
         Ok(Self {
             files: files.clone(),
-            embed: open(&files.embed)?,
-            lm,
-            decoder: open(&files.decoder)?,
+            embeddings: Embeddings::open(&files.embeddings)?,
+            lm: lm?,
+            decoder: Decoder { before: before?, step: step?, after: after? },
             encoder: None,
             bpe: Bpe::parse(&words)?,
             voices: HashMap::new(),
-            half_cache,
+            heard: None,
         })
     }
 
@@ -511,46 +617,26 @@ impl Nano {
         let ids = self.bpe.encode(text);
         let mut rng = Rng(seed.max(1));
         let mut generated: Vec<i64> = vec![START_SPEECH];
-        // The first step: the voice's features, then the text.
-        let text_embeds = self.embed_ids(&ids)?;
-        let mut embeds = voice.features.1.clone();
-        embeds.extend_from_slice(&text_embeds);
+        if self.heard.as_ref().is_none_or(|(features, _)| *features != voice.features.1) {
+            self.heard = None;
+            let empty = (0..LAYERS * 2).map(|_| Tensor::from_array(([1usize, HEADS, 0, HEAD_SIZE], Vec::<f16>::new())).map(DynValue::from).map_err(err)).collect::<Result<Vec<_>, _>>()?;
+            let (_, cache) = think(&mut self.lm, voice.features.1.clone(), voice.features.0, &empty)?;
+            self.heard = Some((voice.features.1.clone(), cache));
+        }
+        // The first step reads the text after the voice; every later one reads the token just drawn.
+        let mut embeds = self.embeddings.text(&ids)?;
         let first = voice.features.0 + ids.len();
-        let mut fed = first;
-        let half = self.half_cache;
-        let mut cache: Vec<DynValue> = (0..LAYERS * 2)
-            .map(|_| {
-                let shape = [1usize, HEADS, 0, HEAD_SIZE];
-                if half { Tensor::from_array((shape, Vec::<f16>::new())).map(DynValue::from) } else { Tensor::from_array((shape, Vec::<f32>::new())).map(DynValue::from) }.map_err(err)
-            })
-            .collect::<Result<_, _>>()?;
+        let mut cache: Option<Vec<DynValue>> = None;
         for length in (first..).take(MAX_SPEECH_TOKENS) {
-            let positions: Vec<i64> = (length - fed..length).map(|p| i64::try_from(p).unwrap_or(0)).collect();
-            let mut inputs: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![
-                ("inputs_embeds".into(), Tensor::from_array(([1usize, fed, 768], std::mem::take(&mut embeds))).map_err(err)?.into()),
-                ("attention_mask".into(), Tensor::from_array(([1usize, length], vec![1i64; length])).map_err(err)?.into()),
-                ("position_ids".into(), Tensor::from_array(([1usize, fed], positions)).map_err(err)?.into()),
-            ];
-            for (n, value) in cache.drain(..).enumerate() {
-                let name = format!("past_key_values.{}.{}", n / 2, if n % 2 == 0 { "key" } else { "value" });
-                inputs.push((name.into(), value.into()));
-            }
-            let mut out = self.lm.run(inputs).map_err(err)?;
-            let (shape, logits) = out.get("logits").ok_or_else(|| err("logits"))?.try_extract_tensor::<f32>().map_err(err)?;
-            let vocab = shape.last().and_then(|v| usize::try_from(*v).ok()).unwrap_or(0);
-            let last = &logits[logits.len() - vocab..];
-            let next = sample(last, &generated, &mut rng, temperature);
+            let before = cache.as_ref().or(self.heard.as_ref().map(|(_, c)| c)).ok_or_else(|| err("cache"))?;
+            let (logits, after) = think(&mut self.lm, std::mem::take(&mut embeds), length, before)?;
+            let next = sample(&logits, &generated, &mut rng, temperature);
             generated.push(next);
             if next == STOP_SPEECH {
                 break;
             }
-            for n in 0..LAYERS * 2 {
-                let name = format!("present.{}.{}", n / 2, if n % 2 == 0 { "key" } else { "value" });
-                cache.push(out.remove(&name).ok_or_else(|| err(&name))?);
-            }
-            drop(out);
-            embeds = self.embed_ids(&[next])?;
-            fed = 1;
+            cache = Some(after);
+            embeds = self.embeddings.speech(next)?;
         }
         let spoken: Vec<i64> = generated.iter().skip(1).copied().filter(|t| *t != STOP_SPEECH).collect();
         if spoken.is_empty() {
@@ -559,24 +645,35 @@ impl Nano {
         let mut tokens = voice.tokens.clone();
         tokens.extend(&spoken);
         tokens.extend([SILENCE; 3]);
-        let n = tokens.len();
-        let out = self
-            .decoder
-            .run(ort::inputs![
-                "speech_tokens" => Tensor::from_array(([1usize, n], tokens)).map_err(err)?,
-                "speaker_embeddings" => Tensor::from_array(([1usize, 192], voice.speaker.clone())).map_err(err)?,
-                "speaker_features" => Tensor::from_array(([1usize, voice.speaker_features.0, 80], voice.speaker_features.1.clone())).map_err(err)?,
-            ])
-            .map_err(err)?;
-        let (_, wave) = out.get("waveform").ok_or_else(|| err("waveform"))?.try_extract_tensor::<f32>().map_err(err)?;
-        Ok(wave.to_vec())
+        self.decoder.run(tokens, voice)
     }
+}
 
-    fn embed_ids(&mut self, ids: &[i64]) -> Result<Vec<f32>, String> {
-        let out = self.embed.run(ort::inputs!["input_ids" => Tensor::from_array(([1usize, ids.len()], ids.to_vec())).map_err(err)?]).map_err(err)?;
-        let first = out.values().next().ok_or_else(|| err("embeddings"))?;
-        Ok(first.try_extract_tensor::<f32>().map_err(err)?.1.to_vec())
+/// One run of the language model over `embeds`, the last of `length` positions, after `cache`: the scores for the next
+/// token, and the cache with these positions in it.
+fn think(lm: &mut Session, embeds: Vec<f32>, length: usize, cache: &[DynValue]) -> Result<(Vec<f32>, Vec<DynValue>), String> {
+    let fed = embeds.len() / WIDTH;
+    let positions: Vec<i64> = (length - fed..length).map(|p| i64::try_from(p).unwrap_or(0)).collect();
+    let mut inputs: Vec<(Cow<'_, str>, SessionInputValue<'_>)> = vec![
+        ("inputs_embeds".into(), Tensor::from_array(([1usize, fed, WIDTH], embeds)).map_err(err)?.into()),
+        ("attention_mask".into(), Tensor::from_array(([1usize, length], vec![1i64; length])).map_err(err)?.into()),
+        ("position_ids".into(), Tensor::from_array(([1usize, fed], positions)).map_err(err)?.into()),
+    ];
+    let part = |n: usize| format!("{}.{}", n / 2, if n.is_multiple_of(2) { "key" } else { "value" });
+    for (n, value) in cache.iter().enumerate() {
+        inputs.push((format!("past_key_values.{}", part(n)).into(), value.into()));
     }
+    let mut out = lm.run(inputs).map_err(err)?;
+    let (shape, logits) = out.get("logits").ok_or_else(|| err("logits"))?.try_extract_tensor::<f32>().map_err(err)?;
+    let vocab = shape.last().and_then(|v| usize::try_from(*v).ok()).unwrap_or(0);
+    let last = logits[logits.len().saturating_sub(vocab)..].to_vec();
+    let cache = (0..LAYERS * 2)
+        .map(|n| {
+            let name = format!("present.{}", part(n));
+            out.remove(&name).ok_or_else(|| err(&name))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((last, cache))
 }
 
 #[cfg(test)]
@@ -597,6 +694,30 @@ mod tests {
         assert_eq!(Conditioning::from_bytes(&bytes), Ok(c));
         assert!(Conditioning::from_bytes(&bytes[..bytes.len() - 1]).is_err());
         assert!(Conditioning::from_bytes(b"NANOVOIC").is_err());
+    }
+
+    #[test]
+    fn the_embeddings_are_read_a_row_at_a_time_and_the_end_of_the_text_starts_the_speech() -> Result<(), String> {
+        use std::io::{Seek, SeekFrom, Write};
+        let path = std::env::temp_dir().join(format!("mobius-embeddings-{}.f16", std::process::id()));
+        let mut file = std::fs::File::create(&path).map_err(err)?;
+        // Three rows that say who they are, the rest left empty.
+        for (row, value) in [(3i64, 1.5f32), (TEXT_ROWS + START_SPEECH, 2.5), (TEXT_ROWS + 9, 3.5)] {
+            let _ = file.seek(SeekFrom::Start(u64::try_from(row).unwrap_or(0) * WIDTH as u64 * 2));
+            let _ = file.write_all(&f16::from_f32(value).to_le_bytes().repeat(WIDTH));
+        }
+        let whole = u64::try_from(TEXT_ROWS + SPEECH_ROWS).unwrap_or(0) * WIDTH as u64 * 2;
+        let _ = file.set_len(whole);
+        let at = path.to_string_lossy();
+        let firsts = |rows: Result<Vec<f32>, String>| rows.map(|r| r.iter().step_by(WIDTH).copied().collect::<Vec<_>>());
+        let mut table = Embeddings::open(&at)?;
+        assert_eq!(firsts(table.text(&[3, 4, END_OF_TEXT, END_OF_TEXT])), Ok(vec![1.5, 0.0, 2.5, 2.5]));
+        assert_eq!(firsts(table.speech(9)), Ok(vec![3.5]));
+        assert!(table.text(&[TEXT_ROWS]).is_err(), "a word outside the table is not read as speech");
+        let _ = file.set_len(whole - 2);
+        assert!(Embeddings::open(&at).is_err(), "a table cut short is caught");
+        let _ = std::fs::remove_file(&path);
+        Ok(())
     }
 
     #[test]

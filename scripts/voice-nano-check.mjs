@@ -36,12 +36,8 @@ const memory = () => {
   return Math.round(kb / 1024);
 };
 
-const files = {
-  embed: join(nano, 'nano-embed_tokens_fp16.onnx'),
-  lm: join(nano, 'nano-language_model_q4f16.onnx'),
-  decoder: join(nano, 'nano-conditional_decoder_q4.onnx'),
-  tokenizer: join(nano, 'nano-tokenizer.json'),
-};
+const at = (name) => join(nano, name);
+const files = { embeddings: at('nano-embeddings.f16'), language: at('nano-language.onnx'), before: at('nano-before.onnx'), step: at('nano-step.onnx'), after: at('nano-after.onnx'), tokenizer: at('nano-tokenizer.json') };
 const check = { encoder: join(ears, 'encoder_model.ort'), decoder: join(ears, 'decoder_model_merged.ort'), tokens: join(ears, 'tokens.txt') };
 const out = mkdtempSync(join(tmpdir(), 'mobius-nano-'));
 let failures = 0;
