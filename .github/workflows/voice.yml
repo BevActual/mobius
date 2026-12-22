@@ -14,6 +14,7 @@ on:
     paths:
       - crates/mobius-voice/**
       - scripts/voice-nano-check.mjs
+      - crates/mobius-host/src/voice_local.rs
       - .github/workflows/voice.yml
 
 permissions:
@@ -118,6 +119,43 @@ jobs:
           for f in nano-embed_tokens_fp16.onnx nano-language_model_q4f16.onnx nano-conditional_decoder_q4.onnx nano-tokenizer.json nano-studio.nanovoice; do curl -sSfL -o "$f" "$NANO_PUBLISHED/$f"; done
           cd "$GITHUB_WORKSPACE"
           node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/published" "$RUNNER_TEMP/models/$MOONSHINE"
+
+  # What people already have: the published program and files that crates/mobius-host/src/voice_local.rs pins, each
+  # checked against its pin, speaking on Windows and macOS. No build, so it answers in a few minutes.
+  published:
+    if: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: mobius-voice.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, exe: mobius-voice }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Speak with the published program
+        run: |
+          pins=crates/mobius-host/src/voice_local.rs
+          releases=https://github.com/BevActual/mobius/releases/download
+          mkdir -p "$RUNNER_TEMP/published/ears" && cd "$RUNNER_TEMP/published"
+          fetch() { # <release> <name>: the file, checked against the SHA-256 pinned for that name
+            curl -sSfL -o "$2" "$releases/$1/$2"
+            sha=$( (sha256sum "$2" 2>/dev/null || shasum -a 256 "$2") | cut -d' ' -f1)
+            grep -F "\"$2\"" "$GITHUB_WORKSPACE/$pins" | grep -q "$sha" || { echo "$2 is not the file Mobius pins"; exit 1; }
+            echo "$2 is the pinned file"
+          }
+          version=$(sed -n 's/^const PROGRAM: &str = "mobius-voice-\(.*\)";/\1/p' "$GITHUB_WORKSPACE/$pins")
+          packed="mobius-voice-$version-${{ matrix.target }}.gz"
+          fetch "voice-$version" "$packed"
+          gunzip -c "$packed" > "${{ matrix.exe }}" && chmod +x "${{ matrix.exe }}"
+          for f in nano-embed_tokens_fp16.onnx nano-language_model_q4f16.onnx nano-conditional_decoder_q4.onnx nano-tokenizer.json nano-studio.nanovoice; do fetch voice-0.5.0 "$f"; done
+          for f in encoder_model.ort decoder_model_merged.ort tokens.txt; do fetch voice-0.4.0 "moonshine-$f"; mv "moonshine-$f" "ears/$f"; done
+          cd "$GITHUB_WORKSPACE"
+          node scripts/voice-nano-check.mjs "$RUNNER_TEMP/published/${{ matrix.exe }}" "$RUNNER_TEMP/published" "$RUNNER_TEMP/published/ears"
 
   build:
     if: ${{ github.event_name == 'workflow_dispatch' }}
