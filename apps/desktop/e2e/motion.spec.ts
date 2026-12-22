@@ -85,6 +85,8 @@ const dockMotion = (shell: Page) => shell.evaluate(() => document.querySelector(
 
 test('a dock of panels slides back into its edge as it closes and out again as it opens', async () => {
   const shell = mobius!.shell;
+  // With the open work shown, it shares the left dock and stays still; hidden, the app's own panel has the dock to itself.
+  await shell.getByRole('button', { name: 'Hide open work' }).click();
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
   await shell.keyboard.press('Enter');
