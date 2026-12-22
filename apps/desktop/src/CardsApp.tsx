@@ -5,12 +5,12 @@
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { pickFile } from './note-files';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
+import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Dialog, NumberField, Segmented, Select, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, today, writeDeck, writeReviews,
@@ -107,13 +107,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   // Undo takes back the last rating while studying, and the last change to the cards otherwise.
   const undo = useCallback(() => { lastEdit.current = null; if (view === 'study' && undoRating()) return; history.undo(); }, [view, undoRating, history]);
   const redo = useCallback(() => { lastEdit.current = null; history.redo(); }, [history]);
-  const undoNow = useRef({ undo, redo });
-  undoNow.current = { undo, redo };
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { undoNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { undoNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.cards-view', undo, redo);
 
   /** Anki packages brought in: each deck a deck of Cards in the Anki folder, the first one opened. */
   const bringAnki = () => pickFile('.apkg,.colpkg', (file) => {

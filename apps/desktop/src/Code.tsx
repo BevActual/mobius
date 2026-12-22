@@ -12,7 +12,8 @@ import { readBefore } from './readBefore';
 import { IS_MAC, cursorAt, deletePair, findAll, indentLines, keyLabel, langName, lineStart, newLine, rankFiles, toggleComment, typePair, type Edit } from './code-edit';
 import { applyGroups, changeGroups, codeOutline, conflictParts, gitMark, gitMarks, settleConflict, highlight, langOf, lineDiff, sideBySide, testLineKind, testsGlance, type DiffRow, type GitMark, type Lang } from './code-view';
 import { RowMark } from './RowMark';
-import type { CodeState, CodeTests } from './useCode';
+import { placeKey, placeOf } from './code-folders';
+import type { CodeFolder, CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
 import { useSideFile, type SideFile, MOST_PANES, morePanes, keepMorePanes, paneClass, paneName, TAB_DRAG } from './code-split';
@@ -27,7 +28,7 @@ import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, t
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, Select, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
@@ -35,6 +36,7 @@ import './code.css';
 import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
+import { HistoryPanel } from './CodeHistory';
 import { LocalHistoryPanel } from './CodeLocalHistory';
 import { TurnReview, useTurnFiles } from './CodeTurnReview';
 import { CodeTasksPanel, type CodeTasksProps } from './CodeTasks';
@@ -60,32 +62,27 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
   useEffect(() => onCommand('clone-repo', () => { setNaming(null); setRemoteForm(false); setCloneForm(true); }), []);
   const linkedFolder = code.projects.find((p) => p.name === code.project)?.folder;
   const [filter, setFilter] = useState('');
-  const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ project: string; path: string; x: number; y: number } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  // A folder is shown when every folder above it is open; a filter shows the files that match and the folders above them.
-  // Remembered between renders: a big project lists tens of thousands of entries, and typing re-renders this list.
-  const matching = useMemo(() => (filter.trim() ? new Set(rankFiles(filter, code.entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null), [filter, code.entries]);
-  const shown = useMemo(() => {
-    if (matching) {
-      const above = new Set<string>();
-      for (const m of matching) { const parts = m.split('/'); for (let i = 1; i < parts.length; i++) above.add(parts.slice(0, i).join('/')); }
-      return code.entries.filter((e) => (e.folder ? above.has(e.path) : matching.has(e.path)));
+  const together = code.folders.length > 1;
+  // The filter looks in every folder open; Enter opens the first match, this folder's before the others'.
+  const firstMatch = () => {
+    for (const f of [...code.folders].sort((a, b) => Number(b.name === code.project) - Number(a.name === code.project))) {
+      const [found] = rankFiles(filter, f.entries.filter((e) => !e.folder).map((e) => e.path), 1);
+      if (found) { void code.openIn(f.name, found); return; }
     }
-    return code.entries.filter((e) => {
-      const cut = e.path.lastIndexOf('/');
-      return cut < 0 || (code.expanded.has(e.path.slice(0, cut)) && e.path.slice(0, cut).split('/').every((_, i, parts) => code.expanded.has(parts.slice(0, i + 1).join('/'))));
-    });
-  }, [matching, code.entries, code.expanded]);
-  const changedHere = (path: string) => code.project !== null && changed?.has(`${code.project}/${path}`) === true;
-  const changedInside = (folder: string) => code.project !== null && [...(changed ?? [])].some((c) => c.startsWith(`${code.project}/${folder}/`));
-  const marks = useMemo(() => gitMarks(code.git.repo ? code.git.changes : []), [code.git]);
+  };
+  const noMatch = useMemo(() => filter.trim() !== '' && !code.folders.some((f) => rankFiles(filter, f.entries.filter((e) => !e.folder).map((e) => e.path), 1).length > 0), [filter, code.folders]);
+  /** Folders of the ones open together that are closed up to their names. */
+  const [closedUp, setClosedUp] = useState<ReadonlySet<string>>(new Set());
+  const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   return (
     <AppSidebar label="Explorer" className="code-side">
       {code.project && (
 <SideNew item="file" title="New file, in the folder of the open one" onNew={() => { setNaming('file'); setName(code.open ? code.open.path.split('/').slice(0, -1).concat('').join('/') : ''); }} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       )}
       {code.project && (
-<input className="side-search code-filter" type="search" aria-label="Filter files" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); if (e.key === 'Enter' && matching) { const first = [...matching][0]; if (first) void code.openFile(first); } }} />
+<input className="side-search code-filter" type="search" aria-label="Filter files" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); if (e.key === 'Enter' && filter.trim()) firstMatch(); }} />
       )}
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -128,7 +125,14 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
       {code.project && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
-          <div className="side-head"><h3 className="side-title">Files</h3></div>
+          <div className="side-head">
+            <h3 className="side-title">Files</h3>
+            <div className="side-actions">
+              <button type="button" className="strip-btn" aria-label="Add a folder" title="Open another folder with this one: its files, tabs and search beside these" onClick={(e) => { const at = e.currentTarget.getBoundingClientRect(); setAdding({ x: at.left, y: at.bottom }); }}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5zM10 8.5v5M7.5 11h5" /></svg>
+              </button>
+            </div>
+          </div>
           {linkedFolder && (
             <div className="code-remote" role="group" aria-label="Folder on this computer">
               <span className="code-remote-label" title={`${linkedFolder}: files are opened and saved where they are`}>In {shortFolder(linkedFolder)}</span>
@@ -141,29 +145,27 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
               <Button kind="quiet" disabled={code.pulling} title="Copy the remote folder here again, over what is here" onClick={() => void code.pullRemote()}>{code.pulling ? 'Pulling…' : 'Pull'}</Button>
             </div>
           )}
-          <ul role="tree" aria-label={`Files in ${code.project}`}>
-            {shown.map((e) => {
-              const name = e.path.split('/').pop() ?? e.path;
-              const isOpen = matching ? true : code.expanded.has(e.path);
-              const mark = e.folder ? (changedInside(e.path) && !isOpen) : changedHere(e.path);
-              return (
-                <li key={e.path} role="treeitem" aria-expanded={e.folder ? isOpen : undefined} aria-selected={code.open?.path === e.path} aria-label={e.path}>
-                  <button type="button" className="code-file" data-folder={e.folder || undefined} data-proposed={mark || undefined} aria-current={code.open?.path === e.path ? 'page' : undefined} style={{ paddingLeft: 6 + e.depth * 14 }} onClick={() => (e.folder ? (matching ? undefined : code.toggle(e.path)) : void code.openFile(e.path))} onContextMenu={(ev) => { if (e.folder) return; ev.preventDefault(); setMenu({ path: e.path, x: ev.clientX, y: ev.clientY }); }}>
-                    {e.folder ? (
-                      <>
-                        <svg className="code-caret" data-open={isOpen || undefined} viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
-                        <svg className="code-folder" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
-                      </>
-                    ) : <FileGlyph />}
-                    <span className="code-file-name">{name}</span>
-                    {mark ? <RowMark changed /> : !e.folder && marks.has(e.path) && <GitLetter mark={marks.get(e.path)!} />}
+          {code.folders.map((f) => {
+            const tree = <FolderTree key={f.name} folder={f} openPath={f.name === code.project ? code.open?.path : undefined} filter={filter} {...(changed ? { changed } : {})} onToggle={(path) => code.toggleIn(f.name, path)} onOpen={(path) => void code.openIn(f.name, path)} onMenu={(path, x, y) => setMenu({ project: f.name, path, x, y })} />;
+            if (!together) return tree;
+            const shut = closedUp.has(f.name) && !filter.trim();
+            const changes = f.git.repo ? f.git.changes.length : 0;
+            return (
+              <section key={f.name} className="code-root" aria-label={`Folder ${f.name}`} data-current={f.name === code.project || undefined}>
+                <div className="code-root-head">
+                  <button type="button" className="code-root-name" aria-expanded={!shut} title={f.git.repo ? `On ${f.git.branch || 'no branch'}${changes ? `, ${changes === 1 ? '1 change' : `${changes} changes`}` : ''}` : f.name} onClick={() => setClosedUp((was) => { const next = new Set(was); if (next.has(f.name)) next.delete(f.name); else next.add(f.name); return next; })}>
+                    <svg className="code-caret" data-open={!shut || undefined} viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+                    <span className="code-file-name">{f.name}</span>
+                    {f.git.repo && <span className="code-root-git">{f.git.branch || 'no branch'}{changes > 0 ? ` · ${changes}` : ''}</span>}
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-          {matching && shown.length === 0 && <p className="side-empty">No file matches “{filter}”.</p>}
-          {!matching && code.entries.length === 0 && (
+                  <button type="button" className="code-root-off" aria-label={`Take ${f.name} out`} title="Take this folder out of the ones open together. It stays in Projects." onClick={() => void code.removeFolder(f.name)}>×</button>
+                </div>
+                {!shut && tree}
+              </section>
+            );
+          })}
+          {noMatch && <p className="side-empty">No file matches “{filter}”.</p>}
+          {!filter.trim() && !together && code.entries.length === 0 && (
             <div className="code-tree-empty">
               <span>No files yet.</span>
               <Button kind="quiet" title={`New file (${keyLabel('N')})`} onClick={() => { setNaming('file'); setName(''); }}>New file</Button>
@@ -182,14 +184,65 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
       )}
       {menu && (
         <FileMenu x={menu.x} y={menu.y} label={menu.path} onClose={() => setMenu(null)} items={[
-          { action: 'open', label: 'Open', run: () => void code.openFile(menu.path) },
-          { action: 'copy', label: 'Copy path', run: () => void navigator.clipboard?.writeText(`${code.project}/${menu.path}`).catch(() => {}) },
-          { label: 'New file beside it', run: () => { setNaming('file'); setName(menu.path.split('/').slice(0, -1).concat('').join('/')); } },
-          { action: 'delete', label: 'Delete…', danger: true, separated: true, run: () => setRemoving(menu.path) },
+          { action: 'open', label: 'Open', run: () => void code.openIn(menu.project, menu.path) },
+          { action: 'copy', label: 'Copy path', run: () => void navigator.clipboard?.writeText(`${menu.project}/${menu.path}`).catch(() => {}) },
+          // A new file or a delete is this folder's; another's file is opened first, so what follows is about it.
+          { label: 'New file beside it', run: () => { const m = menu; void (m.project === code.project ? Promise.resolve(true) : code.openIn(m.project, m.path)).then(() => { setNaming('file'); setName(m.path.split('/').slice(0, -1).concat('').join('/')); }); } },
+          { action: 'delete', label: 'Delete…', danger: true, separated: true, run: () => { const m = menu; void (m.project === code.project ? Promise.resolve(true) : code.openIn(m.project, m.path)).then(() => setRemoving(m.path)); } },
+        ]} />
+      )}
+      {adding && (
+        <FileMenu x={adding.x} y={adding.y} label="Add a folder" onClose={() => setAdding(null)} items={[
+          ...code.projects.filter((p) => !code.folders.some((f) => f.name === p.name)).slice(0, 12).map((p) => ({ label: p.name, run: () => void code.addFolder(p.name) })),
+          { label: 'Folder on this computer…', separated: true, run: () => void code.addFolder() },
         ]} />
       )}
       {code.project && <FromMobius items={[...(changed ?? [])].filter((c) => c.startsWith(`${code.project}/`)).map((c) => c.slice(code.project!.length + 1)).map((path) => ({ key: path, name: path.split('/').pop() ?? path, ...(path.includes('/') ? { where: path.split('/').slice(0, -1).join('/') } : {}), current: code.open?.path === path, onOpen: () => void code.openFile(path) }))} />}
     </AppSidebar>
+  );
+}
+
+/** One folder's files: those whose folders are open, or with a filter the ones that match and the folders above them. */
+function FolderTree({ folder, openPath, filter, changed, onToggle, onOpen, onMenu }: { folder: CodeFolder; /** The file the editor shows, when it is one of these. */ openPath: string | undefined; filter: string; /** Files Mobius changed, as `project/path`. */ changed?: ReadonlySet<string>; onToggle: (path: string) => void; onOpen: (path: string) => void; onMenu: (path: string, x: number, y: number) => void }) {
+  const { name: project, entries, expanded, git } = folder;
+  // Remembered between renders: a big project lists tens of thousands of entries, and typing re-renders this list.
+  const matching = useMemo(() => (filter.trim() ? new Set(rankFiles(filter, entries.filter((e) => !e.folder).map((e) => e.path), 500)) : null), [filter, entries]);
+  const shown = useMemo(() => {
+    if (matching) {
+      const above = new Set<string>();
+      for (const m of matching) { const parts = m.split('/'); for (let i = 1; i < parts.length; i++) above.add(parts.slice(0, i).join('/')); }
+      return entries.filter((e) => (e.folder ? above.has(e.path) : matching.has(e.path)));
+    }
+    return entries.filter((e) => {
+      const cut = e.path.lastIndexOf('/');
+      return cut < 0 || (expanded.has(e.path.slice(0, cut)) && e.path.slice(0, cut).split('/').every((_, i, parts) => expanded.has(parts.slice(0, i + 1).join('/'))));
+    });
+  }, [matching, entries, expanded]);
+  const changedHere = (path: string) => changed?.has(`${project}/${path}`) === true;
+  const changedInside = (path: string) => [...(changed ?? [])].some((c) => c.startsWith(`${project}/${path}/`));
+  const marks = useMemo(() => gitMarks(git.repo ? git.changes : []), [git]);
+  return (
+    <ul role="tree" aria-label={`Files in ${project}`}>
+      {shown.map((e) => {
+        const name = e.path.split('/').pop() ?? e.path;
+        const isOpen = matching ? true : expanded.has(e.path);
+        const mark = e.folder ? (changedInside(e.path) && !isOpen) : changedHere(e.path);
+        return (
+          <li key={e.path} role="treeitem" aria-expanded={e.folder ? isOpen : undefined} aria-selected={openPath === e.path} aria-label={e.path}>
+            <button type="button" className="code-file" data-folder={e.folder || undefined} data-proposed={mark || undefined} aria-current={openPath === e.path ? 'page' : undefined} style={{ paddingLeft: 6 + e.depth * 14 }} onClick={() => (e.folder ? (matching ? undefined : onToggle(e.path)) : onOpen(e.path))} onContextMenu={(ev) => { if (e.folder) return; ev.preventDefault(); onMenu(e.path, ev.clientX, ev.clientY); }}>
+              {e.folder ? (
+                <>
+                  <svg className="code-caret" data-open={isOpen || undefined} viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>
+                  <svg className="code-folder" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z" /></svg>
+                </>
+              ) : <FileGlyph />}
+              <span className="code-file-name">{name}</span>
+              {mark ? <RowMark changed /> : !e.folder && marks.has(e.path) && <GitLetter mark={marks.get(e.path)!} />}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -768,9 +821,16 @@ export function LinkedOutput({ text, files, onGo, within = '' }: { text: string;
 function QuickOpen({ code, onClose }: { code: CodeState; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [lit, setLit] = useState(0);
-  const files = useMemo(() => code.entries.filter((e) => !e.folder).map((e) => e.path), [code.entries]);
-  const found = useMemo(() => rankFiles(query, query ? files : [...code.tabs.filter((t) => t !== code.open?.path), ...files.filter((f) => !code.tabs.includes(f))]), [query, files, code.tabs, code.open?.path]);
-  const choose = (path: string | undefined) => { if (path) void code.openFile(path); onClose(); };
+  const together = code.folders.length > 1;
+  // This folder's files by their own path; the others' with their folder's name first, which can be typed too.
+  const files = useMemo(() => {
+    const own = code.entries.filter((e) => !e.folder).map((e) => e.path);
+    return together ? [...own.map((p) => placeKey(code.project!, p)), ...code.folders.filter((f) => f.name !== code.project).flatMap((f) => f.entries.filter((e) => !e.folder).map((e) => placeKey(f.name, e.path)))] : own;
+  }, [code.entries, code.folders, code.project, together]);
+  const openTabs = useMemo(() => (together ? code.folders.flatMap((f) => f.tabs.map((t) => placeKey(f.name, t))) : code.tabs), [code.folders, code.tabs, together]);
+  const here = together && code.open ? placeKey(code.project!, code.open.path) : code.open?.path;
+  const found = useMemo(() => rankFiles(query, query ? files : [...openTabs.filter((t) => t !== here), ...files.filter((f) => !openTabs.includes(f))]), [query, files, openTabs, here]);
+  const choose = (key: string | undefined) => { if (key) { const at = placeOf(key, code.project ?? ''); void (at.project === code.project ? code.openFile(at.path) : code.openIn(at.project, at.path)); } onClose(); };
   return (
     <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="code-quick" role="dialog" aria-label="Open a file">
@@ -793,11 +853,12 @@ function QuickOpen({ code, onClose }: { code: CodeState; onClose: () => void }) 
           }}
         />
         <ul id="code-quick-list" role="listbox" aria-label="Files">
-          {found.map((path, i) => {
+          {found.map((key, i) => {
+            const path = key.replace(/^\/\//, '');
             const name = path.split('/').pop() ?? path;
             const where = path.includes('/') ? path.slice(0, path.length - name.length - 1) : '';
             return (
-              <li key={path} id={`code-quick-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(path)}>
+              <li key={key} id={`code-quick-${i}`} role="option" aria-selected={i === lit} onMouseEnter={() => setLit(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(key)}>
                 <FileGlyph />
                 <span className="code-quick-name">{name}</span>
                 {where && <span className="code-quick-where">{where}</span>}
@@ -813,20 +874,26 @@ function QuickOpen({ code, onClose }: { code: CodeState; onClose: () => void }) 
 
 /** The files open as tabs, as Xcode's and VS Code's tab bars: a dot on one not saved, a middle click closes. */
 function FileTabs({ code }: { code: CodeState }) {
-  if (code.tabs.length === 0) return null;
+  const together = code.folders.length > 1;
+  const all = code.folders.flatMap((f) => f.tabs.map((path) => ({ project: f.name, path })));
+  if (all.length === 0) return null;
+  // The folder is named on a tab when files of more than one are open.
+  const named = together && new Set(all.map((t) => t.project)).size > 1;
   return (
     <div className="code-tabs" role="tablist" aria-label="Open files">
-      {code.tabs.map((path) => {
+      {all.map(({ project, path }) => {
         const name = path.split('/').pop() ?? path;
-        const current = code.open?.path === path;
-        const unsaved = code.unsaved(path);
+        const current = project === code.project && code.open?.path === path;
+        const unsaved = code.unsavedIn(project, path);
+        const whole = together ? `${project}/${path}` : path;
         return (
-          <div key={path} className="code-tab" data-current={current || undefined} title={path} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'copy'; }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTab(path); } }}>
-            <button type="button" role="tab" aria-selected={current} className="code-tab-main" onClick={() => { if (!current) void code.openFile(path); }}>
+          <div key={placeKey(project, path)} className="code-tab" data-current={current || undefined} title={whole} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, placeKey(project, path)); e.dataTransfer.effectAllowed = 'copy'; }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTabIn(project, path); } }}>
+            <button type="button" role="tab" aria-selected={current} className="code-tab-main" onClick={() => { if (!current) void code.openIn(project, path); }}>
               <FileGlyph />
               <span className="code-tab-name">{name}</span>
+              {named && <span className="code-tab-folder">{project}</span>}
             </button>
-            <button type="button" className="code-tab-close" data-unsaved={unsaved || undefined} aria-label={`Close ${path}${unsaved ? ' (not saved)' : ''}`} title={unsaved ? 'Not saved: closing drops what was typed' : 'Close'} onClick={() => void code.closeTab(path)}>
+            <button type="button" className="code-tab-close" data-unsaved={unsaved || undefined} aria-label={`Close ${path}${named ? ` in ${project}` : ''}${unsaved ? ' (not saved)' : ''}`} title={unsaved ? 'Not saved: closing drops what was typed' : 'Close'} onClick={() => void code.closeTabIn(project, path)}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
             </button>
           </div>
@@ -1218,17 +1285,18 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     if (last && words('tests')) {
       extra.push({ key: ':tests', label: 'tests', detail: `The last test run (${last.passed ? 'passed' : 'failed'})`, pick: async () => ({ kind: 'file', title: 'Last test run', source: `code/${project}/:tests`, text: `${c.tests.command ?? 'Tests'} ${last.passed ? 'passed' : 'failed'}:\n${last.output.slice(-8000)}` }) });
     }
-    const files = fileMatches(c.entries.filter((e) => !e.folder).map((e) => e.path), query).map((path): Mention => ({
-      key: path,
+    // This folder's files first, then those of the folders open with it, named with theirs.
+    const inFolder = (name: string, list: readonly CodeEntry[]) => fileMatches(list.filter((e) => !e.folder).map((e) => e.path), query).map((path): Mention => ({
+      key: name === project ? path : `${name}/${path}`,
       label: path.split('/').pop() ?? path,
-      detail: path,
+      detail: name === project ? path : `${name}/${path}`,
       pick: async () => {
-        const got = await window.mobius.code?.read(project, path);
+        const got = await window.mobius.code?.read(name, path);
         if (!got || isNotesFailure(got) || got.text === null) return null;
-        return { kind: 'file', title: path.split('/').pop() ?? path, source: `code/${project}/${path}`, text: got.text };
+        return { kind: 'file', title: path.split('/').pop() ?? path, source: `code/${name}/${path}`, text: got.text };
       },
     }));
-    return [...extra, ...files];
+    return [...extra, ...inFolder(project, c.entries), ...c.folders.filter((f) => f.name !== project).flatMap((f) => inFolder(f.name, f.entries))];
   }), []);
   // Auto save (Settings › Code). Leaving the file saves through the language tools, so format and sort on save still
   // happen; a pause in typing saves the text as it is, so nothing moves under the cursor.
@@ -1236,7 +1304,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   useAutoSave(autoSave, code.open?.path ?? null, code.draft, code.dirty, Boolean(code.clash) || inConflict, () => (autoSave === 'pause' ? code.save() : lsp.save()), () => document.querySelector<HTMLElement>('.code-page .code-editor'));
   // A notebook shows as cells; Edit as JSON shows its file as text until another file opens.
   const [rawNotebook, setRawNotebook] = useState<string | null>(null);
-  const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
+  const termFiles = useMemo(() => new Map(code.folders.map((f) => [f.name, new Set(f.entries.filter((e) => !e.folder).map((e) => e.path))])), [code.folders]);
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
   const base = useGitBase(code);
@@ -1248,12 +1316,14 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [sideBar, setSideBar] = useState<BarMode | null>(null);
   const [sideQuick, setSideQuick] = useState(false);
   useEffect(() => { setSideBar(null); }, [side.path]);
+  /** The first of the folders open together: what the split is remembered for. */
+  const lead = code.folders[0]?.name ?? null;
   // Editors beyond the second (the third and fourth), by their slot: 2 and 3. Each keeps its own file.
   const [more, setMore] = useState<{ slot: number; initial?: string }[]>([]);
   useEffect(() => {
-    setMore(code.project ? Array.from({ length: morePanes(code.project) }, (_, i) => ({ slot: i + 2 })) : []);
-  }, [code.project]);
-  const setMoreKept = (next: { slot: number; initial?: string }[]) => { setMore(next); if (code.project) keepMorePanes(code.project, next.length); };
+    setMore(lead ? Array.from({ length: morePanes(lead) }, (_, i) => ({ slot: i + 2 })) : []);
+  }, [lead]);
+  const setMoreKept = (next: { slot: number; initial?: string }[]) => { setMore(next); if (lead) keepMorePanes(lead, next.length); };
   const panes = 1 + (side.state ? 1 : 0) + more.length;
   /** Another editor beside the others, on `path`: the second first, then a third and a fourth. */
   const addPane = (path: string) => {
@@ -1325,7 +1395,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     const f = debug.stop?.frames[0];
     if (debug.stops === 0) return;
     setShowDebug((n) => n + 1);
-    if (f?.path) void lsp.goTo({ path: f.path, line: f.line - 1, character: 0 });
+    if (f?.path) void lsp.goTo({ path: f.path, line: f.line - 1, character: 0, ...(debug.project ? { project: debug.project } : {}) });
   }, [debug.stops]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -1341,15 +1411,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   });
   /** The editor's breakpoints and paused line for a file, when its program can be debugged. */
-  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? {
+  const debugFor = (path: string | undefined, project: string | null = code.project): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && project === debug.project && canDebug(path) ? {
     breakpoints: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line),
     edit: (line: number) => { if (!debug.breakpoints.get(path)?.some((b) => b.line === line)) debug.toggle(path, line); debug.edit({ path, line }); setShowDebug((n) => n + 1); },
   } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
-  const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
-  const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p) : undefined);
+  const fixFor = (path: string, problem: CodeProblem, project = code.project) => { if (onAsk && project) onAsk(fixPrompt(project, path, problem)); };
+  const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p, state.project) : undefined);
   /** Run buttons beside a pane's tests: the file saved first, then the project's test command narrowed to that test. */
-  const runnerFor = (state: CodeState) => {
+  const runnerFor = (state: CodeState): ComponentProps<typeof CodeText>['runner'] => {
+    // The test command is the open project's: another folder's tests run once a file of it is the one showing.
+    if (state.project !== code.project) return undefined;
     const path = state.open?.path ?? '';
     const what = (m: TestMark) => (m.group ? `the tests in “${m.name}”` : `“${m.name}”`);
     return {
@@ -1391,12 +1463,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
 
   // Terminal (bottom dock, beside Tests and Console): the workspace's own terminal, there with or without a project.
   // Ctrl+` shows and hides it, as in VS Code; its output's `file:line` places open in the editor.
+  // It follows the project opened, not each file: between folders open together it stays where it is.
+  const termHome = useRef(code.project);
+  if (!code.folders.some((f) => f.name === termHome.current)) termHome.current = code.project;
   const termTools: CodeTerminalTools = {
-    project: code.project,
+    project: termHome.current,
     linkify: (text, cwd) => {
-      const home = code.project ? `code/${code.project}` : null;
-      const within = home && cwd.startsWith(`${home}/`) ? cwd.slice(home.length + 1) : '';
-      return <LinkedOutput text={text} files={termFiles} within={within} onGo={(p) => void lsp.goTo(p)} />;
+      // The folder the output was printed in, else the open one.
+      const project = code.folders.find((f) => cwd === `code/${f.name}` || cwd.startsWith(`code/${f.name}/`))?.name ?? code.project;
+      const home = `code/${project ?? ''}`;
+      const within = project && cwd.startsWith(`${home}/`) ? cwd.slice(home.length + 1) : '';
+      return <LinkedOutput text={text} files={termFiles.get(project ?? '') ?? NO_FILES} within={within} onGo={(p) => void lsp.goTo(project ? { ...p, project } : p)} />;
     },
   };
   const terminalPanels: PanelSpec[] = terminal ? [{ id: 'terminal', name: 'Terminal', dock: 'bottom', group: 'run', shown: false, keys: 'Mod+`', reveal: showTerminal, render: () => terminal(termTools) }] : [];
@@ -1414,8 +1491,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   ];
   const lang = code.open ? langOf(code.open.path) : 'plain';
   // Outline (right, hidden until asked for): what the open file defines; a click goes to its line.
-  const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(path, line, character) => void lsp.goTo({ path, line, character })} /> } : null;
-  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onTools={() => setShowTools((n) => n + 1)} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0 })} /> } : null;
+  const searchPanel: PanelSpec | null = window.mobius.code?.search ? { id: 'search', name: 'Search', dock: 'left', shown: false, reveal: showSearch, render: () => <SearchPanel code={code} focus={showSearch} onGo={(project, path, line, character) => void lsp.goTo({ project, path, line, character })} /> } : null;
+  const debugPanel: PanelSpec | null = debug.available ? { id: 'debug', name: 'Debug', dock: 'left', shown: false, reveal: showDebug, render: () => <DebugPanel debug={debug} code={code} onTools={() => setShowTools((n) => n + 1)} onStart={startDebug} onGo={(path, line) => void lsp.goTo({ path, line, character: 0, ...(debug.project ? { project: debug.project } : {}) })} /> } : null;
   // Language tools (right, hidden until asked for): the language servers and debuggers Code uses, and the person's own.
   const toolsPanel: PanelSpec | null = window.mobius.code?.tools ? { id: 'tools', name: 'Language tools', dock: 'right', shown: false, reveal: showTools, render: () => <ToolsPanel project={code.project} openPath={code.open?.path} onChanged={() => void lsp.retry()} /> } : null;
   // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
@@ -1477,7 +1554,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
       <div ref={mainRef} className="code-main" data-split={panes > 1 && !zen ? '' : undefined} data-panes={panes} data-zen={zen || undefined}>
         {zen && <button type="button" className="code-zen-leave" title="Leave Zen mode (Esc)" onClick={() => setZen(false)}>Leave Zen mode</button>}
-       <div className="code-pane code-pane-main" {...dropTo((path) => code.openFile(path))}>
+       <div className="code-pane code-pane-main" {...dropTo((key) => { const at = placeOf(key, code.project ?? ''); return code.openIn(at.project, at.path); })}>
         {showTurn && review ? (
           <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
         ) : code.open ? (
@@ -1530,7 +1607,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); setMoreKept([]); }} drop={dropTo((path) => side.open(path))} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined, side.home)} onClose={() => { side.close(); setMoreKept([]); }} drop={dropTo((path) => side.open(path))} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
         {side.state && more.map((m) => (
           <MorePane key={m.slot} slot={m.slot} {...(m.initial ? { initial: m.initial } : {})} code={code} mainLsp={lsp} mainBase={base} canEdit={!!onAsk && !!code.project} onShowProblems={() => setShowProblems((n) => n + 1)} runnerFor={runnerFor} debugFor={debugFor} fixIn={fixIn} onClose={() => closePane(m.slot)} />
         ))}
@@ -1541,11 +1618,13 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {tasks && <RunTaskPicker code={code} onRun={runTask} onClose={() => setTasks(false)} />}
       {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
-      {sideQuick && side.state && <QuickOpen code={{ ...side.state, openFile: (p: string) => side.open(p) }} onClose={() => { setSideQuick(false); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })); }} />}
+      {sideQuick && side.chooser && <QuickOpen code={side.chooser} onClose={() => { setSideQuick(false); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })); }} />}
     </section>
     </PanelLayout>
   );
 }
+
+const NO_FILES: ReadonlySet<string> = new Set();
 
 /** Code with no file open, for the second editor's hooks while it shows nothing of its own. */
 const NO_FILE = (code: CodeState): CodeState => ({ ...code, open: null });
@@ -1601,7 +1680,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
   return (
     <div className={`code-pane ${paneClass(side.slot)}`} role="region" aria-label={`${ordinal} editor: ${side.path ?? ''}`} {...drop}>
       <div className="code-tabs" role="tablist" aria-label={`File in the ${ordinal.toLowerCase()} editor`}>
-        <div className="code-tab" data-current title={side.path ?? ''} draggable onDragStart={(e) => { if (side.path) { e.dataTransfer.setData(TAB_DRAG, side.path); e.dataTransfer.effectAllowed = 'copy'; } }}>
+        <div className="code-tab" data-current title={side.path ?? ''} draggable onDragStart={(e) => { if (side.path) { e.dataTransfer.setData(TAB_DRAG, placeKey(side.home ?? '', side.path)); e.dataTransfer.effectAllowed = 'copy'; } }}>
           <button type="button" role="tab" aria-selected className="code-tab-main"><FileGlyph /><span className="code-tab-name">{name}</span></button>
           <button type="button" className="code-tab-close" data-unsaved={state.dirty || undefined} aria-label={`Close the ${ordinal.toLowerCase()} editor`} title={`${side.slot === 1 ? `Close the split (${keyLabel('\\')})` : 'Close this editor'}${state.dirty ? ': drops what was typed' : ''}`} onClick={onClose}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
@@ -1610,6 +1689,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
       </div>
       <header className="code-file-head">
         <nav className="code-crumbs" aria-label="Where this file is">
+          {state.folders.length > 1 && <><span>{state.project}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></>}
           {side.path!.split('/').slice(0, -1).map((part, i) => <Fragment key={i}><span>{part}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></Fragment>)}
           <span className="code-path"><FileGlyph />{name}</span>
         </nav>
@@ -1632,7 +1712,7 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
 /** A third or fourth editor: like the second, with its own file, language server, find bar and Open… (Ctrl+P in it). */
 function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProblems, runnerFor, debugFor, fixIn, onClose }: {
   slot: number; initial?: string; code: CodeState; mainLsp: LanguageState; mainBase: string | undefined; canEdit: boolean; onShowProblems: () => void;
-  runnerFor: (state: CodeState) => ComponentProps<typeof CodeText>['runner']; debugFor: (path?: string) => ComponentProps<typeof CodeText>['debug']; fixIn: (state: CodeState) => ((problem: CodeProblem) => void) | undefined; onClose: () => void;
+  runnerFor: (state: CodeState) => ComponentProps<typeof CodeText>['runner']; debugFor: (path?: string, project?: string | null) => ComponentProps<typeof CodeText>['debug']; fixIn: (state: CodeState) => ((problem: CodeProblem) => void) | undefined; onClose: () => void;
 }) {
   const side = useSideFile(code, slot, initial);
   const ownLsp = useLanguage(side.state && !side.shared ? side.state : NO_FILE(code));
@@ -1642,7 +1722,7 @@ function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProbl
   useEffect(() => { setBar(null); }, [side.path]);
   // One opened just now takes the keyboard once its file is read, as the second editor does.
   const focused = useRef(!initial);
-  const ready = side.state?.open?.path === initial;
+  const ready = initial !== undefined && side.state?.open?.path === placeOf(initial, '').path;
   useEffect(() => {
     if (focused.current || !ready) return;
     focused.current = true;
@@ -1654,9 +1734,9 @@ function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProbl
   return (
     <>
       <div className="code-pane-keys" onKeyDownCapture={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); e.stopPropagation(); setQuick(true); } }}>
-        <SidePane canEdit={canEdit} side={side} lsp={side.shared ? mainLsp : ownLsp} base={side.shared ? mainBase : ownBase} bar={bar} setBar={setBar} onQuick={() => setQuick(true)} onShowProblems={onShowProblems} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); onClose(); }} drop={{ onDragOver: (e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, onDrop: (e) => { const p = e.dataTransfer.getData(TAB_DRAG); if (p) { e.preventDefault(); void side.open(p); } } }} {...(fix ? { onFix: fix } : {})} />
+        <SidePane canEdit={canEdit} side={side} lsp={side.shared ? mainLsp : ownLsp} base={side.shared ? mainBase : ownBase} bar={bar} setBar={setBar} onQuick={() => setQuick(true)} onShowProblems={onShowProblems} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined, side.home)} onClose={() => { side.close(); onClose(); }} drop={{ onDragOver: (e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, onDrop: (e) => { const p = e.dataTransfer.getData(TAB_DRAG); if (p) { e.preventDefault(); void side.open(p); } } }} {...(fix ? { onFix: fix } : {})} />
       </div>
-      {quick && <QuickOpen code={{ ...side.state, openFile: (p: string) => side.open(p) }} onClose={() => { setQuick(false); focusHere(); }} />}
+      {quick && side.chooser && <QuickOpen code={side.chooser} onClose={() => { setQuick(false); focusHere(); }} />}
     </>
   );
 }
@@ -1746,48 +1826,68 @@ export function passagesAsResult(found: readonly CodeFound[], words: string): Co
   return { files, count: found.length, limited: false };
 }
 
-function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: string, line: number, character: number) => void; focus: number }) {
+/** What a search found in one of the folders open together. */
+interface FoundIn { project: string; result: CodeSearchResult }
+
+function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (project: string, path: string, line: number, character: number) => void; focus: number }) {
   const [q, setQ] = useState<CodeSearchQuery>({ query: '' });
   const [replacing, setReplacing] = useState(false);
   const [replacement, setReplacement] = useState('');
-  const [found, setFound] = useState<CodeSearchResult | null>(null);
+  const [found, setFound] = useState<FoundIn[] | null>(null);
   const [problem, setProblem] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   /** By meaning: words for what the code does find the passages that do it (code_index.rs), not the exact text. */
   const [meaning, setMeaning] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  const project = code.project;
+  const names = code.folders.map((f) => f.name).join('\n');
+  const together = code.folders.length > 1;
+  const trees = code.folders.map((f) => f.entries);
+  const asked = useRef(0);
   // Ctrl+Shift+F again: the box takes the keyboard, its text chosen.
   useEffect(() => { if (focus > 0) { box.current?.focus(); box.current?.select(); } }, [focus]);
   const run = useCallback(async () => {
     const api = window.mobius.code;
-    if (!project || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
-    if (meaning && api.find) {
-      const got = await api.find(project, q.query).catch(() => null);
-      if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
-      setProblem(''); setFound(passagesAsResult(got.found, q.query));
-      return;
-    }
-    const got = await api.search(project, q).catch(() => null);
-    if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
-    setProblem(''); setFound(got);
-  }, [project, q, meaning]);
+    const mine = ++asked.current;
+    if (!names || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
+    // Every folder open together, in the order they are listed.
+    const { search, find } = api;
+    const all = await Promise.all(names.split('\n').map(async (name): Promise<FoundIn | string> => {
+      if (meaning && find) {
+        const got = await find(name, q.query).catch(() => null);
+        return !got || isNotesFailure(got) ? got?.message ?? 'The search did not run.' : { project: name, result: passagesAsResult(got.found, q.query) };
+      }
+      const got = await search(name, q).catch(() => null);
+      return !got || isNotesFailure(got) ? got?.message ?? 'The search did not run.' : { project: name, result: got };
+    }));
+    // A search asked for since has taken over.
+    if (mine !== asked.current) return;
+    const failed = all.find((a): a is string => typeof a === 'string');
+    setFound(failed === undefined ? all.filter((a): a is FoundIn => typeof a !== 'string') : null);
+    setProblem(failed ?? '');
+  }, [names, q, meaning]);
   // Searched a moment after typing stops, and again when the project's files change.
-  useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, code.entries]);
+  useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, ...trees]); // eslint-disable-line react-hooks/exhaustive-deps
   const replaceAll = async () => {
     setConfirm(false);
     const api = window.mobius.code;
-    if (!project || !api?.replace || !found) return;
-    const files = found.files.map((f) => f.path).filter((p) => !closed.has(p));
-    const done = await api.replace(project, q, replacement, files).catch(() => null);
-    if (!done || isNotesFailure(done)) { setProblem(done?.message ?? 'Nothing was replaced.'); return; }
-    code.setMessage(`Replaced ${done.count} in ${done.files.length} file${done.files.length === 1 ? '' : 's'}.`);
+    if (!api?.replace || !found) return;
+    let count = 0;
+    let changed = 0;
+    for (const { project } of found) {
+      const files = shownFiles.filter((f) => f.project === project).map((f) => f.path);
+      if (files.length === 0) continue;
+      const done = await api.replace(project, q, replacement, files).catch(() => null);
+      if (!done || isNotesFailure(done)) { setProblem(`${done?.message ?? 'Nothing was replaced.'}${count > 0 ? ` ${count} were replaced before that.` : ''}`); return; }
+      count += done.count;
+      changed += done.files.length;
+    }
+    code.setMessage(`Replaced ${count} in ${changed} file${changed === 1 ? '' : 's'}.`);
     await code.reload();
     void run();
   };
   const toggle = (key: 'caseSensitive' | 'wholeWord' | 'regex') => setQ((was) => ({ ...was, [key]: !was[key] }));
-  const shownFiles = found?.files.filter((f) => !closed.has(f.path)) ?? [];
+  const shownFiles = (found ?? []).flatMap((f) => f.result.files.map((x) => ({ ...x, project: f.project }))).filter((f) => !closed.has(placeKey(f.project, f.path)));
   const shownCount = shownFiles.reduce((n, f) => n + f.matches.length, 0);
   return (
     <section className="code-search" aria-label="Search">
@@ -1818,24 +1918,24 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
         </div>
       )}
       {problem && <p className="code-search-note" role="alert">{problem}</p>}
-      {found && <p className="code-search-note" role="status">{resultsLine({ ...found, files: shownFiles, count: shownCount })}</p>}
+      {found && <p className="code-search-note" role="status">{resultsLine({ limited: found.some((f) => f.result.limited), files: shownFiles, count: shownCount })}</p>}
       <ul className="code-search-results" aria-label="Results">
         {shownFiles.map((f) => {
           const name = f.path.split('/').pop() ?? f.path;
           return (
-            <li key={f.path}>
+            <li key={placeKey(f.project, f.path)}>
               <div className="code-search-file">
                 <span className="code-git-name">{name}</span>
-                <span className="code-git-where">{f.path.slice(0, f.path.length - name.length).replace(/\/$/, '')}</span>
+                <span className="code-git-where">{`${together ? `${f.project}/` : ''}${f.path.slice(0, f.path.length - name.length)}`.replace(/\/$/, '')}</span>
                 <span className="code-search-count">{f.matches.length}</span>
-                <button type="button" className="code-search-dismiss" aria-label={`Leave out ${f.path}`} title="Leave this file out (of Replace all too)" onClick={() => setClosed((was) => new Set([...was, f.path]))}>×</button>
+                <button type="button" className="code-search-dismiss" aria-label={`Leave out ${f.path}`} title="Leave this file out (of Replace all too)" onClick={() => setClosed((was) => new Set([...was, placeKey(f.project, f.path)]))}>×</button>
               </div>
               <ul>
                 {f.matches.map((m, i) => {
                   const [before, hit, after] = matchParts(m.text, m.start, m.end);
                   return (
                     <li key={i}>
-                      <button type="button" className="list-row code-search-hit" aria-label={`${f.path} line ${m.line + 1}: ${m.text.trim()}`} onClick={() => onGo(f.path, m.line, m.start)}>
+                      <button type="button" className="list-row code-search-hit" aria-label={`${f.path} line ${m.line + 1}: ${m.text.trim()}`} onClick={() => onGo(f.project, f.path, m.line, m.start)}>
                         <span className="code-search-text">{before}<mark>{hit}</mark>{after}</span>
                       </button>
                     </li>
@@ -1847,105 +1947,6 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
         })}
       </ul>
     </section>
-  );
-}
-
-/** "This branch" in History's list of branches: no branch's name holds a space. */
-const HERE = ' here';
-
-/** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
-function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (File history, a click on a line's blame): the open file's history, with a commit opened. */ ask?: { n: number; path: string; commit?: string } | null }) {
-  const [commits, setCommits] = useState<CodeCommit[] | null>(null);
-  const [open, setOpen] = useState<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | null>(null);
-  // The branch's commits, or only those that changed one file.
-  const [file, setFile] = useState<string | null>(ask?.path ?? null);
-  // Another branch's commits that this one does not have, to pick from.
-  const [other, setOther] = useState<string | null>(null);
-  const [branches, setBranches] = useState<CodeBranch[]>([]);
-  const [busy, setBusy] = useState(false);
-  const current = code.git.repo ? code.git.branch : '';
-  useEffect(() => {
-    setOther(null);
-    const project = code.project;
-    if (!project || !window.mobius.code?.gitBegin) return undefined;
-    let on = true;
-    void window.mobius.code.branches?.(project).catch(() => null).then((got) => { if (on) setBranches(got && 'branches' in got ? got.branches.filter((b) => !b.current) : []); });
-    return () => { on = false; };
-  }, [code.project, current]);
-  /** Undoes a commit with a new one, or brings another branch's commit into this one. */
-  const begin = async (kind: 'revert' | 'cherry-pick', commit: CodeCommit) => {
-    const project = code.project;
-    if (!project || !window.mobius.code?.gitBegin) return;
-    setBusy(true);
-    const done = await window.mobius.code.gitBegin(project, kind, commit.id).catch(() => null);
-    setBusy(false);
-    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
-    code.setMessage(done.conflicts > 0 ? `${done.conflicts === 1 ? 'One file conflicts' : `${done.conflicts} files conflict`}: settle each, then finish in Changes.` : kind === 'revert' ? `Reverted “${commit.subject}” with a new commit.` : `Brought “${commit.subject}” into ${current || 'this branch'}.`);
-    await code.reload();
-  };
-  useEffect(() => { if (ask) { setFile(ask.path); if (ask.commit) void show(ask.commit, true); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openPath = code.open?.path ?? null;
-  const key = code.git.repo ? `${code.git.branch}\u0001${code.git.head ?? ''}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
-  useEffect(() => {
-    const project = code.project;
-    if (!project || !window.mobius.code?.history) return undefined;
-    let on = true;
-    setCommits(null);
-    void window.mobius.code.history(project, file ?? undefined, file === null ? other ?? undefined : undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
-    return () => { on = false; };
-  }, [code.project, key, file, other]);
-  const show = async (id: string, keepOpen = false) => {
-    if (open?.id === id && !keepOpen) { setOpen(null); return; }
-    const got = code.project ? await window.mobius.code?.showCommit?.(code.project, id).catch(() => null) : null;
-    if (got && !isNotesFailure(got)) setOpen(got);
-  };
-  const modes = (
-    <div className="code-history-modes" role="group" aria-label="Whose history">
-      <button type="button" className="btn" aria-pressed={file === null && other === null} onClick={() => { setFile(null); setOther(null); }}>Branch</button>
-      <button type="button" className="btn" aria-pressed={file !== null} disabled={!openPath && file === null} title={file ?? openPath ?? undefined} onClick={() => setFile(openPath ?? file)}>{file ? (file.split('/').pop() ?? file) : 'This file'}</button>
-      {branches.length > 0 && <Select label="Commits on" inline value={file === null && other ? other : HERE} choices={[{ value: HERE, label: 'This branch' }, ...branches.map((b) => ({ value: b.name, label: b.name }))]} onChange={(name) => { setFile(null); setOther(name === HERE ? null : name); }} />}
-    </div>
-  );
-  if (commits === null) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">Reading the history…</p></div>;
-  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : other ? `${other} has no commits that this branch does not.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
-  const now = Date.now();
-  return (
-    <div className="code-panel code-history">
-      {modes}
-      <ul aria-label={file ? `Commits that changed ${file}` : other ? `Commits only on ${other}` : 'Commits'}>
-        {commits.map((c) => (
-          <li key={c.id}>
-            <button type="button" className="code-commit" aria-expanded={open?.id === c.id} onClick={() => void show(c.id)}>
-              <span className="code-commit-subject">{c.subject}</span>
-              {!other && !c.pushed && code.git.repo && code.git.ahead != null && <span className="code-commit-tag" title="On this computer only">Not pushed</span>}
-              <span className="code-commit-where">{c.author} · {relativeTime(c.when * 1000, now)} · <code>{c.id}</code></span>
-            </button>
-            {open?.id === c.id && (
-              <div className="code-commit-open">
-                {window.mobius.code?.gitBegin && code.git.repo && !code.git.doing && (
-                  <p className="code-commit-do">
-                    {other && file === null
-                      ? <Button kind="quiet" disabled={busy} title="Cherry-pick: make this commit's change on the current branch too" onClick={() => void begin('cherry-pick', c)}>Bring into {current || 'this branch'}</Button>
-                      : <Button kind="quiet" disabled={busy} title="Revert: undo this commit's change with a new commit" onClick={() => void begin('revert', c)}>Revert</Button>}
-                  </p>
-                )}
-                {open.message.trim().split('\n').slice(1).join('\n').trim() && <p className="code-commit-body">{open.message.trim().split('\n').slice(1).join('\n').trim()}</p>}
-                <ul aria-label={`Files in ${c.id}`}>
-                  {open.files.map((f) => (
-                    <li key={f.path}>
-                      <button type="button" className="code-commit-file" onClick={() => void code.openFile(f.path)}>
-                        <span>{f.path}</span>
-                        <span className="code-commit-count">{f.added === null ? 'binary' : <><span data-kind="add">+{f.added}</span> <span data-kind="del">−{f.removed}</span></>}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

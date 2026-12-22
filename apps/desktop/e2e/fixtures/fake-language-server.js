@@ -8,6 +8,8 @@
 // where `=` follows it. Type definition: the word's last place. Implementations: every place but the first.
 // Project symbols: each `function` and `const` in the open files whose name holds the words. Callers: every place
 // of the function's name but its first.
+import { existsSync, readFileSync } from 'node:fs';
+
 const texts = new Map();
 let buffer = Buffer.alloc(0);
 
@@ -100,7 +102,12 @@ function answer(message) {
     }
     case 'textDocument/prepareCallHierarchy': { const first = places(text, word)[0]; return send({ id, result: word && first ? [{ name: word, kind: 12, uri: params.textDocument.uri, range: first, selectionRange: first }] : null }); }
     case 'callHierarchy/incomingCalls': { const item = params.item; return send({ id, result: places(texts.get(item.uri) ?? '', item.name).slice(1).map((range) => ({ from: { name: 'caller', kind: 12, uri: item.uri, range, selectionRange: range }, fromRanges: [range] })) }); }
-    case 'textDocument/definition': { const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
+    case 'textDocument/definition': {
+      // A name imported from a file above the project (`from '../../api/…'`) is defined there, as a library beside it.
+      const from = word && text.split('\n').map((row) => new RegExp(`import .*\\b${word}\\b.* from '(\\.\\./\\.\\./[^']+)'`).exec(row)?.[1]).find(Boolean);
+      const target = from ? new URL(from, params.textDocument.uri) : null;
+      if (target && existsSync(target)) return send({ id, result: { uri: target.href, range: places(readFileSync(target, 'utf8'), word)[0] } });
+      const first = places(text, word)[0]; return send({ id, result: first ? { uri: params.textDocument.uri, range: first } : null }); }
     case 'textDocument/references': return send({ id, result: places(text, word).map((range) => ({ uri: params.textDocument.uri, range })) });
     case 'textDocument/codeAction': if (params.context.only?.includes('source.organizeImports')) {
       // The file's first lines of imports, sorted.

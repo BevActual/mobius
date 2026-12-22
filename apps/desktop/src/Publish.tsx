@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure } from '@mobius/shared';
-import { onCommand } from './commands';
 import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
+import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
 import {
@@ -12,6 +12,7 @@ import {
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
   pictureLook, writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
+import { panned, pictureBox, zoomed, type Crop } from './publish-crop';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import { checkPublication, type Issue } from './publish-check';
 import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
@@ -64,9 +65,17 @@ function PubPicture({ path, src, look }: { path: string; src?: string; look: CSS
 const px = (mm: number) => mm * PX_PER_MM;
 const boxStyle = (it: PubItem): CSSProperties => ({ left: px(Math.min(it.x, it.x + (it.kind === 'line' ? it.w : 0))), top: px(Math.min(it.y, it.y + (it.kind === 'line' ? it.h : 0))), width: px(Math.abs(it.w)), height: px(Math.abs(it.h)) });
 
+/** The whole of a picture being moved in its frame, faint, so what is cropped away can be seen. */
+function CropGhost({ it, size, url }: { it: PubItem; size: { w: number; h: number }; url?: string }) {
+  const box = pictureBox(it, size);
+  return url ? <img className="pub-crop-ghost" src={url} alt="" draggable={false} style={{ left: px(box.x), top: px(box.y), width: px(box.w), height: px(box.h) }} /> : null;
+}
+
 /** One item drawn on a page (or a printed page). */
-function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkable, fromMaster }: {
+function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkable, fromMaster, cropping, onCrop }: {
   it: PubItem; path: string; flowed: Map<string, Flowed>; page: number; selected?: boolean; linkable?: boolean; fromMaster?: boolean;
+  /** The picture's size in pixels while it is being moved in its frame: the part outside shows faintly. */ cropping?: { w: number; h: number };
+  onCrop?: (it: PubItem) => void;
   onPress?: (e: ReactPointerEvent, it: PubItem) => void;
   onHandle?: (e: ReactPointerEvent, it: PubItem, corner: 'nw' | 'ne' | 'sw' | 'se') => void;
 }) {
@@ -79,12 +88,13 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
   if (it.kind === 'picture' && it.stroke) Object.assign(style, { outline: `${(it.weight ?? 1) * 96 / 72}px solid ${it.stroke}`, outlineOffset: `-${(it.weight ?? 1) * 96 / 72}px` });
   const label = it.kind === 'text' ? `Text frame${html ? '' : ', empty'}` : KIND_NAMES[it.kind];
   return (
-    <div className="pub-item" data-kind={it.kind} data-item={it.id} data-selected={selected || undefined} data-linkable={linkable || undefined} data-from-master={fromMaster || undefined} style={style}
+    <div className="pub-item" data-kind={it.kind} data-item={it.id} data-selected={selected || undefined} data-linkable={linkable || undefined} data-from-master={fromMaster || undefined} data-cropping={cropping ? true : undefined} onDoubleClick={onCrop && it.kind === 'picture' && it.src ? () => onCrop(it) : undefined} style={style}
       role={onPress ? 'button' : undefined} aria-label={onPress ? label : undefined} onPointerDown={onPress ? (e) => onPress(e, it) : undefined}>
       {it.kind === 'text' && (
         <div className="pub-story" style={{ columnCount: it.columns ?? 1, columnGap: px(it.gutter ?? 0) }} dangerouslySetInnerHTML={{ __html: html }} />
       )}
       {it.kind === 'text' && last && story?.overset && <span className="pub-overset" role="img" aria-label={`${story.left} words don't fit`} title={`${story.left} words don't fit. Make the frame bigger, or carry the text on.`}>+</span>}
+      {cropping && it.src && <CropGhost it={it} size={cropping} url={pictureCache.get(`${path}|${it.src}`)} />}
       {it.kind === 'picture' && <PubPicture path={path} src={it.src} look={pictureLook(it)} />}
       {it.kind === 'line' && (
         <svg className="pub-line" width="100%" height="100%" viewBox={`0 0 ${Math.max(1, Math.abs(px(it.w)))} ${Math.max(1, Math.abs(px(it.h)))}`} preserveAspectRatio="none" aria-hidden="true">
@@ -141,6 +151,7 @@ function useFlow(pub: Publication | null): Map<string, Flowed> {
 type Gesture =
   | { kind: 'draw'; page: number; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'move'; id: string; x0: number; y0: number; dx: number; dy: number }
+  | { kind: 'pan'; id: string; size: { w: number; h: number }; x0: number; y0: number; dx: number; dy: number }
   | { kind: 'resize'; id: string; corner: 'nw' | 'ne' | 'sw' | 'se'; x0: number; y0: number; dx: number; dy: number };
 
 /** Snaps a length to the page's edges, middle and margins when within 2 mm. */
@@ -179,6 +190,19 @@ async function pictureSize(path: string, src: string): Promise<{ w: number; h: n
     pictureCache.set(key, url);
   }
   return new Promise((res) => { const img = new Image(); img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight }); img.onerror = () => res(null); img.src = url!; });
+}
+
+/** A drawing (SVG) as a sharp picture, since a publication's files are pictures: 3000 pixels on its longer side. */
+async function drawnAsPng(url: string): Promise<string | null> {
+  const img = new Image();
+  img.src = url;
+  if (!(await img.decode().then(() => true, () => false)) || !img.naturalWidth || !img.naturalHeight) return null;
+  const by = 3000 / Math.max(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * by));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * by));
+  canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
 }
 
 export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; onPrint?: () => void; onAsk?: (prompt: string) => void }) {
@@ -237,13 +261,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     history.record(publish.text, text);
     publish.edit(text);
   }, [pub, publish, history]);
-  const historyNow = useRef(history);
-  historyNow.current = history;
-  useEffect(() => {
-    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
-    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
-    return () => { offUndo(); offRedo(); };
-  }, []);
+  useUndoKeys('.pub-view', () => history.undo(), () => history.redo());
 
   /** A pointer's place on a page, in millimetres. */
   const mmOn = (page: number, clientX: number, clientY: number) => {
@@ -257,6 +275,54 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     const a = textArea(pub.page, Math.max(0, page));
     return { xs: [0, pub.page.w / 2, pub.page.w, a.x, a.x + a.w], ys: [0, pub.page.h / 2, pub.page.h, a.y, a.y + a.h] };
   };
+
+  // A picture being moved in its frame (double-click): its size in pixels, and a zoom by the wheel not kept yet.
+  const [cropping, setCropping] = useState<{ id: string; size: { w: number; h: number }; draft?: Crop } | null>(null);
+  const cropNow = useRef(cropping);
+  cropNow.current = cropping;
+  const startCrop = async (it: PubItem) => {
+    if (!path || !it.src || tool !== 'select') return;
+    const size = await pictureSize(path, it.src);
+    if (!size?.w || !size.h) { setNote('That picture could not be read.'); return; }
+    setSelected(it.id);
+    setCropping({ id: it.id, size });
+  };
+  useEffect(() => { if (cropping && (cropping.id !== selected || tool !== 'select')) setCropping(null); }, [cropping, selected, tool]);
+  const keepCrop = (id: string, crop: Crop) => change((p) => { const f = findItem(p, id); if (f) Object.assign(f.item, crop); });
+  const cropItem = pub && cropping ? findItem(pub, cropping.id)?.item : undefined;
+  /** Zooms the picture being cropped about a place in its frame; a run of the wheel is one step to undo. */
+  const zoomCrop = (by: number, at?: { x: number; y: number }) => {
+    const now = cropNow.current;
+    if (!now || !cropItem) return;
+    const next = { ...now, draft: zoomed({ ...cropItem, ...now.draft }, now.size, by, at) };
+    cropNow.current = next;
+    setCropping(next);
+  };
+  const keepCropNow = useRef(keepCrop);
+  keepCropNow.current = keepCrop;
+  useEffect(() => {
+    if (!cropping?.draft) return undefined;
+    const { id, draft, size } = cropping;
+    const t = window.setTimeout(() => { keepCropNow.current(id, draft); setCropping({ id, size }); }, 250);
+    return () => window.clearTimeout(t);
+  }, [cropping]);
+  const zoomCropNow = useRef(zoomCrop);
+  zoomCropNow.current = zoomCrop;
+  useEffect(() => {
+    const el = desk.current;
+    if (!el || !cropping?.id) return undefined;
+    // Not React's own: that one cannot stop the desk scrolling.
+    const wheel = (e: WheelEvent) => {
+      const frame = (e.target as HTMLElement).closest?.<HTMLElement>('.pub-item[data-cropping]');
+      if (!frame) return;
+      e.preventDefault();
+      const r = frame.getBoundingClientRect();
+      const mm = PX_PER_MM * zoom;
+      zoomCropNow.current(Math.exp(-e.deltaY / 500), { x: (e.clientX - r.left) / mm, y: (e.clientY - r.top) / mm });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [cropping?.id, zoom]);
 
   const pressPage = (e: ReactPointerEvent, page: number) => {
     if (e.button !== 0 || !pub) return;
@@ -282,6 +348,11 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
       return;
     }
     if (tool !== 'select') return;
+    if (cropping?.id === it.id) {
+      e.preventDefault();
+      setGesture({ kind: 'pan', id: it.id, size: cropping.size, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+      return;
+    }
     setSelected(it.id);
     setGesture({ kind: 'move', id: it.id, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
   };
@@ -323,7 +394,8 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   }, [gesture?.kind, pub, zoom]);
 
   /** Where an item is while it is moved or sized. */
-  const moved = (it: PubItem, g: Gesture, page: number): Pick<PubItem, 'x' | 'y' | 'w' | 'h'> => {
+  const moved = (it: PubItem, g: Gesture, page: number): Partial<PubItem> => {
+    if (g.kind === 'pan') return panned(it, g.size, g.dx, g.dy);
     const { xs, ys } = guides(page);
     if (g.kind === 'move') {
       const x = snapTo(it.x + g.dx, xs);
@@ -374,9 +446,16 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     const id = pickFor.current;
     pickFor.current = null;
     if (!api?.attach || !path || !id) return;
-    const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); }).catch(() => '');
+    let url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); }).catch(() => '');
     if (!url) return;
-    const got = await api.attach(path, file.name || 'Picture.png', url.slice(url.indexOf(',') + 1));
+    let name = file.name || 'Picture.png';
+    if (file.type === 'image/svg+xml') {
+      const png = await drawnAsPng(url);
+      if (!png) { setNote('That picture could not be read.'); return; }
+      url = png;
+      name = name.replace(/\.svg$/i, '') + '.png';
+    }
+    const got = await api.attach(path, name, url.slice(url.indexOf(',') + 1));
     if (isNotesFailure(got)) { setNote(got.message); return; }
     pictureCache.set(`${path}|${got.ref}`, url);
     change((p) => { const f = findItem(p, id); if (f) { f.item.src = got.ref; f.item.fit ??= 'fill'; } });
@@ -389,6 +468,14 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
       // Esc in a field leaves it for the desk, so the tool keys work again.
       if (e.key === 'Escape' && t?.closest?.('.pub-view, .pub-inspector') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) { desk.current?.focus(); return; }
       if (!t?.closest?.('.pub-view') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (cropping && cropItem) {
+        // Moving a picture in its frame: Enter or Esc is done, arrows nudge the picture, + and - zoom it.
+        const by = e.shiftKey ? 5 : 1;
+        const d = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] }[e.key];
+        if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); setCropping(null); return; }
+        if (d) { e.preventDefault(); keepCrop(cropping.id, panned(cropItem, cropping.size, d[0]!, d[1]!)); return; }
+        if (e.key === '+' || e.key === '=' || e.key === '-') { e.preventDefault(); zoomCrop(e.key === '-' ? 1 / 1.1 : 1.1); return; }
+      }
       if (e.key === 'Escape') { setLinking(null); setSelected(null); setTool('select'); return; }
       const byKey = TOOLS.find((x) => x.key === e.key.toLowerCase());
       if (byKey && !e.shiftKey) { setTool(byKey.id); e.preventDefault(); return; }
@@ -400,7 +487,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, change]);
+  }, [selected, change, cropping, cropItem]);
 
   // Print or save as PDF: every page at its size on a sheet of its own.
   const printNow = () => {
@@ -479,7 +566,10 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const pageW = px(pub.page.w);
   const pageH = px(pub.page.h);
   const drawRect = gesture?.kind === 'draw' ? gesture : null;
-  const shown = (it: PubItem, page: number): PubItem => (gesture && gesture.kind !== 'draw' && gesture.id === it.id ? { ...it, ...moved(it, gesture, page) } : it);
+  const shown = (kept: PubItem, page: number): PubItem => {
+    const it = cropping?.draft && cropping.id === kept.id ? { ...kept, ...cropping.draft } : kept;
+    return gesture && gesture.kind !== 'draw' && gesture.id === it.id ? { ...it, ...moved(it, gesture, page) } : it;
+  };
   const scrollToPage = (i: number) => { setCurrent(i); if (editing) { setEditing(null); window.setTimeout(() => desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest' }), 30); return; } desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   const addPageAfter = (story?: string) => {
     let at = -1;
@@ -526,7 +616,8 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     const area = textArea(pub.page, Math.max(0, i));
     const own = i < 0 ? master?.items ?? [] : pub.pages[i]!.items;
     const items = own.map((it) => (
-      <ItemView key={it.id} it={shown(it, i)} path={publish.page!.path} flowed={flowed} page={i} selected={selected === it.id} linkable={!!linking && it.kind === 'text'} onPress={pressItem} onHandle={pressHandle} />
+      <ItemView key={it.id} it={shown(it, i)} path={publish.page!.path} flowed={flowed} page={i} selected={selected === it.id} linkable={!!linking && it.kind === 'text'} onPress={pressItem} onHandle={pressHandle}
+        cropping={cropping?.id === it.id ? cropping.size : undefined} onCrop={(x) => void startCrop(x)} />
     ));
     return (
       <div key={i} className="pub-page-slot" data-page={i} style={{ width: pageW * zoom, height: pageH * zoom }}>
@@ -612,6 +703,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
             {spread.map((i) => slot(i))}
           </div>
         ))}
+        {cropping && <div className="pub-linking" role="status">Drag the picture inside its frame, and scroll to zoom. <button type="button" className="btn" onClick={() => { setCropping(null); desk.current?.focus(); }}>Done</button></div>}
         {linking && <div className="pub-linking" role="status">Click the text frame the words should carry on in. <button type="button" className="btn" onClick={() => setLinking(null)}>Cancel</button></div>}
       </div>
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for the frame" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); else pickFor.current = null; }} />
@@ -627,6 +719,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
             setNote(added === 1 ? 'Added a page for the rest of the words.' : `Added ${added} pages for the rest of the words.`);
           }}
           onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(fitPrompt(pub, story, left)); } : undefined}
+          onCrop={(it) => { void startCrop(it); desk.current?.focus(); }}
           onPicture={(id) => { pickFor.current = id; picker.current?.click(); }}
           onPageSetup={() => setSettingUp(true)} />
       </PanelTab>
@@ -683,10 +776,10 @@ function NumberField({ label, value, onChange, min, max, step = 0.5 }: { label: 
 }
 
 /** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
-function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onPageSetup }: {
+function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onCrop, onPageSetup }: {
   pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>; current: number; editing: string | null; onNewMaster: () => void;
   change: (fn: (p: Publication) => void) => void;
-  onLink: (story: string) => void; onCarryOn: (story: string) => void; onFit?: (story: string, left: number) => void; onPicture: (id: string) => void; onPageSetup: () => void;
+  onLink: (story: string) => void; onCarryOn: (story: string) => void; onFit?: (story: string, left: number) => void; onPicture: (id: string) => void; onCrop?: (it: PubItem) => void; onPageSetup: () => void;
 }) {
   if (!sel) {
     const paper = PAPERS.find((p) => (Math.abs(p.w - pub.page.w) < 0.5 && Math.abs(p.h - pub.page.h) < 0.5) || (Math.abs(p.h - pub.page.w) < 0.5 && Math.abs(p.w - pub.page.h) < 0.5));
@@ -771,6 +864,7 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
               <NumberField label="Zoom (%)" value={Math.round((it.zoom ?? 1) * 100)} min={100} max={500} step={10} onChange={(z) => set({ zoom: z > 100 ? Math.min(5, z / 100) : undefined })} />
               <NumberField label="Across (%)" value={Math.round((it.focus?.x ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(x) => set({ focus: { x: Math.max(0, Math.min(1, x / 100)), y: it.focus?.y ?? 0.5 } })} />
               <NumberField label="Down (%)" value={Math.round((it.focus?.y ?? 0.5) * 100)} min={0} max={100} step={5} onChange={(y) => set({ focus: { x: it.focus?.x ?? 0.5, y: Math.max(0, Math.min(1, y / 100)) } })} />
+              {onCrop && <Button title="Or double-click the picture" onClick={() => onCrop(it)}>Move in frame</Button>}
               <Button disabled={!it.zoom && !it.focus} onClick={() => set({ zoom: undefined, focus: undefined })}>Reset crop</Button>
             </div>
           )}

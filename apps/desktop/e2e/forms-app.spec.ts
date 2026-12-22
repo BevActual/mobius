@@ -98,7 +98,9 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   await shot('01-edit.png');
   await shell().getByRole('button', { name: 'Undo' }).first().click();
   await expect.poll(() => form('Beach clean-up').questions[5]?.choices).toEqual(['Small', 'Option 2']);
-  await shell().getByRole('button', { name: 'Redo' }).first().click();
+  // From the keys too, once out of the field (in one, they are the field's own).
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('Control+Shift+z');
   await expect.poll(() => form('Beach clean-up').questions[5]?.choices).toEqual(['Small', 'Large']);
 
   // Fill in: Submit with nothing asks for the name; No to driving skips the seats.

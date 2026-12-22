@@ -147,6 +147,8 @@ function saveBreakpoints(project: string, breakpoints: Breakpoints) {
 
 export interface DebugState {
   available: boolean;
+  /** The project being debugged; while a program runs, its own, whichever folder's file is shown. */
+  project: string | null;
   breakpoints: Breakpoints;
   toggle: (path: string, line: number) => void;
   /** Gives the breakpoint at a line a condition and a message to print, setting it if need be. */
@@ -191,9 +193,12 @@ export interface DebugState {
 export function useDebugger(code: CodeState): DebugState {
   const api = window.mobius.code;
   const available = Boolean(api?.debugStart);
-  const project = code.project;
-  const [breakpoints, setBreakpoints] = useState<Breakpoints>(() => loadBreakpoints(project));
   const [running, setRunning] = useState(false);
+  // While a program runs, the debugger stays with its folder, though a file of another folder open with it is shown.
+  const held = useRef<string | null>(code.project);
+  if (!running || !held.current || !code.folders.some((f) => f.name === held.current)) held.current = code.project;
+  const project = held.current;
+  const [breakpoints, setBreakpoints] = useState<Breakpoints>(() => loadBreakpoints(project));
   const [starting, setStarting] = useState(false);
   const [stop, setStop] = useState<CodeDebugStop | null>(null);
   const [frame, setFrame] = useState(0);
@@ -356,7 +361,7 @@ export function useDebugger(code: CodeState): DebugState {
     setLines((l) => addOutput(l, r && !isNotesFailure(r) ? 'answer' : 'err', r ? (isNotesFailure(r) ? r.message : r.value) : 'No answer'));
   };
 
-  return { available, breakpoints, toggle, describe, editing, edit, errors: kept.errors, setErrors, watches, watch, unwatch, setups: kept.setups, chosen, choose, saveSetup, removeSetup, running, starting, stop, frame, selectFrame, scopes, console: lines, message, start, step, end, expand, evaluate, stops };
+  return { available, project, breakpoints, toggle, describe, editing, edit, errors: kept.errors, setErrors, watches, watch, unwatch, setups: kept.setups, chosen, choose, saveSetup, removeSetup, running, starting, stop, frame, selectFrame, scopes, console: lines, message, start, step, end, expand, evaluate, stops };
 }
 
 /** Whether a file's program can be debugged here: JavaScript and TypeScript (with Node), Python, Rust, C and C++. */
