@@ -2,7 +2,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 
 use mobius_agent::conversations::ConversationStore;
@@ -64,6 +64,14 @@ struct ConfigureParams {
     /// A model for quick jobs (the Act mode's reviewer), instead of the chat model.
     #[serde(default)]
     quick: Option<QuickParams>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WarmParams {
+    /// What the application adds to the instructions of an everyday chat.
+    #[serde(default)]
+    system: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -201,6 +209,9 @@ pub struct Agent {
     quick: Option<(Arc<dyn Provider>, String)>,
     /// The quick model runs on this computer.
     quick_here: bool,
+    /// The quick model is reading the instructions and tools for the first time, which takes a model on this computer
+    /// some seconds. The chat model does the quick jobs meanwhile.
+    quick_warming: Arc<AtomicBool>,
     /// Turns Best fit sent to the quick model, each with the rounds it has had.
     quick_turns: VecDeque<(u64, u32)>,
     model: Option<String>,
@@ -377,7 +388,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_here: false, quick_warming: Arc::default(), quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -414,6 +425,33 @@ impl Agent {
         };
         self.quick_turns.remove(at);
         Some(why)
+    }
+
+    /// The usual instructions, with what this turn adds, and today's date.
+    fn system_for(&self, extra: Option<&str>) -> Option<String> {
+        let today = mobius_core::builtin::today_line_now();
+        (!self.base_system.is_empty()).then(|| match extra.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(extra) => format!("{}\n\n{extra}\n\n{today}", self.base_system),
+            None => format!("{}\n\n{today}", self.base_system),
+        })
+    }
+
+    /// Have the quick model read what every new chat starts with, so the first question does not wait for it.
+    fn warm_quick(&mut self, core: &Core, extra: Option<&str>) {
+        let Some((quick, model)) = self.quick.clone() else { return };
+        let setup = TurnSetup { system: self.system_for(extra), ..TurnSetup::default() };
+        let Some(mut request) = self.host.first_request(core, setup) else { return };
+        request.model = model;
+        request.effort = Some(mobius_agent::provider::NO_REASONING.to_owned());
+        request.max_tokens = Some(1);
+        // A flag of its own, so an earlier model finishing late does not end this one's wait.
+        let warming = Arc::new(AtomicBool::new(true));
+        self.quick_warming = warming.clone();
+        std::thread::spawn(move || {
+            // Whatever comes back, the reading is done; a model that cannot answer hands over as usual.
+            let _ = catch_unwind(AssertUnwindSafe(|| quick.complete(&request, &mut |_| true)));
+            warming.store(false, Ordering::SeqCst);
+        });
     }
 
     pub fn on_switched(&mut self, turn_id: u64, model: &str, why: &str) -> Vec<Out> {
@@ -614,7 +652,7 @@ impl Agent {
             provider = Arc::new(FallbackProvider::new(provider, second, second_model, Box::new(|_, _| {})));
         }
         // The quick model answers when there is one (and the caller wants it); the chat model when it cannot.
-        let (model, kind) = match self.quick.clone().filter(|_| p.quick) {
+        let (model, kind) = match self.quick.clone().filter(|_| p.quick && !self.quick_warming.load(Ordering::SeqCst)) {
             Some((quick, quick_model)) => {
                 provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
                 (quick_model, "quick")
@@ -705,6 +743,9 @@ impl Agent {
         };
         self.provider = Some(provider);
         self.fallback = fallback;
+        if quick.is_none() {
+            self.quick_warming = Arc::default();
+        }
         self.quick = quick;
         self.quick_here = quick_here;
         self.model = Some(model.to_owned());
@@ -751,12 +792,7 @@ impl Extension for Agent {
                 }
                 // A turn's own instructions add to the usual ones; they never replace them (and the safety rules in them).
                 // And every turn is told today's date: only the day, so the instructions stay the same all day for the prompt cache.
-                let extra = p.system.as_deref().map(str::trim).filter(|s| !s.is_empty());
-                let today = mobius_core::builtin::today_line_now();
-                let system = (!self.base_system.is_empty()).then(|| match extra {
-                    Some(extra) => format!("{}\n\n{extra}\n\n{today}", self.base_system),
-                    None => format!("{}\n\n{today}", self.base_system),
-                });
+                let system = self.system_for(p.system.as_deref());
                 if p.images.len() > mobius_agent::engine::MAX_IMAGES || !p.images.iter().all(|u| mobius_agent::engine::image_ok(u)) {
                     return Err(ExtensionError::invalid_params("pictures are at most four PNG, JPEG, WebP or GIF data URLs"));
                 }
@@ -772,7 +808,7 @@ impl Extension for Agent {
                 let reads = p.reads.iter().map(|r| (r.tool.clone(), if r.arguments.is_null() { json!({}) } else { r.arguments.clone() })).collect();
                 let setup = TurnSetup { system, model: p.model.clone(), plan_only: p.plan, read_only: p.ask, images: p.images.clone(), project: p.project.clone().filter(|x| !x.is_empty()), reads, finish_on_changes: p.finish, tools: p.tools.clone(), app: p.app.clone().filter(|a| !a.is_empty() && a.len() <= 40 && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), effort: p.effort.clone(), run_everything: p.run_everything, caps: p.caps.iter().take(8).filter(|(tool, _)| tool.len() <= 64).map(|(tool, most)| (tool.clone(), *most)).collect() };
                 let (turn, outs) = self.host.send_reading(core, &p.conversation, &p.text, setup).map_err(|e| host_error(&e))?;
-                if p.quick && p.model.is_none() && self.quick.is_some() {
+                if p.quick && p.model.is_none() && self.quick.is_some() && !self.quick_warming.load(Ordering::SeqCst) {
                     // The last few turns Best fit sent to the quick model; older ones have long finished.
                     if self.quick_turns.len() >= MAX_QUICK_TURNS {
                         self.quick_turns.pop_front();
@@ -781,6 +817,10 @@ impl Extension for Agent {
                 }
                 self.queued.extend(outs);
                 Ok(json!({ "turn": turn }))
+            }),
+            "agent.warm_quick" => params_as::<WarmParams>(params).map(|p| {
+                self.warm_quick(core, p.system.as_deref());
+                json!({})
             }),
             "agent.cancel" => params_as::<ConversationParams>(params).map(|p| {
                 crate::ask_each::stop_conversation(&self.asking, &p.conversation);
