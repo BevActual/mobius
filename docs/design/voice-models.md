@@ -160,7 +160,7 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   31 of 48 needed one take, 6 two and 11 three (0.6 extra takes a line, about 1.5 s, mostly hidden while the line
   before plays). Only when Moonshine is the listener here, so it never pushes a Whisper or Parakeet listener out
   of memory.
-- **Designed voices: 15 kept of 24** (`crates/mobius-voice/voices`). Nano read six everyday lines in each of 56 takes
+- **Designed voices: 15 kept of 24, in the voice box from voice-0.6.0** (`crates/mobius-voice/voices`). Nano read six everyday lines in each of 56 takes
   (clear and casual), Parakeet writing them down: 251 of 336 exact, and neither delivery was better for every voice,
   so the best take of each was kept. Read again on four new lines, the best takes of 21 voices got 75 of 84 exact, where
   the Studio voice got 3 of 4. Six named for an accent were dropped (above), and an Irish, a London and a husky voice

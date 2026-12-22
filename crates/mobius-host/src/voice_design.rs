@@ -3,7 +3,7 @@
 //! answers at once, offline, and the same description always makes the same voice. The agent can go further with
 //! the same settings; this is what Settings' "Describe a voice" uses.
 
-use crate::voice_local::{NANO_VOICE, NANO_VOICES};
+use crate::voice_local::{BaseVoice, NANO_VOICE, NANO_VOICES};
 use serde_json::{Map, Value, json};
 
 /// A word that sets a knob: the words, the knob, and how far (scaled by "a bit" or "very" before it).
@@ -82,19 +82,11 @@ pub fn design(description: &str) -> Value {
     } else {
         None
     };
-    // The base voice: the Studio voice unless a man is asked for, then the base voice that best fits what was asked.
-    let studio = !man;
-    let base = if studio {
-        None
-    } else {
-        NANO_VOICES
-            .iter()
-            .max_by_key(|v| {
-                let sex = if woman { i32::from(v.woman) } else { i32::from(!v.woman) };
-                let traits = v.traits.split(' ').filter(|t| words.contains(t)).count();
-                sex * 100 + i32::try_from(traits).unwrap_or(0)
-            })
-    };
+    // The base voice: one made for the character asked for ("storyteller", "butler"); else, for a man, the voice that
+    // best fits the traits named; else the Studio voice.
+    let traits = |v: &BaseVoice| v.traits.split(' ').filter(|t| words.contains(t)).count();
+    let fits = |v: &&BaseVoice| if woman { v.woman } else { !man || !v.woman };
+    let base = NANO_VOICES.iter().filter(fits).filter(|v| man && !woman || v.designed && traits(v) > 0).max_by_key(|v| traits(v));
     let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({})", v.label, if v.woman { "woman" } else { "man" })));
     let mut summary = format!("Starting from {name}");
     if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
@@ -138,6 +130,15 @@ mod tests {
         assert_eq!(a["speakVoice"], "nano:am_puck", "{a}");
         assert_eq!(a["speakTune"]["size"], -0.4);
         assert!(!a["summary"].as_str().unwrap_or("").contains("accent"), "{a}");
+    }
+
+    #[test]
+    fn a_character_asked_for_is_the_voice_made_for_it() {
+        for (asked, voice) in [("an old storyteller", "walter"), ("a documentary narrator", "victor"), ("a posh butler", "edmund"), ("a news anchor", "claire"), ("a kind grandmother", "rose"), ("an encouraging coach", "marcus")] {
+            assert_eq!(design(asked)["speakVoice"], format!("nano:{voice}"), "{asked}");
+        }
+        assert_eq!(design("a woman who coaches")["speakVoice"], NANO_VOICE);
+        assert_eq!(design("a woman, a storyteller")["speakVoice"], NANO_VOICE, "no woman storyteller, so not a man's voice");
     }
 
     #[test]

@@ -3537,7 +3537,7 @@ export interface SpeakTune {
   blend?: { with: NanoBaseVoice; amount: number };
 }
 export const SPEAK_MOODS = ['calm', 'friendly', 'excited', 'serious'] as const;
-/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. Nano
+/** Base voices for Mobius's voice (Kokoro's English voices and voices made from a description, spoken by Nano), saved in speakVoice as `nano:<id>`. Nano
  * speaks American whoever it copies, so none is called British. */
 export const NANO_BASE_VOICES = [
   { id: 'af_heart', label: 'Heart (woman, warm)' }, { id: 'af_bella', label: 'Bella (woman, bright)' }, { id: 'af_nicole', label: 'Nicole (woman, soft)' },
@@ -3547,6 +3547,21 @@ export const NANO_BASE_VOICES = [
   { id: 'bf_emma', label: 'Emma (woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (woman, clear)' }, { id: 'bf_lily', label: 'Lily (woman, soft)' },
   { id: 'bm_george', label: 'George (man, deep)' }, { id: 'bm_fable', label: 'Fable (man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (man, deep, calm)' },
   { id: 'bm_daniel', label: 'Daniel (man, calm)' },
+  { id: 'rose', label: 'Rose (woman, grandmother, warm)' },
+  { id: 'zoe', label: 'Zoe (woman, bubbly, young)' },
+  { id: 'luna', label: 'Luna (woman, soft, almost whispering)' },
+  { id: 'claire', label: 'Claire (woman, news anchor)' },
+  { id: 'serena', label: 'Serena (woman, low, meditation guide)' },
+  { id: 'pip', label: 'Pip (woman, light, playful)' },
+  { id: 'walter', label: 'Walter (man, old storyteller)' },
+  { id: 'victor', label: 'Victor (man, deep narrator)' },
+  { id: 'miles', label: 'Miles (man, late-night radio)' },
+  { id: 'theo', label: 'Theo (man, professor)' },
+  { id: 'hank', label: 'Hank (man, gruff)' },
+  { id: 'edmund', label: 'Edmund (man, formal butler)' },
+  { id: 'marcus', label: 'Marcus (man, energetic coach)' },
+  { id: 'ben', label: 'Ben (man, cheerful, young)' },
+  { id: 'toby', label: 'Toby (man, nerdy teenager)' },
 ] as const;
 export type NanoBaseVoice = (typeof NANO_BASE_VOICES)[number]['id'];
 export type SpeakMood = (typeof SPEAK_MOODS)[number];
