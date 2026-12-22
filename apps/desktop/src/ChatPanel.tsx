@@ -20,6 +20,7 @@ import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
 import { GlanceSlotContext, ResultSlotContext } from './PanelSlots';
 import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
+import { inQuietHours, speakNow, useMeetingRecording } from './speak-when';
 import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { endedWithReply, isReadTool, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
@@ -759,6 +760,10 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
     if (step.send) sendQueued.current(step.send);
   };
   const wasBusy = useRef(state.busy);
+  // Whether the message being answered was spoken, for a voice that answers the way it was asked (speak-when.ts).
+  const askedAloud = useRef(false);
+  const recording = useMeetingRecording();
+  const speakReplies = preferences.value.speakReplies;
   const lastRead = useRef<string | null>(null);
   const [talking, setTalking] = useState(false);
   const liveTold = useRef(onLive);
@@ -774,16 +779,24 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
     if (busy && !before) stopSpeaking();
     const last = state.items.findLast((i) => i.kind === 'assistant');
     const reply = last && last.kind === 'assistant' ? { id: last.id, text: last.text } : null;
+    const spoke = askedAloud.current;
+    if (before && !busy) askedAloud.current = false;
+    // Automatic says nothing until a voice is chosen; asked to always speak, Mobius says why it can't.
+    const aloud = speakNow(speakReplies, { spoke, live: false, recording, quietHours: inQuietHours(preferences.value) }) && (speakReplies === 'always' || preferences.value.speakWith !== 'off');
     // In Talk mode the reply is being read as it is written (below), so it isn't read again at the end.
-    if (!talking && readAloudNow(preferences.value.readAloud, before, busy, reply, lastRead.current) && reply) {
+    if (!talking && readAloudNow(aloud, before, busy, reply, lastRead.current) && reply) {
       lastRead.current = reply.id;
       void speak(reply.id, withoutMarks(reply.text));
     }
-  }, [state.busy, state.items, preferences.value.readAloud, speak, stopSpeaking, talking]);
+  }, [state.busy, state.items, speakReplies, preferences.value, recording, speak, stopSpeaking, talking]);
+  // Turned off (or a meeting starts being recorded) while it speaks: it stops at once.
+  const liveSilent = !speakNow(speakReplies, { spoke: true, live: true, recording, quietHours: false });
+  useEffect(() => { if (liveSilent) stopSpeaking(); }, [liveSilent, stopSpeaking]);
   // Talk mode: what Mobius writes in this turn is read aloud as each sentence is finished, the way a person answers,
   // rather than all at once when the turn is over. Everything it says after your last message counts, its notes
   // between steps too.
-  const live = useRef<{ turn: string; said: number; reader: { add: (text: string) => void; end: () => void } } | null>(null);
+  // Kept quiet, its words still go to the Live bar to be read there; turned on mid-reply, it speaks from there on.
+  const live = useRef<{ turn: string; said: number; reader: { add: (text: string) => void; end: () => void } | null } | null>(null);
   useEffect(() => {
     if (!talking) { live.current = null; return; }
     const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
@@ -793,14 +806,16 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
     if (live.current?.turn !== turn) {
       // Only a turn that is running when Talk is on is read: turning Talk on doesn't read out the last reply.
       if (!state.busy) return;
-      live.current = { turn, said: 0, reader: speakStream(`talk-${turn}`) };
+      live.current = { turn, said: 0, reader: null };
     }
     const now = live.current;
     if (!now) return;
+    if (liveSilent) now.reader = null;
+    else if (state.busy) now.reader ??= speakStream(`talk-${turn}`);
     const upTo = speakableUpTo(text, now.said, !state.busy);
-    if (upTo > now.said) { const part = text.slice(now.said, upTo); now.reader.add(part); now.said = upTo; setLive({ saying: part.trim() }); }
-    if (!state.busy) { now.reader.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
-  }, [talking, state.items, state.busy, speakStream]);
+    if (upTo > now.said) { const part = text.slice(now.said, upTo); now.reader?.add(part); now.said = upTo; setLive({ saying: part.trim() }); }
+    if (!state.busy) { now.reader?.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
+  }, [talking, state.items, state.busy, speakStream, liveSilent]);
   // Talk mode, while a step runs for a while with nothing said: Mobius says what it is doing ("Looking at Excel."),
   // at most once every few seconds, so a slow step doesn't feel like it stopped listening.
   const waitSaid = useRef<{ id: string; at: number }>({ id: '', at: 0 });
@@ -813,7 +828,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
       const now = live.current;
       if (!now || Date.now() - waitSaid.current.at < WAIT_SAY_GAP_MS) return;
       waitSaid.current = { id: say.id, at: Date.now() };
-      now.reader.add(say.line);
+      now.reader?.add(say.line);
       setLive({ saying: say.line });
     }, WAIT_SAY_AFTER_MS);
     return () => window.clearTimeout(timer);
@@ -1144,6 +1159,8 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
               ask={askOf(state.items, onAnswer)}
+              silent={liveSilent}
+              onVoice={() => void preferences.set({ speakReplies: liveSilent ? (speakReplies === 'never' ? 'auto' : 'always') : 'never' })}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}
               onStop={stopHere}
               {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}
@@ -1166,6 +1183,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
           <Composer
             talkToken={talkToken}
             onTalk={setTalking}
+            onAsked={(spoken) => { askedAloud.current = spoken; }}
             onHeard={stopSpeaking}
             offerBackground={variant === 'panel'}
             takeFocus={takeFocus}

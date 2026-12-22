@@ -17,6 +17,13 @@ describe('the Live bar, as plain data for its window over other programs', () =>
     expect(liveBarView(live(), quiet)).toMatchObject({ state: 'Listening', canStop: false, canTakeOver: false });
   });
 
+  it('kept quiet, shows what Mobius says in place of speaking it', () => {
+    const said = live({ heard: 'what is next', saying: 'Lunch with Sam at noon.' });
+    expect(liveBarView(said, quiet)).toMatchObject({ silent: false, line: { who: 'You' } });
+    expect(liveBarView(said, { ...quiet, silent: true })).toMatchObject({ silent: true, line: { who: 'Mobius', text: 'Lunch with Sam at noon.' } });
+    expect(parseLiveBarPress({ action: 'voice' })).toEqual({ action: 'voice' });
+  });
+
   it('rounds the voice level so the bar is sent only as often as it changes', () => {
     expect(liveBarView(live({ status: 'hearing', level: 0.437 }), quiet).voice).toBe(0.45);
     expect(liveBarView(live({ status: 'listening', level: 0.9 }), quiet).voice).toBe(0);

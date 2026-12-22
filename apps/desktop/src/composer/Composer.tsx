@@ -27,6 +27,8 @@ import { appReflex } from '../app-reflex';
 import { useStartWord } from './useStartWord';
 import { startWordCanListen } from './start-word';
 import { useTalk } from './useTalk';
+import { SpeakerMenu } from './SpeakerMenu';
+import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
@@ -73,6 +75,8 @@ export interface ComposerProps {
   talkToken?: number;
   /** Talk mode went on or off: while it is on, Mobius's replies are read aloud as they are written. */
   onTalk?: (on: boolean) => void;
+  /** A message is being sent or told: whether it was spoken (dictated) rather than typed, so the reply can match. */
+  onAsked?: (spoken: boolean) => void;
   /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
   onHeard?: () => void;
   /** Settings, Models, for when nothing is set up to listen. */
@@ -134,7 +138,7 @@ function inMainWindow(): boolean {
   return label === undefined || label === 'main';
 }
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onAsked, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -192,7 +196,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   latest.current = draft;
 
   const look = useWorkingLook();
+  // Some of what is in the box was spoken: its reply is answered aloud (speak-when.ts).
+  const dictated = useRef(false);
+  useEffect(() => { if (draft === '') dictated.current = false; }, [draft]);
   const dictation = useDictation((text) => {
+    dictated.current = true;
     const before = latest.current;
     onDraft(before === '' || /\s$/.test(before) ? before + text : `${before} ${text}`);
     queueMicrotask(() => fieldRef.current?.focus());
@@ -369,11 +377,28 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     });
   };
 
+  // "Be quiet" and "talk to me", said or typed: the voice goes off or on at once, without the model, and it says so.
+  const [voiceSaid, setVoiceSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!voiceSaid) return;
+    const timer = window.setTimeout(() => setVoiceSaid(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [voiceSaid]);
+  const voiceWords = (text: string, spoken: boolean): boolean => {
+    const choice = speakWords(text, spoken);
+    if (!choice) return false;
+    void preferences.set({ speakReplies: choice });
+    onDraft('');
+    setVoiceSaid(speakWordsDone(choice));
+    return true;
+  };
+
   // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
     setLive({ heard: said.trim(), saying: '' });
+    if (voiceWords(text, true)) { setLive({ saying: speakWordsDone(speakWords(text, true)!) }); return; }
     onDraft('');
     if (busy && onSteer) { onSteer(text); return; }
     if (busy) { onQueue?.(text, context, undefined); return; }
@@ -415,6 +440,8 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     }
     if (!canSend && !canQueue && !canSteer) return;
     setProblem(null);
+    if (pictures.length === 0 && context.length === 0 && voiceWords(draft, dictated.current)) return;
+    if (!background) onAsked?.(dictated.current);
     const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id);
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
@@ -989,6 +1016,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
+          <SpeakerMenu value={preferences.value.speakReplies} onChange={(speakReplies) => void preferences.set({ speakReplies })} {...(onOpenVoice ? { onOpenVoice } : {})} />
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}
           {busy && !(onAnswer && draft.trim()) ? (
             <button type="button" className="round stop" aria-label="Stop" title="Stop" onClick={onStop}>
@@ -1001,6 +1029,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           )}
         </div>
       </div>
+      {voiceSaid && !shownProblem && <p className="composer-sent" role="status">{voiceSaid}</p>}
       {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It lands in Home’s Inbox when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice(); }}>Voice settings</button></>}</p>}
     </form>

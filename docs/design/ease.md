@@ -74,3 +74,15 @@ Tabs on the left, Word-style tabs for document apps, the three layout families, 
 - Chrome gives bookmarks and history directly. Passwords need a file exported from Chrome first, so they are a Guide task.
 - Files already has Desktop, Documents and Downloads on a first run, so setup only offers to add other folders.
 - Existing users never see setup by surprise.
+
+## When Mobius speaks
+
+Andrew asked for the voice to go on and off without a trip to Settings, and for Mobius to judge by itself.
+
+- One choice, three words: **Automatic**, **Always speak**, **Stay quiet**. The speaker in the message box shows and
+  changes it; the Live bar's speaker is one press, off or on; "be quiet" and "talk to me" work said or typed.
+- Automatic answers the way it was asked: aloud when you spoke, in writing when you typed. It never speaks over a
+  meeting being recorded, and in quiet hours only in Live. Always and Stay quiet are your word: nothing overrides them.
+- Turning it off stops it mid-sentence, and in Live its words still show on the bar.
+- It replaces the Read replies aloud switch, which was off for most people. Anyone who had it on keeps Always.
+- Later: knowing you are on a call in another program, or that others can hear (no headphones). Mobius can't tell yet.

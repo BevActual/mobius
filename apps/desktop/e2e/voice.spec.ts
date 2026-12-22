@@ -98,7 +98,7 @@ test('holding Ctrl+Shift+Space in the Mobius panel listens until let go, and put
 });
 
 test('Speak reads a reply with the speech server chosen in Voice; Read replies aloud reads new ones by itself', async () => {
-  await start({ readAloud: true });
+  await start({ speakReplies: 'always' });
   await composer().fill('Book the terrace');
   await composer().press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });
@@ -111,8 +111,28 @@ test('Speak reads a reply with the speech server chosen in Voice; Read replies a
   await expect.poll(() => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length).toBeGreaterThanOrEqual(1);
 });
 
+test('Automatic writes back when you type; "talk to me" and "be quiet" turn the voice on and off from the message box', async () => {
+  await start({});
+  const spoken = () => speech!.heard.filter((h) => h.path === '/v1/audio/speech').length;
+  const replies = shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Automatic' })).toBeVisible();
+  await composer().fill('Book the terrace');
+  await composer().press('Enter');
+  await expect(replies).toHaveText('The terrace is booked for Friday.');
+  await composer().fill('talk to me');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Always speak' })).toBeVisible();
+  // Typed on Automatic, the first reply was not read; and turning the voice on doesn't read it out late.
+  expect(spoken()).toBe(0);
+  await composer().fill('be quiet');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Speak out loud: Stay quiet' })).toBeVisible();
+  // Neither went to the model.
+  expect(model!.requests).toHaveLength(1);
+});
+
 test('with nothing chosen to speak, Speak says so and offers Voice settings', async () => {
-  await start({ speakWith: 'off', readAloud: false });
+  await start({ speakWith: 'off' });
   await composer().fill('Book the terrace');
   await composer().press('Enter');
   const log = shell().getByRole('log', { name: 'Conversation' });

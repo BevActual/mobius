@@ -3268,6 +3268,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Use this computer (composer): on, it shows pressed in Mobius's colour, like Talk. */
 .composer-actions .composer-computer[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 @container (max-width: 315px) { .composer-actions .composer-computer[aria-pressed='false'] { display: none; } }
+/* The speaker (when Mobius speaks): drawn on a 16 grid for the Live bar too, so its line is thinned to match the row. */
+.composer-actions .composer-speaker svg { stroke-width: 1.2; }
 
 /* Auto's countdown before a step that sends, deletes or shares: the number counts down in Mobius's colour. */
 .tool-countdown .tool-countdown-n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--mobius, var(--accent)); }

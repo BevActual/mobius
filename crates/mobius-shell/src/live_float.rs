@@ -28,7 +28,7 @@ const ASKING_HEIGHT: f64 = 144.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 15] = [
+const ACTIONS: [&str; 16] = [
     "open",
     "stop",
     "takeOver",
@@ -44,6 +44,7 @@ const ACTIONS: [&str; 15] = [
     "wake",
     "card",
     "mute",
+    "voice",
 ];
 /// The mark at rest: a small tab at the right edge of the screen.
 const MARK_WIDTH: f64 = 46.0;

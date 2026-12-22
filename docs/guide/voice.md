@@ -27,13 +27,26 @@ meeting with the same service and writes it into the page ([Notes](../apps/write
 - **This computer (free)**: Supertonic or Kokoro, downloaded once with **Set up**, then nothing read aloud leaves this
   computer. Supertonic is the lighter (about 145 MB, half Kokoro's memory, ten voices); Kokoro (about
   366 MB) has American and British voices. Pick one under **Voice on this computer**, and its voice under **Voice**.
-  Nothing is read until you press Listen or Read aloud.
 - **A speech server on this computer** in OpenAI's audio format, such as [Kokoro](https://github.com/hexgrad/kokoro).
 - **ElevenLabs**.
 - **Off**.
 
 For a server, pick a **Voice model** and a **Voice** (empty uses the server's own), and a fallback under **If that
-cannot speak**. Turn on **Read replies aloud** to hear each new reply as it arrives. Esc or a new message stops it.
+cannot speak**. Esc or a new message stops what is being read.
+
+## When Mobius speaks
+
+The speaker in the message box chooses when Mobius answers out loud. You don't need Settings for it.
+
+- **Automatic**: Mobius speaks when you do. Talk to it, with dictation or Mobius Live, and it answers aloud; type, and
+  it answers in writing. It stays quiet while a meeting is being recorded. In your quiet hours (Settings ›
+  Notifications) it speaks only in Mobius Live.
+- **Always speak**: every reply is read aloud.
+- **Stay quiet**: Mobius answers in writing only.
+
+You can also say or type "be quiet" or "talk to me". In Mobius Live, the speaker on the bar turns the voice off and on,
+and stops it at once if it is speaking; what it says still shows on the bar. The same choice is in Settings › Models ›
+Speaking, as **Read replies aloud**.
 
 ## Listen
 
