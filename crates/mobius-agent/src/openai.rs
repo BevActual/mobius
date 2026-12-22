@@ -286,6 +286,23 @@ impl OpenAiProvider {
     }
 }
 
+/// How long a server on this computer has to say how much its model holds.
+const WINDOW_TIMEOUT: Duration = Duration::from_secs(2);
+const MAX_WINDOW_REPLY: u64 = 4 * 1024 * 1024;
+
+/// Where a server says how much the loaded model holds, below its root, and what it says there: llama.cpp's
+/// `llama-server`, vLLM, and Ollama. Never the size the model was trained for: a server often loads it smaller.
+fn window_in(path: &str, reply: &Value, model: &str) -> Option<usize> {
+    let of_model = |list: &str, id: &str, size: &str| reply.get(list)?.as_array()?.iter().find(|m| m.get(id).and_then(Value::as_str) == Some(model))?.get(size)?.as_u64();
+    let tokens = match path {
+        "/props" => reply.pointer("/default_generation_settings/n_ctx")?.as_u64(),
+        "/v1/models" => of_model("data", "id", "max_model_len"),
+        "/api/ps" => of_model("models", "name", "context_length"),
+        _ => None,
+    }?;
+    usize::try_from(tokens).ok().filter(|n| *n > 0)
+}
+
 fn error_message(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body);
     let message = serde_json::from_str::<Value>(&text)
@@ -334,6 +351,24 @@ pub fn add_format(body: &mut Value, request: &ChatRequest, base_url: &str) {
 }
 
 impl Provider for OpenAiProvider {
+    /// Only a server on this computer is asked: it can be loaded with any size, and some (Ollama) cut a longer
+    /// request short without a word. Ask after a reply, when the model is surely loaded.
+    fn window(&self, model: &str) -> Option<usize> {
+        if !self.local {
+            return None;
+        }
+        let root = self.base_url.strip_suffix("/v1").unwrap_or(&self.base_url);
+        ["/props", "/v1/models", "/api/ps"].into_iter().find_map(|path| {
+            let mut request = self.agent.get(format!("{root}{path}")).config().timeout_global(Some(WINDOW_TIMEOUT)).build();
+            if let Some(key) = &self.api_key {
+                request = request.header("Authorization", format!("Bearer {key}"));
+            }
+            let mut response = request.call().ok().filter(|r| r.status().is_success())?;
+            let text = response.body_mut().with_config().limit(MAX_WINDOW_REPLY).read_to_string().ok()?;
+            window_in(path, &serde_json::from_str(&text).ok()?, model)
+        })
+    }
+
     fn complete(&self, request: &ChatRequest, on_text: &mut dyn FnMut(&str) -> bool) -> Result<Completion, ProviderError> {
         let mut body = body_for(request, self.local);
         add_format(&mut body, request, &self.base_url);
@@ -439,6 +474,17 @@ mod tests {
     use crate::message::Message;
     use crate::provider::{StopReason, ToolDef};
     use serde_json::json;
+
+    #[test]
+    fn a_local_server_says_how_much_its_model_holds() {
+        assert_eq!(window_in("/props", &json!({ "default_generation_settings": { "n_ctx": 65_536 } }), "qwen"), Some(65_536));
+        assert_eq!(window_in("/v1/models", &json!({ "data": [{ "id": "other", "max_model_len": 1 }, { "id": "qwen", "max_model_len": 32_768 }] }), "qwen"), Some(32_768));
+        assert_eq!(window_in("/api/ps", &json!({ "models": [{ "name": "qwen", "context_length": 4_096 }] }), "qwen"), Some(4_096));
+        // The size it was trained for is not the size it was loaded with.
+        assert_eq!(window_in("/v1/models", &json!({ "data": [{ "id": "qwen", "meta": { "n_ctx_train": 262_144 } }] }), "qwen"), None);
+        assert_eq!(window_in("/props", &json!({ "default_generation_settings": { "n_ctx": 0 } }), "qwen"), None);
+        assert_eq!(OpenAiProvider::new("https://api.example.com/v1", None).unwrap().window("qwen"), None, "only on this computer");
+    }
 
     #[test]
     fn an_answer_format_is_asked_for_where_the_service_takes_one() {

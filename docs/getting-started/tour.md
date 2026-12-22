@@ -1,19 +1,33 @@
 # A tour of the workspace
 
 Every app in Mobius has the same frame, so once you know one you know them all. Each area of the window (an app's
-list, its page, Mobius) is its own rounded panel on a darker frame. How the look is built, app by app, is in the
-[design guide](../design/panel-look.md).
+list, its page, Mobius) is its own rounded panel on a darker frame. How the look is built is in the
+[design guide](../design/guide.md).
 
 ## The top rows
 
 - **The title row** starts with the **Go** button: the open app's icon. Press it, or Ctrl+K, to go to another app or
-  find a page or command. A dot on it means something waits for you in some app. Then come the menus (**File**,
-  **Edit**, **View**, **Go**, the app's own, **Window** and **Help**), and the name of what is open in the middle, with
-  a grey line about it beside it (a note's notebook and whether it is saved, how many messages are unread).
-- **The tool row** under it holds the open app's tools, centred. An app with no tools, such as Settings, has only the
-  title row.
-- At the right end sit the **Comments** icon, **More** (the app's menu) and the **Mobius** icon, always last. Hover an
-  icon for its name and keys.
+  find a page or command. A dot on it means something waits for you in some app. The button beside it shows and hides
+  the list of [open work](#open-work). Then come **File** and the app's tabs, such as **Home**, **Insert** and **View**,
+  and in the middle the app's name with a grey line about what is open (a note's notebook and whether it is saved).
+- **The tool row** under it shows the tools of the tab you chose, starting at the left after Undo and Redo. Settings has
+  only the title row.
+- At the right end sit the **Comments** icon and the **Mobius** icon, always last. A dashed button before them is
+  something Mobius suggests for what is open; press it, or dismiss it with its ×. Hover an icon for its name and keys.
+
+**File** makes new things, opens **Store**, **Profiles** and **Settings**, and has **Keyboard shortcuts** and **Help** at its foot.
+
+## Open work
+
+Each thing you open (a document, a chat, a web page) is a tab, in every app, listed down the left. Click one to go back
+to it, and **New tab** to start at Home.
+
+- **View › Tabs** puts them on the left, along the top, or away.
+- **Ctrl+Tab** goes to the next tab, **Ctrl+Shift+Tab** to the one before, and **Ctrl+Shift+T** opens the last one you
+  closed.
+- The name at the head of the list is the [space](../apps/write-and-plan.md#spaces-was-projects) you are in.
+  **Everything** shows all your open work.
+- A dashed edge and a dot mark a tab with changes from Mobius waiting for you.
 
 ## Panels
 
@@ -21,19 +35,19 @@ An app's areas are **panels**, each named for what it holds: Notes' **Notebooks*
 **Lists** and **Details**, Code's **Explorer**, **Tests** and **Console**, Music's **Browser**, **Mixer** and
 **Devices**. Each has a short header with its name.
 
-- The **View** menu lists the open app's panels, each with a tick when it is shown and its key, then **Reset
+- **View › Panels** lists the open app's panels, each with a tick when it is shown and its key, then **Reset
   layout**. Drag a panel's edge to resize it; each app keeps its own layout on this computer.
 - The **New** button at the top of an app's list follows the app: New note, New task, New tab, New event. Ctrl+N
   presses it.
-- In a narrow window an app's list steps aside while Mobius is open, so the page keeps its room. The View menu
+- In a narrow window an app's list steps aside while Mobius is open, so the page keeps its room. **View › Panels**
   brings it back.
 - Settings › Appearance › Layout has **Panels on the frame**: turn it off to put the panels flush, for more room.
 
 ### The inspector
 
 Some apps' smaller panels (Docs' Outline, Slides' Format, Photo's Adjust, Video's Shot, Reader's Highlights, and
-Comments) share the **inspector**, a column between your work and Mobius, as tabs. Show or hide each from the **View**
-menu, and drag the inspector's edge to resize it. In a narrower window the inspector and Mobius take turns: the one
+Comments) share the **inspector**, a column between your work and Mobius, as tabs. Show or hide each from **View ›
+Panels**, and drag the inspector's edge to resize it. In a narrower window the inspector and Mobius take turns: the one
 you brought forward last shows.
 
 ## Mobius in every app
@@ -44,8 +58,8 @@ you are in them, and it comes back as you leave. Mobius sees the app you have op
 When nothing is running, the panel shows what is waiting for you and a few numbered things Mobius can do; see
 [The Mobius panel](../guide/working-with-mobius.md#the-mobius-panel).
 
-- **Little Mobius** (Ctrl+Shift+M, or **Window › Little Mobius**) is the conversation in a small window that stays
-  above your other apps.
+- **Ctrl+Shift+M** shows and hides the panel from the keyboard.
+- **Little Mobius** (**View › Little Mobius**) is the conversation in a small window that stays above your other apps.
 - The message box says what Mobius would ask about where you are ("Ask about this note"), and what is open goes
   with your message.
 
@@ -55,17 +69,19 @@ When nothing is running, the panel shows what is waiting for you and a few numbe
 start from. Below that comes what waits for you (questions and approvals you can answer in place) and what Mobius is
 doing, then your recent conversations, the one thing in each app worth a look (your next event, the first task due, the
 page you edited last), and what is scheduled next. Its **Chats** panel lists your conversations, with a search at
-the top. **Agents** and **Activity** open from **Go** or Ctrl+K. **Activity** is an app of its own: what Mobius did, a day at a time, and what needs you.
+the top. **Agents** and **Activity** (what Mobius did, a day at a time, and what needs you) open from Ctrl+K.
 
 ## Finding things
 
-- **The launcher** (Ctrl+K) is one search for apps, open pages and commands. "Ask Mobius" is always its first row.
-- **All apps** (in the Go menu) shows every app as a tile with what is happening in it, grouped by what it is for.
-- **Search** looks through everything Mobius keeps: conversations, notes, tasks and pages.
+- **The launcher** (Ctrl+K, or Ctrl+Space from any program) is one search for apps, commands, settings and everything
+  Mobius keeps: conversations, notes, documents, mail, tasks and pages. "Ask Mobius" is always its first row. See
+  [The launcher](../guide/launcher.md).
+- **All apps** (a tile in the launcher, or **File › All apps…**) shows every app with what is happening in it, grouped by
+  what it is for.
 
 ## Split view
 
-Ctrl+Shift+\ (or **Window › Split view**) shows two apps side by side. Drag the line between them to resize, or double-click it to put it back in the
+Ctrl+Shift+\ (or **View › Split view**) shows two apps side by side. Drag the line between them to resize, or double-click it to put it back in the
 middle.
 
 ## Changes you review

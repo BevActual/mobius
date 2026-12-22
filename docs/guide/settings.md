@@ -14,12 +14,44 @@ so a half-filled form isn't lost, and the next Esc closes Settings.
 
 ![Settings in Mobius, on the Models section](../readme/apps/settings.png)
 
+## Mobius
+
+| Section | What it holds | Explained in |
+| --- | --- | --- |
+| **General** | How Mobius starts, the tray, the first day of the week, the clock, keeping the computer awake while Mobius works | This page |
+| **Appearance** | Theme, typography, layout, how conversations are shown | [Appearance](#appearance) |
+| **Notifications** | When Mobius may tell you something while you're in another window, quiet hours, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
+| **Keyboard** | Shortcuts, and the keys that work from any program | [Keyboard shortcuts](keyboard-shortcuts.md) |
+| **Launcher** | Its keys, cards, fallbacks, clipboard history, quicklinks, snippets, saved commands and aliases | [The launcher](launcher.md) |
+| **Conversations** | Saved conversations, and where they are kept | [Agent](../apps/assistant.md#agent) |
+| **Schedules** | Requests to Mobius at a time of day, the morning brief and check-ins | [Working with Mobius](working-with-mobius.md#schedules) |
+
+## Models and AI
+
+| Section | What it holds | Explained in |
+| --- | --- | --- |
+| **Models** | Which model does each job, listening and speaking, and models on this computer | [Models and gateways](models-and-gateways.md#a-model-for-each-job), [Voice](voice.md) |
+| **Gateways** | Plans you sign in to, API keys, local and custom servers, instructions | [Models and gateways](models-and-gateways.md#gateways) |
+| **Usage** | Tokens used and estimated cost by day, by model, service or app; CSV export | [Usage](#usage) below |
+| **Memory** | What Mobius remembers, with Forget | [Memory and Knowledge](memory-and-knowledge.md) |
+
+## Apps
+
+| Section | What it holds | Explained in |
+| --- | --- | --- |
+| **All apps** | One page for each app you added: its options, its accounts, and what Mobius may do in it | [Apps](../apps/README.md) |
+| **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |
+
+The accounts for **Mail**, **Calendar**, **Contacts** and **Messages** are on each app's page under **All apps**. Until you
+add the app, they have a section of their own.
+
 ## Connections
 
 | Section | What it holds | Explained in |
 | --- | --- | --- |
 | **Accounts** | Every account, one row each: Google and Microsoft accounts, mail, contacts, drives and chat, with Model Plans and Connectors in their own cards below. Which apps each is on for, which need you to sign in again, and Remove Account | [Accounts](#accounts) |
-| **Gateways** | Plans you sign in to, API keys, local and custom servers, instructions | [Models and gateways](models-and-gateways.md#gateways) |
+| **Sync** | Your Mobius server, your team, shared folders, and adding a computer | [Sync and teams](sync-and-teams.md) |
+| **Store** | Opens the Store | [Store](abilities.md) |
 
 ### Accounts
 
@@ -42,49 +74,18 @@ opens **Gateways** at that service. **Connectors** lists the connectors Mobius r
 
 While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account then shows **Sign in again**.
 
-## Mobius
+## Privacy and safety
 
 | Section | What it holds | Explained in |
 | --- | --- | --- |
-| **General** | Reopen the last conversation at start; keep the computer awake while Mobius works | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
-| **Appearance** | Theme, typography, layout, how conversations are shown | This page |
-| **Notifications** | When Mobius may tell you something while you're in another window, and sounds | [Privacy, safety and profiles](privacy-and-profiles.md#notifications) |
-| **Keyboard** | Shortcuts, and quick entry from anywhere | [Keyboard shortcuts](keyboard-shortcuts.md) |
-| **Conversations** | Saved conversations, and where they are kept | [Agent](../apps/assistant.md#agent) |
-| **Schedules** | Requests to Mobius at a time of day | [Working with Mobius](working-with-mobius.md#schedules) |
-
-## Models
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Models** | Which model does each job; models on this computer | [Models and gateways](models-and-gateways.md#a-model-for-each-job) |
-| **Voice** | Who listens when you dictate, and who reads replies aloud | [Voice](voice.md) |
-| **Usage** | Tokens used and estimated cost by day, by model, service or app; CSV export | [Usage](#usage) below |
-
-## Safety
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Approvals and safety** | The permission, what Mobius may do in each app, always-allowed actions, the activity log | [Working with Mobius](working-with-mobius.md#permission) |
-| **Memory** | What Mobius remembers, with Forget | [Memory and Knowledge](memory-and-knowledge.md) |
+| **Approvals and safety** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log | [Working with Mobius](working-with-mobius.md#permission) |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
-
-## Apps
-
-| Section | What it holds | Explained in |
-| --- | --- | --- |
-| **Browser** | Allowed sites, local addresses, bookmarks, history | [Browser](../apps/browse-and-find.md#browser) |
-| **Mail** | Mail accounts: add one with an app password, or remove one | [Mail](../apps/browse-and-find.md#mail) |
-| **Calendar** | Calendar accounts: subscribe to a link, connect iCloud, Fastmail or Nextcloud, or sign in to Google or Outlook | [Calendar](../apps/write-and-plan.md#calendar) |
-| **Contacts** | Contacts accounts: connect iCloud, Fastmail or Nextcloud address books with an app password, or remove one | This page |
-| **Messages** | Chat accounts: sign in to Slack, or remove a workspace | [Messages](../apps/browse-and-find.md#messages) |
-| **Store** | Opens the Store | [Store](abilities.md) |
 
 ## System
 
 | Section | What it holds | Explained in |
 | --- | --- | --- |
-| **Advanced** | Steps per request, letting other apps use Mobius over MCP, profiles | [Abilities](abilities.md#mobius-for-other-apps), [Privacy, safety and profiles](privacy-and-profiles.md#profiles) |
+| **Advanced** | Steps per request, letting other apps use Mobius over MCP, profiles, a backup file of your settings, and Reset to defaults | [Store](abilities.md#mobius-for-other-apps), [Privacy, safety and profiles](privacy-and-profiles.md#profiles) |
 | **About** | Software Update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
 ## Appearance

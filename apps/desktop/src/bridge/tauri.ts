@@ -661,7 +661,7 @@ export function createTauriBridge(): MobiusBridge {
       gitBase: (project, path) => call('code', 'gitBase', [project, path], () => ({ repo: false as const })),
       gitDiff: (project) => call('code', 'gitDiff', [project], () => ({ repo: false as const })),
       branches: (project) => call('code', 'branches', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
-      switchBranch: (project, name, create) => call('code', 'switchBranch', [project, name, create ?? false], () => ({ ok: false as const, message: 'Code is not available.' })),
+      switchBranch: (project, name, create, from) => call('code', 'switchBranch', [project, name, create ?? false, from ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
       history: (project, path, branch) => call('code', 'history', [project, path ?? null, branch ?? null], () => ({ repo: false as const })),
       blame: (project, path, text) => call('code', 'blame', [project, path, text], () => ({ ok: false as const, message: 'Code is not available.' })),
       showCommit: (project, id) => call('code', 'showCommit', [project, id], () => ({ ok: false as const, message: 'Code is not available.' })),

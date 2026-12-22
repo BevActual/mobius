@@ -12,6 +12,7 @@ Presentations, played as Keynote plays them.
   shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
   Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
+- **PowerPoint files:** **Open a PowerPoint file…** and **Export as PowerPoint (.pptx)**, in the Slides menu.
 - **Pictures:** add one with the toolbar's **Insert picture** button, or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
@@ -269,8 +270,8 @@ and fills in the album's hidden `.layers` folder.
 
 ## Canvas
 
-Canvas (called Paint before) is for painting and drawing in layers, and later for Photoshop-style editing. Photo stays the place for your
-library and for adjusting photos. The plan is in [docs/design/paint.md](../design/paint.md).
+Canvas (called Paint before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
+library and for adjusting photos.
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
@@ -378,7 +379,7 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
 
 ## Music
 
-A small studio for writing songs as notes.
+A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
@@ -399,7 +400,7 @@ A small studio for writing songs as notes.
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** is drawn dashed in indigo and unfilled until you keep it. Keep, Discard and Try another are in
+- **A part from Mobius** is drawn dashed and unfilled until you keep it. Keep, Discard and Try another are in
   the bar above the tracks. The panel on the right is always Mobius.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
@@ -676,8 +677,11 @@ A code editor for projects in your workspace.
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. **Rebase** on a branch (it asks
   once) makes the current branch's commits again after that branch's; its conflicts are settled the same way, one commit
   at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in View) lists
-  the branch's commits; one opens to its message and files, with **Revert** to undo it in a new commit. **Commits on**
-  lists what another branch has and this one does not, each with **Bring into** this branch (a cherry-pick). Amending or
+  the branch's latest 300 commits, with lines beside them that show where branches left and came back, and the branches
+  and tags on each. One opens to its message and files, with **Revert** to undo it in a new commit, **Switch to** a branch
+  on it, and **New branch here…** to start one from it. **Commits on** has **All branches** (the remotes' too, as last
+  fetched), or lists what one branch has and this one does not; **Bring into** makes such a commit's change on this branch
+  (a cherry-pick). Amending or
   rebasing commits you have already pushed makes the branch differ from the remote, and **Push** is then refused: Code
   never forces a push.
 - **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**
@@ -767,7 +771,9 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
   columns. When they don't fit, a **+** shows on the frame and the inspector says how many words are left:
   **Add pages for the rest** adds pages with a frame in their margins until they fit, and **Carry on in another
   frame…** threads them into a frame you pick.
-- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
+- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it. Double-click
+  one (or **Move in frame** in the inspector) to crop it: drag the picture inside its frame, scroll to zoom where the
+  pointer is, and see what is cut off faintly around it. Arrows nudge it, + and - zoom, Enter or Esc is done.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
 - **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame

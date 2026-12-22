@@ -2038,11 +2038,68 @@ test('inline blame shows who last changed the cursor\'s line, and a click opens 
   const commits = history.getByRole('list', { name: 'Commits that changed src/budget.js' });
   await expect(commits.getByRole('button', { name: /Say the unit|Start/ })).toHaveCount(2);
   await expect(history.getByRole('list', { name: /^Files in / })).toContainText('src/budget.js');
-  await history.getByRole('button', { name: 'Branch' }).click();
+  await history.getByRole('button', { name: 'Branch', exact: true }).click();
   await expect(history.getByRole('list', { name: 'Commits' }).getByRole('button', { name: /Another file/ })).toBeVisible();
   // The status line turns it off.
   await shell().locator('footer.code-status').getByRole('button', { name: 'Blame' }).click();
   await expect(blame).toHaveCount(0);
+});
+
+test('History draws how branches left and came back, and starts or switches a branch from a commit', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  const commit = (file: string, subject: string) => { fs.writeFileSync(path.join(project, file), `${subject}\n`); git('add', '-A'); git('commit', '-q', '-m', subject); };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  git('switch', '-q', '-c', 'rates');
+  commit('rates.txt', 'Read the rates');
+  commit('rates-cache.txt', 'Keep the rates a day');
+  git('switch', '-q', 'main');
+  commit('budget.txt', 'Round the budget');
+  git('merge', '-q', '--no-ff', '-m', 'Merge rates', 'rates');
+  git('tag', 'v1');
+  git('switch', '-q', '-c', 'invite', 'rates');
+  commit('invite.txt', 'Invite the team');
+  git('switch', '-q', 'main');
+  await start();
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
+  const history = shell().getByRole('region', { name: 'History' });
+  // This branch: the merge has two lines down, and what another branch did since is not here.
+  const here = history.getByRole('list', { name: 'Commits', exact: true });
+  await expect(here.locator(':scope > li')).toHaveCount(5);
+  await expect(here.locator(':scope > li').first()).toContainText('mainv1Merge rates');
+  await expect(here.locator(':scope > li').first().locator('.code-graph g')).toHaveCount(2);
+  // These commits share a second or two, yet the first of them is always last.
+  await expect(here.locator(':scope > li').last()).toContainText('Start');
+  // Every branch: a commit of another one can be brought in, or its branch switched to.
+  await history.getByRole('combobox', { name: 'Commits on' }).click();
+  await shell().getByRole('option', { name: 'All branches' }).click();
+  const all = history.getByRole('list', { name: 'Commits on all branches' });
+  await expect(all.locator(':scope > li')).toHaveCount(6);
+  await all.getByRole('button', { name: /Invite the team/ }).click();
+  await expect(all.getByRole('button', { name: 'Bring into main' })).toBeVisible();
+  await expect(all.getByRole('button', { name: 'Revert' })).toHaveCount(0);
+  await expect(all.locator('.code-graph')).toHaveCount(6);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-git-graph.png') });
+  // A merge opens to what it brought in, and can be reverted: it is on this branch.
+  await all.getByRole('button', { name: /Merge rates/ }).click();
+  await expect(all.getByRole('list', { name: /^Files in / })).toContainText('rates-cache.txt');
+  await expect(all.getByRole('button', { name: 'Revert' })).toBeVisible();
+  // A new branch from an older commit has that commit's files.
+  await all.getByRole('button', { name: /Round the budget/ }).click();
+  await all.getByRole('button', { name: 'New branch here…' }).click();
+  await all.getByRole('textbox', { name: 'New branch name' }).fill('budget-only');
+  await all.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(() => git('branch', '--show-current')).toBe('budget-only');
+  expect(fs.existsSync(path.join(project, 'rates.txt'))).toBe(false);
+  await expect(all.getByRole('button', { name: /budget-only.*Round the budget/ })).toBeVisible();
+  await all.getByRole('button', { name: /Invite the team/ }).click();
+  await all.getByRole('button', { name: 'Switch to invite' }).click();
+  await expect.poll(() => git('branch', '--show-current')).toBe('invite');
 });
 
 test('Ctrl+` opens the terminal in the project, output shows as it comes and stops with Ctrl+C, and file:line places open', async () => {

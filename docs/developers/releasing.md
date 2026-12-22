@@ -11,7 +11,7 @@ npm run package -- --version 0.2.0    # the same, as that version
 ```
 
 This builds the interface, the core and the shell, then runs Tauri's bundler. On Windows the result is
-`Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 15 MB, with the core (`mobius-cored.exe`) and
+`Mobius_<version>_x64-setup.exe`: a per-user NSIS installer of about 190 MB (most of it Chromium), with the core (`mobius-cored.exe`) and
 `mobius-inert-mcp.exe` (which the Claude Code and Copilot connections start) installed beside the app. Release-only settings are in `crates/mobius-shell/tauri.release.conf.json`.
 
 The Browser's tabs run on Chromium (CEF), packaged since 2026-12-07 (about 330 MB installed): `scripts/package.mjs` stages CEF's

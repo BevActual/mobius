@@ -3,7 +3,7 @@
 Andrew agreed this look on 22 November 2026 ("yea i think this all works"), after a round on the Design lead's
 canvas. It keeps Instrument's sizes, type and rules, and changes how the window is put together: every area is a
 calm, rounded panel on a darker frame, in the spirit of Linear, with Ableton's top bar and browser where the work
-needs them. Where this page and [rules](rules.md) or [Instrument](../design/instrument.md) disagree, this page wins.
+needs them. Where this page and [rules](design-rules.md) or [Instrument](../design/instrument.md) disagree, this page wins.
 
 The mocks are in `panel-look/` (source `refined2.html` and `refined2.css`, open with `?s=mail|music|browser|settings`
 and `&t=dark|light`). They use the real apps' content as it is on main, so every feature shown exists or is listed

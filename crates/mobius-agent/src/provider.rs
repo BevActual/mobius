@@ -106,6 +106,12 @@ pub trait Provider: Send + Sync {
         let _ = on_call;
         self.complete(request, on_text)
     }
+
+    /// How many tokens this model holds, when its server is one that says so. Asks the server, so not for a hot path.
+    fn window(&self, model: &str) -> Option<usize> {
+        let _ = model;
+        None
+    }
 }
 
 /// A provider that replays a fixed script and records what it was asked. For tests.

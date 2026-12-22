@@ -24,7 +24,7 @@ and `reading/` to see every place below in a working app.
 | Step | Where |
 | --- | --- |
 | Add the id to `AppId` and an entry to `APPS` with its name, group and the other words it is found by (`also`) | `apps/desktop/src/apps.ts` |
-| Leave it out of `DEFAULT_APPS`: a new app is added from Abilities. Add it to `COMPACT_APPS` if it is a pro app | `apps/desktop/src/apps.ts` |
+| Leave it out of `DEFAULT_APPS`: a new app is added from Store. Add it to `COMPACT_APPS` if it is a pro app | `apps/desktop/src/apps.ts` |
 | Its page and its sidebar, in one file named after the app | `apps/desktop/src/<App>.tsx` and `<app>.css` |
 | Open it from `App.tsx`: the `in<App>` flag, the sidebar, the page in the content switch, and the window title and subtitle | `apps/desktop/src/App.tsx` |
 | Its icon, drawn on the 20 px grid like the others | `ICONS` in `apps/desktop/src/Rail.tsx` |
@@ -73,5 +73,5 @@ that place, so check each.
 
 ## Not built yet
 
-- The "early" label the build plan asks for on a new app in Abilities does not exist in the code yet. The first new
+- The "early" label the build plan asks for on a new app in Store does not exist in the code yet. The first new
   app adds it to `AppInfo` in `apps.ts` and shows it in the hub (`AppHub.tsx`).

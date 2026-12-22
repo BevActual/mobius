@@ -328,3 +328,55 @@ test('a picture is cropped in its frame: zoomed in, the part that shows moved, k
   await expect.poll(() => { const it = saved().pages[0]!.items[1] as Item & { zoom?: number; focus?: unknown }; return [it.zoom, it.focus]; }).toEqual([undefined, undefined]);
   await expect(img).toHaveCSS('transform', 'none');
 });
+
+test('a picture is moved by hand in its frame: dragged, zoomed by the wheel and keys, each kept and undone, the frame staying put', async () => {
+  // Twice as wide as it is tall, light to dark: there is something to see move.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="#cfe3f5"/><circle cx="200" cy="200" r="120" fill="#f0a13a"/><path d="M400 400 600 120 800 400z" fill="#3b7a57"/></svg>';
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, pages: [{ items: [...FLYER.pages[0]!.items, { id: 'p1', kind: 'picture', x: 60, y: 100, w: 80, h: 60 }] }] }));
+  await start();
+  const kept = () => saved().pages[0]!.items[1] as Item & { zoom?: number; focus?: { x: number; y: number } };
+  const frame = page(1).locator('[data-item="p1"]');
+  // A drawing is put in as a picture, so it is still there when the publication is opened again.
+  await frame.click();
+  const choosing = shell().waitForEvent('filechooser');
+  await shell().getByRole('button', { name: 'Choose a picture…' }).click();
+  await (await choosing).setFiles({ name: 'hill.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
+  await expect(frame.locator('img.pub-picture')).toHaveAttribute('src', /^data:image\/png/);
+  await expect.poll(() => (kept() as { src?: string }).src).toBe('Flyer%20files/hill.png');
+  await frame.dblclick();
+  await expect(frame).toHaveAttribute('data-cropping', 'true');
+  await expect(frame.locator('.pub-crop-ghost')).toBeVisible();
+  // Dragged right by a tenth of the frame: 8 mm of the 40 there are to spare.
+  const box = (await frame.boundingBox())!;
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.move(mid.x, mid.y);
+  await shell().mouse.down();
+  await shell().mouse.move(mid.x + box.width / 10, mid.y, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => kept().focus?.x).toBeCloseTo(0.3, 1);
+  expect([kept().x, kept().y, kept().w, kept().h]).toEqual([60, 100, 80, 60]);
+  // The wheel zooms, and does not scroll the desk.
+  const top = await shell().locator('.pub-desk').evaluate((e) => e.scrollTop);
+  await shell().mouse.wheel(0, -300);
+  await expect.poll(() => kept().zoom ?? 1).toBeGreaterThan(1.5);
+  expect(await shell().locator('.pub-desk').evaluate((e) => e.scrollTop)).toBe(top);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'publish-crop-drag.png') });
+  const zoom = kept().zoom!;
+  await shell().keyboard.press('-');
+  await expect.poll(() => kept().zoom ?? 1).toBeLessThan(zoom);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => kept().zoom).toBe(zoom);
+  // Done: the next drag moves the frame again.
+  await shell().keyboard.press('Enter');
+  await expect(frame).not.toHaveAttribute('data-cropping', 'true');
+  await shell().mouse.down();
+  await shell().mouse.move(mid.x, mid.y + 40, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => kept().y).toBeGreaterThan(105);
+  expect(kept().zoom).toBe(zoom);
+  // From the inspector too, and Esc is done.
+  await shell().getByRole('group', { name: 'Crop' }).getByRole('button', { name: 'Move in frame' }).click();
+  await expect(frame).toHaveAttribute('data-cropping', 'true');
+  await shell().keyboard.press('Escape');
+  await expect(frame).not.toHaveAttribute('data-cropping', 'true');
+});

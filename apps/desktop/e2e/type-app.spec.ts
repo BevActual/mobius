@@ -111,7 +111,7 @@ test('a glyph is drawn with the pen, points are nudged, and the test line is set
   await shell().keyboard.press('Shift+ArrowLeft');
   await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.contours[0]![0]).toEqual([70, 0]);
   // Undo puts it back.
-  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await shell().keyboard.press('Control+z');
   await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.contours[0]![0]).toEqual([80, 0]);
   // The side bearing is set beside the glyph.
   await view().getByRole('spinbutton', { name: 'Right side' }).fill('100');

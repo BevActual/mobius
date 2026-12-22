@@ -15,7 +15,7 @@ the lesson's card, and the bold lead-ins of its list (`- **Smart lists**: …`) 
 
 - Start every page and app section with one sentence that says what it is for.
 - Name each thing an app can do as a bold lead-in on a list item, so it shows as a capability.
-- Name an app's section exactly as the app is named in the app (Knowledge, Music, Abilities), or Learn cannot match it.
+- Name an app's section exactly as the app is named in the app (Knowledge, Music, Store), or Learn cannot match it.
 - Pictures are left out in Learn (the app is beside it), tables become lists, and links between pages read as words.
 
 `apps/desktop/src/learn.test.ts` reads the real pages and **fails** when an app in the app list has no section, so a new or
@@ -29,7 +29,7 @@ from its section's index; a page nothing links to doesn't exist for readers.
 | Section | Folder | Holds | Reader |
 | --- | --- | --- | --- |
 | Getting started | `getting-started/` | Install, first run, the tour. Kept short: a new person reads all of it. | New users |
-| User guide | `guide/` | Things that work across apps: modes and review, Abilities, models, voice, memory, privacy, settings, shortcuts. One subject per page. | Users |
+| User guide | `guide/` | Things that work across apps: modes and review, the launcher, Store, sync and teams, models, voice, memory, privacy, settings, shortcuts. One subject per page. | Users |
 | Apps | `apps/` | One page per app-hub group, one section per app. | Users |
 | Developers | `developers/` | Setup, architecture, testing, releasing, tools for working on Mobius. | Contributors |
 | Decisions | `adr/` | Architecture decision records, numbered, never rewritten. | Contributors |
@@ -83,10 +83,10 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 - **The product's name:** **Mobius Workspace** where the full name helps a newcomer (the README title, the docs home,
   the installer and store listings). Everywhere else, and always for the agent, it is **Mobius**.
 - **Things in the app:** the names people see, in bold the first time on a page: **Music** (not Studio), **Knowledge**
-  (not Wiki), **Abilities** (not Extensions), **Agents** (not Bots), **Gateways** (not Providers), **Home** (the rail's name for the Agent
+  (not Wiki), **Store** (not Abilities or Extensions), **Agents** (not Bots), **Gateways** (not Providers), **Home** (the name people see for the Agent
   app; its section heading stays `## Agent` so Learn can find it). Code names appear only
   in `developers/` and `adr/`, in `code` style.
-- **Menu paths:** with `›`, in bold: **Settings › Models › Defaults**.
+- **Menu paths:** with `›`, in bold: **Settings › Models › Capabilities**.
 - **Keys:** as written on a Windows keyboard: Ctrl+K, Shift+Tab, Esc.
 
 ## Style
@@ -108,7 +108,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
   show the app's own window, without the Mobius panel, at 1440×900 and 2× scale.
 - **Retake them with one command:** `npm run readme-shots` in `apps/desktop` opens the preview with its sample data and
   takes every app in light and dark (`npm run readme-shots -- music tasks` takes only those). Look at each picture before
-  committing it. An app that should open on something (Mail on a message, Views on a view) is set up in the script's
+  committing it. An app that should open on something (Mail on a message, Dashboards on a dashboard) is set up in the script's
   `THEN` list.
 - **The banner** at the top of the README is drawn from `docs/readme/source/banner.html`; change the words there and
   run `node docs/readme/source/render.mjs` for the light and dark pictures.
@@ -122,7 +122,7 @@ Headings are sentence case. Keep to `##` and `###`; deeper headings mean the pag
 
 ## Checking a docs change
 
-- Every relative link and `#anchor` resolves. GitHub's preview of the pull request shows broken images and links.
+- Every relative link and `#anchor` resolves. `apps/desktop/src/docs-links.test.ts` checks this with the other unit tests.
 - The page reads correctly against the app as it is on the branch.
 - New pages are linked from the docs home or their section index.
 - The lesson reads well in the Guide: open Help › Mobius Guide on the branch and find it.

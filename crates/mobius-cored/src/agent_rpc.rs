@@ -193,6 +193,10 @@ pub struct Agent {
     next_outbound: u64,
     claude: ClaudeSetup,
     windows: KnownWindows,
+    /// Counts the model setups, so an answer about an earlier one is told apart.
+    setup: u64,
+    /// The model's server was asked how much it holds, for this setup.
+    window_asked: bool,
     /// The context window the current model is planned for, when known.
     window: Option<usize>,
     /// The instructions every turn starts from; a turn's own (a bot's, what Mobius remembers) are added after them.
@@ -289,6 +293,10 @@ impl Provider for Metered {
         completion.usage = Some(usage);
         Ok(completion)
     }
+
+    fn window(&self, model: &str) -> Option<usize> {
+        self.inner.window(model)
+    }
 }
 
 /// Antigravity answers in the Mobius panel as its own agent. Google's terms do not allow using it as a model inside
@@ -350,7 +358,7 @@ fn host_error(error: &HostError) -> ExtensionError {
 impl Agent {
     pub fn new(inbox: SyncSender<Inbox>, store: Box<dyn ConversationStore>) -> Result<Self, mobius_core::model::ModelError> {
         let principal = Principal::new(PrincipalKind::Agent, "mobius-agent")?;
-        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
+        Ok(Agent { host: Host::with_store(principal, store, Box::new(mobius_core::core::system_clock())), provider: None, fallback: None, quick: None, quick_turns: VecDeque::new(), model: None, max_steps: DEFAULT_MAX_STEPS, inbox, queued: Vec::new(), outbound: HashMap::new(), next_outbound: 1, claude: ClaudeSetup::default(), windows: KnownWindows::default(), setup: 0, window_asked: false, window: None, base_system: String::new(), asking: crate::ask_each::Running::default() })
     }
 
     pub fn set_claude(&mut self, claude: ClaudeSetup) {
@@ -473,6 +481,13 @@ impl Agent {
                             }),
                         ));
                     }
+                    // Nothing known about how much the model holds: its server is asked once it has answered, so the
+                    // reply waits for nothing and the model is loaded by then.
+                    let ask_window = match (&self.provider, &self.model) {
+                        (Some(provider), Some(model)) if self.window.is_none() && !self.window_asked => Some((provider.clone(), model.clone(), self.setup)),
+                        _ => None,
+                    };
+                    self.window_asked |= ask_window.is_some();
                     let conversation = self.host.conversation_of(turn_id).unwrap_or_default().to_owned();
                     std::thread::spawn(move || {
                         let streaming = inbox.clone();
@@ -513,6 +528,11 @@ impl Agent {
                             inbox.send(Inbox::Usage { turn_id, kind: "chat", usage: usage.clone() }).ok();
                         }
                         inbox.send(Inbox::ModelDone { turn_id, result }).ok();
+                        if let Some((provider, model, setup)) = ask_window
+                            && let Ok(Some(tokens)) = catch_unwind(AssertUnwindSafe(|| provider.window(&model)))
+                        {
+                            inbox.send(Inbox::Window { setup, tokens }).ok();
+                        }
                     });
                 }
             }
@@ -596,6 +616,14 @@ impl Agent {
         Ok(json!({ "job": answer_job, "at_once": at_once }))
     }
 
+    /// The model's server said how much it holds: plan for that from the next request on.
+    pub fn on_window(&mut self, setup: u64, tokens: usize) {
+        if setup == self.setup && self.window.is_none() {
+            self.window = Some(tokens);
+            self.host.set_context_window(self.window);
+        }
+    }
+
     fn configure(&mut self, params: Option<&Value>) -> Result<Value, ExtensionError> {
         let params: ConfigureParams = params_as(params)?;
         let model = params.model.trim();
@@ -639,6 +667,8 @@ impl Agent {
         self.quick = quick;
         self.model = Some(model.to_owned());
         self.max_steps = max_steps;
+        self.setup += 1;
+        self.window_asked = false;
         self.window = window;
         self.host.set_context_window(window);
         let system = format!("{system}\n\n{TRUST_MARKS}\n\n{READ_BACK}");

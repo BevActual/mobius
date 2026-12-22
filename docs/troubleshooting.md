@@ -5,8 +5,9 @@ with what you did, what you expected and what happened.
 
 ## Installing
 
-**Windows says "Windows protected your PC".** Early installers aren't signed yet. Choose **More info**, check the file
-came from the [releases page](https://github.com/BevActual/mobius/releases), then **Run anyway**. See
+**Windows says "Windows protected your PC".** Windows can warn about a new version until enough people
+have installed it. Choose **More info**, check that the publisher is Andrew Bevington and the file came from the
+[releases page](https://github.com/BevActual/mobius/releases), then **Run anyway**. See
 [Install Mobius](getting-started/install.md#windows-protected-your-pc).
 
 ## Models
@@ -15,7 +16,7 @@ came from the [releases page](https://github.com/BevActual/mobius/releases), the
 
 1. Open **Settings › Gateways** and check the service you use is signed in or has a key.
 2. For a model on this computer, check **Settings › Models › This computer › Running now**.
-3. Set a **Second model** in **Settings › Models › Defaults**, so Mobius has somewhere to turn when the first is busy or
+3. Set a **Second model** in **Settings › Models › Capabilities**, so Mobius has somewhere to turn when the first is busy or
    down.
 
 **A local model is slow or won't start.** Choose a smaller model, or lower **Context size**: both need to fit in your
