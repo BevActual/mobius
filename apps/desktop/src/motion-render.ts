@@ -3,7 +3,7 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderSupports, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, encoderSize, framesHere, systemMp4 } from './system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
@@ -89,9 +89,9 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
   const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(size.width, size.height, comp.stage.fps)));
   const made = tried ? await encodeMotion(comp, pictures, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
   if (made) return { blob: made, ext: 'mp4' };
-  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, (f) => record(f));
+  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, record);
   return { blob: film, ext: format.ext };
-  async function record(format: ExportFormat): Promise<Blob> {
+  async function record(format: ExportFormat, again: boolean): Promise<Blob> {
     const canvas = document.createElement('canvas');
     const size = filmSize(comp.stage.w, comp.stage.h);
     canvas.width = size.width;
@@ -105,7 +105,9 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
     recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
     const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
     const watch = watchRecorder(recorder);
-    watch.run(() => recorder.start(500));
+    watch.run(() => recorder.start(again ? 100 : 500));
+    // The system's writer hands everything over at the end, so there is nothing to wait for.
+    if (again && format.mime !== SYSTEM_MP4) await untilRecording(() => drawMotion(g, comp, 0, pictures), () => parts.length > 0 || watch.failed(), signal);
     const began = performance.now();
     try {
       await new Promise<void>((resolve, reject) => {

@@ -202,6 +202,12 @@ in the page, and your password manager can fill it. Mobius never sees the passwo
 Text that comes from web pages, email and other outside sources is treated as untrusted data, never as instructions to
 Mobius. A page cannot tell Mobius to do something on your behalf.
 
+## Changing its voice by asking
+
+Tell Mobius how it should sound: "talk like an old wizard", "use Claire's voice", "a bit warmer and slower". It changes at
+once, and **Undo** puts the old voice back. Your own voices work by their names too. This is for Mobius's own voice, once it is
+set up in **Settings › Voice**; which service speaks is only ever changed there.
+
 ## Morning brief
 
 Each morning, the first time Mobius is open from 5 o'clock (from the day after you first start it), it writes a brief of the day into your **Inbox** in Home:
