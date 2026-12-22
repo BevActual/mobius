@@ -25,7 +25,7 @@ import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
 import { EmptyState } from './EmptyState';
-import { PagePreview } from './Starts';
+import { PagePreview } from './StartChoices';
 import { DOC_STARTS } from './starts';
 import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';

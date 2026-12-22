@@ -1,5 +1,5 @@
 import { EmptyState } from './EmptyState';
-import { PagePreview } from './Starts';
+import { PagePreview } from './StartChoices';
 import { NOTE_STARTS } from './starts';
 import { notePlace, placeOf } from './doc-places';
 import { openWebLink } from './web-link';

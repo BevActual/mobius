@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { APP_ICONS } from './Rail';
-import { Starts, type Start } from './Starts';
+import { Starts, type Start } from './StartChoices';
 import { KeyCaps } from './ui/Tooltip';
 
 export interface EmptyStateProps {
