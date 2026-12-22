@@ -455,7 +455,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setProblem(null);
     if (pictures.length === 0 && context.length === 0 && voiceWords(draft, dictated.current)) return;
     if (!background) onAsked?.(dictated.current);
-    const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
+    const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.reduce((n, c) => n + c.text.length, 0), modeInfo.id, lastModel === undefined ? undefined : lastModel === quickName ? 'quick' : 'chat');
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
     const options = { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
