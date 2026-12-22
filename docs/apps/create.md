@@ -676,8 +676,11 @@ A code editor for projects in your workspace.
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. **Rebase** on a branch (it asks
   once) makes the current branch's commits again after that branch's; its conflicts are settled the same way, one commit
   at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in View) lists
-  the branch's commits; one opens to its message and files, with **Revert** to undo it in a new commit. **Commits on**
-  lists what another branch has and this one does not, each with **Bring into** this branch (a cherry-pick). Amending or
+  the branch's latest 300 commits, with lines beside them that show where branches left and came back, and the branches
+  and tags on each. One opens to its message and files, with **Revert** to undo it in a new commit, **Switch to** a branch
+  on it, and **New branch here…** to start one from it. **Commits on** has **All branches** (the remotes' too, as last
+  fetched), or lists what one branch has and this one does not; **Bring into** makes such a commit's change on this branch
+  (a cherry-pick). Amending or
   rebasing commits you have already pushed makes the branch differ from the remote, and **Push** is then refused: Code
   never forces a push.
 - **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**

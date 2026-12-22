@@ -837,7 +837,18 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-side .code-git-note { margin: 0; padding: 0 var(--sp-2) var(--sp-2); font-size: var(--fs-xs); color: var(--muted); }
 .code-page .code-compare-change { align-items: center; gap: var(--sp-2); }
 .code-page .code-compare-staged { font-size: var(--fs-xs); color: var(--muted); }
-.code-panel .code-commit-do { margin: 0 var(--sp-3) var(--sp-1); }
+.code-panel .code-commit-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin: 0 var(--sp-3) var(--sp-1); }
+.code-panel .code-commit-do form { display: flex; gap: var(--sp-1); }
+.code-panel .code-commit-do input { width: 220px; }
+/* The lines that join commits: one svg per commit, as tall as it is when opened, so they never break. */
+.code-panel li[data-graph] { position: relative; }
+.code-panel li[data-graph] .code-commit { box-sizing: border-box; height: 26px; padding-left: var(--sp-1); }
+.code-panel li[data-graph] .code-commit-open { padding-left: var(--sp-1); }
+.code-panel .code-graph { position: absolute; top: 0; left: var(--sp-2); height: 100%; overflow: hidden; pointer-events: none; fill: none; stroke-width: 1.5; }
+.code-panel .code-commit-ref { flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sp-1); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-xs); }
+.code-panel .code-commit-ref[data-kind="branch"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.code-panel .code-commit-ref[data-here] { font-weight: 600; border-color: var(--ink); color: var(--ink); }
+.code-panel .code-commit-ref[data-kind="tag"] { border-style: dotted; }
 .code-side .code-git-rebase { right: calc(var(--sp-2) + 52px); display: grid; place-items: center; width: 22px; padding: 0; }
 .code-side .code-git-rebase svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 

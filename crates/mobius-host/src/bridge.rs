@@ -6414,12 +6414,16 @@ impl Bridge {
             // The person's own choices, from Code's Changes: switch or start a branch, put a file back. The files that
             // change are read again by every app, as for any change on disk.
             "switchBranch" => match (text(0), text(1)) {
-                (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| crate::code_git::switch(&dir, name, args.get(2).and_then(Value::as_bool).unwrap_or(false))).inspect(|_| {
+                (Some(p), Some(name)) => code.project_dir(p).and_then(|dir| match text(3) {
+                    // A new branch at a commit picked in History.
+                    Some(id) => crate::code_git::switch_new_at(&dir, name, id),
+                    None => crate::code_git::switch(&dir, name, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+                }).inspect(|_| {
                     (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
                 }),
                 _ => Err("a project and a branch are needed".to_owned()),
             },
-            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 100, text(1), text(2))),
+            "history" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| crate::code_git::history(&dir, 300, text(1), text(2))),
             // Who last changed each line of a file, as it is typed now.
             "blame" => match (text(0), text(1), text(2)) {
                 (Some(p), Some(f), Some(t)) => code.project_dir(p).and_then(|dir| crate::code_git::blame(&dir, f, t)),
