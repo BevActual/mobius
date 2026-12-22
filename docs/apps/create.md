@@ -182,7 +182,7 @@ Your pictures, with edits you can always take back.
 
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
-  and the few that are always there: **Compare**, **Copy edits**, **Paste edits** and **Revert**. Over an album it has
+  and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
   **Add** and **Play slideshow**. With photos picked (Ctrl+click): **Compare**, **Rate**, **Move** and **Delete**, done to
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
@@ -194,8 +194,8 @@ Your pictures, with edits you can always take back.
 - The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. Over
   an open photo stand the way back to its album and **Show original**; its size, date, stars, keywords and edits show along
   the foot of the page.
-- While one photo is open the Albums panel steps aside so the picture has the room, on a neutral grey; it is back when
-  you go back to the album. **Ctrl+\\** shows it while editing, and it then stays shown for editing.
+- The albums stay at the left while a photo is open, on a neutral grey. **Ctrl+\** puts them away to give the photo the
+  room; put away while editing, they are still there when you go back to the album.
 - **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw

@@ -1359,13 +1359,15 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
     const album = photos.album ?? photos.albums[0]?.name;
     if (files.length && album) void photos.addFiles(album, files);
   };
+  const one = useOneBar();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;
   if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
   const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
   // One photo open is Photo's studio layout (docs/design/layout-families.md): the album list steps aside so the
   // picture has the room, and comes back with the album. Shown again here, it stays shown for editing.
-  const aside = listPanels.map((p) => ({ ...p, shown: false }));
+  // In the new look the left panel is there anyway, with what is open, so the albums stay in it.
+  const aside = one ? listPanels : listPanels.map((p) => ({ ...p, shown: false }));
   return <PanelLayout app="photo" mode="edit" panels={[...aside, filmstrip]}><PhotoView photos={photos} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
 }
 

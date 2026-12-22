@@ -857,7 +857,7 @@ test("Make a copy: a second version of the photo with edits of its own, beside i
   expect(JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments[0].warmth).toBe(40);
   await expect(shell().getByText(/2 of 2 · Copy 1/)).toBeVisible();
   // Its edits change alone: Revert on the copy leaves the photo's.
-  await runTool(shell(), 'Revert all edits');
+  await runTool(shell(), 'Revert to original');
   await expect.poll(() => JSON.parse(fs.readFileSync(copy1, 'utf8')).adjustments.length).toBe(0);
   expect(JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0].warmth).toBe(40);
   expect(fs.readdirSync(album()).filter((f) => f.endsWith('.png'))).toEqual(['coastline.png']);
@@ -889,7 +889,7 @@ test('Snapshots keep a look by name, kept in the edits, and a click puts it back
   expect(saved().snapshots[0].look.adjustments[0].warmth).toBe(40);
 
   // Another look, then the snapshot puts the first back; undo takes it away again.
-  await runTool(shell(), 'Revert all edits');
+  await runTool(shell(), 'Revert to original');
   await expect.poll(() => saved().adjustments.length).toBe(0);
   expect(saved().snapshots).toHaveLength(1);
   await expect(list.getByRole('button', { name: /^Warm hills/ })).not.toHaveAttribute('aria-current', 'true');
@@ -1260,10 +1260,10 @@ test('the bar follows what is open: five ways to edit a photo with their own too
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `photo-${name}.png`) });
   };
   await expect(tools().getByRole('radio')).toHaveText(['Adjust', 'Filters', 'Crop', 'Retouch', 'Fill']);
-  expect(await words()).toEqual(['Auto', 'Compare before and after', 'Copy edits', 'Paste edits', 'Revert all edits']);
+  expect(await words()).toEqual(['Auto', 'Compare before and after', 'Copy edits', 'Paste edits']);
   await expect(tools().getByRole('radio', { name: 'Adjust' })).toBeChecked();
   await edit('Crop');
-  await expect.poll(words).toEqual(['Rotate left', 'Flip', 'Compare before and after', 'Copy edits', 'Paste edits', 'Revert all edits']);
+  await expect.poll(words).toEqual(['Rotate left', 'Flip', 'Compare before and after', 'Copy edits', 'Paste edits']);
   await edit('Adjust');
   await shot('edit');
   await runTool(shell(), 'Take a snapshot');
@@ -1337,7 +1337,7 @@ test('colour labels mark photos with keys 6 to 9 and filter the grid; Find dupli
   await expect(grid.getByRole('button', { name: /^coastline/ })).toHaveCount(1);
 });
 
-test('one photo open has the room: the album list steps aside for editing, comes back with the album, and stays if shown again', async () => {
+test('one photo open keeps its albums at the left; put away while editing, they stay away there and are back with the album', async () => {
   await start();
   const albums = shell().locator('section.ui-panel[data-panel="list"]');
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
@@ -1345,28 +1345,28 @@ test('one photo open has the room: the album list steps aside for editing, comes
     await shell().getByRole('list', { name: 'Photos in Lisbon' }).getByRole('button', { name: /^coastline/ }).dblclick();
     await expect(photo).toBeVisible();
   };
-  // Editing: no album list, and the stage is a neutral grey, the same in red, green and blue.
-  await expect(albums).toBeHidden();
+  // Editing: the albums stay where they are, and the stage is a neutral grey, the same in red, green and blue.
+  await expect(albums).toBeVisible();
   const stage = await shell().locator('.photo-stage').evaluate((el) => getComputedStyle(el).backgroundColor);
   const [r, g, b] = stage.match(/\d+/g)!.map(Number);
   expect(r === g && g === b, stage).toBe(true);
-  // Back in the album the list is there again.
   await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
   await expect(albums).toBeVisible();
   await expect(albums.getByRole('button', { name: /Lisbon/ })).toBeVisible();
-  // Opened again it is away again; shown while editing (Ctrl+\), it is kept for editing.
+  // Put away while editing (Ctrl+\) to give the photo the room, they stay away for editing only.
+  await open();
+  await shell().keyboard.press('Control+\\');
+  await expect(albums).toBeHidden();
+  await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+  await expect(albums).toBeVisible();
   await open();
   await expect(albums).toBeHidden();
-  await shell().keyboard.press('Control+\\');
-  await expect(albums).toBeVisible();
-  await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
-  await open();
-  await expect(albums).toBeVisible();
 });
 
-test('Ctrl+F goes to the search box, bringing the albums back when they have stepped aside', async () => {
+test('Ctrl+F goes to the search box, bringing the albums back when they are put away', async () => {
   await start();
   const search = shell().getByRole('searchbox', { name: 'Search albums' });
+  await shell().keyboard.press('Control+\\');
   await expect(search).toHaveCount(0);
   await shell().keyboard.press('Control+f');
   await expect(search).toBeFocused();

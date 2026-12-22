@@ -71,12 +71,13 @@ export function PhotoEditBar({ tab, onTab, auto, turn, comparing, onCompare, onC
     { label: 'Copy edits', title: 'Copy edits to paste on other photos (Ctrl+Shift+C)', icon: I.copy, run: onCopy },
     { label: 'Paste edits', title: pasteTitle, icon: PHOTO_ICONS.paste, disabled: !onPaste, run: onPaste ?? nothing },
   ];
-  const revert: BarTool = { label: 'Revert all edits', icon: PHOTO_ICONS.revert, disabled: !onRevert, run: onRevert ?? nothing };
+  // Under the photo's name, in words: as an icon at the bar's end it read as a second Undo.
+  const revert: MenuEntry = { label: 'Revert to original', icon: PHOTO_ICONS.revert, disabled: !onRevert, separated: true, run: onRevert ?? nothing };
   const own = tab === 'adjust' ? [autoTool] : tab === 'crop' ? turns : [];
   const choose: MenuEntry = { label: 'Choose which edits to copy…', separated: true, run: onChooseCopy };
   return <>
-    <OneBarTools app="photo" modes={{ label: 'Edit', now: tab, items: EDITS, choose: (id) => onTab(id as EditTab) }} groups={[own, [compare], carry, [revert]]} name={[...make, choose]}
-      tools={[{ label: 'Edit', entries: [...EDITS.map((t) => ({ label: t.label, icon: PHOTO_ICONS[t.id], checked: tab === t.id, run: () => onTab(t.id) })), ...[autoTool, ...turns, compare, ...carry, revert].map(entry)] },
+    <OneBarTools app="photo" modes={{ label: 'Edit', now: tab, items: EDITS, choose: (id) => onTab(id as EditTab) }} groups={[own, [compare], carry]} name={[...make, choose, revert]}
+      tools={[{ label: 'Edit', entries: [...EDITS.map((t) => ({ label: t.label, icon: PHOTO_ICONS[t.id], checked: tab === t.id, run: () => onTab(t.id) })), ...[autoTool, ...turns, compare, ...carry].map(entry)] },
         { label: 'Photo', entries: [{ label: 'Export…', icon: I.share, disabled: !onExport, run: onExport ?? nothing }] }]} />
     <ExportTool name="Export a copy" exportAs={exportAs} busy={false} run={onExport} />
   </>;
