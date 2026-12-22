@@ -67,6 +67,14 @@ and a chat your chat model is in stays with it. If the quick model needs more th
 chat model takes over and the chat says so. It needs a quick model, so it is off until you choose one; the menu links to the setting.
 App modes such as Triage always use the chat model. Each reply names the model that wrote it, under the reply.
 
+### A quick model on this computer
+
+**Quick model** also lists the models you have downloaded under **This computer**. Mobius runs the one you choose, starts
+it again each time Mobius opens, and leaves your chat model as it is. While it loads, or when a question is too long for
+it, your chat model answers. It stays in your graphics card's memory until you choose another quick model or stop it in
+**This computer**. Checking a step under Auto stays with your chat model. Only one model runs on this computer at a time, so if
+your chat uses one too, both have to be the same one.
+
 ## What it costs
 
 **Settings › Usage** counts the tokens each model call uses and estimates what it cost, by day and by model, service or

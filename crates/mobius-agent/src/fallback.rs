@@ -39,11 +39,22 @@ pub struct FallbackProvider {
     second: Arc<dyn Provider>,
     second_model: String,
     on_switch: OnSwitch,
+    /// The first is the model for quick jobs: a request too large for it, or one it refuses, goes to the second too.
+    quick: bool,
+    /// Ask the first not to reason, when the request says nothing about it.
+    first_answers_at_once: bool,
 }
 
 impl FallbackProvider {
     pub fn new(first: Arc<dyn Provider>, second: Arc<dyn Provider>, second_model: impl Into<String>, on_switch: OnSwitch) -> Self {
-        FallbackProvider { first, second, second_model: second_model.into(), on_switch }
+        FallbackProvider { first, second, second_model: second_model.into(), on_switch, quick: false, first_answers_at_once: false }
+    }
+
+    /// The model for quick jobs, with the chat model behind it. The chat model may hold far more than the quick one, so
+    /// a request the quick one refuses as too large is the chat model's to answer. `here` is a model on this computer,
+    /// which is asked not to reason: a small one can think for minutes about a short question.
+    pub fn quick(quick: Arc<dyn Provider>, chat: Arc<dyn Provider>, chat_model: impl Into<String>, here: bool) -> Self {
+        FallbackProvider { quick: true, first_answers_at_once: here, ..Self::new(quick, chat, chat_model, Box::new(|_, _| {})) }
     }
 }
 
@@ -55,8 +66,12 @@ impl Provider for FallbackProvider {
     /// Never switches once a call was given early either: it may have run, and the second model would do it again.
     fn complete_with_calls(&self, request: &ChatRequest, on_text: &mut dyn FnMut(&str) -> bool, on_call: &mut dyn FnMut(&ToolCall)) -> Result<Completion, ProviderError> {
         let spoke = AtomicBool::new(false);
+        let mut asked = std::borrow::Cow::Borrowed(request);
+        if self.first_answers_at_once && request.effort.is_none() {
+            asked.to_mut().effort = Some(crate::provider::NO_REASONING.to_owned());
+        }
         let first = self.first.complete_with_calls(
-            request,
+            &asked,
             &mut |text| {
                 if !text.is_empty() {
                     spoke.store(true, Ordering::SeqCst);
@@ -72,7 +87,8 @@ impl Provider for FallbackProvider {
             Ok(done) => return Ok(done),
             Err(error) => error,
         };
-        if spoke.load(Ordering::SeqCst) || !should_fall_back(&error) {
+        let refused = self.quick && matches!(error, ProviderError::Http { status: 400 | 413, .. });
+        if spoke.load(Ordering::SeqCst) || !(refused || should_fall_back(&error)) {
             return Err(error);
         }
         (self.on_switch)(&self.second_model, &summary(&error));

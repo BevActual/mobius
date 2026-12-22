@@ -332,7 +332,7 @@ export function ModelSection({ subpage, highlight, settings, onSaveSettings, pre
       <Row path={rowPath('model', subpage, 'second-model')} title="Second model" description="Asked when the first is busy, down or cannot be reached. Mobius says when it answers instead." highlight={highlight === 'second-model'}>
         <FallbackPopUp baseUrl={settings.fallbackBaseUrl ?? ''} model={settings.fallbackModel ?? ''} />
       </Row>
-      <Row path={rowPath('model', subpage, 'quick-model')} title="Quick model" description="For quick jobs, like checking a step in Auto before it runs. A small, fast model fits. Same as chat uses the chat model." highlight={highlight === 'quick-model'}>
+      <Row path={rowPath('model', subpage, 'quick-model')} title="Quick model" description="For quick jobs, like checking a step in Auto before it runs. A small, fast model fits. One on this computer answers quick questions for free and stays loaded; your chat model still checks steps." highlight={highlight === 'quick-model'}>
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
