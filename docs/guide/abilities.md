@@ -1,7 +1,7 @@
 # Store
 
-**Store** (it was called Abilities) is the one place to add things to Mobius: apps, skills, connectors and plugins.
-It is a place, like Settings, not an app: open it from **Go › Store…** or the launcher (Ctrl+K, then type "Store").
+**Store** (it was called Abilities) is the one place to add things to Mobius: apps, skills and connectors.
+It is a place, like Settings, not an app: open it from **File › Store…** or the launcher (Ctrl+K, then type "Store").
 Mobius stays closed there, except beside a skill you are editing.
 
 (Browser add-ons are a separate thing and are still called *extensions*.)
@@ -15,7 +15,7 @@ A new install starts with the everyday apps, **Notes, Tasks, Calendar, Mail, Doc
 apps, which are always there.
 
 **Store › Apps** shows every app as a card, grouped by what it is for: its icon, its name and one line on what it does.
-An app you have says **Added**, with **Open**. **Remove** in its **⋯** menu (or a right-click) takes it off the Go menu,
+An app you have says **Added**, with **Open**. **Remove** in its **⋯** menu (or a right-click) takes it off
 the launcher and All apps, but **keeps its files**. **Undo** puts it straight back. An app you don't have yet has
 **Add**.
 
@@ -39,6 +39,7 @@ A skill is a short, named set of steps Mobius follows when you ask for it, kept 
 - **Install a skill…** in the toolbar adds a `SKILL.md` someone shared. Before it is added you see what it is
   for, its steps and what it says it will use. Nothing in it runs until you ask for it, and each tool still asks as your
   settings say.
+- **From other agents…** in the toolbar brings in skills you already have in Claude Code, Codex or Hermes on this computer.
 
 ## Connectors (MCP)
 
@@ -102,7 +103,9 @@ and edit files; each change is checkpointed, so it can be undone.
 
 ## Plugins
 
-Plugins are not available yet. They will get their own place in Store when they are.
+Plugins for Mobius itself are not available yet. They will get their own place in Store when they are. (Music plays
+instrument and effect plug-ins of its own: see [Music](../apps/create.md#music). The Browser takes Chrome extensions: see
+[Browser](../apps/browse-and-find.md#browser).)
 
 ## Updates
 

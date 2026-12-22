@@ -5,16 +5,17 @@ Mobius runs on **64-bit Windows 10 and 11**. A macOS build is compiled in CI but
 ## Download
 
 1. Open the [latest release](https://github.com/BevActual/mobius/releases/latest) on GitHub.
-2. Download `Mobius_<version>_x64-setup.exe` (about 10 MB).
+2. Download `Mobius_<version>_x64-setup.exe` (about 190 MB; most of it is the Chromium engine the Browser uses).
 3. Run it. Mobius installs for your Windows account only, so it does not need administrator rights.
 
 The installer puts the app and its core (`mobius-cored.exe`) side by side and adds Mobius to the Start menu.
 
 ### "Windows protected your PC"
 
-Until code signing is in place (see the [code signing policy](../CODE_SIGNING_POLICY.md)), early installers are not
-signed and Microsoft Defender SmartScreen may warn you. Choose **More info**, check that the file came from the
-BevActual/mobius releases page, then choose **Run anyway**.
+The installer is signed by Andrew Bevington, who makes Mobius (see the [code signing policy](../CODE_SIGNING_POLICY.md)).
+Microsoft Defender SmartScreen can still warn about a new version until enough people have installed it. Choose **More
+info**, check that the publisher is **Andrew Bevington** and that the file came from the BevActual/mobius releases page,
+then choose **Run anyway**. If it names another publisher, or none, don't run it.
 
 ## Updates
 
@@ -41,7 +42,7 @@ Everything stays on your computer, in the Mobius data folder:
 
 ## Uninstall
 
-Use **Settings › Apps › Installed apps** in Windows, find Mobius and choose **Uninstall**. The uninstaller offers to
+In Windows' own Settings, open **Apps › Installed apps**, find Mobius and choose **Uninstall**. The uninstaller offers to
 delete the application data as well. Leave that unticked to keep your data folder, so a reinstall brings your work back.
 
 ## Build from source

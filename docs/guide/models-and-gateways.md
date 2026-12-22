@@ -46,7 +46,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 
 ## A model for each job
 
-**Settings › Models › Defaults**:
+**Settings › Models › Capabilities**:
 
 | Row | What it is for |
 | --- | --- |
@@ -54,6 +54,7 @@ Mobius. If Hugging Face later stops accepting the sign-in, remove the key and si
 | **Second model** | Asked when the first is busy, down or cannot be reached. |
 | **Quick model** | Quick jobs, such as checking a step under the Auto permission before it runs, and short questions under **Best fit**. |
 | **Images** | Makes pictures for Photo, Design and Slides when you ask. Pictures are saved to Photo. |
+| **Hearing** | Lets Mobius describe sound, such as a song or a recording, with a model that can listen. Off until you choose one. |
 | **Listen** | Turns your speech into text when you dictate. See [Voice](voice.md). |
 | **Speak** | Reads replies aloud. See [Voice](voice.md). |
 | **Effort** | How hard a reasoning model is asked to think. Also in the message box. |

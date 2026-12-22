@@ -57,7 +57,7 @@ an [architecture decision record](docs/adr/README.md).
 ## Writing style
 
 The interface and the docs use plain words and full sentences, in the names people see in the app (Music, Knowledge,
-Abilities). Code comments say why, not what.
+Store). Code comments say why, not what.
 
 ## Driving the real app from an agent
 

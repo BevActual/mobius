@@ -1,0 +1,41 @@
+# The launcher
+
+The launcher is one box for finding, opening, doing and asking anything in Mobius.
+
+Press **Ctrl+K** in Mobius, or **Ctrl+Space** from any program. From another program it opens in its own small window;
+press Esc and you are back where you were.
+
+## What you can type
+
+- **A name.** Apps, notes, documents, mail, tasks, conversations, open pages, commands and settings all show as you type.
+- **A question.** **Ask Mobius** is always the first row.
+- **A sum, a unit or a time zone.** `12% of 340`, `5 km in miles` or `3pm PT in London` is answered as you type, on this
+  computer. Enter copies the answer.
+- **Words that match nothing.** The launcher offers to ask Mobius or search the web. Choose what it offers, and in what
+  order, in **Settings › Launcher › Fallbacks**.
+
+With nothing typed, it shows small cards (your next event, tasks due today, unread mail, model use), what waits for you,
+and your pinned apps. **All apps** is at the end of the pinned row.
+
+## Keys
+
+| Keys | What it does |
+| --- | --- |
+| Enter | Open the chosen row, or run it |
+| Shift+Enter | Show what else you can do with it |
+| Alt+Enter | Ask Mobius about it |
+| Ctrl+Enter | Hand what you typed to Mobius as a task, which runs in the background |
+| Tab (on an app) | Search in that app only |
+
+## Make it yours
+
+You make these in the launcher and manage them in **Settings › Launcher**:
+
+- **Quicklinks**: a web address under a short name, with the words you type after it put in.
+- **Snippets**: text you paste often, under a name.
+- **Saved commands**: a question you ask about selected text, kept under a name.
+- **Aliases and keys**: a short word or a key for an app, a place or a command.
+- **Clipboard history**: text you copied lately, anywhere on this computer. Type `clipboard`, or `cb`, to see it. It is
+  off until you turn it on, and is kept in memory only, so it is gone when Mobius quits.
+
+**Related:** [Keyboard shortcuts](keyboard-shortcuts.md) · [A tour of the workspace](../getting-started/tour.md)
