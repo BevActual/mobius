@@ -4,8 +4,9 @@ import { KOKORO_VOICES, MOBIUS_VOICE, NANO_BASE_VOICES, SPEAK_MOODS, SUPERTONIC_
 import { deviceText, localStatusText, megabytes } from './voice-status';
 import { RecordedVoice } from './RecordedVoice';
 import { VoiceTakes } from './VoiceTakes';
+import { ChangeVoice } from './ChangeVoice';
 import { voiceTakes } from './voice-takes';
-import { Fold, VoiceCards, type VoiceCard } from './VoicePicker';
+import { Fold, VoiceCards, voiceCards, type VoiceCard } from './VoicePicker';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
@@ -115,12 +116,12 @@ type Change = (change: Partial<PreferencesSettings>) => void;
 
 /** Keeps a voice just made under a name, and uses it. Making one can take a minute, so it joins the voices saved by
  * then, even if Settings was left meanwhile. */
-async function keepMade(onChange: Change, mine: readonly MyVoice[], made: string, called: string, effects: SpeakTune = {}): Promise<string> {
+async function keepMade(onChange: Change, mine: readonly MyVoice[], made: string, called: string, tune: SpeakTune = {}, speed = 1): Promise<string> {
   const now = (await window.mobius.preferences.get().catch(() => null))?.myVoices ?? mine;
   const short = called.slice(0, 36).replace(/\p{Cc}/gu, ' ').trim() || 'My voice';
   let kept = short;
   for (let n = 2; now.some((m) => m.name === kept); n++) kept = `${short} ${n}`;
-  onChange({ speakWith: 'device', speakVoice: made, speakTune: effects, speakSpeed: 1, myVoices: [...now.slice(-99), { name: kept, voice: made, tune: effects, speed: 1 }] });
+  onChange({ speakWith: 'device', speakVoice: made, speakTune: tune, speakSpeed: speed, myVoices: [...now.slice(-99), { name: kept, voice: made, tune, speed }] });
   return kept;
 }
 
@@ -449,6 +450,11 @@ function PickVoice({ preferences, own, status, onChange }: { preferences: Prefer
       {speech.state === 'failed' && <p className="srow-note" role="note">{speech.error}</p>}
       {before && own && !using && Object.keys(tune).length === 0 && (
         <button type="button" className="link-btn" onClick={() => { void onChange({ speakTune: before }); setBefore(null); }}>Put back my fine-tuning</button>
+      )}
+      {own && ready && (
+        <ChangeVoice key={voice} tune={tune} speed={preferences.speakSpeed} onHear={() => { void saving.current.then(() => speak('voice-preview', HELLO)); }}
+          onChange={(speakTune, speakSpeed) => { saving.current = Promise.resolve(onChange({ speakTune, speakSpeed })); }}
+          onKeep={(words) => keepMade(onChange, mine, voice, `${using?.name ?? voiceCards([], voice, true).find((c) => c.voice === voice)?.name ?? 'My voice'}, ${words}`, tune, preferences.speakSpeed)} />
       )}
       {own && using && <button type="button" className="link-btn" onClick={() => remove(using)}>Remove {using.name}</button>}
     </div>

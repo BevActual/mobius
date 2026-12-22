@@ -1957,6 +1957,8 @@ impl Bridge {
             ("voice", "warm") => Ok(self.warm_voice()),
             // Settings, Voice box: a voice from a description, as settings for the window to save (nothing is saved here).
             ("voice", "design") => Ok(crate::voice_design::design(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
+            // The voice in use, changed by saying so: its voice box and speed now, and the new ones back.
+            ("voice", "change") => Ok(crate::voice_design::change(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>(), &arg(1), arg(2).as_f64().unwrap_or(1.0))),
             // A new voice made from a description by the voice designer.
             ("voice", "make") => Ok(self.device_voice.make_voice(&arg(0).as_str().unwrap_or("").chars().take(400).collect::<String>())),
             // A voice from the person's own recording, and forgetting one made here.

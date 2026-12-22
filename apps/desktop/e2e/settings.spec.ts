@@ -680,6 +680,35 @@ test('a brand new voice from a description: three takes to hear, and only the on
   expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a2']);
 });
 
+test('a voice is changed by saying so, undone, and kept as a voice of its own with the first one as it was', async () => {
+  const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
+  const voice = (name: string) => page().getByRole('radio', { name, exact: true });
+  const box = () => page().getByRole('group', { name: 'Change this voice' });
+  await start([]);
+  // The models are 340 MB, so they are only said to be here; the change itself is the real one.
+  await shell().evaluate(() => { window.mobius.voice!.deviceStatus = (model) => Promise.resolve({ state: 'ready', model: model ?? 'nano', available: true, bytes: 1 }); });
+  await openSettings();
+  await go('Models', 'Speaking');
+  await voice('Miles').check();
+  const say = async (words: string) => {
+    await box().getByRole('textbox', { name: 'Say what to change' }).fill(words);
+    await box().getByRole('button', { name: 'Change', exact: true }).click();
+  };
+  await say('purple');
+  await expect(box().getByRole('alert')).toContainText('Try words like deeper');
+  await say('deeper and a bit slower');
+  await expect(box().getByText('Deeper, slower.')).toBeVisible();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:miles', speakTune: { pitch: -1.75 }, speakSpeed: 0.95 });
+  await box().getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(saved).toMatchObject({ speakTune: {}, speakSpeed: 1 });
+  await say('warmer');
+  await expect.poll(saved).toMatchObject({ speakTune: { warmth: 0.35 } });
+  await box().getByRole('button', { name: 'Keep as a new voice' }).click();
+  await expect(voice('Miles, warmer')).toBeChecked();
+  await voice('Miles').check();
+  await expect.poll(saved).toMatchObject({ speakVoice: 'nano:miles', speakTune: {}, myVoices: [{ name: 'Miles, warmer', voice: 'nano:miles', tune: { warmth: 0.35 }, speed: 1 }] });
+});
+
 test('search at the top of the sidebar finds settings by their old names too', async () => {
   await start([]);
   await openSettings();
