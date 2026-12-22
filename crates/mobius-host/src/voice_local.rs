@@ -1651,6 +1651,40 @@ mod tests {
         assert!(!old.exists() && !older.exists() && NANO_BEFORE.iter().all(|f| !models.join(f).exists()));
     }
 
+    /// `MOBIUS_VOICE_BEFORE`: program 0.5.1, `MOBIUS_NANO_BEFORE`: the folder of its files; and the programs and files of now.
+    #[test]
+    #[ignore = "needs both voice programs and their files"]
+    fn a_voice_speaks_from_its_earlier_files_and_then_from_the_new_ones() {
+        let from = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let (now, before) = (from("MOBIUS_NANO_FILES"), from("MOBIUS_NANO_BEFORE"));
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "http://127.0.0.1:9/".into(), Some(("p".into(), String::new())));
+        let models = dir.path().join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let old = dir.path().join(format!("mobius-voice-0.5.1{}", std::env::consts::EXE_SUFFIX));
+        std::fs::copy(from("MOBIUS_VOICE_BEFORE"), &old).unwrap();
+        for f in NANO_BEFORE {
+            std::fs::copy(Path::new(&before).join(f), models.join(f)).unwrap();
+        }
+        let (kept, new): (Vec<&File>, Vec<&File>) = NANO.iter().map(|l| &l.file).partition(|f| f.name.ends_with(".nanovoice") || f.name == "nano-tokenizer.json");
+        for f in kept {
+            std::fs::copy(Path::new(&now).join(f.name), voice.file_path(f)).unwrap();
+        }
+        voice.set_tune(&json!({ "mood": "calm", "pitch": -1.0 }));
+        let first = voice.speak("The earlier voice is still here.", NANO_VOICE, 1.0);
+        assert_eq!(first["ok"], true, "{first}");
+        assert_eq!(lock(&voice.running).as_ref().map(|r| r.program.clone()), Some(old.clone()));
+        std::fs::copy(from("MOBIUS_VOICE_PROGRAM"), voice.program_path()).unwrap();
+        for f in new {
+            std::fs::copy(Path::new(&now).join(f.name), voice.file_path(f)).unwrap();
+        }
+        voice.switch();
+        assert!(!old.exists() && lock(&voice.running).is_none());
+        let then = voice.speak("And now the new one speaks.", NANO_VOICE, 1.0);
+        assert_eq!(then["ok"], true, "{then}");
+        assert_eq!(lock(&voice.running).as_ref().map(|r| r.program.clone()), Some(voice.program_path()));
+    }
+
     #[test]
     fn an_earlier_program_is_not_asked_for_what_it_may_not_know() {
         let dir = tempfile::tempdir().unwrap();
