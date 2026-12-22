@@ -345,7 +345,7 @@ export const coreHistory = (app: AppHandle): Promise<string[]> => testHook<strin
 export const crashCore = (app: AppHandle): Promise<void> => testHook<void>(app, 'crashCore', []).then(() => undefined);
 
 /**
- * Starts the shell and drives it over the debugging port of its web view. There is no in-process `app` object: what a test
+ * Starts the shell and drives it over the debugging port of the engine that draws its window. There is no in-process `app` object: what a test
  * needs from the application goes through the `test` hooks of the bridge (see the helpers below).
  */
 /** A TCP port free right now, as the system gives it. */
@@ -360,15 +360,21 @@ export function freePort(): Promise<number> {
   });
 }
 
+/** Whether Chromium draws Mobius's window in this run: on Windows, unless the run or the test asks for the web view. */
+export const chromiumDrawsWindow = (env: Record<string, string | undefined> = {}): boolean => {
+  const engine = env.MOBIUS_UI_ENGINE || process.env.MOBIUS_UI_ENGINE;
+  return engine ? engine === 'cef' : process.platform === 'win32';
+};
+
 async function launchTauri(startUrl: string, userData: string, env: Record<string, string>): Promise<Launched> {
   const exe = path.resolve(root, '../../target/debug', process.platform === 'win32' ? 'mobius-shell.exe' : 'mobius-shell');
   // A port no one is using now: a web view of the test before can still be listening on its port for a moment, and
   // connecting there would drive that one as it closes.
-  // With MOBIUS_UI_ENGINE=cef Chromium draws the window too, and everything is on its one debugging port.
-  const chromiumWindow = (env.MOBIUS_UI_ENGINE ?? process.env.MOBIUS_UI_ENGINE) === 'cef';
+  // Chromium draws the window on Windows, as it does for a person, and everything is on its one debugging port.
+  // MOBIUS_UI_ENGINE=webview drives the system web view instead, which Mobius still ships as its fallback.
+  const chromiumWindow = chromiumDrawsWindow(env);
   const port = chromiumWindow && env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
-  // Chromium draws the window by default; the suite drives the web view unless a test or run asks for Chromium.
-  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : { MOBIUS_UI_ENGINE: 'webview' };
+  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_UI_ENGINE: 'cef', MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : { MOBIUS_UI_ENGINE: 'webview' };
   const child = spawn(exe, [], {
     env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=msSmartScreenProtection --safebrowsing-disable-download-protection --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview'), ...ownWindow, ...env },
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -403,6 +409,9 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     }
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
   }
+  // Playwright closes a page's alert by itself unless something listens for it, and on Chromium it sees the web pages
+  // as well as Mobius's window: those are asked in the Browser's strip, so leave them to it.
+  for (const context of browser?.contexts() ?? []) context.on('dialog', () => undefined);
   phase("debugging port", started);
   if (!browser) {
     child.kill();
@@ -496,6 +505,26 @@ export const interfaceZoom = (app: AppHandle): Promise<number> => testHook<numbe
 /** Resizes the window, as the person would by dragging an edge. */
 export const resizeWindow = async (app: AppHandle, width: number, height: number): Promise<void> => {
   await testHook(app, 'probe', ['setSize', { width, height }]);
+};
+
+/**
+ * Run in the page (`shell.evaluate(graphicsCardEncoder)`): a window whose graphics card encodes H.264. The test
+ * machines have no card, and Mobius's Chromium has no H.264 encoder of its own (left out on purpose, see `h264Here`),
+ * so its VP8 encoder stands in for the card's: this checks which way the frames go and in what order, not what is in
+ * them. What the card was asked for is kept in `window.cardAsked`.
+ */
+export const graphicsCardEncoder = (): void => {
+  const w = window as unknown as { VideoEncoder: typeof VideoEncoder; cardAsked?: VideoEncoderConfig };
+  const RealEncoder = VideoEncoder;
+  const onCard = (config: VideoEncoderConfig): VideoEncoderConfig => {
+    if (config.hardwareAcceleration !== 'prefer-hardware' || !config.codec.startsWith('avc1')) return config;
+    const { avc: _, ...rest } = config;
+    return { ...rest, codec: 'vp8', hardwareAcceleration: 'no-preference' };
+  };
+  w.VideoEncoder = class extends RealEncoder {
+    static override isConfigSupported(config: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(config)); }
+    override configure(config: VideoEncoderConfig) { w.cardAsked = config; super.configure(onCard(config)); }
+  };
 };
 
 /** What is on the system clipboard. */

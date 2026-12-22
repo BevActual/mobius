@@ -86,7 +86,7 @@ is not frozen: freezing only the page would put it out of step with the shell's 
 | Workflow | When | What |
 | --- | --- | --- |
 | **Checks** ([`ci.yml`](../../.github/workflows/ci.yml)) | Each pull request (on its merge with `main`) and each commit on `main` | Type checking, TypeScript tests, every Rust test, and a check that the generated types match the Rust ones, on Linux |
-| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards, with one summary check named `e2e` |
+| **Windows end-to-end** ([`windows-e2e.yml`](../../.github/workflows/windows-e2e.yml)) | Pull requests, pushes to `main`, and by hand | The Playwright suite against the real app on Windows, in six shards with Chromium drawing the window, plus a short run on WebView2, with one summary check named `e2e` |
 | **macOS build** ([`macos-build.yml`](../../.github/workflows/macos-build.yml)) | Pull requests and pushes to `main` | Compiles the shell on macOS so macOS-only code is checked. Nothing runs the app there yet |
 | **Release** ([`release.yml`](../../.github/workflows/release.yml)) | A `v*` tag | Builds, signs and drafts a release; see [Releases and updates](releasing.md) |
 | **Branch cleanup** ([`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml)) | A pull request closes; Mondays, and by hand | On close, deletes the branch (merged or not) and its screenshot branches. The weekly sweep deletes screenshot branches whose pull request is not open, and any branch with no open pull request whose last commit is over a week old, listing each in the run's summary. Keeps `main`, `shell/demo-recording` and `claude/` branches |
@@ -99,6 +99,10 @@ open one, even as a draft.
 
 To run the Windows suite by hand for one branch or a few files: **Actions › Windows end-to-end › Run workflow**, and
 give the spec paths (for example `e2e/mobius2.spec.ts`).
+
+On Windows the suite runs with Chromium drawing Mobius's window, as people have it. The seventh machine, `e2e on
+WebView2`, checks the fallback with the shell, settings, live text and Notes tests. To run a file that way yourself, set
+`MOBIUS_UI_ENGINE=webview`.
 
 ### Screenshots for design review
 
@@ -194,4 +198,5 @@ before the next batch of merges. Remove a row once its fix has landed and it has
 | `mobius-server` `the_token_and_port_stay_the_same_between_starts` | Checks: the kept port was taken by another test between the two starts (45243 vs 38863) | 1 (2026-12-17, main 323f9715) | Builder | Fixed in fix/server-port-test: the test asks whether a port is free of a stand-in, not the machine |
 | `mobius-host` `terminal_pty` `a_shell_that_ends_says_so_with_its_code` | Checks: no exit event within the wait on a loaded runner | 4 (2026-12-18: main three times, fix/live-composer-fit) | Builder | Fixed by #1638 (waits up to `PATIENCE` for the exit event and the last output). No sighting since |
 | `settings.spec.ts:414` (Advanced: at the step limit) | `getByText('Saved')` also matched the new "Save everything set in Settings" row | 3 (2026-12-18: main twice, shell/settings-fold-accounts) | Builder | Not unstable: two pull requests green apart (#1642 added the row). Fixed in #1643 with `exact: true` |
+| `pdf-app.spec.ts:201` (Mobius fills in the form) | PDF could not draw ("The `container` must be absolutely positioned") | 1 (2026-12-22, #1773, passed on retry) | Builder | Fixed in #1773. A real bug: opened before its stylesheet had arrived, PDF.js refused to start |
 | `terminal.spec.ts:176` (a real terminal in tabs) | Failed on both tries on a thread branch | 1 (2026-12-18, claude/project-thread-qa2rj4) | Builder | Watching |

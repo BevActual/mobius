@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { launch, startFixture, type Fixture, type Launched } from './harness';
 
 // Mobius's Chromium makes no background calls to Google that are not about security (docs/design/chromium-patches.md,
-// item 2). A fresh profile opens a page and sits for a while with Chromium's network log on; every host it contacted is
+// item 2). A fresh profile opens a page in Mobius's own window, which Chromium draws too, and sits for a while with Chromium's network log on; every host it contacted is
 // listed in the test's output, and anything outside the page itself and the security services fails the test.
 //
 // Allowed, on purpose: Safe Browsing's lists and the component updater, which carries certificate revocation lists
@@ -68,6 +68,11 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-netlog-')), 'net.json');
   mobius = await launch(`${fixture.origin}/`, { tabsAt: 'top', env: { MOBIUS_CEF_SWITCHES: `log-net-log=${log} net-log-capture-mode=Default use-fake-device-for-media-stream use-fake-ui-for-media-stream` } });
   await expect(mobius.shell.locator('.tab-title')).toHaveText(['Fixture home'], { timeout: 20_000 });
+  // Typing in a field of Mobius's own window: until 0.1.45 its fields were asked about at Google (Chromium's autofill).
+  const address = mobius.shell.getByRole('textbox', { name: 'Address or question' });
+  await address.fill('');
+  await address.pressSequentially('something private');
+  await address.press('Escape');
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
   await mobius.close({ keepUserData: false });
   mobius = undefined;
@@ -76,11 +81,13 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   const hosts = hostsInNetLog(text);
   console.log(`[e2e privacy] hosts a fresh profile contacted: ${hosts.join(', ') || '(none)'}`);
   const local = new URL(fixture.origin).hostname;
+  // Mobius's own window, which the app itself answers (interface.rs): these addresses never leave the computer.
+  const ownWindow = ['tauri.localhost', 'media.localhost'];
   // wpad is the local network's proxy discovery (Windows' "detect settings automatically"), not a call to Google.
   // The update service's own CSP reports (csp.withgoogle.com/csp/clientupdate-aus/…) go with the component updater,
   // which is kept; any other report there (Google search's, say) is a call home.
   const updaterReportsOnly = [...text.matchAll(/"url":"https:\/\/csp\.withgoogle\.com(\/[^"]*)"/g)].every((m) => m[1]!.startsWith('/csp/clientupdate-aus/'));
-  const unexpected = hosts.filter((h) => h !== local && h !== 'localhost' && h !== 'wpad' && !(h === 'csp.withgoogle.com' && updaterReportsOnly) && !SECURITY_HOSTS.some((r) => r.test(h)));
+  const unexpected = hosts.filter((h) => h !== local && !ownWindow.includes(h) && h !== 'localhost' && h !== 'wpad' && !(h === 'csp.withgoogle.com' && updaterReportsOnly) && !SECURITY_HOSTS.some((r) => r.test(h)));
   for (const host of unexpected) console.log(`[e2e privacy] ${host}: ${whoAsked(text, host).join(' | ') || '(only named, never requested)'}`);
   expect(unexpected, 'background calls that are not the page or security').toEqual([]);
 });

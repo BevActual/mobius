@@ -1535,7 +1535,7 @@ mod chromium {
 
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
-        crate::cef_prefs::quiet_profile_on_disk(cache);
+        crate::cef_prefs::quiet_profiles_on_disk(cache);
         // The Browser's settings, in the profile before Chromium reads it; and what "clear when Mobius closes" (or a
         // Clear browsing data that came while no page was open) left to remove, if Mobius closed before it could.
         if let Some(bridge) = shared.links.bridge() {

@@ -200,6 +200,8 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The viewer, made once; documents come and go in it.
+  // PDF.js refuses a container that is not absolutely placed, and this can run before the app's stylesheet has arrived:
+  // so that is said on the element itself.
   useEffect(() => {
     if (!container.current || !viewerEl.current) return undefined;
     const eventBus = new EventBus();
@@ -692,7 +694,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
               )}
             </nav>
           )}
-          <div ref={container} className="pdf-scroll" data-tool={tool} aria-label="PDF pages" onClick={(e) => void placeSignature(e)}>
+          <div ref={container} className="pdf-scroll" style={{ position: 'absolute' }} data-tool={tool} aria-label="PDF pages" onClick={(e) => void placeSignature(e)}>
             <div ref={viewerEl} className="pdfViewer" />
           </div>
           {drafting && <CommentBox at={drafting} onCancel={() => setDrafting(null)} onKeep={(w) => void keepComment(w)} />}
