@@ -22,6 +22,7 @@ import { PairDialog, SignInDialog, SyncConflicts, SyncDeletes, SyncGlyph, SyncSu
 import { conflictStem, pairFor } from './sync-view';
 import { useFolderSharing } from './folder-sharing';
 import { RenameManyDialog } from './FilesRenameMany';
+import { useBoxSelect } from './files-box-select';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -806,6 +807,13 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const [foundAt, setFoundAt] = useState<{ entry: FoundEntry; x: number; y: number } | null>(null);
   const adding = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // A box dragged over items picks them. Columns open a folder as soon as it is picked, so there it stays off.
+  const boxing = useBoxSelect({
+    list: listRef, picked, off: view === 'columns',
+    onPick: (paths) => { setPicked(new Set(paths)); setOne(paths.at(-1) ?? null); anchor.current = paths[0] ?? null; },
+    onClear: () => setSelected(null),
+    onDone: () => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
+  });
   const here = files.place.kind === 'folder' ? files.place.path : '';
   useEffect(() => { setSelected(null); setRenaming(null); }, [files.place]); // eslint-disable-line react-hooks/exhaustive-deps
   // Alt+Left and Alt+Right go Back and Forward, as in Explorer and a browser.
@@ -1181,7 +1189,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); jumpTo(e.key); }
   };
   return (
-    <section className="skills-page files-page" aria-label="Files" {...(files.can.add && files.can.change ? files.drop(here) : {})}>
+    <section className="skills-page files-page" aria-label="Files" onPointerDown={boxing.onPointerDown} {...(files.can.add && files.can.change ? files.drop(here) : {})}>
       <FilesTools files={files} onNewFolder={files.can.change ? () => void startNewFolder() : undefined}>
         {/* List or grid, as Finder and Drive switch: one two-way control. */}
         <span className="seg files-view" role="radiogroup" aria-label="View">
@@ -1271,6 +1279,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
         ))}
       </nav>}
       {fileMenu}
+      {boxing.box}
       {peeking && <FilePeekView path={peeking} onClose={() => { setPeeking(null); listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(); }} onOpen={() => { setPeeking(null); onOpenFile(peeking); }} />}
       <PanelTab id="info" name="Info">{(() => {
         if (picked.size > 1) return <PickedInfo rows={rows.filter((r) => picked.has(r.path))} />;

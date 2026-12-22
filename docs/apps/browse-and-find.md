@@ -207,7 +207,8 @@ Your whole workspace as a drive.
   Undo in a toast. The folder it would land in is ringed while you hover. From the keyboard, **Cut** (Ctrl+X) and then
   **Paste** (Ctrl+V) in another folder; Escape lets go. Something Mobius made stays put until you keep or discard it.
 - **Pick several**, as in Explorer: Ctrl+click adds or takes out one row, Shift+click (or Shift with the arrows) picks
-  the rows between, and Ctrl+A picks everything in the folder. Delete, Cut, Copy, Duplicate and dragging act on all of
+  the rows between, and Ctrl+A picks everything in the folder. In the list and the pictures view you can also drag a box
+  over them, starting on empty space; hold Ctrl to add to what is picked, and Escape stops. Delete, Cut, Copy, Duplicate and dragging act on all of
   them, with one Undo. The Info panel says how many are picked and how big the files are together.
 - **Copy** (Ctrl+C) and **Paste** (Ctrl+V) make copies in the folder open; the originals stay, and you can paste again.
   **Duplicate** (Ctrl+D) copies beside the original, named as Explorer names them ("Plan - Copy.md", then
