@@ -48,6 +48,7 @@ export interface MenuContext {
     /** The "?" sheet: every shortcut of the open app at a glance. */
     shortcutSheet: () => void;
     learn: () => void;
+    setup: () => void;
     profiles: () => void;
     about: () => void;
     edit: (command: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll') => void;
@@ -149,6 +150,7 @@ export function buildMenus(c: MenuContext): Menu[] {
   ] };
   const help: Menu = { id: 'help', label: 'Help', items: [
     item('learn', 'Mobius Guide', d.learn),
+    item('setup', 'Set up Mobius', d.setup),
     // No keys here: "?" as a menu accelerator (macOS) would be taken from every text field. The sheet names it.
     item('shortcut-sheet', 'Shortcuts at a glance', d.shortcutSheet),
     item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
@@ -182,6 +184,7 @@ export function buildFileMenu(c: MenuContext): Menu {
     item('shortcut-sheet', 'Keyboard shortcuts', d.shortcutSheet),
     item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
     item('learn', 'Guide', d.learn),
+    item('setup', 'Set up Mobius', d.setup),
     item('about', 'About Mobius', d.about),
   ] };
 }

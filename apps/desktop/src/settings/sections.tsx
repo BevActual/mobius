@@ -162,7 +162,7 @@ const THEME_PICTURE: Record<Exclude<ThemeChoice, 'system'>, { frame: string; pap
   cool: { frame: '#171b21', paper: '#1e232b', ink: '#e6eaf0' },
 };
 
-function ThemePicture({ id }: { id: Exclude<ThemeChoice, 'system'> }) {
+export function ThemePicture({ id }: { id: Exclude<ThemeChoice, 'system'> }) {
   const t = THEME_PICTURE[id];
   return (
     <span className="theme-pic" style={{ background: t.frame }} aria-hidden="true">

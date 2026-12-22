@@ -265,6 +265,32 @@ export function LocalQuickSetup() {
   );
 }
 
+/** Setup's free choice: offered only where Mobius can run one, with the size of the model it would download. */
+export function useFreeModel() {
+  const models = useModels();
+  const engine = useEngine(models.refreshStatus);
+  const preferences = usePreferences();
+  const setup = useQuickSetup(models, engine, preferences.value.localContext);
+  const gpu = !!models.hardware?.gpu_name && (models.hardware?.vram_total ?? 0) > 0;
+  const offered = engine.status?.supported === true && (gpu || setup.step !== null);
+  const [found, setFound] = useState<{ here: boolean; size: string | null } | null>(null);
+  useEffect(() => {
+    if (!offered) return undefined;
+    let live = true;
+    void (async () => {
+      const listed = await window.mobius.models.local();
+      if (pickModel(Array.isArray(listed) ? listed : [], [])) { if (live) setFound({ here: true, size: null }); return; }
+      const got = await window.mobius.models.discover('');
+      const pick = got.ok ? pickModel([], got.results) : null;
+      if (live && pick && 'download' in pick) setFound({ here: false, size: pick.download.candidate.size ? formatBytes(Number(pick.download.candidate.size)) : null });
+    })().catch(() => undefined);
+    return () => { live = false; };
+  }, [offered]);
+  const d = models.download;
+  const said = setup.step === null ? '' : `${SETUP_TEXT[setup.step]}${setup.step === 'downloading' && d?.running && d.total > 0 ? ` ${percent(d.done, d.total)}% of ${formatBytes(d.total)}.` : ''}`;
+  return { offered, found, said, run: setup.run, busy: setup.busy, done: setup.step === 'done', problem: setup.problem };
+}
+
 function FitBadge({ fit }: { fit: Recommendation['assessment']['fit'] }) {
   const { label, tone } = fitText(fit);
   return <span className="badge" data-tone={tone}>{label}</span>;
