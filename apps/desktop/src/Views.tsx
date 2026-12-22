@@ -209,7 +209,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
       <div className="views-bar" role="toolbar" aria-label="View">
         <span className="views-bar-gap" />
-        <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, above the Inbox'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
+        <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
         <div className="views-add">
           <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
           {adding && (

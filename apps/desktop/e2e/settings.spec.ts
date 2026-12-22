@@ -745,7 +745,7 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
   // The tests start with it off, so nothing is asked on its own.
   await expect(brief).not.toBeChecked();
   await page().getByRole('button', { name: 'Write one now' }).click();
-  await expect(page().getByRole('status').filter({ hasText: 'It will be in your Inbox' })).toBeVisible();
+  await expect(page().getByRole('status').filter({ hasText: 'It will be on Home' })).toBeVisible();
   // It only reads, and only in the apps it looks at.
   await expect.poll(() => model!.requests.length).toBe(1);
   const request = model!.requests[0]!;
@@ -765,7 +765,7 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
   await expect(desk).toBeVisible();
   // It is listed once its chat is no longer working and what it wrote is read back (each a read of the core, which
   // takes most of a second on a busy Windows runner).
-  const inbox = desk.getByRole('group', { name: 'Inbox' });
+  const inbox = desk.getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Morning brief' })).toBeVisible({ timeout: 15_000 });
   await expect(inbox.getByRole('list', { name: 'Morning brief, as written' }).getByRole('listitem')).toHaveText(['Today', 'Two tasks due, one overdue', 'Dentist at 15:00']);
   // Nothing speaks until Play; with no voice chosen, it says so and how to set one up.
@@ -797,7 +797,7 @@ test('check-ins: staying in an app looks there once a day and leaves suggestions
   expect(tools.length).toBeGreaterThan(0);
   expect(tools.every((t) => t.startsWith('tasks-') && !/add|delete|update|write|schedule/.test(t))).toBe(true);
   await goToPlace(shell(), 'Home');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Inbox' });
+  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
   await expect(inbox.getByRole('button', { name: 'Open Suggestions for Tasks' })).toBeVisible({ timeout: 15_000 });
   await expect(inbox.getByRole('list', { name: 'Suggestions for Tasks, as written' }).getByRole('listitem')).toHaveText(['Reply to Sam about the lease', 'Plan the harbour walk']);
   // Suggestions are not read aloud: no Play on them.

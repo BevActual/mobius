@@ -1,33 +1,36 @@
-# Home: one Inbox
+# Home: what needs you, then today
 
-The Home round of 25 November 2026 (one app at a time). The app list Andrew decided on 22 November
-(`/mnt/project-files/design/apps-equivalents.md`) puts "one list of what needs you across apps" in Home, and folds the
-Review app into it. The second design pass's asks for Home (chats newest first, the suggestions above the composer,
-In your apps on one line) were already in. Linear's Inbox is the reference: one place, each row says what it wants
-and can be answered there.
+Home is what an empty conversation shows (`apps/desktop/src/Desk.tsx`). It answers two questions in order: what needs
+me, and what is on today. Everything else comes under those, and each thing is said once.
 
-## The Inbox
+## The order
 
-At the top of the desk, under the greeting and Get started, with its count beside the heading. It holds, in this order:
+1. **The greeting and the date.** With nothing waiting, a few words on what the apps hold ("12 unread"), or "Nothing
+   waiting for you".
+2. **Needs you.** Chats with a question or an approval (**Allow** in the row), work that finished in the background
+   (**Keep all** or **Done**), jobs from the server, apps Mobius changed while you were away, suggested replies, sent
+   mail with no answer, invitations, mail to answer, updates due, and what Mobius learned.
+3. **Today.** What is left of the day on the calendar, then tasks due or late.
+4. **Working.** What Mobius is doing now, with Stop. The list beside the message box ("Also running") does not repeat
+   it on Home; it still shows in every other place.
+5. **Notices.** Connect your mail and calendar, and other one-time notes.
+6. **In your apps, Continue, Next.** What is open, what was last open, and what is scheduled. A page listed under
+   Continue is not listed under In your apps too.
 
-- **Chats that need you**: a question, or an approval with **Allow** in the row (was under Now).
-- **Changed while you were away**: each app Mobius changed while you were elsewhere, "Changed by Mobius while you were away". A press
-  opens the app; the row goes once you have looked, as the dashed edge did. These were a dashed edge on the app's row in In your apps; they are said once now.
-- **Suggested replies**: replies Mobius drafted in Mail, one row with the count; a press opens Mail's suggested replies.
-- **No reply yet**: mail sent with Remind if no reply whose day has come with no answer. A press opens the sent
-  message; **Stop waiting** lets it go.
+In a space, Home is the space's: its things and threads come first, and the calendar and the other apps wait in
+Everything.
 
-The line under the greeting counts the Inbox ("3 waiting for you"). With nothing waiting there is no Inbox at all, and
-the desk ends "That's everything for today." as before.
+## Rows
 
-## Working
+Each group is a card, as in Settings. A row is the app's coloured tile, its name, a quieter line under it, and the time
+at the end. Up and Down (or J and K) move through Needs you and Today as one list; E is Done and H is Later. Later and
+Done show on the row under the pointer or the keyboard. A group past six rows shows five and "Show N more"; Continue
+past four shows three.
 
-What Mobius is doing, with Stop, under its own heading after the Inbox: it does not wait on the person, so it is not in
-the Inbox.
+What is set aside with Later folds under one link below Today.
 
 ## Later
 
 - **Review folded in (2026-11-26).** The Review app's history of every change (by day, put back one file) is now
   Home's Changes, beside Agents and Activity; its "Waiting for you" was already Activity's Needs you.
-- Tasks that are overdue, and calendar invitations to answer, can join the Inbox once each has an answer in place.
 - Home's panel look (rounded panels, the two-row top bar) is its own pass.

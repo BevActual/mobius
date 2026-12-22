@@ -47,7 +47,7 @@ export function codeTaskPrompt(ask: string, task: Pick<CodeTask, 'project' | 'ba
     ask.trim(),
     '',
     `Work only in the Code project “${task.project}” (files under code/${task.project}/). It is a git worktree of “${task.base}” on its own branch, ${task.branch}, made for this task, so nothing the person has open is touched.`,
-    'Make the change, and run the project\'s tests if it has any. Do not commit, push or open a pull request: the person reviews what you changed and does that from the Inbox.',
+    'Make the change, and run the project\'s tests if it has any. Do not commit, push or open a pull request: the person reviews what you changed and does that from Home.',
     'End with a short summary of what you changed and why, fit for a pull request\'s description.',
   ].join('\n');
 }
