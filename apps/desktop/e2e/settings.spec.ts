@@ -564,7 +564,7 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await start([]);
   await ready();
   await openSettings();
-  await go('Models', 'Speaking');
+  await go('Voice');
   await choose(page(), 'Speak with', 'This computer (free)');
   await box().getByRole('textbox', { name: 'Describe a voice' }).fill('An old wizard, slow and a bit husky');
   await box().getByRole('button', { name: 'Make it' }).click();
@@ -586,7 +586,7 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await ready();
   await openSettings();
-  await go('Models', 'Speaking');
+  await go('Voice');
   await choose(page(), 'My voices', 'Grandad');
   await expect(box().getByRole('combobox', { name: 'Base voice' })).toContainText('Walter');
   await expect.poll(() => saved().speakTune).toEqual(tune);
@@ -620,7 +620,7 @@ test('a voice from a recording: a sound file becomes a voice kept under its name
     voice.forget = (gone) => { seen.forgot.push(gone); return Promise.resolve({ ok: true }); };
   });
   await openSettings();
-  await go('Models', 'Speaking');
+  await go('Voice');
   await choose(page(), 'Speak with', 'This computer (free)');
   const file = box().getByLabel('Sound file to make a voice from');
   await file.setInputFiles({ name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.concat([sound.subarray(0, 44), Buffer.alloc(sound.length - 44)]) });
@@ -653,7 +653,7 @@ test('a brand new voice from a description is kept with its effects, and another
     voice.make = () => Promise.resolve(take++ === 0 ? { ok: false, error: 'The computer ran out of memory.' } : { ok: true, voice: `nano:mine-0a${take}`, speakTune: { mask: 0.7 } });
   });
   await openSettings();
-  await go('Models', 'Speaking');
+  await go('Voice');
   await choose(page(), 'Speak with', 'This computer (free)');
   await box().getByRole('textbox', { name: 'Describe a voice' }).fill('A masked villain');
   const make = box().getByRole('button', { name: 'Make a new voice' });
