@@ -404,6 +404,14 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const l = useDockMotion('left', left, leftSize, place, leftDock, workSide !== null);
   const b = useDockMotion('bottom', bottom, bottomSize, place, bottomDock);
   const r = useDockMotion('right', right, rightSize, place, rightDock);
+  // The one-row bar's tools begin where the page does (new-look.css), so it is told how wide the left dock is.
+  const leftWide = l.panels.length > 0 ? l.size : null;
+  useLayoutEffect(() => {
+    const app = root.current?.closest<HTMLElement>('.app');
+    if (!app || leftWide === null) return undefined;
+    app.style.setProperty('--left-wide', `${Math.round(leftWide)}px`);
+    return () => { app.style.removeProperty('--left-wide'); };
+  }, [leftWide]);
   const leaving = (m: DockMotion) => (m.leaving ? { inert: true, 'aria-hidden': true } : {});
 
   return (

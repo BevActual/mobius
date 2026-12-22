@@ -127,7 +127,7 @@ test('a new tab shows the start page instead of a page view, and closing the las
   await expect.poll(async () => (await views(mobius.app)).filter((v) => v.visible).length).toBe(1);
   await mobius.shell.getByRole('button', { name: 'Close Fixture home' }).first().click();
   await expect(tabTitles()).toHaveCount(1);
-  await mobius.shell.getByRole('button', { name: /^Close / }).click();
+  await mobius.shell.getByRole('button', { name: /^Close (?!Mobius)/ }).click();
   await expect(tabTitles()).toHaveCount(1);
   await expect(mobius.shell.getByRole('region', { name: 'New tab' })).toBeVisible();
 });

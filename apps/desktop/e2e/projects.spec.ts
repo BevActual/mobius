@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -33,8 +33,14 @@ async function start(replies: ModelReply[] = []): Promise<void> {
 const work = (): Locator => shell().getByRole('complementary', { name: 'Open work' });
 const overview = (name: string): Locator => shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name });
 const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as Array<Record<string, any>>; } catch { return []; } };
+/** The two-row look, whose list of open work has the space switcher before there is a space (the window starts in the
+ * Browser, on the one-row bar). */
+async function twoRows(): Promise<void> {
+  if (await shell().locator('.one-bar').isVisible()) await runTool(shell(), 'New look');
+}
 /** Spaces are chosen in the list of open work at the left, so these tests put the tabs there. */
 async function tabsLeft(): Promise<void> {
+  await twoRows();
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
   const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Tabs on the Left', exact: true });
   await button.click();
@@ -48,6 +54,7 @@ async function home(): Promise<void> {
 }
 /** A new space from the switcher (there is no Projects app): the window goes to it, and Home shows it. */
 async function newSpace(name: string): Promise<void> {
+  await twoRows();
   if (await work().count() === 0) await tabsLeft();
   const switcher = work().getByRole('button', { name: /^Space: / });
   if (await switcher.count()) {

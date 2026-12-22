@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { expectOnApp, goButton, goTo, goToPlace, launch, openAllApps, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
+import { expectOnApp, goButton, goTo, goToPlace, launch, openAllApps, resizeWindow, runTool, showMobius, startFixture, type Fixture, type Launched, removeTestData, turnEnded } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -26,6 +26,9 @@ const shell = () => mobius!.shell;
 // No rail (docs/design/panel-layouts.md): the Go button names the app you are in and opens the launcher.
 const onApp = (name: string) => expectOnApp(shell(), name);
 const open = (name: string) => (name === 'Home' ? goToPlace(shell(), 'Home') : goTo(shell(), name));
+/** The two-row look, from the Browser's one-row bar, where the window starts: its own list of pages and its Mobius
+ * button are what these tests are about (new-look.spec.ts has the one row). */
+async function twoRows(): Promise<void> { await runTool(shell(), 'New look'); await expect(shell().locator('.one-bar')).toHaveCount(0); }
 const mobiusButton = (): Locator => shell().locator('.strip-right [data-mobius-face]');
 const leftSide = (): Locator => shell().locator(':is(.dock.left, .ui-dock[data-dock="left"])');
 const composer = (): Locator => shell().getByRole('textbox', { name: 'Message Mobius' });
@@ -159,6 +162,7 @@ test('the app hub shows every app with what is happening in it, starts new thing
 test('the top bar runs the window’s width, and the list under it belongs to the open app', async () => {
   seed();
   await start();
+  await twoRows();
   // In the Browser the list at the left is the open work, pages and all: the Browser's own list of tabs, which would show
   // the same pages again, starts hidden (the Panels menu brings it back as Saved).
   const openWork = shell().getByRole('complementary', { name: 'Open work' });
@@ -204,6 +208,7 @@ test('in the Browser, Back and Forward stand where Undo and Redo are in other ap
 
 test('the Mobius button shows and hides Mobius in the right panel, and the sidebar stays the app’s', async () => {
   await start();
+  await twoRows();
   // The Mobius button is the last thing in the toolbar.
   const face = mobiusButton();
   await expect(shell().getByRole('group', { name: 'Applications' }).getByRole('button').last()).toHaveAttribute('data-mobius-face');
@@ -227,6 +232,7 @@ test('the Mobius button shows and hides Mobius in the right panel, and the sideb
 
 test('with the agent panel put away, the Mobius button brings it back on the right and its message box says what it would ask about', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   await start([says(['That page is the fixture home.'])]);
+  await twoRows();
   // No second ask box in the toolbar: Mobius opens from the trefoil at the toolbar's end, and the corner glyphs say
   // what they are.
   await expect(shell().getByRole('button', { name: 'Show agent' })).toHaveCount(0);
@@ -309,6 +315,7 @@ test('every app and Mobius page is found in All apps by its name and opens with 
 
 test('a narrow window still opens Mobius on the right, at no less than its narrowest width', async () => {
   await start();
+  await twoRows();
   await resizeWindow(mobius!.app, 900, 700);
   const face = mobiusButton();
   if ((await face.getAttribute('aria-pressed')) === 'true') await face.click();
@@ -330,7 +337,7 @@ test('Mobius beside the page is a panel of its own on the frame, a gap and its o
       await shell().keyboard.press('Enter');
       await expect(shell().locator('.app')).toHaveAttribute('data-app', id!);
       // The Browser closes Mobius on arriving, so the page has the room; open it there to look at it.
-      if (id === 'browser') await shell().getByRole('button', { name: 'Show Mobius' }).click();
+      if (id === 'browser') await showMobius(shell());
       await expect(shell().locator('.dock.right:not([data-floating]) > .chat')).toBeVisible();
       // Every element whose left or right edge is where the panel starts: none draws a second line beside its own edge.
       const lines = await shell().evaluate(() => {

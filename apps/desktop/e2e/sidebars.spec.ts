@@ -91,6 +91,9 @@ test('the agent panel can float, from its All chats menu, and the choice is kept
 });
 
 test('a floating agent panel appears from the right edge and hides again', async () => {
+  // Neither the pointer nor the keyboard is in the panel, so it goes to the edge as it starts to float.
+  await shell().mouse.move(500, 400);
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await setAppearance({ rightSidebar: 'floating' });
   await expect(agentPanel()).toHaveCount(0);
   const stage = (await shell().locator('.stage').boundingBox())!;
@@ -182,16 +185,17 @@ test('a section header folds what follows it, by click or key, and the fold is k
   await expect(body).toBeVisible();
 });
 
-test('the Mobius panel starts closed, and its button opens it beside the work', async () => {
+test('the Mobius panel starts closed, and Ask opens it beside the work', async () => {
   await mobius!.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, openMobius: false, tabsAt: 'top' });
-  const show = shell().getByRole('button', { name: 'Show Mobius', exact: true });
-  await expect(show).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
+  const ask = shell().getByRole('button', { name: 'Ask Mobius', exact: true });
+  await expect(ask).toBeVisible({ timeout: 20_000 });
   await expect(shell().locator('.dock.right > .chat')).toHaveCount(0);
-  await show.click();
+  await ask.click();
+  await shell().getByRole('button', { name: 'Open the side panel' }).click();
   // These tests set up no model, so the panel opens on the model choice rather than the message box.
   await expect(shell().locator('.dock.right > .chat')).toBeVisible();
-  await expect(shell().getByRole('button', { name: 'Hide Mobius', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByRole('button', { name: 'Close Mobius', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a panel moves to another dock from its header\'s menu or by dragging its header, and stays there', async () => {
@@ -204,6 +208,8 @@ test('a panel moves to another dock from its header\'s menu or by dragging its h
   await expect(lists('right')).toBeVisible();
   await expect(lists('left')).toHaveCount(0);
   // Dragging its header near the page's left side moves it back; the docks it could go to show while it is held.
+  // Once it has slid into place: its header is not where it will be until then.
+  await expect.poll(() => shell().locator('.ui-dock[data-dock="right"]').evaluate((dock) => dock.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)).toBe(0);
   const head = (await lists('right').locator('.ui-panel-head').boundingBox())!;
   const page = (await shell().locator('.ui-panels').boundingBox())!;
   await shell().mouse.move(head.x + 20, head.y + head.height / 2);
