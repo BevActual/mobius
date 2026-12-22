@@ -2,7 +2,7 @@
 
 ## Agent
 
-The Agent app is Mobius's home, named **Home** in Go and Ctrl+K. It opens on the **desk** and holds your conversations.
+The Agent app is Mobius's home, named **Home** in Ctrl+K. It opens on the **desk** and holds your conversations.
 
 ![The Agent app in Mobius](../readme/apps/agent.png)
 
@@ -22,18 +22,18 @@ The Agent app is Mobius's home, named **Home** in Go and Ctrl+K. It opens on the
   - **Continue**: the last things you opened in other apps. **Next**: what is scheduled.
 - **The Chats panel** starts with a search, then your conversations (grouped by agent once you have more than one),
   what is scheduled, and the ones you archived. **New conversation** (Ctrl+N) at its head starts one. **Agents** and
-  [Activity](#activity) open from **Go** or Ctrl+K.
+  [Activity](#activity) open from Ctrl+K.
 - **The message box** takes text, pictures and files, dictation (hold Ctrl+Shift+Space), `/skill` names, the mode
   (Shift+Tab), the model and the effort.
 - **In a turn**, Mobius shows its plan as a checklist, each tool it uses as a plain sentence ("Added 6 tasks to P2
   build"), and, at the end, a card naming each app it changed.
 
 The same conversation is available in every app in the Mobius panel beside your work, which starts closed (the Mobius
-icon at the end of the tool row shows and hides it), or in **Little Mobius** (Ctrl+Shift+M).
+icon at the end of the tool row, or Ctrl+Shift+M, shows and hides it), or in **Little Mobius** (View › Little Mobius).
 
 ## Agents
 
-Agents are named helpers for jobs you repeat. Open them from **Go**, or type "Agents" in Ctrl+K. The **Agents** panel lists your agents, then **From Mobius**: the runs of your agents waiting for you to review.
+Agents are named helpers for jobs you repeat. Press Ctrl+K and type "Agents" to open them. The **Agents** panel lists your agents, then **From Mobius**: the runs of your agents waiting for you to review.
 
 ![An agent's page in Mobius](../readme/apps/agents.png)
 
@@ -63,14 +63,14 @@ Agents are named helpers for jobs you repeat. Open them from **Go**, or type "Ag
 
 ## Activity
 
-Activity is the history of what Mobius did, and what is waiting for you. Open it from **Go**, or type "Activity" in the
-launcher (Ctrl+K).
+Activity is the history of what Mobius did, and what is waiting for you. Open it by typing "Activity" in
+the launcher (Ctrl+K).
 
 ![The Activity app in Mobius](../readme/apps/activity.png)
 
 - **The list** is laid out like Mail's inbox. In **Today** it leads with what **needs you**, what is **running**, the
   **changes to review** (Keep or Discard), what finished today and what is scheduled, then what happened. Each line is
-  the app's icon, one sentence ("Sent an email to Sam Okafor") and the time. An indigo dot marks a change Mobius made;
+  the app's icon, one sentence ("Sent an email to Sam Okafor") and the time. A dot marks a change Mobius made;
   something that failed is shown in red, and a run that failed is listed with what needs you, with **Try again** to
   send the same request once more. A changed file is listed under the app it belongs to (a sheet under
   Sheets). **Open** on a line takes you to its app.
@@ -85,7 +85,7 @@ launcher (Ctrl+K).
 ## Changes
 
 Everything Mobius changed, from every conversation, in one place. It was the Review app; it now sits in Home beside
-Agents and Activity. Open it from **Go**, or type "Changes" or "Review" in the launcher (Ctrl+K).
+Agents and Activity. Open it by typing "Changes" or "Review" in the launcher (Ctrl+K).
 
 - **The Changes panel** filters to everything, or one app's changes, with counts.
 - **The list** groups changes by day. Each turn shows what you asked, and each file it changed opens in its app or can be
@@ -96,7 +96,7 @@ What waits for your answer is in [Activity](#activity). Changes themselves are k
 
 ## Store
 
-Where you add apps, skills, connectors and plugins (it was called Abilities). Store is a place, like Settings: open it from **Go › Store…** or Ctrl K, not from All apps. See the [Store guide](../guide/abilities.md).
+Where you add apps, skills and connectors (it was called Abilities). Store is a place, like Settings: open it from **File › Store…** or Ctrl+K, not from All apps. See the [Store guide](../guide/abilities.md).
 
 
 ![Store in Mobius](../readme/apps/abilities.png)

@@ -1506,7 +1506,8 @@ impl Notes {
         }
         let deck: Value = serde_json::from_str(deck).map_err(|_| "that deck could not be read".to_owned())?;
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Deck").to_owned();
-        let picture = |link: &str| self.asset_bytes(path, link);
+        // A picture PowerPoint can't show (a drawing, WebP) comes drawn by the window, by its link.
+        let picture = |link: &str| deck["pictures"][link]["png"].as_str().and_then(from_base64).or_else(|| self.asset_bytes(path, link));
         let bytes = crate::pptx::deck_to_pptx(&deck, &picture)?;
         let folder = self.exports()?;
         let name = write_fresh(&folder, &file_name_for(&stem), "pptx", &bytes)?;
@@ -1751,6 +1752,7 @@ fn image_type(ext: &str) -> Option<&'static str> {
         "webp" => "image/webp",
         "avif" => "image/avif",
         "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
         _ => return None,
     })
 }
@@ -2426,6 +2428,34 @@ mod tests {
         assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");
         assert!(notes.import_docx("Imported", "junk.docx", &to_base64(b"junk")).is_err());
         assert!(!dir.path().join("work/notes/Imported/junk.md").exists());
+    }
+
+    #[test]
+    fn a_drawing_is_shown_as_a_picture_and_goes_to_word_and_powerpoint_as_the_window_drew_it() {
+        let (dir, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Plan").unwrap()["path"].as_str().unwrap().to_owned();
+        let svg = to_base64(b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"/>");
+        let pic = notes.attach(&path, "Site plan.svg", &svg).unwrap();
+        assert_eq!(pic["image"], true);
+        let link = pic["ref"].as_str().unwrap();
+        assert_eq!(notes.asset(&path, link).unwrap()["dataUrl"], format!("data:image/svg+xml;base64,{svg}"));
+        notes.save(&path, &format!("# Plan\n\n![The site]({link})\n"), None).unwrap();
+        let png: Vec<u8> = [&b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..], &[0, 0, 0x0b, 0xb8, 0, 0, 0x05, 0xdc, 8, 6, 0, 0, 0]].concat();
+        let drawn = json!({ link: { "png": to_base64(&png), "w": 40, "h": 20 } });
+        // In Word it is as big as it is in the document, however large it was drawn.
+        notes.export(&path, "docx", None, Some(&json!({ "pictures": drawn }))).unwrap();
+        let part = |file: &str, name: &str| {
+            let mut zip = zip::ZipArchive::new(fs::File::open(dir.path().join("work/Exports").join(file)).unwrap()).unwrap();
+            let mut out = Vec::new();
+            std::io::Read::read_to_end(&mut zip.by_name(name).unwrap(), &mut out).unwrap();
+            out
+        };
+        assert_eq!(part("Plan.docx", "word/media/image1.png"), png);
+        assert!(String::from_utf8(part("Plan.docx", "word/document.xml")).unwrap().contains("<wp:extent cx=\"381000\" cy=\"190500\"/>"));
+        let deck = json!({ "title": "Plan", "pictures": drawn, "slides": [{ "title": "Plan", "picture": link, "fit": "side", "boxes": [{ "kind": "picture", "x": 5, "y": 5, "w": 40, "h": 40, "src": link }] }] });
+        notes.export_pptx(&path, &deck.to_string()).unwrap();
+        assert_eq!(part("Plan.pptx", "ppt/media/image1.png"), png);
     }
 
     #[test]

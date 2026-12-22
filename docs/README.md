@@ -14,30 +14,32 @@ you want to build or change Mobius, go to **Developers**.
 | --- | --- |
 | [Install Mobius](getting-started/install.md) | Download, install, update and uninstall on Windows |
 | [Your first run](getting-started/first-run.md) | Choosing how much Mobius does on its own, and connecting a model |
-| [A tour of the workspace](getting-started/tour.md) | The top rows, panels, the launcher, the desk, the Mobius panel and split view |
+| [A tour of the workspace](getting-started/tour.md) | The top rows, open work, panels, Home, the Mobius panel and split view |
 
 ## User guide
 
 | Page | What it covers |
 | --- | --- |
 | [Working with Mobius](guide/working-with-mobius.md) | Mode and permission, app modes, the Mobius panel; Keep, Discard and Try another; Rewind; what always asks |
-| [Store](guide/abilities.md) | Adding and removing apps, skills, connectors (MCP) and plugins |
+| [The launcher](guide/launcher.md) | Finding, opening, doing and asking anything with Ctrl+K |
+| [Store](guide/abilities.md) | Adding and removing apps, skills and connectors (MCP) |
 | [Models and gateways](guide/models-and-gateways.md) | Signing in to a plan, API keys, local models, and a model for each job |
 | [Voice](guide/voice.md) | Dictating, and having replies read aloud |
 | [Memory and Knowledge](guide/memory-and-knowledge.md) | What Mobius remembers, and how to correct it |
 | [Privacy, safety and profiles](guide/privacy-and-profiles.md) | Where your data lives, the privacy report, approvals and profiles |
+| [Sync and teams](guide/sync-and-teams.md) | Keeping computers in step, sharing folders and working as a team, on a server you run |
 | [Keyboard shortcuts](guide/keyboard-shortcuts.md) | The default keys, and changing them |
 | [Settings](guide/settings.md) | Every section of Settings, and where it is explained |
 
 ## Apps
 
-[All apps](apps/README.md), grouped the way the app hub shows them:
+[All apps](apps/README.md), grouped by what they are for:
 
-- [Assistant](apps/assistant.md): Home (the desk and your conversations), Agents, Activity, Store
-- [Browse and find](apps/browse-and-find.md): Browser, Mail, Search, Research, Reader, Files
-- [Write and plan](apps/write-and-plan.md): Notes, Docs, Tasks, Calendar, Sheets, Database, Projects, Knowledge
-- [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code, Terminal, Canvas, Board
-- [Review](apps/review.md): Views (dashboards) and comments on anything; Changes is in [Home](apps/assistant.md#changes)
+- [Assistant](apps/assistant.md): Home (your conversations, Agents, Activity and Changes), Store
+- [Browse and find](apps/browse-and-find.md): Browser (with Reader), Mail, Contacts, Messages, Research, Files, Media, Passwords
+- [Write and plan](apps/write-and-plan.md): Notes, Docs, Tasks, Calendar, Sheets, Database, Knowledge, and more, with spaces (once Projects)
+- [Create](apps/create.md): Slides, Design, Photo, Music, Video, Code (with Terminal), Canvas, Board, CAD, Scene and more
+- [Review](apps/review.md): Dashboards and comments on anything; Changes is in [Home](apps/assistant.md#changes)
 
 ## Developers
 
@@ -51,6 +53,7 @@ you want to build or change Mobius, go to **Developers**.
 | [Accessibility](developers/accessibility.md) | Keyboard, names and contrast, and the axe check every pull request runs |
 | [Speed](developers/speed.md) | The speed budgets every pull request is measured against: start, switching apps, long lists, memory |
 | [Shared controls](developers/shared-controls.md) | The component library every app uses, from `src/ui`, one page per group with pictures |
+| [Running a Mobius server](developers/mobius-server.md) | The server for sync, teams, chat and jobs: installing, inviting and backing up |
 | [Drives](developers/drives.md) | Drives of every kind (WebDAV, S3, Dropbox, OneDrive and SharePoint), and two-way sync |
 | [App guides for the agent](agent/README.md) | The longer guide to each app's files that the agent reads when it needs one |
 | [Driving the app from an agent](developers/driving-the-app.md) | The `mobius-drive` MCP server for Claude Code |

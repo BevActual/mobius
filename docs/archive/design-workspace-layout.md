@@ -1,13 +1,13 @@
 # Workspace layout: one frame, a shape per app
 
 > **Replaced in part on 2026-11-17.** The app rail and the shared sidebar are gone: the frame is the top bar, the
-> content and Mobius, and each app owns its panels. [Panel layouts](panel-layouts.md) is the current page; the
+> content and Mobius, and each app owns its panels. [Panel layouts](design-panel-layouts.md) is the current page; the
 > zones below are kept for history.
 
 Owner direction (adopted 2026-11-13, "One Mobius layout for every app"): every app has the same five-zone window. Only
 what is inside the zones changes per app, so moving between apps never feels like moving between products. Mobius sits
 beside the work in its own panel at the right edge, opened from the same place in every app. The theme is timeless: flat surfaces, type,
-spacing and restraint, not this year's materials. [Design rules](rules.md) says how each part must look and behave.
+spacing and restraint, not this year's materials. [Design rules](design-rules.md) says how each part must look and behave.
 
 ## The five zones
 
@@ -80,7 +80,7 @@ no blur or glass. The frame is neutral and uses ink for state; indigo marks Mobi
 content. Inter for the interface and Inter Display for titles on every platform. Two densities from the same tokens:
 comfortable for daily apps, compact for Music, Video, Code and Sheets. Several themes (Light, Mid grey, Dark, Cool
 dark). Single-weight line icons in the frame; colour tiles only in the launcher. Details are in
-[Design rules](rules.md#theme).
+[Design rules](design-rules.md#theme).
 
 ## Roll-out
 

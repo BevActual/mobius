@@ -149,11 +149,23 @@ export function saveBestFit(on: boolean): void {
 /** The longest message Best fit still counts as a short question. */
 export const BEST_FIT_SHORT = 160;
 
-/** Whether Best fit sends this message to the quick model: a short question of one line, with nothing attached, that
- * is not a plan. Anything bigger goes to the chat model. */
-export function bestFitQuick(text: string, attached: number, mode: ChatMode): boolean {
+/** Words that ask for something to be done or changed. Any of them keeps the message on the chat model, also in a
+ * question ("can you move my 3 pm?"). Some are nouns too ("what's the plan?"): then the chat model answers a question
+ * the quick one could have, which costs a little and gets nothing wrong. */
+const DOING = /\b(?:add|arrange|book|build|cancel|change|clean|clear|convert|copy|create|delete|do it|draft|edit|email|export|fill|find and|fix|forward|format|generate|import|insert|install|invite|make|mark|merge|message|move|organi[sz]e|plan|post|prepare|publish|put|remind|remove|rename|replace|reply|reschedule|rewrite|run|save|schedule|send|set|share|sort|start|stop|submit|switch|tidy|translate|turn|undo|update|write)\b/i;
+/** How a question starts, in the words of someone asking. Another language has none of these, and goes to the chat model. */
+const ASKING = /^(?:(?:hey|hi|ok|okay|so|and|mobius)[\s,]+)*(?:what|when|where|which|who|whose|why|how|is|are|am|was|were|do|does|did|has|have|will|would|should|could|can)(?:['’]s|['’]re)?\b/i;
+
+/**
+ * Whether Best fit sends this message to the quick model: a short question of one line, with nothing attached, that
+ * asks for nothing to be done. Its length alone says little: "Rename the 20 photos" is short, and real work.
+ * `answeredBy` is what answered the chat's last message (undefined in a new chat). A chat the chat model is in stays
+ * with it: another model would have to read the whole chat from its start, and a short "why?" is about what was done.
+ */
+export function bestFitQuick(text: string, attached: number, mode: ChatMode, answeredBy?: 'quick' | 'chat'): boolean {
   const t = text.trim();
-  return (mode === 'agent' || mode === 'ask') && attached === 0 && t.length > 0 && t.length <= BEST_FIT_SHORT && !t.includes('\n');
+  if ((mode !== 'agent' && mode !== 'ask') || attached > 0 || answeredBy === 'chat') return false;
+  return t.length <= BEST_FIT_SHORT && !t.includes('\n') && ASKING.test(t) && !DOING.test(t);
 }
 
 /** A space (a project) whose rules will hold in a chat about to be begun there: its name and its rule by app. */

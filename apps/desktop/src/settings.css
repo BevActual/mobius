@@ -329,3 +329,17 @@
   .settings-page :is(.slist-item, .memory-item, .clist-item):is(:hover, :focus-within) > .btn,
   .settings-page :is(.slist-item, .memory-item, .clist-item):has(> .btn.danger) > .btn { opacity: 1; }
 }
+
+/* The voice box: what you ask for at the top, choices and sliders named down the left, and a name to keep it at the end. */
+.voice-box { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; }
+.voice-box-ask { display: flex; align-items: center; gap: var(--sp-2); }
+.voice-box-ask > input { flex: 1; min-width: 0; }
+.voice-box-row { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 13fr); align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
+.voice-box-pick { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.voice-box-pick > :first-child { flex: 1; min-width: 0; }
+.voice-box-pick > .btn { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-box-group { display: flex; flex-direction: column; gap: var(--sp-1); padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+.voice-box-head { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
+.voice-box-group + .voice-box-ask { padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
+.voice-box-recording { display: flex; flex-direction: column; gap: var(--sp-2); }
+.voice-box-script { margin: 0; padding: var(--sp-3); border-radius: var(--radius-control); background: var(--soft); font-size: var(--fs-md); }

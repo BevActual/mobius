@@ -3,8 +3,8 @@
 Mobius ships a Windows installer built by Tauri (NSIS). Signing it with an Authenticode certificate tells Windows who
 published it. This page compares the ways to do that for an open-source app.
 
-**Decision (Andrew, 14 November 2026): Azure Artifact Signing.** Testers get unsigned builds until it is in place.
-The Release workflow already has the signing steps; the [setup](#setting-up-azure-artifact-signing) is at the end of
+**Decision (Andrew, 14 November 2026): Azure Artifact Signing.** It is in place: releases have
+been signed since v0.1.18. The [setup](#setting-up-azure-artifact-signing) is at the end of
 this page.
 
 Checked 14 November 2026. Prices change; check the linked pages before buying.

@@ -763,6 +763,27 @@ fn best_fit_sends_a_short_question_to_the_quick_model_and_the_rest_to_the_chat_m
 }
 
 #[test]
+fn the_chat_model_takes_over_when_a_quick_turn_goes_on_or_fails() {
+    // Four rounds wanted: the quick model has three, and the chat model finishes.
+    let chat = fake(vec![says(&["All echoed."], 0), says(&["No such tool."], 0)]);
+    let quick = fake(vec![calls("demo-echo", "{\"text\":\"1\"}"), calls("demo-echo", "{\"text\":\"2\"}"), calls("demo-echo", "{\"text\":\"3\"}"), calls("no-such-tool", "{}")]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model", "quick": { "base_url": quick.url(), "model": "quick-model" } }));
+    d.call(5, "permissions.set_mode", json!({ "mode": "off" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "what echoes", "quick": true }));
+    let (seen, _) = d.until_event("done");
+    assert!(seen.iter().any(|n| n["params"]["event"]["kind"] == "fallback" || n.to_string().contains("more than a quick answer")), "the person is told: {seen:?}");
+    assert_eq!(quick.bodies.lock().unwrap().len(), 3);
+    let took_over = chat.bodies.lock().unwrap()[0].clone();
+    assert_eq!(took_over["model"], "chat-model");
+    assert!(took_over["messages"].to_string().contains("demo-echo"), "with everything done so far");
+    // Its only step failed: the chat model is asked next.
+    d.call(3, "agent.send", json!({ "conversation": "c2", "text": "what is there", "quick": true }));
+    d.until_event("done");
+    assert_eq!((quick.bodies.lock().unwrap().len(), chat.bodies.lock().unwrap().len()), (4, 2));
+}
+
+#[test]
 fn a_deny_from_the_reviewer_reaches_the_person_as_a_once_only_question() {
     let server = fake(vec![calls("demo-echo", "{}"), says(&["DENY"], 0), says(&["Done."], 0)]);
     let mut d = Daemon::start(&["--demo-tools"]);

@@ -554,12 +554,14 @@ pub struct PageLook {
     pub title_on_top: bool,
     /// Neither on the first page (a title page).
     pub skip_first: bool,
+    /// Pictures Word can't show (a drawing, WebP), drawn by the window as PNGs: by link, with the size they show at.
+    pub drawn: HashMap<String, (Vec<u8>, (u32, u32))>,
 }
 
 impl Default for PageLook {
     /// What a Word copy had before page setup went along: A4, upright, an inch all round, nothing round the text.
     fn default() -> Self {
-        Self { letter: false, landscape: false, side: 1.0, top: 1.0, numbers: Numbers::None, title_on_top: false, skip_first: false }
+        Self { letter: false, landscape: false, side: 1.0, top: 1.0, numbers: Numbers::None, title_on_top: false, skip_first: false, drawn: HashMap::new() }
     }
 }
 
@@ -584,6 +586,10 @@ impl PageLook {
             },
             title_on_top: v["title"].as_bool().unwrap_or(false),
             skip_first: v["skipFirst"].as_bool().unwrap_or(false),
+            drawn: v["pictures"].as_object().into_iter().flatten().filter_map(|(link, p)| {
+                let side = |k: &str| p[k].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| (1..=20_000).contains(n));
+                Some((link.clone(), (crate::notes::from_base64(p["png"].as_str()?)?, (side("w")?, side("h")?))))
+            }).collect(),
         }
     }
 }
@@ -766,6 +772,7 @@ struct Writer<'a> {
     /// The page's section breaks, in order; the body holds a marker where each one ends a section.
     sections: Vec<SectionBreak>,
     picture: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    drawn: &'a HashMap<String, (Vec<u8>, (u32, u32))>,
     /// The paragraphs of the table cell being written, and the cells of its row.
     cell: String,
     row: String,
@@ -987,8 +994,11 @@ impl Writer<'_> {
     }
 
     fn picture(&mut self, url: &str, alt: &str) {
-        let bytes = (self.picture)(url);
-        let Some((bytes, ext, (w, h))) = bytes.and_then(|b| Some((picture_ext(&b)?, picture_size(&b)?, b))).map(|(e, s, b)| (b, e, s)) else {
+        let found = match self.drawn.get(url) {
+            Some((bytes, size)) => picture_ext(bytes).map(|ext| (bytes.clone(), ext, *size)),
+            None => (self.picture)(url).and_then(|b| Some((picture_ext(&b)?, picture_size(&b)?, b))).map(|(e, s, b)| (b, e, s)),
+        };
+        let Some((bytes, ext, (w, h))) = found else {
             if !alt.is_empty() {
                 self.run(&format!("[{alt}]"));
             }
@@ -1050,6 +1060,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         list_next: None,
         sections: Vec::new(),
         picture,
+        drawn: &look.drawn,
         cell: String::new(),
         row: String::new(),
         note_ids: HashMap::new(),
@@ -3581,7 +3592,7 @@ mod tests {
         assert!(zip::ZipArchive::new(Cursor::new(plain.as_slice())).unwrap().by_name("word/footer1.xml").is_err());
 
         let look = PageLook::from_json(&serde_json::json!({ "paper": "letter", "orientation": "landscape", "margins": "narrow", "numbers": "corner", "title": true, "skipFirst": true }));
-        assert_eq!(look, PageLook { letter: true, landscape: true, side: 0.5, top: 0.5, numbers: Numbers::Corner, title_on_top: true, skip_first: true });
+        assert_eq!(look, PageLook { letter: true, landscape: true, side: 0.5, top: 0.5, numbers: Numbers::Corner, title_on_top: true, skip_first: true, drawn: HashMap::new() });
         let docx = markdown_to_docx("Hi\n", "Trip & plan", &look, &|_| None).unwrap();
         let doc = read_part(&docx, "word/document.xml");
         assert!(doc.contains("<w:pgSz w:w=\"15840\" w:h=\"12240\" w:orient=\"landscape\"/>"), "{doc}");

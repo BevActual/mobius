@@ -4,6 +4,9 @@ import { describeAction, previewArguments } from './actions';
 describe('actions in plain words', () => {
   it('says what each tool would do, with what it would touch', () => {
     expect(describeAction('browser.open', { url: 'https://www.example.com/a?b' })).toBe('open www.example.com in the browser');
+    expect(describeAction('tasks.add', { list: 'Work', tasks: [{ text: 'Send the budget' }] })).toBe('add “Send the budget” to Work in Tasks');
+    expect(describeAction('tasks.add', { list: 'Work', tasks: [{ text: 'Send the budget' }, { text: 'Order chairs' }] })).toBe('add 2 tasks to Work in Tasks');
+    expect(previewArguments('tasks.add', { list: 'Work', tasks: [{ text: 'Send the budget' }, { text: 'Order chairs' }] })).toEqual({ label: 'The tasks', text: 'Send the budget\nOrder chairs', mono: false });
     expect(describeAction('tasks.add', { list: 'Inbox', text: 'Water the plants' })).toBe('add “Water the plants” to Inbox in Tasks');
     // Round 27: both showed as their raw tool names in the step rows.
     expect(describeAction('design.edit', { design: 'designs/Charging.design', add: [] })).toBe('change the design “Charging”');
