@@ -2538,19 +2538,28 @@ export function App() {
     return inlineAnswer(markdown, after);
   };
   // `replace`: the answer takes the place of the chosen words, typed in as the person's own (one Undo takes it back).
+  const askHereWas = useRef<{ range: Range | null; back: Element | null; replace?: string | undefined } | null>(null);
+  const askHereOpen = useRef(askHere);
+  askHereOpen.current = askHere;
   const closeAskHere = useCallback((replace?: string) => {
-    setAskHere((was) => {
-      if (was) {
-        // The keyboard goes back to where it was, with the words still chosen.
-        window.setTimeout(() => {
-          if (was.back instanceof HTMLElement && was.back.isConnected) was.back.focus();
-          if (was.range) { const s = document.getSelection(); s?.removeAllRanges(); s?.addRange(was.range); }
-          if (replace && was.range) document.execCommand('insertText', false, fitAnswer(replace, was.range));
-        }, 0);
-      }
-      return null;
-    });
+    const was = askHereOpen.current;
+    if (was) askHereWas.current = { range: was.range, back: was.back, replace };
+    setAskHere(null);
   }, []);
+  // The keyboard goes back to where it was, with the words still chosen, as the card goes: its key pressed again at once
+  // asks about the same words.
+  useLayoutEffect(() => {
+    const was = askHereWas.current;
+    if (askHere || !was) return;
+    askHereWas.current = null;
+    const { range, back, replace } = was;
+    const backThere = () => {
+      if (back instanceof HTMLElement && back.isConnected) back.focus();
+      if (range) { const s = document.getSelection(); s?.removeAllRanges(); s?.addRange(range); }
+    };
+    backThere();
+    if (replace && range) window.setTimeout(() => { backThere(); document.execCommand('insertText', false, fitAnswer(replace, range)); }, 0);
+  }, [askHere]); // eslint-disable-line react-hooks/exhaustive-deps
   // Assign to Mobius, from an item's own menu in any app: the work runs in a chat of its own, in the background, and
   // lands in Home's Inbox; the open chat and the panel stay as they are.
   /** Jobs whose Save as Ability was pressed and whose Ability run is not listed yet. */

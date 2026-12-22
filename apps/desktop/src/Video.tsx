@@ -3,7 +3,7 @@ import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
 import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from './cut-points';
@@ -737,7 +737,12 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   );
   const audioClips = video.clips.filter((c) => c.kind === 'audio');
   // Captions: written here at the playhead, or read in from an .srt, and saved out as one beside the film.
-  const captionHere = () => { const got = addCaption(cut, t, ''); edit(got.cut); setCaptionSel(got.id); afterPaint(() => document.querySelector<HTMLTextAreaElement>(`[data-caption-text="${got.id}"]`)?.focus()); };
+  const captionHere = () => {
+    const got = addCaption(cut, t, '');
+    // Drawn now, not at the next frame, so the first letters typed after the click land in it.
+    flushSync(() => { edit(got.cut); setCaptionSel(got.id); });
+    document.querySelector<HTMLTextAreaElement>(`[data-caption-text="${got.id}"]`)?.focus();
+  };
   const readSrt = async (file: File) => {
     const found = parseSrt(await file.text());
     if (!found.length) { setExportError(`${file.name} has no captions Mobius can read (an .srt or .vtt file).`); return; }
