@@ -69,6 +69,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'stand-in', object: 'model' }] }));
       return;
     }
+    if (req.method === 'GET') { res.writeHead(404, { 'content-type': 'application/json' }).end('{}'); return; }
     let body = {};
     try { body = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { /* answered below */ }
     const messages = body.messages ?? [];

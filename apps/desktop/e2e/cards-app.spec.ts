@@ -135,7 +135,7 @@ test('deck options set new cards a day and desired retention, kept in the deck a
   await shell().keyboard.press('Space');
   const rates = study.getByRole('group', { name: 'How well did you know it?' });
   await expect(rates.getByRole('button', { name: /Good/ })).not.toContainText('3 days');
-  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await shell().keyboard.press('Control+z');
   await expect.poll(() => deck()).not.toHaveProperty('retention');
   await expect(study.getByRole('group', { name: 'To study now' })).toHaveText(/3 new/);
 });

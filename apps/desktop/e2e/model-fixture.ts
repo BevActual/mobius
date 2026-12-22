@@ -55,6 +55,8 @@ export async function startModel(replies: ModelReply[], options: ModelOptions = 
         res.end(JSON.stringify({ data: (options.models ?? []).map((id) => ({ id, object: 'model' })) }));
         return;
       }
+      // Mobius asks a local server how much its model holds after a first reply: this one does not say.
+      if (req.method === 'GET') { res.writeHead(404, { 'content-type': 'application/json' }).end('{}'); return; }
       if (req.method === 'POST' && path === '/v1/audio/transcriptions') {
         const body = Buffer.concat(parts);
         audio.push({ type: req.headers['content-type'], bytes: body.length, text: body.toString('latin1') });

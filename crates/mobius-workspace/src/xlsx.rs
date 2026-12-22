@@ -716,6 +716,8 @@ pub struct Look {
     pub border: Option<String>,
     /// How a number shows: number, currency, percent or date (Sheets keeps this by column, Excel by cell).
     pub num: Option<String>,
+    /// Not locked: it can be changed while the sheet is protected.
+    pub open: bool,
 }
 
 /// Excel's built-in number format for each of Sheets' (4 is 1,234.50; 7 the region's currency; 10 is 12.50%; 14 a date).
@@ -815,9 +817,16 @@ fn styles_xml(looks: &[Look], dxfs: &[(Option<String>, Option<String>)]) -> Stri
         };
         let num = num_fmt_id(l.num.as_deref());
         let apply = format!("{}{}{}{}", if num > 0 { " applyNumberFormat=\"1\"" } else { "" }, if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" }, if border > 0 { " applyBorder=\"1\"" } else { "" });
-        match l.align.as_deref() {
-            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
-            None => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
+        // Excel's order inside: how it lines up, then whether it is locked.
+        let inside = format!(
+            "{}{}",
+            l.align.as_deref().map(|a| format!("<alignment horizontal=\"{a}\"/>")).unwrap_or_default(),
+            if l.open { "<protection locked=\"0\"/>" } else { "" }
+        );
+        let apply = format!("{apply}{}{}", if l.align.is_some() { " applyAlignment=\"1\"" } else { "" }, if l.open { " applyProtection=\"1\"" } else { "" });
+        match inside.as_str() {
+            "" => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
+            inside => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}>{inside}</xf>")),
         }
     }
     // What conditional formatting colours with: the text colour, and the fill as the pattern's background.
@@ -936,6 +945,11 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                     "alignment" if in_xf => {
                         if let (Some(l), Some(h)) = (out.last_mut(), attr(&e, "horizontal")) {
                             l.align = ["left", "center", "right"].contains(&h.as_str()).then_some(h);
+                        }
+                    }
+                    "protection" if in_xf => {
+                        if let Some(l) = out.last_mut() {
+                            l.open = attr(&e, "locked").is_some_and(|v| v == "0" || v == "false");
                         }
                     }
                     _ => {}

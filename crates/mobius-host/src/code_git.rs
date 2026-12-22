@@ -28,7 +28,19 @@ fn git(dir: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
 
 /// What git printed, as it printed it (a file's text keeps its last newline).
 fn git_bytes(dir: &Path, args: &[&str], timeout: Duration) -> Result<Vec<u8>, String> {
-    git_given(dir, args, None, timeout)
+    let mut done = git_given(dir, args, None, timeout);
+    // Another git (the person's terminal, another editor) holds the index for a moment while it reads: these steps take
+    // it before they do anything, so they can wait for it. A lock that stays is git's to explain.
+    if matches!(args.first(), Some(&("add" | "commit" | "switch" | "restore" | "reset" | "rm"))) {
+        for wait in [50, 100, 200, 400, 800] {
+            if !done.as_ref().is_err_and(|e| e.contains("index.lock") && e.contains("File exists")) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(wait));
+            done = git_given(dir, args, None, timeout);
+        }
+    }
+    done
 }
 
 /// The same, with something for git to read on its input.
@@ -514,7 +526,21 @@ pub fn switch(dir: &Path, name: &str, create: bool) -> Result<Value, String> {
     let name = name.trim();
     branch_ok(dir, name)?;
     let args: Vec<&str> = if create { vec!["switch", "-q", "-c", name] } else { vec!["switch", "-q", name] };
-    git(dir, &args, QUICK).map_err(|e| {
+    switched(git(dir, &args, QUICK), name)
+}
+
+/// Starts a branch at a commit and switches to it. What is not committed comes along, or git refuses and says why.
+pub fn switch_new_at(dir: &Path, name: &str, id: &str) -> Result<Value, String> {
+    let name = name.trim();
+    branch_ok(dir, name)?;
+    if !is_commit_id(id) {
+        return Err("That is not a commit.".into());
+    }
+    switched(git(dir, &["switch", "-q", "-c", name, id], QUICK), name)
+}
+
+fn switched(done: Result<String, String>, name: &str) -> Result<Value, String> {
+    done.map_err(|e| {
         let line = e.lines().find(|l| !l.trim().is_empty() && !l.starts_with("hint:")).unwrap_or("Git would not switch branches.");
         line.trim_start_matches("error: ").trim_start_matches("fatal: ").to_owned()
     })?;
@@ -632,16 +658,47 @@ pub fn worktree_remove(dir: &Path) -> Result<Value, String> {
     Ok(json!({ "ok": true }))
 }
 
+/// `history` of every branch: no branch can have this name.
+pub const ALL_BRANCHES: &str = "*";
+
+/// The names on a commit, from git's `%D` with whole ref names: branches here and on remotes, and tags. `here` is the
+/// branch checked out (or HEAD itself, when none is).
+fn refs_of(names: &str) -> Vec<Value> {
+    names
+        .split(", ")
+        .filter_map(|name| {
+            let (here, name) = name.strip_prefix("HEAD -> ").map_or((false, name), |n| (true, n));
+            if name == "HEAD" {
+                return Some(json!({ "name": "HEAD", "kind": "head", "here": true }));
+            }
+            let (kind, name) = if let Some(n) = name.strip_prefix("refs/heads/") {
+                ("branch", n)
+            } else if let Some(n) = name.strip_prefix("refs/remotes/") {
+                ("remote", n)
+            } else {
+                ("tag", name.strip_prefix("tag: refs/tags/")?)
+            };
+            // A remote's own HEAD only says which of its branches is the main one.
+            (kind != "remote" || !name.ends_with("/HEAD")).then(|| json!({ "name": name, "kind": kind, "here": here }))
+        })
+        .collect()
+}
+
 /// The latest commits of the current branch (or of `branch`), newest first: id, subject, author, when (seconds), and
-/// whether it is pushed. Another branch's are only those the current one does not have.
+/// whether it is pushed, with the commits it was made from and the branches and tags on it. Another branch's are only
+/// those the current one does not have; `ALL_BRANCHES` is every branch's, the remotes' too.
 pub fn history(dir: &Path, limit: usize, path: Option<&str>, branch: Option<&str>) -> Value {
     if !dir.join(".git").exists() {
         return json!({ "repo": false });
     }
     let n = format!("-n{}", limit.clamp(1, 500));
     // One file's history follows it across renames.
-    let mut args = vec!["log", &n, "--format=%h%x09%ct%x09%an%x09%s"];
-    let beyond = branch.filter(|b| branch_ok(dir, b).is_ok()).map(|b| format!("HEAD..refs/heads/{b}"));
+    let mut args = vec!["log", &n, "--decorate=full", "--format=%h%x09%ct%x09%an%x09%p%x09%D%x09%s"];
+    let all = path.is_none() && branch == Some(ALL_BRANCHES);
+    if all {
+        args.extend(["--branches", "--remotes", "HEAD"]);
+    }
+    let beyond = branch.filter(|b| !all && branch_ok(dir, b).is_ok()).map(|b| format!("HEAD..refs/heads/{b}"));
     if let Some(range) = &beyond {
         args.push(range);
     }
@@ -651,16 +708,17 @@ pub fn history(dir: &Path, limit: usize, path: Option<&str>, branch: Option<&str
     let out = git(dir, &args, QUICK).unwrap_or_default();
     let upstream = git(dir, &["rev-parse", "--abbrev-ref", "@{u}"], QUICK).is_ok();
     let pushed: std::collections::HashSet<String> = if upstream {
-        git(dir, &["rev-list", "--abbrev-commit", &n, "@{u}"], QUICK).map(|o| o.lines().map(str::to_owned).collect()).unwrap_or_default()
+        git(dir, &["rev-list", "--abbrev-commit", &n, if all { "--remotes" } else { "@{u}" }], QUICK).map(|o| o.lines().map(str::to_owned).collect()).unwrap_or_default()
     } else {
         Default::default()
     };
     let commits: Vec<Value> = out
         .lines()
         .filter_map(|l| {
-            let mut p = l.splitn(4, '\t');
-            let (id, when, author, subject) = (p.next()?, p.next()?.parse::<i64>().ok()?, p.next()?, p.next().unwrap_or(""));
-            Some(json!({ "id": id, "when": when, "author": author, "subject": subject, "pushed": pushed.contains(id) }))
+            let mut p = l.splitn(6, '\t');
+            let (id, when, author) = (p.next()?, p.next()?.parse::<i64>().ok()?, p.next()?);
+            let (parents, refs, subject) = (p.next()?.split_whitespace().collect::<Vec<_>>(), refs_of(p.next()?), p.next().unwrap_or(""));
+            Some(json!({ "id": id, "when": when, "author": author, "subject": subject, "pushed": pushed.contains(id), "parents": parents, "refs": refs }))
         })
         .collect();
     json!({ "repo": true, "commits": commits })
@@ -720,7 +778,8 @@ pub fn show(dir: &Path, id: &str) -> Result<Value, String> {
         return Err("That is not a commit.".into());
     }
     let message = git(dir, &["log", "-n1", "--format=%B", id], QUICK)?;
-    let numstat = git(dir, &["show", "--numstat", "--format=", id], QUICK)?;
+    // A merge shows what it brought into the branch it was made on; git alone would list only what it settled.
+    let numstat = git(dir, &["show", "-m", "--first-parent", "--numstat", "--format=", id], QUICK)?;
     let files: Vec<Value> = numstat
         .lines()
         .filter_map(|l| {
@@ -1010,6 +1069,61 @@ mod tests {
         amend(dir, "").unwrap();
         assert_eq!(git(dir, &["show", "HEAD:a.txt"], QUICK).unwrap(), "two");
         assert_eq!(git(dir, &["log", "--format=%s"], QUICK).unwrap(), "Start");
+    }
+
+    #[test]
+    fn a_commit_waits_for_another_git_to_let_go_of_the_index() {
+        let repo = repo_with("one\n");
+        let dir = repo.path();
+        std::fs::write(dir.join("a.txt"), "two\n").unwrap();
+        let lock = dir.join(".git/index.lock");
+        std::fs::write(&lock, "").unwrap();
+        let held = lock.clone();
+        let other = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            std::fs::remove_file(held).unwrap();
+        });
+        commit(dir, "Second").unwrap();
+        other.join().unwrap();
+        // One left behind by a git that crashed is said, not waited for without end, and never removed.
+        std::fs::write(dir.join("a.txt"), "three\n").unwrap();
+        std::fs::write(&lock, "").unwrap();
+        assert!(commit(dir, "Third").unwrap_err().contains("index.lock"));
+        assert!(lock.exists());
+    }
+
+    #[test]
+    fn every_branch_s_history_has_its_parents_and_names() {
+        let repo = repo_with("one\n");
+        let dir = repo.path();
+        let id = |of: &str| git(dir, &["rev-parse", "--short", of], QUICK).unwrap();
+        switch(dir, "feature", true).unwrap();
+        std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+        commit(dir, "Add b").unwrap();
+        switch(dir, "main", false).unwrap();
+        std::fs::write(dir.join("c.txt"), "c\n").unwrap();
+        commit(dir, "Add c").unwrap();
+        git(dir, &["tag", "v1"], QUICK).unwrap();
+        let subjects = |h: &Value| h["commits"].as_array().unwrap().iter().map(|c| c["subject"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert!(!subjects(&history(dir, 10, None, None)).contains(&"Add b".to_owned()), "this branch alone");
+        let all = history(dir, 10, None, Some(ALL_BRANCHES));
+        assert_eq!(all["commits"].as_array().unwrap().len(), 3);
+        let named = |h: &Value, s: &str| h["commits"].as_array().unwrap().iter().find(|c| c["subject"] == s).unwrap().clone();
+        assert_eq!(named(&all, "Add b")["refs"], json!([{ "name": "feature", "kind": "branch", "here": false }]));
+        assert_eq!(named(&all, "Add b")["parents"], json!([id("main~1")]));
+        assert_eq!(named(&all, "Add c")["refs"], json!([{ "name": "main", "kind": "branch", "here": true }, { "name": "v1", "kind": "tag", "here": false }]));
+        // A merge has two parents, and shows what it brought in.
+        git(dir, &["merge", "-q", "--no-ff", "-m", "Merge feature", "feature"], QUICK).unwrap();
+        let merge = named(&history(dir, 10, None, None), "Merge feature");
+        assert_eq!(merge["parents"], json!([id("main~1"), id("feature")]));
+        assert_eq!(show(dir, merge["id"].as_str().unwrap()).unwrap()["files"], json!([{ "path": "b.txt", "added": 1, "removed": 0 }]));
+        // A branch started at an older commit has that commit's files.
+        assert!(switch_new_at(dir, "-x", &id("feature")).is_err());
+        assert!(switch_new_at(dir, "old", "HEAD~1").is_err());
+        switch_new_at(dir, "old", &id("feature")).unwrap();
+        assert_eq!(status(dir)["branch"], "old");
+        assert!(!dir.join("c.txt").exists());
+        assert_eq!(refs_of("HEAD, refs/remotes/origin/HEAD, refs/remotes/origin/main"), [json!({ "name": "HEAD", "kind": "head", "here": true }), json!({ "name": "origin/main", "kind": "remote", "here": false })]);
     }
 
     #[test]

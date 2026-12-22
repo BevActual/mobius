@@ -36,6 +36,11 @@ impl Fake {
 
 /// Each reply is a list of (SSE data JSON, pause in ms after sending it).
 fn fake(replies: Vec<Vec<(Value, u64)>>) -> Fake {
+    fake_holding(json!({}), replies)
+}
+
+/// As `fake`, answering `GET /props` with `props`.
+fn fake_holding(props: Value, replies: Vec<Vec<(Value, u64)>>) -> Fake {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let addr = listener.local_addr().unwrap();
@@ -53,6 +58,12 @@ fn fake(replies: Vec<Vec<(Value, u64)>>) -> Fake {
             stream.set_nonblocking(false).unwrap();
             stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
             let Some((head, body)) = read_request(&mut stream) else { continue };
+            // Asked how much its model holds, as after a first reply: only llama-server's page, and not a model call.
+            if head.starts_with("get ") {
+                let (status, page) = if head.starts_with("get /props ") { ("200 OK", props.to_string()) } else { ("404 Not Found", String::new()) };
+                stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len()).as_bytes()).ok();
+                continue;
+            }
             heads2.lock().unwrap().push(head);
             bodies2.lock().unwrap().push(serde_json::from_str(&body).unwrap_or(Value::Null));
             let Some(events) = replies.next() else { continue };
@@ -829,6 +840,26 @@ fn a_conversation_can_be_sent_with_its_own_instructions_and_model_and_bad_ones_a
         params.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert!(d.call(4, "agent.send", params).get("error").is_some(), "{bad}");
     }
+}
+
+#[test]
+fn a_local_server_is_asked_how_much_its_model_holds_after_the_first_reply() {
+    let server = fake_holding(json!({ "default_generation_settings": { "n_ctx": 65_536 } }), vec![says(&["ok"], 0), says(&["again"], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": server.url(), "model": "fake-model" }));
+    assert_eq!(d.call(2, "agent.status", json!({}))["result"]["context_tokens"], Value::Null);
+    d.call(3, "agent.send", json!({ "conversation": "c1", "text": "hi" }));
+    d.until_event("done");
+    let until = Instant::now() + Duration::from_secs(10);
+    while d.call(4, "agent.status", json!({}))["result"]["context_tokens"] != 65_536 {
+        assert!(Instant::now() < until, "never learned the size");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Set up with a size, that size stands.
+    d.call(5, "agent.configure", json!({ "base_url": server.url(), "model": "fake-model", "context_tokens": 8192 }));
+    d.call(6, "agent.send", json!({ "conversation": "c1", "text": "again" }));
+    d.until_event("done");
+    assert_eq!(d.call(7, "agent.status", json!({}))["result"]["context_tokens"], 8192);
 }
 
 #[test]

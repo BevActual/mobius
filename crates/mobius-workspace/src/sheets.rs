@@ -191,6 +191,12 @@ fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(true));
                 }
             }
+            // Still filled in while the sheet is protected (Excel's Locked, taken off the cell).
+            "open" => {
+                if v.as_bool().ok_or("open is true or false")? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
             other => return Err(format!("{other} is not a cell style; use {}", STYLE_KEYS.join(", "))),
         }
     }
@@ -202,7 +208,7 @@ fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
 }
 
 /// The fields a cell style can have.
-const STYLE_KEYS: [&str; 9] = ["b", "i", "u", "fill", "ink", "align", "border", "pick", "check"];
+const STYLE_KEYS: [&str; 10] = ["b", "i", "u", "fill", "ink", "align", "border", "pick", "check", "open"];
 /// The most choices a dropdown holds, and the longest choice.
 const MAX_CHOICES: usize = 50;
 const MAX_CHOICE: usize = 100;
@@ -231,13 +237,13 @@ fn names_of(kept: &[Value]) -> Names {
 fn look_of(style: &Value) -> crate::xlsx::Look {
     let on = |k: &str| style.get(k).and_then(Value::as_bool).unwrap_or(false);
     let text = |k: &str| style.get(k).and_then(Value::as_str).map(str::to_owned);
-    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())), border: text("border").map(|b| border_sides(&b)).filter(|b| !b.is_empty()), num: None }
+    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())), border: text("border").map(|b| border_sides(&b)).filter(|b| !b.is_empty()), num: None, open: on("open") }
 }
 
 /// An Excel cell's look as a kept cell style (only what is set).
 fn style_of(look: &crate::xlsx::Look) -> Value {
     let mut out = serde_json::Map::new();
-    for (k, on) in [("b", look.b), ("i", look.i), ("u", look.u)] {
+    for (k, on) in [("b", look.b), ("i", look.i), ("u", look.u), ("open", look.open)] {
         if on {
             out.insert(k.into(), json!(true));
         }
@@ -361,11 +367,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
                         "value": { "type": "string" }, "value2": { "type": "string" },
                         "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } },
-                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away), border (the sides with a thin line: t, r, b, l, such as \"b\" under a header or \"trbl\" all round; an empty string takes it away), pick (a dropdown: the list of choices the cell is picked from, such as [\"To do\", \"Doing\", \"Done\"]; [] takes it away), check (true: a checkbox, the cell TRUE or FALSE). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
+                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away), border (the sides with a thin line: t, r, b, l, such as \"b\" under a header or \"trbl\" all round; an empty string takes it away), pick (a dropdown: the list of choices the cell is picked from, such as [\"To do\", \"Doing\", \"Done\"]; [] takes it away), check (true: a checkbox, the cell TRUE or FALSE), open (true: the cell can still be changed while the sheet is protected). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
                     "additionalProperties": { "type": "object", "properties": {
                         "b": { "type": "boolean" }, "i": { "type": "boolean" }, "u": { "type": "boolean" },
                         "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "border": { "type": "string" },
-                        "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
+                        "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "open": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
 }
@@ -525,6 +531,22 @@ impl Sheets {
     /// Whether a sheet is protected (its view says `protect`).
     pub fn is_protected(&self, workbook: &str, sheet: &str) -> bool {
         self.views(workbook).get(sheet).and_then(|v| v.get("protect")).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Refuses a change to a protected sheet's cells unless every one of them was left open, naming the first that was not.
+    fn open_to(&self, workbook: &str, sheet: &str, cells: &mut dyn Iterator<Item = (usize, usize)>) -> Res<()> {
+        if !self.is_protected(workbook, sheet) {
+            return Ok(());
+        }
+        let styles = self.styles(workbook);
+        let open = |at: &str| styles.get(sheet).and_then(|s| s.get(at)).and_then(|s| s.get("open")).and_then(Value::as_bool).unwrap_or(false);
+        match cells.map(|(r, c)| cell_name(r, c)).find(|at| !open(at)) {
+            Some(at) if styles.get(sheet).and_then(Value::as_object).is_some_and(|s| s.values().any(|v| v.get("open") == Some(&json!(true)))) => {
+                Err(format!("{sheet} is protected and {at} can't be changed; only the cells left open can (their style has open: true)"))
+            }
+            Some(_) => self.unprotected(workbook, sheet),
+            None => Ok(()),
+        }
     }
 
     /// Refuses a change to a protected sheet, saying how to unprotect it.
@@ -872,7 +894,7 @@ impl Sheets {
         if expect.is_some_and(|e| e != version) {
             return Err("changed elsewhere".into());
         }
-        self.unprotected(workbook, sheet)?;
+        self.open_to(workbook, sheet, &mut changes.iter().map(|(r, c, _)| (*r, *c)))?;
         if changes.len() > MAX_WRITE {
             return Err(format!("at most {MAX_WRITE} cells at once"));
         }
@@ -1675,6 +1697,31 @@ mod tests {
         s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": false })).unwrap();
         s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap();
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][1][1], "20");
+    }
+
+    #[test]
+    fn cells_left_open_on_a_protected_sheet_still_change_and_go_through_excel() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" }, "styles": { "B2:B3": { "open": true } } })).unwrap();
+        s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": true })).unwrap();
+        // The person, and Mobius, can fill those in, and nothing beside them; one write is all or nothing.
+        s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "B3": "30" } })).unwrap();
+        let said = s.set_cells("Trip", "Sheet 1", &[(1, 1, "40".into()), (1, 0, "Feb".into())], None).unwrap_err();
+        assert!(said.contains("A2"), "{said}");
+        assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A2": { "open": true } } })).is_err(), "what is open cannot be widened while it is protected");
+        assert!(s.shift("Trip", "Sheet 1", "row", 0, true).is_err());
+        let now = s.read("Trip", "Sheet 1").unwrap();
+        assert_eq!((&now["cells"][1], &now["cells"][2][1]), (&json!(["Jan", "20"]), &json!("30")));
+        // Excel keeps the same cells unlocked, an empty one too.
+        s.set_cells("Trip", "Sheet 1", &[(2, 1, String::new())], None).unwrap();
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip open.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let name = made["name"].as_str().unwrap();
+        assert_eq!(s.read(name, "Sheet 1").unwrap()["styles"], json!({ "B2": { "open": true }, "B3": { "open": true } }));
+        s.set_cells(name, "Sheet 1", &[(2, 1, "5".into())], None).unwrap();
+        assert!(s.set_cells(name, "Sheet 1", &[(0, 0, "x".into())], None).is_err());
     }
 
     #[test]

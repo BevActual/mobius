@@ -14,7 +14,7 @@ import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName,
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
-import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
+import { allChecks, allHave, allOpen, cellLook, choicesIn, isTicked, MAX_STYLED, nextOpen, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
@@ -615,14 +615,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
-  /** True (and says why) when the sheet is protected, so a change is not made. */
-  const locked = () => {
-    if (protect) setNotice('This sheet is protected. Data › Protect sheet to change its cells.');
-    return protect;
+  /** Whether a cell can be changed: any on a sheet that is not protected, else those left open. */
+  const isOpen = (r: number, c: number) => !protect || data.styles?.[cellName(r, c)]?.open === true;
+  /** True (and says why) when the sheet is protected, so a change is not made; given cells, only when one of them is not open. */
+  const locked = (cells?: readonly Pos[]) => {
+    const at = cells?.find((p) => !isOpen(p.r, p.c));
+    if (!protect || (cells && !at)) return false;
+    setNotice(at && nextOpen(data.styles, at) ? `This sheet is protected, and ${cellName(at.r, at.c)} is not one of the cells left open.` : 'This sheet is protected. Data › Protect sheet to change its cells.');
+    return true;
   };
+  const cellsOf = (changes: readonly Change[]) => changes.map((ch) => ({ r: ch.row, c: ch.col }));
   const apply = async (changes: Change[], record = true) => {
-    if (locked()) return;
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
+    if (locked(cellsOf(real))) return;
     if (real.length === 0) return;
     if (record) {
       steps.undo.push({ kind: 'cells', before: real.map((ch) => ({ ...ch, text: raw(ch.row, ch.col) })), after: real });
@@ -668,8 +673,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await sheets.shift(step.what, step.at, insert);
     if (insert && step.held.length) await sheets.set(step.held);
   };
+  /** The cells a step changes, when that is all it does: on a protected sheet it can be undone where they are open. */
+  const stepCells = (step: Step | undefined) => (step?.kind === 'cells' ? cellsOf(step.before) : undefined);
   async function undo() {
-    if (locked()) return;
+    if (locked(stepCells(steps.undo.at(-1)))) return;
     const step = steps.undo.pop();
     if (!step) return;
     steps.redo.push(step);
@@ -677,7 +684,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await run(step, true);
   }
   async function redo() {
-    if (locked()) return;
+    if (locked(stepCells(steps.redo.at(-1)))) return;
     const step = steps.redo.pop();
     if (!step) return;
     steps.undo.push(step);
@@ -712,7 +719,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   // ---------- Typing ----------
   const startEdit = (text: string, where: 'cell' | 'bar' = 'cell') => {
-    if (locked()) return;
+    if (locked([focus])) return;
     setEdit({ at: focus, text, where, caret: text.length });
     setPick(null);
     setSuggest(0);
@@ -758,7 +765,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       if (e.key === 'Tab' || (e.key === 'Enter' && fnTyping && fnTyping.word.length > 0 && fnMatches.length > 0 && fnMatches[0]!.name !== fnTyping.word.toUpperCase())) { putFunction(fnMatches[suggest % fnMatches.length]!.name); e.preventDefault(); return; }
     }
     if (!edit) return;
-    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: edit.at.c }); e.preventDefault(); } else if (e.key === 'Tab') { commit({ r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
+    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: edit.at.c }); e.preventDefault(); } else if (e.key === 'Tab') { commit((protect && nextOpen(data.styles, edit.at, e.shiftKey)) || { r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
   };
   const caretOf = (el: HTMLInputElement) => el.selectionStart ?? el.value.length;
 
@@ -873,7 +880,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
-  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
+  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : nextOpen(data.styles, focus) ? 'Protected: only the cells left open can be changed. Tab goes from one to the next.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
   const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
@@ -989,7 +996,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       // A merged block is one cell to the arrows: they go past its far edge.
       const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
       go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { const to = stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select({ r: to.r, c: Math.max(0, to.c) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select({ r: to.r, c: Math.max(0, to.c) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;
@@ -1079,7 +1086,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const deleteRows = back(() => void (async () => { for (let r = sel.r1; r >= sel.r0; r--) await shiftAt('row', r, false); })());
   const deleteCols = back(() => void (async () => { for (let c = sel.c1; c >= sel.c0; c--) await shiftAt('column', c, false); })());
-  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); if (locked()) return; setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
+  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); if (locked([focus])) return; setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
   const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
   const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
   // ---------- Named cells and ranges ----------
@@ -1242,6 +1249,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       <ToolbarControls label="Tools" tab="data">
         {toolText('Remove duplicates', 'Take out rows that read the same as one above them', back(removeDuplicates))}
         {toolText('Protect sheet', protect ? 'Let this sheet’s cells be changed again' : 'Stop this sheet’s cells being changed, by you or by Mobius, until you unprotect it', back(toggleProtect), { pressed: protect, disabled: !sheets.canView })}
+        {toolText('Leave open', 'Let the chosen cells still be filled in when the sheet is protected', back(() => void styleCells({ open: !allOpen(data.styles, sel) })), { pressed: allOpen(data.styles, sel), disabled: protect || !sheets.canView || !sheets.canStyle })}
         {toolText('Goal seek', 'Find the number for one cell that makes a formula come to the value you want', () => setGoalOpen(true), { disabled: !sheets.canGoalSeek })}
       </ToolbarControls>
       <ToolbarControls label="Data validation" tab="data">
@@ -1284,11 +1292,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           className="sheet-formula"
           aria-label="Cell contents"
           data-formula={formula.startsWith('=') || undefined}
-          readOnly={protect}
+          readOnly={!isOpen(focus.r, focus.c)}
           value={formula}
           placeholder="Type a value, or = for a formula"
           spellCheck={false}
-          onFocus={(e) => { if (protect) return; if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
+          onFocus={(e) => { if (!isOpen(focus.r, focus.c)) return; if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
           onChange={(e) => typed(e.target.value, caretOf(e.target))}
           onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }}
           onKeyDown={onEditorKey}
@@ -1472,6 +1480,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                       data-fresh={sheets.fresh.has(key) || undefined}
                       data-match={matchKeys.has(key) || undefined}
                       data-rule={paint?.rule}
+                      data-open={(protect && ownStyle?.open) || undefined}
                       {...own.attrs}
                       style={shadows.length || Object.keys(look).length ? look : undefined}
                       onMouseDown={(e) => {
@@ -1488,7 +1497,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                         else if (drag.current === 'ref' && pick) putRef(pick.from, { r, c });
                         else if (drag.current === 'fill') setFillTo(fillReach({ r, c }));
                       }}
-                      onDoubleClick={() => { if (!edit && !locked()) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
+                      onDoubleClick={() => { if (!edit && !locked([{ r, c }])) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
                     >
                       {here
                         ? <input ref={cellInput} className="sheet-cell-input" data-formula={edit.text.startsWith('=') ? true : undefined} style={{ width: Math.max(colWidth(c), textWidth(edit.text) + 24) }} aria-label={`Edit ${cellName(r, c)}`} value={edit.text} spellCheck={false} onChange={(e) => typed(e.target.value, caretOf(e.target))} onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }} onKeyDown={onEditorKey} onBlur={(e) => { if (e.relatedTarget !== barInput.current) commit(null); }} />

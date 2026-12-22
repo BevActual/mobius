@@ -930,3 +930,42 @@ test('Data › Protect sheet stops its cells being changed, marks its tab, is ke
   await shell().keyboard.press('Enter');
   await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Hotel,15,');
 });
+
+test('Data › Leave open: those cells are still filled in on a protected sheet, Tab goes between them, and the rest stays', async () => {
+  await start();
+  await tab('Data').click();
+  const tools = shell().getByRole('group', { name: 'Tools' });
+  for (const at of ['B2', 'B4']) { await cell(at).click(); await tools.getByRole('button', { name: 'Leave open' }).click(); await expect(tools.getByRole('button', { name: 'Leave open' })).toHaveAttribute('aria-pressed', 'true'); }
+  await tools.getByRole('button', { name: 'Protect sheet' }).click();
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Leave open' })).toBeDisabled();
+  await expect(cell('B2')).toHaveAttribute('data-open', 'true');
+  await expect(cell('B3')).not.toHaveAttribute('data-open', 'true');
+  // The view is written a moment after the press.
+  const views = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.view.json');
+  await expect.poll(() => (fs.existsSync(views) ? JSON.parse(fs.readFileSync(views, 'utf8')).Budget?.protect : undefined)).toBe(true);
+
+  await cell('B2').click();
+  await shell().keyboard.type('111');
+  await shell().keyboard.press('Tab');
+  await expect(cell('B4')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain(',111,');
+  await shell().keyboard.type('222');
+  await shell().keyboard.press('Tab');
+  await expect(cell('B2')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain(',222,');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-left-open.png') });
+
+  // A cell between them does not change, nor does a block that takes one in; what was typed can be undone.
+  const now = fs.readFileSync(file('Budget'), 'utf8');
+  await cell('B3').click();
+  await shell().keyboard.type('9');
+  await expect(shell().getByRole('status').filter({ hasText: 'B3 is not one of the cells left open' })).toBeVisible();
+  await cell('B2').click();
+  await cell('B4').click({ modifiers: ['Shift'] });
+  await grid().press('Delete');
+  await shell().waitForTimeout(400);
+  expect(fs.readFileSync(file('Budget'), 'utf8')).toBe(now);
+  await grid().press('Control+z');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).not.toContain(',222,');
+});

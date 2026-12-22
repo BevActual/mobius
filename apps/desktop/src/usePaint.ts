@@ -244,11 +244,14 @@ export function usePaint(active = true) {
     const under = got.layers.filter((l) => !l.proposed).map((l) => l.name);
     if (under.length !== written.current.length || under.some((n, i) => n !== written.current[i])) return false;
     const fresh = got.layers.filter((l) => l.proposed && !seen.current.has(l.proposed) && (!token || l.proposed === token));
-    const made: PaintLayer[] = [];
-    for (const l of fresh) made.push(await layerFrom(l, got.width, got.height, kept.current));
+    const read: { token: string; layer: PaintLayer }[] = [];
+    for (const l of fresh) read.push({ token: l.proposed!, layer: await layerFrom(l, got.width, got.height, kept.current) });
     const now = live.current;
     if (now.open?.name !== name) return false;
-    for (const l of fresh) seen.current.add(l.proposed!);
+    // The word that the file changed and a save that found it changed both come here: whichever read it first has
+    // brought these in already.
+    const made = read.filter((r) => !seen.current.has(r.token)).map((r) => r.layer);
+    for (const r of read) seen.current.add(r.token);
     setOpen((o) => (o && o.name === name ? { ...o, base: got.modified } : o));
     live.current.open = { ...now.open, base: got.modified };
     if (made.length) {
