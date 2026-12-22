@@ -163,7 +163,15 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
  * with no Mobius button (Home is the conversation itself) is left as it is. */
 export async function showMobius(shell: Page): Promise<void> {
   const show = shell.getByRole('button', { name: 'Show Mobius', exact: true });
-  if (await show.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await show.click();
+  // On the one-row bar Ask is there instead, and its box opens the panel.
+  const ask = shell.locator('.one-ask:not([aria-label*="Close Mobius"])');
+  const home = shell.locator('.app[data-app="agent"] .one-bar');
+  if (!(await show.or(ask).or(home).first().waitFor({ timeout: 20_000 }).then(() => true, () => false))) return;
+  if (await show.isVisible()) { await show.click(); return; }
+  if (!(await ask.isVisible())) return;
+  await ask.click();
+  // What its last row says depends on the turn it shows.
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }

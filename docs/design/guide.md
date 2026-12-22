@@ -152,7 +152,7 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Home, Docs, Mail, Files and Messages have it, on from the start.** View › New look turns it off. For these apps
+good"). **Home, Docs, Mail, Files, Messages and the Browser with its Reader have it, on from the start.** View › New look turns it off. For these apps
 the rules here replace "two rows" and "Toolbars and tabs". Every other app is still on tabs, and split view shows two rows
 whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
 the list above in the same change.
@@ -191,6 +191,11 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **Several things ticked**: the bar says how many ("3 chosen"), then only what can be done to all of them, with Clear
   last. Esc clears too.
 - Ctrl+N does what Add's first row does.
+- **The Browser's bar** is Back, Forward, Reload and the address, up to 560px wide in the middle, with Reader and the star
+  inside it. What is done to the page is under its name: Find, Split view, Zoom, Pin. Share has Copy link, Print and
+  saving it. Find takes the address's place while it is open.
+- **Web pages are drawn by the system over the window**, so in the Browser the page starts under the bar, and anything
+  that opens over it counts itself open (`useMenuCounted`): the page steps aside for it.
 
 ### The left panel
 
@@ -200,6 +205,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   moved with Alt and the arrows; the names open below the last row of icons, never over one.
 - **The app's list stays under it**, also with something open. Its icons are in the app's color, and what is picked is
   in the app's color too, here and in the lists beside it.
+- **In the Browser that list is its pages by name**: New tab, search, Pinned, Today, Read later, feeds in Reader, and
+  Library (Bookmarks, History). The icons above count the pages; they don't name them a second time.
 
 ### Side panels
 
@@ -212,6 +219,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **Ask opens a small box under its button**: one field and a few suggestions for what is selected. The selected words
   stay marked in the page while you type.
 - **While Mobius works**, the box shows its steps and Stop, and you can keep writing. When it needs a yes, Ask says so.
+  When your typing pauses it, Ask says Paused and the box has Resume.
 - **What Mobius changed has a colored edge and one light tint**, with Keep and Discard: in a page, in a reply it wrote, in
   a list. Nothing else has that edge. The side panel is for longer talks.
 - **The message box on Home** keeps +, Show me first, talk, the microphone and Send. The rest is under +.
@@ -483,7 +491,7 @@ moved on to [the new look](#the-new-look).
   everything change, is in [What always asks](../guide/working-with-mobius.md#what-always-asks). A "never" rule
   always wins.
 - An app extends the panel only through the shared slots and cards in [Instrument](instrument.md#the-mobius-panel-shaped-by-the-app).
-- Browser has "Ask about this page (Ctrl L)" at the foot of its Tabs panel; nothing floats over the web page.
+- Nothing floats over the web page in the Browser: Ask in the bar offers what to do with the page.
 
 ## Text, dates and numbers
 
@@ -595,6 +603,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 22 Dec 2026 | Apps have a colour where they are chosen or listed (Andrew: "Yes, both") | Every icon grey | Apps are found faster by colour |
 | 22 Dec 2026 | Learn is the Guide: tasks first, then lessons | Lessons only | People ask how to change something, not for a course |
 | 22 Dec 2026 | The interface grows to 200% | 150% | Easier to read for more people |
+| 22 Dec 2026 | The Browser takes the one-row bar: the address in the middle, its pages by name at the left (Andrew: "Yes, as drawn") | Pages only as rows of the open work; Saved as a second list | The icons above count the pages; names are what people look for |
 | 19 Dec 2026 | Mobius Live has its own bar over other programs | Only the panel | Mobius works outside its window too |
 | 14 Dec 2026 | Open work in one list at the left; projects are spaces | A list of apps; a Projects app | People move between things, not apps |
 | 14 Dec 2026 | Three layouts, by the kind of work | One layout for all | A picture needs more room than a letter |

@@ -8,7 +8,7 @@ import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { SideNew, newKeys } from './SideNew';
-import { AppSidebar, KeyCaps, ListenButton, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast } from './ui';
+import { AppSidebar, KeyCaps, ListenButton, ONE_BAR, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from './ui';
 import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 
@@ -271,6 +271,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const inBar = useOneBar() ? { tab: ONE_BAR } : {};
   const startAdding = () => { setAdding(true); window.setTimeout(() => field.current?.focus(), 0); };
   const saveBar = (
     <form className="reader-save" onSubmit={submit} aria-label="Save to read later" onKeyDown={(e) => { if (e.key === 'Escape' && page) { e.preventDefault(); setAdding(false); setLink(''); setMessage(''); } }}>
@@ -286,7 +287,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   if (!page) {
     return (
       <section className="reader-page" aria-label="Reader" data-theme={look.theme}>
-        <ToolbarControls label="Reader">
+        <ToolbarControls label="Reader" {...inBar}>
           <button type="button" className="strip-btn" aria-label="Save a link" title={`Save a link (${newKeys()})`} onClick={startAdding}><LinkGlyph /></button>
         </ToolbarControls>
         {saveBar}
@@ -301,7 +302,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   const eyebrow = [article.saved ? `Saved ${savedWhen(article.saved)}` : null, timeLeft(article.minutes, read)].filter(Boolean).join(' · ');
   return (
     <section className="reader-page" aria-label="Reader" data-theme={look.theme}>
-      <ToolbarControls label="Reader">
+      <ToolbarControls label="Reader" {...inBar}>
         <button type="button" className="strip-btn" aria-label="Save a link" title={`Save a link (${newKeys()})`} onClick={startAdding}><LinkGlyph /></button>
         <ListenButton id={`reader:${page.path}`} className="strip-btn" text={() => `${article.title || page.title}.\n\n${article.body}`} />
         <LookPanel look={look} onChange={setLook} />

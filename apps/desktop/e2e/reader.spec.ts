@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, showMobius, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -60,7 +60,7 @@ test('a link is kept as just its words, read with Mobius, and archived when done
 
   // Mobius reads along: the article goes with the request. Mobius has its own panel; Highlights waits in the inspector.
   // Reader is a mode of the Browser, where Mobius starts closed: open it first.
-  await shell.getByRole('button', { name: 'Show Mobius' }).click();
+  await showMobius(shell);
   await shell.getByRole('button', { name: 'Summarise this' }).click();
   await expect(shell.getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toContainText('breakfast included');
   expect(JSON.stringify(model.requests[0]!.messages)).toContain('Nine rooms in Príncipe Real.');
@@ -71,11 +71,9 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await passage.dispatchEvent('mouseup');
   await article.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: /Highlight/ }).click();
   await expect(article.locator('mark')).toHaveText('Breakfast included.');
-  // Highlights collect in their own panel in the inspector, shown from the Panels menu.
-  await shell.getByRole('tab', { name: 'View', exact: true }).click();
-  await shell.getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  // Highlights collect in their own panel in the inspector, shown from the article's name.
+  await shell.locator('.one-file').click();
   await shell.getByRole('menuitemcheckbox', { name: 'Highlights' }).click();
-  await shell.getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(shell.getByRole('region', { name: 'Highlights' })).toContainText('Breakfast included.');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('==Breakfast included.==');
 

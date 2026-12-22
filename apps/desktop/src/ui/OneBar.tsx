@@ -14,7 +14,7 @@ import { dropBar, foldFrom, onceEach, setBar, type ToolList } from './one-bar';
  * An app fills it with `OneBarTools` and is named in new-look.ts (`NEW_LOOK_APPS`).
  */
 /** Its tools' tab: the bar has no tabs, and shows only these. */
-const ONE_BAR = 'one';
+export const ONE_BAR = 'one';
 
 export interface BarTool {
   /** What it is called, on its tip and aloud unless `name` says more. */
@@ -135,12 +135,15 @@ export interface OneBarProps {
   fixed?: readonly BarTool[];
   groups?: readonly (readonly BarTool[])[];
   name?: readonly MenuEntry[];
+  /** Rows of the shell's that the bar already has elsewhere, by name (what the Browser's Share holds). */
+  omit?: readonly string[];
   tools?: readonly ToolList[];
 }
 const NO_GROUPS: readonly (readonly BarTool[])[] = [];
 const NO_TOOLS: readonly ToolList[] = [];
+const NO_OMIT: readonly string[] = [];
 
-function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NONE, groups = NO_GROUPS, name = NO_NAME, tools = NO_TOOLS }: OneBarProps) {
+function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NONE, groups = NO_GROUPS, name = NO_NAME, omit = NO_OMIT, tools = NO_TOOLS }: OneBarProps) {
   const shell = useOneBarShell();
   const shown = groups.filter((g) => g.length > 0);
   const flat = shown.flat();
@@ -153,7 +156,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     // The app's own first, then what the shell knows about the whole file that the app did not list (Save as template,
     // Open a Word file…), without its New rows: those are Add's (New from a template stays).
     const named = new Set(name.map((e) => e.label));
-    const rest = name.length ? shell.name.filter((e) => !named.has(e.label) && !/^New (?!from )/.test(e.label)) : [];
+    const rest = name.length ? shell.name.filter((e) => !named.has(e.label) && !omit.includes(e.label) && !/^New (?!from )/.test(e.label)) : [];
     const file = name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name;
     const own: ToolList[] = [...(add.length ? [{ label: 'Add', entries: add }] : []), ...(file.length ? [{ label: 'File', entries: file }] : []), ...tools];
     const listed = new Set(file.map((e) => e.label));

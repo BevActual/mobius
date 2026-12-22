@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { launch, startFixture, type Fixture, type Launched } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -20,6 +20,9 @@ test('no glass anywhere: Mobius beside the page is a panel on the frame, the too
   mobius = await launch(fixture.origin + '/');
   const shell = mobius.shell;
   await expect(shell.locator('.dock.right:not([data-floating]) > .chat')).toBeAttached({ timeout: 15_000 });
+  // The two-row look, turned on from the Browser's one-row bar, where the window starts.
+  await runTool(shell, 'New look');
+  await expect(shell.locator('.one-bar')).toHaveCount(0);
   const check = async (why: string) => {
     const got = await looks(shell);
     expect(got.panel?.blur, `panel, ${why}`).toBe('none');

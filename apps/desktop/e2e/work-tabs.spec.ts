@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barTools, runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { runTool, launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -41,7 +41,7 @@ async function go(words: string): Promise<void> {
 }
 async function tabsAt(where: 'Tabs on Top' | 'Tabs on the Left' | 'No Tabs'): Promise<void> {
   // The one-row bar has the open work at the left and nowhere else; along the top and none are the old look's.
-  if (await barTools(shell()).isVisible()) {
+  if (await shell().locator('.one-bar').isVisible()) {
     if (where === 'Tabs on the Left') { await expect(work()).toBeVisible(); return; }
     await runTool(shell(), 'New look');
   }
@@ -58,6 +58,7 @@ async function openNow(app: string, name: string): Promise<void> {
 }
 /** The two-row look, as every app not yet on the one-row bar has it: its View is where tabs along the top are chosen, and at the left the open work is a list of names. */
 async function oldLook(): Promise<void> {
+  if (await shell().locator('.one-bar').isVisible()) { await runTool(shell(), 'New look'); await expect(toolbar()).toBeVisible(); return; }
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
   await shell().getByRole('button', { name: 'New look', exact: true }).click();
   await toolbar().getByRole('tab').first().click();
@@ -604,16 +605,17 @@ test('with the open work at the left, a web page’s tab still opens in the usua
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_TEST_OPENED: opened } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await oldLook();
   await tabsAt('Tabs on the Left');
   const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
   await expect(tabs).toHaveText(['Fixture home']);
   await tabs.first().click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' }).click();
   await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toBe(fixture.origin + '/');
-  // A document's tab, an app icon in Docs, has no such item.
+  // A document's tab has no such item.
   await go('Docs');
   await shell().locator('.notes-side').getByText('Offsite plan').first().click();
-  await work().getByRole('tab', { name: /^Docs/ }).click({ button: 'right' });
+  await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await expect(shell().getByRole('menuitem', { name: 'Close Other Tabs' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' })).toHaveCount(0);
   await shell().keyboard.press('Escape');
@@ -1244,6 +1246,7 @@ test('documents chosen one after another from the Docs list each keep a tab, and
 test('Ctrl+L in the Browser with its View tab showing brings its tools back, with the address box ready', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Browser');
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeHidden();
@@ -1305,8 +1308,9 @@ test("the Browser keeps a space of tabs for the window's space, and choosing one
   await side.getByRole('button', { name: 'Space: Lisbon offsite' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Everything').click();
   await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Personal', linked: false });
-  // With the open work hidden, the Browser's own list is its Tabs, spaces and all. Chosen there, the project's space is
+  // In the two-row look, with the open work hidden, the Browser's own list is its Tabs, spaces and all. Chosen there, the project's space is
   // the window's too; Personal is Everything.
+  await oldLook();
   await go('Browser');
   await shell().getByRole('button', { name: 'Hide open work' }).click();
   await expect(side).toHaveCount(0);
@@ -1358,6 +1362,7 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
 test('a space is made, renamed, given rules and deleted from the switcher, with no app of its own', async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });
   const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { name: string; rules?: Record<string, string>; about?: string }[]; } catch { return []; } };
@@ -1419,6 +1424,7 @@ test('Settings opened from an app with its own list keeps the open work in one c
 test('a page has one pin: pinned in the Browser its row in the open work is pinned, and Unpin there lets it go in both', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
+  await oldLook();
   await go('Browser');
   await shell().evaluate(async (url) => {
     const id = await window.mobius.browser.open(url);
