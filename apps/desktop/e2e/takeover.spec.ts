@@ -165,6 +165,11 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
   await expect(ask).not.toContainText('Paused');
   await expect(box.getByRole('button', { name: 'Resume' })).toHaveCount(0);
   await expect.poll(() => shell.evaluate(() => document.activeElement?.closest('.ask-box, .one-ask') != null)).toBe(true);
+  // Mobius's turn ends with two other notes changed: the note they typed in stays open, and the keyboard where it was.
+  await expect(ask).toHaveAccessibleName('Ask Mobius');
+  await shell.waitForTimeout(1000);
+  await expect(text).toContainText('Booked the venue myself');
+  expect(await shell.evaluate(() => document.activeElement?.closest('.ask-box, .one-ask') != null)).toBe(true);
   if (!(await box.isVisible())) await ask.click();
   await box.getByRole('button', { name: /^(Keep talking|Open the side panel)$/ }).click();
   await expect(log.locator('.msg.assistant')).toContainText('Carried on.');
