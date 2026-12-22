@@ -8,12 +8,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AnnotationEditorType, AnnotationMode, GlobalWorkerOptions, getDocument, type PDFDocumentProxy } from 'pdfjs-dist';
 import { EventBus, PDFFindController, PDFLinkService, PDFViewer } from 'pdfjs-dist/web/pdf_viewer.mjs';
 import 'pdfjs-dist/web/pdf_viewer.css';
+import { pagesToPrint, printDoc } from './print-doc';
+import { onPrintKey } from './ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { isNotesFailure } from '@mobius/shared';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
-import { Button, Dialog, IconButton, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, IconButton, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
 import { ChangeBar } from './ReviewBar';
 import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
@@ -43,6 +45,8 @@ type Tool = 'select' | 'highlight' | 'draw' | 'text' | 'comment' | 'sign';
 const EDITOR_OF: Record<Exclude<Tool, 'sign' | 'comment'>, number> = {
   select: AnnotationEditorType.NONE, highlight: AnnotationEditorType.HIGHLIGHT, draw: AnnotationEditorType.INK, text: AnnotationEditorType.FREETEXT,
 };
+/** How finely a page is drawn for paper: sharp text without a very large print job. */
+const PRINT_DPI = 200;
 const SIGNATURE_KEY = 'mobius.pdf.signature';
 /** The name written on comments and replies. */
 const NAME_KEY = 'mobius.pdf.name';
@@ -426,9 +430,40 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         if (finding) setFinding(false); else if (tool !== 'select') setTool('select');
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [path, finding, tool]);
+
+  // Print (Ctrl+P): each page drawn for paper with the marks and answers on it, saved yet or not, one to a sheet its own size.
+  const printing = useRef(false);
+  const print = async () => {
+    const d = docNow.current;
+    if (!d || printing.current) return;
+    printing.current = true;
+    try {
+      const pages = [];
+      const canvas = document.createElement('canvas');
+      for (let n = 1; n <= d.numPages; n++) {
+        if (d.numPages > 3) setNote(`Getting page ${n} of ${d.numPages} ready to print…`);
+        const p = await d.getPage(n);
+        const { width, height } = p.getViewport({ scale: 1 });
+        const viewport = p.getViewport({ scale: PRINT_DPI / 72 });
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        await p.render({ canvas, viewport, intent: 'print', annotationMode: AnnotationMode.ENABLE_STORAGE, printAnnotationStorage: d.annotationStorage.print }).promise;
+        pages.push({ src: canvas.toDataURL('image/png'), width, height });
+      }
+      setNote(null);
+      await printDoc(pagesToPrint(notes.page?.title ?? 'PDF', pages));
+    } catch {
+      setNote('This PDF couldn’t be printed.');
+    } finally {
+      printing.current = false;
+    }
+  };
+  const printNow = useRef(print);
+  printNow.current = print;
+  useEffect(() => onPrintKey(() => document.querySelector('.pdf-app'), () => void printNow.current()), []);
 
   // Bring in PDFs: picked or dropped, into the open PDF's folder (or the first one).
   const picker = useRef<HTMLInputElement>(null);
@@ -601,6 +636,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           <IconButton label="Contents" icon={icon(ICONS.contents)} pressed={contentsOpen} onClick={() => setContentsOpen(!contentsOpen)} />
           <IconButton label="Comments and marks" icon={icon(ICONS.marks)} pressed={listing} onClick={() => setListing(!listing)} />
         </>}
+        <AppMenu label="PDF" entries={[{ label: 'Print…', keys: 'Ctrl+P', run: () => void print() }]} />
         <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius" place="mobius">

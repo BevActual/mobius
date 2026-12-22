@@ -437,6 +437,7 @@ per question, headed by its title; columns for renamed questions are kept, so no
 
 Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere.
 
+- **Print** (Ctrl+P, or the toolbar's ⋯): every page on a sheet its own size, with your marks and answers on it.
 - **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
   copied.
 - **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.

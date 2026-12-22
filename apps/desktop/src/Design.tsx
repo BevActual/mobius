@@ -31,6 +31,7 @@ const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.
 import { Present } from './design-present';
 import { DesignHistory } from './design-history';
 import { FindReplaceDialog } from './FindReplace';
+import { onFindKey } from './ui/find-box';
 import { findText, replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
@@ -1117,6 +1118,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     nodes.forEach((a, i) => Object.assign(a.node, places[i]));
   });
 
+  // Ctrl+F finds words in the design's layers, wherever the keyboard is in the app.
+  const canFind = !!doc;
+  useEffect(() => (canFind ? onFindKey(() => document.querySelector('.design-page'), () => setFindOpen(true)) : undefined), [canFind]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;

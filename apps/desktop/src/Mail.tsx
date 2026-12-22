@@ -29,6 +29,8 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
+import { printMessage } from './mail-print';
+import { onPrintKey } from './ui/find-box';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
 
@@ -243,7 +245,7 @@ function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean
     // still work there.
     d.addEventListener('keydown', (e) => {
       const copy = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey, repeat: e.repeat, bubbles: true, cancelable: true });
-      if (!window.dispatchEvent(copy)) e.preventDefault();
+      if (!(frame.current ?? window).dispatchEvent(copy)) e.preventDefault();
     });
     d.documentElement.dataset.links = 'on';
   };
@@ -647,6 +649,7 @@ function DraftTab() {
 }
 
 function MessageTools({ mail, content, onLater }: { mail: MailState; content: MailContent; onLater: (id: string) => void }) {
+  useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
   const row = mail.messages.find((m) => m.id === content.id);
   const flagged = row?.flagged ?? false;
   const archived = row?.archived ?? (mail.view.kind === 'box' && mail.view.box === 'archive');
@@ -680,6 +683,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
         {/* The rest, used less often, go at the top of the toolbar's one ⋯ (the shell's), which opens on them. */}
         <AppMenu label="Message" entries={[
           { label: 'Show beside', run: () => showPiece('mail.thread', content.id, 'you', content.subject || '(no subject)') },
+          { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(content) },
           { label: 'Mark as Unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
           ...moveItems(mail, content.id, content.category, () => void mail.read(content.id)),
           // Shell: Assign to Mobius (assign.ts).

@@ -41,7 +41,7 @@ pub struct FallbackProvider {
     on_switch: OnSwitch,
     /// The first is the model for quick jobs: a request too large for it, or one it refuses, goes to the second too.
     quick: bool,
-    /// Ask the first not to reason, when the request says nothing about it.
+    /// Ask the first not to reason, whatever the chat model is asked.
     first_answers_at_once: bool,
 }
 
@@ -67,7 +67,7 @@ impl Provider for FallbackProvider {
     fn complete_with_calls(&self, request: &ChatRequest, on_text: &mut dyn FnMut(&str) -> bool, on_call: &mut dyn FnMut(&ToolCall)) -> Result<Completion, ProviderError> {
         let spoke = AtomicBool::new(false);
         let mut asked = std::borrow::Cow::Borrowed(request);
-        if self.first_answers_at_once && request.effort.is_none() {
+        if self.first_answers_at_once {
             asked.to_mut().effort = Some(crate::provider::NO_REASONING.to_owned());
         }
         let first = self.first.complete_with_calls(

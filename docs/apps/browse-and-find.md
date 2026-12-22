@@ -61,6 +61,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Labels:** Mobius sorts the Inbox into Primary, Transactions and Updates; the Inbox shows them all. Move a message to another from the toolbar’s ⋯ or from its right-click menu.
 - **The message toolbar** in the window's top row, as in Apple Mail: Reply, Reply All and Forward; Archive and Flag; and, at the top of the toolbar’s ⋯, Mark as Unread, Remind Me Tomorrow and moving it to another category. Archive and Remind Me Tomorrow can be undone from the note that appears at the bottom. Right-click a message in the list for the same actions without opening it.
 - **Replies quote the message** under where you write, and forwards carry who it was from and to, and its attached files (not programs, and not the pictures inside the message's text).
+- **Print** (Ctrl+P, or the toolbar's ⋯) puts the open message on paper as you see it, under its subject, sender and date.
 - **Keys:** the up and down arrows (or J and K) move through the list; E archives, R replies, Shift+R replies to all, F forwards, S flags, U marks it unread and H brings the message back later. C writes a new message and / goes to Search. G then a letter goes to a place: I Inbox, S Flagged, T Sent, D Drafts, E Done, H Later, W Waiting, # Trash. X chooses a conversation (or Ctrl+click, Shift+click for a run); with some chosen, E, #, S and U act on all of them. Menus and tooltips show each key. In Mail, C writes rather than turning on comments; comments are on the Comments button.
 - **Email is shown safely:** no scripts, frames or style sheets from the web, and its pictures from the web wait until you press **Show pictures**, so the sender can't tell you opened it. **Always…** shows them every time for that sender, or for everyone at their domain; such a message then says so in a quiet line, with **Stop** to hide them again. Shown or not, tracking pixels (a hidden or 1×1 picture) never load. A link in a message opens in the Browser (with Ctrl, in the background), and keys like Ctrl+K still work after clicking in a message.
 - **Suggested replies** sit under the message as one dashed block, marked Draft from Mobius, until you choose **Keep and edit** (it opens as your draft), **Discard** or **Try another**. **From Mobius › Suggested replies** in the Mailboxes panel lists the ones waiting. A reply you kept, here or with Keep all, waits under the message it answers with **Send** and **Edit**.
@@ -191,7 +192,8 @@ Your whole workspace as a drive.
 
 ![The Files app in Mobius](../readme/apps/files.png)
 
-- **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first), and each
+- **The drive** is a list like Finder's: Name, Kind and Size columns (click one to sort; folders stay first; the pictures view
+  has a **Sorted by** menu instead), and each
   file wears the icon of the app that opens it. A file Mobius made is dashed until kept; a folder holding such files
   has a dot (hover it for how many).
 - **Select, then open.** A click selects, a double-click or Enter opens: folders in place, files in their own app. The

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { FilesState } from './Files';
-import type { FilesSort } from './files-view';
+import { SORT_ENDS, SORTS } from './files-view';
 import { GoToFolderDialog } from './FilesGoTo';
 import { BAR_ICONS as I, Menu, OneBarTools, type BarTool, type MenuEntry, type ToolList } from './ui';
 
@@ -22,7 +22,6 @@ export interface FilesBarParts {
   /** Tools of the place itself: the Trash's Put Back and Empty, a synced folder's. */
   own?: readonly BarTool[];
 }
-const SORTS: readonly { by: FilesSort['by']; label: string }[] = [{ by: 'name', label: 'Name' }, { by: 'modified', label: 'Date changed' }, { by: 'kind', label: 'Kind' }, { by: 'size', label: 'Size' }];
 const LOOKS = [['list', 'List', 'M4 6h12M4 10h12M4 14h12'], ['grid', 'Grid', 'M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z'], ['columns', 'Columns', 'M3.5 4.5h13v11h-13zM8 4.5v11M12.5 4.5v11']] as const;
 /** The chosen things' everyday actions that stand in the bar; the rest is their right-click menu. */
 const PICKS: readonly [RegExp, string, ReactNode][] = [
@@ -37,9 +36,11 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const sortRows: MenuEntry[] = SORTS.map((s) => ({ label: s.label, checked: files.sort.by === s.by, run: () => files.setSort({ by: s.by, down: files.sort.by === s.by ? files.sort.down : s.by === 'modified' || s.by === 'size' }) }));
-  const turn: MenuEntry = { label: 'The other way round', checked: files.sort.down, separated: true, run: () => files.setSort({ ...files.sort, down: !files.sort.down }) };
-  const sortNow = SORTS.find((x) => x.by === files.sort.by)?.label ?? 'Name';
+  const { by: sortBy, down } = files.sort;
+  // A new kind of order starts the way it is mostly wanted: names from A, the newest and the largest first.
+  const sortRows: MenuEntry[] = SORTS.map(([by, label]) => ({ label, checked: sortBy === by, run: () => files.setSort({ by, down: sortBy === by ? down : by === 'modified' || by === 'size' }) }));
+  const turn: MenuEntry[] = SORT_ENDS[sortBy].map((label, i) => ({ label, checked: down === (i === 1), separated: i === 0, run: () => files.setSort({ by: sortBy, down: i === 1 }) }));
+  const sortNow = SORTS.find(([by]) => by === sortBy)![1];
   const add: MenuEntry[] = [
     ...(onNewFolder ? [{ label: 'New folder', icon: I.newFolder, keys: 'Ctrl+Shift+N', run: onNewFolder }] : []),
     ...(onAdd ? [{ label: 'Files from this computer…', icon: I.attach, run: onAdd }] : []),
@@ -54,7 +55,7 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
     { label: 'Folder', entries: [
       { label: 'Back', keys: 'Alt+Left', disabled: !files.canBack, run: files.back }, { label: 'Forward', keys: 'Alt+Right', disabled: !files.canForward, run: files.forward },
       ...own.map((t) => ({ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}) }))] },
-    ...(sorts ? [{ label: 'Sort by', entries: [...sortRows, { ...turn, separated: false }] }] : []),
+    ...(sorts ? [{ label: 'Sort by', entries: [...sortRows, ...turn.map(({ separated: _line, ...e }) => e)] }] : []),
     ...(look ? [{ label: 'Look', entries: LOOKS.map(([id, label, d]) => ({ label: `As ${id === 'grid' ? 'a grid' : id === 'list' ? 'a list' : 'columns'}`, checked: look.now === id, icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>, run: () => look.set(id) })) }] : []),
   ];
   return <>
@@ -66,7 +67,7 @@ export function FilesBar({ files, shownAs, onNewFolder, onAdd, look, sorts, chos
         <button type="button" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
       </span>
       {trail}
-      {sorts && <Menu label="Sort by" align="end" entries={[...sortRows, turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
+      {sorts && <Menu label="Sort by" align="end" entries={[...sortRows, ...turn]} trigger={<button type="button" className="files-sort" aria-label={`Sort: ${sortNow}`} title="How this folder is sorted">Sort: {sortNow}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.500l3 3 3-3" /></svg></button>} />}
       {look && <span className="seg files-view" role="radiogroup" aria-label="View">
         {LOOKS.map(([id, label, d]) => <button key={id} type="button" role="radio" className="seg-btn" aria-checked={look.now === id} title={id === 'columns' ? 'In columns' : `As a ${id}`} aria-label={label} onClick={() => look.set(id)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg></button>)}
       </span>}

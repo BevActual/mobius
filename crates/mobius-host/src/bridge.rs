@@ -689,6 +689,8 @@ pub struct Bridge {
     homeserver: Arc<crate::homeserver::Homeserver>,
     /// Listening on this computer with Whisper, downloaded the first time it is set up in Settings, Voice.
     device_voice: Arc<crate::voice_local::DeviceVoice>,
+    /// The clip Video is writing captions from.
+    clip_sound: crate::video_listen::ClipSound,
     /// Making sounds on this computer: the sound program and model, downloaded on request (sound_local.rs).
     device_sound: Arc<crate::sound_local::DeviceSound>,
     /// Loops on this computer: the same add-on's ace-server and ACE-Step's models (sound_local.rs).
@@ -1043,6 +1045,7 @@ impl Bridge {
             music: crate::music::Music::new(emit.clone()),
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
+            clip_sound: crate::video_listen::ClipSound::default(),
             device_sound: Arc::new(crate::sound_local::DeviceSound::new(data_dir.join("sound"), emit.clone())),
             device_loop: Arc::new(crate::sound_local::DeviceSound::loops(data_dir.join("sound"), emit.clone())),
             device_stems: Arc::new(crate::sound_local::DeviceSound::stems(data_dir.join("sound"), emit.clone())),
@@ -2359,7 +2362,11 @@ impl Bridge {
         let Some(id) = self.quick_here() else { return };
         let now = quick_from(runtime, &id);
         if self.agent.quick() != now {
+            let ready = now.is_some();
             self.agent.set_quick(now);
+            if ready {
+                self.agent.warm_quick(&self.instructions());
+            }
         }
     }
 
@@ -4439,7 +4446,12 @@ impl Bridge {
             }
             Some(elsewhere(self.providers.address(id)?, key))
         });
-        self.agent.set_quick(quick)
+        let newly_here = quick.as_ref().is_some_and(|q| q.here) && self.agent.quick() != quick;
+        let result = self.agent.set_quick(quick);
+        if newly_here {
+            self.agent.warm_quick(&self.instructions());
+        }
+        result
     }
 
     /// Sign in to OpenRouter at this pretend site. Does nothing unless the test hooks are on.
@@ -6069,6 +6081,21 @@ impl Bridge {
                 (Some(p), Some(c)) => v.clip_path(p, c).and_then(|file| video_peaks(&file, c)),
                 _ => Err("a project and a clip are needed".to_owned()),
             },
+            // Captions from what is said: where someone speaks in a clip, then each stretch written down by the listener
+            // chosen in Settings.
+            "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
+                (Some(p), Some(c), Some(from), Some(to)) => v.clip_path(p, c).and_then(|file| {
+                    if method == "spoken" {
+                        return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&file, c, from, to)? }));
+                    }
+                    Ok(self.listen(&self.clip_sound.wav(&file, c, from, to)?, "audio/wav", None))
+                }),
+                _ => Err("a project, a clip and a part of it are needed".to_owned()),
+            },
+            "doneListening" => {
+                self.clip_sound.forget();
+                Ok(json!({ "ok": true }))
+            }
             "showExports" => text(0).ok_or_else(need).and_then(|p| v.exports(p)).map(|dir| {
                 if let Some(d) = self.dialogs.get() {
                     d.open_path(&dir);

@@ -554,6 +554,11 @@ impl AgentService {
         self.apply_request(&Configure { base_url: s.base_url, model: s.model, api_key: None, clear_key: true, system: Some(s.system), max_steps: Some(s.max_steps), fallback }, true);
     }
 
+    /// Have the quick model read the everyday instructions and tools ahead of the first question.
+    pub fn warm_quick(&self, system: &str) {
+        let _ = self.call("agent.warm_quick", json!({ "system": system }));
+    }
+
     /// The model for quick jobs in use now.
     pub fn quick(&self) -> Option<QuickModel> {
         lock(&self.quick).clone()

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PDFDocument, PDFHexString, PDFName, PDFNull, StandardFonts, type PDFRef } from 'pdf-lib';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, standInForPrint } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -281,4 +281,17 @@ test('a PDF brought in from the computer opens, and a page from it goes into ano
   await (await chooser).setFiles(file);
   await expect(grid.getByRole('option')).toHaveCount(4);
   await expect.poll(async () => (await kept()).getPages().map((p) => Math.round(p.getWidth()))).toEqual([595, 300, 595, 595]);
+});
+
+test('Ctrl+P prints every page, one to a sheet its own size', async () => {
+  await start();
+  const pages = await shell().locator('.pdf-app .page').count();
+  expect(pages).toBeGreaterThan(0);
+  const prints = await standInForPrint(shell());
+  await shell().keyboard.press('Control+p');
+  const sheet = shell().locator('iframe.print-doc');
+  await expect(sheet).toHaveCount(1, { timeout: 20_000 });
+  await expect(sheet.contentFrame().locator('img')).toHaveCount(pages);
+  await expect.poll(() => sheet.contentFrame().locator('img').first().evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(1000);
+  await expect.poll(prints).toBe(1);
 });

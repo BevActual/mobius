@@ -690,3 +690,20 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
   if (await found.waitFor({ timeout: 3000 }).then(() => true, () => false)) { await found.click(); return; }
   throw new Error(`No tool called ${String(name)} in the bar or its menus`);
 }
+/**
+ * Stands in for the print dialog of what is printed in a frame of its own (print-doc.ts): on Windows the real one holds
+ * the window until it is closed. Answers how many times printing was asked for.
+ */
+export async function standInForPrint(shell: Page): Promise<() => Promise<number>> {
+  await shell.evaluate(() => {
+    const kept = window as unknown as { framesPrinted: number };
+    kept.framesPrinted = 0;
+    const real = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow')!;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, get(this: HTMLIFrameElement) {
+      const inside = real.get!.call(this) as Window | null;
+      if (inside && this.className === 'print-doc') inside.print = () => { kept.framesPrinted += 1; };
+      return inside;
+    } });
+  });
+  return () => shell.evaluate(() => (window as unknown as { framesPrinted: number }).framesPrinted);
+}

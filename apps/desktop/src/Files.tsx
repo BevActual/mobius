@@ -5,13 +5,13 @@ import { FilesRecent } from './FilesRecent';
 import { RichText } from './RichText';
 import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
-import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
+import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
 import { APP_ICONS } from './Rail';
 import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName, type AppId } from './apps';
 import { FilesBar, type FilesBarParts } from './FilesBar';
-import { fileKind, sortEntries, type FilesSort } from './files-view';
+import { SORT_ENDS, SORTS, fileKind, sortEntries, type FilesSort } from './files-view';
 import { folderTyped, GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from './relative-time';
@@ -831,11 +831,6 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && (e.key === 'N' || e.key === 'n') && files.place.kind === 'folder' && files.can.change) { e.preventDefault(); void startNewFolder(); return; }
-      // Ctrl+F searches the folder, as in Explorer: the panel's Search box.
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && !e.defaultPrevented) {
-        const box = document.querySelector<HTMLInputElement>('input[aria-label="Search this folder"], input[aria-label="Search everywhere"], input[aria-label="Search Recents"], input[aria-label="Search Made by Mobius"], input[aria-label="Search the Trash"]');
-        if (box) { e.preventDefault(); box.focus(); box.select(); return; }
-      }
       const t = e.target as HTMLElement | null;
       const typing = Boolean(t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'));
       // Paste works in the folder open even when the list is empty or does not have the keyboard (the list handles
@@ -1256,6 +1251,16 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             onChoose={chooseIn} />
         ))}
       {!files.problem && !files.loading && files.entries.length > 0 && (
+        <>
+        {view === 'grid' && !one && (
+          <div className="files-sortbar">
+            <Menu label="Sort by" align="end" entries={[
+              ...SORTS.map(([by, name]) => ({ label: name, checked: files.sort.by === by, run: () => files.setSort({ by, down: files.sort.down }) })),
+              { label: SORT_ENDS[files.sort.by][0], separated: true, checked: !files.sort.down, run: () => files.setSort({ by: files.sort.by, down: false }) },
+              { label: SORT_ENDS[files.sort.by][1], checked: files.sort.down, run: () => files.setSort({ by: files.sort.by, down: true }) },
+            ]} trigger={<button type="button" className="files-sort-pick" title="Change the order">Sorted by {SORTS.find(([by]) => by === files.sort.by)![1].toLowerCase()} <span aria-hidden="true">{files.sort.down ? '▾' : '▴'}</span></button>} />
+          </div>
+        )}
         <div className="files-table" data-view={view} role="grid" aria-label="Files in this folder" aria-multiselectable="true" aria-rowcount={rows.length + 1}>
           <div className="files-head" role="row">{head('name', 'Name')}{head('modified', 'Modified')}{head('kind', 'Kind')}{head('size', 'Size')}</div>
           <div ref={listRef} role="rowgroup" onKeyDown={onListKey}>
@@ -1291,6 +1296,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             })}
           </div>
         </div>
+        </>
       )}
       {view === 'columns' && chosenFolder && <FolderColumn key={chosenFolder} folder={chosenFolder} chosen={null} sort={files.sort} tags={files.tags} onChoose={chooseIn} />}
       </div>

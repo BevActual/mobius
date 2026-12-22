@@ -47,6 +47,7 @@ import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { onPrintKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
@@ -1588,6 +1589,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   // Print: the shown week, month or day on paper (CalendarPrint), laid out once, then the print dialog.
   const [printing, setPrinting] = useState(false);
   useEffect(() => onCommand('calendar-print', () => setPrinting(true)), []);
+  useEffect(() => onPrintKey(() => document.querySelector('.calendar-page'), () => setPrinting(true)), []);
   useEffect(() => {
     if (!printing) return undefined;
     const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 150);

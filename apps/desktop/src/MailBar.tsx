@@ -4,6 +4,7 @@ import { assignEntries, mailAssignment } from './assign';
 import type { MailMarks } from './MailBody';
 import { REMIND_AFTER, remindAt, useFollowUps } from './mail-follow-ups';
 import type { RuleDraft } from './MailRules';
+import { printMessage } from './mail-print';
 import { showPiece } from './pieces';
 import { BAR_ICONS as I, Menu, oneBarNow, whenOneBar, ListenButton, OneBarEnd, OneBarTools, type BarTool, type MenuEntry, type ToolList } from './ui';
 import type { MailState } from './useMail';
@@ -88,6 +89,7 @@ export function MailBar({ mail, chosen, onMany, onClear, moveItems, outOfList, o
     { label: 'Forward', icon: I.forward, keys: 'F', run: () => mail.forward(open) },
     { label: 'Flag', icon: I.flag, keys: 'S', checked: flagged, separated: true, run: flag },
     { label: 'Mark as unread', icon: I.unread, keys: 'U', run: unread },
+    { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(open) },
     { label: 'Read aloud', run: () => setReading(id) },
     { label: 'Show beside other apps', run: () => showPiece('mail.thread', id, 'you', open.subject || '(no subject)') },
     ...line(move), ...line(remind),

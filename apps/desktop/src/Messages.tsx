@@ -636,8 +636,8 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
         else setFinding(true);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [hasConversation, finding]);
   // Show conversations brings the list back when it is hidden; while it shows, the line points at it instead.
   const [reveal, setReveal] = useState(0);
