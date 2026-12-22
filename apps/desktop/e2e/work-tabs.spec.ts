@@ -1364,3 +1364,21 @@ test('a space is made, renamed, given rules and deleted from the switcher, with 
   await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
   expect(saved()).toEqual([]);
 });
+
+test('Settings opened from an app with its own list keeps the open work in one column, with no tools drawn under it', async () => {
+  mobius = await launch(fixture.origin + '/', { openMobius: false });
+  await go('Tasks');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await expect(side).toHaveAttribute('data-in-dock', 'true');
+  await shell().keyboard.press('Control+,');
+  const sections = shell().getByRole('region', { name: 'Sections' });
+  await expect(sections).toBeVisible();
+  // At the head of the sections' own column, not in a second one beside it.
+  await expect(shell().locator('.ui-panels[data-app="settings"] .work-side')).toBeVisible();
+  await expect(side).toHaveCount(1);
+  await expect.poll(async () => Math.round((await sections.boundingBox())!.x - (await side.boundingBox())!.x)).toBe(0);
+  await expect(shell().getByRole('button', { name: 'Undo', exact: true })).toBeHidden();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(side).toHaveAttribute('data-in-dock', 'true');
+});
