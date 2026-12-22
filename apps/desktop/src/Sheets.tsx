@@ -1,7 +1,7 @@
 import { RowMark } from './RowMark';
 import { noteView, viewOf } from './doc-places';
 import { EmptyState } from './EmptyState';
-import { SheetPreview } from './Starts';
+import { SheetPreview } from './StartChoices';
 import { SHEET_STARTS } from './starts';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';

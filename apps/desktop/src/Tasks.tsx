@@ -1,4 +1,4 @@
-import { PagePreview, Starts } from './Starts';
+import { PagePreview, Starts } from './StartChoices';
 import { TASK_STARTS } from './starts';
 import { assignEntries, taskAssignment } from './assign';
 import { startBranch } from './code-branch';
