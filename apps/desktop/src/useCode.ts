@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseEditorConfig, styleFor, tidyForSave, type EditorConfig } from './code-editorconfig';
 import { isNotesFailure, type CodeEntry, type CodeFile, type CodeGit, type CodeProcess, type CodeTestRun } from '@mobius/shared';
 import { parentsOf, testLineKind } from './code-view';
+import { foldersWith, keepSets, loadSets, withFolder, withoutFolder, workingIn } from './code-folders';
 
 const LAST_KEY = 'mobius.code.last';
 type Place = { project: string; path: string | null };
@@ -37,12 +38,29 @@ export interface CodeTests {
 }
 const NO_TESTS: CodeTests = { command: null, suggested: null, running: false, last: null, by: null, ran: null, results: new Map(), notes: new Map() };
 
+interface ConsoleRun { command: string; result: CodeTestRun | null; by: 'person' | 'assistant' }
+type Typed = { draft: string; base: number };
+/** A project's files and git state, as last read. */
+interface Tree { entries: CodeEntry[]; git: CodeGit }
+const NO_TREE: Tree = { entries: [], git: { repo: false } };
+/** A project as it was left, for coming back to: its tabs, what was typed and not saved, its test and console output. */
+interface Parked { open: string | null; tabs: string[]; expanded: Set<string>; typed: Map<string, Typed>; tests: CodeTests; runs: ConsoleRun[] }
+/** One of the folders open together (code-folders.ts), the open project among them. */
+export interface CodeFolder { name: string; entries: CodeEntry[]; git: CodeGit; tabs: readonly string[]; expanded: ReadonlySet<string> }
+
 /** The Code app's state: projects, the open project's files, the open file as typed, and its tests. */
 export function useCode(active = true) {
   const api = window.mobius.code;
   const [projects, setProjects] = useState<{ name: string; folder?: string }[]>([]);
   const [project, setProject] = useState<string | null>(null);
-  const [entries, setEntries] = useState<CodeEntry[]>([]);
+  /** Each project's files as last read, so going back to one shows them at once. */
+  const [trees, setTrees] = useState<ReadonlyMap<string, Tree>>(new Map());
+  const { entries, git } = (project ? trees.get(project) : undefined) ?? NO_TREE;
+  /** The folders open together, and the ones open with this project. */
+  const [sets, setSets] = useState(loadSets);
+  useEffect(() => keepSets(sets), [sets]);
+  useEffect(() => { if (project) setSets((was) => workingIn(was, project) as typeof was); }, [project, sets]);
+  const names = useMemo(() => (project ? foldersWith(sets, project) : []), [sets, project]);
   const [open, setOpen] = useState<CodeFile | null>(null);
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
@@ -50,10 +68,9 @@ export function useCode(active = true) {
   const [clash, setClash] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [tests, setTests] = useState<CodeTests>(NO_TESTS);
-  const [git, setGit] = useState<CodeGit>({ repo: false });
   const [processes, setProcesses] = useState<CodeProcess[]>([]);
   /** Commands run in this project, newest last: the person's from the console, and Mobius's when allowed. */
-  const [consoleRuns, setConsoleRuns] = useState<{ command: string; result: CodeTestRun | null; by: 'person' | 'assistant' }[]>([]);
+  const [consoleRuns, setConsoleRuns] = useState<ConsoleRun[]>([]);
   /** The files open as tabs, in order; the open one is among them. */
   const [tabs, setTabs] = useState<string[]>([]);
   const [recentByProject, setRecentByProject] = useState<Record<string, string[]>>(recentFiles);
@@ -63,10 +80,24 @@ export function useCode(active = true) {
     return next;
   });
   /** What was typed in a tab that is not showing and not saved yet, with the version of the file it was typed over. */
-  const stash = useRef(new Map<string, { draft: string; base: number }>());
+  const stash = useRef(new Map<string, Typed>());
   const [stashed, setStashed] = useState<ReadonlySet<string>>(new Set());
-  const live = useRef({ project, open, draft, tabs });
-  live.current = { project, open, draft, tabs };
+  /** The projects left, by name; `parkedAt` counts their changes, for what is drawn from them. */
+  const parked = useRef(new Map<string, Parked>());
+  const [parkedAt, setParkedAt] = useState(0);
+  const live = useRef({ project, open, draft, tabs, expanded, tests, runs: consoleRuns, names });
+  live.current = { project, open, draft, tabs, expanded, tests, runs: consoleRuns, names };
+  /** Changes a project's tests or console, whether it is the open one or was left while they ran. */
+  const testsOf = useCallback((name: string, change: (was: CodeTests) => CodeTests) => {
+    if (live.current.project === name) { setTests(change); return; }
+    const left = parked.current.get(name);
+    if (left) left.tests = change(left.tests);
+  }, []);
+  const runsOf = useCallback((name: string, change: (was: ConsoleRun[]) => ConsoleRun[]) => {
+    if (live.current.project === name) { setConsoleRuns(change); return; }
+    const left = parked.current.get(name);
+    if (left) left.runs = change(left.runs);
+  }, []);
   const restash = () => setStashed(new Set(stash.current.keys()));
   const dirty = open !== null && open.text !== null && draft !== open.text;
 
@@ -79,14 +110,17 @@ export function useCode(active = true) {
 
   // Reads overlap (a change from the agent, a commit, a save each read again); only the newest one is shown, so an
   // older answer arriving late cannot put back what was there before, such as changes that were just committed.
-  const treeRead = useRef(0);
+  const treeRead = useRef(new Map<string, number>());
   const fileRead = useRef(0);
   const loadTree = useCallback(async (name: string) => {
-    const read = ++treeRead.current;
+    const read = (treeRead.current.get(name) ?? 0) + 1;
+    treeRead.current.set(name, read);
     const [tree, state] = await Promise.all([api?.tree(name), api?.git(name)]);
-    if (read !== treeRead.current) return;
-    if (tree && !isNotesFailure(tree)) setEntries(tree.entries);
-    setGit(state && !isNotesFailure(state) ? state : { repo: false });
+    if (read !== treeRead.current.get(name)) return;
+    setTrees((was) => new Map(was).set(name, {
+      entries: tree && !isNotesFailure(tree) ? tree.entries : was.get(name)?.entries ?? [],
+      git: state && !isNotesFailure(state) ? state : { repo: false },
+    }));
   }, [api]);
 
   /** Reads the open project's files and git state again (after Fetch, say), leaving the open file and what is typed. */
@@ -94,56 +128,109 @@ export function useCode(active = true) {
 
   const loadTests = useCallback(async (name: string) => {
     const t = await api?.testCommand(name);
-    setTests((was) => (t && !isNotesFailure(t) ? { ...NO_TESTS, last: was.last, ran: null, results: was.results, notes: was.notes, command: t.command, suggested: t.suggested } : NO_TESTS));
-  }, [api]);
+    testsOf(name, (was) => (t && !isNotesFailure(t) ? { ...NO_TESTS, running: was.running, last: was.last, by: was.by, /* A command chosen anew is the one shown, not what the last run narrowed it to. */ ran: t.command === was.command ? was.ran : null, results: was.results, notes: was.notes, command: t.command, suggested: t.suggested } : NO_TESTS));
+  }, [api, testsOf]);
+
+  /** Shows a file as read, with what was typed in it before and not saved. When the file has changed on disk since,
+   *  the typing stays and the person chooses, as when it changes under them. */
+  const show = useCallback((got: CodeFile, kept: Typed | undefined) => {
+    const typed = kept && got.text !== null && kept.draft !== got.text ? kept : undefined;
+    setOpen(got);
+    setDraft(typed ? typed.draft : got.text ?? '');
+    const changed = typed !== undefined && typed.base !== got.modified;
+    setClash(changed ? got.path : null);
+    setMessage(changed ? 'Another app changed this file on disk since you typed here.' : '');
+  }, []);
 
   const openFile = useCallback(async (path: string, name = live.current.project) => {
     if (!api || !name) return false;
     const read = ++fileRead.current;
+    const before = live.current.draft;
     const got = await api.read(name, path);
     // A newer open (another file, or this one read again) has taken over.
     if (read !== fileRead.current) return true;
     const was = live.current;
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    // The open file read again (it changed on disk) while something was typed in it: the typing stays.
+    if (was.project === name && was.open?.path === path && was.open.text !== null && was.draft !== before && was.draft !== was.open.text) {
+      if (got.text === was.open.text) setOpen({ ...was.open, modified: got.modified });
+      else { setClash(path); setMessage('Another app changed this file on disk while you were typing.'); }
+      return true;
+    }
     // Moving to another tab keeps what was typed in this one, unsaved, for coming back to.
     if (was.open && was.open.path !== path && was.project === name && was.open.text !== null && was.draft !== was.open.text) stash.current.set(was.open.path, { draft: was.draft, base: was.open.modified });
     const kept = stash.current.get(path);
     stash.current.delete(path);
     restash();
-    setOpen(got);
-    setDraft(kept && kept.base === got.modified && got.text !== null ? kept.draft : got.text ?? '');
+    show(got, kept);
     setTabs((list) => {
       if (list.includes(path)) return list;
       const at = was.open ? list.indexOf(was.open.path) : -1;
       return at < 0 ? [...list, path] : [...list.slice(0, at + 1), path, ...list.slice(at + 1)];
     });
-    setMessage('');
     setExpanded((was) => new Set([...was, ...parentsOf(path)]));
     keep({ project: name, path });
     noteRecent(name, path);
     return true;
-  }, [api]);
+  }, [api, show]);
 
+  /** The project being gone to, while its file is read. */
+  const going = useRef<string | null>(null);
+  /** Opens a project as it was left (its tabs, the file showing, what was typed), on `path` when one is given. */
   const openProject = useCallback(async (name: string, path: string | null = null) => {
-    setProject(name);
-    setOpen(null);
-    setDraft('');
-    setTabs([]);
-    stash.current.clear();
+    if (live.current.project === name) {
+      if (going.current) { going.current = null; fileRead.current += 1; }
+      await Promise.all([loadTree(name), loadTests(name), ...(path ? [openFile(path, name)] : [])]);
+      return;
+    }
+    going.current = name;
+    const read = ++fileRead.current;
+    const first = path ?? parked.current.get(name)?.open ?? null;
+    // The file is read before anything moves, so one folder's file gives way to another's with nothing between.
+    const got = first && api ? await api.read(name, first).catch(() => null) : null;
+    if (read !== fileRead.current) return;
+    going.current = null;
+    const file = got && !isNotesFailure(got) ? got : null;
+    const was = live.current;
+    if (was.project) {
+      const typed = new Map(stash.current);
+      if (was.open && was.open.text !== null && was.draft !== was.open.text) typed.set(was.open.path, { draft: was.draft, base: was.open.modified });
+      parked.current.set(was.project, { open: was.open?.path ?? null, tabs: was.tabs, expanded: was.expanded, typed, tests: was.tests, runs: was.runs });
+    }
+    const back = parked.current.get(name);
+    parked.current.delete(name);
+    setParkedAt((n) => n + 1);
+    const typed = new Map(back?.typed);
+    const kept = file ? typed.get(file.path) : undefined;
+    if (file) typed.delete(file.path);
+    stash.current = typed;
     restash();
-    setTests(NO_TESTS);
-    setConsoleRuns([]);
-    setExpanded(new Set());
-    keep({ project: name, path });
+    const left = (back?.tabs ?? []).filter((t) => t !== first);
+    // Where the file was among the tabs, else after them.
+    const at = file ? (back?.tabs.indexOf(file.path) ?? -1) : -1;
+    const nextTabs = file ? (at < 0 ? [...left, file.path] : [...left.slice(0, at), file.path, ...left.slice(at)]) : left;
+    const nextExpanded = new Set([...(back?.expanded ?? []), ...(file ? parentsOf(file.path) : [])]);
+    setProject(name);
+    setTabs(nextTabs);
+    setExpanded(nextExpanded);
+    setTests(back?.tests ?? NO_TESTS);
+    setConsoleRuns(back?.runs ?? []);
+    if (file) { show(file, kept); noteRecent(name, file.path); } else { setOpen(null); setDraft(''); setClash(null); setMessage(path && got && isNotesFailure(got) ? got.message : ''); }
+    // What is asked before the next drawing (another file, a second project) goes by this one already.
+    live.current = { ...live.current, project: name, open: file, draft: file ? kept?.draft ?? file.text ?? '' : '', tabs: nextTabs, expanded: nextExpanded, tests: back?.tests ?? NO_TESTS, runs: back?.runs ?? [] };
+    keep({ project: name, path: file?.path ?? null });
     await Promise.all([loadTree(name), loadTests(name)]);
-    if (path) await openFile(path, name);
-  }, [loadTree, loadTests, openFile]);
+  }, [api, loadTree, loadTests, openFile, show]);
+
+  // The other folders open with this one are read as they join it.
+  const besideKey = names.filter((n) => n !== project).join('\n');
+  useEffect(() => { if (active && besideKey) for (const name of besideKey.split('\n')) if (!trees.has(name)) void loadTree(name); }, [active, besideKey, loadTree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
     void refresh().then((list) => {
-      if (live.current.project) return;
+      if (live.current.project || going.current) return;
       const last = remembered();
       const found = last && list.find((p) => p.name === last.project);
       if (found && last) void openProject(last.project, last.path);
@@ -152,6 +239,7 @@ export function useCode(active = true) {
     const offChanged = api?.onChanged((change) => {
       void refresh();
       const now = live.current;
+      for (const name of now.names) if (name !== now.project && (!change.project || change.project === name)) void loadTree(name);
       if (!now.project || (change.project && change.project !== now.project)) return;
       void loadTree(now.project);
       if (now.open && (change.path === null || change.path === now.open.path)) {
@@ -173,12 +261,11 @@ export function useCode(active = true) {
       }
     });
     const offTests = api?.onTests((event) => {
-      if (event.project !== live.current.project) return;
-      setTests((was) => ({ ...was, running: event.running, last: event.result ?? was.last, ran: event.result ? event.ran ?? null : was.ran, by: event.by, command: event.command ?? was.command }));
+      testsOf(event.project, (was) => ({ ...was, running: event.running, last: event.result ?? was.last, ran: event.result ? event.ran ?? null : was.ran, by: event.by, command: event.command ?? was.command }));
     });
     const offConsole = api?.onConsole((event) => {
-      if (event.project !== live.current.project || event.by === 'person') return;
-      setConsoleRuns((was) => [...was, { command: event.command, result: event.result, by: event.by }].slice(-20));
+      if (event.by === 'person') return;
+      runsOf(event.project, (was) => [...was, { command: event.command, result: event.result, by: event.by }].slice(-20));
     });
     return () => { offChanged?.(); offTests?.(); offConsole?.(); };
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,10 +368,45 @@ export function useCode(active = true) {
   const forgetFolder = useCallback(async (name: string) => {
     const gone = await api?.forgetFolder?.(name);
     if (!gone || isNotesFailure(gone)) { if (gone) setMessage(gone.message); return false; }
-    if (live.current.project === name) setProject(null);
+    const beside = live.current.names.find((n) => n !== name);
+    setSets((was) => withoutFolder(was, name));
+    if (live.current.project === name) { if (beside) await openProject(beside); else setProject(null); }
+    parked.current.delete(name);
+    setParkedAt((n) => n + 1);
     await refresh();
     return true;
+  }, [api, refresh, openProject]);
+
+  /** Opens a project's folder with this one: `name`, or one chosen in the system's dialog. */
+  const addFolder = useCallback(async (name?: string) => {
+    const now = live.current.project;
+    if (!now) return false;
+    let added = name;
+    if (!added) {
+      const made = await api?.openFolder?.();
+      if (!made || isNotesFailure(made)) { setMessage(made ? made.message : 'Opening folders is not available.'); return false; }
+      if (!made.ok) return false;
+      added = made.name;
+      await refresh();
+    }
+    if (added === now) { setMessage('That folder is the one already open.'); return false; }
+    setSets((was) => withFolder(was, now, added));
+    return true;
   }, [api, refresh]);
+  /** Takes a folder out of the ones open together. It stays in the list of projects, with its tabs for coming back to. */
+  const removeFolder = useCallback(async (name: string) => {
+    const next = live.current.names.find((n) => n !== name);
+    if (live.current.project === name && next) await openProject(next);
+    setSets((was) => withoutFolder(was, name));
+  }, [openProject]);
+  /** Opens a file of any project: this one's as openFile does, another's by going to it. */
+  const openIn = useCallback(async (name: string, path: string) => {
+    if (name === live.current.project) return openFile(path);
+    await openProject(name, path);
+    return live.current.project === name && live.current.open?.path === path;
+  }, [openFile, openProject]);
+  /** The folder to open for one of the folders open together: the one last worked in. */
+  const lastWorkedIn = (name: string) => sets.find((x) => x.folders[0] === name)?.at ?? name;
 
   /** A repository copied from its address into a new project, then opened. */
   const cloneRepo = useCallback(async (url: string, name?: string) => {
@@ -359,16 +481,17 @@ export function useCode(active = true) {
   const runTests = useCallback(async (only?: { key: string; args: string | null }) => {
     const now = live.current;
     if (!api || !now.project) return;
+    const name = now.project;
     const mark = (r: TestResult | null) => (was: ReadonlyMap<string, TestResult>) => {
       if (!only) return was;
       const next = new Map(was);
       if (r) next.set(only.key, r); else next.delete(only.key);
       return next;
     };
-    setTests((was) => ({ ...was, running: true, by: 'person', ran: only?.args ? `${was.command ?? ''}${only.args}` : null, results: mark('running')(was.results) }));
-    const result = await api.runTests(now.project, only?.args ?? undefined);
-    if (isNotesFailure(result)) { setMessage(result.message); setTests((was) => ({ ...was, running: false, results: mark(null)(was.results) })); return; }
-    setTests((was) => {
+    testsOf(name, (was) => ({ ...was, running: true, by: 'person', ran: only?.args ? `${was.command ?? ''}${only.args}` : null, results: mark('running')(was.results) }));
+    const result = await api.runTests(name, only?.args ?? undefined);
+    if (isNotesFailure(result)) { setMessage(result.message); testsOf(name, (was) => ({ ...was, running: false, results: mark(null)(was.results) })); return; }
+    testsOf(name, (was) => {
       const notes = new Map(was.notes);
       if (only) {
         const lines = result.output.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -377,7 +500,7 @@ export function useCode(active = true) {
       }
       return { ...was, running: false, last: result, by: 'person', results: mark(result.stopped ? null : result.passed ? 'passed' : 'failed')(was.results), notes };
     });
-  }, [api]);
+  }, [api, testsOf]);
 
   /** Stop on the Tests panel: the run going ends, with all it started; its output says so. */
   const stopTests = useCallback(async () => {
@@ -388,12 +511,12 @@ export function useCode(active = true) {
   const runCommand = useCallback(async (command: string) => {
     const now = live.current;
     if (!api || !now.project || !command.trim()) return;
-    setConsoleRuns((was) => [...was, { command, result: null, by: 'person' as const }].slice(-20));
+    runsOf(now.project, (was) => [...was, { command, result: null, by: 'person' as const }].slice(-20));
     const result = await api.runCommand(now.project, command);
     const done = isNotesFailure(result) ? { ok: true as const, passed: false, code: null, output: result.message, seconds: 0, timedOut: false } : result;
-    setConsoleRuns((was) => { const next = [...was]; const at = next.map((r) => r.result === null && r.command === command).lastIndexOf(true); if (at >= 0) next[at] = { command, result: done, by: 'person' }; return next; });
+    runsOf(now.project!, (was) => { const next = [...was]; const at = next.map((r) => r.result === null && r.command === command).lastIndexOf(true); if (at >= 0) next[at] = { command, result: done, by: 'person' }; return next; });
     await loadTree(now.project);
-  }, [api, loadTree]);
+  }, [api, loadTree, runsOf]);
 
   const loadProcesses = useCallback(async () => {
     const now = live.current;
@@ -453,17 +576,43 @@ export function useCode(active = true) {
       await openFile(next, now.project);
     } else { setOpen(null); setDraft(''); }
   }, [openFile]);
+  /** Closes a tab of any of the folders open together. */
+  const closeTabIn = useCallback(async (name: string, path: string) => {
+    if (name === live.current.project) { await closeTab(path); return; }
+    const left = parked.current.get(name);
+    if (!left) return;
+    const at = left.tabs.indexOf(path);
+    left.tabs = left.tabs.filter((t) => t !== path);
+    left.typed.delete(path);
+    if (left.open === path) left.open = left.tabs[Math.min(at, left.tabs.length - 1)] ?? null;
+    setParkedAt((n) => n + 1);
+  }, [closeTab]);
   /** Whether a file has typing not saved yet, in the tab showing or one behind it. */
   const unsaved = useCallback((path: string) => stashed.has(path) || (open?.path === path && open.text !== null && draft !== open.text), [stashed, open, draft]);
 
   // Recent files that are still in the project, so a deleted one is not offered.
   const recent = (project ? recentByProject[project] ?? [] : []).filter((p) => entries.some((e) => !e.folder && e.path === p));
 
+  const unsavedIn = (name: string, path: string) => (name === project ? unsaved(path) : parked.current.get(name)?.typed.has(path) === true);
+  const folders = useMemo((): CodeFolder[] => names.map((name) => {
+    const left = parked.current.get(name);
+    return { name, ...(trees.get(name) ?? NO_TREE), tabs: name === project ? tabs : left?.tabs ?? [], expanded: name === project ? expanded : left?.expanded ?? new Set() };
+  }), [names, project, trees, tabs, expanded, parkedAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = useCallback((folder: string) => setExpanded((was) => { const next = new Set(was); if (next.has(folder)) next.delete(folder); else next.add(folder); return next; }), []);
+  const toggleIn = useCallback((name: string, folder: string) => {
+    if (name === live.current.project) { toggle(folder); return; }
+    const left = parked.current.get(name) ?? { open: null, tabs: [], expanded: new Set<string>(), typed: new Map(), tests: NO_TESTS, runs: [] };
+    const next = new Set(left.expanded);
+    if (next.has(folder)) next.delete(folder); else next.add(folder);
+    parked.current.set(name, { ...left, expanded: next });
+    setParkedAt((n) => n + 1);
+  }, []);
+
 
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
     git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, openFile, save, write, reload, createProject, openFolder, forgetFolder, cloneRepo, createFile, removeFile, setTestCommand, runTests, stopTests,
+    folders, addFolder, removeFolder, openIn, closeTabIn, unsavedIn, toggleIn, lastWorkedIn,
     openRemote, remote, pullRemote, pulling, style,
   };
 }

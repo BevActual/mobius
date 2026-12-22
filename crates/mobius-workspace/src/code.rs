@@ -99,6 +99,22 @@ impl Code {
         }
     }
 
+    /// Which project a file on this computer is in, and its path there: how a place another project's language server
+    /// names (a library's source beside the app that uses it) is opened as that project's file.
+    pub fn place_of(&self, file: &Path) -> Option<(String, String)> {
+        let full = file.canonicalize().ok()?;
+        let inside = |dir: &Path| {
+            let rest = full.strip_prefix(dir.canonicalize().ok()?).ok()?.to_string_lossy().replace('\\', "/");
+            path_ok(&rest).then_some(rest)
+        };
+        if let Some(rest) = self.root.canonicalize().ok().and_then(|root| full.strip_prefix(root).ok().map(Path::to_path_buf)) {
+            let name = rest.components().next()?.as_os_str().to_str()?.to_owned();
+            return inside(&self.root.join(&name)).filter(|_| project_ok(&name)).map(|path| (name, path));
+        }
+        // The deepest folder that holds it, when one linked folder is inside another.
+        self.linked().into_iter().filter_map(|(name, dir)| inside(&dir).map(|path| (name, path))).min_by_key(|(_, path)| path.len())
+    }
+
     /// A file in a project, refused if any part of the way is a link (it could lead out of the workspace).
     fn file(&self, project: &str, path: &str) -> Res<PathBuf> {
         let dir = self.project_dir(project)?;
@@ -287,6 +303,29 @@ mod tests {
         for bad in ["", "../x", "src/../../x", "/etc/passwd", "C:/x", "a\\b", "src/..", "a//b", "a/", "x/.."] {
             assert!(!path_ok(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_file_elsewhere_is_named_by_the_project_it_is_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let code = Code::with_links(data.join("workspace"), data.join("links.json"));
+        code.create_project("web").unwrap();
+        code.save("web", "src/a.ts", "a", None).unwrap();
+        let lib = dir.path().join("elsewhere").join("lib");
+        fs::create_dir_all(lib.join("inner")).unwrap();
+        fs::write(lib.join("index.ts"), "b").unwrap();
+        fs::write(lib.join("inner").join("deep.ts"), "c").unwrap();
+        fs::write(dir.path().join("loose.ts"), "d").unwrap();
+        code.link_folder(&lib).unwrap();
+        code.link_folder(&lib.join("inner")).unwrap();
+        let at = |p: PathBuf| code.place_of(&p);
+        let named = |a: &str, b: &str| Some((a.to_owned(), b.to_owned()));
+        assert_eq!(at(code.root().join("web/src/a.ts")), named("web", "src/a.ts"));
+        assert_eq!(at(lib.join("index.ts")), named("lib", "index.ts"));
+        assert_eq!(at(lib.join("inner/deep.ts")), named("inner", "deep.ts"));
+        assert_eq!(at(dir.path().join("loose.ts")), None);
+        assert_eq!(at(lib.join("missing.ts")), None);
     }
 
     #[test]

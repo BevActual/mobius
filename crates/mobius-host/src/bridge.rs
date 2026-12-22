@@ -100,6 +100,26 @@ fn interleaved(mine: Vec<Value>, theirs: Vec<Value>) -> Vec<Value> {
     out
 }
 
+/// A language server's places outside the project asked about, named by the Code project they are in (a library beside
+/// the app that uses it), so they can be opened there. Uses in files of no project are left out of a list of them;
+/// a definition elsewhere stays, and opening it says it is not in the project.
+fn named_places(code: &mobius_workspace::code::Code, kind: &str, mut answer: Value) -> Value {
+    if let Some(places) = answer.get_mut("places").and_then(Value::as_array_mut) {
+        places.retain_mut(|place| {
+            let Some(path) = place.get("path").and_then(Value::as_str).filter(|p| Path::new(p).is_absolute()) else { return true };
+            match code.place_of(Path::new(path)) {
+                Some((project, path)) => {
+                    place["project"] = json!(project);
+                    place["path"] = json!(path);
+                    true
+                }
+                None => !matches!(kind, "references" | "implementation" | "callers"),
+            }
+        });
+    }
+    answer
+}
+
 fn is_download_id(t: &str) -> bool {
     t.strip_prefix("dl-").is_some_and(|r| !r.is_empty() && r.len() <= 12 && r.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -5995,8 +6015,19 @@ impl Bridge {
         let usual = self.instructions_for(&r.conversation);
         let Some(project) = r.code_project.as_deref().filter(|_| r.app.as_deref() == Some("code")) else { return usual };
         let Ok(dir) = self.code.project_dir(project) else { return usual };
-        let rules = crate::project_rules::rules(&dir, project);
-        if rules.is_empty() { usual } else { format!("{usual}\n\n{rules}") }
+        let beside: Vec<(&str, PathBuf)> = r.code_beside.iter().filter(|n| *n != project).filter_map(|n| Some((n.as_str(), self.code.project_dir(n).ok()?))).filter(|(_, d)| d.is_dir()).collect();
+        let mut out = usual;
+        if !beside.is_empty() {
+            let names: Vec<String> = beside.iter().map(|(n, _)| format!("code/{n}")).collect();
+            out.push_str(&format!("\n\nIn Code, code/{project} is open together with {}: the person is working across these folders, so what they ask may need changes in more than one of them. Each has its own files, git and tests.", names.join(", ")));
+        }
+        for (name, dir) in std::iter::once((project, dir)).chain(beside) {
+            let rules = crate::project_rules::rules(&dir, name);
+            if !rules.is_empty() {
+                out.push_str(&format!("\n\n{rules}"));
+            }
+        }
+        out
     }
 
     /// The Skills app.
@@ -6664,7 +6695,7 @@ impl Bridge {
                 _ => Err(need()),
             },
             "lspAsk" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_u64), args.get(4).and_then(Value::as_u64)) {
-                (Some(p), Some(f), Some(kind), Some(line), Some(character)) => code.project_dir(p).map(|dir| self.languages.ask(&dir, p, f, kind, (line, character), text(5))),
+                (Some(p), Some(f), Some(kind), Some(line), Some(character)) => code.project_dir(p).map(|dir| named_places(code, kind, self.languages.ask(&dir, p, f, kind, (line, character), text(5)))),
                 _ => Err(need()),
             },
             // A rename's changes to files other than the open one, made on disk as the person's own.
@@ -8288,6 +8319,10 @@ impl Bridge {
                 // { codeProject: "site" }: the project open in Code, whose own rule files count for the turn.
                 if let Some(project) = arg(3).get("codeProject") {
                     request["codeProject"] = project.clone();
+                }
+                // { codeBeside: ["api"] }: the folders open together with it.
+                if let Some(beside) = arg(3).get("codeBeside") {
+                    request["codeBeside"] = beside.clone();
                 }
                 // and { images: [data URLs] } attaches pictures, for models that read them.
                 if let Some(images) = arg(3).get("images") {

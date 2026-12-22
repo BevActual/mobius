@@ -2846,3 +2846,160 @@ test('a colour in a style sheet shows under it, and picking another writes it ba
   await shell().getByLabel('Pick a colour').fill('#112233');
   await expect(editor).toHaveValue('h1 { color: #F80; }\n.card { background: #11223380; }\n');
 });
+
+test('several folders open together: one file list, tabs that keep what is typed, search and definitions across them', async () => {
+  // A second project beside the first, that the first imports from.
+  const api = path.join(userData, 'workspace', 'code', 'rates-api');
+  fs.mkdirSync(path.join(api, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(api, 'src', 'rates.js'), '// Rates\nexport function rateFor(day) {\n  return day > 5 ? 2 : 1\n}\n');
+  fs.writeFileSync(path.join(api, 'AGENTS.md'), 'Rates are whole numbers.\n');
+  const uses = "import { rateFor } from '../../rates-api/src/rates.js'\nexport const weekend = rateFor(6)\n";
+  fs.writeFileSync(path.join(project, 'src', 'uses.js'), uses);
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  await start([says(['Both folders are here.'])]);
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// not saved');
+
+  await shell().getByRole('button', { name: 'Add a folder' }).click();
+  await shell().getByRole('menuitem', { name: 'rates-api', exact: true }).click();
+  const apiFiles = shell().getByRole('tree', { name: 'Files in rates-api' });
+  await expect(files()).toBeVisible();
+  // The other folder's own folders open without leaving the file being worked on.
+  await apiFiles.getByRole('treeitem', { name: 'src', exact: true }).click();
+  await expect(editor).toBeVisible();
+  await apiFiles.getByRole('treeitem', { name: 'src/rates.js' }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/rates.js' })).toHaveValue(/rateFor/);
+  const open = shell().getByRole('tablist', { name: 'Open files' });
+  await expect(open.getByRole('tab')).toHaveText(['budget.jsoffsite-planner', 'rates.jsrates-api']);
+  await expect(open.getByRole('button', { name: 'Close src/budget.js in offsite-planner (not saved)' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-folders-together.png') });
+
+  // Back in the first, what was typed is still there, and unsaved.
+  await open.getByRole('tab', { name: /budget/ }).click();
+  await expect(editor).toHaveValue(`${BUDGET}// not saved`);
+  expect(budget()).toBe(BUDGET);
+  await editor.focus();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(budget).toContain('// not saved');
+
+  // Ctrl+P finds files of both, named with their folder.
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('api/agents');
+  await expect(shell().getByRole('listbox', { name: 'Files' }).getByRole('option').first()).toContainText('AGENTS.md');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('uses');
+  await shell().keyboard.press('Enter');
+  const usesEditor = shell().getByRole('textbox', { name: 'Contents of src/uses.js' });
+  await expect(usesEditor).toHaveValue(uses);
+
+  // A definition in the other folder opens there.
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await usesEditor.focus();
+  await shell().keyboard.press('Control+Home');
+  for (let i = 0; i < 10; i += 1) await shell().keyboard.press('ArrowRight');
+  await shell().keyboard.press('F12');
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/rates.js' })).toBeVisible();
+  await expect(shell().locator('footer.code-status')).toContainText('Ln 2, Col 17');
+
+  // Search looks in both, and a result opens in its folder.
+  await shell().keyboard.press('Control+Shift+f');
+  const search = shell().getByRole('region', { name: 'Search', exact: true });
+  await search.getByRole('searchbox', { name: 'Search the project' }).fill('rateFor');
+  await expect(search.getByRole('status')).toHaveText('3 results in 2 files');
+  await search.getByRole('button', { name: /src\/uses\.js line 2/ }).click();
+  await expect(usesEditor).toBeVisible();
+
+  // A tab of the other folder dropped on a second editor stays there while the first goes on in this one.
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await open.getByRole('tab', { name: /rates\.js/ }).dragTo(shell().getByRole('region', { name: 'Second editor: src/uses.js' }));
+  const second = shell().getByRole('region', { name: 'Second editor: src/rates.js' });
+  await expect(second.getByRole('textbox', { name: 'Contents of src/rates.js' })).toHaveValue(/rateFor/);
+  await expect(second.getByRole('navigation', { name: 'Where this file is' })).toContainText('rates-api');
+  await open.getByRole('tab', { name: /budget/ }).click();
+  await expect(editor).toBeVisible();
+  await second.getByRole('textbox', { name: 'Contents of src/rates.js' }).focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// two\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(api, 'src', 'rates.js'), 'utf8')).toContain('// two');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-folders-split.png') });
+
+  // Mobius is told of both, with the other's own rules.
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('What is open?');
+  await composer.press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toContainText('Both folders are here.');
+  const sent = JSON.stringify(model!.requests.at(-1));
+  expect(sent).toContain('code/offsite-planner is open together with code/rates-api');
+  expect(sent).toContain('Rates are whole numbers.');
+
+  // Taken out, it leaves with its tabs and its editor; the project itself stays.
+  await shell().getByRole('region', { name: 'Folder rates-api' }).hover();
+  await shell().getByRole('button', { name: 'Take rates-api out' }).click();
+  await expect(apiFiles).toHaveCount(0);
+  await expect(second).toHaveCount(0);
+  await expect(open.getByRole('tab')).toHaveText(['budget.js', 'uses.js']);
+  expect(fs.existsSync(path.join(api, 'src', 'rates.js'))).toBe(true);
+});
+
+test('going to another project and back keeps its tabs and what was typed and not saved', async () => {
+  const other = path.join(userData, 'workspace', 'code', 'other');
+  fs.mkdirSync(other, { recursive: true });
+  fs.writeFileSync(path.join(other, 'README.md'), '# Other\n');
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// kept');
+  const projects = shell().getByRole('region', { name: 'Projects' });
+  await projects.getByRole('button', { name: 'other', exact: true }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in other' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
+  // Changed on disk meanwhile: what was typed is not lost, and the person chooses.
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `// changed elsewhere\n${BUDGET}`);
+  await projects.getByRole('button', { name: 'offsite-planner', exact: true }).click();
+  await expect(editor).toHaveValue(`${BUDGET}// kept`);
+  await expect(shell().getByRole('alert').filter({ hasText: 'Another app changed this file' })).toBeVisible();
+  await shell().getByRole('button', { name: 'Use theirs' }).click();
+  await expect(editor).toHaveValue(`// changed elsewhere\n${BUDGET}`);
+});
+
+test('the minimap shows a long file whole: a click goes there, a drag scrolls, and the menu turns it off', async () => {
+  fs.writeFileSync(path.join(project, 'src', 'long.js'), Array.from({ length: 1500 }, (_, i) => (i % 12 === 0 ? `// Part ${i / 12}` : i % 12 === 11 ? '' : `${'  '.repeat(i % 4)}const value${i} = compute("row ${i}", ${i})`)).join('\n'));
+  await start();
+  // A file that fits its view has no map.
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toBeVisible();
+  const map = shell().locator('.ed-map');
+  await expect(map).toHaveCount(0);
+  await files().getByRole('treeitem', { name: 'src/long.js' }).click();
+  await expect(map).toBeVisible();
+  // Something is drawn, in more than one colour.
+  await expect.poll(() => map.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+    const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+    const seen = new Set<string>();
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 100) seen.add(`${data[i]! >> 4},${data[i + 1]! >> 4},${data[i + 2]! >> 4}`);
+    return seen.size;
+  })).toBeGreaterThan(2);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-minimap.png') });
+  const scrolled = () => shell().locator('.ed-scroll').evaluate((el) => el.scrollTop);
+  const box = (await map.boundingBox())!;
+  await shell().mouse.click(box.x + 30, box.y + 200);
+  await expect.poll(scrolled).toBeGreaterThan(1000);
+  // Row 100 of the file, two pixels each, is in view.
+  await expect(shell().locator('.ed-line').filter({ hasText: 'value100 ' })).toBeInViewport();
+  const slider = (await map.locator('.ed-map-view').boundingBox())!;
+  await shell().mouse.move(slider.x + 30, slider.y + slider.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(slider.x + 30, box.y + box.height + 200, { steps: 4 });
+  await shell().mouse.up();
+  await expect(shell().locator('.ed-line').filter({ hasText: 'value1498 ' })).toBeInViewport();
+  await shell().locator('.ed-content').click({ button: 'right', position: { x: 60, y: await scrolled() + 60 } });
+  await shell().getByRole('menuitemcheckbox', { name: 'Minimap' }).or(shell().getByRole('menuitem', { name: 'Minimap' })).click();
+  await expect(map).toHaveCount(0);
+});

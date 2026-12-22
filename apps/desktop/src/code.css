@@ -56,6 +56,7 @@
 .code-page .code-tab-main { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; height: 100%; padding: 0 var(--sp-1) 0 var(--sp-3); font-size: var(--fs-md); color: inherit; }
 .code-page .code-tab[data-current] .code-tab-main { font-weight: var(--fw-medium); }
 .code-page .code-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-page .code-tab-folder { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
 .code-page .code-tab-close { position: relative; flex: none; width: var(--control-h); height: var(--control-h); margin-right: var(--sp-1); display: grid; place-items: center; border-radius: var(--radius-control); color: var(--muted); opacity: 0; }
 .code-page .code-tab-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .code-page .code-tab[data-current] .code-tab-close, .code-page .code-tab:hover .code-tab-close, .code-page .code-tab-close:focus-visible { opacity: 1; }
@@ -258,6 +259,15 @@
 @media (prefers-reduced-motion: reduce) { .code-side .code-caret { transition: none; } }
 .code-side .code-folder { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linejoin: round; }
 .code-side .code-file:not([data-folder]) .code-glyph { margin-left: 16px; }
+.code-side .code-root + .code-root { margin-top: var(--sp-1); }
+.code-side .code-root-head { display: flex; align-items: center; border-radius: var(--radius-control); }
+.code-side .code-root-head:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
+.code-side .code-root-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-1); height: var(--row-side); padding: 0 var(--sp-1) 0 6px; font-size: var(--fs-md); font-weight: var(--fw-medium); text-align: left; color: var(--muted); }
+.code-side .code-root[data-current] .code-root-name { color: var(--ink); }
+.code-side .code-root-git { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--muted); }
+.code-side .code-root-off { flex: none; width: var(--row-side); height: var(--row-side); color: var(--muted); opacity: 0; }
+.code-side .code-root-head:hover .code-root-off, .code-side .code-root-off:focus-visible { opacity: 1; }
+.code-side .code-root-off:hover { color: var(--ink); }
 .code-side .code-tree-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-side); padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .code-side .code-confirm { margin: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-radius: var(--radius-panel); background: var(--field); font-size: var(--fs-sm); }
 .code-side .code-confirm p { margin: 0 0 var(--sp-2); }
@@ -760,6 +770,14 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .nb-table tbody tr:last-child td { border-bottom: 0; }
 
 /* The overview beside the scrollbar: problems, found words, changes and the cursor over the whole file. */
+.code-page .ed-map { position: relative; flex: none; overflow: hidden; border-left: 1px solid var(--line); cursor: default; touch-action: none; }
+.code-page .ed-map canvas { display: block; }
+.code-page .ed-map-view { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--ink) 9%, transparent); transition: background var(--dur-fast) var(--ease); }
+.code-page .ed-map:hover .ed-map-view { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.code-page .ed-map:active .ed-map-view { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.code-page .ed-map-inks { position: absolute; visibility: hidden; color: var(--ink); }
+.code-page .ed-map-found { color: var(--c-yellow); }
+.code-page .ed-map + .ed-ruler { border-left: 0; }
 .code-page .ed-ruler { position: relative; flex: none; width: 10px; border-left: 1px solid var(--line); cursor: pointer; }
 .code-page .ed-ruler-mark { position: absolute; left: 1px; right: 1px; height: 3px; margin-top: -1.5px; border-radius: 1px; pointer-events: none; }
 .code-page .ed-ruler-mark[data-kind="error"] { background: var(--c-coral); left: 4px; }

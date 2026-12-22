@@ -1,9 +1,11 @@
 import { expandAbbreviation } from './code-emmet';
 import { CODE_FONT_DEFAULT, CODE_FONT_KEY, lineFor, readCodeFont, stepCodeFont } from './code-font';
+import { CodeMinimap } from './CodeMinimap';
+import { MAP_MIN_EDITOR, MINIMAP_KEY, keepMinimap, readMinimap } from './code-minimap';
 import { WRAP_KEY, keepWrap, moveRows, readWrap, segmentOf, segmentStart, sliceTokens, wrapBreaks, type RowLayout } from './code-wrap';
 import { APP_SETTING_EVENT } from './settings/app-settings';
 import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
-import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
 import type { Breakpoint } from './code-debug';
@@ -251,13 +253,15 @@ type CodeReference = CodePlace & { text?: string };
 function ReferencesPicker({ word, places, here, onGo, onClose, kind = 'References' }: { word: string; places: readonly CodeReference[]; here: string; onGo: (place: CodePlace) => void; onClose: () => void; /** What the places are: References, or Implementations. */ kind?: string }) {
   const [query, setQuery] = useState('');
   const [lit, setLit] = useState(0);
-  // The open file's uses first, then the others by name, each in line order.
-  const sorted = useMemo(() => [...places].sort((a, b) => (a.path === here ? 0 : 1) - (b.path === here ? 0 : 1) || a.path.localeCompare(b.path) || a.line - b.line || a.character - b.character), [places, here]);
+  // The open file's uses first, then the project's others by name, then other folders', each in line order.
+  const rank = (p: CodePlace) => (p.project ? 2 : p.path === here ? 0 : 1);
+  const fileOf = (p: CodePlace) => `${p.project ?? ''}/${p.path}`;
+  const sorted = useMemo(() => [...places].sort((a, b) => rank(a) - rank(b) || (a.project ?? '').localeCompare(b.project ?? '') || a.path.localeCompare(b.path) || a.line - b.line || a.character - b.character), [places, here]);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (q ? sorted.filter((p) => p.path.toLowerCase().includes(q) || (p.text ?? '').toLowerCase().includes(q)) : sorted).slice(0, 300);
   }, [sorted, query]);
-  const files = new Set(places.map((p) => p.path)).size;
+  const files = new Set(places.map(fileOf)).size;
   const choose = (i: number) => { const p = found[i]; onClose(); if (p) onGo(p); };
   return (
     <div className="code-quick-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -287,10 +291,10 @@ function ReferencesPicker({ word, places, here, onGo, onClose, kind = 'Reference
         <ul id="code-ref-list" role="listbox" aria-label="References">
           {found.map((p, i) => {
             const name = p.path.split('/').pop() ?? p.path;
-            const folder = p.path.slice(0, p.path.length - name.length).replace(/\/$/, '');
-            const head = i === 0 || found[i - 1]!.path !== p.path;
+            const folder = `${p.project ? `${p.project}/` : ''}${p.path.slice(0, p.path.length - name.length)}`.replace(/\/$/, '');
+            const head = i === 0 || fileOf(found[i - 1]!) !== fileOf(p);
             return (
-              <li key={`${p.path}:${p.line}:${p.character}`} id={`code-ref-${i}`} role="option" aria-selected={i === lit} data-first={head || undefined} onMouseEnter={() => setLit(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(i)}>
+              <li key={`${fileOf(p)}:${p.line}:${p.character}`} id={`code-ref-${i}`} role="option" aria-selected={i === lit} data-first={head || undefined} onMouseEnter={() => setLit(i)} onMouseDown={(ev) => ev.preventDefault()} onClick={() => choose(i)}>
                 <span className="code-refs-file" aria-hidden={!head || undefined}>{head ? <>{name}{folder && <span className="code-refs-folder"> {folder}</span>}</> : null}</span>
                 <span className="code-refs-text">{p.text || `${name}, line ${p.line + 1}`}</span>
                 <span className="code-quick-where">line {p.line + 1}</span>
@@ -455,6 +459,17 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     keepWrap(on);
     setWrapOnState(on);
     window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: WRAP_KEY }));
+  };
+  const [mapOn, setMapOnState] = useState(readMinimap);
+  useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === MINIMAP_KEY) setMapOnState(readMinimap()); };
+    window.addEventListener(APP_SETTING_EVENT, on);
+    return () => window.removeEventListener(APP_SETTING_EVENT, on);
+  }, []);
+  const setMapOn = (on: boolean) => {
+    keepMinimap(on);
+    setMapOnState(on);
+    window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: MINIMAP_KEY }));
   };
   const composing = useRef(false);
   const [view, setView] = useState({ top: 0, left: 0, height: 600, width: 800 });
@@ -627,6 +642,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const w = m.getBoundingClientRect().width / 20;
       if (w > 0) setCw(w);
       setView((v) => ({ ...v, height: el.clientHeight, width: el.clientWidth }));
+      setEdWidth(el.parentElement?.clientWidth ?? 0);
     };
     size();
     if (typeof ResizeObserver === 'undefined') return;
@@ -643,11 +659,20 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   // An installed extension's grammar colours its language; Code's own colouring otherwise.
   const extras = useGrammar(path);
   const grammar = extras?.grammar ? { ...extras, grammar: extras.grammar } : null;
-  const tokens = useMemo(() => {
-    const toks = grammar ? grammarLines(grammar.grammar, lines.slice(0, last + 1)) : colourLines(lines.slice(0, last + 1), lang);
+  const colourTo = useCallback((of: readonly string[], end: number) => {
+    const toks = grammar ? grammarLines(grammar.grammar, of.slice(0, end + 1)) : colourLines(of.slice(0, end + 1), lang);
     // Brackets coloured by depth in code; prose (Markdown, plain text) keeps them plain.
     return lang === 'md' || (!grammar && lang === 'plain') ? toks : pairColours(toks);
-  }, [lines, last, lang, grammar?.grammar]);
+  }, [lang, grammar?.grammar]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tokens = useMemo(() => colourTo(lines, last), [colourTo, lines, last]);
+  // The minimap is there for a file longer than its view, in an editor with room for one. It is drawn from the text a
+  // moment behind the typing, so a key is never held up by it.
+  const mapWanted = mapOn && lines.length * LINE > view.height;
+  const [edWidth, setEdWidth] = useState(0);
+  const mapShown = mapWanted && edWidth >= MAP_MIN_EDITOR;
+  const mapLines = useDeferredValue(lines);
+  const mapColour = useCallback((end: number) => colourTo(mapLines, end), [colourTo, mapLines]);
+  const foundLines = useMemo(() => new Set(mapShown ? found.marks.slice(0, 5000).map(([a]) => lineOf(starts, a)) : []), [mapShown, found.marks, starts]);
 
   const primary = state.sels[state.primary] ?? state.sels[0]!;
   // As the caret rests in a word, its uses are asked for (the language server's, else the same word's).
@@ -1429,9 +1454,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const place = answer.ok ? answer.places?.[0] : undefined;
     if (!place) { setNote(answer.ok ? 'No definition found' : answer.message ?? 'No definition found'); return; }
     if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`Defined outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
-    let text = place.path === path ? doc.current.text : null;
+    let text = place.path === path && !place.project ? doc.current.text : null;
     if (text === null && code.project) {
-      const got = await window.mobius.code?.read(code.project, place.path).catch(() => null);
+      const got = await window.mobius.code?.read(place.project ?? code.project, place.path).catch(() => null);
       text = got && !isNotesFailure(got) ? got.text : null;
     }
     if (text === null) { setNote(`${place.path} could not be read`); return; }
@@ -1461,7 +1486,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (places.length === 1) { void lsp.goTo(places[0]!); return; }
     const now = doc.current.text.split('\n');
     setHover(null);
-    setRefs({ word: word || 'this', kind: 'Implementations', places: places.map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
+    setRefs({ word: word || 'this', kind: 'Implementations', places: places.map((p) => (p.path === path && !p.project ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
   };
   /** Shift+Alt+H: the calls to the function at the cursor, as a list to go through (always a list, even of one). */
   const findCallers = async (at: number) => {
@@ -1475,7 +1500,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (places.length === 0) { setNote(word ? `Nothing calls ${word}` : 'No calls found'); return; }
     const now = doc.current.text.split('\n');
     setHover(null);
-    setRefs({ word: word || 'this', kind: 'Callers', places: places.map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
+    setRefs({ word: word || 'this', kind: 'Callers', places: places.map((p) => (p.path === path && !p.project ? { ...p, text: (now[p.line] ?? '').trim() } : p)) });
   };
   /** Where a menu opened from the keys goes: just under the cursor. */
   const caretPoint = (): { x: number; y: number } => {
@@ -1495,7 +1520,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (!answer.ok) { setNote(answer.message ?? 'No references found'); return; }
     // The open file's lines as typed, not as last saved.
     const now = doc.current.text.split('\n');
-    const places = (answer.places ?? []).map((p) => (p.path === path ? { ...p, text: (now[p.line] ?? '').trim() } : p));
+    const places = (answer.places ?? []).map((p) => (p.path === path && !p.project ? { ...p, text: (now[p.line] ?? '').trim() } : p));
     if (places.length === 0) { setNote(word ? `No references to ${word}` : 'No references found'); return; }
     setHover(null);
     setRefs({ word: word || 'this', places });
@@ -1581,6 +1606,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
         ...(emmetMode ? [{ label: 'Emmet (Tab expands)', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
         { label: 'Fit indent on paste', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
+        { label: 'Minimap', checked: mapOn, run: back(() => setMapOn(!mapOn)) },
         { label: 'Word wrap', keys: IS_MAC ? '⌥Z' : 'Alt+Z', checked: wrapOn, run: back(() => setWrapOn(!wrapOn)) },
         { label: `Larger text (${stepCodeFont(fontSize, 1)})`, keys: `${mod}=`, disabled: stepCodeFont(fontSize, 1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, 1))) },
         { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
@@ -1952,7 +1978,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   let peekBox: React.ReactNode = null;
   if (defPeek && shown(Math.min(defPeek.line, lines.length - 1))) {
     const here = defPeek.place.line - defPeek.from;
-    const shownName = `${defPeek.place.path}:${defPeek.place.line + 1}`;
+    const shownName = `${defPeek.place.project ? `${defPeek.place.project}/` : ''}${defPeek.place.path}:${defPeek.place.line + 1}`;
     peekBox = (
       <div className="ed-peek ed-peek-def" role="dialog" aria-label={`Definition of ${defPeek.word || 'this'}`} style={{ top: yOf(defPeek.line) + LINE + 2 }}>
         <div className="ed-peek-head">
@@ -2383,6 +2409,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             />
           </div>
         </div>
+        {mapShown && <CodeMinimap view={{ top: view.top, height: view.height, content: height, line: LINE, rows: rows.length }} rows={rows} colour={mapColour} tab={TAB} found={foundLines} onScroll={(top) => { if (scroller.current) scroller.current.scrollTop = top; }} />}
         <div className="ed-ruler" role="presentation" title="Overview: problems, found words, changes and the cursor (click to go there)" onMouseDown={rulerClick}>{rulerMarks}</div>
       </div>
       <footer className="code-status" aria-label="Where the cursor is">

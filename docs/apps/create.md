@@ -591,6 +591,13 @@ A code editor for projects in your workspace.
 - **Vim**: **Vim** in the status line turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
   w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
   change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
+- **Several folders open together**: the folder button beside **Files** (or **Add folder to this project…** in the Code
+  menu) opens another project or folder with this one, such as a website and its API. The file list, tabs, Open a file
+  (Ctrl+P) and Search cover them all, the split can hold a file of each, and Go to definition opens a file in another
+  folder. Git, tests and the console are those of the folder whose file is showing. Mobius is told which folders are open
+  together, with each one's own rules. **×** beside a folder's name takes it out; nothing on disk changes.
+- **Minimap**: a file longer than its view is drawn small beside the editor. Click to go there, or drag the shaded part to
+  scroll. Turn it off in the editor's right-click menu or in Settings, Code.
 - **Notebooks**: a `.ipynb` file opens as cells. Code cells run in the notebook's own Python (the project's `.venv`, or
   this computer's), one namespace for all its cells, so no Jupyter install is needed: Shift+Enter runs a cell and moves
   on, Ctrl+Enter runs it and stays, Alt+Enter adds a cell below. What it printed, its last value, matplotlib figures

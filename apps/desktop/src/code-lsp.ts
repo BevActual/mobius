@@ -119,8 +119,16 @@ export function useLanguage(code: CodeState) {
     timer.current = window.setTimeout(() => void flush(), SYNC_DELAY);
   }, [code.draft, path, flush]);
 
-  // Leaving a project stops its servers, so they do not keep running behind another one.
-  useEffect(() => () => { if (api && project) void api.lspStop(project).catch(() => null); }, [api, project]);
+  // Leaving a project stops its servers, so they do not keep running behind another one. Going between folders open
+  // together leaves them on: starting one again each time would cost its first answers.
+  const started = useRef(new Set<string>());
+  const together = code.folders.map((f) => f.name).join('\n');
+  useEffect(() => {
+    const names = new Set(together.split('\n'));
+    for (const name of started.current) if (!names.has(name)) { started.current.delete(name); if (api) void api.lspStop(name).catch(() => null); }
+    if (project) started.current.add(project);
+  }, [api, project, together]);
+  useEffect(() => () => { for (const name of started.current) if (api) void api.lspStop(name).catch(() => null); started.current.clear(); }, [api]);
   useEffect(() => {
     setProblems(new Map());
     if (!api || !project) return undefined;
@@ -148,11 +156,12 @@ export function useLanguage(code: CodeState) {
   const goTo = useCallback(async (place: CodePlace) => {
     pending.current = place;
     setPendingVersion((v) => v + 1);
-    if (place.path !== live.current.path) await code.openFile(place.path);
+    if (place.project && place.project !== live.current.project) await code.openIn(place.project, place.path);
+    else if (place.path !== live.current.path) await code.openFile(place.path);
   }, [code]);
   const takePending = useCallback((forPath: string): CodePlace | null => {
     const p = pending.current;
-    if (!p || p.path !== forPath) return null;
+    if (!p || p.path !== forPath || (p.project && p.project !== live.current.project)) return null;
     pending.current = null;
     return p;
   }, []);
