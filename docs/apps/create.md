@@ -988,6 +988,7 @@ Homes drawn as a plan: walls, doors and windows, and the rooms they close round,
 3D, a plan to print, and a Scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
 with a door and a window.
 
+- **Starting**: with no home yet, start from a furnished studio flat, one-bedroom flat or garden office.
 - **Walls** (W): click where a wall starts, then each corner; walls snap to the 5 cm grid, to other walls' corners
   and sides, and square or at 45°. Type a length and press Enter to place the next corner that far along. Click the
   first corner again, double-click or press Esc to stop. Alt places off the grid.

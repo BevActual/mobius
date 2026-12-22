@@ -889,6 +889,13 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
       ) : selSound ? soundDetails : selOverlay ? overlayDetails : (
         <>
           <header className="video-inspector-head"><h2>Film</h2><span>{timecode(total)}</span></header>
+          <p className="video-inspector-empty">Choose a shot in the timeline to trim, speed up, colour or title it.</p>
+          <section className="video-group" aria-label="Shape">
+            <h3>Shape</h3>
+            <div className="video-looks" role="radiogroup" aria-label="Shape" title="Pictures of another shape sit inside it, with black around">
+              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
+            </div>
+          </section>
           <section className="video-group" aria-label="Music">
             <h3>Music</h3>
             <select className="video-text" aria-label="Music" value={cut.music?.clip ?? ''} onChange={(e) => { const clip = e.target.value; edit(clip ? { ...cut, music: { clip, volume: cut.music?.volume ?? 0.6, fadeOut: cut.music?.fadeOut ?? 2 } } : withoutMusic(cut)); }}>
@@ -908,34 +915,22 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
                 </label>
               </div>
             )}
-            {!cut.music && video.clips.every((c) => c.kind !== 'audio') && <p className="video-note">Add a sound file to Footage to play it under the film.</p>}
+            {!cut.music && video.clips.every((c) => c.kind !== 'audio') && <p className="video-note">Add a sound file to Footage for music, a voice or an effect.</p>}
           </section>
-          <section className="video-group" aria-label="Sounds">
+          {(audioClips.length > 0 || (cut.sounds?.length ?? 0) > 0) && <section className="video-group" aria-label="Sounds">
             <h3>Sounds</h3>
-            {audioClips.length > 0 ? (
-              <select className="video-text" aria-label="Add a sound at the playhead" value="" disabled={(cut.sounds?.length ?? 0) >= MAX_SOUNDS} onChange={(e) => { if (e.target.value) putSound(e.target.value); }}>
+            <select className="video-text" aria-label="Add a sound at the playhead" value="" disabled={(cut.sounds?.length ?? 0) >= MAX_SOUNDS} onChange={(e) => { if (e.target.value) putSound(e.target.value); }}>
                 <option value="">Add a sound at {timecode(t)}…</option>
                 {audioClips.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
               </select>
-            ) : <p className="video-note">Add a sound file to Footage to place a voiceover or an effect in the film.</p>}
             {(cut.sounds?.length ?? 0) > 0 && <p className="video-note">{cut.sounds!.length === 1 ? '1 sound' : `${cut.sounds!.length} sounds`} in the lane under the shots. Choose one to move, trim or make it softer.</p>}
-          </section>
-          <section className="video-group" aria-label="Over the shots">
-            <h3>Over the shots</h3>
-            {pictureClips.length > 0 ? (
-              <select className="video-text" aria-label="Put a clip over the shots at the playhead" value="" disabled={(cut.overlays?.length ?? 0) >= MAX_OVERLAYS} onChange={(e) => { if (e.target.value) putOverlay(e.target.value); }}>
-                <option value="">Put a clip over the shots at {timecode(t)}…</option>
-                {pictureClips.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-              </select>
-            ) : <p className="video-note">Add a video to Footage to show it over the shots.</p>}
-            <p className="video-note">{(cut.overlays?.length ?? 0) > 0 ? `${cut.overlays!.length === 1 ? '1 clip' : `${cut.overlays!.length} clips`} in the lane above the shots. Choose one to move, trim or put it in a corner.` : 'A cutaway over the shots, or a picture in a corner, while their sound plays on.'}</p>
-          </section>
+          </section>}
           <section className="video-group" aria-label="Captions">
             <h3>Captions</h3>
             <div className="video-caption-tools">
               <button type="button" className="btn" onClick={captionHere}>{`Add at ${timecode(t)}`}</button>
               <button type="button" className="btn" onClick={() => srtInput.current?.click()}>Import .srt…</button>
-              <button type="button" className="btn" disabled={!cut.captions?.length} onClick={() => void saveSrt()}>Save .srt</button>
+              {!!cut.captions?.length && <button type="button" className="btn" onClick={() => void saveSrt()}>Save .srt</button>}
               <input ref={srtInput} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden aria-label="Caption file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readSrt(f); }} />
             </div>
             {cut.captions?.length ? (
@@ -954,23 +949,24 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
                   </li>
                 ))}
               </ol>
-            ) : <p className="video-note">Words at the bottom of the picture, drawn into the film. Most short videos are watched with the sound off.</p>}
+            ) : <p className="video-note">Words at the bottom of the picture, for watching with the sound off.</p>}
+          </section>
+          <section className="video-group" aria-label="Over the shots">
+            <h3>Over the shots</h3>
+            {pictureClips.length > 0 ? (
+              <select className="video-text" aria-label="Put a clip over the shots at the playhead" value="" disabled={(cut.overlays?.length ?? 0) >= MAX_OVERLAYS} onChange={(e) => { if (e.target.value) putOverlay(e.target.value); }}>
+                <option value="">Put a clip over the shots at {timecode(t)}…</option>
+                {pictureClips.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+              </select>
+            ) : <p className="video-note">Add a video to Footage to show it over the shots.</p>}
+            <p className="video-note">{(cut.overlays?.length ?? 0) > 0 ? `${cut.overlays!.length === 1 ? '1 clip' : `${cut.overlays!.length} clips`} in the lane above the shots. Choose one to move, trim or put it in a corner.` : 'For a cutaway, or a picture in a corner. The shots’ own sound plays on.'}</p>
           </section>
           <section className="video-group" aria-label="Export size">
             <h3>Export size</h3>
-            <div className="video-looks" role="radiogroup" aria-label="Export size">
+            <div className="video-looks" role="radiogroup" aria-label="Export size" title="Never larger than the footage, unless a shape is chosen">
               {FILM_SIZES.map((z) => <button key={z.id} type="button" role="radio" aria-checked={(cut.size ?? 1080) === z.id} className="video-look" onClick={() => { if (z.id === 1080) { const { size: _size, ...rest } = cut; edit(rest); } else edit({ ...cut, size: z.id as FilmSize }); }}>{z.name}</button>)}
             </div>
-            <p className="video-note">Never larger than the footage, except a chosen shape, which is made at this size.</p>
           </section>
-          <section className="video-group" aria-label="Shape">
-            <h3>Shape</h3>
-            <div className="video-looks" role="radiogroup" aria-label="Shape">
-              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
-            </div>
-            <p className="video-note">The viewer and the export use this shape; pictures of another shape sit inside it with black around.</p>
-          </section>
-          <p className="video-inspector-empty">Choose a shot to trim, speed up, colour or title it.</p>
         </>
       )}
     </section>

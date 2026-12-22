@@ -149,3 +149,23 @@ test('an app whose work was put there some other way opens on the newest, not on
   await expect(shell().getByRole('region', { name: 'Cards: Older' })).toBeVisible();
   await shot('named-tabs');
 });
+
+test('Rooms with nothing in it starts a furnished flat', async () => {
+  await start('Rooms');
+  await expect(starts().getByRole('button')).toHaveText([/Studio flat$/, /One-bedroom flat$/, /Garden office$/]);
+  await shot('rooms');
+  await starts().getByRole('button', { name: 'One-bedroom flat' }).click();
+  await expect.poll(() => fs.existsSync(workspace('rooms')) && fs.readdirSync(workspace('rooms'), { recursive: true }).join()).toContain('One-bedroom flat.json');
+  await expect(starts()).toBeHidden();
+  await shot('rooms-made');
+});
+
+test('Notebook with nothing in it starts one that works something out and draws it', async () => {
+  await start('Notebook');
+  await expect(starts().getByRole('button')).toHaveCount(3);
+  await shot('notebook');
+  await starts().getByRole('button', { name: 'How savings grow' }).click();
+  await shell().getByRole('button', { name: /^Run all/ }).first().click();
+  await expect(shell().getByText('Year 15').first()).toBeVisible({ timeout: 20_000 });
+  await shot('notebook-made');
+});

@@ -12,7 +12,7 @@
 .video-page > .ui-panels { flex: 1; min-height: 0; height: auto; }
 .video-main { display: flex; flex-direction: column; min-height: 0; }
 .video-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
-.video-page svg, .ui-toolbar-group .video-zoom svg { width: var(--sp-5); height: var(--sp-5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+:where(.video-page) svg, .ui-toolbar-group .video-zoom svg { width: var(--sp-5); height: var(--sp-5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .video-page svg[data-fill] { fill: currentColor; stroke: none; }
 .video-side svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
