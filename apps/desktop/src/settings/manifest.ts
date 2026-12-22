@@ -101,6 +101,8 @@ const SECTIONS: readonly SettingsSection[] = [
         row('listen-start-word', 'Start Mobius Live by saying “Hey Mobius”', 'Mobius listens for its name while Live is off, on this computer only.', 'wake word', 'hey mobius', 'hands-free', 'hands free', 'start word', 'live', 'voice', 'always listening'),
       ] },
       { id: 'speaking', label: 'Speaking', rows: [
+        row('speak-pick', 'Voice', 'Pick how Mobius sounds. Pressing a voice plays it.', 'voice', 'voices', 'speaker', 'narrator', 'man', 'woman', 'sample', 'my voices'),
+        row('speak-new', 'New voice', 'Describe a voice, or copy one from a recording.', 'custom voice', 'make a voice', 'describe a voice', 'clone', 'copy', 'record', 'recording', 'character', 'villain'),
         row('speak-with', 'Speak with', 'Text to speech: Mobius\'s own voice on this computer for free, a speech server you run, ElevenLabs, or off.', 'text to speech', 'tts', 'kokoro', 'read aloud', 'voice', 'speak', 'elevenlabs', 'local', 'listen'),
         row('speak-device-model', 'Voice on this computer', 'Mobius\'s voice reads expressions and can be tuned; Supertonic is the lighter; Kokoro the plainest.', 'mobius voice', 'chatterbox', 'nano', 'expressive', 'supertonic', 'kokoro', 'voice', 'model', 'memory', 'languages'),
         row('speak-device', 'Voice on this computer, set up', 'Free and private: a one-time download, then nothing read aloud leaves this computer.', 'supertonic', 'kokoro', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove', 'read aloud'),
@@ -108,7 +110,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('speak-tune', 'Voice box', 'Tune how Mobius\'s voice speaks and sounds: expression, pitch range, pauses, pitch, size, tone, breath, presence, room.', 'voice box', 'tune', 'pitch', 'tone', 'warm', 'bright', 'breath', 'breathy', 'expressive', 'expression', 'lively', 'monotone', 'animated', 'pauses', 'deep', 'size', 'reverb', 'room', 'broadcast', 'radio', 'customize', 'custom voice'),
         row('speak-check', 'Listen back before speaking', 'Mobius\'s voice listens to each line before playing it and reads it again if a word came out wrong.', 'listen back', 'check', 'mistakes', 'wrong words', 'mumble', 'slips', 'accuracy', 'clear'),
         row('speak-model', 'Voice model', 'The model asked for when speaking.', 'kokoro', 'model', 'tts model'),
-        row('speak-voice', 'Voice', 'The voice to speak with: one of Kokoro\'s on this computer, or a name the server knows.', 'voice', 'speaker', 'narrator', 'british', 'american', 'accent'),
+        row('speak-voice', 'Voice name', 'The voice to speak with: one of Kokoro\'s on this computer, or a name the server knows.', 'british', 'american', 'accent'),
         row('speak-url', 'Speech server on this computer', 'Its address, in OpenAI\'s audio format, as Kokoro serves it.', 'url', 'address', 'kokoro', 'speech server'),
         row('speak-fallback', 'If that cannot speak', 'What to try next.', 'fallback', 'backup', 'second'),
         row('speak-speed', 'Speed', 'How fast the voice speaks, and Hear it to try the voice.', 'speed', 'pace', 'rate', 'faster', 'slower', 'preview', 'hear'),

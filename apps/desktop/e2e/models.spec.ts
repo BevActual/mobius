@@ -272,6 +272,7 @@ test('Capabilities has a row for each job: chat, quick, listen and speak, and Sp
   for (const title of ['Chat model', 'Quick model', 'Listen', 'Speak']) await expect(page().getByRole('heading', { name: title, exact: true }).or(page().getByText(title, { exact: true })).first()).toBeVisible();
   await choose(page(), 'Speak runs on', 'ElevenLabs');
   await expect(page().getByText('Voice: ElevenLabs')).toBeVisible();
+  await page().getByRole('region', { name: 'Speaking', exact: true }).getByRole('button', { name: 'Advanced' }).click();
   await expect(page().getByRole('combobox', { name: 'Speak with' })).toHaveText('ElevenLabs');
   await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).speakWith).toBe('elevenlabs');
 });
