@@ -512,30 +512,38 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   const keepFill = () => { setFilling(null); setNote('Kept Mobius\'s answers.'); };
   const discardFill = () => { setFilling(null); undoChange(); setNote('Mobius\'s answers were taken out.'); };
 
+  /** Reads the PDF's bytes in a copy of its own: the document on screen is replaced after each change, and a reading of it
+   *  that was under way then ended with nothing said. */
+  const reading = async (work: (pdf: PDFDocumentProxy) => Promise<void>) => {
+    if (!bytes.current) return;
+    const task = getDocument({ data: bytes.current.slice(), enableXfa: false });
+    try { await work(await task.promise); } catch { setNote('This PDF could not be read. Try again.'); } finally { void task.destroy(); }
+  };
+
   /** Asks Mobius to fill in the form: its fields (with the words beside each) and its words go with the ask. */
-  const askFill = async () => {
-    if (!onAsk || !doc || !path) return;
+  const askFill = () => reading(async (pdf) => {
+    if (!onAsk || !path) return;
     const fields = [];
     let text = '';
-    for (let i = 1; i <= doc.numPages && text.length < 200_000; i++) {
-      const page = await doc.getPage(i);
+    for (let i = 1; i <= pdf.numPages && text.length < 200_000; i++) {
+      const page = await pdf.getPage(i);
       const content = await page.getTextContent();
       fields.push(...fieldsOn(i, (await page.getAnnotations()) as RawWidget[], content.items as RawText[]));
       text += `\n--- Page ${i} ---\n${content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join('')}`;
     }
     if (fields.length === 0) { setNote('This PDF has no fields to fill in.'); return; }
     onAsk(fillPrompt(`pdf/${path}`), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
-  };
+  });
 
-  const ask = async () => {
-    if (!onAsk || !doc) return;
+  const ask = () => reading(async (pdf) => {
+    if (!onAsk) return;
     let text = '';
-    for (let i = 1; i <= doc.numPages && text.length < 200_000; i++) {
-      const content = await (await doc.getPage(i)).getTextContent();
+    for (let i = 1; i <= pdf.numPages && text.length < 200_000; i++) {
+      const content = await (await pdf.getPage(i)).getTextContent();
       text += `\n--- Page ${i} ---\n${content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join('')}`;
     }
     onAsk('Sum up this PDF: what it is, its main points, and anything it asks of me (dates, sums, forms to fill in).', text.trim() || '(This PDF has no text: it may be scanned pages.)');
-  };
+  });
 
   if (!path) {
     return (
