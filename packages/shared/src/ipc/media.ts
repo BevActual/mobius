@@ -1,0 +1,456 @@
+/** Pictures, film, sound and drawing. */
+import type { MobiusBridge } from '../ipc';
+import type { NoteAttachment, NotesFailure } from './notes';
+import type { DeviceSoundStatus } from './voice';
+
+/** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
+export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
+
+/** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
+ * second in 1 or 2 channels (0 channels: no sound). */
+export interface Mp4Shape {
+  width: number;
+  height: number;
+  fps: number;
+  sampleRate: number;
+  channels: number;
+  /** 'h264': the window encodes the picture itself (WebCodecs VideoEncoder, `avc: { format: 'annexb' }`) and sends each chunk with `coded`. */
+  video?: 'h264';
+}
+/** A refused notes call. `conflict` means the page changed elsewhere (the assistant) since it was read. */
+/** Where Music's engine is playing, and the levels, left and right in dB, by track id then `master`. */
+/** A recorded take: its file (relative to the song's folder), the beat it starts on, how far into the file that beat
+ *  is (the input and output latency, taken off as Live does), its length, and whether the disk fell behind. */
+export interface MusicTake {
+  track: string;
+  file: string;
+  start: number;
+  offset: number;
+  seconds: number;
+  lost: boolean;
+}
+
+export interface MusicPosition {
+  playing: boolean;
+  /** A note preview, a key played or a count-in is sounding. Stopped, `meters` then holds `master` and the track the notes are on. Missing from older shells. */
+  sounding?: boolean;
+  beat: number;
+  meters: Record<string, [number, number]>;
+  /** While `watch` has an effect open and it plays: each of its parts' level in dB (RMS, silence at -90), keyed
+   * `track/fx/part`. An LFO's and the output's are left out. While `meterChain` has a track: the peak between its
+   * devices in dB, `track/@chain/@in` coming into its effects and `track/@chain/<fx id>` after each. Missing from older shells. */
+  levels?: Record<string, number>;
+  /** In the Session view: each track's slot playing (null for none) since `start`, and the launch waiting for the next bar. */
+  session?: Record<string, { slot: number | null; start: number | null; queued: number | 'stop' | null }>;
+}
+
+/** A file Media found in its folders, with what its own tags say (see apps/desktop/src/media-format.ts). */
+export interface MediaFound {
+  key: string;
+  kind: 'video' | 'audio';
+  size: number;
+  modified: number;
+  title?: string;
+  artist?: string;
+  albumArtist?: string;
+  album?: string;
+  track?: number;
+  disc?: number;
+  year?: number;
+  genre?: string;
+  show?: string;
+  cover?: boolean;
+  duration?: number;
+}
+/** One view of a CAD drawing: its lines (x y pairs on the page, in mm, y up), seen or hidden, and its box. */
+export interface CadDrawingView { lines: { hidden: boolean; points: number[] }[]; min: [number, number]; max: [number, number] }
+export interface CadDrawingData {
+  views: { front: CadDrawingView; top: CadDrawingView; right: CadDrawingView; iso: CadDrawingView };
+  /** The part's width (x), depth (y) and height (z). */
+  size: [number, number, number];
+  problems: { id: string; problem: string }[];
+}
+export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number }
+/** A Code project's file or folder, as a path inside the project, folders first. */
+/** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
+export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its colour label, when it has one. */ label?: 'red' | 'yellow' | 'green' | 'blue' | 'purple'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
+/** A Paint picture in the list: its name (the file is `canvas/<name>.ora`), size and when it last changed. */
+export interface PaintInfo { name: string; modified: number; width: number | null; height: number | null }
+/** One layer as kept: `data` is its PNG as base64. Blend modes are the canvas's own words (`src-over`, `multiply`, …). */
+export interface PaintLayerData { name: string; x: number; y: number; opacity: number; visible: boolean; locked?: boolean; blend: string; data: string; /** A layer mask: its alpha is how much of the layer shows (Mobius's own; other apps ignore it). */ mask?: string; maskOff?: boolean; /** A text layer's words and style, as JSON (Mobius's own). */ text?: string; /** An adjustment layer's settings, as JSON (Mobius's own). */ adjust?: string; /** Clipped to the layer below it (Mobius's own). */ clip?: boolean; /** Added by Mobius and not kept yet, shown dashed: the same token for the layers of one change (Mobius's own). */ proposed?: string; /** A drop shadow and outline, as JSON (Mobius's own). */ style?: string; /** The group it is in (an OpenRaster nested stack): layers next to each other with the same id are one group. */ group?: { id: string; name: string; visible: boolean; opacity: number; closed?: boolean }; /** The reference layer: the paint bucket and magic wand read its lines (Mobius's own). */ reference?: boolean }
+/** A picture to keep: its layers top first, and the picture flattened and small (base64 PNGs). */
+export interface PaintDoc { width: number; height: number; layers: PaintLayerData[]; merged?: string; thumbnail?: string; /** The photo it came from (Edit in Paint), and where it was last saved back. */ source?: string; savedTo?: string; /** Animation frames' settings, as JSON (paint-animation.ts). */ animation?: string }
+export interface PaintContent { name: string; width: number; height: number; modified: number; layers: PaintLayerData[]; source?: string; savedTo?: string; animation?: string }
+export interface PhotoAlbum { name: string; photos: PhotoInfo[] }
+/** What a photo's camera wrote in it (EXIF): each only when it is there. `exposure` is in seconds, `focal` in mm. */
+export interface CameraInfo { taken?: string; camera?: string; lens?: string; fNumber?: number; exposure?: number; iso?: number; focal?: number }
+export interface PhotoContent { path: string; /** The picture; for a raw camera file, a JPEG made from it (the file is never changed). */ dataUrl: string; /** A raw camera file. */ raw?: boolean; edits: string | null; modified: number; editsModified: number | null; info?: CameraInfo }
+export interface PhotosChanged { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
+/** A Video project: its clips (footage, never changed) and whether it has a cut yet. */
+export interface VideoProject { name: string; clips: { name: string; bytes: number; kind: 'video' | 'audio'; /** How long it plays, read from its header; null when unknown (WebM and MP3 for now). */ durationMs?: number | null }[]; hasCut: boolean }
+export interface VideoChanged { project: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
+
+/** What the bridge does for this area (a part of `MobiusBridge`). */
+export interface MediaBridge {
+  /**
+   * MP4 films (H.264 picture, AAC sound) made by the system's own encoders: Windows' Media Foundation for now
+   * (docs/design/mp4-export.md). The window draws each frame and mixes the sound and hands them over in order; `frame`
+   * and `sound` wait while the encoder is behind. Elsewhere `open` says it is not available here.
+   */
+  mp4?: {
+    open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
+    /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
+    frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** A frame already encoded as H.264 (Annex B), for a film opened with `video: 'h264'`. The first is a key frame with its SPS and PPS. */
+    coded(id: number, atUs: number, key: boolean, h264: Uint8Array): Promise<void>;
+    /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */
+    sound(id: number, atUs: number, pcm: Uint8Array): Promise<void>;
+    /** Closes the film and gives it back as bytes, to save where the app keeps its exports. */
+    finish(id: number): Promise<Uint8Array>;
+    cancel(id: number): Promise<void>;
+  };
+  /** The Slides app: decks kept like notes, as Markdown in `slides/<folder>/<deck>.md`. Only the Tauri shell has it. */
+  slides?: NonNullable<MobiusBridge['notes']>;
+  /** The Video app: projects in `video/`, each with its clips and `cut.json`. Only the Tauri shell has it. */
+  video?: {
+    projects(): Promise<VideoProject[] | NotesFailure>;
+    createProject(name: string): Promise<{ name: string } | NotesFailure>;
+    readCut(project: string): Promise<{ project: string; text: string | null; modified: number | null } | NotesFailure>;
+    /** Refused with `conflict` when the cut changed since `base` (null: there was none). */
+    saveCut(project: string, text: string, base: number | null): Promise<{ project: string; modified: number } | NotesFailure>;
+    addClip(project: string, name: string, data: string): Promise<{ project: string; clip: string } | NotesFailure>;
+    showFolder(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A film made from the cut (base64 MP4 or WebM), saved in the project's `Exports` folder under a fresh name. */
+    saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;
+    /** Opens the project's `Exports` folder. */
+    showExports(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
+    peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. */
+    spoken?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
+    /**
+     * That part of a clip written down by the listener chosen in Settings. `segments` are timed from `from`; a listener
+     * that gives no times gives only `text`. `setup`: nobody is chosen to listen, or what was chosen isn't set up.
+     */
+    writeDown?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; text: string; segments?: { start: number; end: number; text: string }[] } | { ok: false; error?: string; message?: string; setup?: boolean }>;
+    /** Lets go of the clip's sound once its words are written down, or writing them was stopped. */
+    doneListening?(): Promise<{ ok: true }>;
+    /**
+     * Opens a clip in the computer's own player, for one this window cannot play (an H.264 film where the window has no
+     * decoder for it). `project` and `clip` as the `media` address takes them: a project's clip, `@slides` + "deck\nlink",
+     * or `@media` + a library key. Only sound and film files open.
+     */
+    openElsewhere?(project: string, clip: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    onChanged(listener: (change: VideoChanged) => void): () => void;
+  };
+  /** The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `canvas/`. */
+  paint?: {
+    list(): Promise<PaintInfo[] | NotesFailure>;
+    /** A name no picture has yet: `name`, or `name 2` and so on. */
+    freshName(name: string): Promise<{ name: string } | NotesFailure>;
+    read(name: string): Promise<PaintContent | NotesFailure>;
+    /** The picture small, as base64 PNG. */
+    thumbnail(name: string): Promise<{ data: string } | NotesFailure>;
+    /** Refused with `conflict` when the file changed since `base` (null: a new picture). */
+    save(name: string, doc: PaintDoc, base: number | null): Promise<{ name: string; modified: number } | NotesFailure>;
+    rename(name: string, to: string): Promise<{ name: string } | NotesFailure>;
+    /** To the deleted pictures (`canvas/.deleted/`); `recover` puts it back. */
+    delete(name: string): Promise<{ ok: true } | NotesFailure>;
+    recover(name: string): Promise<{ name: string } | NotesFailure>;
+    /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
+    export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
+    exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture flattened (base64) as a file in the workspace's Exports. */
+    exportImage?(name: string, ext: 'png' | 'jpg' | 'webp', data: string): Promise<{ path: string } | NotesFailure>;
+    /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
+    saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
+    /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
+    onChanged?(listener: (change: { name: string; /** The token its new layers are marked with. */ token?: string | null; by: 'assistant' }) => void): () => void;
+  };
+  /** The Photo app: albums in `photos/`, each photo's edits beside it as `<photo>.edits.json`. Only the Tauri shell has it. */
+  photos?: {
+    albums(): Promise<PhotoAlbum[] | NotesFailure>;
+    createAlbum(name: string): Promise<{ name: string } | NotesFailure>;
+    /** `small` (a thumbnail) lets a raw camera file show the JPEG embedded in it, which is quick. */
+    read(path: string, small?: boolean): Promise<PhotoContent | NotesFailure>;
+    /** Refused with `conflict` when the edits changed since `base` (null: there were none). */
+    saveEdits(path: string, text: string, base: number | null): Promise<{ path: string; editsModified: number } | NotesFailure>;
+    /** `data` is the picture as base64. */
+    add(album: string, name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** Generative fill: `picture`, `mask` (see-through where it may change) and `marked` (that part white on black) are
+     *  PNGs as base64, sent with `prompt` to the image model chosen in Settings, AI model, Pictures; `data` is its picture. */
+    fill?(picture: string, mask: string, marked: string, prompt: string): Promise<{ ok: true; data: string } | NotesFailure>;
+    /** Keeps a picture made for a photo in `album` (a fill) in the album's hidden layers folder; `file` is how the
+     *  photo's edits place it (`.layers/<name>`), `path` is where it is (`album/.layers/<name>`). */
+    addLayer?(album: string, name: string, data: string): Promise<{ path: string; file: string } | NotesFailure>;
+    /** Deletes a layer that was not kept (`album/.layers/<name>`). */
+    deleteLayer?(path: string): Promise<{ path: string } | NotesFailure>;
+    /** People: the faces in a picture sent as RGB bytes (base64, `width` × `height`, each at most 640), found on this
+     *  computer by the built-in face model. Boxes are on that picture, 0 to 1, surest first. */
+    faces?(rgb: string, width: number, height: number): Promise<{ ok: true; faces: { x: number; y: number; w: number; h: number; score: number }[] } | NotesFailure>;
+    /** Select subject: where the main subject of a picture sent as RGB bytes (base64, `width` × `height`, each at most
+     *  640) is, found on this computer by the built-in model: one byte a pixel (0 none, 255 all), base64, row by row. */
+    subject?(rgb: string, width: number, height: number): Promise<{ ok: true; mask: string } | NotesFailure>;
+    /** The person's own filters, kept in Photos' hidden `.presets` folder: each file and its look (an adjustment's
+     *  name, amounts, `mix` and `curve`, as written in the edits, with no id or area). */
+    presets?(): Promise<{ ok: true; presets: { file: string; look: Record<string, unknown> }[] } | NotesFailure>;
+    /** Keeps a look (JSON text, with a name) as a filter: `<name>.json`, or with a number when that is taken. */
+    savePreset?(text: string): Promise<{ file: string; look: Record<string, unknown> } | NotesFailure>;
+    removePreset?(file: string): Promise<{ file: string } | NotesFailure>;
+    /** The person's smart albums: the text of the hidden `photos/.smart.json` (`[]` when there are none). */
+    smartAlbums?(): Promise<{ text: string } | NotesFailure>;
+    /** Keeps the smart albums, the whole list as JSON text. */
+    saveSmartAlbums?(text: string): Promise<{ saved: true } | NotesFailure>;
+    /** Saves a picture made from photo `path` beside it as `<name> edited.<ext>` (`ext` jpg, the default, png or webp). */
+    export(path: string, data: string, ext?: 'jpg' | 'png' | 'webp'): Promise<{ path: string } | NotesFailure>;
+    /** Renames a photo in its album (its edits go with it); a name already taken gets a number. */
+    rename(path: string, name: string): Promise<{ path: string } | NotesFailure>;
+    /** Moves a photo and its edits into another album. */
+    move(path: string, album: string): Promise<{ path: string } | NotesFailure>;
+    /** Makes a copy of a photo (Lightroom's virtual copy): the same picture with edits of its own, starting as the
+     *  photo's are, at `album/photo.jpg~N`. A copy is renamed and moved with its photo; deleted, it waits in Recently
+     *  Deleted as a photo of its own. */
+    duplicate?(path: string): Promise<{ path: string } | NotesFailure>;
+    /** Moves a photo and its edits to Recently Deleted; `deleted` is its path there. */
+    delete(path: string): Promise<{ path: string; deleted: string } | NotesFailure>;
+    /** What is in Recently Deleted, each photo with the album it came from (paths are within Recently Deleted). */
+    deleted(): Promise<(PhotoInfo & { album: string })[] | NotesFailure>;
+    readDeleted(path: string): Promise<PhotoContent | NotesFailure>;
+    /** Puts a photo back in its album, making the album again if it has gone. */
+    recover(path: string): Promise<{ path: string } | NotesFailure>;
+    /** Deletes everything in Recently Deleted for good. */
+    emptyDeleted(): Promise<{ emptied: true } | NotesFailure>;
+    renameAlbum(album: string, name: string): Promise<{ name: string } | NotesFailure>;
+    /** Its photos go to Recently Deleted; refused when it holds other files. */
+    deleteAlbum(album: string): Promise<{ name: string; deleted: number } | NotesFailure>;
+    onChanged(listener: (change: PhotosChanged) => void): () => void;
+  };
+  /** The Studio app: songs kept like notes, as JSON in `studio/<folder>/<song>.json`. Only the Tauri shell has it. */
+  songs?: NonNullable<MobiusBridge['notes']> & {
+    /** Save a song rendered in the window (WAV, base64, up to 64 MB) in the workspace's `Exports` folder, never over a
+     *  file there: `saved` is where it went (`Exports/<name>`). */
+    saveExport?(path: string, name: string, base64: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    /** Open the workspace's `Exports` folder in the system's file manager. */
+    showExports?(): Promise<{ ok: true } | NotesFailure>;
+    /** Music's library of Workbench devices, `studio/Devices/<name>.json`, newest first: each file's JSON, or why not. */
+    devices?(): Promise<{ ok: true; devices: { file: string; modified: number; device?: unknown; error?: string }[] } | NotesFailure>;
+    /** Keep a device (its JSON) in the library under its name, or its name with a number when that is taken. */
+    saveDevice?(text: string): Promise<{ ok: true; file: string; saved: string } | NotesFailure>;
+    /** Take a device out of the library, by its file's name. */
+    removeDevice?(file: string): Promise<{ ok: true } | NotesFailure>;
+  };
+  /** Music's own sound engine, playing through the computer's sound output (Windows for now). Only the Tauri shell
+   *  has it; without it Music plays in the window. Each call answers `{ ok: false, message }` when it can't. */
+  music?: {
+    /** Open the sound output if it isn't yet, and say which one it is. */
+    /** `silent` when there is no sound output: the engine still plays (and keeps time), unheard. */
+    engine(): Promise<{ ok: true; device: string; silent?: boolean; sampleRate: number; latencyMs: number } | NotesFailure>;
+    /** Take the song file (version 1 or 2) the window has open; while playing, it goes on with the change. With the song's
+     *  page `path`, its audio clips' files are read from the song's folder; any it cannot read are in `missing`. */
+    load(song: unknown, path?: string | null): Promise<{ ok: true; missing?: string[] } | NotesFailure>;
+    /** Play from a beat, or from where the playhead was left; round `loop` (beats) if given, with the metronome if `click`. */
+    play(fromBeat?: number, loop?: { start: number; end: number } | null, click?: boolean): Promise<{ ok: true; beat: number } | NotesFailure>;
+    /** Play the Session view from the first beat; `launches` (track id to slot, or null) start at once. */
+    playSession?(click?: boolean, launches?: Record<string, number | null>): Promise<{ ok: true } | NotesFailure>;
+    /** Start a track's clip in `slot` (or stop it, with null) at the next bar line. */
+    launch?(trackId: string, slot: number | null): Promise<{ ok: true } | NotesFailure>;
+    /**
+     * Sound a note of a track of the loaded song at once, playing or not (a key pressed, a note put in): `seconds` long
+     * (0.35). Given a sound instead of a track id (the Library's preview), that sound is heard on no track.
+     */
+    preview?(trackId: string | { instrument: string; sound?: unknown; kit?: unknown }, pitch: number, velocity?: number, seconds?: number): Promise<{ ok: true } | NotesFailure>;
+    /** A count-in: `beats` ticks at the song's tempo (or `tempo`), a high one first, from 50 ms on; null cuts one short. */
+    countIn?(beats: number | null, tempo?: number): Promise<{ ok: true } | NotesFailure>;
+    /** The MIDI keyboards the computer has, and the one listened to (null for none). */
+    midiInputs?(): Promise<{ ok: true; inputs: string[]; listening: string | null } | NotesFailure>;
+    /** Listen to the MIDI keyboard called `input` (or to none, with null): it plays the armed track. */
+    listen?(input: string | null): Promise<{ ok: true; listening: string | null } | NotesFailure>;
+    /** The track of the loaded song a keyboard plays (or none, with null). */
+    arm?(trackId: string | null): Promise<{ ok: true } | NotesFailure>;
+    /** The audio tracks armed to record their inputs (none closes the input). Each is heard from the channels it picks
+     *  (Live's Auto monitoring): `input` is the input's name, or null with `inputProblem` saying why; `channels` how
+     *  many it gives. */
+    armInputs?(trackIds: string[]): Promise<{ ok: true; input?: string | null; inputProblem?: string; channels?: number } | NotesFailure>;
+    /** Record each armed audio track's input while the song plays (true; only `trackIds` of them when given), or end
+     *  the takes (false; Stop ends them too). Each take is saved in the song's Samples/Recorded folder and announced
+     *  with onTake. */
+    record?(on: boolean, trackIds?: string[]): Promise<{ ok: true; file?: string; take?: MusicTake | null; takes?: MusicTake[] } | NotesFailure>;
+    /** The computer's sound inputs to record from, and the one chosen (null for the default). */
+    inputs?(): Promise<{ ok: true; inputs: { name: string; channels: number }[]; using: string | null } | NotesFailure>;
+    /** Record from the input called `name`, or the computer's default with null; the armed audio tracks switch at
+     *  once and it answers as `armInputs` does. */
+    useInput?(name: string | null): Promise<{ ok: true; input?: string | null; inputProblem?: string; channels?: number } | NotesFailure>;
+    /** An audio file's waveform (`file` relative to the folder of the song at page `path`): the lowest and highest
+     *  sample over each `per` frames (default 256; more when the file would give over 100,000 points). */
+    /**
+     * The notes sung or played in an audio file of the song at `path`, one at a time (the pitch editor): each note's start
+     * and end in seconds of the file, its pitch as a MIDI note with fractions and its level in dBFS, and the pitch line
+     * (a reading every `hop` seconds, null where nothing sounds).
+     */
+    pitchNotes?(path: string, file: string): Promise<{ ok: true; hop: number; curve: (number | null)[]; notes: { start: number; end: number; pitch: number; level: number }[] } | NotesFailure>;
+    /** The notes heard in a sound, chords included (Basic Pitch): seconds into the file, MIDI pitch, loudness 0 to 1. */
+    heardNotes?(path: string, file: string): Promise<{ ok: true; notes: { start: number; end: number; pitch: number; velocity: number }[] } | NotesFailure>;
+    peaks?(path: string, file: string, per?: number): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /** Saves a sound brought to the song at `path` (a WAV, as base64) in its Samples folder, under `name` made safe
+     *  and numbered if taken; `file` is relative to the song's folder, for a sampler or pad to name. */
+    importSample?(path: string, name: string, base64: string): Promise<{ ok: true; file: string } | NotesFailure>;
+    /** The WAV files in the song's Samples folder, Recorded included, relative to the song's folder. */
+    samples?(path: string): Promise<{ ok: true; files: string[] } | NotesFailure>;
+    /** A take has been saved: add it as an audio clip on its track. */
+    onTake?(listener: (take: MusicTake) => void): () => void;
+    /** A key pressed on the armed track, held until it is pressed again with velocity 0 (lifted). */
+    press?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
+    /** Listen to one effect's parts while playing, for the Workbench's cables (position `levels`), or to none. */
+    watch?(trackId: string | null, fxId: string | null): Promise<{ ok: true } | NotesFailure>;
+    /** Measure the level between one track's devices while playing (position `levels`), or no track's. */
+    meterChain?(trackId: string | null): Promise<{ ok: true } | NotesFailure>;
+    stop(): Promise<{ ok: true } | NotesFailure>;
+    /** Move the playhead: playing goes on from there, stopped starts there next. */
+    seek(beat: number): Promise<{ ok: true; beat: number } | NotesFailure>;
+    /** Render a song (or the loaded one) to WAV in `Exports`, as `songs.saveExport` saves. The file is 32-bit float, so
+     *  nothing is clipped; `peakDb` is its loudest sample and `over` how many samples pass 0 dBFS. */
+    /** `format`: `wav32` (the default), `wav24`, `wav16`, `flac24`, `flac16`, `mp3` (320 kbps) or `mp3-192`; 16 and 24-bit are dithered once. */
+    render(path: string, name: string, song?: unknown, format?: string): Promise<{ path: string; saved: string; name: string; peakDb?: number; over?: number; clipped?: boolean } | NotesFailure>;
+    /** Freezes a track (Live 12 manual, 38.1.4): renders its instrument, clips and effects into the song's
+     *  Samples/Processed/Freeze folder; set the track's `frozen: { file }` to play that in their place. */
+    freeze?(path: string, trackId: string, song?: unknown): Promise<{ ok: true; file: string; /** How long the file is, in seconds. */ seconds?: number } | NotesFailure>;
+    /** Each heard track, each return and Main as its own 32-bit float WAV, the same length, in a new folder
+     *  `Exports/<name> stems` (Live's All Individual Tracks). Silent tracks have no file. */
+    /** Music's Make place: `takes` sounds made from words by the sound server (`soundUrl`), saved as WAVs in the song's
+     *  `Samples/Made` folder. `setup` says no server answered, so the window can offer the address. */
+    /** Plug-ins found on this computer (docs/design/plugins.md): each file's plug-ins, and files that couldn't be read.
+     *  `fresh` reads every file again. */
+    plugins?(fresh?: boolean): Promise<{ ok: true; plugins: { file: string; id: string; name: string; vendor: string; version: string; features: string[] }[]; broken: { file: string; message: string }[] } | { ok: false; message: string }>;
+    /** Starts plug-in effect `fx`'s program, restoring `state` (base64). `missing`: its file isn't on this computer. */
+    pluginStart?(fx: string, file: string, id: string, state?: string): Promise<{ ok: true; name: string; params: { id: number; name: string; module: string; min: number; max: number; default: number; value: number; stepped: boolean; automatable: boolean }[]; latency: number } | { ok: false; message: string; missing?: boolean }>;
+    /** Plug-in effect `fx`'s own state, as base64 for the song. */
+    pluginSave?(fx: string): Promise<{ ok: true; state: string } | { ok: false; message: string }>;
+    pluginStop?(fx: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** How each effect's plug-in is doing. */
+    /** Opens plug-in `fx`'s own window titled `title` (or brings it to the front), or closes it. */
+    pluginWindow?(fx: string, open: boolean, title: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** What happens in a plug-in's own window: a parameter turned there, its state changed, or the window closed. */
+    onPlugin?(listener: (note: PluginWindowNote) => void): () => void;
+    pluginStatus?(fx: string[]): Promise<{ ok: true; status: Record<string, 'absent' | 'running' | 'late' | 'stopped'> } | { ok: false; message: string }>;
+    makeSound?(path: string, ask: { prompt: string; seconds: number; takes: number; seed: number }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    /** Music's Make place, loops: `takes` loops of `bars` in the song's tempo, key and signature from the loop server
+     *  (`loopUrl`, ace-server with ACE-Step 1.5), each cut to exactly its bars and saved like sounds. */
+    makeLoop?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; bars: number; takes: number; seed: number; /** A part for the arrangement: made once through rather than as a loop (up to 64 bars). */ part?: boolean }): Promise<{ ok: true; files: string[] } | { ok: false; message: string; setup?: boolean; files?: string[] }>;
+    /** Make, on an audio clip: seconds `from` to `to` of its WAV made again from words (Repaint), or carried on past its end when `to` is past it (Extend), saved whole in Samples/Made. */
+    reworkClip?(path: string, ask: { prompt: string; tempo: number; key: string; signature: readonly [number, number]; file: string; from: number; to: number; seed: number }): Promise<{ ok: true; file: string; seconds: number; extended: boolean } | { ok: false; message: string; setup?: boolean }>;
+    /** Making sounds on this computer: whether the sound program and model are here, and their download. */
+    soundStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    /** Downloads the sound program and model, checked against their pinned SHA-256s; progress comes through `onSound`. */
+    soundSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    soundCancel?(): Promise<{ ok: boolean; message?: string }>;
+    soundRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onSound?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for loops: ACE-Step's models beside the sound add-on's program (its ace-server), through `onLoop`. */
+    loopStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    loopSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    loopCancel?(): Promise<{ ok: boolean; message?: string }>;
+    loopRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onLoop?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** The same for stems: the add-on's stem splitter (mobius-demucs) and Demucs's weights, through `onStems`. */
+    stemsStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    stemsSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    stemsCancel?(): Promise<{ ok: boolean; message?: string }>;
+    stemsRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onStems?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Separate Stems to New Audio Tracks (Live 12, ch. 22): seconds `start` to `start + seconds` of the song's `file`,
+     *  split into Vocals, Drums, Bass and Others in Samples/Processed/Stems/<name>. Progress through `onStemsProgress`. */
+    separateStems?(path: string, ask: { file: string; start: number; seconds: number; name: string }): Promise<{ ok: true; stems: { stem: 'vocals' | 'drums' | 'bass' | 'other'; name: string; file: string }[] } | { ok: false; message: string }>;
+    onStemsProgress?(listener: (progress: { done: number }) => void): () => void;
+    /** The same for changing a voice: the add-on's voice changer (audio.cpp) and SoulX-Singer's voice conversion. */
+    voiceStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    voiceSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    voiceCancel?(): Promise<{ ok: boolean; message?: string }>;
+    voiceRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onVoice?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Change Voice: the `take` (a stretch of one of the song's files) sung in the voice of the `voice` stretch, moved
+     *  `shift` semitones or to the voice's range (`matchPitch`), kept in Samples/Processed/Voice/<name>.wav. */
+    changeVoice?(path: string, ask: { take: { file: string; start: number; seconds: number }; voice: { file: string; start: number; seconds: number }; shift: number; matchPitch: boolean; name: string }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    onVoiceProgress?(listener: (progress: { done: number }) => void): () => void;
+    /** The same for singing: the voice changer's program, SoulX-Singer's singing model, a word list and an example singer. */
+    singStatus?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    singSetup?(): Promise<DeviceSoundStatus | { ok: false; message: string }>;
+    singCancel?(): Promise<{ ok: boolean; message?: string }>;
+    singRemove?(): Promise<{ ok: boolean; message?: string }>;
+    onSing?(listener: (status: DeviceSoundStatus) => void): () => void;
+    /** Sing: `notes` (seconds from the clip's start) sung to `lyrics`, kept in Samples/Processed/Sing/<name>.wav. */
+    sing?(path: string, ask: { notes: { start: number; length: number; pitch: number }[]; lyrics: string; name: string; seed?: number }): Promise<{ ok: true; file: string } | { ok: false; message: string }>;
+    onSingProgress?(listener: (progress: { done: number }) => void): () => void;
+    renderStems?(path: string, name: string, song?: unknown, format?: string): Promise<{ ok: true; path: string; saved: string; files: { file: string; peakDb: number; over: boolean; clipped?: boolean }[] } | NotesFailure>;
+    /** Where playback is, about 30 times a second while playing: each track's level and `master`'s, in dB. */
+    onPosition(listener: (position: MusicPosition) => void): () => void;
+    /** A control change as if the MIDI keyboard sent it (channel 0 to 15, controller and value 0 to 127). */
+    control?(channel: number, number: number, value: number): Promise<{ ok: true } | NotesFailure>;
+    /** Each control change (knob, fader, button) from the MIDI keyboard listened to, for the MIDI map. */
+    onControl?(listener: (change: { channel: number; number: number; value: number }) => void): () => void;
+    /** Each note a MIDI keyboard plays, so Capture hears it (velocity 0 to 1; 0 when the key is lifted). */
+    onNote?(listener: (note: { pitch: number; velocity: number }) => void): () => void;
+    /** A note as if the keyboard played it (velocity 0 to 127; 0 lifts it), for tests without a keyboard. */
+    keyboardNote?(pitch: number, velocity: number): Promise<{ ok: true } | NotesFailure>;
+    /** Each move of a held key's expression on the MIDI keyboard (its wheel, slide, pressure; an MPE keyboard's per
+     *  note): bend in semitones, slide 0 to 1 (0.5 at rest), pressure 0 to 1 or null until it sends one. */
+    onExpression?(listener: (moved: { pitch: number; bend: number; slide: number; pressure: number | null }) => void): () => void;
+    /** A MIDI message (its bytes) as if the keyboard sent it, for tests without a keyboard. */
+    keyboardMessage?(bytes: number[]): Promise<{ ok: true } | NotesFailure>;
+  };
+  /** The Design app: designs kept like notes, as JSON in `designs/<folder>/<design>.json`. Only the Tauri shell has it. */
+  designs?: NonNullable<MobiusBridge['notes']> & {
+    /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
+    nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
+  };
+  /** The Canvas app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
+  boards?: NonNullable<MobiusBridge['notes']>;
+  /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
+  motion?: NonNullable<MobiusBridge['notes']>;
+  /** The Scene app: 3D scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
+  scene?: NonNullable<MobiusBridge['notes']> & {
+    /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
+  /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
+  media?: {
+    /** `media/library.json` (podcasts, where each item was left, playlists) and the folders Media watches. */
+    library(): Promise<{ text: string; folders: { path: string; name: string }[] } | NotesFailure>;
+    /** Writes the library whole. The folders are not in it: only addFolder changes those. */
+    setLibrary(text: string): Promise<{ ok: true } | NotesFailure>;
+    /** Asks the person for a folder and watches it. */
+    addFolder(): Promise<{ ok: true; folders: { path: string; name: string }[] } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Stops watching a folder (by its number); its files stay. */
+    removeFolder(index: number): Promise<{ ok: true; folders: { path: string; name: string }[] } | NotesFailure>;
+    /** Every audio and video file in the folders and the downloaded podcasts, with its tags. */
+    scan(): Promise<{ items: MediaFound[]; truncated: boolean; missing: string[] } | NotesFailure>;
+    /** A file's picture (its own, or a cover beside it), as a `data:` address; null when it has none. */
+    cover(key: string): Promise<{ dataUrl: string | null } | NotesFailure>;
+    /** A film's subtitle files beside it. */
+    subtitles(key: string): Promise<{ tracks: { kind: 'vtt' | 'srt'; label: string; text: string }[] } | NotesFailure>;
+    /** The chapters inside a file (an .m4b's, or an MP3's ID3 chapters); empty when it has none. */
+    chapters?(key: string): Promise<{ chapters: { start: number; title: string }[] } | NotesFailure>;
+    /** A podcast feed's text, read from the web. */
+    fetchFeed(url: string): Promise<{ text: string } | NotesFailure>;
+    /** Downloads an episode into `media/Podcasts/<show>/<name>`; gives its key. */
+    download(url: string, show: string, name: string): Promise<{ key: string } | NotesFailure>;
+    onChanged(listener: (change: { path: string | null; by: string }) => void): () => void;
+  };
+  /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
+  rooms?: NonNullable<MobiusBridge['notes']> & {
+    /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
+  /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
+  cad?: NonNullable<MobiusBridge['notes']> & {
+    /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
+    /** `path` is the part, whose files folder holds the meshes it brought in. */
+    mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part's drawing views (front, top, right, from a corner) on CAD's exact kernel: lines on the page in mm. */
+    drawing(text: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
+    /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */
+    saveDrawing(path: string, kind: 'dxf' | 'svg', content: string): Promise<NoteAttachment | NotesFailure>;
+  };
+}

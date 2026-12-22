@@ -1,0 +1,47 @@
+import { call, on } from './calls';
+import type { MailBridge, MailFollowUp } from '@mobius/shared';
+
+export function mailCalls(): MailBridge {
+  return {
+    mail: {
+      accounts: () => call('mail', 'accounts', [], () => []),
+      correspondents: () => call('mail', 'correspondents', [], () => []),
+      connect: (account) => call('mail', 'connect', [account], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      removeAccount: (id) => call('mail', 'removeAccount', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      sync: (id) => call('mail', 'sync', [id], () => []),
+      list: (box, category, query) => call('mail', 'list', [box, category, query], () => []),
+      counts: () => call('mail', 'counts', [], () => ({ primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 })),
+      read: (id) => call('mail', 'read', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      saveAttachment: (id, index) => call('mail', 'saveAttachment', [id, index], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      flag: (id, which, on) => call('mail', 'flag', [id, which, on], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      sort: (id, category) => call('mail', 'sort', [id, category], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      drafts: () => call('mail', 'drafts', [], () => []),
+      saveDraft: (draft) => call('mail', 'saveDraft', [draft], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      deleteDraft: (id) => call('mail', 'deleteDraft', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      plan: () => call('mail', 'plan', [], () => ({ ok: false as const, message: 'Not available.' })),
+      keepPlan: (plan) => call('mail', 'keepPlan', [plan], () => ({ ok: false as const, message: 'Not available.' })),
+      undoPlan: () => call('mail', 'undoPlan', [], () => ({ ok: false as const, message: 'Not available.' })),
+      archive: (id, on) => call('mail', 'archive', [id, on], () => ({ ok: false as const, message: 'Not available.' })),
+      rules: () => call('mail', 'rules', [], () => []),
+      saveRule: (rule) => call('mail', 'saveRule', [rule], () => ({ ok: false as const, message: 'Not available.' })),
+      deleteRule: (id) => call('mail', 'deleteRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      applyRule: (id) => call('mail', 'applyRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      away: (account) => call('mail', 'away', [account], () => ({ ok: false as const, message: 'Not available.' })),
+      setAway: (account, away) => call('mail', 'setAway', [account, away], () => ({ ok: false as const, message: 'Not available.' })),
+      trash: (id, on) => call('mail', 'trash', [id, on], () => ({ ok: false as const, message: 'Not available.' })),
+      attach: (id, name, data) => call('mail', 'attach', [id, name, data], () => ({ ok: false as const, message: 'Not available.' })),
+      detach: (id, name) => call('mail', 'detach', [id, name], () => ({ ok: false as const, message: 'Not available.' })),
+      unsubscribe: (id) => call('mail', 'unsubscribe', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      answerInvite: (id, answer) => call('mail', 'answerInvite', [id, answer], () => ({ ok: false as const, message: 'Not available.' })),
+      summary: (ids) => call('mail', 'summary', [ids], () => ({ summary: null })),
+      remind: (id, atMs) => call('mail', 'remind', [id, atMs], () => ({ ok: false as const, message: 'Not available.' })),
+      schedule: (id, atMs) => call('mail', 'schedule', [id, atMs], () => ({ ok: false as const, message: 'Not available.' })),
+      suggestSend: (id) => call('mail', 'suggestSend', [id], () => null),
+      followUp: (id, remindMs) => call('mail', 'followUp', [id, remindMs], () => ({ ok: false as const, message: 'Not available.' })),
+      followUps: () => call('mail', 'followUps', [], () => []),
+      onNoReply: (listener) => on<{ due: MailFollowUp[] }>('mobius:mail-no-reply', listener),
+      send: (id) => call('mail', 'send', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      onChanged: (listener) => on<{ by: string }>('mobius:mail-changed', listener),
+    },
+  };
+}

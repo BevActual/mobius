@@ -176,7 +176,7 @@ static FIELDS: [Field; 51] = [
     // Words and names the voice says wrongly, each with how to say it ("Nguyen" as "Win"), whatever voice speaks.
     Field { name: "speakSayAs", default: || json!([]), check: is_say_as },
     // The voice box for Mobius's own voice: its knobs, mood and blend. Which knobs there are is the window's and the
-    // voice's to know (packages/shared/src/ipc.ts SpeakTune, DeviceVoice::set_tune), so only the shape is checked here.
+    // voice's to know (packages/shared/src/ipc/voice.ts SpeakTune, DeviceVoice::set_tune), so only the shape is checked here.
     Field { name: "speakTune", default: || json!({}), check: is_speak_tune },
     // Voices the person made and named: a base voice, its voice box and its speed each.
     Field { name: "myVoices", default: || json!([]), check: is_my_voices },
@@ -289,7 +289,7 @@ mod access_tests {
     /// A preference the window has and this list doesn't is dropped without a word when it is changed.
     #[test]
     fn every_preference_the_window_has_is_kept_here() {
-        let shared = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/shared/src/ipc.ts")).unwrap();
+        let shared = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/shared/src/ipc/settings.ts")).unwrap();
         let start = shared.find("export interface PreferencesSettings {").unwrap();
         let body = &shared[start..start + shared[start..].find("\n}").unwrap()];
         let names: Vec<&str> = body.lines().skip(1).filter(|l| l.starts_with("  ") && !l.starts_with("   ")).filter_map(|l| l.trim().split_once(':')).map(|(n, _)| n.trim_end_matches('?')).filter(|n| n.chars().all(char::is_alphanumeric)).collect();
