@@ -239,6 +239,31 @@ export const SHEET_STARTS: readonly SheetStart[] = [
   },
 ];
 
+/** The starts' few formulas worked out for their small pictures (a sum, a comparison, two cells put together), so each
+ *  shows its numbers as Sheets will. Sheets itself works them out once the workbook is made. */
+export function workedOut(cells: readonly (readonly string[])[]): string[][] {
+  const typed = (at: string) => cells[Number(at.slice(1)) - 1]?.[at.charCodeAt(0) - 65] ?? '';
+  const number = (at: string): number => {
+    const t = typed(at);
+    if (t.startsWith('=')) return value(t.slice(1));
+    return t.endsWith('%') ? Number(t.slice(0, -1)) / 100 : Number(t) || 0;
+  };
+  const value = (f: string): number => {
+    const sum = /^SUM\(([A-Z])(\d+):[A-Z](\d+)\)$/.exec(f);
+    if (sum) { let all = 0; for (let r = Number(sum[2]); r <= Number(sum[3]); r++) all += number(`${sum[1]}${r}`); return all; }
+    const when = /^IF\(([A-Z]\d+)="([^"]*)",([A-Z]\d+),0\)$/.exec(f);
+    if (when) return typed(when[1]!) === when[2] ? number(when[3]!) : 0;
+    const two = /^([A-Z]\d+)([-+*])([A-Z]\d+)$/.exec(f);
+    if (!two) return NaN;
+    const [a, b] = [number(two[1]!), number(two[3]!)];
+    return two[2] === '-' ? a - b : two[2] === '+' ? a + b : a * b;
+  };
+  return cells.map((row) => row.map((t) => {
+    const n = t.startsWith('=') ? value(t.slice(1)) : t !== '' && !Number.isNaN(Number(t)) ? Number(t) : null;
+    return n === null ? t : n.toLocaleString('en-US');
+  }));
+}
+
 export const TASK_STARTS: readonly { id: string; name: string; text: string }[] = [
   { id: 'week', name: 'This week', text: '## Must happen\n\n- [ ] The one thing this week is for (flagged)\n- [ ] Something you promised someone\n\n## If there is time\n\n- [ ] Something small\n\n## Waiting on others\n\n- [ ] Who, and what for\n' },
   { id: 'project', name: 'Project', text: '## Start\n\n- [ ] Write down what done looks like\n- [ ] List who needs to know\n\n## Do\n\n- [ ] The first piece\n  - [ ] A step of it\n- [ ] The next piece\n\n## Finish\n\n- [ ] Check it with someone else\n- [ ] Tell everyone it is done\n' },

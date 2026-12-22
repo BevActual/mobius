@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { previewLines } from './starts';
+import { previewLines, workedOut } from './starts';
 
 /** One thing to start from: its name, and a small picture of what it makes. */
 export interface Start { id: string; name: string; preview: ReactNode; run: () => void }
@@ -31,11 +31,11 @@ export function PagePreview({ markdown, title }: { markdown: string; /** A list'
   );
 }
 
-/** A sheet, small: its first cells, sums left out. */
+/** A sheet, small: its first cells, with its sums worked out. */
 export function SheetPreview({ cells }: { cells: readonly (readonly string[])[] }) {
   return (
     <span className="starter-sheet">
-      {cells.slice(0, 8).map((r, i) => <span key={i} className="starter-sheet-row">{r.slice(0, 4).map((c, j) => <span key={j}>{c.startsWith('=') ? '–' : i === 0 && j === 0 && c.length > 20 ? '' : c}</span>)}</span>)}
+      {workedOut(cells).slice(0, 8).map((r, i) => <span key={i} className="starter-sheet-row">{r.slice(0, 4).map((c, j) => <span key={j}>{i === 0 && j === 0 && c.length > 20 ? '' : c}</span>)}</span>)}
     </span>
   );
 }

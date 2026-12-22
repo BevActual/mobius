@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines } from './starts';
+import { DECK_STARTS, DOC_STARTS, NOTE_STARTS, SHEET_STARTS, TASK_STARTS, freeName, previewLines, workedOut } from './starts';
 import { parseDeck, parseTheme } from './slides-format';
 
 describe('what a first one can start from', () => {
@@ -38,5 +38,13 @@ describe('what a first one can start from', () => {
       { kind: 'title', words: 'Plan' }, { kind: 'text', words: 'Goal: ship' }, { kind: 'heading', words: 'Do' }, { kind: 'check', words: 'One' },
       { kind: 'point', words: '' }, { kind: 'point', words: 'Two' }, { kind: 'row', words: 'A   B' },
     ]);
+  });
+
+  it('draws each workbook with its sums worked out', () => {
+    const last = (id: string) => workedOut(SHEET_STARTS.find((s) => s.id === id)!.cells).at(-1);
+    expect(last('budget')).toEqual(['Total', '2,320', '2,190', '130']);
+    expect(last('plan')).toEqual(['Total days', '', '', '14', '2']);
+    expect(last('invoice')).toEqual(['', '', 'To pay', '220']);
+    for (const s of SHEET_STARTS) for (const cell of workedOut(s.cells).flat()) expect(cell).not.toMatch(/^=|NaN/);
   });
 });
