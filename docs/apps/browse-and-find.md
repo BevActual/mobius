@@ -206,7 +206,7 @@ Your whole workspace as a drive.
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
 - **New folder** (Ctrl+Shift+N) is named in place; **F2** renames; **Delete** moves to the Trash, with Undo in a toast
-  at the foot of the page. The Trash is
+  at the foot of the page. **Ctrl+Z** takes back a delete, rename, move or copy too, one step at a time. The Trash is
   `workspace/.trash/`, hidden from Files' folders and from Mobius.
 - **Drag** a file or folder onto a folder row, a folder in the Places panel, or a folder in the path bar to move it there, with
   Undo in a toast. The folder it would land in is ringed while you hover. From the keyboard, **Cut** (Ctrl+X) and then
