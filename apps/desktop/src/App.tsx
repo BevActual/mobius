@@ -167,7 +167,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { DiscardWhy } from './DiscardWhy';
-import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, OneBarTools, oneBarNow, findTools, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, oneBarNow, findTools, InspectorDock, PanelLayout, TooltipLayer, useTipOverPage, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
@@ -3806,7 +3806,7 @@ export function App() {
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         ...(onOneBar ? {
           one: {
-            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop}
+            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
               panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
               ready={settings?.configured === true && coreStatus === 'ready'}
               setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
@@ -3926,6 +3926,8 @@ export function App() {
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
         {onOneBar && !inAgent && <OneBarTools app={app} bare />}
+        {/* Comments pinned on cells and slides start from the bar's end, as a document's do. */}
+        {onOneBar && ((inSheets && sheets.data) || (inSlides && slides.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
         {onOneBar && inAgent && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>

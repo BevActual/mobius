@@ -137,7 +137,7 @@
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
 .app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
-.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place)[aria-current] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
 .app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row, .side-row, .files-place) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
 .work-tiles-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }

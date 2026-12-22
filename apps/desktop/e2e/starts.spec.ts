@@ -74,7 +74,6 @@ test('Sheets with nothing in it starts a budget that adds up, with its chart', a
   await expect(shell().getByRole('figure', { name: 'Chart: Planned and spent' })).toBeVisible();
   await shot('sheets-made');
   // Not wanted after all: gone from the list in one step, and Undo brings it back with its numbers.
-  await shell().getByRole('button', { name: 'All workbooks' }).click();
   await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: 'Monthly budget' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
   await expect(starts().getByRole('button', { name: 'Monthly budget' })).toBeVisible();

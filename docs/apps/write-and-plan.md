@@ -214,10 +214,12 @@ Spreadsheets with formulas.
 
 - **With no workbooks yet**, Sheets offers a monthly budget with its chart, a project plan and an invoice, their sums
   already worked out. Right-click a workbook in the list to **Move to Trash**; Undo brings it back.
-- **Print or save as PDF** (Sheets menu, Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
+- **Print or save as PDF** (**Share**, or Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
   the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
-- The window's toolbar holds Undo and Redo, **Σ** (sum, average and more of the picked cells), **%** (number formats),
-  **Table** (add or delete rows and columns) and **Sort**. The cell's name and the formula bar are one slim row on
+- **The bar** has **Add** (rows, columns, a chart, a dropdown), **Style** (marks, colors, borders and tables), **Number
+  format**, **Sum** and **Sort and filter**, with **Comments** and **Share** at the right. **Next error** joins them when a formula gives
+  an error. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
+  pointer on an icon for its name and keys. What is about the whole sheet is under the workbook's name. The cell's name and the formula bar are one slim row on
   top of the grid.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
@@ -225,30 +227,30 @@ Spreadsheets with formulas.
   the rows above reads as the total, in bold with a rule above it.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
-- **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from the % button or the
+- **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
   column's menu. Currency and grouping follow the computer's region. The CSV keeps the plain number.
 - **Find and Replace**: Ctrl+F finds (matching cells are tinted, and Enter or Shift+Enter moves between them), and
   Ctrl+H adds a Replace field. **Replace** changes the chosen match and goes to the next, and **Replace all**
   changes every match in one step that Ctrl+Z undoes. Case is ignored, and a formula's text is searched too, as in
   Excel.
-- **Filter** with Ctrl+Shift+L (or Table > Filter), as Excel's AutoFilter: each header cell gets a funnel. It lists
+- **Filter** with Ctrl+Shift+L (or **Sort and filter**), as Excel's AutoFilter: each header cell gets a funnel. It lists
   the column's values to tick, with a search, Select all and Sort A to Z / Z to A. Unticked values hide their rows,
   and the arrows pass over them. A line above the grid says "Showing 2 of 3 rows" with **Clear filters**. The total
   row always shows. A filter only changes what you see, never the file, and it is kept per sheet on this computer.
-- **Dropdown** and **Checkbox** (Data > Data validation), as Google Sheets' dropdown chips and checkboxes. Dropdown
+- **Dropdown** and **Checkbox** (in **Add**), as Google Sheets' dropdown chips and checkboxes. Dropdown
   picks the chosen cells from a list of choices, one a line (begun with what the cells hold). The list button or
   Alt+Down picks one, and a value typed in that is not on the list shows with a dashed red edge. Checkbox makes the
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
   Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
   checkboxes go out as TRUE and FALSE.
-- **Protect sheet** (Data) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
-  password: it guards against slips. Choose cells and **Leave open** first, and those can still be filled in, such as the
+- **Protect sheet** (under the workbook's name) stops a sheet's cells being changed, by you or by Mobius, until you unprotect it. It has no
+  password: it guards against slips. Right-click cells and choose **Leave open when protected** first, and those can still be filled in, such as the
   inputs of a calculator: they are tinted, and Tab goes from one to the next. Excel files keep both (Protect Sheet, and
   the cells' Locked setting).
-- **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
+- **Freeze first column** (under the workbook's name) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
-- **Excel files**: **Open an Excel file…** and **Export as Excel (.xlsx)**, in the Sheets menu.
+- **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyse** mode (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
@@ -259,13 +261,15 @@ Spreadsheets with formulas.
 
 SQLite databases you can browse without writing SQL, or query with it. Make one, or import a CSV file or a sheet from
 Sheets, and each table opens with three views. The table's name is the window's title, with its database and column
-count beside it, and **Data**, **Structure** and **SQL** sit in the toolbar.
+count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **Form**, **Structure** or **SQL**) is
+chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
+imports a CSV file, and **Share** saves the table as Excel or CSV.
 
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
-  type in **Filter rows** in the toolbar to keep the rows where any column holds those words.
+  type in **Filter rows** over the table to keep the rows where any column holds those words.
   In a table you can change, double-click a cell to type a new value (Enter keeps it, Escape puts it back), and
-  **+** (Add row) in the toolbar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
+  **Add**, **Row** in the bar adds an empty row and opens its first cell. Right-click a cell to edit it, copy its value, clear
   it or delete its row. A cell with nothing in it is blank (SQL's results say NULL). The last change shows **Undo** at the bottom. From the keyboard the grid is one Tab stop:
   the arrow keys move between cells (Home, End, Ctrl+Home and Ctrl+End jump), Enter or F2 types into a cell, Delete
   clears it, Ctrl+Delete deletes the row, Ctrl+C copies the value, Ctrl+Z undoes and Shift+F10 opens the menu. A view, or a table made WITHOUT ROWID, is
@@ -289,7 +293,7 @@ folder, then share that folder from Files. A list holds plain tables (no views o
 **Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
 one step. How it works: [Lists](../design/lists.md).
 
-**Views** in a table's toolbar saves what is on screen (the filter, conditions, sort and whether it is rows, a
+**Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
 
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyse** mode
@@ -504,27 +508,27 @@ follow), or **Move to Trash** (Delete does the same). A project's memory page (i
 **Trash** for 30 days, where you can **Put back** a page or **Delete forever**, and Empty Trash clears them all.
 
 A page about one thing (a person, organisation, project, place, topic or thing) has an **info box** beside its
-text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with the toolbar's
-**Add an info box** button, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
+text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with **Add**,
+**Info box**, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
 which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organisations and the rest.
 
 Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
-on Wikipedia, and clicking it writes the page. The toolbar's link button also offers **New page** for a
+on Wikipedia, and clicking it writes the page. **Add a link…** also offers **New page** for a
 name no page has yet. **Wanted pages** in the panel lists every page your pages link to that is not written yet, with
 the pages that link to it, and **Write it** makes one. **Linked from** under a page and the **Links here** panel show
 what links to it.
 
 Facts carry **numbered sources**, as Wikipedia's references: `[^1]` after a fact shows as a raised [1], and the line
 `[^1]: Mail · "Cell quote" · 28 Nov` under the page says where it came from. Click a number to go to its source.
-Mobius cites what it writes in Knowledge this way. **Check against sources** in the toolbar has Mobius re-read each
+Mobius cites what it writes in Knowledge this way. **Check against sources** in the bar has Mobius re-read each
 source and look for anything newer. It corrects what changed, citing the newer source, and marks what it could not
 confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
 as everywhere.
 
 **From Mobius** in the panel holds pages Mobius drafted about the people, organisations, projects and places that
 keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
-is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
+has a colored edge until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
 Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
 

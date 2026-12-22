@@ -59,7 +59,7 @@
 .slides-page .slides-main { padding: 0; gap: 0; background: var(--frame); align-items: stretch; overflow: hidden; }
 .slides-page .slides-stage { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-8); container-type: size; }
 .slides-page .slides-canvas { width: min(100cqw, calc(100cqh * 16 / 9), 1100px); }
-.slides-page .slides-canvas .slide-face { border-radius: var(--radius-small); box-shadow: var(--shadow-2); font-size: clamp(6px, min(1.5cqw, 2.67cqh), 16px); }
+.slides-page .slides-canvas .slide-face { border-radius: var(--radius-small); box-shadow: var(--shadow-2); font-size: min(1.5cqw, 2.67cqh, 16px); }
 .slides-page .slides-canvas[data-dropping] .slide-face { outline: 3px solid var(--ink); outline-offset: 3px; }
 .slides-page .slide-face .slide-text-edit { font-size: 1.5em; line-height: 1.45; }
 .slides-page .slide-face :is(input, textarea)::placeholder { color: currentColor; opacity: 0.35; }

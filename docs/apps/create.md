@@ -10,23 +10,25 @@ Presentations, played as Keynote plays them.
   slide.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
   opens its slide, and Replace all is one step to undo.
-- **Print or save as PDF** (Slides menu, Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
+- **Print or save as PDF** (**Share**, or Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
   edge, as Play shows it. Choose a PDF printer in the dialog to save the deck as a PDF.
-- **Slides** down the side, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
-  shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
-  Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
+- **The bar** has **Add** (a slide, from a layout or plain, and what goes on it), **Format**, **Text**, **Shape** and **Picture**, with **Comments**, **Play** and **Share** at the right. Pick
+  something on the slide and its own tools take their place: colors, **Smaller** and **Bigger**, **Arrange**, **Delete
+  box**, and what a table, chart, clip or line needs. Rest the pointer on an icon for its name and keys.
+- **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
+  shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
-- **PowerPoint files:** **Open a PowerPoint file…** and **Export as PowerPoint (.pptx)**, in the Slides menu.
-- **Pictures:** add one with the toolbar's **Insert picture** button, or paste or drop it on the slide. It sits beside the words, or
+- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**.
+- **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
   fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
   a slide to leave it out of Play. A skipped slide stays in the navigator as a short, dimmed bar with its title and a crossed-out eye.
 - **Keys:** ↑ ↓ pick a slide, Alt+↑ ↓ moves it, Ctrl+D duplicates, Delete removes, and Ctrl+Enter plays from the
-  picked slide. The same keys show in each slide's right-click menu and the toolbar's tooltips.
+  picked slide. The same keys show in each slide's right-click menu.
 - **Play** shows each slide full screen. Arrows, Space or a click go on (a click on the left third goes back), a
   number and Return jumps, **B** blacks the screen, **P** shows the presenter view with the next slide, notes and the
   clock, and **Esc** stops.
-- **Ask Mobius** about the deck; what it changes comes back as dashed slides, and **Keep** keeps every slide it changed.
+- **Ask Mobius** about the deck; what it changes comes back with a colored edge, and **Keep** keeps every slide it changed.
 
 **Kept in:** `workspace/slides/`, each deck a Markdown file with slides split by `---`, and its pictures in a
 `<deck> files` folder beside it.

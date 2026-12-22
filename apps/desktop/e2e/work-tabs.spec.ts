@@ -417,7 +417,7 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await expect.poll(() => ids(venues).sort()).toEqual(['v1', 'v2', 'v3']);
 });
 
-test('with the open work at the left, Sheets tucks its own list away while something is open, and its row brings it back; Docs and Notes keep theirs under the app icons', async () => {
+test('with the open work at the left, Sheets in the old look tucks its own list away while something is open, and its row brings it back; on the one-row bar the lists stay under the app icons', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   model = await startModel([]);
@@ -434,10 +434,13 @@ test('with the open work at the left, Sheets tucks its own list away while somet
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
   await expect(panel('Notebooks')).toBeVisible();
   await expect(shell().getByRole('button', { name: 'All notes', exact: true })).toHaveCount(0);
-  // Sheets with one workbook opens it: there the open work is a list of names and the way between files, so its own list
-  // is tucked away, and "All workbooks" under New tab brings it back.
+  // Sheets with one workbook opens it, and keeps its list too.
   await go('Sheets');
   await expect(shell().getByRole('grid').first()).toContainText('Rent');
+  await expect(panel('Workbooks')).toBeVisible();
+  // In the old look the open work is a list of names and the way between files, so its own list is tucked away, and
+  // "All workbooks" under New tab brings it back.
+  await runTool(shell(), 'New look');
   await expect(panel('Workbooks')).toHaveCount(0);
   await shell().getByRole('button', { name: 'All workbooks', exact: true }).click();
   await expect(panel('Workbooks')).toBeVisible();
@@ -1322,6 +1325,7 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', 'Budget.csv'), 'Item,Cost\nFlights,2400\nHotel,3100\n');
   model = await startModel([]);
   await start();
+  await oldLook();
   await makeSpace('Lisbon offsite');
   await go('Sheets');
   const books = shell().locator('.sheets-side');
