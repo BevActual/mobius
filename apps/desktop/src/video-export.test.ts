@@ -81,6 +81,14 @@ describe('recordFilm', () => {
     expect(tried).toEqual(['video/mp4;codecs=avc1.640028,mp4a.40.2', SYSTEM_MP4]);
   });
 
+  it('makes a film with nothing in it once more, and never gives an empty one back', async () => {
+    const tried: boolean[] = [];
+    const late = async (_f: unknown, again: boolean) => { tried.push(again); return new Blob(again ? ['film'] : []); };
+    expect((await recordFilm(windowOnly, late)).film.size).toBe(4);
+    expect(tried).toEqual([false, true]);
+    await expect(recordFilm(windowOnly, async () => new Blob([]))).rejects.toThrow('no film was saved');
+  });
+
   it('passes other failures on, and keeps MP4 when no WebM is there', async () => {
     await expect(recordFilm(() => true, async () => { throw new Error('A clip in the cut cannot be read.'); })).rejects.toThrow('cannot be read');
     await expect(recordFilm(() => true, async () => { throw new DOMException('Stopped', 'AbortError'); })).rejects.toThrow('Stopped');

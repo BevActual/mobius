@@ -67,15 +67,43 @@ function rememberMp4Failed(): void {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(MP4_FAILED, '1'); } catch { /* kept for this run only */ }
 }
 
+/** Nothing at all was recorded: a film shorter than the time a very busy computer takes to record its first picture. */
+const nothingIn = (film: unknown): boolean => film instanceof Blob && film.size === 0;
+
+/**
+ * Makes the film, and once more when nothing was recorded. The second time (`again`) the maker keeps its first picture
+ * up until the recorder has begun (`untilRecording`). A film with nothing in it is never given back.
+ */
+async function madeWhole<T>(make: (format: ExportFormat, again: boolean) => Promise<T>, format: ExportFormat): Promise<T> {
+  const film = await make(format, false);
+  if (!nothingIn(film)) return film;
+  const second = await make(format, true);
+  if (nothingIn(second)) throw new Error('Nothing was recorded, so no film was saved. This computer may be very busy: try again in a moment.');
+  return second;
+}
+
+/** Draws the first picture over and over until `begun` says the recorder has something, for at most `limit` ms. */
+export function untilRecording(draw: () => void, begun: () => boolean, signal: AbortSignal, limit = 15_000): Promise<void> {
+  const from = performance.now();
+  return new Promise((resolve) => {
+    const tick = () => {
+      if (begun() || signal.aborted || performance.now() - from > limit) { resolve(); return; }
+      draw();
+      window.setTimeout(tick, 30);
+    };
+    tick();
+  });
+}
+
 /**
  * Records a film with the best format, and when the MP4 recorder fails, records it again as WebM (and remembers, so
  * later films go straight to WebM). Gives back what `make` made and the format it was made in, for the file's name.
  */
-export async function recordFilm<T>(supported: (mime: string) => boolean, make: (format: ExportFormat) => Promise<T>): Promise<{ film: T; format: ExportFormat }> {
+export async function recordFilm<T>(supported: (mime: string) => boolean, make: (format: ExportFormat, again: boolean) => Promise<T>): Promise<{ film: T; format: ExportFormat }> {
   const format = exportFormat(supported);
   if (!format) throw new Error('This window cannot record films.');
   try {
-    return { film: await make(format), format };
+    return { film: await madeWhole(make, format), format };
   } catch (e) {
     if (e instanceof RecorderFailed && format.mime === SYSTEM_MP4) {
       // The system's encoders said no (or stopped): made by the window's recorder instead, and not tried again this run.
