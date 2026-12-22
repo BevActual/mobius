@@ -98,7 +98,7 @@ test('Launcher lists what was made in the launcher, and Remove takes it out of t
   const form = page().getByRole('form', { name: 'New quicklink' });
   await form.getByRole('textbox', { name: 'Name' }).fill('maps');
   await form.getByRole('textbox', { name: 'Address' }).fill('maps.example.com/?q={query}');
-  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(links.getByText('maps', { exact: true })).toBeVisible();
   await expect(links.getByText('https://maps.example.com/?q={query}')).toBeVisible();
   await page().getByRole('switch', { name: 'Clipboard history' }).click();
@@ -153,15 +153,15 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('What Mobius can do');
   // A section's pages are its groups, one card each, all on the one page.
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Approvals', 'Activity', 'More in What Mobius can do']);
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['More in What Mobius can do', 'Approvals', 'Activity']);
   await go('What Mobius remembers');
   await expect(page().getByRole('heading', { name: 'What Mobius remembers' }).first()).toBeVisible();
   await go('AI model');
-  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['How Mobius picks', 'Pictures and sound', 'More in AI model']);
+  await expect.poll(() => page().locator('.settings-group').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['How Mobius picks', 'More in AI model', 'Pictures and sound']);
   // The chat model is a pop-up of what the services offer; the server's address is in AI services, Custom server.
   await expect(page().getByRole('combobox', { name: 'Chat model' })).toBeVisible();
   // Less used pages are a row on the page they belong to, which stays marked in the sidebar and leads back.
-  await page().getByRole('button', { name: 'AI services', exact: true }).click();
+  await page().getByRole('button', { name: /^AI services/ }).click();
   await expect(page().locator('.settings-crumb')).toHaveText('AI model › AI services');
   await expect(nav.locator('[aria-current="page"]')).toHaveText('AI model');
   await page().getByRole('button', { name: 'Custom server…' }).click();
@@ -234,6 +234,9 @@ test('Back and Forward go between the sections visited, and Escape while typing 
   await go('Appearance');
   await go('Advanced');
   await expect(title).toHaveText('Advanced');
+  // Advanced is a row on General, which was visited on the way.
+  await back.click();
+  await expect(title).toHaveText('General');
   await back.click();
   await expect(title).toHaveText('Appearance');
   await shell().keyboard.press('Alt+ArrowLeft');
@@ -444,7 +447,7 @@ test('Model: changing the model name is used by the next request', async () => {
   await go('AI services');
   await page().getByRole('button', { name: 'Custom server…' }).click();
   await page().getByLabel('Model', { exact: true }).fill('another-model');
-  await page().getByRole('button', { name: 'Save' }).click();
+  await page().getByRole('button', { name: 'Save', exact: true }).click();
   await shell().keyboard.press('Escape');
   await say('hi');
   await expect(log().locator('.msg.assistant')).toHaveText('ok');
