@@ -42,8 +42,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      FROM: ${{ inputs.from || 'v0.1.42' }}
-      TO: ${{ inputs.to || 'v0.1.43' }}
+      ASKED_FROM: ${{ inputs.from }}
+      ASKED_TO: ${{ inputs.to }}
       GH_TOKEN: ${{ github.token }}
       MOBIUS_NO_UPDATES: '1'
     steps:
@@ -60,7 +60,14 @@ jobs:
           $shots = Join-Path $env:RUNNER_TEMP 'shots'
           New-Item -ItemType Directory -Force $shots | Out-Null
           "SHOTS=$shots" >> $env:GITHUB_ENV
-          foreach ($tag in $env:FROM, $env:TO) {
+          # On a pull request nobody names them: the last two published releases.
+          $published = @(gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending)
+          $from = if ($env:ASKED_FROM) { $env:ASKED_FROM } else { $published[1] }
+          $to = if ($env:ASKED_TO) { $env:ASKED_TO } else { $published[0] }
+          Write-Host "From $from to $to"
+          "FROM=$from", "TO=$to" >> $env:GITHUB_ENV
+          foreach ($tag in $from, $to) {
             $dir = Join-Path $env:RUNNER_TEMP $tag
             gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $dir
             if ($LASTEXITCODE -ne 0) { throw "No installer on release $tag" }
