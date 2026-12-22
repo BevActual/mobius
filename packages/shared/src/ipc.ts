@@ -477,7 +477,7 @@ export type NameChange = { name: string; sheet?: string; range: string } | { nam
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
 export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[]; /** Protected (Excel's Protect Sheet): its cells can't be changed until it is unprotected. */ protect?: boolean }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
-export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
+export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean; /** Left open: it can still be changed while its sheet is protected (Excel's Locked, off). */ open?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
 export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -529,7 +529,9 @@ export interface NotebookVar { name: string; type: string; size: string; value: 
 export interface CodeProjectServers { ok: true; file?: string; trusted?: boolean; servers: { name: string; what: string; running: boolean; error?: string | null }[]; skipped?: { name: string; why: string }[] }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
-export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
+export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean; /** The commits it was made from: two or more for a merge. */ parents?: string[]; /** The branches and tags on it. */ refs?: CodeRef[] }
+/** A name on a commit: a branch here, one on a remote, a tag, or HEAD when no branch is checked out. `here` is the one checked out. */
+export interface CodeRef { name: string; kind: 'branch' | 'remote' | 'tag' | 'head'; here: boolean }
 /** A failing test or error read out of a run's output: its name (none for an error in a file), place and message. */
 export interface CodeTestFailure { name: string | null; file: string | null; line: number | null; message: string }
 export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean; /** What failed, read out of the output (cargo, Jest, Vitest, pytest, go, tsc, ESLint); empty when it passed or nothing was recognised. */ failures?: CodeTestFailure[] }
@@ -2033,10 +2035,11 @@ export interface MobiusBridge {
     gitDiff?(project: string): Promise<{ repo: false } | { repo: true; diff: string; truncated: boolean } | NotesFailure>;
     /** Local branches, the current one first. */
     branches?(project: string): Promise<{ branches: CodeBranch[] } | NotesFailure>;
-    /** Switches to a branch, or starts one from here (`create`); what is not committed comes along, as with git switch. */
-    switchBranch?(project: string, name: string, create?: boolean): Promise<{ ok: true; branch: string } | NotesFailure>;
+    /** Switches to a branch, or starts one from here (`create`); what is not committed comes along, as with git switch.
+     * `from` starts the new branch at that commit. */
+    switchBranch?(project: string, name: string, create?: boolean, from?: string): Promise<{ ok: true; branch: string } | NotesFailure>;
     /** The branch's commits, newest first; with `path`, only those that changed that file (followed across renames); with
-     * `branch`, that branch's commits which the current one does not have. */
+     * `branch`, that branch's commits which the current one does not have, or every branch's when it is `*`. */
     history?(project: string, path?: string, branch?: string): Promise<{ repo: false } | { repo: true; commits: CodeCommit[] } | NotesFailure>;
     /** Who last changed each line of a file as typed now: each line's commit id ("" when not committed yet), and each commit. */
     blame?(project: string, path: string, text: string): Promise<CodeBlame | NotesFailure>;
@@ -3537,15 +3540,16 @@ export interface SpeakTune {
   blend?: { with: NanoBaseVoice; amount: number };
 }
 export const SPEAK_MOODS = ['calm', 'friendly', 'excited', 'serious'] as const;
-/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. */
+/** Base voices for Mobius's voice (Kokoro's English voices, spoken by Nano), saved in speakVoice as `nano:<id>`. Nano
+ * speaks American whoever it copies, so none is called British. */
 export const NANO_BASE_VOICES = [
-  { id: 'af_heart', label: 'Heart (American woman, warm)' }, { id: 'af_bella', label: 'Bella (American woman, bright)' }, { id: 'af_nicole', label: 'Nicole (American woman, soft)' },
-  { id: 'af_sarah', label: 'Sarah (American woman, clear)' }, { id: 'af_sky', label: 'Sky (American woman, light)' }, { id: 'af_nova', label: 'Nova (American woman, crisp)' },
-  { id: 'am_michael', label: 'Michael (American man, warm)' }, { id: 'am_fenrir', label: 'Fenrir (American man, strong)' }, { id: 'am_puck', label: 'Puck (American man, lively)' },
-  { id: 'am_echo', label: 'Echo (American man, soft)' }, { id: 'am_onyx', label: 'Onyx (American man, deep)' }, { id: 'am_eric', label: 'Eric (American man, plain)' },
-  { id: 'bf_emma', label: 'Emma (British woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (British woman, clear)' }, { id: 'bf_lily', label: 'Lily (British woman, soft)' },
-  { id: 'bm_george', label: 'George (British man, deep)' }, { id: 'bm_fable', label: 'Fable (British man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (British man, deep, calm)' },
-  { id: 'bm_daniel', label: 'Daniel (British man, calm)' },
+  { id: 'af_heart', label: 'Heart (woman, warm)' }, { id: 'af_bella', label: 'Bella (woman, bright)' }, { id: 'af_nicole', label: 'Nicole (woman, soft)' },
+  { id: 'af_sarah', label: 'Sarah (woman, clear)' }, { id: 'af_sky', label: 'Sky (woman, light)' }, { id: 'af_nova', label: 'Nova (woman, crisp)' },
+  { id: 'am_michael', label: 'Michael (man, warm)' }, { id: 'am_fenrir', label: 'Fenrir (man, strong)' }, { id: 'am_puck', label: 'Puck (man, lively)' },
+  { id: 'am_echo', label: 'Echo (man, soft)' }, { id: 'am_onyx', label: 'Onyx (man, deep)' }, { id: 'am_eric', label: 'Eric (man, plain)' },
+  { id: 'bf_emma', label: 'Emma (woman, warm)' }, { id: 'bf_isabella', label: 'Isabella (woman, clear)' }, { id: 'bf_lily', label: 'Lily (woman, soft)' },
+  { id: 'bm_george', label: 'George (man, deep)' }, { id: 'bm_fable', label: 'Fable (man, storyteller)' }, { id: 'bm_lewis', label: 'Lewis (man, deep, calm)' },
+  { id: 'bm_daniel', label: 'Daniel (man, calm)' },
 ] as const;
 export type NanoBaseVoice = (typeof NANO_BASE_VOICES)[number]['id'];
 export type SpeakMood = (typeof SPEAK_MOODS)[number];
@@ -3572,6 +3576,8 @@ export interface DeviceVoiceStatus {
   available: boolean;
   /** What the model takes on disk. */
   bytes: number;
+  /** For a voice that isn't set up: the voice on this computer that speaks until it is. */
+  meanwhile?: 'nano' | 'supertonic' | 'kokoro';
   done?: number;
   total?: number;
   message?: string;

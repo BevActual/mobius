@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allHave, cellLook, restyle, tableStyles } from './sheets-styles';
+import { allHave, allOpen, cellLook, nextOpen, restyle, tableStyles } from './sheets-styles';
 
 describe('cell styles', () => {
   const g = { r0: 0, c0: 0, r1: 1, c1: 1 };
@@ -47,5 +47,18 @@ describe('Format as table', () => {
     // Another colour restyles it.
     expect(tableStyles(t, g, 'green')!.A1).toEqual({ b: true, fill: 'green', border: 'b' });
     expect(tableStyles({}, { r0: 0, c0: 0, r1: 0, c1: 3 }, 'blue')).toBeNull();
+  });
+  it('leaves cells open on a protected sheet, and goes from one to the next', () => {
+    const g = { r0: 0, c0: 0, r1: 1, c1: 1 };
+    const open = restyle({ A1: { b: true } }, g, { open: true })!;
+    expect(open.A1).toEqual({ b: true, open: true });
+    expect(allOpen(open, g)).toBe(true);
+    expect(restyle(open, g, { open: false })).toEqual({ A1: { b: true } });
+    const some = { B2: { open: true }, A10: { open: true }, D2: { open: true }, C3: { b: true } };
+    expect(nextOpen(some, { r: 1, c: 1 })).toEqual({ r: 1, c: 3 });
+    expect(nextOpen(some, { r: 1, c: 3 })).toEqual({ r: 9, c: 0 });
+    expect(nextOpen(some, { r: 9, c: 0 })).toEqual({ r: 1, c: 1 });
+    expect(nextOpen(some, { r: 1, c: 1 }, true)).toEqual({ r: 9, c: 0 });
+    expect(nextOpen({ C3: { b: true } }, { r: 0, c: 0 })).toBeNull();
   });
 });

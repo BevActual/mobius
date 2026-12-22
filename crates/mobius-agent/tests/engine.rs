@@ -1185,6 +1185,9 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
     assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
     let second = names(&provider.requests()[1]);
     assert!(second.contains(&"db.query".to_owned()) && second.contains(&"db.list".to_owned()) && !second.contains(&"mail.search".to_owned()), "{second:?}");
+    // What the model already read stays word for word the same: the added kind comes after it, the list of the rest last.
+    assert_eq!(second[..first.len() - 1], first[..first.len() - 1], "{second:?}");
+    assert_eq!(second.last().map(String::as_str), Some("tools.add"));
     assert_eq!(tool_messages(&turn), [("c1".to_owned(), "Added db. Their tools are offered from your next step.".to_owned(), false)]);
     assert!(!turn.drain_events().iter().any(|e| matches!(e, AgentEvent::ToolCall { .. } | AgentEvent::ToolResult { .. })), "adding tools is not shown to the person");
 
@@ -1211,6 +1214,13 @@ fn a_turn_whose_words_name_an_app_is_offered_its_tools_at_once() {
     assert!(got.contains(&"sheets.read".to_owned()) && !got.contains(&"db.query".to_owned()), "{got:?}");
     // Words in what was read or attached for the person don't count: only theirs.
     assert_eq!(mobius_agent::engine::kinds_named("add a dentist appointment, then email Sam"), ["calendar", "mail"]);
+    assert_eq!(mobius_agent::engine::kinds_named("brighten this photo"), ["photos"]);
+    assert!(mobius_agent::engine::kinds_named("Rename the 20 photos in the Lisbon trip folder").is_empty(), "photos as files");
+    // At Home a message about a sheet is offered the same tools as any other, so a local model reads them only once.
+    let at_home = |w: &mut World, say: &str| names(&request_of(&w.engine.start(&w.core, vec![], say, 9).1));
+    let (sum, sheet) = (at_home(&mut w, "What's 18% of 2,450?"), at_home(&mut w, "Add a total row to my Expenses sheet"));
+    assert_eq!(sum, sheet);
+    assert!(sum.contains(&"sheets.read".to_owned()), "{sum:?}");
     assert!(mobius_agent::engine::kinds_named("go\n\n<attached note>the sheet</attached>").is_empty());
     assert!(mobius_agent::engine::kinds_named(&format!("go{}sheet", mobius_agent::engine::READS_OPEN)).is_empty());
 }
