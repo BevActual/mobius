@@ -1,0 +1,291 @@
+//! Pictures, film, sound and type.
+use super::*;
+
+impl Bridge {
+    /// A Video clip for the window's player (the shell serves it at its `media` address).
+    /// The part of it the player asked for (`Range`), where that part starts, the file's length and its media type.
+    pub fn media_part(&self, project: &str, clip: &str, range: Option<&str>) -> Result<(Vec<u8>, u64, u64, &'static str), String> {
+        let file = self.media_file(project, clip)?;
+        let (bytes, start, len) = match range {
+            Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
+            None => mobius_workspace::video::read_whole(&file)?,
+        };
+        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+    }
+
+    /// The file behind a `media` address: a Video project's clip, a clip on a slide, or a file in Media's folders.
+    pub(super) fn media_file(&self, project: &str, clip: &str) -> Result<PathBuf, String> {
+        // `@slides/<deck>\n<link>`: a clip on a slide, from the deck's own files.
+        Ok(match (project, clip.split_once('\n')) {
+            ("@slides", Some((deck, link))) => {
+                if mobius_workspace::video::media_type(link).is_none() {
+                    return Err("that is not a clip".into());
+                }
+                self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
+            }
+            // `@media` + a library key: a file in one of the folders the person added to Media.
+            ("@media", _) => self.media.file(clip)?,
+            _ => self.video.clip_path(project, clip)?,
+        })
+    }
+
+    /// Type: a font file exported beside a typeface (`<family> files/<file>`), for the shell to install. Only a .ttf
+    /// or .otf that is there.
+    pub fn type_font_file(&self, path: &str, file: &str) -> Option<PathBuf> {
+        let lower = file.to_ascii_lowercase();
+        if !(lower.ends_with(".ttf") || lower.ends_with(".otf")) || file.contains(['/', '\\']) {
+            return None;
+        }
+        let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+        let reference = format!("{stem} files/{file}").replace('%', "%25").replace(' ', "%20");
+        self.typefaces.asset_file(path, &reference)
+    }
+
+    /// Media: the library (folders, podcasts, places, playlists), what is in the folders, and podcast episodes.
+    pub(super) fn media_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let m = &self.media;
+        let need = || "which file?".to_owned();
+        let result = match method {
+            "library" => Ok(m.library()),
+            "setLibrary" => text(0).ok_or_else(|| "the library is needed".to_owned()).and_then(|t| m.set_library(t)),
+            // A folder is only ever added from the person's own pick (the end-to-end tests name theirs instead).
+            "addFolder" => {
+                let named = std::env::var_os("MOBIUS_TEST_MEDIA_FOLDER").map(PathBuf::from);
+                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(path) => m.add_folder(&path),
+                    None => Ok(json!({ "ok": false, "cancelled": true })),
+                }
+            }
+            "removeFolder" => args.first().and_then(Value::as_u64).ok_or_else(|| "which folder?".to_owned()).and_then(|i| m.remove_folder(i as usize)),
+            "scan" => Ok(m.scan()),
+            "cover" => text(0).ok_or_else(need).and_then(|k| m.cover(k)),
+            "subtitles" => text(0).ok_or_else(need).and_then(|k| m.subtitles(k)),
+            "chapters" => text(0).ok_or_else(need).and_then(|k| m.chapters(k)),
+            "fetchFeed" => text(0).ok_or_else(|| "a feed address is needed".to_owned()).and_then(crate::media_lib::MediaLib::fetch_feed),
+            "download" => match (text(0), text(1), text(2)) {
+                (Some(url), Some(show), Some(name)) => m.download(url, show, name),
+                _ => Err("an episode, its show and a name are needed".to_owned()),
+            },
+            _ => Err(format!("media has no {method}")),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// The Video app: projects of clips in `video/`, and each project's cut.
+    pub(super) fn video_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let v = &self.video;
+        let need = || "a project is needed".to_owned();
+        let result = match method {
+            "projects" => v.projects(),
+            "createProject" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| v.create_project(n)),
+            "readCut" => text(0).ok_or_else(need).and_then(|p| v.read_cut(p)),
+            "saveCut" => match (text(0), text(1), args.get(2).unwrap_or(&Value::Null)) {
+                (Some(p), Some(t), base @ (Value::Null | Value::Number(_))) => v.save_cut(p, t, base.as_u64()),
+                _ => Err("that cut cannot be saved".to_owned()),
+            },
+            "addClip" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(n), Some(d)) => v.add_clip(p, n, d),
+                _ => Err("a project, a name and a clip are needed".to_owned()),
+            },
+            "showFolder" => text(0).ok_or_else(need).and_then(|p| v.folder(p)).map(|dir| {
+                if let Some(d) = self.dialogs.get() {
+                    d.open_path(&dir);
+                }
+                json!({ "ok": true })
+            }),
+            "saveExport" => match (text(0), text(1), text(2)) {
+                (Some(p), Some(n), Some(d)) => v.save_export(p, n, d),
+                _ => Err("a project, a name and a film are needed".to_owned()),
+            },
+            "peaks" => match (text(0), text(1)) {
+                (Some(p), Some(c)) => v.clip_path(p, c).and_then(|file| video_peaks(&file, c)),
+                _ => Err("a project and a clip are needed".to_owned()),
+            },
+            // Captions from what is said: where someone speaks in a clip, then each stretch written down by the listener
+            // chosen in Settings.
+            "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
+                (Some(p), Some(c), Some(from), Some(to)) => v.clip_path(p, c).and_then(|file| {
+                    if method == "spoken" {
+                        return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&file, c, from, to)? }));
+                    }
+                    Ok(self.listen(&self.clip_sound.wav(&file, c, from, to)?, "audio/wav", None))
+                }),
+                _ => Err("a project, a clip and a part of it are needed".to_owned()),
+            },
+            "doneListening" => {
+                self.clip_sound.forget();
+                Ok(json!({ "ok": true }))
+            }
+            "showExports" => text(0).ok_or_else(need).and_then(|p| v.exports(p)).map(|dir| {
+                if let Some(d) = self.dialogs.get() {
+                    d.open_path(&dir);
+                }
+                json!({ "ok": true })
+            }),
+            _ => return json!({ "ok": false, "message": "unknown" }),
+        };
+        match result {
+            Ok(value) => {
+                if matches!(method, "createProject" | "saveCut" | "addClip") {
+                    (self.emit)("mobius:video-changed", json!({ "project": value.get("project").or_else(|| value.get("name")), "by": "person" }));
+                }
+                value
+            }
+            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
+        }
+    }
+
+    /// The Paint app (docs/design/paint.md): pictures made of layers, kept as OpenRaster files in `canvas/`.
+    pub(super) fn paint_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let p = &self.paint;
+        let result = match method {
+            "list" => p.list(),
+            "freshName" => Ok(json!({ "ok": true, "name": p.fresh_name(text(0).unwrap_or("")) })),
+            "read" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.read(n)),
+            "thumbnail" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.thumbnail(n)),
+            "save" => match (text(0), args.get(1), args.get(2).unwrap_or(&Value::Null)) {
+                (Some(n), Some(doc), base @ (Value::Null | Value::Number(_))) => p.save(n, doc, base.as_u64()),
+                _ => Err("that picture cannot be saved".to_owned()),
+            },
+            "rename" => match (text(0), text(1)) {
+                (Some(n), Some(to)) => p.rename(n, to),
+                _ => Err("a picture and a name are needed".to_owned()),
+            },
+            "delete" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.delete(n)),
+            "recover" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.recover(n)),
+            // Export: the picture flattened, kept in Photo's "Canvas" album, where it can be edited and shared further.
+            "export" => match (text(0), text(1)) {
+                (Some(file), Some(data)) => {
+                    let known = self.photos.albums().ok().and_then(|a| a.as_array().map(|a| a.iter().any(|x| x["name"] == "Canvas"))).unwrap_or(false);
+                    (if known { Ok(Value::Null) } else { self.photos.create_album("Canvas") }).and_then(|_| self.photos.add("Canvas", file, data)).inspect(|v| {
+                        (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
+                    })
+                }
+                _ => Err("a name and a picture are needed".to_owned()),
+            },
+            // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            // The picture flattened as PNG, JPEG or WebP, made in the window: into the workspace's Exports.
+            "exportImage" => match (text(0), text(1), text(2)) {
+                (Some(name), Some(ext @ ("png" | "jpg" | "webp")), Some(data)) if data.len() <= 200 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That picture could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, ext, &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some("png" | "jpg" | "webp"), Some(_)) => Err("That picture is too big to export.".to_owned()),
+                _ => Err("a name, a kind of picture (png, jpg or webp) and the picture are needed".to_owned()),
+            },
+            "exportPsd" => match (text(0), text(1)) {
+                (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That PSD could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, "psd", &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some(_)) => Err("That picture is too big to save as a PSD.".to_owned()),
+                _ => Err("a name and a picture are needed".to_owned()),
+            },
+            // Edit in Paint: the picture flattened, kept beside the photo it came from (over the one saved before).
+            "saveBack" => match (text(0), text(2)) {
+                (Some(source), Some(data)) => self.photos.save_paint_edit(source, text(1), data).inspect(|v| {
+                    (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
+                }),
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
+            _ => return json!({ "ok": false, "message": "unknown" }),
+        };
+        match result {
+            Ok(value) => value,
+            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
+        }
+    }
+
+    /// The Photo app: albums of pictures in `photos/`, each photo's edits beside it, and exports.
+    pub(super) fn photos_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let p = &self.photos;
+        let result = match method {
+            "albums" => p.albums(),
+            "createAlbum" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| p.create_album(n)),
+            // A thumbnail asks for `small`: a raw file then shows its embedded JPEG, which is quick.
+            "read" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read_as(f, args.get(1).and_then(Value::as_bool).unwrap_or(false))),
+            "saveEdits" => match (text(0), text(1), args.get(2).unwrap_or(&Value::Null)) {
+                (Some(f), Some(t), base @ (Value::Null | Value::Number(_))) => p.save_edits(f, t, base.as_u64()),
+                _ => Err("those edits cannot be saved".to_owned()),
+            },
+            "add" => match (text(0), text(1), text(2)) {
+                (Some(album), Some(name), Some(data)) => p.add(album, name, data),
+                _ => Err("an album, a name and a picture are needed".to_owned()),
+            },
+            // Generative fill: the picture as shown, the part to change, and what goes there, sent to the image model
+            // chosen in Settings, AI model, Pictures. Photo keeps the answer as a picture placed over the photo.
+            "fill" => match (text(0), text(1), text(2), text(3).unwrap_or("")) {
+                (Some(picture), Some(mask), Some(marked), prompt) if prompt.len() <= 4000 => self
+                    .image_model()
+                    .and_then(|(address, key, model)| crate::images::fill(&address, key.as_deref(), &model, picture, mask, marked, prompt))
+                    .map(|data| json!({ "ok": true, "data": data })),
+                _ => Err("a picture, the part to fill and a short description are needed".to_owned()),
+            },
+            "addLayer" => match (text(0), text(1), text(2)) {
+                (Some(album), Some(name), Some(data)) => p.add_layer(album, name, data),
+                _ => Err("an album, a name and a picture are needed".to_owned()),
+            },
+            "deleteLayer" => text(0).ok_or_else(|| "a layer is needed".to_owned()).and_then(|f| p.delete_layer(f)),
+            // People: faces found on this computer by the built-in face model; the picture never leaves it.
+            "faces" => match (text(0), args.get(1).and_then(Value::as_u64), args.get(2).and_then(Value::as_u64)) {
+                (Some(data), Some(w), Some(h)) => mobius_workspace::photos::base64_decode(data)
+                    .and_then(|rgb| crate::faces::find(&rgb, w as usize, h as usize))
+                    .map(|faces| json!({ "ok": true, "faces": faces.iter().map(|f| json!({ "x": f.x, "y": f.y, "w": f.w, "h": f.h, "score": f.score })).collect::<Vec<_>>() })),
+                _ => Err("a picture and its size are needed".to_owned()),
+            },
+            // Select subject: the main subject of a picture, found on this computer by the built-in model.
+            "subject" => match (text(0), args.get(1).and_then(Value::as_u64), args.get(2).and_then(Value::as_u64)) {
+                (Some(data), Some(w), Some(h)) => mobius_workspace::photos::base64_decode(data)
+                    .and_then(|rgb| crate::subject::find(&rgb, w as usize, h as usize))
+                    .map(|mask| json!({ "ok": true, "mask": mobius_workspace::photos::base64_encode(&mask) })),
+                _ => Err("a picture and its size are needed".to_owned()),
+            },
+            "presets" => p.presets().map(|list| json!({ "ok": true, "presets": list })),
+            "smartAlbums" => p.smart_albums(),
+            "saveSmartAlbums" => text(0).ok_or_else(|| "the smart albums are needed".to_owned()).and_then(|t| p.save_smart_albums(t)),
+            "savePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|t| p.save_preset(t)),
+            "removePreset" => text(0).ok_or_else(|| "a filter is needed".to_owned()).and_then(|f| p.remove_preset(f)),
+            "export" => match (text(0), text(1)) {
+                (Some(f), Some(data)) => p.export(f, data, text(2)),
+                _ => Err("a photo and a picture are needed".to_owned()),
+            },
+            // Photo app: managing the library (Photo thread).
+            "rename" => match (text(0), text(1)) {
+                (Some(f), Some(name)) => p.rename(f, name),
+                _ => Err("a photo and a name are needed".to_owned()),
+            },
+            "move" => match (text(0), text(1)) {
+                (Some(f), Some(album)) => p.move_to(f, album),
+                _ => Err("a photo and an album are needed".to_owned()),
+            },
+            "delete" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.delete(f)),
+            "duplicate" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.duplicate(f)),
+            "deleted" => p.deleted(),
+            "readDeleted" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.read_deleted(f)),
+            "recover" => text(0).ok_or_else(|| "a photo is needed".to_owned()).and_then(|f| p.recover(f)),
+            "emptyDeleted" => p.empty_deleted(),
+            "renameAlbum" => match (text(0), text(1)) {
+                (Some(a), Some(name)) => p.rename_album(a, name),
+                _ => Err("an album and a name are needed".to_owned()),
+            },
+            "deleteAlbum" => text(0).ok_or_else(|| "an album is needed".to_owned()).and_then(|a| p.delete_album(a)),
+            _ => return json!({ "ok": false, "message": "unknown" }),
+        };
+        match result {
+            Ok(value) => {
+                if matches!(method, "createAlbum" | "saveEdits" | "add" | "export" | "rename" | "move" | "delete" | "duplicate" | "recover" | "emptyDeleted" | "renameAlbum" | "deleteAlbum") {
+                    (self.emit)("mobius:photos-changed", json!({ "path": value.get("path"), "by": "person" }));
+                }
+                value
+            }
+            Err(message) => json!({ "ok": false, "conflict": message == "changed elsewhere", "message": message }),
+        }
+    }
+}
