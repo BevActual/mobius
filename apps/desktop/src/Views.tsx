@@ -261,7 +261,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
                 }}
               >
                 <header className="view-tile-head">
-                  <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)} title={`Open ${tile.kind === 'next' ? 'Settings › Schedules' : tile.kind === 'database' ? 'Database' : tileKind(tile.kind).name} (Enter)`}>
+                  <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)} title={`Open ${tile.kind === 'next' ? 'Schedules' : tile.kind === 'database' ? 'Database' : tileKind(tile.kind).name} (Enter)`}>
                     <AppIcon app={content.app} />
                     <span>{title}</span>
                   </button>
