@@ -63,6 +63,8 @@ Longer documents, with an outline and comments.
 - **Insert** has a **Page break** (Ctrl+Enter, a dashed line on screen, `<!-- page break -->` in the file), a
   **Symbol…** sheet (find a dash, arrow, sign, Greek letter or currency by name; the ones you used come first) and
   **Date** (Alt+Shift+D) for today's date.
+- **Drawings (SVG)** and WebP pictures show like any other, in Docs, Notes, Slides, Boards and the rest, and stay sharp
+  when sized up. In a Word or PowerPoint copy they go as PNGs drawn large, since not every version shows them.
 - **Footnote** (Insert › Footnote or Ctrl+Alt+F, as in Word) puts a number at the caret and its note at the end of
   the document, with the caret in it. Numbers go in reading order: one put in before others takes their place and
   they move on. A click on a number goes to its note. In the file they are `[^1]` and

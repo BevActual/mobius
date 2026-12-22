@@ -1088,3 +1088,19 @@ test('a word goal shows the count against it under the title, fills toward it, a
   await expect(count).toHaveText(`${words} words`);
   await expect(count).not.toHaveAttribute('data-goal');
 });
+
+test('a drawing (SVG) shows when its document is opened, and goes to Word as a picture', async () => {
+  const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#cfe3f5"/><circle cx="120" cy="100" r="60" fill="#f0a13a"/></svg>';
+  fs.mkdirSync(file('Work/Offsite brief files'), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief files/site.svg'), drawing);
+  fs.writeFileSync(file('Work/Offsite brief.md'), `${BRIEF}\n![The site](Offsite%20brief%20files/site.svg)\n`);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: /^Offsite brief/ }).click();
+  const picture = page().getByRole('img', { name: 'The site' });
+  await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
+  if (process.env.MOBIUS_SCREENS) { await picture.scrollIntoViewIfNeeded(); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-svg.png') }); }
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx')).toString('latin1')).toContain('word/media/image1.png');
+});
