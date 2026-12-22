@@ -267,9 +267,9 @@ function ColorField({ label, value, doc, onChange, bare }: { label: string; valu
   return (
     <div className="design-color">
       {!bare && <span className="design-color-label">{label}</span>}
-      <input type="color" aria-label={`${label} colour`} value={plain} onChange={(e) => onChange(e.target.value)} />
+      <input type="color" aria-label={`${label} color`} value={plain} onChange={(e) => onChange(e.target.value)} />
       {eyeDropper() && (
-        <button type="button" className="design-eyedrop" aria-label={`Pick ${label.toLowerCase()} from the screen`} title="Pick a colour from anywhere on the screen (I)"
+        <button type="button" className="design-eyedrop" aria-label={`Pick ${label.toLowerCase()} from the screen`} title="Pick a color from anywhere on the screen (I)"
           onClick={() => { void pickFromScreen().then((c) => { if (c) onChange(c); }); }}><Icon d={ICON.eyedrop} /></button>
       )}
       <select aria-label={`${label} style`} value={value.startsWith('style:') ? value : ''} onChange={(e) => onChange(e.target.value || plain)}>
@@ -868,7 +868,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const src = node.src ? pictures[node.src] : undefined;
     const picture = src ? await pictureFromUrl(src) : null;
     if (!picture) { setNotice('That picture could not be read.'); return; }
-    onAskMobius('Rebuild the picture as layers', `The attached picture is the picture layer "${node.name}" (id ${node.id}) in the frame "${found.frame.name}" of this design, at x ${node.x}, y ${node.y}, ${node.w} by ${node.h}. It is most likely a screenshot of an app or web page. Rebuild what it shows as editable layers in that frame, over the picture, each at the same place and size as in the picture scaled to the layer's box: text as text layers with matching size, weight, colour and alignment; boxes, cards, buttons and fields as rectangles with their fill, corner radius and border; round things as ellipses; icons as simple paths or shapes. Use the design's colour and text styles where they match, add colours used more than once as styles, group each card or row with a clear name, and give everything new ids. Then hide the picture layer (hidden: true) and keep every other layer as it is. In your reply, say in one line what you rebuilt, in words a designer uses: no ids, coordinates or colour codes.`, [picture]);
+    onAskMobius('Rebuild the picture as layers', `The attached picture is the picture layer "${node.name}" (id ${node.id}) in the frame "${found.frame.name}" of this design, at x ${node.x}, y ${node.y}, ${node.w} by ${node.h}. It is most likely a screenshot of an app or web page. Rebuild what it shows as editable layers in that frame, over the picture, each at the same place and size as in the picture scaled to the layer's box: text as text layers with matching size, weight, color and alignment; boxes, cards, buttons and fields as rectangles with their fill, corner radius and border; round things as ellipses; icons as simple paths or shapes. Use the design's color and text styles where they match, add colors used more than once as styles, group each card or row with a clear name, and give everything new ids. Then hide the picture layer (hidden: true) and keep every other layer as it is. In your reply, say in one line what you rebuilt, in words a designer uses: no ids, coordinates or color codes.`, [picture]);
   };
   const placeRef = useRef(placePictures);
   const svgRef = useRef(placeSvgText);
@@ -1483,7 +1483,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
             <div className="design-library-head">
               <span className="design-asset-name">{lib.title}</span>
               {stale > 0 && <button type="button" className="btn" title={`Take ${lib.title}'s changes into the components brought in from it`} onClick={() => change((d) => { takeUpdates(d, lib.doc, lib.path); })}>{stale === 1 ? 'Take 1 update' : `Take ${stale} updates`}</button>}
-              <button type="button" className="btn" title={`Add ${lib.title}'s colour and text styles to this design`} onClick={() => change((d) => { bringAllStyles(d, lib.doc); })}>Add styles</button>
+              <button type="button" className="btn" title={`Add ${lib.title}'s color and text styles to this design`} onClick={() => change((d) => { bringAllStyles(d, lib.doc); })}>Add styles</button>
             </div>
             {libComponents.length > 0 && (
               <ul className="design-asset-list" aria-label={`${lib.title} components`}>
@@ -1515,11 +1515,11 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
             ))}
           </ul>
         )}
-      <div className="design-panel-title">Colour styles</div>
+      <div className="design-panel-title">Color styles</div>
       {doc.styles.length === 0
         ? <p className="design-hint">None yet. Add one in the Inspector with nothing picked.</p>
         : (
-          <ul className="design-asset-list" aria-label="Colour styles">
+          <ul className="design-asset-list" aria-label="Color styles">
             {doc.styles.map((st) => (
               <li key={st.name}>
                 <button type="button" className="design-asset" disabled={selected.length === 0} title={selected.length ? `Use ${st.name} on what is picked` : 'Pick a layer or frame first'} aria-label={`Use ${st.name}`} onClick={() => applyStyle(st.name)}>
@@ -1569,24 +1569,24 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
               )}
               {newLook && part === 'prototype' && <p className="design-hint">Pick a layer, then set where it goes on a click under Prototype here.</p>}
               {newLook && part === 'handoff' && <p className="design-hint">Pick a frame to export it or take it into Code, or a layer to read its sizes and CSS.</p>}
-              <div className="design-panel-title">Colour styles</div>
-              {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named colour layers can use, so changing it changes them all.</p>}
+              <div className="design-panel-title">Color styles</div>
+              {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named color layers can use, so changing it changes them all.</p>}
               {doc.modes && doc.modes.length > 1 && (
                 <div className="design-modes" role="group" aria-label="Modes">
                   {doc.modes.map((m, mi) => (
                     <span key={m} className="design-mode">
                       <input aria-label={`Mode ${mi + 1} name`} defaultValue={m} maxLength={40} onBlur={(e) => { const to = e.target.value; if (to !== m) change((d) => { if (!renameMode(d, m, to)) e.target.value = m; }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-                      {mi > 0 && <button type="button" className="design-mode-remove" aria-label={`Remove ${m} mode`} title={`Remove ${m}: its colours go`} onClick={() => change((d) => { removeMode(d, m); })}><Icon d="M5 5l10 10M15 5L5 15" /></button>}
+                      {mi > 0 && <button type="button" className="design-mode-remove" aria-label={`Remove ${m} mode`} title={`Remove ${m}: its colors go`} onClick={() => change((d) => { removeMode(d, m); })}><Icon d="M5 5l10 10M15 5L5 15" /></button>}
                     </span>
                   ))}
                 </div>
               )}
-              <ul className="design-styles" aria-label="Colour styles" data-modes={doc.modes && doc.modes.length > 1 ? doc.modes.length : undefined}>
+              <ul className="design-styles" aria-label="Color styles" data-modes={doc.modes && doc.modes.length > 1 ? doc.modes.length : undefined}>
                 {doc.styles.map((s, i) => (
                   <li key={i}>
                     {(doc.modes && doc.modes.length > 1 ? doc.modes : [null]).map((m, mi) => {
                       const c = m ? colourIn(s, doc, m) : s.color;
-                      return <input key={m ?? 'one'} type="color" aria-label={m && mi > 0 ? `${s.name} colour in ${m}` : `${s.name} colour`} value={/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : '#000000'}
+                      return <input key={m ?? 'one'} type="color" aria-label={m && mi > 0 ? `${s.name} color in ${m}` : `${s.name} color`} value={/^#[0-9a-f]{6}/i.test(c) ? c.slice(0, 7) : '#000000'}
                         onChange={(e) => { const v = e.target.value; change((d) => { const st = d.styles[i]!; if (!m || mi === 0) st.color = v; else st.modes = { ...st.modes, [m]: v }; }); }} />;
                     })}
                     <span>{s.name}</span>
@@ -1594,10 +1594,10 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   </li>
                 ))}
               </ul>
-              {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each colour style a second colour, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
+              {!(doc.modes && doc.modes.length > 1) && doc.styles.length > 0 && <button type="button" className="btn" title="Give each color style a second color, and frames a mode to show them in" onClick={() => change((d) => { addMode(d); })}>Add dark mode</button>}
               {doc.modes && doc.modes.length > 1 && <button type="button" className="btn" onClick={() => change((d) => { addMode(d); })}>Add mode</button>}
-              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn" title="Save the colour and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
-              <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Colour ${n}`)) n++; d.styles.push({ name: `Colour ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
+              {(doc.styles.length > 0 || (doc.textStyles?.length ?? 0) > 0) && <button type="button" className="btn" title="Save the color and text styles beside the design as CSS custom properties and design tokens (JSON), for code" onClick={() => void saveTokens()}>Export tokens</button>}
+              <button type="button" className="side-new-row design-add-style" onClick={() => change((d) => { let n = d.styles.length + 1; while (d.styles.some((s) => s.name === `Color ${n}`)) n++; d.styles.push({ name: `Color ${n}`, color: '#5856d6' }); })}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>Add style</button>
             </>
           )}
           {selected.length > 1 && (
@@ -1736,7 +1736,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   <TypeFields node={at.node} doc={doc} onType={(part) => setNode((n) => setType(n, doc, part))} onNode={setNode}
                     onStyle={(name) => setNode((n) => { if (name) n.textStyle = name; else { const t = typeOf(n, doc); delete n.textStyle; setType(n, doc, t); } })}
                     onNewStyle={() => { const t = typeOf(at.node!, doc); let k = (doc.textStyles?.length ?? 0) + 1; while (doc.textStyles?.some((x) => x.name === `Text ${k}`)) k++; const name = `Text ${k}`; change((d) => { d.textStyles = [...(d.textStyles ?? []), { name, ...t }]; const n = findNode(d, one)?.node; if (n) n.textStyle = name; }); }} />
-                  <ColorField label="Colour" value={at.node.color} doc={doc} onChange={(c) => setNode((n) => { n.color = c; })} />
+                  <ColorField label="Color" value={at.node.color} doc={doc} onChange={(c) => setNode((n) => { n.color = c; })} />
                   {textContrast !== null && <p className="design-hint" data-bad={textContrast < 4.5 || undefined}>Contrast with the frame {textContrast}:1 · {textContrast >= 4.5 ? 'passes AA' : 'below AA (4.5:1)'}</p>}
                 </Section>
               )}
@@ -2534,7 +2534,7 @@ function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }
               <button type="button" className="strip-btn" aria-label={`Remove fill ${i + 2}`} title="Remove this fill" onClick={() => onFills(fills.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
             </div>
           ))}
-          {fills.length < 8 && <button type="button" className="btn" title="Another fill over this one: a see-through colour tints it" onClick={() => onFills([...fills, { color: '#00000040' }])}>Add fill</button>}
+          {fills.length < 8 && <button type="button" className="btn" title="Another fill over this one: a see-through color tints it" onClick={() => onFills([...fills, { color: '#00000040' }])}>Add fill</button>}
         </>
       )}
     </Section>
@@ -2542,7 +2542,7 @@ function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }
 }
 
 /** A drop shadow (offset, blur, spread, colour), added and taken off, and for a layer its own blur. */
-const BLEND_NAME: Record<Blend, string> = { multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten', 'color-dodge': 'Colour dodge', 'color-burn': 'Colour burn', 'soft-light': 'Soft light', 'hard-light': 'Hard light', difference: 'Difference', exclusion: 'Exclusion', hue: 'Hue', saturation: 'Saturation', color: 'Colour', luminosity: 'Luminosity' };
+const BLEND_NAME: Record<Blend, string> = { multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay', darken: 'Darken', lighten: 'Lighten', 'color-dodge': 'Color dodge', 'color-burn': 'Color burn', 'soft-light': 'Soft light', 'hard-light': 'Hard light', difference: 'Difference', exclusion: 'Exclusion', hue: 'Hue', saturation: 'Saturation', color: 'Color', luminosity: 'Luminosity' };
 
 /**
  * A layer's or frame's effects: its shadows (drop or inner, as many as it needs), layer blur, background blur (frosted
@@ -2669,7 +2669,7 @@ function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined;
         </div>
         <div className="design-segment" role="radiogroup" aria-label="Line up">
           {(['start', 'center', 'end'] as const).map((a) => (
-            <button key={a} type="button" role="radio" aria-checked={layout.align === a} aria-label={a === 'start' ? (layout.dir === 'row' ? 'Top' : 'Left') : a === 'center' ? 'Centre' : layout.dir === 'row' ? 'Bottom' : 'Right'} onClick={() => set({ align: a })}>
+            <button key={a} type="button" role="radio" aria-checked={layout.align === a} aria-label={a === 'start' ? (layout.dir === 'row' ? 'Top' : 'Left') : a === 'center' ? 'Center' : layout.dir === 'row' ? 'Bottom' : 'Right'} onClick={() => set({ align: a })}>
               <Icon d={layout.dir === 'row' ? (a === 'start' ? ICON.alignTop : a === 'center' ? ICON.alignMiddle : ICON.alignBottom) : (a === 'start' ? ICON.alignLeft : a === 'center' ? ICON.alignCenter : ICON.alignRight)} />
             </button>
           ))}
@@ -2700,7 +2700,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Line layers up: to the frame for one, to each other for several, and equal gaps for three or more. */
 function AlignBar({ onAlign, onSpread }: { onAlign: (how: AlignHow) => void; onSpread?: ((axis: 'x' | 'y') => void) | undefined }) {
-  const items: [AlignHow, string, string][] = [['left', 'Align left', ICON.alignLeft], ['center', 'Align centres', ICON.alignCenter], ['right', 'Align right', ICON.alignRight], ['top', 'Align tops', ICON.alignTop], ['middle', 'Align middles', ICON.alignMiddle], ['bottom', 'Align bottoms', ICON.alignBottom]];
+  const items: [AlignHow, string, string][] = [['left', 'Align left', ICON.alignLeft], ['center', 'Align centers', ICON.alignCenter], ['right', 'Align right', ICON.alignRight], ['top', 'Align tops', ICON.alignTop], ['middle', 'Align middles', ICON.alignMiddle], ['bottom', 'Align bottoms', ICON.alignBottom]];
   return (
     <div className="design-align" role="group" aria-label="Align">
       {items.map(([how, label, d]) => <button key={how} type="button" aria-label={label} title={label} onClick={() => onAlign(how)}><Icon d={d} /></button>)}

@@ -11,7 +11,7 @@ describe('a slide as an animation', () => {
     expect(wrap('one two three four five', 3, 2)).toBe('one\ntwo…');
   });
 
-  it('makes the kicker, title and each bullet a layer, coming in one after another, on the slide colour', () => {
+  it('makes the kicker, title and each bullet a layer, coming in one after another, on the slide color', () => {
     const slide = { ...blankSlide(), style: 'dark' as const, kicker: 'This Saturday', title: 'Spring fair', bullets: ['Stalls', 'Food'], boxes: [{ kind: 'rect' as const, x: 70, y: 70, w: 20, h: 20, fill: '#ffcc00', text: 'Free' }, { kind: 'chart' as const, x: 0, y: 0, w: 10, h: 10 }] };
     const comp = empty();
     const made = fromSlide(slide, undefined, comp.stage, comp);

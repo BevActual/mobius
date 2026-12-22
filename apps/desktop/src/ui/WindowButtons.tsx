@@ -36,10 +36,10 @@ export function WindowButtons() {
   const w = calls()!;
   return (
     <div className="window-buttons" role="group" aria-label="Window controls">
-      <button type="button" className="window-btn" aria-label="Minimise" title="Minimise" onClick={() => void w.minimize?.()}>
+      <button type="button" className="window-btn" aria-label="Minimize" title="Minimize" onClick={() => void w.minimize?.()}>
         <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" /></svg>
       </button>
-      <button type="button" className="window-btn" data-window="max" aria-label={maximized ? 'Restore' : 'Maximise'} title={maximized ? 'Restore' : 'Maximise'} onClick={() => void w.toggleMaximize?.()}>
+      <button type="button" className="window-btn" data-window="max" aria-label={maximized ? 'Restore' : 'Maximize'} title={maximized ? 'Restore' : 'Maximize'} onClick={() => void w.toggleMaximize?.()}>
         {maximized
           ? <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5V.5h7v7h-2M.5 2.5h7v7h-7z" /></svg>
           : <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5h9v9h-9z" /></svg>}

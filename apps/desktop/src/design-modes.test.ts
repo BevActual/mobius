@@ -13,15 +13,15 @@ const FILE = {
   ],
 };
 
-describe('colour modes', () => {
-  it('read and write modes, style colours in each, and the mode a frame shows', () => {
+describe('color modes', () => {
+  it('read and write modes, style colors in each, and the mode a frame shows', () => {
     const d = read(FILE);
     expect(d.modes).toEqual(['Light', 'Dark']);
     expect(d.frames.map((f) => f.mode)).toEqual([undefined, 'Dark', undefined]);
     expect(read(JSON.parse(writeDesign(d)))).toEqual(d);
   });
 
-  it('show a frame in its mode: styles take that mode’s colours, or their own when they have none', () => {
+  it('show a frame in its mode: styles take that mode’s colors, or their own when they have none', () => {
     const d = read(FILE);
     const dark = inMode(d, 'Dark');
     expect(resolveColor('style:Paper', dark.styles)).toBe('#1c1c1e');

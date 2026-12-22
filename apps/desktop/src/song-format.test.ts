@@ -62,8 +62,8 @@ describe('a track\'s sound', () => {
   });
 });
 
-describe('a track\'s colour', () => {
-  it('is one of the shared content colours, by place when a file has none, and written back', () => {
+describe('a track\'s color', () => {
+  it('is one of the shared content colors, by place when a file has none, and written back', () => {
     const s = song(JSON.stringify({ tracks: [{ id: 'a', notes: [] }, { id: 'b', color: 'coral', notes: [] }, { id: 'c', color: 'red', notes: [] }] }));
     expect(s.tracks.map((t) => t.color)).toEqual(['blue', 'coral', 'green']);
     expect(song(writeSong(s)).tracks.map((t) => t.color)).toEqual(['blue', 'coral', 'green']);

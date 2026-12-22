@@ -158,7 +158,7 @@ describe('the home in 3D and on paper', () => {
 });
 
 describe('Feet and inches', () => {
-  it('shows lengths to the nearest inch and areas in square feet, metres unless asked', () => {
+  it('shows lengths to the nearest inch and areas in square feet, meters unless asked', () => {
     expect(lengthWords(3.45)).toBe('3.45 m');
     expect(lengthWords(3.45, 'imperial')).toBe('11′ 4″');
     expect(lengthWords(0.2, 'imperial')).toBe('8″');

@@ -1337,7 +1337,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
       {/* The track's own settings lead the row: they belong to the track, whatever plays it. */}
       <section className="studio-dev-section studio-track-strip" aria-label="Track">
         <h4 className="studio-dev-head">Track</h4>
-        <Swatches label="Colour" value={track.color} colors={TRACK_COLOURS} names={COLOUR_NAMES} onChange={(c) => onTrack((t) => { t.color = c as TrackColour; })} />
+        <Swatches label="Color" value={track.color} colors={TRACK_COLOURS} names={COLOUR_NAMES} onChange={(c) => onTrack((t) => { t.color = c as TrackColour; })} />
         <ParamGrid label="Level" columns={2}>
           <ParamCell size="compact" label="Volume" value={track.volume} min={0} max={1} step={0.01} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} help={TRACK_HELP.volume} moved={moved.get('volume')} proposed={proposed?.has('volume')} onChange={(v) => onTrack((t) => { t.volume = v; }, 'volume')} />
           <Knob label="Pan" value={track.pan} min={-1} max={1} step={0.01} reset={0} format={panText} help={TRACK_HELP.pan} moved={moved.get('pan')} proposed={proposed?.has('pan')} onChange={(v) => onTrack((t) => { t.pan = v; }, 'pan')} />
@@ -2654,7 +2654,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     { label: g.folded ? 'Unfold Group' : 'Fold Group', run: () => setGroup(g.id, (v) => { if (v.folded) delete v.folded; else v.folded = true; }) },
     { label: g.muted ? 'Unmute' : 'Mute', keys: 'M', run: () => setGroup(g.id, (v) => { if (v.muted) delete v.muted; else v.muted = true; }) },
     { label: g.solo ? 'Unsolo' : 'Solo', keys: 'S', run: () => setGroup(g.id, (v) => { if (v.solo) delete v.solo; else v.solo = true; }) },
-    { label: 'Assign Group Colour to Its Tracks', separated: true, run: () => change((s) => { for (const t of tracksIn(s, g.id)) t.color = g.color; }) },
+    { label: 'Assign Group Color to Its Tracks', separated: true, run: () => change((s) => { for (const t of tracksIn(s, g.id)) t.color = g.color; }) },
     { label: 'Ungroup Tracks', keys: 'Ctrl+Shift+G', separated: true, run: () => ungroupChosen(g.id) },
     { action: 'delete', label: 'Delete Group', keys: 'Delete', danger: true, separated: true, run: () => deleteGroupNamed(g.id) },
   ] });
@@ -3860,7 +3860,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         </span>
       ))}
       <span className="studio-gap" />
-      <IconButton label="Focus" keys="N" pressed={focusOthers} title={focusOthers ? 'Focus: the other tracks’ notes are grey' : 'Focus off: every track’s notes in its colour'} icon={<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3" /><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3" /></svg>} onClick={() => setFocusOthers((f) => !f)} />
+      <IconButton label="Focus" keys="N" pressed={focusOthers} title={focusOthers ? 'Focus: the other tracks’ notes are gray' : 'Focus off: every track’s notes in its color'} icon={<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3" /><path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3" /></svg>} onClick={() => setFocusOthers((f) => !f)} />
     </div>
   )}
   <div className="studio-roll" data-focus={focusOthers || undefined} ref={roll} data-own-keys="mod+j" role="grid" aria-label={`Notes of ${track.name}`} aria-multiselectable="true" tabIndex={0} onKeyDown={onRollKey} onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>

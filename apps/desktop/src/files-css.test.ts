@@ -18,7 +18,7 @@ describe('Files in the panel look', () => {
     expect(rule(files, '.files-row')).not.toMatch(/border-bottom/);
     expect(rule(files, '.files-head')).not.toMatch(/border-bottom/);
   });
-  it('marks a folder holding Mobius\'s work in grey, not with an indigo dot', () => {
+  it('marks a folder holding Mobius\'s work in gray, not with an indigo dot', () => {
     expect(files).not.toMatch(/\.files-dot/);
     expect(rule(files, '.files-held')).toMatch(/color: var\(--muted\)/);
   });

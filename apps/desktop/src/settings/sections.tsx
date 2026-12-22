@@ -125,7 +125,7 @@ function useLoaded<T>(load: () => Promise<T>, empty: T): { value: T; reload: () 
 
 // ---- Appearance ----------------------------------------------------------------------------------------------
 
-const THEMES: Array<{ id: ThemeChoice; label: string }> = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'mid', label: 'Mid grey' }, { id: 'dark', label: 'Dark' }, { id: 'cool', label: 'Cool dark' }];
+const THEMES: Array<{ id: ThemeChoice; label: string }> = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'mid', label: 'Mid gray' }, { id: 'dark', label: 'Dark' }, { id: 'cool', label: 'Cool dark' }];
 
 function Slider({ label, value, range, step, onCommit, format }: { label: string; value: number; range: { min: number; max: number }; step: number; onCommit: (value: number) => void; format: (value: number) => string }) {
   const [local, setLocal] = useState(value);
@@ -298,7 +298,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
     );
   }
   return (
-    <Row path={path('theme')} title="Theme" description="Follow the system (light by day, dark by night), or always use Light, Mid grey, Dark or Cool dark." highlight={highlight === 'theme'}>
+    <Row path={path('theme')} title="Theme" description="Follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark." highlight={highlight === 'theme'}>
       <ThemeTiles value={appearance.theme} onChange={(theme) => set({ theme })} />
     </Row>
   );
@@ -1485,8 +1485,8 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
     return (
       <>
         <StartWithComputer path={rowPath('advanced', subpage, 'start-with-computer')} highlight={highlight === 'start-with-computer'} />
-        <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimise to the tray" description="When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
-          <Toggle label="Minimise to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
+        <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimize to the tray" description="When you minimize Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
+          <Toggle label="Minimize to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
         </Row>
         <Row path={rowPath('advanced', subpage, 'language')} title={t('settings.language.title')} description={t('settings.language.description')} highlight={highlight === 'language'}>
           <Select label={t('settings.language.title')} hideLabel value={preferences.language} onChange={(language: string) => { if (isLanguage(language)) void onPreferences({ language }); }} choices={LANGUAGES.map((l) => ({ value: l.id as string, label: l.label }))} />

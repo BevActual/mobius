@@ -1203,7 +1203,7 @@ function GradeWheel({ zone, tint, onChange }: { zone: Zone; tint: ZoneTint | und
         onPointerMove={(e) => { if (drag.current) put(at(e), drag.current); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
         onDoubleClick={() => onChange(undefined, `grade:${zone}:clear`)}>
-        <span role="slider" tabIndex={0} className="photo-wheel-puck" aria-label={`${name} colour`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s}
+        <span role="slider" tabIndex={0} className="photo-wheel-puck" aria-label={`${name} color`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s}
           aria-valuetext={s > 0 ? `hue ${h}°, strength ${s}` : 'none'}
           style={{ left: `${50 + Math.sin(angle) * s / 2}%`, top: `${50 - Math.cos(angle) * s / 2}%`, background: s > 0 ? `hsl(${h} 80% 55%)` : undefined }}
           onKeyDown={(e) => {
@@ -2186,7 +2186,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
             )}
             {clip && !cropping && <canvas ref={clipCanvas} className="photo-clip" aria-hidden="true" />}
             {picking && sel && tab === 'adjust' && !before && !cropping && (
-              <button type="button" className="photo-pick" aria-label="Click something that should be grey or white" title="Click something that should be grey or white; Esc to stop" onClick={pickNeutral} />
+              <button type="button" className="photo-pick" aria-label="Click something that should be gray or white" title="Click something that should be gray or white; Esc to stop" onClick={pickNeutral} />
             )}
             {found && paint.show && <canvas ref={foundCanvas} className="photo-brush-mask photo-found-mask" aria-hidden="true" />}
             {painting && (
@@ -2257,7 +2257,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
               {clip && <p className="photo-clip-note" role="status">Blown {percent(clipped.high)} · Black {percent(clipped.low)}</p>}
               <div className="photo-panel-head">
                 <span className="photo-panel-title">Layers</span>
-                <button type="button" className="photo-chip" aria-pressed={auto !== undefined} title="Let Photo set the light and colour" onClick={toggleAuto}>Auto
+                <button type="button" className="photo-chip" aria-pressed={auto !== undefined} title="Let Photo set the light and color" onClick={toggleAuto}>Auto
                 </button>
                 <Menu label="Place a picture" entries={others.length > 0 && images.length < MAX_IMAGES
                   ? others.slice(0, 40).map((p) => ({ label: p.name, run: () => addPicture(p.name) }))
@@ -2319,7 +2319,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                     <Section key={g.name} name={g.name} open={!closed.has(g.name)} changed={groupChanged(sel, g.amounts)} onToggle={() => toggleSection(g.name)} onReset={() => set(`reset:${g.name}`, (a) => Object.assign(a, resetGroup(a, g.amounts)))}>
                       {g.amounts.map((k) => <Slider key={k} label={AMOUNT_NAMES[k]} value={sel[k]} min={ONE_WAY.has(k) ? 0 : -100} origin={0} onChange={(v) => set(`slider:${k}`, (a) => { a[k] = v; })} />)}
                       {g.name === 'Color' && (
-                        <button type="button" className="photo-chip photo-eyedropper" aria-pressed={picking} title="Set Warmth and Tint by clicking something that should be grey or white" onClick={() => setPicking((p) => !p)}>
+                        <button type="button" className="photo-chip photo-eyedropper" aria-pressed={picking} title="Set Warmth and Tint by clicking something that should be gray or white" onClick={() => setPicking((p) => !p)}>
                           <Icon d="M13.5 3.5l3 3M12 5l3 3-7 7H5v-3zM10.5 6.5l3 3" />Pick a neutral
                         </button>
                       )}
@@ -2352,7 +2352,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                     <p className="photo-hint">Drag a point, click the curve to add one, double-click a point to take it away.</p>
                   </Section>
                   <Section name="Color mixer" open={!closed.has('Color mixer')} changed={groupChanged(sel, 'mix')} onToggle={() => toggleSection('Color mixer')} onReset={() => set('reset:mix', (a) => { delete a.mix; })}>
-                    <div className="photo-bands" role="radiogroup" aria-label="Colour">
+                    <div className="photo-bands" role="radiogroup" aria-label="Color">
                       {BANDS.map((b) => (
                         <button key={b} type="button" role="radio" aria-checked={band === b} className="photo-band" data-band={b} data-moved={sel.mix?.[b] ? true : undefined}
                           aria-label={BAND_NAMES[b]} title={sel.mix?.[b] ? `${BAND_NAMES[b]} (changed)` : BAND_NAMES[b]} onClick={() => setBand(b)} />

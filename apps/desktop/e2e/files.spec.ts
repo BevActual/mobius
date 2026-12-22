@@ -727,7 +727,7 @@ test('the bar follows what is picked: one file’s actions, and Rename names it 
   await expect(page.getByRole('textbox', { name: 'New name for Plan.md' })).toBeVisible();
 });
 
-test('Recents, search everywhere, favourites, adding files from the computer, and .zip archives', async () => {
+test('Recents, search everywhere, favorites, adding files from the computer, and .zip archives', async () => {
   const work = path.join(userData, 'workspace');
   fs.mkdirSync(path.join(work, 'Trips', '2026'), { recursive: true });
   fs.writeFileSync(path.join(work, 'Trips', '2026', 'Lisbon plan.txt'), 'Day one: Alfama');
@@ -786,7 +786,7 @@ test('Recents, search everywhere, favourites, adding files from the computer, an
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-zip.png') }); }
 });
 
-test('colour tags: put on from the right-click menu, shown as dots, listed under Tags, and kept through a rename and the Trash', async () => {
+test('color tags: put on from the right-click menu, shown as dots, listed under Tags, and kept through a rename and the Trash', async () => {
   fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Budget.md'), '# Budget\n');
   await start();
   await openFiles();

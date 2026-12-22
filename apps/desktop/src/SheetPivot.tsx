@@ -45,7 +45,7 @@ export function SheetPivotDialog({ sheet, values, table, onCreate, onClose }: {
             <Select label="Rows" value={String(spec.rows)} onChange={(v: string) => setRows(Number(v))} choices={choices} />
             <Select label="Columns" value={spec.columns === null ? '' : String(spec.columns)} onChange={(v: string) => setColumns(v === '' ? null : Number(v))} choices={[{ value: '', label: 'None' }, ...choices.filter((c) => Number(c.value) !== spec.rows)]} />
             <Select label="Values" value={spec.value === null ? '' : String(spec.value)} onChange={(v: string) => setValue(v === '' ? null : Number(v))} choices={[{ value: '', label: 'None (count rows)' }, ...choices]} />
-            {spec.value !== null && <Select label="Summarise by" value={spec.summary} onChange={(v: PivotSummary) => setSummary(v)} choices={PIVOT_SUMMARIES.map((s) => ({ value: s.id, label: s.label }))} />}
+            {spec.value !== null && <Select label="Summarize by" value={spec.summary} onChange={(v: PivotSummary) => setSummary(v)} choices={PIVOT_SUMMARIES.map((s) => ({ value: s.id, label: s.label }))} />}
           </>
         )}
         {error && <p className="sheet-pivot-error" role="alert">{error}</p>}

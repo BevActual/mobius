@@ -13,7 +13,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'mail', name: 'Mail', available: true, group: 'Browse and find' },
   { id: 'contacts', name: 'Contacts', available: true, group: 'Browse and find', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
   { id: 'messages', name: 'Messages', available: true, group: 'Browse and find', also: 'Chat Slack Matrix Teams Telegram Channels' },
-  { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalogue Updates MCP Tools' },
+  { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalog Updates MCP Tools' },
   { id: 'notes', name: 'Notes', available: true, group: 'Write and plan' },
   { id: 'docs', name: 'Docs', available: true, group: 'Write and plan' },
   { id: 'wiki', name: 'Knowledge', available: true, group: 'Write and plan', also: 'Wiki How I work Memory Journey What Mobius knows' },

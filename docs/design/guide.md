@@ -1,7 +1,7 @@
 # Mobius interface guidelines
 
 These are Mobius's own interface guidelines: one page that says how Mobius looks, behaves and speaks, so every app
-feels like one product. Calm, precise and labelled, with colour only from your own work, your apps and Mobius.
+feels like one product. Calm, precise and labeled, with color only from your own work, your apps and Mobius.
 
 They grow. Andrew, 22 December 2026: "we should have our own interface guidelines that we build on and improve", and
 "We can also change our established rules and design decisions that we have made if we find a better way to do things".
@@ -11,7 +11,7 @@ A rule here is the best way found so far. A better one replaces it here, in the 
 Nothing else overrides this page. [Instrument](instrument.md) is the detailed reference for the Mobius panel and the
 pro controls, and each app's spec says what is particular to it; where one differs from this page, this page is right.
 Values live in `apps/desktop/src/tokens.css`, shared pieces in `apps/desktop/src/ui/`. This page names them and says
-when to use them. Never set a colour, a size or a corner by hand in an app.
+when to use them. Never set a color, a size or a corner by hand in an app.
 
 **Making or changing a screen?** Read [Principles](#principles), then use [the checklist](#check-your-screen).
 
@@ -71,10 +71,10 @@ The top bar is changing from two rows to one, an app at a time: Home, Docs, Mail
 
 - **Title row:** the app icon (the open app's icon, a dot while something waits anywhere; it opens the command
   window and is not a menu), **File ⌄**, the app's **tabs**, **View**, and a **contextual tab** after a divider while
-  something is selected. What is open sits in the middle with its folder in grey ("Work › Q3 plan") and its grey
+  something is selected. What is open sits in the middle with its folder in gray ("Work › Q3 plan") and its gray
   save state; the app's name is not repeated there, the icon and the open tab show it. The title is a button where the app gives it
-  one: rename in place, Move to…, Versions, Duplicate, and a grey line with where it lives. At the right, only while
-  Mobius works somewhere other than what is open, a line with a small turning colour ring says what and where
+  one: rename in place, Move to…, Versions, Duplicate, and a gray line with where it lives. At the right, only while
+  Mobius works somewhere other than what is open, a line with a small turning color ring says what and where
   ("Mobius · drafting 2 replies in Mail") and goes there; it is still with reduced motion. Everything else in the row
   is empty and drags the window.
 - **Tool row:** the chosen tab's tools **from the left edge**, with **Undo and Redo pinned at their start** in every
@@ -254,7 +254,7 @@ later ([pieces.md](pieces.md)).
 
 - **The header** is one short line (`--panel-head-h`): the panel's name (or its tabs) on the left, its few
   tools and Hide on the right. A panel's own controls go in its body, not the header.
-- **Lists inside panels float:** no lines between rows; a selected row is a rounded grey fill.
+- **Lists inside panels float:** no lines between rows; a selected row is a rounded gray fill.
 - **A short list ends with a quiet note** ("That's everything that matters", with counts), not an empty panel.
 - **Keys:** Ctrl \\ the left dock, Ctrl Alt \\ the right dock, Ctrl J the bottom dock, Ctrl Shift M Mobius.
 - **Layouts** are kept per app. Once a person moves a panel, their layout wins until View › Reset layout.
@@ -296,34 +296,34 @@ An app passes its panels to `PanelLayout` as `PanelSpec`s (`apps/desktop/src/ui/
 header and every menu use it), `dock`, `shown` (whether it starts open), optional `keys`, `group` (panels that share a
 place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put a panel into it.
 
-## Colour and surfaces
+## Color and surfaces
 
-- **No accent colour; Mobius is ink at rest and colour only while it works** (Andrew, 27 November 2026). The interface
-  is monochrome: primary buttons are solid ink, selection and hover are grey tints (selected a step stronger), focus
+- **No accent color; Mobius is ink at rest and color only while it works** (Andrew, 27 November 2026). The interface
+  is monochrome: primary buttons are solid ink, selection and hover are gray tints (selected a step stronger), focus
   is a full-strength ink ring, and links are ink and underlined, with a quiet blue (`--link`) kept only in long reading
   (Docs). The Mobius mark and what Mobius made (dashed until kept) are ink at rest. While Mobius works,
-  `:root[data-mobius-working]` gives `--mobius` a soft colour that goes slowly round the hues (stepped, 24 s a trip),
-  and the mark's three bands each take a hue a third of the way round from the last, moving together, so the colour
-  travels the loop. Waiting on you or paused, it rests. With Reduce Motion the colour stays still. Errors, warnings and
-  "needs you" keep their own colours.
+  `:root[data-mobius-working]` gives `--mobius` a soft color that goes slowly round the hues (stepped, 24 s a trip),
+  and the mark's three bands each take a hue a third of the way round from the last, moving together, so the color
+  travels the loop. Waiting on you or paused, it rests. With Reduce Motion the color stays still. Errors, warnings and
+  "needs you" keep their own colors.
 - **Controls and state are ink.** A primary button is ink, inverted. The chosen tool or a pressed button is ink on the
-  selected grey (`--sel`), the same in every app; hover is half that (`--hover`). A muted track or a selected clip is
-  shown by inverting ink, not by a colour.
+  selected gray (`--sel`), the same in every app; hover is half that (`--hover`). A muted track or a selected clip is
+  shown by inverting ink, not by a color.
 - **Red means record, error, delete, overdue** and Calendar's current-time line. Nothing else.
-- **Colour belongs to the person's content**: calendars, labels, tags, folders, tracks and clips, from one palette
-  of nine (`--c-amber` to `--c-stone`), shown as a dot, a 3px edge or a soft tint. Text on a content colour is
-  `#1b1b1a` in every theme. A content colour is never a button, a selection or a tool.
+- **Color belongs to the person's content**: calendars, labels, tags, folders, tracks and clips, from one palette
+  of nine (`--c-amber` to `--c-stone`), shown as a dot, a 3px edge or a soft tint. Text on a content color is
+  `#1b1b1a` in every theme. A content color is never a button, a selection or a tool.
 - **Surfaces:** `--frame` (the window), `--paper` (panels and content), `--raised` (menus, popovers, dialogs). Text in
   three steps: `--ink`, `--muted`, `--faint` (`--faint` only for disabled text and placeholders). `--sel` for a
   selected row or a pressed control; text on it is ink.
 - **Dark:** a near-black frame, panels one step above it, edges as faint white lines (6 to 10 % white) with a thin top
-  highlight. **Light:** a light grey frame and white panels, the same structure.
-- **Themes:** Light, Mid grey, Dark and Cool dark, from the same token names; Follow the system is on by default. A
+  highlight. **Light:** a light gray frame and white panels, the same structure.
+- **Themes:** Light, Mid gray, Dark and Cool dark, from the same token names; Follow the system is on by default. A
   theme may only change token values; it never adds tokens.
 - No glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
   see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). Each app's icon is white on
-  its own flat colour (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
-  open tabs. Inside an app, icons stay outlines. Home keeps the uncoloured Mobius mark.
+  its own flat color (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
+  open tabs. Inside an app, icons stay outlines. Home keeps the uncolored Mobius mark.
 
 ### Mobius marks
 
@@ -332,17 +332,17 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 | Something Mobius proposes | 1px dashed `--mobius` edge (dash 4, gap 3), `--mobius-wash` fill |
 | A proposed value on a control | A dashed `--mobius` tick on the slider or field; the person's value stays ink |
 | A proposed region (mask, cut, range) | Dashed `--mobius` edge with a 45 degree hatch at 12 % `--mobius` |
-| Something Mobius made, waiting to be looked at | The grey Mobius mark in the row (Files, From Mobius) |
-| The Mobius icon | The trefoil in ink; its three bands go round the colours while Mobius works; a light tint while its panel is open |
+| Something Mobius made, waiting to be looked at | The gray Mobius mark in the row (Files, From Mobius) |
+| The Mobius icon | The trefoil in ink; its three bands go round the colors while Mobius works; a light tint while its panel is open |
 | Mobius working | The dashed edge moves along its path; still with Reduce Motion |
 
-In [the new look](#the-new-look) that edge is solid, 4px, at the start of the change, over one light tint. The dashed edge marks only what Mobius made or changed that waits for you, and comes first, colour second, so it
-reads at rest, beside coloured content and for people who can't tell the colours apart.
+In [the new look](#the-new-look) that edge is solid, 4px, at the start of the change, over one light tint. The dashed edge marks only what Mobius made or changed that waits for you, and comes first, color second, so it
+reads at rest, beside colored content and for people who can't tell the colors apart.
 
 ## Type and density
 
 Inter for the interface and Inter Display from 17px up, bundled so every platform looks the same. Weights 400, 500 and
-600. Hierarchy comes from size, weight and space before colour. Numbers that change in place (times, tempo, meters,
+600. Hierarchy comes from size, weight and space before color. Numbers that change in place (times, tempo, meters,
 table cells) use tabular figures; the mono face is only for pro readouts and code.
 
 Two densities from the same tokens, set as `data-density` on the root. Each app has a default (see the table above)
@@ -432,10 +432,10 @@ moved on to [the new look](#the-new-look).
 ## Controls
 
 - **One of a few values:** a pop-up button showing the value with chevrons. A segmented control only to switch views,
-  and it looks one way everywhere: a grey track with the chosen view on paper (`ViewSwitch`). A pop-up in the tool row
+  and it looks one way everywhere: a gray track with the chosen view on paper (`ViewSwitch`). A pop-up in the tool row
   has no box, like the tools beside it.
 - **On or off:** a switch at the trailing edge of its row, with no "On" or "Off" next to it.
-- **Settings rows:** grouped cards. Name and one grey line on the left, the control on the right, controls sharing one
+- **Settings rows:** grouped cards. Name and one gray line on the left, the control on the right, controls sharing one
   width.
 - **Saving:** changes in Settings, a popover or an inspector are kept as made. Esc puts back what was there. A sheet
   that creates something can have Cancel and an action button.
@@ -447,17 +447,17 @@ moved on to [the new look](#the-new-look).
 
 ## Lists, grids and empty states
 
-- Section headers in a panel are sentence case, small, semibold and grey ("Notebooks"). No all-caps, except
+- Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").
 - Rows of a fixed kind (mailboxes, settings sections) have one outline glyph. Rows of the person's content have a
-  title and, in content lists, one grey line under it.
-- A count is a plain grey number at the trailing edge. One mark per row.
+  title and, in content lists, one gray line under it.
+- A count is a plain gray number at the trailing edge. One mark per row.
 - Search in a panel is the shared field (`SidebarSearch`).
 - No help text, storage notes or explanations in a panel. They go in Help, a tooltip or the empty state.
 - Overlapping items in a grid (calendar events) sit side by side.
 - A grid of data is an ARIA grid: one Tab stop, arrows move, Enter or F2 edits, Esc cancels.
 - Numbers are right-aligned with one number of decimals per column, in the regional format.
-- An empty view uses the shared empty state: a small grey drawing, one short line, the New action, and up to three
+- An empty view uses the shared empty state: a small gray drawing, one short line, the New action, and up to three
   starts where a blank page is hard to begin. Nothing made up is ever put among the person's own things.
 - Loading shows placeholder bars, never a spinner in content.
 
@@ -530,13 +530,13 @@ moves.
   next keys never wait for it, and it takes no clicks on its way out.
 - Keep settles a proposal solid in place; Discard fades it out and the space closes.
 - Only one thing loops at a time: Mobius working, or the playhead.
-- Hover and press change colour only.
+- Hover and press change color only.
 - With Reduce Motion, slides and scales become a short fade and loops stop.
 
 ## Icons
 
-One set of outline icons, 1.5px stroke on a 16px grid, in `currentColor`: grey at rest, ink when current or hovered. App
-tiles are the one exception: white on the app's colour, at least 3:1.
+One set of outline icons, 1.5px stroke on a 16px grid, in `currentColor`: gray at rest, ink when current or hovered. App
+tiles are the one exception: white on the app's color, at least 3:1.
 
 ## Accessibility
 
@@ -544,10 +544,10 @@ tiles are the one exception: white on the app's colour, at least 3:1.
 - Text keeps 4.5:1 contrast and icons 3:1 in every theme.
 - Click targets are 28px; small marks inside a row (a tab's ×, a layer's eye) are never under 20px.
 - The interface grows to 200% (Settings › Appearance) and still works.
-- Nothing is told by colour, sound or motion alone: a shape, a word or a tick says it too.
+- Nothing is told by color, sound or motion alone: a shape, a word or a tick says it too.
 - A message that offers something to press (Undo) stays at least 8 seconds, and what it offers is also somewhere else
   (Ctrl Z). Nothing you must read goes away by itself.
-- With Increase Contrast or forced colours, hairlines get stronger and fills become outlines.
+- With Increase Contrast or forced colors, hairlines get stronger and fills become outlines.
 - Test with Reduce Motion, Increase Contrast and a narrow window.
 
 ## Apple's guidelines as a checklist
@@ -572,7 +572,7 @@ shortcuts and system dialogs. Much of theirs was here already. What we took:
 - **Toolbars:** icons without words, at most three groups, ordinary actions first; every tool also reachable another way.
 - **Sidebars:** to the window's edge, their icons in the app's color, and hidden with one button.
 
-Where we differ on purpose: solid surfaces instead of Liquid Glass; no accent colour; the command window, File and the
+Where we differ on purpose: solid surfaces instead of Liquid Glass; no accent color; the command window, File and the
 tabs instead of a full menu bar on Windows; and more than three groups in a tool row where the app is a professional
 tool. The first three are Andrew's choices, so changing them is his call.
 
@@ -583,10 +583,10 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 
 1. Squint: is the work the first thing you see?
 2. Is there one main action, and does its label say what happens?
-3. Does it use the shared pieces (`ui/`), with corners, colours and sizes only from the tokens?
+3. Does it use the shared pieces (`ui/`), with corners, colors and sizes only from the tokens?
 4. Do hover, pressed, chosen, focus and dimmed look as they do in every other app?
 5. Would someone new know what to do next, also when it is empty, loading or has failed?
-6. Does everything work from the keyboard, and is nothing told by colour alone?
+6. Does everything work from the keyboard, and is nothing told by color alone?
 7. Is what Mobius did visible, and can it be put back?
 8. Is any word, line or button there that could go?
 
@@ -602,10 +602,10 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The new look's left panel runs to the edge; open work is a row of app icons | A box on the frame; a list of names over the app's list | Two lists squeezed each other |
 | 22 Dec 2026 | Home, Docs, Mail, Files and Messages have one row and an Ask box; Docs has comments beside their words | Two rows, the side panel, a list of comments | Fewer things on screen, and each one where it is needed |
-| 22 Dec 2026 | The chosen tool is ink on grey in every app | Inverted black in Design, a grey circle in Canvas | One look for "chosen" |
+| 22 Dec 2026 | The chosen tool is ink on gray in every app | Inverted black in Design, a gray circle in Canvas | One look for "chosen" |
 | 22 Dec 2026 | One look for view switches; no boxes around pop-ups in the tool row | Three looks | The same control should look the same |
 | 22 Dec 2026 | An empty app may offer up to three starts | No suggestions at all | A blank page is the hardest place to start |
-| 22 Dec 2026 | Apps have a colour where they are chosen or listed (Andrew: "Yes, both") | Every icon grey | Apps are found faster by colour |
+| 22 Dec 2026 | Apps have a color where they are chosen or listed (Andrew: "Yes, both") | Every icon gray | Apps are found faster by color |
 | 22 Dec 2026 | Learn is the Guide: tasks first, then lessons | Lessons only | People ask how to change something, not for a course |
 | 22 Dec 2026 | The interface grows to 200% | 150% | Easier to read for more people |
 | 22 Dec 2026 | The Browser takes the one-row bar: the address in the middle, its pages by name at the left (Andrew: "Yes, as drawn") | Pages only as rows of the open work; Saved as a second list | The icons above count the pages; names are what people look for |
@@ -613,7 +613,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 14 Dec 2026 | Open work in one list at the left; projects are spaces | A list of apps; a Projects app | People move between things, not apps |
 | 14 Dec 2026 | Three layouts, by the kind of work | One layout for all | A picture needs more room than a letter |
 | 5 Dec 2026 | Two rows, tabs and tools; being easy to use beats this guide | One tool row and a menu bar | Tools can be seen instead of remembered |
-| 27 Nov 2026 | Mobius is uncoloured at rest, in colour while it works | Indigo | The colour now says something |
+| 27 Nov 2026 | Mobius is uncolored at rest, in color while it works | Indigo | The color now says something |
 | 24 Nov 2026 | One guide | Five pages that overrode each other | One place to look |
 
 ## How these guidelines grow

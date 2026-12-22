@@ -531,7 +531,7 @@ export function modelPrompt(words: string, part: Part, chosen: Shape | null, mes
     `Model this part: "${words.trim()}".`,
     `It is ${size}; its shapes, in order: ${names}.`,
     chosen ? `The chosen shape is ${chosen.name} (id ${chosen.id}).` : '',
-    'Read skills.read app:cad for the file format, then change the shapes in the file. Sizes are millimetres; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
+    'Read skills.read app:cad for the file format, then change the shapes in the file. Sizes are millimeters; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
   ].filter(Boolean).join(' ');
 }
 

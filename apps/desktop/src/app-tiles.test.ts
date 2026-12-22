@@ -15,7 +15,7 @@ const luminance = (hex: string) => {
 describe('app tiles', () => {
   // Home is Mobius's own mark, which stays uncoloured.
   for (const app of APPS.filter((a) => a.id !== 'agent')) {
-    it(`${app.name} has a colour its white icon reads on`, () => {
+    it(`${app.name} has a color its white icon reads on`, () => {
       const colour = new RegExp(`--app-${app.id}: (#[0-9a-f]{6});`).exec(tokens)?.[1];
       expect(colour, `--app-${app.id} in tokens.css`).toBeTruthy();
       expect(tiles).toContain(`[data-app="${app.id}"] { --app-tile: var(--app-${app.id}); }`);

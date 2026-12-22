@@ -20,7 +20,7 @@ describe('thin walls', () => {
     expect(thinWalls(mesh([box(20, 20, 5)]))).toEqual({ thinArea: 0, thinnest: null });
   });
 
-  it('finds a half-millimetre plate thin across both its faces', () => {
+  it('finds a half-millimeter plate thin across both its faces', () => {
     const got = thinWalls(mesh([box(20, 20, 0.5)]));
     expect(got.thinnest).toBeCloseTo(0.5, 6);
     // Top and bottom (400 mm² each) at least; the narrow sides are 0.5 mm tall and 20 apart, so they are not.

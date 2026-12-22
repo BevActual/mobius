@@ -8,7 +8,7 @@ const measure = (s: string, font: string) => s.length * Number(/(\d+)px/.exec(fo
 const empty = (): DesignDoc => read({ version: 1, frames: [] });
 
 describe('React to frame', () => {
-  it('reads literals, objects with spreads, and colours', () => {
+  it('reads literals, objects with spreads, and colors', () => {
     expect(literal(`{ ...({ '--ink': '#1d1d1f' } as CSSProperties), position: 'absolute', left: 24, top: -2, ...style }`)).toEqual({ '--ink': '#1d1d1f', position: 'absolute', left: 24, top: -2 });
     expect(cssColour('rgba(0, 0, 0, 0.5)', new Map())).toBe('#00000080');
     expect(cssColour('#FFF', new Map())).toBe('#ffffff');

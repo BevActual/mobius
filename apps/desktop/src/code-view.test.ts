@@ -27,7 +27,7 @@ describe('code', () => {
     expect(parentsOf('src/lib/a.ts')).toEqual(['src', 'src/lib']);
   });
 
-  it('colours keywords, types, calls, strings, numbers and comments', () => {
+  it('colors keywords, types, calls, strings, numbers and comments', () => {
     expect(highlight("export function splitTotal(total: number) { // why", 'ts')).toEqual([
       { t: 'export', k: 'kw' }, { t: ' ', k: 'plain' }, { t: 'function', k: 'kw' }, { t: ' ', k: 'plain' }, { t: 'splitTotal', k: 'fn' },
       { t: '(total: ', k: 'plain' }, { t: 'number', k: 'type' }, { t: ') { ', k: 'plain' }, { t: '// why', k: 'com' },
@@ -165,7 +165,7 @@ describe('conflicts', () => {
 });
 
 describe('pairColours', () => {
-  it('colours brackets by depth across lines, leaving strings, comments and a stray closer alone', () => {
+  it('colors brackets by depth across lines, leaving strings, comments and a stray closer alone', () => {
     const lines = colourLines(['f(a[0], { b: "(" })', '  g()', ')', '} // )'], 'ts');
     const brackets = pairColours(lines).map((toks) => toks.filter((t) => t.k.startsWith('b')).map((t) => `${t.t}${t.k}`).join(' '));
     expect(brackets).toEqual(['(b1 [b2 ]b2 {b2 }b2 )b1', '(b1 )b1', '', '']);

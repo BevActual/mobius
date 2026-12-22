@@ -530,7 +530,7 @@ test('named ranges: type a name in the Name box for the chosen cells, use it in 
   await expect.poll(kept).toEqual([{ name: 'Hotel', sheet: 'Budget', range: 'D2' }]);
 });
 
-test('conditional formatting: rules from a workbook colour their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {
+test('conditional formatting: rules from a workbook color their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   // A colour scale over Total, kept as Mobius's sheets.write would keep it.
   fs.writeFileSync(path.join(book, '.rules.json'), JSON.stringify([{ sheet: 'Budget', id: 'r1', range: 'D2:D4', when: 'scale', fill: 'green' }]));
@@ -547,10 +547,10 @@ test('conditional formatting: rules from a workbook colour their cells, Home add
   await cell('B4').click({ modifiers: ['Shift'] });
   await runTool(shell(), 'Conditional formatting…');
   const dialog = shell().getByRole('dialog', { name: 'Conditional formatting' });
-  await expect(dialog.getByRole('list', { name: 'Rules on this sheet' }).getByRole('listitem')).toHaveText([/D2:D4 colour scale/]);
+  await expect(dialog.getByRole('list', { name: 'Rules on this sheet' }).getByRole('listitem')).toHaveText([/D2:D4 color scale/]);
   await expect(dialog.getByRole('textbox', { name: 'Cells' })).toHaveValue('B2:B4');
   await dialog.getByRole('textbox', { name: 'Value' }).fill('5');
-  await dialog.getByRole('radiogroup', { name: 'Text colour' }).getByRole('radio', { name: 'Red' }).click();
+  await dialog.getByRole('radiogroup', { name: 'Text color' }).getByRole('radio', { name: 'Red' }).click();
   await dialog.getByRole('button', { name: 'Add rule' }).click();
   await expect(dialog.getByRole('listitem')).toHaveCount(2);
   await expect(dialog.getByRole('listitem').nth(1)).toContainText('B2:B4 greater than 5');
@@ -567,7 +567,7 @@ test('conditional formatting: rules from a workbook colour their cells, Home add
 
   // Remove takes the scale away; its cells are plain again.
   await runTool(shell(), 'Conditional formatting…');
-  await dialog.getByRole('button', { name: 'Remove D2:D4 colour scale' }).click();
+  await dialog.getByRole('button', { name: 'Remove D2:D4 color scale' }).click();
   await expect(dialog.getByRole('listitem')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(cell('D2')).not.toHaveAttribute('data-rule', /./);
@@ -588,7 +588,7 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   await expect(dialog.getByRole('textbox', { name: 'Table' })).toHaveValue('A1:C5');
   await expect(dialog.getByRole('combobox', { name: 'Rows' })).toContainText('Region');
   await expect(dialog.getByRole('combobox', { name: 'Values' })).toContainText('Sold');
-  await expect(dialog.getByRole('combobox', { name: 'Summarise by' })).toContainText('Sum');
+  await expect(dialog.getByRole('combobox', { name: 'Summarize by' })).toContainText('Sum');
   await dialog.getByRole('combobox', { name: 'Columns' }).click();
   await shell().getByRole('option', { name: 'Fruit' }).click();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-pivot-dialog.png') }); }
@@ -616,7 +616,7 @@ test('Insert › PivotTable sums a table by two of its columns on a new sheet, a
   await expect(cell('D7')).toHaveText('33');
 });
 
-test('Style: bold, a fill, a text colour and alignment on the chosen cells, kept beside the workbook; Ctrl+B toggles, Undo takes a style back, and styles move with an added row', async () => {
+test('Style: bold, a fill, a text color and alignment on the chosen cells, kept beside the workbook; Ctrl+B toggles, Undo takes a style back, and styles move with an added row', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(book, '.styles.json'), 'utf8')) as Record<string, Record<string, Record<string, unknown>>>; } catch { return {}; } };
   await start();
@@ -634,7 +634,7 @@ test('Style: bold, a fill, a text colour and alignment on the chosen cells, kept
   // A total in red, on the right; Ctrl+I makes it italic.
   await cell('D5').click();
   await style('Text', 'Red');
-  await style('Align', 'Centre');
+  await style('Align', 'Center');
   await cell('D5').click();
   await shell().keyboard.press('Control+i');
   await expect(cell('D5')).toHaveAttribute('data-i', 'true');
@@ -696,10 +696,10 @@ test('Add › Dropdown picks cells from a list and Add › Checkbox makes boxes 
   await cell('E4').click({ modifiers: ['Shift'] });
   await runTool(shell(), 'Dropdown…');
   const dialog = shell().getByRole('dialog', { name: 'Dropdown' });
-  await dialog.getByRole('textbox', { name: 'Choices, one a line' }).fill('Booked\nWaiting\n\nBooked\nCancelled');
+  await dialog.getByRole('textbox', { name: 'Choices, one a line' }).fill('Booked\nWaiting\n\nBooked\nCanceled');
   await expect(dialog).toContainText('3 choices');
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect.poll(() => kept().Budget?.E3).toEqual({ pick: ['Booked', 'Waiting', 'Cancelled'] });
+  await expect.poll(() => kept().Budget?.E3).toEqual({ pick: ['Booked', 'Waiting', 'Canceled'] });
   await expect(cell('E2')).toHaveAttribute('data-pick', 'true');
 
   // The list button picks one; Alt+Down opens it from the keyboard.
@@ -865,7 +865,7 @@ test('SPARKLINE draws a little line, columns or win/loss chart of a row in its c
   await expect(cell('F2')).toHaveText('#VALUE!');
 });
 
-test('Style › Table styles the block round the chosen cell: a coloured header, banded rows, and Undo takes it off', async () => {
+test('Style › Table styles the block round the chosen cell: a colored header, banded rows, and Undo takes it off', async () => {
   await start();
   await cell('B3').click();
   await style('Table', 'Blue');

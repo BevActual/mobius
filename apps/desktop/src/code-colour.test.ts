@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { coloursIn, hexOf, pickedText, showsColours } from './code-colour';
 
-describe('colours in style sheets', () => {
-  it('finds hex and rgb colours, not ids or longer hex words', () => {
+describe('colors in style sheets', () => {
+  it('finds hex and rgb colors, not ids or longer hex words', () => {
     const found = coloursIn('a { color: #F80; background: rgba(0, 128, 255, 0.5); border: 1px solid #12345678; } #main-1 #abcdefg');
     expect(found.map((c) => c.text)).toEqual(['#F80', 'rgba(0, 128, 255, 0.5)', '#12345678']);
     expect(found[0]).toMatchObject({ from: 11, to: 15, hex: '#ff8800', alpha: '' });

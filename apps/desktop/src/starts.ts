@@ -267,7 +267,7 @@ export function workedOut(cells: readonly (readonly string[])[]): string[][] {
 export const TASK_STARTS: readonly { id: string; name: string; text: string }[] = [
   { id: 'week', name: 'This week', text: '## Must happen\n\n- [ ] The one thing this week is for (flagged)\n- [ ] Something you promised someone\n\n## If there is time\n\n- [ ] Something small\n\n## Waiting on others\n\n- [ ] Who, and what for\n' },
   { id: 'project', name: 'Project', text: '## Start\n\n- [ ] Write down what done looks like\n- [ ] List who needs to know\n\n## Do\n\n- [ ] The first piece\n  - [ ] A step of it\n- [ ] The next piece\n\n## Finish\n\n- [ ] Check it with someone else\n- [ ] Tell everyone it is done\n' },
-  { id: 'move', name: 'Moving home', text: '## Before\n\n- [ ] Book the van\n- [ ] Tell the bank, work and the post office\n- [ ] Move the internet and power\n\n## On the day\n\n- [ ] Read the meters\n- [ ] Keep keys, chargers and kettle apart\n\n## After\n\n- [ ] Change the locks\n- [ ] Meet the neighbours\n' },
+  { id: 'move', name: 'Moving home', text: '## Before\n\n- [ ] Book the van\n- [ ] Tell the bank, work and the post office\n- [ ] Move the internet and power\n\n## On the day\n\n- [ ] Read the meters\n- [ ] Keep keys, chargers and kettle apart\n\n## After\n\n- [ ] Change the locks\n- [ ] Meet the neighbors\n' },
 ];
 
 /** `name`, or "name 2" and so on when a list or workbook has it already (case aside, as files are named). */

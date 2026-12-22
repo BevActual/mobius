@@ -1081,7 +1081,7 @@ function ContextRing({ used, limit }: { used: number; limit: number }) {
   const around = 2 * Math.PI * r;
   return (
     <span className="context-ring" role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-      title={`Context used: ${percent}% (about ${used.toLocaleString()} of ${limit.toLocaleString()} tokens). Mobius summarises older messages when it fills.`}>
+      title={`Context used: ${percent}% (about ${used.toLocaleString()} of ${limit.toLocaleString()} tokens). Mobius summarizes older messages when it fills.`}>
       <svg viewBox="0 0 13 13" width="13" height="13" aria-hidden="true">
         <circle cx="6.5" cy="6.5" r={r} className="context-ring-track" />
         <circle cx="6.5" cy="6.5" r={r} className="context-ring-fill" strokeDasharray={`${share * around} ${around}`} transform="rotate(-90 6.5 6.5)" />

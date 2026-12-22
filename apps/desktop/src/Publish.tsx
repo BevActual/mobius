@@ -801,7 +801,7 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
               </>
             ) : (
               <>
-                <p className="muted">A master holds what repeats on every page: a page number, a running head, a band of colour.</p>
+                <p className="muted">A master holds what repeats on every page: a page number, a running head, a band of color.</p>
                 <Button onClick={onNewMaster}>New master</Button>
               </>
             )}
@@ -867,12 +867,12 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
       )}
       {(it.kind === 'shape' || it.kind === 'line') && (
         <div className="pub-colours">
-          {it.kind === 'shape' && <label className="pub-field"><span>Fill</span><input type="color" aria-label="Fill colour" value={it.fill ?? '#ffffff'} onChange={(e) => set({ fill: e.target.value })} /></label>}
-          <label className="pub-field"><span>Line</span><input type="color" aria-label="Line colour" value={it.stroke ?? '#1a1a1a'} onChange={(e) => set({ stroke: e.target.value, weight: it.weight ?? 1 })} /></label>
+          {it.kind === 'shape' && <label className="pub-field"><span>Fill</span><input type="color" aria-label="Fill color" value={it.fill ?? '#ffffff'} onChange={(e) => set({ fill: e.target.value })} /></label>}
+          <label className="pub-field"><span>Line</span><input type="color" aria-label="Line color" value={it.stroke ?? '#1a1a1a'} onChange={(e) => set({ stroke: e.target.value, weight: it.weight ?? 1 })} /></label>
           <NumberField label="Weight (pt)" value={it.weight ?? (it.kind === 'line' ? 1 : 0)} min={0} max={20} step={0.25} onChange={(weight) => set(weight > 0 ? { weight, stroke: it.stroke ?? '#1a1a1a' } : { weight: undefined, stroke: undefined })} />
         </div>
       )}
-      <div className="pub-box" role="group" aria-label="Place and size in millimetres">
+      <div className="pub-box" role="group" aria-label="Place and size in millimeters">
         <NumberField label="X" value={it.x} onChange={(x) => set({ x })} />
         <NumberField label="Y" value={it.y} onChange={(y) => set({ y })} />
         <NumberField label={it.kind === 'line' ? 'Across' : 'Width'} value={it.w} min={it.kind === 'line' ? undefined : 1} onChange={(w) => set({ w: it.kind === 'line' ? w : Math.max(1, w) })} />
@@ -945,9 +945,9 @@ function TextStylesDialog({ open, onOpenChange, styles, onChange }: { open: bool
             <NumberField label="Space after (pt)" value={st.space} min={0} max={72} step={0.5} onChange={(space) => onChange(which, { space: Math.min(72, Math.max(0, space)) })} />
           </div>
           <span className="pub-field-name">Align</span>
-          <Segmented<Align> wide label="Align" value={st.align} onChange={(align) => onChange(which, { align })} choices={[{ value: 'left', label: 'Left' }, { value: 'justify', label: 'Justify' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
+          <Segmented<Align> wide label="Align" value={st.align} onChange={(align) => onChange(which, { align })} choices={[{ value: 'left', label: 'Left' }, { value: 'justify', label: 'Justify' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]} />
           <div className="pub-row">
-            <label className="pub-field"><span>Colour</span><input type="color" aria-label="Text colour" value={st.color} onChange={(e) => onChange(which, { color: e.target.value })} /></label>
+            <label className="pub-field"><span>Color</span><input type="color" aria-label="Text color" value={st.color} onChange={(e) => onChange(which, { color: e.target.value })} /></label>
             <Switch label="Bold" checked={st.bold} onChange={(bold) => onChange(which, { bold })} />
           </div>
         </div>

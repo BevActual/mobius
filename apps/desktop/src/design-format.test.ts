@@ -58,7 +58,7 @@ describe('designs', () => {
     expect(contrast('#777777', '#ffffff')).toBeLessThan(4.5);
   });
 
-  it('keep a border only when it has a colour and a width', () => {
+  it('keep a border only when it has a color and a width', () => {
     const d = doc(FILE);
     expect(d.frames[0]).toMatchObject({ stroke: 'transparent', strokeWidth: 0 });
     d.frames[0]!.children[1]!.stroke = '#ff0000';

@@ -190,7 +190,7 @@ export function frameReact(source: DesignDoc, frame: DesignFrame, onStyle?: (id:
   const vars = Object.fromEntries(styles);
   const root = Object.keys(vars).length ? inner.replace(/^(\s*<div style=\{\{ )/, `$1...({ ${Object.entries(vars).map(([k, v]) => `'${k}': '${v}'`).join(', ')} } as CSSProperties), `) : inner;
   const parts = [
-    `// ${frame.name}, from Design. Colour styles are the custom properties on the outer box.`,
+    `// ${frame.name}, from Design. Color styles are the custom properties on the outer box.`,
     "import type { CSSProperties } from 'react';",
     '',
     ...[...components.values()].reverse().flatMap((c) => [`function ${c.name}() {`, '  return (', c.body, '  );', '}', '']),

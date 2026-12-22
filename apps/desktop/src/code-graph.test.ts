@@ -19,7 +19,7 @@ describe('the graph beside History', () => {
     expect(rows[3]!.above).toEqual([{ from: 0, to: 0, colour: 0 }, { from: 1, to: 0, colour: 1 }]);
   });
 
-  it('gives a branch that is not merged its own lane and colour, and uses a lane again once it is free', () => {
+  it('gives a branch that is not merged its own lane and color, and uses a lane again once it is free', () => {
     const rows = graphRows([c('x', 'a'), c('y', 'a'), c('a', 'r'), c('z', 'r'), c('r')]);
     expect(rows.map((r) => r.lane)).toEqual([0, 1, 0, 1, 0]);
     expect(new Set([rows[0]!.colour, rows[1]!.colour, rows[3]!.colour]).size).toBe(3);

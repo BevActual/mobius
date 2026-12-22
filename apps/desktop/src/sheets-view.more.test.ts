@@ -97,7 +97,7 @@ describe('sparklines', () => {
 });
 
 describe('the region around a cell', () => {
-  it('grows to the filled block, diagonal neighbours too, and stops at empty rows and columns', () => {
+  it('grows to the filled block, diagonal neighbors too, and stops at empty rows and columns', () => {
     const v = [
       ['Item', 'Cost', '', 'x'],
       ['Hotel', '4480', '', ''],
