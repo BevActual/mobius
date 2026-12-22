@@ -119,7 +119,8 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'preferences.set': ((change: Partial<typeof DEFAULT_PREFERENCES>) => { previewPrefs = { ...previewPrefs, ...change }; return { ...previewPrefs }; }) as never,
   // The launcher's clipboard history: nothing copied in the preview.
   'clipboard.history': () => [],
-  'agent.getSettings': () => ({ baseUrl: 'https://portal.example/v1', model: 'Balanced', system: '', configured: true, hasKey: true, maxSteps: 24, keyStorage: 'session', fallbackBaseUrl: '', fallbackModel: '' }),
+  // `?firstrun` in the address shows what a new person sees: nothing set up yet.
+  'agent.getSettings': () => (FIRST_RUN ? { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 24, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '' } : { baseUrl: 'https://portal.example/v1', model: 'Balanced', system: '', configured: true, hasKey: true, maxSteps: 24, keyStorage: 'session', fallbackBaseUrl: '', fallbackModel: '' }),
   'agent.question': () => null,
   // Settings › Approvals and Browser list these: none are kept in the preview.
   'agent.grants': () => [],
@@ -304,7 +305,12 @@ Object.assign(ANSWERS, {
   'space.onStatus': ((listener: (s: SpaceStatus) => void) => { spaceListeners.add(listener); return () => spaceListeners.delete(listener); }) as never,
 });
 
+// Nothing is open over a page in the preview.
+ANSWERS['sitePermissions.pageMenu'] = () => null;
+
 const refused = { ok: false, error: 'This is the preview: nothing is saved.' };
+
+const FIRST_RUN = typeof location !== 'undefined' && new URLSearchParams(location.search).has('firstrun');
 
 function answer(path: string, args: unknown[]): unknown {
   const name = path.slice(path.lastIndexOf('.') + 1);
@@ -312,7 +318,7 @@ function answer(path: string, args: unknown[]): unknown {
   // A listener answers at once with its way of stopping; only the ones in ANSWERS ever fire.
   if (/^on[A-Z]/.test(name)) return given ? (given as (...a: unknown[]) => unknown)(...args) : () => undefined;
   if (given) return Promise.resolve((given as (...a: unknown[]) => unknown)(...args));
-  if (/^(list|lists|items|get|history|waiting|conversations|archived|drafts|projects|albums|places|processes|sources|suggestions|accounts|turns|search|recent|names)$/.test(name)) return Promise.resolve([]);
+  if (/^(list|lists|items|get|history|waiting|conversations|archived|drafts|projects|albums|places|processes|sources|suggestions|accounts|turns|search|recent|names|takeLinks|pageAsks)$/.test(name)) return Promise.resolve([]);
   return Promise.resolve(refused);
 }
 

@@ -3889,8 +3889,8 @@ export function App() {
         )}
         {learnOpen && (
           <div className="dock right" data-learn>
-            <Boundary name="Learn" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} /></Boundary>
-            {resizer('right', 'Resize Learn')}
+            <Boundary name="Guide" onFailed={closeLearn}><LearnPanel lessons={LESSONS} app={app} onClose={closeLearn} onOpenApp={(id) => { closeSettings(); openApp(id); }} onOpenSetting={openSettingHit} /></Boundary>
+            {resizer('right', 'Resize Guide')}
           </div>
         )}
         {hasRight && rightFloating && !chatOpen && <div className="hotzone right" data-testid="hotzone-right" onPointerEnter={() => { rightFromEdge.current = true; setPeeked(true); setChatOpen(true); }} />}

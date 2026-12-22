@@ -148,7 +148,7 @@ export function buildMenus(c: MenuContext): Menu[] {
     item('today-beside', 'Today beside the work', d.toggleTodayBeside, { checked: s.todayBeside }),
   ] };
   const help: Menu = { id: 'help', label: 'Help', items: [
-    item('learn', 'Learn Mobius', d.learn),
+    item('learn', 'Mobius Guide', d.learn),
     // No keys here: "?" as a menu accelerator (macOS) would be taken from every text field. The sheet names it.
     item('shortcut-sheet', 'Shortcuts at a glance', d.shortcutSheet),
     item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
@@ -181,7 +181,7 @@ export function buildFileMenu(c: MenuContext): Menu {
     separator,
     item('shortcut-sheet', 'Keyboard shortcuts', d.shortcutSheet),
     item('shortcuts', 'Change keyboard shortcuts…', d.shortcuts),
-    item('learn', 'Help', d.learn),
+    item('learn', 'Guide', d.learn),
     item('about', 'About Mobius', d.about),
   ] };
 }

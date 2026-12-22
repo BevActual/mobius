@@ -784,6 +784,25 @@ fn the_chat_model_takes_over_when_a_quick_turn_goes_on_or_fails() {
 }
 
 #[test]
+fn a_quick_model_on_this_computer_answers_at_once_but_does_not_review() {
+    let chat = fake(vec![calls("demo-echo", "{\"text\":\"hi\"}"), says(&["APPROVE"], 0), says(&["It echoed."], 0)]);
+    let quick = fake(vec![says(&["Noon."], 0)]);
+    let mut d = Daemon::start(&["--demo-tools"]);
+    let r = d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model", "quick": { "base_url": quick.url(), "model": "quick-model", "here": true } }));
+    assert_eq!(r["result"], json!({}), "{r}");
+    d.call(5, "permissions.set_mode", json!({ "mode": "smart" }));
+    d.call(2, "agent.send", json!({ "conversation": "c1", "text": "echo hi" }));
+    d.until_event("done");
+    assert_eq!(chat.bodies.lock().unwrap().len(), 3, "the chat model reviews its own step");
+    assert!(quick.bodies.lock().unwrap().is_empty());
+    d.call(3, "agent.send", json!({ "conversation": "c2", "text": "what time is it", "quick": true }));
+    d.until_event("done");
+    let asked = quick.bodies.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["chat_template_kwargs"], json!({ "enable_thinking": false }));
+}
+
+#[test]
 fn a_deny_from_the_reviewer_reaches_the_person_as_a_once_only_question() {
     let server = fake(vec![calls("demo-echo", "{}"), says(&["DENY"], 0), says(&["Done."], 0)]);
     let mut d = Daemon::start(&["--demo-tools"]);

@@ -23,3 +23,13 @@ export function deviceText(status: DeviceVoiceStatus): string {
     default: return 'Not set up';
   }
 }
+
+/** Servers the chat model can run on that do not turn speech into text, so dictation through them cannot work. */
+export function chatCannotListen(baseUrl: string): string | null {
+  const url = baseUrl.trim().toLowerCase();
+  if (!url) return 'No chat model is set up yet.';
+  if (url.includes('anthropic.com')) return 'Anthropic does not turn speech into text.';
+  if (url.startsWith('claude-code://') || url.startsWith('chatgpt://')) return 'A plan you sign in to does not turn speech into text here.';
+  if (/^https?:\/\/(127\.0\.0\.1|localhost):8080\b/.test(url)) return 'A llama.cpp server does not turn speech into text.';
+  return null;
+}

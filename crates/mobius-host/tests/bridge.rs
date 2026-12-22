@@ -1924,6 +1924,30 @@ fn the_quick_model_comes_from_a_gateway_and_goes_with_its_key() {
 }
 
 /// A thread started in a project tells the model which project it is in; other conversations say nothing of it.
+/// A model on this computer as the quick one: it runs without taking over the chat, and goes when it is not chosen.
+#[test]
+fn a_model_on_this_computer_can_be_the_quick_model_and_the_chat_keeps_its_own() {
+    let (b, c, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let b = Arc::new(b);
+    b.enable_test_hooks();
+    b.start_models();
+    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:9/v1", "model": "first" }]));
+    let last = || c.call("test.last_configure", json!({}), Duration::from_secs(5)).unwrap();
+    assert_eq!(call(&b, "providers", "useQuick", json!(["local", "m"]))["ok"], true);
+    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "local|m");
+    assert_eq!(last()["quick"], json!({ "base_url": "http://127.0.0.1:1/v1", "model": "x", "here": true }));
+    assert_eq!(last()["model"], "first", "the chat model stays");
+    assert_eq!(call(&b, "providers", "useQuick", json!(["none"]))["ok"], true);
+    assert!(last().get("quick").is_none(), "{}", last());
+
+    // The chat's own model on this computer is not swapped for another one.
+    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:1/v1", "model": "x" }]));
+    let refused = call(&b, "providers", "useQuick", json!(["local", "another"]));
+    assert_eq!(refused["ok"], false);
+    assert!(refused["error"].as_str().unwrap().contains("only one runs at a time"), "{refused}");
+    assert_eq!(call(&b, "preferences", "get", json!([]))["quickModel"], "");
+}
+
 #[test]
 fn a_project_thread_tells_the_model_its_project() {
     let (b, core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
@@ -2513,7 +2537,7 @@ fn a_new_install_listens_and_speaks_on_this_computer_where_it_can() {
     assert_eq!(kept["speakWith"], "device");
     assert_eq!(kept["listenWith"], "device");
     assert_eq!(kept["listenFallback"], "chat");
-    assert_eq!(kept["readAloud"], false, "nothing is read aloud until asked");
+    assert_eq!(kept["speakReplies"], "auto", "speaking stays automatic until the person chooses");
     let elsewhere = mobius_host::bridge::first_preferences(false);
     assert!(elsewhere.get("speakWith").is_none() && elsewhere.get("listenWith").is_none());
     let _ = std::fs::remove_dir_all(&dir);

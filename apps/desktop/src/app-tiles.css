@@ -1,0 +1,66 @@
+/* App tiles (docs/design/ease.md): each app's white icon on its own flat colour, where apps are chosen or listed. An
+   app's colour is one line here and one token (--app-<id>, tokens.css). Home keeps the plain Mobius mark. */
+[data-app="search"] { --app-tile: var(--app-search); }
+[data-app="browser"] { --app-tile: var(--app-browser); }
+[data-app="notes"] { --app-tile: var(--app-notes); }
+[data-app="tasks"] { --app-tile: var(--app-tasks); }
+[data-app="sheets"] { --app-tile: var(--app-sheets); }
+[data-app="mail"] { --app-tile: var(--app-mail); }
+[data-app="messages"] { --app-tile: var(--app-messages); }
+[data-app="slides"] { --app-tile: var(--app-slides); }
+[data-app="calendar"] { --app-tile: var(--app-calendar); }
+[data-app="skills"] { --app-tile: var(--app-skills); }
+[data-app="video"] { --app-tile: var(--app-video); }
+[data-app="studio"] { --app-tile: var(--app-studio); }
+[data-app="photo"] { --app-tile: var(--app-photo); }
+[data-app="canvas"] { --app-tile: var(--app-canvas); }
+[data-app="design"] { --app-tile: var(--app-design); }
+[data-app="code"] { --app-tile: var(--app-code); }
+[data-app="docs"] { --app-tile: var(--app-docs); }
+[data-app="research"] { --app-tile: var(--app-research); }
+[data-app="reader"] { --app-tile: var(--app-reader); }
+[data-app="wiki"] { --app-tile: var(--app-wiki); }
+[data-app="projects"] { --app-tile: var(--app-projects); }
+[data-app="database"] { --app-tile: var(--app-database); }
+[data-app="terminal"] { --app-tile: var(--app-terminal); }
+[data-app="board"] { --app-tile: var(--app-board); }
+[data-app="publish"] { --app-tile: var(--app-publish); }
+[data-app="motion"] { --app-tile: var(--app-motion); }
+[data-app="cad"] { --app-tile: var(--app-cad); }
+[data-app="scene"] { --app-tile: var(--app-scene); }
+[data-app="review"] { --app-tile: var(--app-review); }
+[data-app="files"] { --app-tile: var(--app-files); }
+[data-app="pdf"] { --app-tile: var(--app-pdf); }
+[data-app="contacts"] { --app-tile: var(--app-contacts); }
+[data-app="connect"] { --app-tile: var(--app-connect); }
+[data-app="cards"] { --app-tile: var(--app-cards); }
+[data-app="forms"] { --app-tile: var(--app-forms); }
+[data-app="media"] { --app-tile: var(--app-media); }
+[data-app="money"] { --app-tile: var(--app-money); }
+[data-app="notebook"] { --app-tile: var(--app-notebook); }
+[data-app="passwords"] { --app-tile: var(--app-passwords); }
+[data-app="rooms"] { --app-tile: var(--app-rooms); }
+[data-app="type"] { --app-tile: var(--app-type); }
+[data-app="views"] { --app-tile: var(--app-views); }
+
+:is(.launcher-icon svg, .work-tabs svg.work-tab-icon)[data-app]:not([data-app="agent"]), .hub-icon[data-app]:not([data-app="agent"]) {
+  background: var(--app-tile, var(--muted));
+  color: #fff;
+  box-shadow: none;
+}
+.launcher-icon svg[data-app] { border-radius: 26%; stroke-width: var(--icon-stroke); }
+.launcher-tile .launcher-icon svg[data-app] { width: calc(var(--sp-5) * 2); height: calc(var(--sp-5) * 2); padding: var(--sp-2); }
+/* The tiles that aren't apps (All apps, Add apps) keep the same size, so names line up. */
+.launcher-row .launcher-icon svg[data-all-apps], .launcher-grid .launcher-icon svg[data-place] { width: calc(var(--sp-5) * 2); height: calc(var(--sp-5) * 2); padding: var(--sp-2); }
+.launcher-tile .launcher-icon svg[data-app="agent"] { padding: var(--sp-1); }
+.launcher-widgets .launcher-widget-title .launcher-icon svg[data-app] { width: var(--sp-4); height: var(--sp-4); padding: 2px; }
+.launcher-widgets .launcher-widget-title .launcher-icon svg[data-app="agent"] { padding: 0; }
+.launcher-scope .launcher-icon svg[data-app]:not([data-app="agent"]) { padding: 3px; }
+.work-tabs svg.work-tab-icon[data-app] { width: 18px; height: 18px; }
+.work-tabs svg.work-tab-icon[data-app]:not([data-app="agent"]) { padding: 3px; border-radius: 26%; stroke-width: 1.8; }
+.work-tabs img.work-tab-favicon { width: 16px; height: 16px; margin: 0 1px; }
+
+/* Windows' contrast themes replace backgrounds, so the icon goes back to a line drawing in the theme's text colour. */
+@media (forced-colors: active) {
+  :is(.launcher-icon svg, .work-tabs svg.work-tab-icon, .hub-icon)[data-app]:not([data-app="agent"]) { color: CanvasText; }
+}
