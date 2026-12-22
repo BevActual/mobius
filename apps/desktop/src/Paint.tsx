@@ -22,7 +22,7 @@ import { bucketMask } from './paint-bucket';
 import { groupSpan } from './paint-groups';
 import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape } from './paint-quickshape';
 import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
-import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective, type PerspectiveKind } from './paint-perspective';
+import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';

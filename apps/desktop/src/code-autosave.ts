@@ -22,11 +22,6 @@ export function readAutoSave(): AutoSave {
   } catch { return 'off'; }
 }
 
-export function setAutoSave(mode: AutoSave): void {
-  try { if (mode === 'off') window.localStorage.removeItem(AUTOSAVE_KEY); else window.localStorage.setItem(AUTOSAVE_KEY, mode); } catch { /* Not kept. */ }
-  window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: AUTOSAVE_KEY }));
-}
-
 /** The auto save choice, following changes made anywhere (Settings, another editor). */
 export function useAutoSaveMode(): AutoSave {
   const [mode, setMode] = useState(readAutoSave);

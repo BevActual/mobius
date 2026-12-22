@@ -1,6 +1,6 @@
 # One Mobius layout for every app
 
-> **Archived record.** Copied from the claude.ai page of the same name on 14 November 2026, when the project moved to the repo. Don't work from it: the source of truth is the [workspace layout](../design/workspace-layout.md) and [panel layouts](../design/panel-layouts.md).
+> **Archived record.** Copied from the claude.ai page of the same name on 14 November 2026, when the project moved to the repo. Don't work from it: the source of truth is the [design guide](../design/guide.md) and [panel layouts](../design/panel-layouts.md).
 
 Nov 12, 2026
 

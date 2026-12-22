@@ -1,6 +1,6 @@
 import { useSideFolds } from '../side-fold';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefCallback, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { Menu, PointMenu, type MenuEntry } from './Menu';
+import { PointMenu, type MenuEntry } from './Menu';
 import { useInspector } from './PanelTabs';
 import { afterPaint } from './frame';
 import { answersFind, asksToFind, findBox } from './find-box';
@@ -799,30 +799,3 @@ export function usePanelEntries({ app, shell, describeKeys = (k) => k, onReset }
   ];
 }
 
-/**
- * The Panels button, where the shell's menus are in the system menu bar (macOS): the rows of `usePanelEntries`.
- * Everywhere else those rows end the View menu in the title row.
- */
-export function PanelsMenu({ app, shell, describeKeys, onReset }: {
-  app: PanelsOfApp | null;
-  /** Mobius: panels the shell owns. */
-  shell: ShellPanel[];
-  /** How a key is written for this computer ("Ctrl+Shift+O"). */
-  describeKeys: (keys: string) => string;
-  /** The shell's part of Reset layout. */
-  onReset?: () => void;
-}) {
-  const entries = usePanelEntries({ app, shell, describeKeys, ...(onReset ? { onReset } : {}) });
-  return (
-    <Menu
-      label="Panels"
-      entries={entries}
-      align="end"
-      trigger={
-        <button type="button" className="strip-btn ui-panels-btn" aria-label="Panels" title="Panels: show, hide and reset">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" /><path d="M8 4v12M8 11.5h9" /></svg>
-        </button>
-      }
-    />
-  );
-}

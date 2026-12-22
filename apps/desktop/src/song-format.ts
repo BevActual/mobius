@@ -701,8 +701,6 @@ export const MAX_SHAPER_POINTS = 64;
 export interface DeviceModulator { kind: 'device'; device: Device; on?: false }
 export type Modulator = BuiltinModulator | DeviceModulator;
 export interface BuiltinModulator { points?: AutoPoint[]; kind: 'lfo' | 'shaper' | 'follow'; target: string; amount: number; rate?: number; sync?: number; shape?: ModShape; phase?: number; attack?: number; release?: number; on?: false }
-/** Whether a name is one a modulator or an automation line can move. */
-export const isAutoName = (name: string): boolean => AUTO_NAME.test(name);
 /** A track's modulators from a file: a known kind and target, the rest in range and left out at their defaults. */
 /** A shaper's line from a file: up to 64 points, in order through one round, each in range. */
 export function readShaperPoints(v: unknown): AutoPoint[] {

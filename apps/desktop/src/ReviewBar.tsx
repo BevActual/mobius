@@ -139,7 +139,7 @@ export function ReviewActions({ onEdit, onKeep, onDiscard, keepTitle, discardTit
  * The line under a change block, for pages drawn in React (Tasks): who changed it, then Discard, Try another and Keep.
  * The editor's pages draw the same line themselves (change-blocks.ts).
  *
- * `floating` is the panel look's change bar (docs/design/panel-look.md): one rounded bar on its own surface, centred
+ * `floating` is the panel look's change bar (docs/design/guide.md): one rounded bar on its own surface, centred
  * under the change, with the Mobius mark, who, an optional Why (it opens the ask under the bar), then the answers.
  * Use it wherever a change sits in place (a Mail draft, Music's clips, a dashed event); it never wraps its buttons.
  */

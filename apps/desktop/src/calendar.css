@@ -211,7 +211,6 @@
 .calendar-row .cal-lock { margin-left: auto; }
 .cal-dock svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .cal-from-mobius { display: inline-grid; place-items: center; color: var(--mobius); }
-.cal-to-review { padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--mobius); white-space: nowrap; align-self: center; }
 /* The all-day row: each item reads whole, on up to two lines, two a day, then "+N more". */
 /* Up to two lines each, so a title reads whole; three a day, then "+N more". */
 .calendar-page .cal-all-day-cell .cal-event b, .calendar-page .cal-all-day-cell .cal-task span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }

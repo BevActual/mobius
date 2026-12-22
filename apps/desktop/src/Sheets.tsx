@@ -147,7 +147,6 @@ type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styl
 /** A cell being typed in, in the cell itself or in the formula bar, and where the caret is. */
 type Edit = { at: Pos; text: string; where: 'cell' | 'bar'; caret: number };
 
-const ROW_H = 24;
 // The ranges a formula names take the shared content colours, in this order (sheets.css tints the cells to match).
 const REF_COLORS = ['var(--c-blue)', 'var(--c-amber)', 'var(--c-green)', 'var(--c-violet)', 'var(--c-pink)', 'var(--c-teal)'];
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();

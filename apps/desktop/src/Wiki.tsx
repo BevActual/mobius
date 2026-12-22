@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isNotesFailure, type MemoryCategory, type MemoryItem, type NoteHit, type WikiChange, type WikiVersion } from '@mobius/shared';
+import { isNotesFailure, type MemoryItem, type WikiChange, type WikiVersion } from '@mobius/shared';
 import type { NotesState } from './useNotes';
-import type { Item } from './conversation';
-import { createPortal } from 'react-dom';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { SharedMark, useFolderSharing, useSharedChanges, whenWords } from './folder-sharing';
-import { trashLeft } from './NotesSidebar';
+import { useSharedChanges, whenWords } from './folder-sharing';
 import { EmptyState } from './EmptyState';
-import { SideNew } from './SideNew';
 import { PanelTab, UndoToast } from './ui';
 import { linkedFrom } from './note-links';
 import { relativeTime } from './relative-time';
@@ -19,7 +14,7 @@ import { CONTENTS_FROM, DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, jo
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
-import { PAGE_TEMPLATES, firstMention, linkMention, pageGraph, GRAPH, dotSize, recentChanges, templateText } from './knowledge-view';
+import { firstMention, linkMention, pageGraph, GRAPH, dotSize, recentChanges } from './knowledge-view';
 import './knowledge.css';
 
 /** Where the Wiki is: the changes waiting for it, a list or graph across its pages, or one of its pages. */

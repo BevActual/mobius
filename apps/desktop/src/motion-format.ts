@@ -37,7 +37,6 @@ export const MAX_KEYS = 500;
 export const NUM_PROPS: readonly NumProp[] = ['x', 'y', 'w', 'h', 'scale', 'rotation', 'opacity'];
 export const PROP_NAMES: Record<PropName, string> = { x: 'X', y: 'Y', w: 'Width', h: 'Height', scale: 'Scale', rotation: 'Rotation', opacity: 'Opacity', fill: 'Color' };
 export const EASES: readonly Ease[] = ['linear', 'in', 'out', 'inout', 'hold'];
-export const EASE_NAMES: Record<Ease, string> = { linear: 'Steady', in: 'Ease in', out: 'Ease out', inout: 'Ease in and out', hold: 'Hold' };
 export const SIZES = [
   { id: 'hd', label: '16:9', w: 1920, h: 1080 },
   { id: 'square', label: 'Square', w: 1080, h: 1080 },

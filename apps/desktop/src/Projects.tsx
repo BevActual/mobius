@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type ProjectPriority, type ProjectStatus, type TaskListInfo, type WikiChange } from '@mobius/shared';
+import { conversationIdFor, type Bot, type ConversationInfo, type Message, type ProjectDetails, type ProjectInfo, type ProjectUpdateText, type ProjectLevel, type TaskListInfo, type WikiChange } from '@mobius/shared';
 import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ContextMenu } from './ContextMenu';
@@ -132,35 +132,6 @@ const Chevron = () => <svg className="proj-chevron" viewBox="0 0 20 20" aria-hid
 const ThreadGlyph = () => <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h0A1.5 1.5 0 0 1 4 11.5z" /></svg>;
 /** An app's line glyph in a row: colour tiles are only for the launcher. */
 const AppTile = ({ app }: { app: string }) => <svg className="proj-glyph" viewBox="0 0 20 20" aria-hidden="true">{APP_ICONS[app]}</svg>;
-
-/**
- * A project's status as Linear draws it: a dashed ring for Backlog, a ring for Planned, a half-filled ring In progress,
- * two bars Paused, a tick Completed and a cross Canceled. Grey, except the work moving (ink) and done (ink, filled).
- */
-export function StatusIcon({ status }: { status: ProjectStatus | undefined }) {
-  const ring = <circle cx="10" cy="10" r="6.5" />;
-  return (
-    <svg className="proj-status-icon" data-status={status ?? 'none'} viewBox="0 0 20 20" aria-hidden="true">
-      {(!status || status === 'backlog') && <circle cx="10" cy="10" r="6.5" strokeDasharray="2.6 2.4" />}
-      {status === 'planned' && ring}
-      {status === 'started' && <>{ring}<path className="fill" d="M10 5.5a4.5 4.5 0 0 1 0 9z" /></>}
-      {status === 'paused' && <>{ring}<path d="M8.5 7.5v5M11.5 7.5v5" /></>}
-      {status === 'completed' && <><circle className="fill" cx="10" cy="10" r="7" /><path className="on-fill" d="m7 10.2 2 2 4-4.4" /></>}
-      {status === 'canceled' && <>{ring}<path d="m7.8 7.8 4.4 4.4m0-4.4-4.4 4.4" /></>}
-    </svg>
-  );
-}
-
-/** A priority as Linear draws it: a filled square with ! for Urgent, else three bars filled to its level; dashes for none. */
-export function PriorityIcon({ priority }: { priority: ProjectPriority | undefined }) {
-  if (priority === 'urgent') return <svg className="proj-priority-icon" data-priority="urgent" viewBox="0 0 20 20" aria-hidden="true"><rect className="fill" x="4" y="4" width="12" height="12" rx="3" /><path className="on-fill" d="M10 7v3.5M10 13h.01" /></svg>;
-  const level = priority === 'high' ? 3 : priority === 'medium' ? 2 : priority === 'low' ? 1 : 0;
-  return (
-    <svg className="proj-priority-icon" data-priority={priority ?? 'none'} viewBox="0 0 20 20" aria-hidden="true">
-      {level === 0 ? <path d="M4.5 10h2M9 10h2M13.5 10h2" /> : [0, 1, 2].map((i) => <rect key={i} className={i < level ? 'fill' : 'dim'} x={4.5 + i * 4} y={13 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" />)}
-    </svg>
-  );
-}
 
 /**
  * Under the project's line, as Linear's project properties: its status, its target day and its progress from a Tasks

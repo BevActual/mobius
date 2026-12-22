@@ -97,13 +97,6 @@ export function visibleEdges(m: MeshData, faces: readonly number[] = facesOf(m))
   return [...byEdge.values()].filter((e) => e.faces.length !== 2 || e.faces[0] !== e.faces[1]).map((e) => [e.a, e.b]);
 }
 
-/** The corners of the chosen faces. */
-export function cornersOfFaces(m: MeshData, faces: readonly number[], chosen: ReadonlySet<number>): Set<number> {
-  const out = new Set<number>();
-  faces.forEach((f, t) => { if (chosen.has(f)) for (let k = 0; k < 3; k++) out.add(m.indices[t * 3 + k]!); });
-  return out;
-}
-
 /**
  * Extrude: the chosen triangles lifted away on new corners, with walls joining them to where they were. Returns the
  * new mesh, the new corners (to move) and the way the region faces on average (to move them along).
