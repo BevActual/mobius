@@ -219,10 +219,10 @@ describe('voice choices', () => {
     expect(parsePreferencesPatch({ listenModel: 'moonshine' })).toEqual({ listenModel: 'moonshine' });
     expect(parsePreferencesPatch({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8, mood: 'calm' } })).toEqual({ speakTune: { pitch: -2, warmth: 0.5, expressive: 0.8, mood: 'calm' } });
     expect(parsePreferencesPatch({ speakTune: { blend: { with: 'am_onyx', amount: 0.3 } } })).toEqual({ speakTune: { blend: { with: 'am_onyx', amount: 0.3 } } });
-    const mine = [{ name: 'Boss', voice: 'nano:bm_lewis', tune: { pitch: -5 }, speed: 0.9 }];
+    const mine = [{ name: 'Boss', voice: 'nano:bm_lewis', tune: { pitch: -9, mask: 0.7 }, speed: 0.9 }];
     expect(parsePreferencesPatch({ myVoices: mine })).toEqual({ myVoices: mine });
     expect(parsePreferencesPatch({ myVoices: [...mine, ...mine] })).toBeNull();
-    for (const bad of [{ speakTune: { pitch: 9 } }, { speakTune: { mood: 'angry' } }, { speakTune: { blend: { with: '/etc', amount: 0.3 } } }, { speakTune: { blend: { with: 'am_onyx', amount: 2 } } }, { speakTune: { volume: 1 } }, { speakTune: [] }, { listenModel: 'large' }, { speakWith: 'chat' }, { listenWith: 'whisper' }, { listenUrl: 'ftp://x' }, { speakUrl: 'http://a b' }, { speakVoice: 'x'.repeat(101) }]) expect(parsePreferencesPatch(bad), JSON.stringify(bad)).toBeNull();
+    for (const bad of [{ speakTune: { pitch: 19 } }, { speakTune: { mood: 'angry' } }, { speakTune: { blend: { with: '/etc', amount: 0.3 } } }, { speakTune: { blend: { with: 'am_onyx', amount: 2 } } }, { speakTune: { volume: 1 } }, { speakTune: [] }, { listenModel: 'large' }, { speakWith: 'chat' }, { listenWith: 'whisper' }, { listenUrl: 'ftp://x' }, { speakUrl: 'http://a b' }, { speakVoice: 'x'.repeat(101) }]) expect(parsePreferencesPatch(bad), JSON.stringify(bad)).toBeNull();
   });
 });
 

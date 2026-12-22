@@ -25,6 +25,21 @@ const KNOBS: &[(&[&str], &str, f64)] = &[
     (&["distant", "echoey", "hall", "room", "roomy"], "room", 0.45),
 ];
 
+/// Characters: the words, the base voice they start from, and the voice box they set. Nobody's own voice: each is a kind
+/// of voice, and the person can turn every knob from there.
+const CHARACTERS: &[(&[&str], &str, &[(&str, f64)])] = &[
+    (&["villain", "masked", "warlord", "overlord", "vader", "darth"], "victor", &[("pitch", -4.0), ("layers", 0.35), ("mask", 0.7), ("breathing", 0.7), ("echo", 0.15)]),
+    (&["robot", "android", "cyborg", "machine"], "victor", &[("robot", 0.9)]),
+    (&["computer", "ai"], "claire", &[("robot", 0.3), ("range", -0.6), ("room", 0.2)]),
+    (&["demon", "devil", "monster", "beast"], "hank", &[("pitch", -5.0), ("layers", 1.0), ("echo", 0.35)]),
+    (&["giant", "ogre", "troll"], "hank", &[("pitch", -5.0), ("size", 0.8), ("echo", 0.2)]),
+    (&["ghost", "spirit", "phantom"], "luna", &[("breath", 0.7), ("echo", 0.9)]),
+    (&["wizard", "sorcerer", "mage"], "walter", &[("pitch", -1.0), ("echo", 0.3)]),
+    (&["goblin", "gremlin", "imp"], "toby", &[("pitch", 4.0), ("size", -0.7), ("breath", 0.3)]),
+    (&["fairy", "pixie", "elf", "sprite"], "pip", &[("pitch", 2.0), ("size", -0.4), ("echo", 0.2)]),
+    (&["pilot", "captain", "astronaut", "walkie-talkie", "dispatcher"], "miles", &[("radio", 0.9)]),
+];
+
 /// Words for a mood of the Studio voice's delivery.
 const MOODS: &[(&[&str], &str)] = &[
     (&["calm", "gentle", "soothing", "soft", "quiet", "peaceful", "relaxed"], "calm"),
@@ -50,6 +65,10 @@ pub fn design(description: &str) -> Value {
     let has = |set: &[&str]| words.iter().any(|w| set.contains(w));
     let (woman, man, british, american) = (has(WOMAN), has(MAN), has(BRITISH), has(AMERICAN));
     let mut tune = Map::new();
+    let character = CHARACTERS.iter().find(|(set, ..)| has(set));
+    for (knob, by) in character.map_or(&[][..], |c| c.2) {
+        tune.insert((*knob).to_owned(), json!(by));
+    }
     let mut said = Vec::new();
     for (n, word) in words.iter().enumerate() {
         // "a bit husky", "slightly deep": half; "very deep", "really husky": half again as much.
@@ -87,6 +106,7 @@ pub fn design(description: &str) -> Value {
     let traits = |v: &BaseVoice| v.traits.split(' ').filter(|t| words.contains(t)).count();
     let fits = |v: &&BaseVoice| if woman { v.woman } else { !man || !v.woman };
     let base = NANO_VOICES.iter().filter(fits).filter(|v| man && !woman || v.designed && traits(v) > 0).max_by_key(|v| traits(v));
+    let base = character.and_then(|c| NANO_VOICES.iter().filter(fits).find(|v| v.id == c.1)).or(base);
     let (voice, name) = base.map_or_else(|| (NANO_VOICE.to_owned(), "Mobius's Studio voice".to_owned()), |v| (format!("nano:{}", v.id), format!("{} ({})", v.label, if v.woman { "woman" } else { "man" })));
     let mut summary = format!("Starting from {name}");
     if let Some(mood) = tune.get("mood").and_then(Value::as_str) {
@@ -139,6 +159,16 @@ mod tests {
         }
         assert_eq!(design("a woman who coaches")["speakVoice"], NANO_VOICE);
         assert_eq!(design("a woman, a storyteller")["speakVoice"], NANO_VOICE, "no woman storyteller, so not a man's voice");
+    }
+
+    #[test]
+    fn a_kind_of_character_sets_the_effects_too() {
+        let v = design("a masked villain, like Darth Vader");
+        assert_eq!((&v["speakVoice"], &v["speakTune"]["mask"], &v["speakTune"]["breathing"]), (&json!("nano:victor"), &json!(0.7), &json!(0.7)), "{v}");
+        assert_eq!(design("an old robot")["speakTune"]["robot"], 0.9);
+        for (words, voice, _) in CHARACTERS {
+            assert!(NANO_VOICES.iter().any(|v| v.id == *voice), "{words:?} starts from a voice there is");
+        }
     }
 
     #[test]

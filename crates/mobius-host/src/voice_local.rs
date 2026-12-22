@@ -836,7 +836,7 @@ impl DeviceVoice {
     }
 
     pub fn set_tune(&self, tune: &Value) {
-        let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence"];
+        let knobs = ["pitch", "warmth", "breath", "expressive", "range", "size", "pauses", "room", "presence", "layers", "robot", "mask", "radio", "echo", "breathing"];
         let kept: serde_json::Map<String, Value> = knobs.iter().filter_map(|k| tune.get(*k).and_then(Value::as_f64).filter(|v| v.is_finite()).map(|v| ((*k).to_owned(), json!(v)))).collect();
         let mut kept = kept;
         if let Some(mood) = tune.get("mood").and_then(Value::as_str).filter(|m| NANO_MOODS.contains(m)) {
@@ -1213,8 +1213,8 @@ mod tests {
         assert_eq!(without_tags("no tags"), "no tags");
         let dir = tempfile::tempdir().unwrap();
         let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/".into(), None);
-        voice.set_tune(&json!({ "pitch": -2, "warmth": 0.5, "blend": "x", "other": 1, "mood": "calm" }));
-        assert_eq!(*lock(&voice.tune), json!({ "pitch": -2.0, "warmth": 0.5, "mood": "calm" }));
+        voice.set_tune(&json!({ "pitch": -2, "warmth": 0.5, "mask": 0.7, "blend": "x", "other": 1, "mood": "calm" }));
+        assert_eq!(*lock(&voice.tune), json!({ "pitch": -2.0, "warmth": 0.5, "mask": 0.7, "mood": "calm" }));
         voice.set_tune(&json!({ "blend": { "with": "am_onyx", "amount": 3 } }));
         assert_eq!(*lock(&voice.tune), json!({ "blend": { "with": "am_onyx", "amount": 1.0 } }));
         voice.set_tune(&json!({ "blend": { "with": "/etc/passwd", "amount": 0.5 } }));

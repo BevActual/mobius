@@ -173,6 +173,12 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
 - **Your own voices** (2026-12-22): the voice box saves what you made under a name (`myVoices`: a base voice, its voice
   box and its speed, up to 100), and "My voices" brings one back with one pick. The 15 designed voices are in the base
   voices, fetched from voice-0.6.0; the program stays 0.5.1, whose code is the same.
+- **Characters** (Andrew, 2026-12-22: "something like darth vader", and people can make whatever they want: nothing is
+  blocked). Six effects in the voice box, all on the sound (`voicebox.rs`): deeper layers, mask, mask breathing, robot
+  (a channel vocoder), radio and echo; pitch now goes an octave either way. Describe a voice knows ten kinds of
+  character (`CHARACTERS` in `voice_design.rs`): a masked villain is Victor four semitones down with some layers, the
+  mask and the breathing. Parakeet wrote one line down word for word through all ten, and they add up to 0.8 s to a
+  4 s line on 4 cloud cores. What Mobius ships are kinds of voices made from descriptions, never an actor's recording.
 
 ## Next
 

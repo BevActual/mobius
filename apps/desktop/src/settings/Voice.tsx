@@ -85,12 +85,20 @@ const TUNE_GROUPS: ReadonlyArray<{ label: string; knobs: ReadonlyArray<Knob> }> 
     { key: 'pauses', label: 'Pauses', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Tight', 'Relaxed'], format: either('tighter', 'more relaxed') },
   ] },
   { label: 'Sound', knobs: [
-    { key: 'pitch', label: 'Pitch', min: -6, max: 6, step: 0.5, origin: 0, ends: ['Lower', 'Higher'], format: (v) => `${v > 0 ? '+' : ''}${v} semitones` },
+    { key: 'pitch', label: 'Pitch', min: -12, max: 12, step: 0.5, origin: 0, ends: ['Lower', 'Higher'], format: (v) => `${v > 0 ? '+' : ''}${v} semitones` },
     { key: 'size', label: 'Size', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Smaller', 'Bigger'], format: either('smaller', 'bigger') },
     { key: 'warmth', label: 'Tone', min: -1, max: 1, step: 0.05, origin: 0, ends: ['Brighter', 'Warmer'], format: either('brighter', 'warmer') },
     { key: 'breath', label: 'Breath', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Clear', 'Airy'], format: percent },
     { key: 'presence', label: 'Presence', min: 0, max: 1, step: 0.05, origin: 0, ends: ['As made', 'Broadcast'], format: percent },
     { key: 'room', label: 'Room', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Close', 'In a room'], format: percent },
+  ] },
+  { label: 'Character', knobs: [
+    { key: 'layers', label: 'Deeper layers', min: 0, max: 1, step: 0.05, origin: 0, ends: ['None', 'Many voices'], format: percent },
+    { key: 'mask', label: 'Mask', min: 0, max: 1, step: 0.05, origin: 0, ends: ['None', 'In a helmet'], format: percent },
+    { key: 'breathing', label: 'Mask breathing', min: 0, max: 1, step: 0.05, origin: 0, ends: ['None', 'Heavy'], format: percent },
+    { key: 'robot', label: 'Robot', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Human', 'Machine'], format: percent },
+    { key: 'radio', label: 'Radio', min: 0, max: 1, step: 0.05, origin: 0, ends: ['Clear', 'Crackly'], format: percent },
+    { key: 'echo', label: 'Echo', min: 0, max: 1, step: 0.05, origin: 0, ends: ['None', 'Great hall'], format: percent },
   ] },
 ];
 const TUNE_KNOBS = TUNE_GROUPS.flatMap((g) => g.knobs);
@@ -404,7 +412,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
         )}
         {tunable && (
-          <Row path={path('speak-tune')} title="Voice box" description="Describe a voice, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room). Hear it below to try it." highlight={highlight === 'speak-tune'}>
+          <Row path={path('speak-tune')} title="Voice box" description="Describe a voice, or start from a base voice and tune how it speaks (mood, expression, pitch range, pauses) and sounds (pitch, size, tone, breath, presence, room), or make it a character (a mask, a robot, a radio, an echo). Hear it below to try it." highlight={highlight === 'speak-tune'}>
             <VoiceBox voice={preferences.speakVoice} tune={preferences.speakTune ?? {}} speed={preferences.speakSpeed} mine={preferences.myVoices ?? []} onChange={set} />
           </Row>
         )}

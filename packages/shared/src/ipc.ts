@@ -3531,6 +3531,14 @@ export interface SpeakTune {
   room?: number;
   /** 0 as made to 1 broadcast: even loudness, fuller lows. */
   presence?: number;
+  /** Character effects, each 0 to 1: deeper voices under it, a buzz at one pitch, inside a helmet, down a radio, a great
+   * hall, and a mask's breath before each line. */
+  layers?: number;
+  robot?: number;
+  mask?: number;
+  radio?: number;
+  echo?: number;
+  breathing?: number;
   /** A mood of the same voice whose delivery it follows; absent for the voice as recorded. */
   mood?: SpeakMood;
   /** A base voice mixed into its sound, and how much (0 to 1). */
@@ -3565,7 +3573,7 @@ export const NANO_BASE_VOICES = [
 ] as const;
 export type NanoBaseVoice = (typeof NANO_BASE_VOICES)[number]['id'];
 export type SpeakMood = (typeof SPEAK_MOODS)[number];
-const TUNE_RANGES: Record<Exclude<keyof SpeakTune, 'mood' | 'blend'>, [number, number]> = { pitch: [-6, 6], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1] };
+const TUNE_RANGES: Record<Exclude<keyof SpeakTune, 'mood' | 'blend'>, [number, number]> = { pitch: [-12, 12], warmth: [-1, 1], breath: [0, 1], expressive: [0, 1], range: [-1, 1], size: [-1, 1], pauses: [-1, 1], room: [0, 1], presence: [0, 1], layers: [0, 1], robot: [0, 1], mask: [0, 1], radio: [0, 1], echo: [0, 1], breathing: [0, 1] };
 const isBlend = (x: unknown): boolean =>
   typeof x === 'object' && x !== null && Object.keys(x).length === 2 && NANO_BASE_VOICES.some((b) => b.id === (x as { with?: unknown }).with) && typeof (x as { amount?: unknown }).amount === 'number' && Number.isFinite((x as { amount: number }).amount) && (x as { amount: number }).amount >= 0 && (x as { amount: number }).amount <= 1;
 export const isSpeakTune = (v: unknown): v is SpeakTune =>

@@ -14,7 +14,7 @@
 //!   formants.
 //! - The character effects, each 0-1 and done on the sound: `layers` (deeper voices under it), `robot` (spoken by a
 //!   buzz at one pitch), `mask` (speaking inside a helmet), `radio` (a narrow, gritty line), `echo` (a great hall) and
-//!   `breathing` (a mask's slow breath before and after). A masked villain is a low pitch, some layers, the mask and
+//!   `breathing` (a mask's breath before the words). A masked villain is a low pitch, some layers, the mask and
 //!   the breathing.
 
 use serde::Deserialize;
@@ -134,7 +134,7 @@ impl Tune {
         }
         let breathing = knob(self.breathing, 0.0);
         if breathing > 0.01 {
-            out = between_breaths(&out, breathing, sample_rate);
+            out = after_a_breath(&out, breathing, sample_rate);
         }
         let echo = knob(self.echo, 0.0);
         if echo > 0.01 {
@@ -575,8 +575,9 @@ fn strained(samples: Vec<f32>, drive: f32) -> Vec<f32> {
     samples.into_iter().map(|s| (s / loudest * drive).tanh()).collect()
 }
 
-/// A mask's breath before the words and after them: slowly in, then out and lower.
-fn between_breaths(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
+/// A mask's breath before the words: in, then out and lower. Only before, as a reply is spoken line by line and each
+/// line would otherwise wait for two.
+fn after_a_breath(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
     #[allow(clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     let count = |seconds: f32| (seconds * sample_rate as f32) as usize;
     let puff = |seconds: f32, low: f32, high: f32, seed: u32| {
@@ -591,8 +592,8 @@ fn between_breaths(samples: &[f32], amount: f32, sample_rate: i32) -> Vec<f32> {
         let g = rms(samples) * gain * amount / rms(&v).max(1e-6);
         v.into_iter().map(move |s| (s * g).clamp(-1.0, 1.0)).collect::<Vec<f32>>()
     };
-    let breath = [at(puff(0.95, 500.0, 2600.0, 0xb4ea), 0.6), vec![0.0; count(0.18)], at(puff(1.15, 220.0, 1300.0, 0x7e57), 0.55)].concat();
-    [breath.clone(), vec![0.0; count(0.12)], samples.to_vec(), vec![0.0; count(0.1)], breath].concat()
+    let breath = [at(puff(0.7, 500.0, 2600.0, 0xb4ea), 0.6), vec![0.0; count(0.1)], at(puff(0.8, 220.0, 1300.0, 0x7e57), 0.55)].concat();
+    [breath, vec![0.0; count(0.12)], samples.to_vec()].concat()
 }
 
 /// A great hall: a long, darkening tail (eight combs of 50 to 80 ms), up to about two seconds.
@@ -752,13 +753,13 @@ mod tests {
     }
 
     #[test]
-    fn a_hall_rings_on_and_a_mask_breathes_before_and_after() {
+    fn a_hall_rings_on_and_a_mask_breathes_first() {
         let said = tone(180.0);
         let hall = Tune { echo: 1.0, ..Tune::default() }.shape(&said, 24_000);
         assert!(hall.len() > said.len() + 6_000, "{} against {}", hall.len(), said.len());
         let breathing = Tune { breathing: 1.0, ..Tune::default() }.shape(&said, 24_000);
-        // 2.28 s of breath each side, and 0.22 s of quiet.
-        assert_eq!(breathing.len(), said.len() + 2 * 54_720 + 5_280);
+        // 1.6 s of breath and 0.12 s of quiet.
+        assert!(breathing.len().abs_diff(said.len() + 41_280) < 10, "{}", breathing.len());
         assert!(breathing[10_000..12_000].iter().any(|s| s.abs() > 0.01), "a breath before the words");
     }
 }
