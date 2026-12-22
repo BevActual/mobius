@@ -17,7 +17,7 @@ export interface DocsBarDoes {
   style: (id: string) => void; align: (id: string | null) => void; look: (change: { color?: string | undefined; font?: string | undefined; size?: number | undefined }) => void;
 }
 
-export function DocsBar({ state, does, insert, file, review, viewing, mod, aligns }: {
+export function DocsBar({ state, does, insert, file, review, share, viewing, mod, aligns }: {
   state: DocsBarState;
   does: DocsBarDoes;
   /** What can be put in the page; `add` marks those that stand in Add, the rest are found with Ctrl+K. */
@@ -25,6 +25,8 @@ export function DocsBar({ state, does, insert, file, review, viewing, mod, align
   /** What the document's name offers. */
   file: readonly MenuEntry[];
   review: readonly MenuEntry[];
+  /** What Share offers, for Ctrl+K: "word" finds the Word file. */
+  share: readonly MenuEntry[];
   viewing: boolean;
   mod: string;
   aligns: readonly { id: string; label: string; icon: string }[];
@@ -47,7 +49,7 @@ export function DocsBar({ state, does, insert, file, review, viewing, mod, align
   ];
   const add = viewing ? [] : insert.filter((e) => e.add).map(({ add: _add, ...e }) => e);
   const rest = viewing ? [] : insert.filter((e) => !e.add);
-  return <OneBarTools app="docs" add={add} fixed={viewing ? [reviewTool] : [styleTool, reviewTool]} name={file} tools={[...words, ...(rest.length ? [{ label: 'Add', entries: rest }] : []), { label: 'Review', entries: review }]} />;
+  return <OneBarTools app="docs" add={add} fixed={viewing ? [reviewTool] : [styleTool, reviewTool]} name={file} tools={[...words, ...(rest.length ? [{ label: 'Add', entries: rest }] : []), { label: 'Review', entries: review }, { label: 'Share', entries: share }]} />;
 }
 
 export const DOC_STYLES = [['h1', 'Title', '1'], ['h2', 'Heading', '2'], ['h3', 'Subheading', '3'], ['p', 'Body', '0'], ['code', 'Code block', 'C']] as const;

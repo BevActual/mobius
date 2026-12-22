@@ -102,6 +102,31 @@ test('what is for the whole document is under its name, and nothing in the bar r
     const bar = (await tools().boundingBox())!, ask = (await shell().getByRole('button', { name: 'Ask Mobius' }).boundingBox())!;
     expect(bar.x + bar.width).toBeLessThanOrEqual(ask.x);
   }
+  // The outline slides over the page: the page keeps its place and width.
+  await shell().setViewportSize({ width: 900, height: 700 });
+  const sheet = shell().getByRole('region', { name: /^Document: / });
+  const box = async () => { const b = (await sheet.boundingBox())!; return { x: Math.round(b.x), width: Math.round(b.width) }; };
+  const before = await box();
+  await runTool(shell(), /^Outline|^Show the outline/);
+  const side = shell().getByRole('complementary', { name: 'Inspector' });
+  await expect(side).toBeVisible();
+  expect(await box()).toEqual(before);
+  const over = (await side.boundingBox())!;
+  expect(Math.round(over.x + over.width)).toBe(900);
+});
+
+test('Ctrl+K finds printing first, and a tool that is also a command only once', async () => {
+  await start();
+  const find = async (words: string) => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
+  };
+  const rows = shell().getByRole('listbox').getByRole('option');
+  await find('print');
+  await expect(rows.and(shell().locator('[aria-selected="true"]'))).toHaveAccessibleName(/^Print/);
+  await shell().keyboard.press('Escape');
+  await find('new look');
+  await expect(rows.filter({ hasText: /^New look/ })).toHaveCount(1);
 });
 
 test('Ask answers in its box, and a change shows in the page to keep or discard', async () => {
@@ -225,4 +250,31 @@ test('the open work is one icon for each app: it says how many, names them, goes
   await expect(page()).toHaveCount(0);
   await open.getByRole('tab', { name: /^Docs/ }).click();
   await expect(page()).toContainText('We have been talking');
+});
+
+test('the icons of the open work are dragged into an order of your own, and the names never cover one', async () => {
+  await start();
+  const icons = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
+  const order = () => icons.evaluateAll((all) => all.map((e) => (e.getAttribute('aria-label') ?? '').split(/[:,]/)[0]));
+  await goToPlace(shell(), 'Home');
+  await icons.filter({ has: shell().locator('svg') }).last().waitFor();
+  const first = await order();
+  expect(first.length).toBeGreaterThan(1);
+  const from = (await icons.last().boundingBox())!, to = (await icons.first().boundingBox())!;
+  await shell().mouse.move(from.x + 17, from.y + 17);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x + 17, to.y + 17, { steps: 8 });
+  await shell().mouse.up();
+  const moved = [first.at(-1), ...first.slice(0, -1)];
+  await expect.poll(order).toEqual(moved);
+  // Alt and an arrow moves the one in focus, back to where it was.
+  await icons.first().focus();
+  for (let i = 1; i < first.length; i++) await shell().keyboard.press('Alt+ArrowRight');
+  await expect.poll(order).toEqual(first);
+  await shell().mouse.move(700, 500);
+  await icons.first().hover();
+  const names = shell().getByRole('menu', { name: /: open now$/ });
+  await expect(names).toBeVisible();
+  const top = (await names.boundingBox())!.y, last = (await icons.last().boundingBox())!;
+  expect(top).toBeGreaterThanOrEqual(last.y + last.height);
 });

@@ -57,7 +57,7 @@ const itemRow = (item: FoundItem): LauncherItem => ({ id: `item-${item.app}-${it
 
 export interface LauncherItem {
   id: string;
-  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
+  kind: 'widget' | 'ask' | 'fallback' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'task' | 'answer' | 'pinned' | 'recent' | 'tool' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -181,7 +181,7 @@ export type LauncherView = 'start' | 'apps';
 export const GRID_COLS = 7;
 
 const SECTION: Record<LauncherItem['kind'], string> = {
-  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
+  widget: 'Today', ask: 'Ask Mobius', fallback: 'Fallbacks', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', task: 'Tasks', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', tool: 'Tools here', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
 /** The kinds laid out in a row (left and right move along them). */
 const ACROSS = new Set<LauncherItem['kind']>(['widget', 'pinned', 'place', 'grid']);
@@ -662,6 +662,24 @@ export function Launcher({
         })),
       ];
     }
+    // The open app's own tools. One whose name starts with what was typed comes before an app that only has the word
+    // elsewhere ("print" and Enter prints), never before an app of that name; a command of the same name is not listed again.
+    const here = tools?.(typed) ?? [];
+    const plain = (label: string) => label.toLowerCase().replace(/…$/, '');
+    const hereNames = new Set(here.map((t) => plain(t.label)));
+    const toolRow = (item: FoundItem): LauncherItem => ({ ...itemRow(item), kind: 'tool' });
+    const appRows = rankApps(APPS.filter((app) => app.id !== 'skills' && has(`${app.name} ${app.also ?? ''}`)), q).map<LauncherItem>((app) => ({
+        id: `app-${app.id}`,
+        kind: 'app',
+        app: app.id,
+        label: app.name,
+        waiting: waiting[app.id] ?? 0,
+        // An app not added yet is found too: choosing it opens Abilities to add it.
+        detail: !app.available ? 'Not built yet' : !isInstalled(app.id) ? 'Add from Store' : pins.indexOf(app.id) >= 0 && pins.indexOf(app.id) < 9 ? `Ctrl+${pins.indexOf(app.id) + 1}` : undefined,
+        disabled: !app.available,
+        run: () => onOpenApp(app.id),
+      }));
+    const named = (label: string) => label.toLowerCase().startsWith(q);
     return [
       ...(inlineAnswer && inlineAnswer.question === typed
         ? [
@@ -715,23 +733,15 @@ export function Launcher({
       ...(Object.keys(PLACE_NAMES) as Place[]).filter((p) => places[p] && has(p === 'abilities' ? `${PLACE_NAMES[p]} Abilities Extensions Skills Connectors Plugins` : p === 'changes' ? `${PLACE_NAMES[p]} Review History Put back` : PLACE_NAMES[p])).map<LauncherItem>((p) => ({
         id: `place-${p}`, kind: 'place', place: p, label: PLACE_NAMES[p], run: () => places[p]!(),
       })),
-      ...rankApps(APPS.filter((app) => app.id !== 'skills' && has(`${app.name} ${app.also ?? ''}`)), q).map<LauncherItem>((app) => ({
-        id: `app-${app.id}`,
-        kind: 'app',
-        app: app.id,
-        label: app.name,
-        waiting: waiting[app.id] ?? 0,
-        // An app not added yet is found too: choosing it opens Abilities to add it.
-        detail: !app.available ? 'Not built yet' : !isInstalled(app.id) ? 'Add from Store' : pins.indexOf(app.id) >= 0 && pins.indexOf(app.id) < 9 ? `Ctrl+${pins.indexOf(app.id) + 1}` : undefined,
-        disabled: !app.available,
-        run: () => onOpenApp(app.id),
-      })),
-      // The open app's own tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
-      ...(tools?.(typed) ?? []).map<LauncherItem>(itemRow),
+      ...appRows.filter((a) => named(a.label)),
+      ...here.filter((t) => named(t.label)).map(toolRow),
+      ...appRows.filter((a) => !named(a.label)),
+      // The rest of the open app's tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
+      ...here.filter((t) => !named(t.label)).map(toolRow),
       // A command whose name starts with what was typed comes before settings, pages and items that only mention it, so
       // "set up" and Enter opens setup, not a setting about it, and typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
-      ...commands.filter((command) => q.length >= 4 && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
+      ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
       // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
       // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
       // that is no app) is not taken for Docs' Typeface.
@@ -755,7 +765,7 @@ export function Launcher({
         run: () => onActivateTab(tab.id),
       })),
       ...(commands.length > 0
-        ? commands.filter((command) => has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
+        ? commands.filter((command) => !hereNames.has(plain(command.label)) && has(`${command.label} ${command.detail ?? ''} ${command.also ?? ''}`) && !(q.length >= 4 && commandStarts(command, q))).slice(0, 12).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run }))
         : [{ id: 'new-tab', label: 'New tab', detail: 'Ctrl+T' }]
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),

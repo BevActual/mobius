@@ -196,7 +196,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 - **It runs to the window's edge**, softly tinted in the app's color, with the app's list on it. No box around it.
 - **Open work is one row of app icons** at its top: one icon for each app, with a count when more than one thing is open
-  there. Resting on one names what is open; pressing it goes there. A dot marks work of Mobius's that waits for you.
+  there. Resting on one names what is open; pressing it goes there. A dot marks work of Mobius's that waits for you. An icon is dragged to its place, or
+  moved with Alt and the arrows; the names open below the last row of icons, never over one.
 - **The app's list stays under it**, also with something open. Its icons are in the app's color, and what is picked is
   in the app's color too, here and in the lists beside it.
 
