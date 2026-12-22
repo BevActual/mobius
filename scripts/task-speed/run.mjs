@@ -211,11 +211,13 @@ async function runOnce(app, o, data, task, conversation) {
     await app.call('agent', 'cancel', [conversation]).catch(() => {});
     return { ok: false, why: `not done in ${o.timeout} s`, ms: 0 };
   }
-  const answer = lastAnswer(await app.call('agent', 'history', [conversation]));
+  const history = await app.call('agent', 'history', [conversation]);
+  const answer = lastAnswer(history);
   const rows = timingRows(data, conversation, sentAt);
   const split = splitTurn(rows, sentAt, doneAt, asks);
   const checked = state === 'failed' ? { ok: false, why: 'the turn failed' } : task.check(ws, answer, today);
-  return { ...checked, ...split, asks: asks.length, answer: answer.slice(0, 400) };
+  // A wrong run keeps what was said and done in it: a rare one is hard to have again.
+  return { ...checked, ...split, asks: asks.length, answer: answer.slice(0, 400), ...(checked.ok ? {} : { said: history.slice(before) }) };
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
@@ -249,11 +251,13 @@ async function main() {
       const pool = right.length ? right : runs;
       const pick = pool.find((r) => r.ms === median(pool.map((x) => x.ms))) ?? pool[0];
       const ok = right.length * 2 >= runs.length && right.length > 0;
-      const result = { task: task.id, kind: task.kind, target_ms: task.target_ms, ...pick, ok, right: right.length, runs: runs.length };
+      const wrong = runs.filter((r) => !r.ok).map(({ why, ms, answer, said }) => ({ why, ms, answer, said }));
+      const { said: _, ...picked } = pick;
+      const result = { task: task.id, kind: task.kind, target_ms: task.target_ms, ...picked, ok, right: right.length, runs: runs.length, ...(wrong.length ? { wrong } : {}) };
       result.score = scoreOf(task, result);
       results.push(result);
       const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
-      console.log(`${task.id.padEnd(16)} ${ok ? 'right' : 'WRONG'} ${String(result.score).padStart(3)}  ${s(result.ms ?? 0).padStart(7)} (target ${s(task.target_ms)}): model ${s(result.model_ms ?? 0)} in ${result.model_rounds ?? 0} rounds, own ${s(result.own_ms ?? 0)}, wait ${s(result.wait_ms ?? 0)}, other ${s(result.other_ms ?? 0)}${ok ? '' : ` - ${result.why}`}`);
+      console.log(`${task.id.padEnd(16)} ${ok ? 'right' : 'WRONG'} ${String(result.score).padStart(3)}  ${s(result.ms ?? 0).padStart(7)} (target ${s(task.target_ms)}): model ${s(result.model_ms ?? 0)} in ${result.model_rounds ?? 0} rounds, own ${s(result.own_ms ?? 0)}, wait ${s(result.wait_ms ?? 0)}, other ${s(result.other_ms ?? 0)}${ok ? '' : ` - ${result.why}`}${ok && wrong.length ? ` - ${wrong.length} of ${runs.length} wrong: ${wrong[0].why}` : ''}`);
     }
     const score = Math.round(results.reduce((a, r) => a + r.score, 0) / results.length);
     const out = {
