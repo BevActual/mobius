@@ -16,6 +16,8 @@ const PAUSE: f64 = 0.35;
 /// Phrases with a short pause between them are listened to together, up to this many seconds: words are understood
 /// better beside each other, and one that comes back without times is still placed closely.
 const TOGETHER: f64 = 8.0;
+/// By phrase, only one shorter than this is listened to with the one beside it: a word alone is often misheard.
+const SHORT: f64 = 0.8;
 /// Someone who does not pause is cut at the quietest moment before this.
 const LONGEST: f64 = 12.0;
 
@@ -52,15 +54,16 @@ impl ClipSound {
         Ok(samples)
     }
 
-    /// The stretches with sound worth listening to between `from` and `to` seconds of a clip, in order.
+    /// The stretches with sound worth listening to between `from` and `to` seconds of a clip, in order. `phrases` ends
+    /// one at every pause, for cutting the film between them; else those close together are one, for captions.
     ///
     /// # Errors
     /// When the clip cannot be read, or has no sound Mobius can hear.
-    pub fn stretches(&self, file: &Path, name: &str, from: f64, to: f64) -> Result<Vec<(f64, f64)>, String> {
+    pub fn stretches(&self, file: &Path, name: &str, from: f64, to: f64, phrases: bool) -> Result<Vec<(f64, f64)>, String> {
         let samples = self.samples(file, name)?;
         let (a, b) = between(&samples, from, to);
         let start = a as f64 / f64::from(RATE);
-        Ok(spoken(&samples[a..b]).into_iter().map(|(s, e)| (round(start + s), round(start + e))).collect())
+        Ok(spoken(&samples[a..b], phrases).into_iter().map(|(s, e)| (round(start + s), round(start + e))).collect())
     }
 
     /// `from` to `to` seconds of a clip as a 16 kHz, one-channel, 16-bit WAV.
@@ -111,7 +114,7 @@ fn wav(samples: &[i16]) -> Vec<u8> {
 }
 
 /// Where someone may be speaking, in seconds: louder than the room, split where they pause.
-fn spoken(samples: &[i16]) -> Vec<(f64, f64)> {
+fn spoken(samples: &[i16], phrases: bool) -> Vec<(f64, f64)> {
     let size = (STEP * f64::from(RATE)) as usize;
     let loud: Vec<f64> = samples
         .chunks(size)
@@ -144,6 +147,7 @@ fn spoken(samples: &[i16]) -> Vec<(f64, f64)> {
     // A click or a knock is not a word.
     runs.retain(|(a, b)| b - a >= 6);
     let most = (LONGEST / STEP) as usize;
+    let short = (SHORT / STEP) as usize;
     let mut cut: Vec<(usize, usize)> = Vec::new();
     for (mut a, b) in runs {
         while b - a > most {
@@ -152,7 +156,7 @@ fn spoken(samples: &[i16]) -> Vec<(f64, f64)> {
             a = at;
         }
         match cut.last_mut() {
-            Some((from, to)) if a > *to && a - *to < 2 * pause && b - *from <= (TOGETHER / STEP) as usize => *to = b,
+            Some((from, to)) if a > *to && a - *to < 2 * pause && b - *from <= (TOGETHER / STEP) as usize && (!phrases || b - a < short || *to - *from < short) => *to = b,
             _ => cut.push((a, b)),
         }
     }
@@ -194,19 +198,26 @@ mod tests {
     #[test]
     fn a_pause_splits_and_a_breath_does_not() {
         let s = sound(&[(false, 1.0), (true, 1.0), (false, 0.2), (true, 1.0), (false, 1.5), (true, 2.0), (false, 1.0)]);
-        near(&spoken(&s), &[(0.88, 3.32), (4.58, 6.82)]);
+        near(&spoken(&s, false), &[(0.88, 3.32), (4.58, 6.82)]);
+    }
+
+    #[test]
+    fn by_phrase_every_pause_ends_one_unless_it_is_only_a_word() {
+        let s = sound(&[(false, 1.0), (true, 2.0), (false, 0.5), (true, 1.5), (false, 0.5), (true, 0.4), (false, 1.0)]);
+        near(&spoken(&s, false), &[(0.88, 6.02)]);
+        near(&spoken(&s, true), &[(0.88, 3.12), (3.38, 6.02)]);
     }
 
     #[test]
     fn silence_and_a_click_hold_no_words() {
-        assert!(spoken(&[]).is_empty());
-        assert!(spoken(&vec![0; 32_000]).is_empty());
-        assert!(spoken(&sound(&[(false, 2.0), (true, 0.06), (false, 2.0)])).is_empty());
+        assert!(spoken(&[], false).is_empty());
+        assert!(spoken(&vec![0; 32_000], false).is_empty());
+        assert!(spoken(&sound(&[(false, 2.0), (true, 0.06), (false, 2.0)]), false).is_empty());
     }
 
     #[test]
     fn someone_who_never_pauses_is_cut_and_nothing_is_lost() {
-        let got = spoken(&sound(&[(true, 40.0)]));
+        let got = spoken(&sound(&[(true, 40.0)]), false);
         assert!(got.len() >= 4 && got.iter().all(|(a, b)| b - a <= LONGEST + 0.3), "{got:?}");
         assert!(got[0].0 < 0.01 && got.last().is_some_and(|l| l.1 > 39.9));
         assert!(got.windows(2).all(|w| (w[1].0 - w[0].1).abs() < 0.01), "{got:?}");
@@ -219,14 +230,14 @@ mod tests {
         let file = dir.join("talk.wav");
         std::fs::write(&file, wav(&sound(&[(false, 1.0), (true, 1.0), (false, 1.0)]))).unwrap();
         let clip = ClipSound::default();
-        near(&clip.stretches(&file, "talk.wav", 0.0, 3.0).unwrap(), &[(0.88, 2.12)]);
+        near(&clip.stretches(&file, "talk.wav", 0.0, 3.0, false).unwrap(), &[(0.88, 2.12)]);
         // Only the part of the clip the film uses, in the clip's own time.
-        near(&clip.stretches(&file, "talk.wav", 1.5, 3.0).unwrap(), &[(1.5, 2.12)]);
+        near(&clip.stretches(&file, "talk.wav", 1.5, 3.0, false).unwrap(), &[(1.5, 2.12)]);
         let part = clip.wav(&file, "talk.wav", 0.5, 1.5).unwrap();
         assert!(crate::voice_local::is_listening_wav(&part));
         assert_eq!(part.len(), 44 + 32_000);
         clip.forget();
-        assert!(clip.stretches(&dir.join("gone.wav"), "gone.wav", 0.0, 1.0).is_err());
+        assert!(clip.stretches(&dir.join("gone.wav"), "gone.wav", 0.0, 1.0, false).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

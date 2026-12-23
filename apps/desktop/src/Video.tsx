@@ -25,9 +25,12 @@ import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, 
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawBars, drawCaption, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
-import { movedTo } from './film-cuts';
+import { movedTo, type Piece } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
+import { putBack, takeOutLines } from './film-words';
+import { useFilmWords } from './useFilmWords';
 import { usePauseCutter } from './usePauseCutter';
+import { WordsPanel } from './WordsPanel';
 import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import { GuestList } from './GuestList';
 import { makeGuest, type Guest } from './guest-pages';
@@ -766,14 +769,17 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const writer = useCaptionWriter(video.project, live, (captions) => { edit(withCaptions(live.current.cut, captions)); setCaptionSel(null); });
   // Cut the pauses: the pieces start where they were, with the quiet gone from between them, and close up.
   const closing = useRef<(() => void) | null>(null);
-  const pauses = usePauseCutter(video.project, live, (next, pieces) => {
+  const closeWith = (next: Cut, pieces: readonly Piece[]) => {
     const track = strip.current?.querySelector<HTMLElement>('.video-track');
     const were = filmPlaces(track, live.current.cut);
     closing.current = () => closeUp(track, next, pieces, were);
     if (playing) { player.current?.pause(); cardClock.current = null; setPlaying(false); }
     setT(movedTo(pieces, next, t));
     edit(next);
-  });
+  };
+  const pauses = usePauseCutter(video.project, live, closeWith);
+  // The film as its words: a phrase taken out goes the same way, and one put back is where the film goes to.
+  const film = useFilmWords(video.project, live);
   useLayoutEffect(() => { closing.current?.(); closing.current = null; }, [cut]);
   // Once the film has changed again, its Undo would take back something else.
   const pausesCut = pauses.said?.cut;
@@ -1289,6 +1295,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         onSplit={canSplit ? split : null} onStart={sel && playheadIn(sel.id) !== null ? () => trimHere('in') : null} onEnd={sel && playheadIn(sel.id) !== null ? () => trimHere('out') : null}
         onTitleCard={addCard} onCaption={captionHere} onWrite={cut.shots.length > 0 && writer.working === null ? () => { setPart('titles'); setSoundSel(null); setOverlaySel(null); showTab('shot'); writer.write(); } : null}
         footage={video.clips.map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } }))} onAddClips={() => clipsInput.current?.click()}
+        onWords={() => showTab('words')}
         look={sel && (sel.look || sel.adjust || sel.grade) ? () => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; delete s.grade; }) : null}
         sound={sel && !isCard(sel) ? { muted: sel.volume === 0, toggle: () => setShot(sel.id, 'mute', (s) => { if (s.volume === 0) delete s.volume; else s.volume = 0; }) } : null}
         onPauses={cut.shots.length > 0 && pauses.working === null && (!sel || !isCard(sel)) ? () => { setExported(null); pauses.start(sel?.id ?? null); } : null}
@@ -1415,6 +1422,15 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <input ref={clipsInput} type="file" accept="video/*,audio/*" multiple hidden aria-label="Clips to add" onChange={(e) => { const found = [...e.target.files ?? []]; e.target.value = ''; if (found.length) void video.addFiles(found); }} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
       <PanelTab id="shot" name="Shot">{inspector}</PanelTab>
+      <PanelTab id="words" name="Words">
+        <WordsPanel key={video.project} cut={cut} film={film} t={t} playing={playing} away={writer.away} onOpenVoice={onOpenVoice} onSeek={seek} onPlay={() => { if (!playing) toggle(); }}
+          onTakeOut={(lines) => {
+            const got = takeOutLines(cut, film.words, lines);
+            if (!got) { setExported(null); setExportError('The film has as many shots as it can hold, so nothing more can be cut out of its middle.'); return; }
+            if (got.gone > 0) closeWith(got.cut, got.pieces);
+          }}
+          onPutBack={(lines) => { if (playing) toggle(); setT(lines[0]!.at); edit(putBack(cut, film.words, lines)); }} />
+      </PanelTab>
     </section>
   );
 }

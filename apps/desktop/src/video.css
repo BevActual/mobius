@@ -184,6 +184,25 @@ select.video-text { padding-right: var(--sp-1); }
 /* Captions: white words on a soft dark box, low in the picture (as the export draws them: 5% of the frame, 7% up). */
 .video-caption { position: absolute; left: 8%; right: 8%; bottom: 7%; display: flex; flex-direction: column; align-items: center; gap: 0; pointer-events: none; }
 .video-caption > span { padding: 0 0.5em; border-radius: 0.2em; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 5cqmin; font-weight: 600; line-height: 1.3; text-align: center; white-space: pre-wrap; }
+/* The film as its words: read like a page, a phrase at a time. */
+.video-words { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: var(--fs-md); }
+.video-words-start { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4); }
+.video-words-start h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.video-words-start p { margin: 0; line-height: 1.5; }
+.video-words-start .video-writing { align-self: stretch; }
+.video-words-text { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-3) var(--sp-4) var(--sp-6); outline: none; user-select: none; touch-action: pan-y; cursor: text; }
+.video-words-block + .video-words-block { margin-top: var(--sp-4); }
+.video-words-block p { margin: var(--sp-1) 0 0; font-size: var(--fs-lg); line-height: 1.6; }
+.video-words-time { color: var(--muted); font: var(--fs-xs) / 1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+.video-phrase { padding: 0.12em 0.2em; margin: 0 -0.2em; border-radius: var(--radius-control); -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background var(--dur-fast) var(--ease); }
+.video-phrase:hover { background: var(--sel); }
+.video-phrase[data-now] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.video-phrase[aria-selected='true'] { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.video-phrase[data-out] { color: var(--muted); text-decoration: line-through; }
+.video-words-text:focus-visible .video-phrase[aria-selected='true'] { box-shadow: 0 0 0 1px var(--accent); }
+.video-words-foot { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-top: var(--hairline-w) solid var(--line); }
+.video-words-do { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--control-h); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .video-phrase { transition: none; } }
 .video-write { align-self: flex-start; }
 .video-writing { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
 .video-writing .btn { margin-left: auto; }

@@ -560,6 +560,11 @@ Cut footage into a short film.
   breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
   shot chosen it does that shot; with none, every shot whose sound is on. A shot nobody speaks in is left alone. It
   listens on this computer and nothing is sent, and one Undo brings it all back.
+- **Words**, in **Cut**, is the film to read. **Write down what is said** listens once to what the shots say, a phrase
+  at a time; choose a phrase and the film goes there. **Take out** (or Delete) removes it from the film with the pause
+  after it, and the film closes up. It stays in the words, crossed out, and **Put back** (or Enter) returns it. Drag or
+  hold Shift for several. A phrase is what is said between two pauses; a single word inside one is not cut, since
+  nobody can hear exactly where it ends. The listener chosen in Settings, Voice does it, as for captions.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
@@ -596,7 +601,7 @@ Cut footage into a short film.
   where the window can make it, otherwise WebM). It plays the cut through once while it is made, so a two-minute film
   takes two minutes; Stop ends it early.
 
-**Kept in:** `workspace/video/<project>/`, the cut as `cut.json` and exported films in `Exports/`. Your clips are never
+**Kept in:** `workspace/video/<project>/`, the cut as `cut.json`, what is said as `words.json` and exported films in `Exports/`. Your clips are never
 changed.
 
 ## Code

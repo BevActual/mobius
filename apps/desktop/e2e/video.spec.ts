@@ -602,6 +602,42 @@ test('cutting the pauses takes the quiet out of what is said, closes the film up
   await expect(shell().getByRole('status').filter({ hasText: 'plays without its sound' })).toBeVisible();
 });
 
+test('Words: what is said is written down a phrase at a time; one taken out leaves the film, and can be put back', async () => {
+  // Nine seconds: someone speaks from 1 to 2.5 s, from 4 to 5.5 s and from 7 to 8.5 s.
+  const talk = wav(9);
+  const quiet = (from: number, to: number) => { for (let i = from * 8000; i < to * 8000; i++) talk.writeInt16LE(0, 44 + i * 2); };
+  quiet(0, 1); quiet(2.5, 4); quiet(5.5, 7); quiet(8.5, 9);
+  fs.writeFileSync(path.join(project(), 'voice.wav'), talk);
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'voice.wav', in: 0, out: 9, title: 'Ana' }] }));
+  await start([], { transcript: ['We opened in the spring.', 'Um, let me start over.', 'We opened in May.'] });
+  await expect(timeline().getByRole('option')).toHaveCount(1);
+  await videoPart('Cut');
+  await runTool(shell(), 'Cut by its words');
+  const words = shell().getByRole('region', { name: 'Words', exact: true });
+  await expect(words).toContainText('sends the film’s sound to your chat model’s server');
+  await words.getByRole('button', { name: 'Write down what is said' }).click();
+  const said = words.getByRole('listbox', { name: 'What is said' }).getByRole('option');
+  await expect(said).toHaveText(['We opened in the spring.', 'Um, let me start over.', 'We opened in May.'], { timeout: 15_000 });
+  await said.nth(1).click();
+  await words.getByRole('button', { name: 'Take out' }).click();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await expect(said.nth(1)).toHaveAccessibleName('Um, let me start over. (taken out)');
+  await expect.poll(() => saved().shots.length).toBe(2);
+  const [a, b] = saved().shots as [typeof ROUGH.shots[0], typeof ROUGH.shots[0]];
+  expect(a.out).toBeGreaterThan(3.5); expect(a.out).toBeLessThan(4);
+  // The pause after it goes with it, so the next words follow as they were said.
+  expect(b.in).toBeGreaterThan(6.5); expect(b.in).toBeLessThan(7);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-words.png') }); }
+  // The keyboard does the same: Enter puts it back, and the two pieces are one shot again.
+  await shell().keyboard.press('Enter');
+  await expect(timeline().getByRole('option')).toHaveCount(1);
+  await expect.poll(() => saved().shots).toEqual([{ id: 's1', clip: 'voice.wav', in: 0, out: 9, title: 'Ana' }]);
+  // The words are kept beside the cut, so nothing is listened to twice.
+  expect(model!.audio).toHaveLength(3);
+  const kept = JSON.parse(fs.readFileSync(path.join(project(), 'words.json'), 'utf8')) as { clips: Record<string, { phrases: [number, number, string][] }> };
+  expect(kept.clips['voice.wav']!.phrases.map((p) => p[2])).toEqual(['We opened in the spring.', 'Um, let me start over.', 'We opened in May.']);
+});
+
 test('with nobody listening, writing captions leads to the setting for it', async () => {
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ listenWith: 'off', listenFallback: 'off' }));
   fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
