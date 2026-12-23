@@ -61,8 +61,9 @@ import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, Transport, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
+import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
 import { statusText } from './notes-state';
 import { dayLabel, timeLabel, weekdayLabel } from './dates';
@@ -1696,6 +1697,7 @@ type Gesture =
 
 /** One song: transport, tracks laid out by bar, and the chosen track's notes on a piano roll to draw, move and stretch. */
 export function StudioEditor({ songs, review, working = false, listPanels = [] }: { songs: NotesState; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean }) {
+  const one = useOneBar();
   const parsed = useMemo(() => (songs.page ? parseSong(songs.text) : null), [songs.page, songs.text]);
   const song = parsed && 'song' in parsed ? parsed.song : null;
   const [selected, setSelected] = useState<string | null>(null);
@@ -2560,7 +2562,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return { notes: moved.notes.map((x, i) => (moved.picked.has(i) ? { ...x, pitch: rows[rowOf(x.pitch) + dr]!.pitch } : x)), picked: moved.picked };
   });
   /** The sounds to add a track from, as a menu at a point: the sidebar's Sounds, for the row at the end of the tracks. */
-  const soundsMenu = (x: number, y: number) => setMenu({ x, y, label: 'Add track', items: [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }, { label: 'From a MIDI File…', separated: true, run: () => midiPicker.current?.click() }] });
+  const trackAdds: MenuEntry[] = [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }, { label: 'From a MIDI File…', separated: true, run: () => midiPicker.current?.click() }];
+  const soundsMenu = (x: number, y: number) => setMenu({ x, y, label: 'Add track', items: trackAdds });
   const setTrack = (id: string, fn: (t: Track) => void, tag = '') => change((s) => { const t = s.tracks.find((x) => x.id === id); if (t) fn(t); }, tag);
   const duplicateTrack = (id: string) => change((s) => {
     const i = s.tracks.findIndex((x) => x.id === id);
@@ -4031,27 +4034,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   </>}
     </div>
   ) } : null;
-  return (
-    <section className="studio-page" aria-label="Music" ref={page} tabIndex={-1} data-editing={editing || undefined}>
-      {keyboard && <span className="studio-sr" role="status">{`Computer keyboard from C${keyOctave}, velocity ${keyVelocity}`}</span>}
-      <MusicTabs />
-      {/* The transport, the readout and Tap lead the tool row on every tab (tab plan: Music keeps its transport). */}
-      <ToolbarControls label="Transport" every>
-        {/* A Session clip dragged over a view's name opens that view, to drop it there (Live 12, 7.5). */}
-        <span className="studio-views" onDragOver={(e) => {
-          if (!Array.from(e.dataTransfer.types).includes(CLIP_DRAG)) return;
-          const name = (e.target as HTMLElement).closest('button')?.textContent ?? '';
-          const to = VIEWS.find((v) => name.includes(v.name))?.id;
-          if (to && to !== view) setView(to);
-        }}><ViewSwitch label="View" views={VIEWS} value={view} onChange={setView} /></span>
-        <ToolbarItem priority="keep">
-          <Transport playing={playing} onPlay={() => (playing ? stop() : start())} onStop={stopOrRewind}
-            recording={view === 'session' ? jamming : recording} onRecord={view === 'session' ? recordJam : track ? record : undefined}
-            loop={loop} onLoop={() => setLoop((l) => !l)} metronome={click} onMetronome={() => setClick((c) => !c)}
-            keys={{ play: 'Space', stop: 'Enter', record: 'F9', loop: 'L', metronome: 'K' }} />
-        </ToolbarItem>
-        {/* One mono readout, as Live's control bar reads: position · tempo · metre · key. */}
-        <ToolbarItem priority="keep">
+  const readouts = (
           <span className="studio-readouts" role="group" aria-label="Song">
             <span className="studio-readout studio-pos" aria-label="Position" role="status" title={pos.time}>{pos.bars.split('.').join(' . ')}</span>
             <span className="studio-readout-dot" aria-hidden="true">·</span>
@@ -4072,18 +4055,54 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-readout-dot" aria-hidden="true">·</span>
             <Select label="Key" hideLabel quiet value={song.key} choices={KEY_CHOICES} onChange={(key) => change((s) => { s.key = key; }, 'key')} />
           </span>
+  );
+  const tapTempo = <TapTempo icon={TOOL_ICONS.tap} onTempo={(bpm) => change((s) => { s.tempo = Math.round(bpm); }, 'tempo')} min={30} max={300} />;
+  const keyboardTitle = keyboard ? `Playing from the computer keyboard: A S D F… from C${keyOctave}, velocity ${keyVelocity} (Z X octave, C V velocity)` : 'Play notes from the computer keyboard';
+  const keysAt = keyboard && <span className="studio-keys-at" title="Note and velocity: the note held, else the one A plays. Z and X change octave, C and V velocity"><Readout label="Note and velocity" width={7} formats={[{ name: 'Note', text: `${heldName ?? `C${keyOctave}`} ${keyVelocity}` }]} /></span>;
+  const toggleKeyboard = () => { setKeyboard((on) => !on); page.current?.focus(); };
+  const sessionRecordTitle = sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session Record: record a new clip on the chosen track, or play over the clip it plays';
+  const playOrStop = () => { if (playing) stop(); else start(); };
+  return (
+    <section className="studio-page" aria-label="Music" ref={page} tabIndex={-1} data-editing={editing || undefined}>
+      {keyboard && <span className="studio-sr" role="status">{`Computer keyboard from C${keyOctave}, velocity ${keyVelocity}`}</span>}
+      <ToolbarUndoFrom undo={undo} redo={redo} canUndo={steps.undo.length > 0} canRedo={steps.redo.length > 0} />
+      {one ? <StudioBar view={view} onView={setView} overView={(e) => Array.from(e.dataTransfer?.types ?? []).includes(CLIP_DRAG)} add={trackAdds}
+        transport={{ playing, onPlay: playOrStop, onStop: stopOrRewind, recording: view === 'session' ? jamming : recording, onRecord: view === 'session' ? recordJam : track ? record : null, loop, onLoop: () => setLoop((l) => !l), metronome: click, onMetronome: () => setClick((c) => !c) }}
+        automation={{ on: showAuto, toggle: () => setShowAuto((a) => !a) }} capture={{ ready: !!track && heardNotes.current.has(track.id), run: capture }}
+        sessionRecord={{ on: !!sessionTake, title: sessionRecordTitle, run: sessionRecord }} keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard }}
+        onMixer={() => setMixerReveal((n) => n + 1)} share={exportEntries} exporting={exporting}
+        more={[{ label: 'Previous Locator', run: () => stepLocator(true) }, { label: 'Set Locator', run: () => setLocator(Math.floor(beat)) }, { label: 'Next Locator', run: () => stepLocator(false) }]} /> : <>
+      <MusicTabs />
+      {/* The transport, the readout and Tap lead the tool row on every tab (tab plan: Music keeps its transport). */}
+      <ToolbarControls label="Transport" every>
+        {/* A Session clip dragged over a view's name opens that view, to drop it there (Live 12, 7.5). */}
+        <span className="studio-views" onDragOver={(e) => {
+          if (!Array.from(e.dataTransfer.types).includes(CLIP_DRAG)) return;
+          const name = (e.target as HTMLElement).closest('button')?.textContent ?? '';
+          const to = VIEWS.find((v) => name.includes(v.name))?.id;
+          if (to && to !== view) setView(to);
+        }}><ViewSwitch label="View" views={VIEWS} value={view} onChange={setView} /></span>
+        <ToolbarItem priority="keep">
+          <Transport playing={playing} onPlay={playOrStop} onStop={stopOrRewind}
+            recording={view === 'session' ? jamming : recording} onRecord={view === 'session' ? recordJam : track ? record : undefined}
+            loop={loop} onLoop={() => setLoop((l) => !l)} metronome={click} onMetronome={() => setClick((c) => !c)}
+            keys={{ play: 'Space', stop: 'Enter', record: 'F9', loop: 'L', metronome: 'K' }} />
+        </ToolbarItem>
+        {/* One mono readout, as Live's control bar reads: position · tempo · metre · key. */}
+        <ToolbarItem priority="keep">
+          {readouts}
         </ToolbarItem>
         <ToolbarItem priority="keep">
-          <TapTempo icon={TOOL_ICONS.tap} onTempo={(bpm) => change((s) => { s.tempo = Math.round(bpm); }, 'tempo')} min={30} max={300} />
+          {tapTempo}
         </ToolbarItem>
       </ToolbarControls>
       {/* Arrange: which view, and what shows in it. */}
       <ToolbarControls label="Arrange" tab="arrange">
         {view === 'arrange' && <IconButton label="Automation" text="Automation" keys="A" pressed={showAuto} title={showAuto ? 'Hide automation' : 'Automation: a line under each track for its volume, pan or sends'} icon={TOOL_ICONS.automation} onClick={() => setShowAuto((a) => !a)} />}
         <IconButton label="Computer keyboard" pressed={keyboard}
-          title={keyboard ? `Playing from the computer keyboard: A S D F… from C${keyOctave}, velocity ${keyVelocity} (Z X octave, C V velocity)` : 'Play notes from the computer keyboard'}
-          icon={<Icon d={ICONS.keys} />} onClick={() => { setKeyboard((on) => !on); page.current?.focus(); }} />
-        {keyboard && <span className="studio-keys-at" title="Note and velocity: the note held, else the one A plays. Z and X change octave, C and V velocity"><Readout label="Note and velocity" width={7} formats={[{ name: 'Note', text: `${heldName ?? `C${keyOctave}`} ${keyVelocity}` }]} /></span>}
+          title={keyboardTitle}
+          icon={<Icon d={ICONS.keys} />} onClick={toggleKeyboard} />
+        {keysAt}
       </ToolbarControls>
       {/* Mix: the mixer, and the song out as audio. */}
       <ToolbarControls label="Mix" tab="mix">
@@ -4106,21 +4125,22 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {view === 'session' && (
           <ToolbarItem priority="keep">
             <IconButton className="studio-session-record" label="Session Record" text="Session Record" pressed={!!sessionTake}
-              title={sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session Record: record a new clip on the chosen track, or play over the clip it plays'}
+              title={sessionRecordTitle}
               icon={<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5" /><circle cx="10" cy="10" r="3" /></svg>} onClick={sessionRecord} />
           </ToolbarItem>
         )}
         <IconButton label="Computer keyboard" text="Computer Keyboard" pressed={keyboard}
-          title={keyboard ? `Playing from the computer keyboard: A S D F… from C${keyOctave}, velocity ${keyVelocity} (Z X octave, C V velocity)` : 'Play notes from the computer keyboard'}
-          icon={<Icon d={ICONS.keys} />} onClick={() => { setKeyboard((on) => !on); page.current?.focus(); }} />
-        {keyboard && <span className="studio-keys-at" title="Note and velocity: the note held, else the one A plays. Z and X change octave, C and V velocity"><Readout label="Note and velocity" width={7} formats={[{ name: 'Note', text: `${heldName ?? `C${keyOctave}`} ${keyVelocity}` }]} /></span>}
+          title={keyboardTitle}
+          icon={<Icon d={ICONS.keys} />} onClick={toggleKeyboard} />
+        {keysAt}
       </ToolbarControls>
+      </>}
       <PanelLayout app="studio" panels={[libraryPanel, ...(detailPanel ? [detailPanel] : []), mixerPanel, groovePanel, midiMapPanel]}>
       <div className="studio-main">
-        {view === 'arrange' && song.tracks.length > 0 && (
-          <header className="studio-arrange-head">
-            <h2 className="studio-arrange-title">Arrangement</h2>
-            <span className="studio-arrange-tools">
+        {(one || (view === 'arrange' && song.tracks.length > 0)) && (
+          <header className="studio-arrange-head" data-over={one || undefined}>
+            {one ? <span className="studio-over-song">{readouts}{tapTempo}<IconButton label="Metronome" title="Metronome (K)" pressed={click} icon={SONG_ICONS.metronome} onClick={() => setClick((c) => !c)} />{keysAt}</span> : <h2 className="studio-arrange-title">Arrangement</h2>}
+            {view === 'arrange' && song.tracks.length > 0 && <span className="studio-arrange-tools">
               {/* Live's locator controls: back to the one before, set one at the playhead, on to the next. */}
               <span className="studio-locator-tools" role="group" aria-label="Locators">
                 <IconButton label="Previous Locator" title="Jump to the locator before the playhead" disabled={!previousLocator(song.locators, beat, playing)} icon={<Icon d={ICONS.locPrev} />} onClick={() => stepLocator(true)} />
@@ -4128,7 +4148,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                 <IconButton label="Next Locator" title="Jump to the locator after the playhead" disabled={!nextLocator(song.locators, beat)} icon={<Icon d={ICONS.locNext} />} onClick={() => stepLocator(false)} />
               </span>
               <span className="studio-arrange-sum">{song.tracks.length} track{song.tracks.length === 1 ? '' : 's'} · {song.bars} bar{song.bars === 1 ? '' : 's'}</span>
-            </span>
+            </span>}
           </header>
         )}
         <div ref={arrangeEl} className="studio-arrange" data-empty={song.tracks.length === 0 || undefined} style={{ ['--head' as string]: `${HEAD_W}px`, ['--bar' as string]: `${perBar * bw}px` }}

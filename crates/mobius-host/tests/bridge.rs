@@ -565,10 +565,10 @@ mod browser {
     fn file_tools_work_in_the_workspace_folder_without_a_window() {
         let (b, _c, _e, dir) = bridge_in(tempfile::tempdir().unwrap());
         let run = |tool: &str, arguments: serde_json::Value| b.host_request("host.tool", &json!({ "tool": tool, "arguments": arguments }));
-        run("files.write", json!({ "path": "notes/a.md", "content": "hi" })).unwrap();
-        assert!(run("files.read", json!({ "path": "notes/a.md" })).unwrap().as_str().unwrap().contains("\"hi\""));
+        run("files.write", json!({ "path": "notes/Work/a.md", "content": "hi" })).unwrap();
+        assert!(run("files.read", json!({ "path": "notes/Work/a.md" })).unwrap().as_str().unwrap().contains("\"hi\""));
         // It really is a file in the workspace folder, and nothing can reach outside it.
-        assert_eq!(std::fs::read_to_string(dir.path().join("workspace/notes/a.md")).unwrap(), "hi");
+        assert_eq!(std::fs::read_to_string(dir.path().join("workspace/notes/Work/a.md")).unwrap(), "hi");
         assert!(run("files.read", json!({ "path": "../agent-settings.json" })).is_err());
         assert!(run("files.read", json!({ "path": "..\\bookmarks.json" })).is_err());
     }
@@ -2002,8 +2002,8 @@ fn changes_after_a_turn_ends_do_not_join_it() {
 fn one_step_of_a_turn_goes_back_on_its_own() {
     let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
     let ws = dir.path().join("workspace");
-    std::fs::create_dir_all(ws.join("notes")).unwrap();
-    std::fs::write(ws.join("notes/Old.md"), "# Old\n").unwrap();
+    std::fs::create_dir_all(ws.join("notes/Work")).unwrap();
+    std::fs::write(ws.join("notes/Work/Old.md"), "# Old\n").unwrap();
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write two notes"]))["ok"], true);
     let wait = |what: &dyn Fn() -> bool| {
         let start = Instant::now();
@@ -2016,12 +2016,12 @@ fn one_step_of_a_turn_goes_back_on_its_own() {
     let write = |call_id: &str, path: &str, content: &str| {
         b.host_request("host.tool", &json!({ "call_id": call_id, "tool": "files.write", "arguments": { "path": path, "content": content }, "conversation": "c-1" })).unwrap();
     };
-    write("s1", "notes/A.md", "# A\n");
-    b.host_request("host.tool", &json!({ "call_id": "r1", "tool": "files.read", "arguments": { "path": "notes/A.md" }, "conversation": "c-1" })).unwrap();
-    write("s2", "notes/B.md", "# B\n");
+    write("s1", "notes/Work/A.md", "# A\n");
+    b.host_request("host.tool", &json!({ "call_id": "r1", "tool": "files.read", "arguments": { "path": "notes/Work/A.md" }, "conversation": "c-1" })).unwrap();
+    write("s2", "notes/Work/B.md", "# B\n");
     // Some models number their calls afresh in each answer: a second "s1" is a step of its own.
-    write("s1", "notes/Old.md", "# Old, changed\n");
-    write("s4", "notes/B.md", "# B, again\n");
+    write("s1", "notes/Work/Old.md", "# Old, changed\n");
+    write("s4", "notes/Work/B.md", "# B, again\n");
     // Still running: no step goes back yet.
     assert_eq!(call(&b, "changes", "undoStep", json!(["c-1", "s1", "files.write", 0]))["ok"], false);
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
@@ -2030,32 +2030,32 @@ fn one_step_of_a_turn_goes_back_on_its_own() {
     assert_eq!(
         steps["steps"],
         json!([
-            { "callId": "s1", "tool": "files.write", "nth": 0, "files": ["notes/A.md"], "undone": false, "later": false },
-            { "callId": "s2", "tool": "files.write", "nth": 0, "files": ["notes/B.md"], "undone": false, "later": true },
-            { "callId": "s1", "tool": "files.write", "nth": 1, "files": ["notes/Old.md"], "undone": false, "later": false },
-            { "callId": "s4", "tool": "files.write", "nth": 0, "files": ["notes/B.md"], "undone": false, "later": false },
+            { "callId": "s1", "tool": "files.write", "nth": 0, "files": ["notes/Work/A.md"], "undone": false, "later": false },
+            { "callId": "s2", "tool": "files.write", "nth": 0, "files": ["notes/Work/B.md"], "undone": false, "later": true },
+            { "callId": "s1", "tool": "files.write", "nth": 1, "files": ["notes/Work/Old.md"], "undone": false, "later": false },
+            { "callId": "s4", "tool": "files.write", "nth": 0, "files": ["notes/Work/B.md"], "undone": false, "later": false },
         ]),
         "the read is not a step that changed anything; B's first step has nothing left to put back"
     );
     // The third step only: the old note is as it was, the new ones stay.
     let undone = call(&b, "changes", "undoStep", json!(["c-1", "s1", "files.write", 1]));
     assert_eq!(undone["ok"], true, "{undone}");
-    assert_eq!(std::fs::read_to_string(ws.join("notes/Old.md")).unwrap(), "# Old\n");
-    assert!(ws.join("notes/A.md").exists() && ws.join("notes/B.md").exists());
+    assert_eq!(std::fs::read_to_string(ws.join("notes/Work/Old.md")).unwrap(), "# Old\n");
+    assert!(ws.join("notes/Work/A.md").exists() && ws.join("notes/Work/B.md").exists());
     assert_eq!(call(&b, "changes", "steps", json!(["c-1"]))["steps"][2]["undone"], true);
     assert_eq!(call(&b, "changes", "undoStep", json!(["c-1", "s1", "files.write", 1]))["ok"], false, "not twice");
     // B changed again in a later step: its first step leaves it.
     let later = call(&b, "changes", "undoStep", json!(["c-1", "s2", "files.write", 0]));
     assert_eq!((later["ok"].clone(), later["later"].clone()), (json!(false), json!(true)), "{later}");
-    assert_eq!(std::fs::read_to_string(ws.join("notes/B.md")).unwrap(), "# B, again\n");
+    assert_eq!(std::fs::read_to_string(ws.join("notes/Work/B.md")).unwrap(), "# B, again\n");
     // The first step: the note it made goes.
     assert_eq!(call(&b, "changes", "undoStep", json!(["c-1", "s1", "files.write", 0]))["ok"], true);
-    assert!(!ws.join("notes/A.md").exists());
+    assert!(!ws.join("notes/Work/A.md").exists());
     // What was put back is no longer the turn's change: only B, changed twice, is left to review.
-    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/B.md"]));
+    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Work/B.md"]));
     // The person then edits the note put back: it is theirs, and does not come back as the turn's.
-    std::fs::write(ws.join("notes/Old.md"), "# Old, mine\n").unwrap();
-    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/B.md"]));
+    std::fs::write(ws.join("notes/Work/Old.md"), "# Old, mine\n").unwrap();
+    assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Work/B.md"]));
     assert_eq!(call(&b, "changes", "undoStep", json!(["c-1", "r1", "files.read", 0]))["ok"], false, "a read changed nothing");
 }
 
@@ -2144,16 +2144,16 @@ fn a_turn_sent_right_after_the_last_keeps_its_own_changes() {
         b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": turn, "event": { "kind": "done" } }));
     };
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write A"]))["ok"], true);
-    write(1, "notes/A.md");
+    write(1, "notes/Work/A.md");
     // No wait: the window sends the next turn as soon as it hears the last one is done.
     assert_eq!(call(&b, "agent", "send", json!(["c-1", "write B"]))["ok"], true);
-    write(2, "notes/B.md");
+    write(2, "notes/Work/B.md");
     wait(&|| turns(&b).len() == 2 && turns(&b).iter().all(|t| t["ended"] == true));
     let last = call(&b, "changes", "lastTurn", json!(["c-1"]));
-    assert_eq!(last["files"], json!(["notes/B.md"]), "the second turn changed B only: {last}");
+    assert_eq!(last["files"], json!(["notes/Work/B.md"]), "the second turn changed B only: {last}");
     let steps = call(&b, "changes", "steps", json!(["c-1"]));
     assert_eq!(steps["steps"].as_array().map(Vec::len), Some(1), "{steps}");
-    assert_eq!(steps["steps"][0]["files"], json!(["notes/B.md"]), "{steps}");
+    assert_eq!(steps["steps"][0]["files"], json!(["notes/Work/B.md"]), "{steps}");
 }
 
 /// A tidy is discarded in one go: every file back where it was, archives included, and no folder it made left behind.

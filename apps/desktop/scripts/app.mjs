@@ -1,5 +1,5 @@
 // Builds everything and opens the real Mobius window, for trying out changes by hand.
-//   npm run app            Chromium engine when it can be built (needs CMake and Ninja), otherwise the system web view
+//   npm run app            on Windows this builds Chromium's wrapper too, which needs CMake and Ninja
 //   npm run app -- --fast  skip the build steps that have not changed: just the interface and the shell
 import { spawnSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,9 +34,9 @@ const run = (command, args, cwd) => {
 console.log('Building the interface…');
 run('npx', ['vite', 'build', '--mode', 'tauri'], desktop);
 
-const withChromium = toolPaths.length > 0 && !process.argv.includes('--webview');
-console.log(withChromium ? 'Building the shell with Chromium…' : 'Building the shell (system web view; Chromium needs CMake and Ninja)…');
-run('cargo', ['build', '-p', 'mobius-cored', '-p', 'mobius-shell', ...(withChromium ? ['--features', 'cef'] : [])], root);
+if (windows && toolPaths.length === 0) console.log('CMake and Ninja were not found with Visual Studio 2022. Chromium needs them: the build works only if both are on PATH.');
+console.log('Building the shell…');
+run('cargo', ['build', '-p', 'mobius-cored', '-p', 'mobius-shell'], root);
 
 const exe = path.join(root, 'target', 'debug', windows ? 'mobius-shell.exe' : 'mobius-shell');
 console.log('Opening Mobius.');

@@ -1,7 +1,7 @@
 import { workWindow } from '../../work-window';
 import { coalesced } from '../coalesce';
 import { NOTHING, NO_WINDOW, askMainWindow, call, fire, noLive, on, refused } from './calls';
-import { type AboutInfo, type ClipboardEntry, type CoreStatus, type LiveBarView, type ShellBridge, type Shortcut, type SystemApp, type SystemCommand, type SystemFile, type UiEngineState, type UpdateInfo, type WindowState, parseBorrowNotice, parseLiveBarPress } from '@mobius/shared';
+import { type AboutInfo, type ClipboardEntry, type CoreStatus, type LiveBarView, type ShellBridge, type Shortcut, type SystemApp, type SystemCommand, type SystemFile, type UpdateInfo, type WindowState, parseBorrowNotice, parseLiveBarPress } from '@mobius/shared';
 
 export function shellCalls(): ShellBridge {
   const inWorkWindow = workWindow() !== null;
@@ -107,8 +107,7 @@ export function shellCalls(): ShellBridge {
       onSelect: (listener) => on<string>('mobius:menu', listener),
     },
     uiEngine: {
-      get: () => call<UiEngineState>('uiEngine', 'get', [], () => ({ choice: 'auto', running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
-      set: (choice) => call<UiEngineState>('uiEngine', 'set', [choice], () => ({ choice, running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
+      get: () => call<{ gpu: boolean | null }>('uiEngine', 'get', [], () => ({ gpu: null })),
     },
     defaultBrowser: {
       get: () => call('defaultBrowser', 'get', [], () => ({ available: false, isDefault: false })),

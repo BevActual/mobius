@@ -62,7 +62,6 @@ function whoAsked(text: string, host: string): string[] {
 
 test('a fresh profile contacts only the page and the security services', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's network log" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view is Edge, with its own calls home');
   test.setTimeout(SETTLE_MS + 90_000);
   fixture = await startFixture();
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-netlog-')), 'net.json');

@@ -39,9 +39,6 @@ pub trait Engine: Send + Sync {
     /// Tell the page it has another width or colour scheme; the default gives it back its own. An engine that cannot
     /// does nothing.
     fn emulate(&self, _tab: &str, _emulation: crate::tabs::Emulation) {}
-    /// The tab was pinned or unpinned. An engine that can catch a link click in the page before it sends anything
-    /// tells the page here, and reports such clicks with `Browser::link_clicked`.
-    fn set_pinned(&self, _tab: &str, _pinned: bool) {}
     /// Open the system's print dialog for the page. False when the engine cannot.
     fn print(&self, _tab: &str) -> bool {
         false
@@ -155,9 +152,6 @@ pub mod fake {
         }
         fn emulate(&self, tab: &str, e: crate::tabs::Emulation) {
             self.note(format!("emulate {tab} {:?} {:?}", e.width, e.scheme));
-        }
-        fn set_pinned(&self, tab: &str, pinned: bool) {
-            self.note(format!("pin {tab} {pinned}"));
         }
         fn print(&self, tab: &str) -> bool {
             self.note(format!("print {tab}"));

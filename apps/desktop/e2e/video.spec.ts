@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData, graphicsCardEncoder } from './harness';
+import { barTools, graphicsCardEncoder, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 // Five seconds of colour bars, 160 × 90, VP8.
@@ -36,6 +36,9 @@ const saved = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as typeof ROU
 const footage = (): Locator => shell().getByRole('region', { name: 'Footage' });
 const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' });
 
+/** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
+const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
+
 async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}): Promise<void> {
   model = await startModel(replies, options);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
@@ -63,7 +66,9 @@ test('clips are played through the media address, added to the cut as shots, tri
   await shot.getByRole('textbox', { name: 'Out' }).fill('2.5');
   await shot.getByRole('textbox', { name: 'Out' }).press('Enter');
   await expect(shot.getByRole('textbox', { name: 'Out' })).toHaveValue('0:02.5');
+  await videoPart('Titles');
   await shot.getByRole('textbox', { name: 'Title' }).fill('Sunset');
+  await videoPart('Cut');
   await shot.getByRole('button', { name: 'Earlier' }).click();
   await expect.poll(() => saved().shots.map((s) => [s.clip, s.out, (s as { title?: string }).title ?? ''])).toEqual([['sunset.webm', 2.5, 'Sunset'], ['terrace.webm', 5, '']]);
   await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:07.5');
@@ -118,7 +123,7 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }], sounds: [{ id: 'a1', clip: 'terrace.webm', at: 0.5, in: 0, out: 1, volume: 0.5 }], overlays: [{ id: 'v1', clip: 'terrace.webm', at: 0.2, in: 0, out: 1, place: 'br', volume: 0 }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(3);
-  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   // It plays through once (two and a half seconds) while it is made.
   const done = shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' });
   await expect(done).toBeVisible({ timeout: 30_000 });
@@ -151,7 +156,7 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
       cancel: async () => undefined,
     };
   });
-  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
   const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.mp4'), 'utf8');
   expect(film.startsWith('MP4 from the system')).toBe(true);
@@ -186,7 +191,7 @@ test('where the window encodes H.264 on the graphics card, the system’s MP4 wr
       cancel: async () => undefined,
     };
   });
-  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
   const got = await shell().evaluate(() => (window as unknown as { got: { shape: { video?: string; channels: number }; whole: number; coded: { at: number; key: boolean }[]; sound: number } }).got);
   expect(got.shape).toMatchObject({ video: 'h264', channels: 2 });
@@ -217,7 +222,7 @@ test('when the window’s MP4 recorder fails part way (as on some graphics drive
     }
     window.MediaRecorder = Failing;
   });
-  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.webm' })).toBeVisible({ timeout: 30_000 });
   const exports = path.join(project(), 'Exports');
   expect(fs.readdirSync(exports)).toEqual(['Offsite recap.webm']);
@@ -226,30 +231,34 @@ test('when the window’s MP4 recorder fails part way (as on some graphics drive
   expect(await shell().evaluate(() => localStorage.getItem('mobius.video.mp4Failed'))).toBe('1');
 });
 
-test('the top bar’s tabs: a chosen shot brings a Shot tab that moves and titles it, with Export still there', async () => {
+test('Cut, Look, Titles and Sound each bring their own tools and their part of the Shot panel; what is done to the chosen shot stays', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  const bar = shell().locator('.context-strip');
-  const shot = async (name: string) => {
-    if (!process.env.MOBIUS_SCREENS) return;
-    await shell().waitForTimeout(400);
-    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `video-${name}.png`) });
-  };
-  await expect(tabs.getByRole('tab', { name: 'Shot', exact: true })).toHaveCount(0);
-  await shot('edit');
-  // A chosen shot brings the Shot tab forward, the cut's tools still on it.
+  const bar = barTools(shell());
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio')).toHaveText(['Cut', 'Look', 'Titles', 'Sound']);
+  // Nothing chosen: nothing to remove, and the film's own shape and size in the panel.
+  await expect(bar.getByRole('button', { name: 'Remove shot' })).toBeDisabled();
+  await expect(panel.getByRole('radiogroup', { name: 'Shape' })).toBeVisible();
   await timeline().getByRole('option', { name: /^Shot 2: terrace\.webm/ }).click();
-  await expect(tabs.getByRole('tab', { name: 'Shot', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('region', { name: 'Trim' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Split at the playhead' })).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Move later' })).toBeDisabled();
-  await expect(bar.getByRole('button', { name: /^Export/ })).toBeVisible();
-  await shot('shot');
-  await bar.getByRole('button', { name: 'Move earlier' }).click();
+  await videoPart('Look');
+  await expect(panel.getByRole('radiogroup', { name: 'Look' })).toBeVisible();
+  await expect(panel.getByRole('region', { name: 'Trim' })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Remove shot' })).toBeEnabled();
+  // Sound has the shot's and the film's in one place; the shot is muted from the bar.
+  await videoPart('Sound');
+  await expect(panel.getByRole('combobox', { name: 'Music' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Mute shot' }).click();
+  await expect.poll(() => (saved().shots[1] as { volume?: number }).volume).toBe(0);
+  await expect(bar.getByRole('button', { name: 'Mute shot' })).toHaveAttribute('aria-pressed', 'true');
+  await runTool(shell(), 'Move earlier');
   await expect.poll(() => saved().shots.map((s) => s.clip)).toEqual(['terrace.webm', 'sunset.webm']);
-  // Add title puts the cursor in the shot's Title.
-  await bar.getByRole('button', { name: 'Add title' }).click();
-  await expect(shell().getByRole('region', { name: 'Shot' }).getByRole('textbox', { name: 'Title' })).toBeFocused();
+  // Edit title goes to Titles with the cursor in the shot's Title.
+  await runTool(shell(), 'Edit title');
+  await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await expect(shell().getByRole('button', { name: 'Export', exact: true })).toBeVisible();
 });
 
 test('a shot gets a speed, a volume, a look, fades and a placed title; the film gets music and a shape', async () => {
@@ -270,11 +279,13 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   await panel.getByRole('combobox', { name: 'Speed' }).selectOption('2');
   await expect.poll(() => file().shots[0]!.speed).toBe(2);
   await expect(shell().getByLabel('Length', { exact: true })).toHaveText('0:03.0');
+  await videoPart('Sound');
   await panel.getByRole('slider', { name: 'Volume' }).fill('0');
-  await expect(panel.getByRole('region', { name: 'Speed and sound' })).toContainText('Muted');
+  await expect(panel.getByRole('region', { name: 'Shot volume' })).toContainText('Muted');
   await expect.poll(() => file().shots[0]!.volume).toBe(0);
 
   // Look: a preset and a slider, one filter on the viewer.
+  await videoPart('Look');
   await panel.getByRole('radiogroup', { name: 'Look' }).getByRole('radio', { name: 'Warm' }).click();
   await panel.getByRole('slider', { name: 'Saturation' }).fill('140');
   await expect.poll(() => [file().shots[0]!.look, (file().shots[0]!.adjust as { saturation: number } | undefined)?.saturation]).toEqual(['warm', 140]);
@@ -282,6 +293,7 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
 
   // Fades and the title's place and size.
   await panel.getByRole('combobox', { name: 'Fade in' }).selectOption('1');
+  await videoPart('Titles');
   await panel.getByRole('combobox', { name: 'Title place' }).selectOption('top');
   await panel.getByRole('combobox', { name: 'Title size' }).selectOption('l');
   await expect.poll(() => [file().shots[0]!.fadeIn, file().shots[0]!.titleAt, file().shots[0]!.titleSize]).toEqual([1, 'top', 'l']);
@@ -291,8 +303,10 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('Escape');
   await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await videoPart('Sound');
   await panel.getByRole('combobox', { name: 'Music' }).selectOption('song.wav');
   await panel.getByRole('slider', { name: 'Music volume' }).fill('40');
+  await videoPart('Cut');
   await panel.getByRole('radiogroup', { name: 'Shape' }).getByRole('radio', { name: 'Tall 9:16' }).click();
   await expect.poll(() => [file().music, file().shape]).toEqual([{ clip: 'song.wav', volume: 0.4, fadeOut: 2 }, '9:16']);
   await expect(shell().locator('.video-frame')).toHaveAttribute('data-shape', '9:16');
@@ -311,7 +325,8 @@ test('captions read in from an .srt, shown at their time, written and saved out 
   const panel = shell().getByRole('region', { name: 'Shot' });
   await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
   const captions = panel.getByRole('region', { name: 'Captions' });
-  await captions.getByLabel('Caption file').setInputFiles({ name: 'recap.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\r\n00:00:00,200 --> 00:00:01,500\r\nWelcome to <b>Lisbon</b>.\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,500\r\nThe terrace, day one.\r\n') });
+  await videoPart('Titles');
+  await shell().getByLabel('Caption file').setInputFiles({ name: 'recap.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\r\n00:00:00,200 --> 00:00:01,500\r\nWelcome to <b>Lisbon</b>.\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,500\r\nThe terrace, day one.\r\n') });
   await expect.poll(() => file().captions).toEqual([{ id: 'c1', at: 0.2, end: 1.5, text: 'Welcome to Lisbon.' }, { id: 'c2', at: 2, end: 3.5, text: 'The terrace, day one.' }]);
   const list = captions.getByRole('list', { name: 'Caption list' });
   await expect(list.getByRole('listitem')).toHaveCount(2);
@@ -330,11 +345,13 @@ test('captions read in from an .srt, shown at their time, written and saved out 
   const srt = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.srt'), 'utf8');
   expect(srt).toContain('00:00:00,200 --> 00:00:01,500\nWelcome to Lisbon.');
   // Export at 4K.
+  await videoPart('Cut');
   await panel.getByRole('radiogroup', { name: 'Export size' }).getByRole('radio', { name: '4K' }).click();
   await expect.poll(() => file().size).toBe(2160);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-captions.png') }); }
   // A slow push in on the first shot: kept in the file, and the viewer draws it.
   await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await videoPart('Look');
   await panel.getByRole('radiogroup', { name: 'Move' }).getByRole('radio', { name: 'Push in' }).click();
   await expect.poll(() => file().shots[0]!.move).toBe('in');
   await expect(shell().getByLabel('Viewer')).toHaveCSS('transform', /matrix/);
@@ -343,10 +360,9 @@ test('captions read in from an .srt, shown at their time, written and saved out 
 test('a title card: a colour and a title in place of a clip, put in after a shot, coloured and lengthened', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();
-  const bar = shell().locator('.context-strip');
   const inspector = shell().getByRole('region', { name: 'Shot' });
   await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
-  await bar.getByRole('group', { name: 'Cut' }).getByRole('button', { name: 'Title card' }).click();
+  await runTool(shell(), 'Title card');
   await expect(timeline().getByRole('option', { name: /^Shot 2: title card, 0:03\.0, titled Title/ })).toHaveAttribute('aria-selected', 'true');
   const title = inspector.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
@@ -379,6 +395,7 @@ test('a cross dissolve: set on a shot after the first, saved, and played as the 
   await start();
   const inspector = shell().getByRole('region', { name: 'Shot' });
   await timeline().getByRole('option', { name: /^Shot 1: title card/ }).click();
+  await videoPart('Look');
   await expect(inspector.getByRole('combobox', { name: 'Fade in' })).toBeVisible();
   // The first shot has nothing before it to dissolve from.
   await expect(inspector.getByRole('combobox', { name: 'Dissolve from the shot before' })).toHaveCount(0);
@@ -413,6 +430,7 @@ test('a sound is placed at the playhead in a lane under the shots, moved, made s
   const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
   const panel = shell().getByRole('region', { name: 'Shot' });
   await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await videoPart('Sound');
   await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
   await expect.poll(() => file().sounds?.map((a) => [a.id, a.clip, a.at, a.in, a.volume])).toEqual([['a1', 'voice.wav', 0, 0, 1]]);
   const lane = shell().getByRole('listbox', { name: 'Sounds' });
@@ -508,6 +526,7 @@ test('a sound in the lane shows its waveform: quiet where it is quiet, loud wher
   fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
   await start();
   const panel = shell().getByRole('region', { name: 'Shot' });
+  await videoPart('Sound');
   await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
   const block = shell().getByRole('listbox', { name: 'Sounds' }).getByRole('option', { name: /^voice\.wav at/ });
   const bars = block.locator('svg.video-sound-wave rect');
@@ -531,6 +550,7 @@ test('captions are written from what is said, at the time it is said, and Undo b
   const file = () => saved() as unknown as Saved;
   fs.writeFileSync(cutFile(), JSON.stringify({ ...ROUGH, sounds: [{ id: 'a1', clip: 'voice.wav', at: 1, in: 0, out: 2, volume: 1 }], captions: [{ id: 'c1', at: 0, end: 1, text: 'Mine' }] }));
   await start([], { transcript: 'We reached the terrace.' });
+  await videoPart('Titles');
   const captions = shell().getByRole('region', { name: 'Shot' }).getByRole('region', { name: 'Captions' });
   // The chat model's server listens unless another is chosen, and that is said before anything is sent.
   await expect(captions).toContainText('sends the film’s sound to your chat model’s server');
@@ -553,6 +573,7 @@ test('with nobody listening, writing captions leads to the setting for it', asyn
   fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
   fs.writeFileSync(cutFile(), JSON.stringify({ ...ROUGH, sounds: [{ id: 'a1', clip: 'voice.wav', at: 0, in: 0, out: 2, volume: 1 }] }));
   await start();
+  await videoPart('Titles');
   const captions = shell().getByRole('region', { name: 'Shot' }).getByRole('region', { name: 'Captions' });
   await captions.getByRole('button', { name: 'Write captions' }).click();
   await expect(captions).toContainText('Listening is off.');
@@ -570,6 +591,7 @@ test('a shot moves by points of its own: zoomed and placed at the playhead, by h
   await block.click();
   const move = panel.getByRole('radiogroup', { name: 'Move' });
   // From a push in: its two ends become the first two points.
+  await videoPart('Look');
   await move.getByRole('radio', { name: 'Push in' }).click();
   await move.getByRole('radio', { name: 'Your own' }).click();
   await expect.poll(() => points().map((p) => p.zoom)).toEqual([1, 1.12]);
