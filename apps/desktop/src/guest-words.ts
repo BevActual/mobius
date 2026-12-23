@@ -1,0 +1,19 @@
+import type { SidebarWords } from './NotesSidebar';
+
+/** The words of the apps that live in another's list. Apart from the apps themselves, so the list does not load them. */
+export const CARDS_WORDS: SidebarWords = {
+  app: 'Cards', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', defaultGroup: 'Cards',
+  about: 'A deck is its cards; each review is kept beside it, and each card comes back just before you would forget it.',
+};
+export const PDF_WORDS: SidebarWords = {
+  app: 'PDF', group: 'folder', groups: 'Folders', item: 'PDF', items: 'PDFs', defaultGroup: 'PDFs',
+  about: 'Each PDF is kept as it is, a file any reader opens, with your highlights, notes, filled-in fields and signatures in it.',
+};
+export const FORMS_WORDS: SidebarWords = {
+  app: 'Forms', group: 'folder', groups: 'Folders', item: 'form', items: 'forms', defaultGroup: 'Forms',
+  about: 'A form is its questions; the answers are kept beside it as a CSV, a row an answer, so they open in Sheets. A form can also send each answer to a sheet or a database table.',
+};
+export const PUBLISH_WORDS: SidebarWords = {
+  app: 'Publish', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
+  about: 'Publications are kept as JSON files in your workspace: the pages, the frames on them and the words as Markdown, so Mobius can read and change them too.',
+};
