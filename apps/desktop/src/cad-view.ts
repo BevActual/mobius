@@ -84,7 +84,7 @@ export function program(gl: WebGLRenderingContext, vs: string, fs: string): WebG
   gl.linkProgram(prog);
   return prog;
 }
-const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
+export const hex = (c: string): Vec3 => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
 
 /** The part's triangles one by one with flat normals, and its sharp edges (where faces meet at more than 25°). */
 export function meshBuffers(mesh: PartMesh): { tris: Float32Array; edges: Float32Array } {
@@ -208,10 +208,11 @@ export class PartView {
     gl.disableVertexAttribArray(p);
   }
 
-  draw(cam: Camera) {
+  /** `size` draws at that many pixels instead of the canvas's own, for a picture: the part alone, without its floor. */
+  draw(cam: Camera, size?: [number, number]) {
     const gl = this.gl;
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    const w = size ? size[0] : Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = size ? size[1] : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
@@ -243,6 +244,7 @@ export class PartView {
     }
     const dark: Vec3 = this.colour.map((x) => x * 0.35) as Vec3;
     this.lines('edges', m, [...dark, 0.9]);
+    if (size) return;
     // The floor: seen through from below, never hiding the part.
     gl.depthMask(false);
     const [r, g, b] = this.ink;

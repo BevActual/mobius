@@ -1,0 +1,35 @@
+/* WorkWall.tsx: an app with nothing open shows the files there are, by their pictures. */
+section.empty[data-wall] { display: block; place-items: normal; overflow: auto; padding: 0; }
+/* It scrolls up under the bar. */
+.app[data-one]:has(section.empty[data-wall]) .ui-panels-content { padding-top: 0; }
+.app[data-one] section.empty[data-wall] { background: none; }
+.wall { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--bar-h, 0px) + var(--sp-6)) var(--sp-8) var(--sp-8); text-align: left; }
+.wall-title { margin: 0 0 var(--sp-6); font-size: var(--fs-display); font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-8); }
+/* What a new one can start from stands on the same columns as the files. */
+.wall .starts { width: auto; margin: 0; }
+.wall .starts-label { text-align: left; }
+.wall .starts-row { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); justify-content: start; }
+.wall .starts-item { text-align: left; font-size: var(--fs-md); }
+.wall .starts-item-face { aspect-ratio: 16 / 9; border-radius: var(--radius-panel); }
+.wall-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.wall-tile:focus-visible { outline: none; }
+.wall-cover { display: grid; align-items: center; aspect-ratio: 16 / 9; margin-bottom: var(--sp-2); overflow: hidden; border-radius: var(--radius-panel); background: var(--soft); box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-1, 0 0 0 transparent); container-type: inline-size; transition: box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.wall-cover[data-new] { justify-items: center; background: color-mix(in srgb, var(--app-tile) 12%, var(--bg)); box-shadow: none; color: var(--app-tile); }
+.wall-cover[data-new] svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.wall-tile:hover .wall-cover { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-2); transform: translateY(-2px); }
+.wall-tile:is(:focus-visible, [aria-current]) .wall-cover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--app-tile); }
+.wall-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.wall-tile-when { color: var(--muted); font-size: var(--fs-sm); }
+
+/* A picture drawn from the file. A design and a part stand whole on the tile; a board is on its own white paper; a
+   scene fills it. Until there is one, the app's own sign, faintly. */
+:is(.wall-cover, .row-cover) > img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.wall-cover[data-kind] { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.wall-cover:is([data-kind="designs"], [data-kind="cad"])[data-drawn] { padding: var(--sp-3); }
+:is(.wall-cover, .row-cover)[data-kind="boards"][data-drawn] { background: #fff; }
+:is(.wall-cover, .row-cover)[data-kind="scene"] > img { object-fit: cover; }
+.wall-cover[data-kind]:not([data-drawn]) { place-items: center; }
+.wall-cover[data-kind] > svg { width: 28px; height: 28px; color: var(--muted); opacity: 0.5; }
+.row-cover { display: grid; flex: none; place-items: center; width: 32px; height: 24px; overflow: hidden; border-radius: var(--radius-small); background: var(--soft); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.row-cover > svg { width: 14px; height: 14px; color: var(--muted); }

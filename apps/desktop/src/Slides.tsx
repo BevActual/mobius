@@ -12,7 +12,7 @@ import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { Starts, type Start } from './StartChoices';
-import { relativeTime } from './relative-time';
+import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
@@ -133,8 +133,6 @@ function SlideGlow({ slide }: { slide: Slide }) {
   return <span className="slide-glow" aria-hidden="true" data-style={slide.style} style={backdrop ? { ...theme, backgroundImage: `url("${backdrop}")` } : theme} />;
 }
 
-/** How many decks the wall shows before the list on the left has to do. */
-const WALL_DECKS = 11;
 /** A deck's first slide as its cover, read once it is on the page. */
 function DeckCover({ path, modified }: { path: string; modified: number }) {
   const [text, setText] = useState<string | null>(null);
@@ -144,34 +142,9 @@ function DeckCover({ path, modified }: { path: string; modified: number }) {
     return () => { live = false; };
   }, [path, modified]);
   const first = text === null ? undefined : parseDeck(text)[0];
-  if (text === null || !first) return <span className="deck-cover" />;
-  return <span className="deck-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
+  if (text === null || !first) return <span className="wall-cover" />;
+  return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
 }
-/** The decks there are, each by its first slide, newest first, and what a new one can start from. */
-function DeckWall({ slides, onNew, onOpen, starts }: { slides: NotesState; onNew: () => void; onOpen: (deck: { path: string; title: string }) => void; starts: readonly Start[] }) {
-  const now = Date.now();
-  const decks = slides.notebooks.flatMap((n) => n.pages).sort((a, b) => b.modified - a.modified).slice(0, WALL_DECKS);
-  return (
-    <div className="deck-wall">
-      <h2 className="deck-wall-title">Your decks</h2>
-      <div className="deck-wall-grid" role="group" aria-label="Your decks">
-        <button type="button" className="deck-tile" onClick={onNew}>
-          <span className="deck-cover" data-new="true"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></span>
-          <span className="deck-tile-name">New deck</span>
-        </button>
-        {decks.map((d) => (
-          <button key={d.path} type="button" className="deck-tile" aria-current={d.path === slides.page?.path ? 'page' : undefined} onClick={() => onOpen(d)}>
-            <DeckCover path={d.path} modified={d.modified} />
-            <span className="deck-tile-name">{d.title}</span>
-            <span className="deck-tile-when">{`Edited ${relativeTime(d.modified, Math.max(now, d.modified)).replace(/^(Just|Yesterday)/, (w) => w.toLowerCase())}`}</span>
-          </button>
-        ))}
-      </div>
-      <Starts starts={starts} label="Or start from" />
-    </div>
-  );
-}
-
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
 function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode; /** Play, on a slide that builds: how many bullets are in so far (the rest keep their place, unseen). */ upTo?: number }) {
   const src = usePicture(slide.picture);
@@ -1185,7 +1158,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return (
       <PanelLayout app="slides" panels={deck.page ? slidesPanels.filter((p) => !NOTES_PANEL.includes(p)) : listPanels}>
         <section className="slides-page empty" data-wall={made || undefined} aria-label="Deck">
-          {made ? <DeckWall slides={deck} onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} />
+          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} />} />
             : <EmptyState app="slides" label="No deck open" title="No decks yet" line="Start a new one." action={{ label: 'New deck', run: startNew }} starts={starts} />}
         </section>
       </PanelLayout>
