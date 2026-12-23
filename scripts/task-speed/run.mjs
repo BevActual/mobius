@@ -9,7 +9,6 @@
 //     --data <folder>       a test copy's data folder, made by this script (default <temp>/mobius-task-speed); kept
 //                           between runs so a model chosen once with --setup stays chosen
 //     --setup               open the test copy's window and wait for it to close: choose the model there once
-//     --engine webview|cef  what draws the test copy's window (default webview)
 //     --claude <path>       the Claude Code program the test copy may use (it uses none otherwise)
 //     --agent-url <url>     an OpenAI-style server for the model, e.g. a local llama-server (http://127.0.0.1:8080/v1)
 //     --agent-model <name>  its model name
@@ -40,7 +39,7 @@ const root = path.resolve(import.meta.dirname, '..', '..');
 const MARK = '.task-speed-data';
 
 function options(argv) {
-  const o = { engine: 'webview', repeat: 1, timeout: 120 };
+  const o = { repeat: 1, timeout: 120 };
   const flags = new Set(['bridge', 'setup', 'extra', 'only-needed-tools', 'one-chat']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -127,12 +126,9 @@ async function startShell(o, data) {
   const release = path.join(root, 'target', 'release', exeName('mobius-shell'));
   const exe = path.resolve(o.exe ?? (fs.existsSync(release) ? release : path.join(root, 'target', 'debug', exeName('mobius-shell'))));
   const port = await freePort();
-  const cef = o.engine === 'cef';
   const env = {
     ...testEnv(o, data),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-    WEBVIEW2_USER_DATA_FOLDER: path.join(data, 'webview'),
-    ...(cef ? { MOBIUS_UI_ENGINE: 'cef', MOBIUS_REMOTE_DEBUGGING_PORT: String(port) } : { MOBIUS_UI_ENGINE: 'webview' }),
+    MOBIUS_REMOTE_DEBUGGING_PORT: String(port),
     ...(o.setup ? {} : { MOBIUS_HIDE_WINDOW: '1' }),
   };
   const child = spawn(exe, [], { env, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -145,10 +141,8 @@ async function startShell(o, data) {
   let browser = null;
   for (const until = Date.now() + 30_000; Date.now() < until && !browser;) {
     await sleep(200);
-    if (cef) {
-      const open = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
-      if (!open.some((p) => p.url.includes('tauri.localhost'))) continue;
-    }
+    const open = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => []);
+    if (!open.some((p) => p.url.includes('tauri.localhost'))) continue;
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
   }
   if (!browser) { child.kill(); throw new Error(`the test copy (${exe}) did not start`); }
@@ -238,7 +232,7 @@ async function main() {
     const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : !t.extra || o.extra));
     if (!tasks.length) throw new Error('no tasks to run');
     const model = o.model ?? settings.model;
-    console.log(`task speed: ${tasks.length} tasks, model ${model}, ${o.bridge ? 'dev bridge' : `${o.engine} window`}, data ${data}`);
+    console.log(`task speed: ${tasks.length} tasks, model ${model}, ${o.bridge ? 'dev bridge' : 'window'}, data ${data}`);
     const shared = `c-${crypto.randomUUID()}`;
     // One turn before the clock: the model's program and connection are warm, as they are for someone using Mobius.
     await runOnce(app, o, data, { id: 'warm-up', apps: [], say: 'Reply with the single word: ready.', seed() {}, check: () => ({ ok: true }) }, o['one-chat'] ? shared : `c-${crypto.randomUUID()}`);
@@ -262,7 +256,7 @@ async function main() {
     const score = Math.round(results.reduce((a, r) => a + r.score, 0) / results.length);
     const out = {
       suite: 'task-speed', version: 1, when: new Date().toISOString(), model, release: o.release ?? null, variant: o.variant ?? null,
-      window: o.bridge ? 'dev-bridge' : o.engine, only_needed_tools: !!o['only-needed-tools'], one_chat: !!o['one-chat'], repeat: o.repeat,
+      window: o.bridge ? 'dev-bridge' : 'chromium', only_needed_tools: !!o['only-needed-tools'], one_chat: !!o['one-chat'], repeat: o.repeat,
       speed_score: score, right: results.filter((r) => r.ok).length, tasks: results,
     };
     const file = path.resolve(o.out ?? path.join(data, `task-speed-${o.release ?? new Date().toISOString().slice(0, 10)}${o.variant ? `-${o.variant}` : ''}.json`));

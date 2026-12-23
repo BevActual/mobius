@@ -130,7 +130,7 @@ pub const CHROMIUM_LOG: &str = "chrome_debug.log";
 pub const CHROMIUM_LOG_BEFORE: &str = "chrome_debug.prev.log";
 
 /// Moves the last start's Chromium log aside (over the one before) and gives where this start's goes.
-#[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn keep_previous_log(profile: &Path) -> PathBuf {
     let log = profile.join(CHROMIUM_LOG);
     if log.is_file() {

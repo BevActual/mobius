@@ -65,7 +65,7 @@ node scripts/task-speed/compare.mjs <results.json> [more results.json ...]
   the model once with `--setup` (opens the test copy's window; close it when done). It uses his Claude plan, so each
   run needs his own yes in the Launch thread.
 
-Options: `--exe` (the program, default `target/release/mobius-shell`), `--engine webview|cef`, `--bridge` (the dev
+Options: `--exe` (the program, default `target/release/mobius-shell`), `--bridge` (the dev
 bridge, no window; how the suite is checked in the cloud), `--only <ids>`, `--extra` (the web task), `--repeat <n>`
 (median of n runs; use 3 for A/Bs), `--timeout <s>`, `--out <file>`. Results go to `task-speed-<release>[-<variant>].json`
 in the data folder, with every message, call and result of each wrong run under `wrong`; save them in `mobius-moments\scratch\task-speed\` on the PC next to the bench results.

@@ -324,7 +324,6 @@ impl Browser {
             let front = s.tabs.iter().take_while(|t| t.pinned).count();
             s.tabs.insert(front, tab);
         }
-        self.engine.set_pinned(id, pinned);
         self.publish();
     }
 
@@ -763,16 +762,10 @@ impl Browser {
         lock(&self.state).peek.as_ref().is_some_and(|p| p.id == id)
     }
 
-    /// Whether a page's own move to `url` should open in a peek instead: a link that leaves a pinned tab's site, as
-    /// Arc does. Not while the page is still loading (a redirect) unless the engine knows it was a click, not where the
-    /// shell sent it, and not when the engine knows it was no click (`clicked` false). The caller opens the peek and stops the tab's own navigation.
-    #[must_use]
-    pub fn peeks_link(&self, id: &str, url: &str, clicked: Option<bool>) -> bool {
-        self.peek_refusal(id, url, clicked).is_none()
-    }
-
-    /// Why a page's own move to `url` does not open in a peek (`None` when it does): for the shell's log, where a
-    /// pinned tab's link to another site went into the tab instead.
+    /// Whether a page's own move to `url` should open in a peek instead (`None`): a link that leaves a pinned tab's site,
+    /// as Arc does. Otherwise why not, for the shell's log. Not while the page is still loading (a redirect) unless the
+    /// engine knows it was a click, not where the shell sent it, and not when the engine knows it was no click
+    /// (`clicked` false). The caller opens the peek and stops the tab's own navigation.
     #[must_use]
     pub fn peek_refusal(&self, id: &str, url: &str, clicked: Option<bool>) -> Option<&'static str> {
         if !is_web_url(url) {
@@ -798,24 +791,6 @@ impl Browser {
             return Some("the shell sent the tab there");
         }
         None
-    }
-
-    /// A link clicked in a pinned tab, caught by the page before it sent anything: one that leaves the tab's site opens
-    /// in a peek, and any other loads in the tab as the click would have.
-    pub fn link_clicked(&self, id: &str, url: &str) {
-        if !is_web_url(url) {
-            return;
-        }
-        let leaves = {
-            let s = lock(&self.state);
-            let Some(tab) = s.tabs.iter().find(|t| t.id == id) else { return };
-            tab.pinned && is_web_url(&tab.url) && host_of(&tab.url) != host_of(url)
-        };
-        if leaves {
-            self.peek(Some(url));
-        } else {
-            self.navigate(id, url);
-        }
     }
 
     pub fn found(&self, id: &str, active: u64, matches: u64) {
@@ -1254,45 +1229,25 @@ mod tests {
     }
 
     #[test]
-    fn a_caught_click_in_a_pinned_tab_peeks_without_the_tab_loading_anything() {
-        let (b, engine, _, _) = browser();
-        b.open(Some("mail.example"));
-        b.navigated("tab-1", "https://mail.example/inbox", false, false);
-        b.pin("tab-1", true);
-        assert!(engine.calls().contains(&"pin tab-1 true".to_owned()), "the page is told it is pinned");
-        // Still loading (a picture, say): a real click peeks all the same.
-        b.link_clicked("tab-1", "https://news.example/story");
-        assert_eq!(b.state()["peek"]["url"], json!("https://news.example/story"));
-        assert!(!engine.calls().iter().any(|c| c.starts_with("navigate tab-1")), "the tab sends nothing");
-        b.peek(None);
-        b.link_clicked("tab-1", "https://www.mail.example/sent");
-        assert_eq!(b.state()["peek"], Value::Null, "the same site loads in the tab");
-        assert!(engine.calls().contains(&"navigate tab-1 https://www.mail.example/sent".to_owned()));
-        b.link_clicked("tab-1", "javascript:alert(1)");
-        assert!(!engine.calls().iter().any(|c| c.contains("javascript")));
-        b.pin("tab-1", false);
-        assert!(engine.calls().contains(&"pin tab-1 false".to_owned()));
-    }
-
-    #[test]
     fn a_link_that_leaves_a_pinned_tabs_site_peeks_and_nothing_else_does() {
         let (b, _, _, _) = browser();
+        let peeks = |url: &str, clicked| b.peek_refusal("tab-1", url, clicked).is_none();
         b.open(Some("mail.example"));
         b.navigated("tab-1", "https://mail.example/inbox", false, false);
         b.finished("tab-1");
-        assert!(!b.peeks_link("tab-1", "https://news.example/", None), "not a pinned tab");
+        assert!(!peeks("https://news.example/", None), "not a pinned tab");
         b.pin("tab-1", true);
-        assert!(b.peeks_link("tab-1", "https://news.example/", None));
-        assert!(b.peeks_link("tab-1", "https://news.example/", Some(true)));
-        assert!(!b.peeks_link("tab-1", "https://news.example/", Some(false)), "the engine knows it was no click");
-        assert!(!b.peeks_link("tab-1", "https://www.mail.example/sent", None), "the same site");
-        assert!(!b.peeks_link("tab-1", "javascript:alert(1)", None));
+        assert!(peeks("https://news.example/", None));
+        assert!(peeks("https://news.example/", Some(true)));
+        assert!(!peeks("https://news.example/", Some(false)), "the engine knows it was no click");
+        assert!(!peeks("https://www.mail.example/sent", None), "the same site");
+        assert!(!peeks("javascript:alert(1)", None));
         assert_eq!(b.navigate("tab-1", "news.example"), "navigated");
-        assert!(!b.peeks_link("tab-1", "https://news.example/", None), "where the shell sent it");
+        assert!(!peeks("https://news.example/", None), "where the shell sent it");
         b.navigated("tab-1", "https://news.example/", true, false);
         b.loading("tab-1", true);
-        assert!(!b.peeks_link("tab-1", "https://login.example/", None), "a redirect while loading");
-        assert!(b.peeks_link("tab-1", "https://login.example/", Some(true)), "a click while the page still loads");
+        assert!(!peeks("https://login.example/", None), "a redirect while loading");
+        assert!(peeks("https://login.example/", Some(true)), "a click while the page still loads");
     }
 
     #[test]

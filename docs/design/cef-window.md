@@ -1,18 +1,24 @@
 # Mobius's own window on CEF
 
-Status: on by default on Windows since the trial below, with WebView2 as the fallback
-([ADR 0009](../adr/0009-chromium-draws-the-window.md)).
+Status: how every Mobius window is drawn on Windows. On by default since 0.1.38, and the only way since 0.1.45, when
+WebView2 was removed ([ADR 0009](../adr/0009-chromium-draws-the-window.md)). The measurements below, against WebView2, are
+why.
 
-Andrew, 2026-12-19: "Lets get everything on cef". Browser tabs already run on CEF. The trial put Mobius's own
-window (the interface) on the same Chromium, off by default at first: a person picks it in Settings › General › Window engine
-(`crates/mobius-shell/src/ui_engine.rs`), and `MOBIUS_UI_ENGINE=cef` forces it for tests. Launch then measures it
-on Andrew's PC against WebView2 (start time, idle memory against about 730 MB, typing latency, windows, drag and drop,
-the screen reader) before it becomes the default. WebView2 stays as the fallback for a few releases.
+Andrew, 2026-12-19: "Lets get everything on cef".
+
+## When Chromium can't start
+
+`crates/mobius-shell/src/chromium_start.rs`. A damaged part of Chromium can end the whole program as it starts, so each
+start is counted in the profile (`chromium-starts`) until the window's page makes its first call. After two in a row that
+never got there, the next start shows a Windows message before it touches Chromium. A failure Mobius can see shows it at
+once. The message looks for a newer version first and offers to install it, to try again, or to quit. Another version of
+Mobius starts its count afresh. To see the message, put a file named `chromium` where the profile's `chromium` folder
+should be.
 
 ## What does what
 
 - **Transport (both engines).** `apps/desktop/src/bridge/transport.ts` gives tauri.ts `invoke` and `listen`. In the
-  system web view those are Tauri's own. When the page was served with `window.__MOBIUS_CEF__` (a key made for that window), a call is a
+  system web view (macOS and Linux) those are Tauri's own. When the page was served with `window.__MOBIUS_CEF__` (a key made for that window), a call is a
   `POST <origin>/__ipc/<command>` carrying that key in `mobius-door`, and one without it is refused, so a page framed
   in the window cannot call Rust: a JSON body, or raw bytes for `mp4_part` with its `mobius-*` headers. The answer is
   JSON (200 for the value, 4xx for the error value, which the transport rejects with, as Tauri does) or
@@ -29,13 +35,13 @@ the screen reader) before it becomes the default. WebView2 stays as the fallback
     Content-Security-Policy. The first script is let in by a number used once.
   - `sink(script)` is the engine's: it runs the script in the window's page.
 - **`crates/mobius-shell/src/surface.rs`.** What the rest of the shell asks of a window's interface (fit, zoom, focus,
-  theme, print to PDF), whichever engine draws it. If Chromium cannot start, the system web view draws the window.
+  theme, print to PDF), whichever engine draws it: Chromium on Windows, the system web view on macOS and Linux.
 - **`crates/mobius-shell/src/cef_engine/chromium/interface.rs` (Windows).** Each Mobius window (the main one, work
   windows, Little Mobius, the launcher, the Live bar) gets an Alloy-style CEF page as a child window filling it, under
   the Browser's pages.
   - The interface has a Chromium profile of its own, beside the one web pages use. Only that profile answers
     `http://tauri.localhost` (the files and `/__ipc/`) and `http://media.localhost` (Video's clips). These are the
-    addresses WebView2 uses, so nothing in the interface depends on the engine, and no scheme has to be registered in
+    addresses Tauri uses on Windows, so nothing in the interface depends on the engine, and no scheme has to be registered in
     every process. A web page asking for them gets nothing.
   - Its main page never goes anywhere else: a link to the web opens as a tab of the Browser.
   - Chromium draws with the graphics card when it draws the window, watched by `gpu_watch`.
@@ -75,13 +81,11 @@ With made-up data, on both engines:
 - Windows UI Automation, which Narrator reads, has the same named controls; none is without a name.
 - The release programs and the files the installer ships, run from a folder of their own.
 
-## Before it can be the default
+## Found on the way
 
 - Quitting with one of Chromium's own tooltips showing hung: the main thread slept while it waited for the pages to
   close, and closing one waits for an answer from the Mobius window. It answers now as it waits, and after 10 seconds
   Mobius ends without the engine whatever is stuck (`lib.rs`, `end_anyway`).
-- When Chromium itself ends the program as it starts (a missing `icudtl.dat`), three times in a row, the window falls
-  back (`ui_engine.rs`) and the Browser's tabs do too (`engine_starts.rs`).
 - In a window larger than the whole desktop the page stopped at about the desktop's size, Windows' limit for any window
   with a frame style. Chromium's windows no longer have that limit (`cef_engine.rs`, `any_size`).
 - Its page crashed once in the app tests, opening a project in Code, and not again in 213 repeats. The cause is not

@@ -31,7 +31,7 @@ public static class Pointer{
 
 test('Mobius ends when it quits with one of Chromium\'s own tooltips showing', async () => {
   const fixture = await startFixture();
-  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_UI_ENGINE: 'cef', MOBIUS_HIDE_WINDOW: '0' } });
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
   let ended = false;
   try {
     // A text field keeps the system's tooltip (ui/Tooltip.tsx draws the others).
