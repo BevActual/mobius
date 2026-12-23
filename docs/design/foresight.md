@@ -39,7 +39,7 @@ tile, the thing, why it is there, and **Edit, Discard, Keep** in that order. Kee
 | Read | `foresight-work.ts` | A small model reads each email left, one at a time. The sentence it points at must be in the email, or it is dropped. |
 | Write | `foresight-work.ts` | The best few are written from the thing itself, the person's own notes, documents and tasks, and for a meeting recent mail with the people in it. |
 | Check | `foresight-work.ts` | Links, places left to fill in, and numbers that are nowhere in what the writer was given turn it away. |
-| Show | `Foresight.tsx` | Held in the window's own storage (`foresight.ts`) until kept (`foresight-keep.ts`). |
+| Show | `ForesightHome.tsx` | Held in the window's own storage (`foresight.ts`) until kept (`foresight-keep.ts`). |
 
 It looks the first time each morning from 5 o'clock, at most every 15 minutes when new mail comes, and when Look now is
 pressed. Only the main window looks, and only while Mobius is open. When the day's number is ready, no model is asked.

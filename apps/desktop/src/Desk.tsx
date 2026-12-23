@@ -16,7 +16,7 @@ import { ABILITY_MIN_STEPS } from './ability-offer';
 import { BRIEF_TITLE, briefLines } from './brief';
 import { useSpeech } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS } from './ui/Listen';
-import { Foresight, type ForesightOnHome } from './Foresight';
+import { Foresight, type ForesightOnHome } from './ForesightHome';
 import { useForesightState } from './foresight';
 import { LATER, laterUntil, sortInbox, trimKept, type InboxItem, type InboxKept } from './inbox';
 import { Menu } from './ui';
@@ -73,7 +73,7 @@ interface Props {
   inbox?: { items: readonly InboxItem[]; onOpen: (item: InboxItem) => void; onDone: (item: InboxItem) => Promise<boolean> };
   /** Work handed to Mobius in the background that has finished: Open goes to its chat, Keep all keeps what it changed. */
   background?: { items: readonly BackgroundDone[]; /** The agent that did a run, when it is one of the person's own rather than Mobius. */ by?: (run: BackgroundDone) => string | undefined; /** Save a job that took several steps as an Ability (ability-offer.ts). */ onSaveAbility?: (run: BackgroundDone) => void; onOpen: (run: BackgroundDone) => void; onKeep: (run: BackgroundDone) => void; onDone: (run: BackgroundDone) => void; /** A run with a review of its own (a code task: Commit, Open a PR, Fix CI): its words and buttons, in place of Keep all and Done. */ review?: (run: BackgroundDone) => { text: string; acts: ReactNode } | null };
-  /** What Mobius got ready before being asked (Foresight.tsx), right under the greeting. */
+  /** What Mobius got ready before being asked (ForesightHome.tsx), right under the greeting. */
   foresight?: ForesightOnHome;
   now?: Date;
 }

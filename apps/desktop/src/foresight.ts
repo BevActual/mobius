@@ -1,7 +1,7 @@
 /**
  * Mobius Foresight (docs/design/foresight.md): Mobius spots something worth doing, gets it ready, and shows it on Home
  * to edit, keep or discard. This file is what it holds: the things that are ready, what it has learned, and when it
- * last looked. foresight-find.ts finds what may be worth it, foresight-work.ts gets it ready, Foresight.tsx shows it.
+ * last looked. foresight-find.ts finds what may be worth it, foresight-work.ts gets it ready, ForesightHome.tsx shows it.
  *
  * All of it is kept on this computer. Nothing here sends, pays or deletes, and nothing ready is anywhere else in
  * Mobius until the person keeps it.
