@@ -66,7 +66,7 @@ Panels on the frame turns the gaps off for more room.
 +---------+------------------------------------------+------+--------+
 ```
 
-The top bar is changing from two rows to one, an app at a time: Home, Docs, Mail, Files and Messages have
+The top bar is changing from two rows to one, an app at a time: most apps have
 [the new look](#the-new-look) and its one row. The drawing above and the two rows below are for the apps still on tabs.
 
 - **Title row:** the app icon (the open app's icon, a dot while something waits anywhere; it opens the command
@@ -176,10 +176,10 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Home, Docs, Mail, Files, Messages and the Browser with its Reader have it, on from the start.** View › New look turns it off. For these apps
-the rules here replace "two rows" and "Toolbars and tabs". Every other app is still on tabs, and split view shows two rows
-whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
-the list above in the same change.
+good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board, the Store and
+the Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
+tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
+it off the list above in the same change.
 
 Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
 It is neutral gray, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,

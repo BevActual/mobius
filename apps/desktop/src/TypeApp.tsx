@@ -12,7 +12,10 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
-import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, barIcon, Button, Dialog, OneBarEnd, OneBarTools, OneTool, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from './ui';
+
+const SELECT = barIcon('M5 3.500 15 9l-4.500 1.200L13 15.500l-1.800.8-2.400-5.200L5 14z');
+const PEN = barIcon('m4 16 1.200-5L11.500 4.500l4 4L9 14.800zM4 16l4.500-4.500');
 import {
   ACCENTED, accentPlan, correctDirections, decompose, familyOf, glyphFor, hasOutline, layoutLine, makeAccented, MARKS, nameFor, nameOk, onCurve, outlineOf, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
   type Contour, type Face, type Glyph, type Pt,
@@ -57,6 +60,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => parseFace(notes.text), [notes.text]);
   const face = 'face' in parsed ? parsed.face : null;
+  const one = useOneBar();
   const [view, setView] = useState<View>('glyphs');
   const [tool, setTool] = useState<Tool>('select');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -186,14 +190,17 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   };
   const tidy = () => { if (glyph) setGlyph(glyph.name, { ...glyph, contours: correctDirections(glyph.contours) }); };
 
+  const saves: MenuEntry[] = [
+    { label: 'Install font', run: () => { void installFont(); } },
+    { label: 'Export font (.ttf)', run: () => { void exportFont('ttf'); }, separated: true },
+    { label: 'Export font (.otf)', run: () => { void exportFont('otf'); } },
+    { label: 'Export UFO', run: () => { void exportUfo(); } },
+  ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Type with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Add glyphs…', run: () => setAdding(true), separated: !!onAsk },
     { label: 'Accented letters…', run: () => setAccenting(true) },
-    { label: 'Install font', run: () => { void installFont(); }, separated: true },
-    { label: 'Export font (.ttf)', run: () => { void exportFont('ttf'); } },
-    { label: 'Export font (.otf)', run: () => { void exportFont('otf'); } },
-    { label: 'Export UFO', run: () => { void exportUfo(); } },
+    ...saves.map((m, i) => ({ ...m, separated: i === 0 })),
     { label: 'Bring in a UFO…', run: () => { void bringIn(); } },
     ...(glyph ? [
       { label: 'Correct path directions', run: tidy, separated: true },
@@ -204,6 +211,17 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   return (
     <section className="type-view" aria-label={`Type: ${notes.page.title}`}>
       <ToolbarUndoFrom undo={undo} redo={redo} />
+      {one && <>
+        <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
+          modes={{ label: 'Show', now: view, choose: (v) => setView(v as View), items: [{ id: 'glyphs', label: 'Glyphs' }, { id: 'kerning', label: 'Kerning' }, { id: 'info', label: 'Info' }] }}
+          groups={view === 'glyphs' ? [[
+            { label: 'Select', title: 'Choose and move points', icon: SELECT, pressed: tool === 'select', run: () => setTool('select') },
+            { label: 'Pen', title: 'Draw an outline, point by point', icon: PEN, pressed: tool === 'pen', run: () => setTool('pen') },
+          ]] : []}
+          name={menu.filter((m) => m.label !== 'Add glyphs…')} />
+        <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: install the font, or export it', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
+      </>}
+      {!one && <>
       <ToolbarControls label="Add">
         <button type="button" className="strip-btn bar-tool-btn" title="Add glyphs for the characters you type" onClick={() => setAdding(true)}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Glyph</span>
@@ -223,6 +241,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
         <button type="button" className="strip-btn bar-text-btn" title="Mobius draws glyphs in your style, or kerns pairs" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Type" entries={menu} />
+      </>}
 
       <div className="type-main">
         {view === 'glyphs' ? (
