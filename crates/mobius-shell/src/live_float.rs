@@ -6,7 +6,7 @@
 //! window, which only draws it. What is pressed on the bar (`act`) goes back to the main window.
 //!
 //! When nothing has happened for a while the main window says the bar rests, and it shrinks to the mark alone at the
-//! right edge of the screen. While a program is full screen (a film, a game, a slideshow) it is put out of the way,
+//! right side of the screen. While a program is full screen (a film, a game, a slideshow) it is put out of the way,
 //! unless something waits on the person.
 //!
 //! Pressing the mark opens the card: Little Mobius, beside the program the person is in, with the conversation, its
@@ -48,9 +48,12 @@ const ACTIONS: [&str; 16] = [
     "mute",
     "voice",
 ];
-/// The mark at rest: a small tab at the right edge of the screen.
-const MARK_WIDTH: f64 = 46.0;
-const MARK_HEIGHT: f64 = 52.0;
+/// The mark at rest: a small round button near the right edge of the screen, this far across and this far off the edge.
+const MARK: f64 = 50.0;
+const MARK_GAP: f64 = 10.0;
+/// The bar's corners, as its page draws them (`.live-bar` in live.css): half its height, so its ends are round, and no
+/// rounder than this when it is taller.
+const CORNER: f64 = 26.0;
 /// How often a full-screen program is looked for while the bar is up.
 const LOOK_EVERY: Duration = Duration::from_millis(800);
 
@@ -59,7 +62,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(800);
 enum Shape {
     /// Across the top, centred, this wide and tall.
     Bar(f64, f64),
-    /// The mark alone, at the right edge.
+    /// The mark alone, near the right edge.
     Mark,
 }
 
@@ -174,19 +177,19 @@ static PLACED: Mutex<Option<(Screen, Shape)>> = Mutex::new(None);
 
 /// The window's size and top-left corner, in the screen's own physical pixels, so a screen with another scale than the
 /// last one gets the bar at its own size: across the top, clear of the edge, where a call's bar sits; or at rest, the
-/// mark alone at the right edge, a third of the way down.
+/// mark alone near the right edge, a third of the way down.
 fn frame(screen: Screen, shape: Shape) -> ((u32, u32), (i32, i32)) {
     let px = |logical: f64| (logical * screen.scale).round() as i32;
     let (width, height) = match shape {
         Shape::Bar(width, height) => (px(width), px(height)),
-        Shape::Mark => (px(MARK_WIDTH), px(MARK_HEIGHT)),
+        Shape::Mark => (px(MARK), px(MARK)),
     };
     let across = i32::try_from(screen.width).unwrap_or(i32::MAX);
     let down = i32::try_from(screen.height).unwrap_or(i32::MAX);
     let width = width.min(across);
     let at = match shape {
         Shape::Bar(..) => (screen.left + (across - width) / 2, screen.top + px(12.0)),
-        Shape::Mark => (screen.left + across - width, screen.top + down / 3),
+        Shape::Mark => (screen.left + across - width - px(MARK_GAP), screen.top + down / 3),
     };
     ((u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0)), at)
 }
@@ -232,6 +235,33 @@ fn front_program_centre() -> Option<(f64, f64)> {
     }
 }
 
+/// How round the window's corners are for a window of this size, in the same pixels: the mark is a circle, the bar has
+/// round ends.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn corner(scale: f64, shape: Shape, (width, height): (u32, u32)) -> i32 {
+    let half = i32::try_from(width.min(height) / 2).unwrap_or(0);
+    match shape {
+        Shape::Mark => half,
+        Shape::Bar(..) => half.min((CORNER * scale).round() as i32),
+    }
+}
+
+/// Cuts the window to its rounded shape: what is outside it is not Mobius's, to see or to press. Only on Windows; on
+/// other systems the window keeps the shape the system gives it.
+#[cfg(windows)]
+fn round_off(window: &Window, (width, height): (u32, u32), corner: i32) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+    let Ok(handle) = window.hwnd() else { return };
+    let (Ok(width), Ok(height)) = (i32::try_from(width), i32::try_from(height)) else { return };
+    // SAFETY: plain GDI on Mobius's own window; the system owns the region once it is set. A region leaves out its last
+    // row and column, so it is made one larger.
+    unsafe {
+        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, corner * 2, corner * 2);
+        let _ = SetWindowRgn(HWND(handle.0 as _), Some(region), true);
+    }
+}
+
 /// Puts the bar on the screen the person is working on, sized for what it shows.
 fn place(app: &AppHandle, window: &Window, shape: Shape) {
     let Some(screen) = work_monitor(app).map(|m| Screen::of(&m)) else { return };
@@ -240,6 +270,8 @@ fn place(app: &AppHandle, window: &Window, shape: Shape) {
     // the system as it arrives.
     let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    #[cfg(windows)]
+    round_off(window, (width, height), corner(screen.scale, shape, (width, height)));
     *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((screen, shape));
 }
 
@@ -496,10 +528,19 @@ mod tests {
         // A second screen to the left, at 150%: twice the pixels across, the bar 1.5 times as many.
         let sharp = Screen { left: -3840, top: 0, width: 3840, height: 2100, scale: 1.5 };
         assert_eq!(frame(sharp, Shape::Bar(600.0, 76.0)), ((900, 114), (-3840 + 1470, 18)));
-        assert_eq!(frame(sharp, Shape::Mark), ((69, 78), (-69, 700)));
+        assert_eq!(frame(sharp, Shape::Mark), ((75, 75), (-75 - 15, 700)));
         // Never wider than a small screen.
         let tiny = Screen { left: 0, top: 0, width: 500, height: 400, scale: 1.0 };
         assert_eq!(frame(tiny, Shape::Bar(600.0, 76.0)).0, (500, 76));
+    }
+
+    #[test]
+    fn its_ends_are_round_and_a_taller_one_has_the_same_corners() {
+        use super::{Shape, corner};
+        assert_eq!(corner(1.0, Shape::Mark, (50, 50)), 25);
+        assert_eq!(corner(1.0, Shape::Bar(232.0, 52.0), (232, 52)), 26);
+        assert_eq!(corner(1.0, Shape::Bar(420.0, 240.0), (420, 240)), 26);
+        assert_eq!(corner(1.5, Shape::Bar(420.0, 240.0), (630, 360)), 39);
     }
 
     #[test]

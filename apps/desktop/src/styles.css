@@ -170,15 +170,19 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .work-now-more { padding-left: calc(var(--sp-2) + 2ch); font-style: normal; }
 @media (prefers-reduced-motion: reduce) { .msg.assistant[data-streaming="true"]::after { animation: none; } }
 
-/* The Mobius mark: ink at rest, like any glyph. While Mobius works (and wherever a mark is `turning`) it goes round the
-   colours: each band a third of the way round from the last and all three moving together, so the colour travels the
-   loop. Its own smooth trip, as it is small; the rest of the page follows the stepped one on :root (tokens.css). */
+/* The Mobius mark: ink at rest, like any glyph. While Mobius works (and wherever a mark is `turning`) each band has the
+   app icon's color at its place, and one light goes from band to band. The shape and the colors stay where they are, as
+   in the larger living mark (ui/trefoilFluid.ts). */
 .mobius-mark { flex: none; display: block; color: var(--mobius); }
-:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning] { animation: mobius-hue var(--dur-hue-mark) linear infinite; }
-:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band { fill: oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) var(--mobius-hue)); transition: fill var(--dur-med) var(--ease); }
-:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band[data-band="2"] { fill: oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) calc(var(--mobius-hue) + 120deg)); }
-:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band[data-band="3"] { fill: oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) calc(var(--mobius-hue) + 240deg)); }
-@media (prefers-reduced-motion: reduce) { :is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) { animation: none; } }
+.mark-band[data-band="1"] { --band-hue: 305deg; }
+.mark-band[data-band="2"] { --band-hue: 60deg; }
+.mark-band[data-band="3"] { --band-hue: 215deg; }
+@keyframes mark-light { 0%, 60%, 100% { opacity: 0.7; } 25% { opacity: 1; } }
+:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band { fill: oklch(var(--mobius-l) calc(var(--mobius-c) + 0.03) var(--band-hue)); transition: fill var(--dur-med) var(--ease); animation: mark-light calc(var(--dur-hue-mark) / 3) var(--ease) infinite; }
+/* The light reaches the top band first, then the right one, then the left, as it travels the loop. */
+:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band[data-band="1"] { animation-delay: calc(var(--dur-hue-mark) / 9); }
+:is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band[data-band="3"] { animation-delay: calc(var(--dur-hue-mark) / 4.5); }
+@media (prefers-reduced-motion: reduce) { :is(:root[data-mobius-working] .mobius-mark, .mobius-mark[data-turning]) .mark-band { animation: none; } }
 .empty-mark { color: var(--mobius); margin: 0 auto 12px; }
 .chat-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--mobius); }
 .chat-brand .chat-title { color: var(--ink); }

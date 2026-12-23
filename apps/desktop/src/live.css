@@ -94,7 +94,9 @@
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
 .live-window .live-bar { position: relative; left: auto; bottom: auto; transform: none; max-width: 600px; }
 :is(.live-window, .mini-live) .live-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
-.live-window .live-bar[data-asking] { width: 420px; }
+.live-window .live-bar[data-asking] { width: 420px; border-radius: 26px; }
+/* No shadow can fall outside that window, so a thin line keeps its edge clear over any program. */
+.live-window .live-glass, .live-window .live-mark { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 /* At rest: the mark alone, a round button at the edge of the screen. */
 .live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 50%; background: var(--raised); cursor: pointer; }
 .live-window .live-mark:hover, .live-window .live-mark:focus-visible { background: var(--soft); }
