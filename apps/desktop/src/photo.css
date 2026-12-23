@@ -541,6 +541,6 @@
 .app[data-one] .stage .photo-page:has(.photo-stage) :is(.photo-over, .photo-info) { --muted: color-mix(in srgb, var(--ink) 72%, var(--photo-stage)); color: var(--muted); }
 .app[data-one] .stage .photo-page .photo-stage { padding-top: var(--sp-1); }
 .app[data-one] .stage .photo-page .photo-info { border-top: 0; background: none; }
-/* Double-clicking a photo opens it or zooms in; it never selects the pictures, which would wash them out. */
+/* Double-clicking around a photo opens it or zooms in; it never selects the pictures, which would wash them out. */
 :is(.photo-page .photo-grid, .photo-page .photo-stage, .photo-filmstrip) { user-select: none; }
 .photo-page .photo-stage :is(input, textarea) { user-select: text; }
