@@ -796,9 +796,14 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
   **Tidy up** lines them up in a grid.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
+- **Sketch it, and hold still.** With the pen, draw a rough box, oval or diamond and keep the pen still at the end: it
+  becomes the real shape. A line from one note to another becomes an arrow that stays joined to both, and a loop around
+  some notes a section that holds them. Let go without waiting and it stays as you drew it.
+- **Paste a list** from anywhere and each line is a note. A list with headings becomes a section for each heading, and
+  cells copied from a sheet a section for each column.
 - **On this board**, in the left panel, lists the board's sections and how much is in each. Click one to go to it.
 - **Add a layout…**, under the board's name, puts in a ready-made one: Kanban, retro, mind map and more.
-- Copy items between boards.
+- Copy items between boards, or into any other app as words.
 - **Vote** in the bar is dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are
   kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear
   votes starts again.
