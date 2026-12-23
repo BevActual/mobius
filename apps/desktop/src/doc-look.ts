@@ -14,7 +14,7 @@ export const DOC_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48
 export const DOC_COLOURS: { name: string; value: string }[] = [
   { name: 'Dark red', value: '#c00000' }, { name: 'Red', value: '#ff0000' }, { name: 'Orange', value: '#ffc000' }, { name: 'Yellow', value: '#ffff00' },
   { name: 'Light green', value: '#92d050' }, { name: 'Green', value: '#00b050' }, { name: 'Light blue', value: '#00b0f0' }, { name: 'Blue', value: '#0070c0' },
-  { name: 'Dark blue', value: '#002060' }, { name: 'Purple', value: '#7030a0' }, { name: 'Grey', value: '#7f7f7f' },
+  { name: 'Dark blue', value: '#002060' }, { name: 'Purple', value: '#7030a0' }, { name: 'Gray', value: '#7f7f7f' },
 ];
 
 export interface WordsLook { color?: string; font?: string; size?: number }

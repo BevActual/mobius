@@ -30,7 +30,6 @@ test.afterEach(async () => {
 
 test('an extension reaches a desktop app registered for Chrome or Chromium through native messaging', { tag: '@shell', annotation: { type: 'needs the shell', description: 'Chromium and its extensions' } }, async () => {
   test.skip(process.platform !== 'win32', 'hosts are found in the Windows registry');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view runs no Chrome extensions');
   fixture = await startFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-probe-'));
   const ext = path.join(dir, 'ext');

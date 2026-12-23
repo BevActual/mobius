@@ -123,7 +123,7 @@ These mostly restate the adopted theme. Rules 4 and 5 are new.
 
 1. The frame is neutral in every theme: the top bar, docks and panels carry no colour.
 2. Ink shows state. Selection is a grey fill, primary buttons are ink, and a waiting dot is ink.
-3. A dashed edge means Mobius and nothing else; it is ink at rest and takes the travelling colour while Mobius works (see the [design guide](guide.md#colour-and-surfaces)).
+3. A dashed edge means Mobius and nothing else; it is ink at rest and takes the travelling colour while Mobius works (see the [design guide](guide.md#color-and-surfaces)).
 4. Colour belongs to the user's content: calendar colours, list colours, track colours, labels, charts. Content colours
    come from one shared palette of eight, so apps match each other.
 5. Content colour is shown as a small dot, a 3px edge or a soft tint. Solid colour blocks are only for things that are

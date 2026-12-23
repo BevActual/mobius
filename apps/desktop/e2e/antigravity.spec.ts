@@ -77,12 +77,12 @@ test('Antigravity uses Mobius\'s own tools, and Mobius asks first by its own rul
 
   // Writing a note is one of Mobius's tools: Antigravity's own question about it is answered by Mobius, which asks
   // the person once, on its own card, as it would for its own agent.
-  await composer().fill('use mobius tool files-write {"path":"notes/From Antigravity.md","content":"# From Antigravity\\n"}');
+  await composer().fill('use mobius tool files-write {"path":"notes/Notes/From Antigravity.md","content":"# From Antigravity\\n"}');
   await composer().press('Enter');
   await expect(card()).toContainText('Mobius wants to', { timeout: 20_000 });
   await expect(card()).not.toContainText('Antigravity wants to take this step');
   await card().getByRole('button', { name: 'Allow once' }).click();
   await expect(log()).toContainText('Mobius said:', { timeout: 20_000 });
-  expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'From Antigravity.md'), 'utf8')).toContain('From Antigravity');
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Notes', 'From Antigravity.md'), 'utf8')).toContain('From Antigravity');
   await expect(card()).toHaveCount(0);
 });

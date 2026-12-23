@@ -691,7 +691,7 @@ function ThemeSection({ theme, setTheme }: { theme: DeckTheme; setTheme: (patch:
         </select>
       </label>
       <div className="slides-row"><span>Accent</span></div>
-      <div className="slides-accents" role="radiogroup" aria-label="Accent colour">
+      <div className="slides-accents" role="radiogroup" aria-label="Accent color">
         <button type="button" role="radio" aria-checked={!theme.accent} className="slides-accent slides-accent-own" title="The palette's own" aria-label="The palette's own" onClick={() => setTheme({ accent: undefined })}
           style={{ '--swatch': PALETTE_LOOKS[theme.palette].accent.bg } as CSSProperties} />
         {ACCENT_COLOURS.map((c) => (
@@ -1328,7 +1328,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <ToolbarControls label="Theme" tab="design">
         <ToolbarItem priority="keep" menu={themeEntries}>
           <Menu label="Theme" entries={themeEntries}
-            trigger={<button type="button" className="strip-btn bar-text-btn" title="The deck's colours and fonts">Theme: {PALETTE_NAMES[deckTheme.palette]}</button>} />
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="The deck's colors and fonts">Theme: {PALETTE_NAMES[deckTheme.palette]}</button>} />
         </ToolbarItem>
       </ToolbarControls>
       <ToolbarControls label="Style" tab="design">
@@ -1399,12 +1399,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Replace video…', 'Put another clip in this box', () => { videoFor.current = pickedBox; videoPicker.current?.click(); }, { disabled: addingVideo })}
               </ToolbarControls>
             )}
-            {b.kind !== 'chart' && b.kind !== 'video' && b.kind !== 'picture' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : b.kind === 'table' ? 'Header colour' : 'Fill'} tab={boxTab(b.kind)}>
+            {b.kind !== 'chart' && b.kind !== 'video' && b.kind !== 'picture' && <ToolbarControls label={b.kind === 'text' ? 'Text color' : b.kind === 'line' ? 'Line color' : b.kind === 'table' ? 'Header color' : 'Fill'} tab={boxTab(b.kind)}>
               {BOX_COLOURS.map((c) => (
                 <button key={c.value} type="button" className="strip-btn slides-colour" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
                   onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
               ))}
-              {barText('Automatic', 'The colour the slide\'s style gives it', () => { const { fill: _f, color: _c, ...rest } = b; setBoxes(current.boxes.map((x, j) => (j === pickedBox ? rest : x))); }, { pressed: colourOf === undefined })}
+              {barText('Automatic', 'The color the slide\'s style gives it', () => { const { fill: _f, color: _c, ...rest } = b; setBoxes(current.boxes.map((x, j) => (j === pickedBox ? rest : x))); }, { pressed: colourOf === undefined })}
             </ToolbarControls>}
             {b.kind === 'table' && (
               <ToolbarControls label="Words" tab="table">

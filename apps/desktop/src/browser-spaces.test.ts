@@ -58,7 +58,7 @@ describe('browser spaces', () => {
     expect(removeSpace(s, 's1')).toBe(s);
   });
 
-  it('keeps favourites across spaces and finds their open tab', () => {
+  it('keeps favorites across spaces and finds their open tab', () => {
     let s = toggleFavourite(initialSpaces(), { url: 'https://www.github.com/', title: 'GitHub' });
     expect(s.favourites).toHaveLength(1);
     const tabs = [tab('a', 'https://github.com/BevActual/mobius')];

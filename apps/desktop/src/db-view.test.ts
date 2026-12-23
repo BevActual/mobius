@@ -121,7 +121,7 @@ describe('database view', () => {
 });
 
 describe('pick-list columns', () => {
-  it('makes choices from the values a column holds, most used first, coloured in turn', async () => {
+  it('makes choices from the values a column holds, most used first, colored in turn', async () => {
     const { choicesFrom, choiceOf, nextChoiceColour, renameChoiceSql, boardLanes } = await import('./db-view');
     const got = choicesFrom(['Doing', 'Done', ' Done ', null, '', 'Todo', 'Done', 3]);
     expect(got).toEqual([{ name: 'Done', colour: 'blue' }, { name: 'Doing', colour: 'green' }, { name: 'Todo', colour: 'amber' }, { name: '3', colour: 'violet' }]);

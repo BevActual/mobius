@@ -61,10 +61,6 @@ test('a second download of the same name does not overwrite the first', { tag: '
 });
 
 test('a file that could run a program is saved but cannot be opened from here', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  // WebView2 holds a file that can run a program until someone presses Keep in its own download prompt, which a test
-  // cannot reach. Mobius leaves those to that prompt (so a person can keep the file); the list follows it.
-  // Chromium is the engine (the shell's default build) unless MOBIUS_ENGINE=webview asks for the system web view.
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'WebView2 holds executable downloads open');
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_DOWNLOADS_DIR: folder } });
   await go('/setup.exe');
   const item = (await shown()).getByRole('listitem').first();
@@ -74,7 +70,7 @@ test('a file that could run a program is saved but cannot be opened from here', 
   expect(fs.existsSync(path.join(folder, 'setup.exe'))).toBe(true);
 });
 
-test('a running download can be cancelled, and clearing forgets the finished ones', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+test('a running download can be canceled, and clearing forgets the finished ones', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_DOWNLOADS_DIR: folder } });
   await go('/file.txt');
   await expect(await shown()).toContainText('Done');
@@ -82,7 +78,7 @@ test('a running download can be cancelled, and clearing forgets the finished one
   const slow = (await shown()).getByRole('listitem').filter({ hasText: 'slow.bin' });
   await expect(slow.getByRole('button', { name: 'Cancel slow.bin' })).toBeVisible();
   await slow.getByRole('button', { name: 'Cancel slow.bin' }).click();
-  await expect(slow).toContainText('Cancelled');
+  await expect(slow).toContainText('Canceled');
   await list().getByRole('button', { name: 'Clear' }).click();
   await expect(list()).toHaveCount(0);
   expect(fs.existsSync(path.join(folder, 'file.txt'))).toBe(true);

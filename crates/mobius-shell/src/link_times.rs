@@ -1,7 +1,7 @@
 //! How long Mobius's calls into a page take, per DevTools method: the link the agent reads and acts on pages through.
 //! Kept as the last few hundred times per method, so a test (or the About page later) can see the middle and the slow
 //! end without keeping a log.
-#![cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+#![cfg_attr(not(windows), allow(dead_code))]
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;

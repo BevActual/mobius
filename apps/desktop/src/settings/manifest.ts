@@ -57,7 +57,7 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'Appearance',
     description: 'How Mobius looks.',
     subpages: [
-      { id: 'theme', label: 'Theme', rows: [row('theme', 'Theme', 'Follow the system (light by day, dark by night), or always use Light, Mid grey, Dark or Cool dark.', 'color', 'colour', 'mode', 'dark', 'light', 'night', 'grey', 'gray', 'mid', 'cool')] },
+      { id: 'theme', label: 'Theme', rows: [row('theme', 'Theme', 'Follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark.', 'color', 'colour', 'mode', 'dark', 'light', 'night', 'grey', 'gray', 'mid', 'cool')] },
       { id: 'typography', label: 'Typography', rows: [
         row('ui-zoom', 'Interface zoom', 'Make everything in the window larger or smaller.', 'scale', 'zoom', 'bigger', 'smaller', 'size'),
         row('chat-text', 'Conversation text size', 'The size of text in the Mobius panel.', 'font', 'chat', 'text', 'size', 'bigger', 'smaller'),
@@ -396,12 +396,11 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'general', label: 'General', rows: [
         row('resume-last', 'Reopen the last conversation', 'When Mobius starts, open the conversation you were in instead of a blank one.', 'resume', 'reopen', 'startup', 'launch', 'last chat', 'last conversation'),
         row('start-with-computer', 'Start with Windows', 'Mobius starts when you sign in and waits in the tray.', 'startup', 'start at login', 'launch at login', 'autostart', 'boot', 'sign in', 'run at startup'),
-        row('minimize-to-tray', 'Minimise to the tray', 'When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back.', 'minimize', 'minimise', 'tray', 'system tray', 'notification area', 'taskbar', 'hide', 'background'),
+        row('minimize-to-tray', 'Minimize to the tray', 'When you minimize Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back.', 'minimize', 'minimise', 'tray', 'system tray', 'notification area', 'taskbar', 'hide', 'background'),
         row('language', 'Language', 'The language Mobius shows its own words in. More languages are coming.', 'language', 'translation', 'locale', 'english', 'translate'),
         row('week-start', 'Week starts on', 'The first day of the week in Calendar, Tasks and every date picker.', 'week', 'first day', 'monday', 'sunday', 'saturday', 'region', 'calendar'),
         row('clock', 'Clock', 'How times are written everywhere in Mobius: 13:00 or 1:00 PM.', 'time format', '24 hour', '12 hour', 'am pm', 'military time', 'region', 'clock'),
         row('keep-awake', 'Keep the computer awake while working', 'Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you.', 'keep awake', 'plugged in', 'battery', 'prevent sleep', 'caffeinate', 'idle', 'power', 'overnight'),
-        row('window-engine', 'Window engine', "What draws Mobius's own window: Chromium or the Windows web view. It changes at the next start.", 'chromium', 'cef', 'webview2', 'web view', 'engine', 'renderer', 'browser engine'),
       ] },
     ],
   },

@@ -1073,7 +1073,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   ];
   const tableLookEntries: MenuEntry[] = TABLE_TONES.map((t) => ({ label: RULE_TONES.find((x) => x.id === t)?.name ?? t, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t) }} aria-hidden="true" />, run: back(() => void formatAsTable(t)) }));
   const alignEntries: MenuEntry[] = [
-    ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
+    ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Center' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
     { ...mergeEntry, separated: true },
     { label: 'Clear styles', separated: true, run: back(() => void styleCells({ clear: true })) },
@@ -1225,19 +1225,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           {toolText('I', 'Italic (Ctrl+I)', () => void styleCells({ toggle: 'i' }), { pressed: allHave(data.styles, sel, 'i'), className: 'sheet-font-i' })}
           {toolText('U', 'Underline (Ctrl+U)', () => void styleCells({ toggle: 'u' }), { pressed: allHave(data.styles, sel, 'u'), className: 'sheet-font-u' })}
           <ToolbarItem priority="normal" menu={toneEntries('fill')}>
-            <Menu label="Fill colour" entries={toneEntries('fill')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Fill colour" title="Fill colour" onMouseDown={keep}><Icon d={ICONS.fill} /></button>} />
+            <Menu label="Fill color" entries={toneEntries('fill')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Fill color" title="Fill color" onMouseDown={keep}><Icon d={ICONS.fill} /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="normal" menu={toneEntries('ink')}>
-            <Menu label="Text colour" entries={toneEntries('ink')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Text colour" title="Text colour" onMouseDown={keep}><Icon d={ICONS.ink} /></button>} />
+            <Menu label="Text color" entries={toneEntries('ink')} trigger={<button type="button" className="strip-btn sheet-tone-btn" aria-label="Text color" title="Text color" onMouseDown={keep}><Icon d={ICONS.ink} /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="normal" menu={borderEntries}>
             <Menu label="Borders" entries={borderEntries} trigger={<button type="button" className="strip-btn" aria-label="Borders" title="Borders: lines along the chosen cells' edges" onMouseDown={keep}><Icon d={ICONS.border} /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="low" menu={tableLookEntries}>
-            <Menu label="Format as table" entries={tableLookEntries} trigger={<button type="button" className="strip-btn" aria-label="Format as table" title="Format as table: a coloured header row and banded rows" onMouseDown={keep}><Icon d="M3.5 4.5h13v11h-13zM3.5 8h13M3.5 11.5h13M9 4.5v11" /></button>} />
+            <Menu label="Format as table" entries={tableLookEntries} trigger={<button type="button" className="strip-btn" aria-label="Format as table" title="Format as table: a colored header row and banded rows" onMouseDown={keep}><Icon d="M3.5 4.5h13v11h-13zM3.5 8h13M3.5 11.5h13M9 4.5v11" /></button>} />
           </ToolbarItem>
           <ToolbarItem priority="low" menu={alignEntries}>
-            <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, centre or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />
+            <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, center or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />
           </ToolbarItem>
         </ToolbarControls>
       )}
@@ -1252,7 +1252,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       </ToolbarControls>
       {sheets.canRule && (
         <ToolbarControls label="Styles">
-          {toolText('Conditional formatting', 'Colour cells by what they hold: over a number, between two, containing a word, or a colour scale', () => setRulesOpen(true))}
+          {toolText('Conditional formatting', 'Color cells by what they hold: over a number, between two, containing a word, or a color scale', () => setRulesOpen(true))}
         </ToolbarControls>
       )}
       <ToolbarControls label="Cells">

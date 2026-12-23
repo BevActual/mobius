@@ -357,7 +357,7 @@ test('captions read in from an .srt, shown at their time, written and saved out 
   await expect(shell().getByLabel('Viewer')).toHaveCSS('transform', /matrix/);
 });
 
-test('a title card: a colour and a title in place of a clip, put in after a shot, coloured and lengthened', async () => {
+test('a title card: a color and a title in place of a clip, put in after a shot, colored and lengthened', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();
   const inspector = shell().getByRole('region', { name: 'Shot' });
@@ -367,7 +367,7 @@ test('a title card: a colour and a title in place of a clip, put in after a shot
   const title = inspector.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
   await title.fill('Day two');
-  await inspector.getByRole('radiogroup', { name: 'Card colour' }).getByRole('radio', { name: 'Navy' }).click();
+  await inspector.getByRole('radiogroup', { name: 'Card color' }).getByRole('radio', { name: 'Navy' }).click();
   const length = inspector.getByRole('textbox', { name: 'Length' });
   await length.fill('4');
   await length.press('Enter');

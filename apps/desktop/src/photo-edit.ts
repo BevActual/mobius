@@ -1130,7 +1130,7 @@ export function describePixels(data: Uint8ClampedArray, width: number, height: n
   const hex = (c: number[]) => `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
   const all = avg(0, height), top = avg(0, Math.floor(height / 2)), bottom = avg(Math.floor(height / 2), height);
   const bright = Math.round((0.2126 * all[0]! + 0.7152 * all[1]! + 0.0722 * all[2]!) / 2.55);
-  return `${width} × ${height} px. Average colour ${hex(all)} (brightness ${bright}%); top half ${hex(top)}, bottom half ${hex(bottom)}.`;
+  return `${width} × ${height} px. Average color ${hex(all)} (brightness ${bright}%); top half ${hex(top)}, bottom half ${hex(bottom)}.`;
 }
 
 /** The edits file that goes with a photo. */

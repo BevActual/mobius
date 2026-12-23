@@ -46,8 +46,7 @@
         "installerHooks": "./windows/installer-hooks.nsh"
       },
       "webviewInstallMode": {
-        "type": "downloadBootstrapper",
-        "silent": true
+        "type": "skip"
       },
       "certificateThumbprint": null,
       "digestAlgorithm": "sha256",

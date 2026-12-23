@@ -1,4 +1,4 @@
-//! Mobius's own window drawn by Chromium instead of the system web view (the all-CEF trial, `MOBIUS_UI_ENGINE=cef`).
+//! Mobius's own window as Chromium draws it on Windows, where macOS and Linux have the system web view.
 //!
 //! The interface talks to Rust the same way in both: `invoke` and `listen` (apps/desktop/src/bridge/transport.ts). With
 //! Tauri's web view those are Tauri's own. With Chromium the page is served from Mobius's own scheme, so its calls are
@@ -6,18 +6,12 @@
 //! back as script run in the page (`window.__mobiusEmit(name, payload)`) through the sink the engine gives.
 //!
 //! This part knows nothing of Chromium: the engine serves the requests and runs the script.
-#![cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+#![cfg_attr(not(windows), allow(dead_code))]
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use tauri::{AppHandle, Listener};
-
-/// Whether Mobius's own window is drawn by Chromium this run (crate::ui_engine chooses, once, before the main window
-/// is built; MOBIUS_UI_ENGINE=cef still forces it).
-pub fn chromium_draws_the_window() -> bool {
-    crate::ui_engine::current() == crate::ui_engine::Engine::Chromium
-}
 
 /// Where the interface's calls go, under the page's own origin.
 pub const IPC_PREFIX: &str = "/__ipc/";
@@ -67,9 +61,9 @@ impl UiIpc {
     /// One call from the page: `command` is what follows [`IPC_PREFIX`], `header` reads the request's headers and
     /// `body` is what was posted (JSON for every command but `mp4_part`, whose body is the frame or sound itself).
     pub async fn handle(self: &Arc<Self>, command: &str, header: impl Fn(&str) -> Option<String>, body: Vec<u8>) -> Reply {
-        // The page is up and calling: this Chromium start counts as a good one (crate::ui_engine's fallback).
+        // The page is up and calling: this start counts as a good one (crate::chromium_start).
         static READY: std::sync::Once = std::sync::Once::new();
-        READY.call_once(crate::ui_engine::window_ready);
+        READY.call_once(crate::chromium_start::ready);
         match command {
             "bridge" => {
                 let Ok(call) = serde_json::from_slice::<Value>(&body) else { return Reply::failed(400, "That is not a call.") };

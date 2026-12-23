@@ -1,4 +1,4 @@
-//! The Chromium engine (CEF) behind the browser app. Same job as `engine.rs` (WebView2), another implementation of
+//! The Chromium engine (CEF) behind the browser app on Windows: an implementation of
 //! `mobius_browser::engine::Engine`: one Chromium everywhere, with real download, permission and key hooks.
 //!
 //! CEF runs its own UI thread (`multi_threaded_message_loop`); each tab is a child window of the Mobius window. Anything
@@ -275,7 +275,6 @@ mod chromium {
                     }
                     context.set_content_setting(None, None, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX.into(), V::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
                 }
-                crate::engine_starts::settled(&self.shared.cache);
                 hide_download_bubble(&self.shared, false);
                 quiet_search_engine();
                 if let Some(bridge) = self.shared.links.bridge() {
@@ -1564,20 +1563,17 @@ mod chromium {
         };
         let env = std::env::var("MOBIUS_CEF_GPU").ok();
         // Mobius's own window draws 3D models and films, which want the GPU, as the system web view uses it.
-        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || crate::ui_ipc::chromium_draws_the_window());
+        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT);
         crate::gpu_watch::record(gpu);
         let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
         let mut app = MobiusApp::new(shared.clone(), gpu, watch);
-        crate::heap_watch::mark("cef initialize");
-        let done = initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1;
-        crate::heap_watch::mark("cef initialized");
-        done
+        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
     }
 }
 
 use chromium::{Shared, interface};
 
-/// The engine that draws Mobius's own windows, when this start asks Chromium to (crate::ui_engine) and it can.
+/// The engine that draws Mobius's own windows, once it is made.
 pub fn drawing() -> Option<Arc<CefEngine>> {
     DRAWING.get().and_then(Weak::upgrade)
 }
@@ -1691,9 +1687,9 @@ pub fn run_helper_process() -> Option<i32> {
 
 impl CefEngine {
     /// `window` is the native handle of the Mobius window; `scale` says how many pixels make one point right now.
-    /// `on_main` runs work on the application's main thread, where Chromium must be started; it is started only when
-    /// the first page is made, so a session that never shows the Browser never starts it.
-    pub fn new(window: isize, cache: &Path, version: &str, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
+    /// `on_main` runs work on the application's main thread, where Chromium must be started; it is started when
+    /// the first window's interface is drawn (`draw`).
+    pub fn new(window: isize, cache: &Path, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
         let shared = Arc::new(Shared {
             links: Links::default(),
             tabs: Mutex::default(),
@@ -1721,15 +1717,13 @@ impl CefEngine {
             link: crate::link_times::LinkTimes::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
-        let (to_start, profile, version, main) = (Arc::downgrade(&shared), cache.to_owned(), version.to_owned(), std::thread::current().id());
+        let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
         *lock(&shared.start) = Some(Box::new(move || {
             let start: Work = Box::new(move || {
                 let Some(shared) = to_start.upgrade() else { return };
-                crate::engine_starts::starting(&profile, &version);
                 if chromium::initialize_cef(&shared, &profile) {
                     watch_extensions(Arc::downgrade(&shared));
                 } else {
-                    crate::engine_starts::settled(&profile);
                     shared.failed.store(true, Ordering::SeqCst);
                     eprintln!("[browser] Chromium could not start");
                 }
@@ -1738,9 +1732,7 @@ impl CefEngine {
             if std::thread::current().id() == main { start() } else { on_main(start) }
         }));
         let engine = Arc::new(CefEngine { shared, cache: cache.to_path_buf() });
-        if crate::ui_ipc::chromium_draws_the_window() {
-            let _ = DRAWING.set(Arc::downgrade(&engine));
-        }
+        let _ = DRAWING.set(Arc::downgrade(&engine));
         Some(engine)
     }
 
@@ -1912,9 +1904,7 @@ impl CefEngine {
         self.shared.interface.forget();
         // The private context is let go before CEF goes: held past shutdown, letting it go later would touch freed memory.
         lock(&self.shared.private).take();
-        crate::heap_watch::mark("cef shutdown");
         cef::shutdown();
-        crate::heap_watch::mark("cef shut down");
         // "Clear cookies and site data when Mobius closes": Chromium has let go of its files now.
         if self.shared.links.bridge().is_some_and(|b| b.browser_settings().clear_on_exit) {
             crate::cef_settings::clear_on_disk(&self.shared.cache, true, true);

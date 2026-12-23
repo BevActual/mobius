@@ -80,7 +80,7 @@ describe('moving notes in time', () => {
     expect(heard(tune, notes[1]!)).toMatchObject({ start: 1.323, end: 1.723 });
     expect(withMove(withShift(tune, notes[1]!, 0), notes[1]!, { time: 0 })).toBeUndefined();
   });
-  it('stops a note 20 ms short of its neighbours where they now play, and of the clip’s ends', () => {
+  it('stops a note 20 ms short of its neighbors where they now play, and of the clip’s ends', () => {
     expect(roomFor(undefined, notes, 1, 0.5, bounds)).toBe(0.38);
     expect(roomFor(undefined, notes, 1, -0.5, bounds)).toBe(-0.18);
     const tune = withMove(undefined, notes[2]!, { time: -0.3 });

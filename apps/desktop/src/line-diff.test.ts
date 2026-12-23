@@ -26,7 +26,7 @@ describe('line diff', () => {
 
 describe('undoing one change', () => {
   const lines = diffLines('# Plan\n- one\n- two\n\nEnd\n', '# Plan\n- 1\n- two\n\nEnd\n- more\n');
-  it('groups neighbouring added and removed lines into one change', () => {
+  it('groups neighboring added and removed lines into one change', () => {
     expect(changeGroups(lines)).toEqual([null, 0, 0, null, null, null, 1, null]);
   });
   it('puts back only the chosen change', () => {

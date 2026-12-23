@@ -8,7 +8,7 @@ describe('the profile switcher', () => {
     expect(profileInitial('2025 taxes')).toBe('2');
     expect(profileInitial('★')).toBe('★');
   });
-  it('gives a profile the same colour every time', () => {
+  it('gives a profile the same color every time', () => {
     expect(profileHue('a1b2c3d4')).toBe(profileHue('a1b2c3d4'));
     expect(profileHue('default')).toBeGreaterThanOrEqual(0);
     expect(profileHue('default')).toBeLessThan(360);

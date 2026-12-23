@@ -48,7 +48,7 @@ export function SheetRulesDialog({ rules, range, onChange, onClose }: {
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Conditional formatting" className="sheet-rules-dialog" wide
-      description="Colour cells by what they hold. The first rule that fits a cell paints it."
+      description="Color cells by what they hold. The first rule that fits a cell paints it."
       actions={<Button kind="primary" onClick={onClose}>Done</Button>}>
       {rules.length > 0 ? (
         <ul className="sheet-rules-list" aria-label="Rules on this sheet">
@@ -65,11 +65,11 @@ export function SheetRulesDialog({ rules, range, onChange, onClose }: {
       ) : <p className="note-empty">No rules on this sheet yet.</p>}
       <form className="sheet-rule-form" aria-label="New rule" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <TextField label="Cells" value={where} onChange={setWhere} spellCheck={false} />
-        <Select label="Colour cells when" value={when} onChange={setWhen} choices={RULE_KINDS.map((k) => ({ value: k.id, label: k.name }))} />
+        <Select label="Color cells when" value={when} onChange={setWhen} choices={RULE_KINDS.map((k) => ({ value: k.id, label: k.name }))} />
         {kind.values > 0 && <TextField label={kind.values === 2 ? 'From' : 'Value'} value={value} onChange={setValue} inputMode={numeric ? 'decimal' : undefined} />}
         {kind.values > 1 && <TextField label="To" value={value2} onChange={setValue2} inputMode="decimal" />}
-        <Tones label={when === 'scale' ? 'Scale colour' : 'Fill'} value={fill} onChange={(t) => setFill(t ?? 'red')} />
-        {when !== 'scale' && <Tones label="Text colour" value={ink} onChange={setInk} none="Unchanged" />}
+        <Tones label={when === 'scale' ? 'Scale color' : 'Fill'} value={fill} onChange={(t) => setFill(t ?? 'red')} />
+        {when !== 'scale' && <Tones label="Text color" value={ink} onChange={setInk} none="Unchanged" />}
         <div className="sheet-rule-add"><Button type="submit" disabled={!ready}>Add rule</Button></div>
       </form>
     </Dialog>

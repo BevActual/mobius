@@ -31,7 +31,7 @@ const ADJUST_IN: Partial<Record<AppId, AdjustSection>> = { browser: 'browser', m
 
 /** What an app can reach, in plain words, for its page in Store. Every app reaches Mobius only when you ask. */
 const APP_REACH: Partial<Record<AppId, string[]>> = {
-  browser: ['The web, with its own history, favourites and downloads on this computer'],
+  browser: ['The web, with its own history, favorites and downloads on this computer'],
   mail: ['The mail accounts you add in Settings › Accounts'],
   messages: ['The chat accounts you add in Settings › Accounts', 'Your own Mobius space, run on this computer'],
   calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a due date'],
@@ -45,7 +45,7 @@ const reachOf = (id: AppId): string[] => [...(APP_REACH[id] ?? ['Its own files i
 
 /** One sentence on what each app is for, shown in the library under its name. */
 const APP_PURPOSE: Partial<Record<AppId, string>> = {
-  browser: 'A full web browser with tabs, favourites and downloads.',
+  browser: 'A full web browser with tabs, favorites and downloads.',
   mail: 'Your mail on this computer, sorted, with drafts in your tone.',
   messages: 'Slack, Matrix, Teams and Telegram in one place, with a catch-up when you come back.',
   research: 'Ask a question; Mobius searches, reads and writes a report.',

@@ -96,7 +96,7 @@ test('a publication is pages of frames: words flow through text frames, more pag
   expect(rect.w).toBeGreaterThan(80);
   expect(rect.h).toBeGreaterThan(40);
   expect(saved().stories.s1).toBe(LONG);
-  await expect(shell().getByRole('group', { name: 'Place and size in millimetres' })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'Place and size in millimeters' })).toBeVisible();
   await shot('publish-pages.png');
 
   // Delete takes it away again.
@@ -167,7 +167,7 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   await shell().getByRole('button', { name: 'Text styles…' }).first().click();
   const dialog = shell().getByRole('dialog', { name: 'Text styles' });
   await dialog.getByRole('radio', { name: 'Title' }).click();
-  await dialog.getByRole('radio', { name: 'Centre' }).click();
+  await dialog.getByRole('radio', { name: 'Center' }).click();
   await dialog.getByRole('spinbutton', { name: 'Size (pt)' }).fill('32');
   await shot('publish-text-styles.png');
   await dialog.getByRole('button', { name: 'Done' }).click();

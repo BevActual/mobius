@@ -23,7 +23,7 @@ describe('liquify', () => {
     expect(red(d, 10, 10)).toBe(255);
     expect(red(d, 10, 2)).toBe(0);
   });
-  it('pinch draws the picture in to the centre and bloat swells it out', () => {
+  it('pinch draws the picture in to the center and bloat swells it out', () => {
     const pinched = picture(), bloated = picture();
     for (let n = 0; n < 6; n++) {
       liquifyDab(pinched, 21, 21, 'pinch', { x: 13, y: 10, r: 8 }, null, 0, 1);
@@ -34,7 +34,7 @@ describe('liquify', () => {
     expect(red(bloated, 11, 10)).toBe(255);
     expect(red(bloated, 9, 10)).toBeLessThan(255);
   });
-  it('twirl turns round the centre, keeps the centre, and stays out of what the selection leaves out', () => {
+  it('twirl turns round the center, keeps the center, and stays out of what the selection leaves out', () => {
     const d = picture(), inside = new Uint8ClampedArray(21 * 21 * 4);
     for (let y = 11; y < 21; y++) for (let x = 0; x < 21; x++) inside[(y * 21 + x) * 4 + 3] = 255;
     for (let n = 0; n < 8; n++) liquifyDab(d, 21, 21, 'twirl', { x: 10, y: 10, r: 9 }, null, 50, 1, inside);

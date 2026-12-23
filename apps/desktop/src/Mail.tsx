@@ -617,7 +617,7 @@ function MailToolbar({ mail, onLater, onRules, onAway }: { mail: MailState; onLa
         </>
       )}
       {!open && (
-        <ToolbarControls label="Organise" tab="organise">
+        <ToolbarControls label="Organize" tab="organise">
           <span className="mail-tab-note">Open a message to move or mark it.</span>
         </ToolbarControls>
       )}
@@ -635,7 +635,7 @@ function MailToolbar({ mail, onLater, onRules, onAway }: { mail: MailState; onLa
 }
 
 /** Mail's own tabs in the top bar (View is the shell's): Home and Organise; Draft comes while writing. */
-const MAIL_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'organise', label: 'Organise', key: 'O' }] as const;
+const MAIL_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'organise', label: 'Organize', key: 'O' }] as const;
 const mailText = (label: string, title: string, onClick: () => void, extra: { pressed?: boolean; disabled?: boolean; danger?: boolean } = {}) => (
   <button type="button" className="strip-btn bar-text-btn" title={title} disabled={extra.disabled} data-danger={extra.danger || undefined}
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onClick={onClick}>{label}</button>

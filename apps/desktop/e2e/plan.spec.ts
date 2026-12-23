@@ -43,7 +43,7 @@ test('the assistant keeps a plan you can follow, without asking permission for i
     callsTool('todo-write', { items: [{ text: 'Read the notes', status: 'done' }, { text: 'Write the summary', status: 'in_progress' }, { text: 'Check it', status: 'pending' }] }),
     says(['Summary written.']),
   ]);
-  await say('summarise my notes');
+  await say('summarize my notes');
   const plan = log().getByRole('region', { name: 'Plan' });
   await expect(plan).toContainText('1 of 3 done');
   await expect(plan.getByRole('listitem', { name: 'Write the summary: Working on it' })).toBeVisible();
@@ -97,7 +97,7 @@ test('with Plan first, the assistant only proposes steps, and starts them when y
   await shell().getByRole('menu', { name: 'Mode', exact: true }).getByRole('menuitemradio', { name: /^Plan/ }).click();
   const planFirst = shell().getByRole('button', { name: /^Mode: / });
   await expect(planFirst).toContainText('Plan');
-  await say('summarise my notes');
+  await say('summarize my notes');
   const plan = log().getByRole('region', { name: 'Plan' });
   await expect(plan).toContainText('2 steps');
   await expect(plan).toContainText('Nothing happens until you start it');

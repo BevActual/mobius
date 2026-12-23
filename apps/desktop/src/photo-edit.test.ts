@@ -184,7 +184,7 @@ describe('retouch', () => {
     }
   });
 
-  it('fills a spot from a patch nearby that looks like its surroundings, matching its colour', () => {
+  it('fills a spot from a patch nearby that looks like its surroundings, matching its color', () => {
     const w = 80, h = 60;
     const data = new Uint8ClampedArray(w * h * 4);
     // Sky on top, grass below; a dark speck in the sky.
@@ -250,7 +250,7 @@ describe('copy and paste edits', () => {
     expect(FILL_MAX).toBe(1536);
   });
 
-  it('mix one colour at a time (Color Mixer), leaving greys and other colours alone', () => {
+  it('mix one color at a time (Color Mixer), leaving grays and other colors alone', () => {
     expect([...bandWeights(225)]).toEqual([['blue', 1]]);
     const between = bandWeights(250);
     expect(between.get('blue')! + between.get('purple')!).toBeCloseTo(1);
@@ -413,7 +413,7 @@ describe('found areas: the subject and the sky', () => {
     expect(off[0] === 100 && off[12]! > 150).toBe(true);
   });
 
-  it('the sky is the sky-coloured part reached from the top, not a blue lake below the hills', () => {
+  it('the sky is the sky-colored part reached from the top, not a blue lake below the hills', () => {
     const w = 60, h = 40;
     const rgba = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) {
@@ -437,7 +437,7 @@ describe('found areas: the subject and the sky', () => {
 });
 
 describe('white balance and clipping', () => {
-  it('the eyedropper finds the Warmth and Tint that make a picked colour grey', () => {
+  it('the eyedropper finds the Warmth and Tint that make a picked color gray', () => {
     const a = blankAdjustment('a1');
     for (const [r, g, b] of [[200, 180, 140], [120, 140, 170], [150, 170, 150], [128, 128, 128]] as const) {
       const { warmth, tint } = neutralBalance(r, g, b, a);
@@ -486,7 +486,7 @@ describe('sharpening and noise reduction', () => {
   };
   const run = (d: Uint8ClampedArray, amounts: Partial<Adjustment>) => { const out = d.slice(); applyEdits(out, W, H, { version: 1, adjustments: [{ ...blankAdjustment('a1'), ...amounts }] }); return out; };
 
-  it('noise reduction smooths speckle but keeps the edge between grey and light', () => {
+  it('noise reduction smooths speckle but keeps the edge between gray and light', () => {
     const d = noisy(8);
     const out = run(d, { noise: 100 });
     expect(spread(out, 4, 26)).toBeLessThan(spread(d, 4, 26) / 2);
@@ -494,7 +494,7 @@ describe('sharpening and noise reduction', () => {
     expect(out[(10 * W + 31) * 4 + 1]! < 110).toBe(true);
   });
 
-  it('colour noise takes out blotches of colour and keeps brightness', () => {
+  it('color noise takes out blotches of color and keeps brightness', () => {
     const d = noisy(0, 20);
     const out = run(d, { colorNoise: 100 });
     const red = (a: Uint8ClampedArray) => spread(a, 4, 26, 0);
@@ -517,7 +517,7 @@ describe('sharpening and noise reduction', () => {
   });
 });
 
-describe('colour grading', () => {
+describe('color grading', () => {
   it('reads, writes and leaves out what changes nothing', () => {
     const e = parseEdits(JSON.stringify({ adjustments: [{ id: 'a1', grade: { shadows: { h: 560, s: 25 }, midtones: { h: 10, s: 0 }, highlights: { h: 40, s: 140 }, balance: 20, blend: 50 } }] }));
     expect(e.adjustments[0]!.grade).toEqual({ shadows: { h: 200, s: 25 }, highlights: { h: 40, s: 100 }, balance: 20 });
@@ -527,7 +527,7 @@ describe('colour grading', () => {
     expect(lookTextOf({ ...blankAdjustment('a1'), grade: { shadows: { h: 200, s: 10 } } }, 'Teal')).toContain('"grade"');
   });
 
-  it('tints the shadows and highlights their own colours, keeping brightness, and balance moves where they meet', () => {
+  it('tints the shadows and highlights their own colors, keeping brightness, and balance moves where they meet', () => {
     const grade = { shadows: { h: 220, s: 60 }, highlights: { h: 35, s: 60 } };
     const [dr, , db] = gradePixel(40, 40, 40, grade);
     expect(db - dr).toBeGreaterThan(15);

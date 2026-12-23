@@ -98,7 +98,7 @@ test('the terminal is a bottom panel in Code too, with its places beside it, and
   await expect(shell.getByRole('region', { name: 'Terminal' }).locator('.term-input .term-prompt')).toHaveText('~/code/site $');
 });
 
-test('output shows its colours and progress lines; Tab completes names, → takes an earlier command, Ctrl+R finds one, Ctrl+F finds in the output, and a block folds', async () => {
+test('output shows its colors and progress lines; Tab completes names, → takes an earlier command, Ctrl+R finds one, Ctrl+F finds in the output, and a block folds', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;

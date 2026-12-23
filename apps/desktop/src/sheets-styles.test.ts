@@ -10,7 +10,7 @@ describe('cell styles', () => {
     expect(allHave(on, g, 'b')).toBe(true);
     expect(restyle(on, g, { toggle: 'b' })).toEqual({});
   });
-  it('sets and takes off colours and alignment, and clear makes cells plain', () => {
+  it('sets and takes off colors and alignment, and clear makes cells plain', () => {
     const s = restyle({ A1: { i: true } }, { r0: 0, c0: 0, r1: 0, c1: 0 }, { fill: 'yellow' })!;
     expect(s).toEqual({ A1: { i: true, fill: 'yellow' } });
     expect(restyle(s, { r0: 0, c0: 0, r1: 0, c1: 0 }, { fill: null })).toEqual({ A1: { i: true } });
@@ -37,7 +37,7 @@ describe('cell styles', () => {
 });
 
 describe('Format as table', () => {
-  it('puts the header in the colour, bands every other row and lines the ends, keeping other styles', () => {
+  it('puts the header in the color, bands every other row and lines the ends, keeping other styles', () => {
     const g = { r0: 0, c0: 0, r1: 3, c1: 1 };
     const t = tableStyles({ A2: { i: true, fill: 'red', border: 'tl' } }, g, 'blue')!;
     expect(t.A1).toEqual({ b: true, fill: 'blue', border: 'b' });

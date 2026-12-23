@@ -4,8 +4,8 @@ Ctrl+, opens Settings. The list on the left has fourteen sections, and it is alw
 away. Settings used less often are rows at the end of the section they belong to: **Usage** is on the **AI model** page,
 for example. The search box at the top finds any setting by what it does ("dark", "fallback", "dictation").
 
-Each section opens with where it is, its name and one grey line on what it is for. Then each of its pages is a small
-grey heading over a card of rows: the name and a line of help on the left, the control on the right. Settings take
+Each section opens with where it is, its name and one gray line on what it is for. Then each of its pages is a small
+gray heading over a card of rows: the name and a line of help on the left, the control on the right. Settings take
 effect as soon as you change them; there is no Save button.
 
 **Back** and **Forward** in the toolbar (or Alt+Left and Alt+Right, Command-[ and Command-] on a Mac, or the mouse's back and forward buttons) step through the sections you've visited, as in
@@ -50,7 +50,7 @@ and [profiles](privacy-and-profiles.md#profiles).
 
 ## Accounts
 
-Accounts works like Internet Accounts on a Mac: one row per account, whatever apps use it. The grey line under each
+Accounts works like Internet Accounts on a Mac: one row per account, whatever apps use it. The gray line under each
 says which apps it's on for, or **Sign in again** with a red dot when it needs you. Choose a row to open the account's
 own page.
 
@@ -71,7 +71,7 @@ While Mobius is in Google's testing, a Google sign-in lasts 7 days; the account 
 
 ## Appearance
 
-- **Theme:** follow the system (light by day, dark by night), or always use Light, Mid grey, Dark or Cool dark. Every theme keeps the frame neutral so your own colours stand out.
+- **Theme:** follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark. Every theme keeps the frame neutral so your own colors stand out.
 - **Typography:** interface zoom, and the conversation's text size and font (system, serif or mono).
 - **Layout:** the apps pinned at the top of Go (Ctrl+1 to Ctrl+9 open the first nine), whether the Mobius panel is
   attached or floats over the page and its size, and list density.
@@ -88,7 +88,6 @@ to find one. Once you change it, it stays on its page until it is back as it cam
 | **Key hints** | A small bar under lists with their most useful keys |
 | **Text direction** | Left to right, right to left, or decided by each message |
 | **Steps per request** | The most model calls one request may use before Mobius stops |
-| **Window engine** | What draws Mobius's own window |
 | **Engine** and **Context size** | For [models on this computer](models-and-gateways.md): the program that runs them, and how much text they keep in view |
 
 ## Usage

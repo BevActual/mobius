@@ -71,7 +71,7 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, StayAwake, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, MemoryItem, StayAwake, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
@@ -125,7 +125,7 @@ function useLoaded<T>(load: () => Promise<T>, empty: T): { value: T; reload: () 
 
 // ---- Appearance ----------------------------------------------------------------------------------------------
 
-const THEMES: Array<{ id: ThemeChoice; label: string }> = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'mid', label: 'Mid grey' }, { id: 'dark', label: 'Dark' }, { id: 'cool', label: 'Cool dark' }];
+const THEMES: Array<{ id: ThemeChoice; label: string }> = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'mid', label: 'Mid gray' }, { id: 'dark', label: 'Dark' }, { id: 'cool', label: 'Cool dark' }];
 
 function Slider({ label, value, range, step, onCommit, format }: { label: string; value: number; range: { min: number; max: number }; step: number; onCommit: (value: number) => void; format: (value: number) => string }) {
   const [local, setLocal] = useState(value);
@@ -298,7 +298,7 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
     );
   }
   return (
-    <Row path={path('theme')} title="Theme" description="Follow the system (light by day, dark by night), or always use Light, Mid grey, Dark or Cool dark." highlight={highlight === 'theme'}>
+    <Row path={path('theme')} title="Theme" description="Follow the system (light by day, dark by night), or always use Light, Mid gray, Dark or Cool dark." highlight={highlight === 'theme'}>
       <ThemeTiles value={appearance.theme} onChange={(theme) => set({ theme })} />
     </Row>
   );
@@ -1435,31 +1435,6 @@ function StartWithComputer({ path, highlight }: { path: string; highlight: boole
   );
 }
 
-const ENGINE_CHOICES: Array<{ value: UiEngineChoice; label: string }> = [{ value: 'auto', label: 'Automatic' }, { value: 'chromium', label: 'Chromium' }, { value: 'webview', label: 'Windows web view (WebView2)' }];
-const ENGINE_NAMES = { chromium: 'Chromium', webview: 'the Windows web view' } as const;
-
-/** Which engine draws Mobius's own window (crates/mobius-shell/src/ui_engine.rs); it changes at the next start. */
-function WindowEngine({ path, highlight }: { path: string; highlight: boolean }) {
-  const [state, setState] = useState<UiEngineState | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  useEffect(() => { void window.mobius.uiEngine?.get().then(setState, () => setState(null)); }, []);
-  if (!state?.available) return null;
-  const change = async (choice: string) => {
-    const picked = ENGINE_CHOICES.find((c) => c.value === choice);
-    if (!picked) return;
-    try { setState(await window.mobius.uiEngine!.set(picked.value)); setProblem(null); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
-  };
-  const wanted = state.choice === 'auto' ? (state.chromiumByDefault ? 'chromium' : 'webview') : state.choice;
-  const note = state.fellBack ? ' Chromium failed to start several times, so Mobius went back to the Windows web view. Choose Chromium to try again.'
-    : wanted !== state.running ? ` Restart Mobius to switch to ${ENGINE_NAMES[wanted]}.` : '';
-  return (
-    <Row path={path} title="Window engine" description={`What draws Mobius's own window. It uses ${ENGINE_NAMES[state.running]} now.${note}`} highlight={highlight} tucked={state.choice === 'auto' && !state.fellBack}>
-      <Select label="Window engine" hideLabel value={state.choice} onChange={(choice: string) => void change(choice)} choices={ENGINE_CHOICES} />
-      {problem && <p className="field-error" role="alert">{problem}</p>}
-    </Row>
-  );
-}
-
 const WEEK_START_CHOICES: Array<{ value: WeekStartChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: 'monday', label: 'Monday' }, { value: 'sunday', label: 'Sunday' }, { value: 'saturday', label: 'Saturday' }];
 const CLOCK_CHOICES: Array<{ value: ClockChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: '24', label: '24-hour (13:00)' }, { value: '12', label: '12-hour (1:00 PM)' }];
 const STAY_AWAKE_CHOICES: Array<{ value: StayAwake; label: string }> = [{ value: 'plugged', label: 'While plugged in' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }];
@@ -1485,8 +1460,8 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
     return (
       <>
         <StartWithComputer path={rowPath('advanced', subpage, 'start-with-computer')} highlight={highlight === 'start-with-computer'} />
-        <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimise to the tray" description="When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
-          <Toggle label="Minimise to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
+        <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimize to the tray" description="When you minimize Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
+          <Toggle label="Minimize to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
         </Row>
         <Row path={rowPath('advanced', subpage, 'language')} title={t('settings.language.title')} description={t('settings.language.description')} highlight={highlight === 'language'}>
           <Select label={t('settings.language.title')} hideLabel value={preferences.language} onChange={(language: string) => { if (isLanguage(language)) void onPreferences({ language }); }} choices={LANGUAGES.map((l) => ({ value: l.id as string, label: l.label }))} />
@@ -1500,7 +1475,6 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
         <Row path={rowPath('advanced', subpage, 'keep-awake')} title="Keep the computer awake while working" description="Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you." highlight={highlight === 'keep-awake'}>
           <Select label="Keep the computer awake while working" hideLabel value={preferences.stayAwake} onChange={(stayAwake: string) => { if (isStayAwake(stayAwake)) void onPreferences({ stayAwake }); }} choices={STAY_AWAKE_CHOICES} />
         </Row>
-        <WindowEngine path={rowPath('advanced', subpage, 'window-engine')} highlight={highlight === 'window-engine'} />
       </>
     );
   }

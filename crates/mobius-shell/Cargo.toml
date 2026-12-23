@@ -15,12 +15,6 @@ description = "The Mobius desktop shell (Tauri)."
 name = "mobius_shell_lib"
 crate-type = ["rlib", "cdylib"]
 
-[features]
-# The Chromium engine (CEF) behind the Browser's tabs, on Windows: the default since 2026-12-07. Building it needs CMake
-# and Ninja; `--no-default-features` builds the shell with the system web view (WebView2) only.
-default = ["cef"]
-cef = ["dep:cef", "dep:cef-dll-sys"]
-
 [dependencies]
 mobius-host = { path = "../mobius-host" }
 mobius-workspace = { path = "../mobius-workspace" }
@@ -42,20 +36,20 @@ tauri-plugin-single-instance = "2"
 getrandom = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-cef = { version = "156.3", optional = true }
+# Chromium (CEF), which draws the windows and the Browser's pages. Building it needs CMake and Ninja.
+cef = "156.3"
 # Only so the build script learns where CEF's files are (DEP_CEF_DLL_WRAPPER_CEF_DIR) and copies them beside the shell.
-cef-dll-sys = { version = "156.3", optional = true }
-webview2-com = "0.38"
+cef-dll-sys = "156.3"
 # Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
 notify-rust = "4.17"
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_Kernel", "Win32_System_Memory"] }
 
 # Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
-javascriptcore-rs = "1.1"
-cairo-rs = { version = "0.18", features = ["png"] }
+gtk = "0.19"
+webkit2gtk = { version = "3", features = ["v2_40"] }
+javascriptcore-rs = "2"
+cairo-rs = { version = "0.22", features = ["png"] }
 # Looking for the AppIndicator library before the tray uses it (see src/tray.rs).
 libloading = "0.7"
 
