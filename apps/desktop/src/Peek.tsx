@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { isNotesFailure, type Contact, type MailMessage } from '@mobius/shared';
 import { clock, localDate, sameDay } from './calendar-view';
 import { useMeetingsWith } from './ContactPanel';
-import { timeThere } from './contacts-logic';
+import { callThem, timeThere } from './contacts-logic';
 import { formatWith } from './dates';
 import { Face, hueOf } from './Face';
 import { nameAt } from './peek-name';
@@ -103,11 +103,11 @@ function Card({ seen: { person: p, at }, over }: { seen: Seen; over: Act | null 
   );
 }
 
-export function Peek({ onEmail, onMeet }: { onEmail: (email: string) => void; onMeet: (who: string) => void }) {
+export function Peek({ onEmail, onMeet, onNote }: { onEmail: (email: string) => void; onMeet: (who: string) => void; /** Says what went wrong. */ onNote: (text: string) => void }) {
   const [seen, setSeen] = useState<Seen | null>(null);
   const [over, setOver] = useState<Act | null>(null);
-  const does = useRef({ onEmail, onMeet });
-  does.current = { onEmail, onMeet };
+  const does = useRef({ onEmail, onMeet, onNote });
+  does.current = { onEmail, onMeet, onNote };
   useEffect(() => window.mobius.contacts?.onChanged(() => { book = null; }), []);
   useEffect(() => {
     let press: { x: number; y: number; since: number; timer: number } | null = null;
@@ -151,7 +151,7 @@ export function Peek({ onEmail, onMeet }: { onEmail: (email: string) => void; on
       const email = person.emails[0]?.value ?? '';
       if (act === 'email') does.current.onEmail(email);
       else if (act === 'meet') does.current.onMeet(`${person.name} <${email}>`);
-      else if (act === 'call') { const a = document.createElement('a'); a.href = `tel:${(person.phones[0]?.value ?? '').replace(/[^\d+]/g, '')}`; a.click(); }
+      else if (act === 'call') void callThem(person.phones[0]?.value ?? '').then((said) => { if (said) does.current.onNote(said); });
     };
     // The window losing the keys, not something in it.
     const away = (e: Event) => { if (e.target === window) close(); };

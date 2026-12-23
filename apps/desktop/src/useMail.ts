@@ -51,7 +51,7 @@ export function forwarded(m: MailContent): string {
   return `\n\n${head.join('\n')}\n\n${m.text.replace(/\s+$/, '')}`;
 }
 
-/** Everyone on a message except you, for Reply All: the sender in To, the rest in Cc. */
+/** Everyone on a message except you, for Reply all: the sender in To, the rest in Cc. */
 export function replyAllTo(m: MailContent, mine: readonly string[]): { to: string; cc: string } {
   const me = new Set(mine.map((e) => e.toLowerCase()));
   const seen = new Set<string>();
@@ -100,6 +100,9 @@ export function sortSplits(splits: readonly MailSplit[], found: readonly (readon
 }
 
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
+
+/** What a message not saved yet is known by: what it answers or forwards. */
+const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
 
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
 export function useMail() {
@@ -177,8 +180,8 @@ export function useMail() {
   }, [setPrefs]);
   useEffect(() => api?.onChanged(() => void refresh()), [api, refresh]);
 
-  // Counts Flag and Mark as Unread / Read. A message opening shows as read only if neither came while it opened:
-  // Mark as Unread pressed then is the person's last word, and the open must not paint it read again.
+  // Counts Flag and Mark as unread / Read. A message opening shows as read only if neither came while it opened:
+  // Mark as unread pressed then is the person's last word, and the open must not paint it read again.
   const marking = useRef(0);
   const read = useCallback(async (id: string) => {
     const before = marking.current;
@@ -209,7 +212,7 @@ export function useMail() {
 
   const removeAccount = useCallback(async (id: string) => { await api?.removeAccount(id); setOpen(null); await refresh(); }, [api, refresh]);
   const sort = useCallback(async (id: string, category: MailCategory) => { await api?.sort(id, category); await refresh(); }, [api, refresh]);
-  /** Flag, or Mark as Unread / Read: shown at once, then kept. */
+  /** Flag, or Mark as unread / Read: shown at once, then kept. */
   const flag = useCallback(async (id: string, which: 'flagged' | 'seen', on: boolean) => {
     marking.current += 1;
     // A read of the list already under way began before this mark: dropped, so it cannot paint the old state back
@@ -228,7 +231,7 @@ export function useMail() {
   const firstSaves = useRef(new Map<string, Promise<MailDraft | null>>());
   const saveDraft = useCallback(async (draft: Partial<MailDraft>) => {
     // A forward is its own new draft, not the one just closed.
-    const fresh = draft.id ? null : `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
+    const fresh = draft.id ? null : firstKey(draft);
     const first = fresh ? firstSaves.current.get(fresh) : undefined;
     if (first) {
       const made = await first;
@@ -261,7 +264,10 @@ export function useMail() {
   const [holding, setHolding] = useState<ReadonlySet<string>>(() => new Set());
   const send = useCallback(async (draft: MailDraft): Promise<string | null> => {
     if (!api) return 'Mail is not available.';
-    const saved = await api.saveDraft(draft);
+    // A field that lost focus as Send was pressed may still be saving this message for the first time: sent as that
+    // draft, or the one it makes would stay behind as a second copy.
+    const made = draft.id ? null : await firstSaves.current.get(firstKey(draft));
+    const saved = await api.saveDraft(made ? { ...draft, id: made.id, account: draft.account || made.account } : draft);
     if (isNotesFailure(saved)) return saved.message;
     setEditing(null);
     const hold = (on: boolean) => setHolding((cur) => { const next = new Set(cur); if (on) next.add(saved.id); else next.delete(saved.id); return next; });

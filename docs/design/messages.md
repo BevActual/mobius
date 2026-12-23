@@ -41,8 +41,8 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 - **A team's own chat** (when the computer is signed in to a team whose server runs chat; server side in
   `docs/design/mobius-team-chat.md`) is the section "<team> · Team", not "· Matrix", and the title bar says the
   same. Direct conversations there go by the name the team knows each person by, never a Matrix id. The section's
-  **+** offers **New Channel…** (a name, shaped the way channels are named as it is typed, and what it is for; anyone
-  in the team can join, and it is end-to-end encrypted) and **Message Someone…** (everyone in the team but you, by
+  **+** offers **New channel…** (a name, shaped the way channels are named as it is typed, and what it is for; anyone
+  in the team can join, and it is end-to-end encrypted) and **Message someone…** (everyone in the team but you, by
   name, found as you type; Enter opens the one picked, or the conversation already there). Either opens the new
   conversation. Other accounts keep no **+**.
 
@@ -95,7 +95,7 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
   ring on whoever is speaking, a slashed microphone on anyone muted, then a line with "Encrypted", how long it has
   run, Mute, Camera and Leave. The camera starts off; sound starts on.
 - **Elsewhere.** The call goes on while the person reads other conversations: a slim green line, "In a call in
-  #general", with Go to Call and Leave. One call at a time; joining another leaves this one first.
+  #general", with Go to call and Leave. One call at a time; joining another leaves this one first.
 - **Sealed.** Sound and pictures are sealed on this computer before they leave, with a key per person (LiveKit's
   frame encryption, `call-keys.ts`, `call-media.ts`). Each key travels in the room's own encrypted chat (callKey,
   callKeys); when someone leaves, everyone still in the call makes a new key. A window that can't seal frames won't

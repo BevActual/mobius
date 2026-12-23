@@ -72,7 +72,7 @@ describe('sessionRecordTarget', () => {
 });
 
 describe('recording audio into Session slots', () => {
-  it('never overdubs an audio track: Session Record goes to its next empty slot', () => {
+  it('never overdubs an audio track: Session record goes to its next empty slot', () => {
     const s = song([track('v', { kind: 'audio', slots: [clip()] })]);
     expect(sessionRecordTarget(s, 'v', 0, null, 4)).toEqual({ slot: 1, overdub: false });
   });

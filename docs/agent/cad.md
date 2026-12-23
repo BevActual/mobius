@@ -25,6 +25,11 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   radius {edge,value} (an arc), tangent {point} (the edges meeting there run smoothly). Change `points` so they still
   hold, or drop the rules you break. `bulges` (one a point, as DXF: tan of a quarter of the turn, + anticlockwise) makes
   edge e an exact arc: 1 a half circle bowing out of a counter-clockwise outline; 0 or left out is straight.
+- `gear`: real involute teeth. `teeth`, `m` (its module: two gears mesh when it is the same), `h`, `slant` in degrees for
+  helical teeth (`double: true` slants them both ways), `inside: true` for a ring gear with `r` its rim's radius. Two
+  gears mesh with their middles (teeth1 + teeth2) * m / 2 apart, a ring and the gear inside it (ring - gear) * m / 2;
+  a tooth of one must face a gap of the other (a tooth stands at 0 degrees; turn one by 180 / teeth when both have one
+  there). Meshing outer gears slant opposite ways; a ring and the gear in it the same way.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
 - **round** (box and cylinder): rounds every edge by that many mm.
 - **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
@@ -39,6 +44,15 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   `chamfer` {`d`} bevels them, both with `edges` "top", "bottom" or "upright" (left out: all); `shell` {`t`} hollows
   it to walls `t` thick, `open` "bottom" (left out: the top). Put a shell above any rounding: hollowing a rounded body
   fails. They need CAD's exact kernel; without it they are listed as left out.
+- **Assemblies**: a machine, or anything of several pieces, has `components` [{`id`, `name`, `finish`, `colour`}] beside
+  `shapes`, and each shape says which it is `in`. Each component is a solid of its own: a cut, a keep or a finish works only on the
+  shapes of its own component, so holes that line up are cut in each. Leave a little room between pieces (0.05 mm for a sliding fit).
+  Finishes: `plastic`, `steel`, `polished`, `cast` (aluminum), `black`, `brass`, `rubber`, `paint`; `colour` only to change it.
+  `like` another component's id: the same shapes again, put `at` and `turn`ed about the part's middle (three planets
+  of one gear: turn 0, 120, 240). `runs` {`turns`, `about` [x, y], `orbits`}: how often it turns round its own upright axis for one turn
+  of the machine, and round the middle. `apart` [x, y, z]: how far it goes when taken apart (left out: worked out).
+- **section** {`x`, `y`, `z`} shows the part cut away, right of x, in front of y and above z (only in the view; it is made
+  whole). A component with `whole: true` is not cut: shafts, gears, balls and bolts.
 - **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;
   `around` {`count`, `angle`} round the z axis (360 spreads them evenly round the circle, less spreads them from 0 to
   the angle); `mirror` ["x"] also makes it mirrored across x = 0, ["y"] across y = 0, both for four. Four holes in the

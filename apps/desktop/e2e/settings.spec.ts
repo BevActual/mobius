@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { choose, findSetting, goTo, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched, goToSection } from './harness';
+import { choose, findSetting, goToPlace, interfaceZoom, launch, openSettings as openSettingsIn, startFixture, views, windowIsDark, type Fixture, type Launched, goToSection } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -781,7 +781,7 @@ test('search at the top of the sidebar finds settings by their old names too', a
   await expect(page().locator('.settings-group[aria-label="Speaking"]')).toBeVisible();
 });
 
-test('Software Update: About shows the version and says the updater is off in this build; the switch is kept', { tag: '@shell', annotation: { type: 'needs the shell', description: "Software Update is the shell's" } }, async () => {
+test('Software update: About shows the version and says the updater is off in this build; the switch is kept', { tag: '@shell', annotation: { type: 'needs the shell', description: "Software update is the shell's" } }, async () => {
   await start([]);
   await openSettings();
   await go('About');
@@ -814,7 +814,7 @@ test('Usage counts a model call, groups it by model and app, and clears after as
   await expect(page().getByText('Nothing used in this period.').first()).toBeVisible();
 });
 
-test('Accounts lists one row per account, opens its own page, and Add Account offers each provider', async () => {
+test('Accounts lists one row per account, opens its own page, and Add account offers each provider', async () => {
   await start([]);
   // An account signed in to once and switched off for every app stays listed, as Internet Accounts keeps it.
   await shell().evaluate(() => window.mobius.accounts!.remember({ provider: 'google', email: 'ana@gmail.com' }));
@@ -855,6 +855,11 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   const add = shell().getByRole('dialog', { name: 'Add account' });
   // Each row's name, without its mark's letter.
   await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other account…']);
+  // iCloud and Fastmail open their own form at once, with the provider chosen.
+  await add.getByRole('button', { name: 'Fastmail' }).click();
+  await expect(shell().getByRole('dialog', { name: 'Add a mail account' }).getByRole('combobox', { name: 'Provider' })).toHaveValue('fastmail');
+  await shell().keyboard.press('Escape');
+  await list.getByRole('button', { name: 'Add account…' }).click();
   await add.getByRole('button', { name: 'Other account…' }).click();
   await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram']);
   await add.getByRole('button', { name: 'Back' }).click();

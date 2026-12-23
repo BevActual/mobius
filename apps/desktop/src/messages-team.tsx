@@ -4,7 +4,7 @@ import { Button, Dialog, Menu, TextField } from './ui';
 
 /**
  * Team chat in Messages (docs/design/mobius-team-chat.md): the team's own chat account shows as the team, its people by
- * the names the team knows them by, with "New Channel…" and "Message Someone…" on its section. Every other account is
+ * the names the team knows them by, with "New channel…" and "Message someone…" on its section. Every other account is
  * left as it was.
  */
 
@@ -60,8 +60,8 @@ export function TeamChatAdd({ account, team, onOpen }: { account: ChatAccount; t
   return (
     <>
       <Menu label={`Add to ${account.name}`} side="bottom" align="end" entries={[
-        { label: 'New Channel…', run: () => setMaking(true) },
-        { label: 'Message Someone…', disabled: othersIn(team).length === 0, run: () => setFinding(true) },
+        { label: 'New channel…', run: () => setMaking(true) },
+        { label: 'Message someone…', disabled: othersIn(team).length === 0, run: () => setFinding(true) },
       ]}
         trigger={<button type="button" className="side-add" aria-label={`Add to ${account.name}`} title="New channel or direct message"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>} />
       {making && <NewChannel account={account} onClose={() => setMaking(false)} onMade={(room) => { setMaking(false); onOpen(room); }} />}
@@ -90,7 +90,7 @@ function NewChannel({ account, onClose, onMade }: { account: ChatAccount; onClos
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="New channel"
       description={`Everyone in ${account.name} can find it and join. Its messages are end-to-end encrypted.`}
-      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!shaped || busy} onClick={() => void make()}>{busy ? 'Making…' : 'Make Channel'}</Button></>}>
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!shaped || busy} onClick={() => void make()}>{busy ? 'Making…' : 'Make channel'}</Button></>}>
       <form className="msg-team-form" onSubmit={(e) => void make(e)}>
         <TextField label="Name" placeholder="design-review" value={name} onChange={setName} autoFocus maxLength={80}
           unit={shaped && shaped !== name.trim() ? `#${shaped}` : undefined} error={problem ?? undefined} />

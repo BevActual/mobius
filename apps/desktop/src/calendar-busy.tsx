@@ -6,7 +6,7 @@ import { Button, Dialog } from './ui';
 
 /**
  * Free/busy for team calendars (docs/design/mobius-team-calendars.md, K2): when people in the team are busy, never
- * what they are doing. A new or changed event says who is busy at its time, and Find a Time shows the day for everyone
+ * what they are doing. A new or changed event says who is busy at its time, and Find a time shows the day for everyone
  * invited, with the times all of them are free to pick.
  */
 

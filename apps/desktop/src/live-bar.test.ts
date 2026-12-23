@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLiveBarPress } from '@mobius/shared';
 import { askOf } from './live-ask';
-import { liveBarView, liveSaying, quietBar } from './LiveBar';
+import { lightReach, liveBarView, liveSaying, quietBar } from './LiveBar';
 import type { LiveState } from './live-state';
 
 const live = (change: Partial<LiveState> = {}): LiveState => ({ status: 'listening', level: 0, heard: '', saying: '', ...change });
@@ -124,5 +124,30 @@ describe('the one thing the bar says', () => {
     expect(says({ heard: 'go on' }, { ...doing, borrow: { state: 'using', needs: 'mouse', text: 'Using the mouse' } }, true)).toEqual({ text: 'Using the mouse', count: 'Adding the event · 2 of 4' });
     expect(says({ heard: 'go on' }, { ...doing, control: { step: 2, of: 4 } }, true)).toEqual({ text: 'You have control', count: 'paused at step 2 of 4' });
     expect(says({ heard: 'go on' }, { ...doing, countdown: { what: 'send it', until: Date.now() + 3900 } }, true)).toEqual({ text: 'Will send it', count: 'in 4 s' });
+  });
+});
+
+describe('the light along the bar', () => {
+  const at = (change: Partial<LiveState>, props: Partial<Parameters<typeof liveBarView>[1]> = {}) => lightReach(liveBarView(live(change), { ...quiet, ...props }));
+  const doing = (done: number, total: number) => ({ activity: { label: 'Changing an event', app: 'calendar', step: { done, total } } as never });
+
+  it('reaches as far as you are loud, or as far as the work is, and all the way as Mobius answers', () => {
+    expect(at({ status: 'hearing', level: 1 })).toBe(1);
+    expect(at({ status: 'hearing', level: 0.2 })).toBeLessThan(at({ status: 'hearing', level: 0.6 }));
+    expect(at({}, doing(0, 4))).toBe(0.25);
+    expect(at({}, doing(3, 4))).toBe(1);
+    expect(at({}, { speaking: true })).toBe(1);
+  });
+
+  it('is out while Mobius only listens, is muted, or waits on you', () => {
+    expect(at({})).toBe(0);
+    expect(at({ status: 'muted' })).toBe(0);
+    expect(at({}, { ...doing(1, 4), countdown: { what: 'send it', until: 1 } })).toBe(0);
+    expect(at({}, { ...doing(1, 4), control: { step: 2, of: 4 } })).toBe(0);
+  });
+
+  it('comes with the app the step is in, only while it works there', () => {
+    expect(liveBarView(live(), { ...quiet, ...doing(1, 4) }).app).toBe('calendar');
+    expect(liveBarView(live(), quiet).app).toBeNull();
   });
 });

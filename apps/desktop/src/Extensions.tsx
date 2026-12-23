@@ -146,7 +146,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The toolbar's grey line beside the title: how many there are in the place showing. */
 export function AbilitiesSub({ place, skills }: { place: ExtensionPlace; skills: SkillsState }) {
-  const { installed, available } = useInstalled();
+  const { available } = useInstalled();
   const { status } = useConnectors();
   const [q] = useAbilitiesQuery();
   // While searching, how many of them match: "4 of 21 apps".

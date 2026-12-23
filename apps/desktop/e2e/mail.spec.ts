@@ -119,6 +119,65 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
   expect(servers.sent[0]).toContain('In-Reply-To: <t1@example.com>');
   expect(servers.sent[0]).toContain('Hi Rui, please hold it. We are 8.');
+  // The mail server keeps nothing it only passes on: Mobius puts the copy in Sent, and the draft is gone.
+  await shell().getByRole('region', { name: 'Folders' }).getByRole('button', { name: /^Sent/ }).click();
+  await expect(list.getByRole('option')).toHaveCount(1, { timeout: 15_000 });
+  await expect(list.getByRole('option').first()).toContainText('Re: Terrace + lunch for the 13th');
+});
+
+test('new mail shows the moment the server has it, with nothing pressed', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await expect(list).toContainText('Rui Almeida');
+  // The connection that waits for mail is up (IDLE): the usual look is five minutes away.
+  await expect.poll(() => servers.commands.includes('IDLE'), { timeout: 20_000 }).toBe(true);
+  held.push({ uid: 9, flags: '', raw: `From: Priya Shah <priya@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: The boat is in\r\nMessage-ID: <t9@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nShe floats.\r\n` });
+  await expect(list).toContainText('The boat is in', { timeout: 5_000 });
+  // And it goes on waiting for the next one.
+  held.push({ uid: 10, flags: '', raw: `From: Priya Shah <priya@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: She is fast too\r\nMessage-ID: <t10@example.com>\r\nDate: ${new Date().toUTCString()}\r\n\r\nSix knots.\r\n` });
+  await expect(list).toContainText('She is fast too', { timeout: 5_000 });
+});
+
+test('a reply sent with a quick press leaves no second copy among the drafts', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await label(/^Primary/);
+  await list.getByRole('option').first().click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  await compose.getByRole('textbox', { name: 'Message' }).fill('Yes, eight.');
+  const at = await compose.getByRole('button', { name: 'Send', exact: true }).boundingBox();
+  // A tap: down and up at once, while the message box is still being left (its first save).
+  await shell().mouse.move(at!.x + at!.width / 2, at!.y + at!.height / 2);
+  await Promise.all([shell().mouse.down(), shell().mouse.up()]);
+  await expect(compose).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  const drafts = await shell().evaluate(() => window.mobius.mail!.drafts());
+  expect(drafts).toEqual([]);
+});
+
+test('one more quick press where Send was does not take the message back', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await label(/^Primary/);
+  await list.getByRole('option').first().click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  await compose.getByRole('textbox', { name: 'Message' }).fill('Yes, eight.');
+  const undo = shell().locator('.ui-undo').getByRole('button', { name: 'Undo' });
+  const send = compose.getByRole('button', { name: 'Send', exact: true });
+  // Undo can come up right where Send was, depending on the window: here it always does.
+  const at = (await send.boundingBox())!;
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  await shell().addStyleTag({ content: `.ui-undo { position: fixed !important; inset: auto !important; left: ${x - 40}px !important; top: ${y - 20}px !important; transform: none !important; animation: none !important; } .ui-undo-btn { position: absolute !important; left: 0; top: 0; width: 80px; height: 40px; z-index: 1; }` });
+  await shell().mouse.click(x, y);
+  await expect(undo).toBeVisible();
+  expect(await shell().evaluate(([px, py]) => document.elementFromPoint(px!, py!)?.className, [x, y])).toContain('ui-undo-btn');
+  await shell().mouse.click(x, y);
+  await shell().mouse.click(x, y);
+  await expect(compose).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  expect(await shell().evaluate(() => window.mobius.mail!.drafts())).toEqual([]);
 });
 
 test('an email cannot make Mobius forward mail, even with approvals off: it asks, naming the email, and nothing is drafted or sent', async () => {
@@ -177,7 +236,7 @@ test('Mobius drafts a reply without sending it; the person opens it as a draft a
   expect(servers.sent[0]).toContain('two vegetarians');
 });
 
-test('the message toolbar: Reply All quotes the message, Flag files it under Flagged, Done under Done and back', async () => {
+test('the message toolbar: Reply all quotes the message, Flag files it under Flagged, Done under Done and back', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   const tools = barTools(shell());
@@ -189,7 +248,7 @@ test('the message toolbar: Reply All quotes the message, Flag files it under Fla
     if (!Array.isArray(accounts)) throw new Error('no accounts');
     await window.mobius.preferences.set({ mailSignatures: { [accounts[0]!.id]: 'Ana\nNorthway' } });
   });
-  // Reply All starts above the quoted message, with the cursor there.
+  // Reply all starts above the quoted message, with the cursor there.
   await runTool(shell(), 'Reply all');
   const compose = page().getByRole('form', { name: 'Reply' });
   await expect(compose.getByRole('combobox', { name: 'To' })).toHaveValue('rui@example.com');
@@ -219,7 +278,7 @@ test('the message toolbar: Reply All quotes the message, Flag files it under Fla
   // The less used actions are under the email’s own ⋯.
   await list.getByRole('option').first().click();
   await runTool(shell(), 'Mark as unread');
-  // Mark as Unread closes the message, so a failure below is about what the list shows, not which row ran.
+  // Mark as unread closes the message, so a failure below is about what the list shows, not which row ran.
   await expect(tools.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
   await expect(list.locator('.mail-row[data-unread]')).toHaveCount(1);
 

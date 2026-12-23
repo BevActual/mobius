@@ -1,6 +1,6 @@
 import { shadowsOf, componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { cornersCss } from './design-shapes';
-import { placedSegs, segsD, shapeSegs } from './design-path';
+import { placedSegs, segsD } from './design-path';
 import { pieces } from './design-text';
 
 /**

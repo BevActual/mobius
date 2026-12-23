@@ -16,6 +16,7 @@
 //     --release <label>     the Mobius release or commit, as the results name it
 //     --variant <label>     what this run tries (an A/B arm), as the results name it
 //     --only <ids>          these tasks only, comma separated (see tasks.mjs)
+//     --hard                the harder tasks instead (hard-tasks.mjs): is it right, more than is it quick
 //     --extra               also the tasks that need the network
 //     --only-needed-tools   offer each task only its apps' tools (A/B: fewer tools per call)
 //     --one-chat            every task in one conversation (A/B: a growing context), not a fresh one each
@@ -40,7 +41,7 @@ const MARK = '.task-speed-data';
 
 function options(argv) {
   const o = { repeat: 1, timeout: 120 };
-  const flags = new Set(['bridge', 'setup', 'extra', 'only-needed-tools', 'one-chat']);
+  const flags = new Set(['bridge', 'setup', 'extra', 'hard', 'only-needed-tools', 'one-chat']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`what is ${a}?`);
@@ -229,7 +230,7 @@ async function main() {
     const settings = await app.call('agent', 'getSettings', []);
     if (!settings?.configured) throw new Error('the test copy has no model: run once with --setup and choose one, or give --agent-url or --claude');
     const wanted = o.only ? new Set(o.only.split(',').map((s) => s.trim())) : null;
-    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : !t.extra || o.extra));
+    const tasks = TASKS.filter((t) => (wanted ? wanted.has(t.id) : o.hard ? t.hard : !t.hard && (!t.extra || o.extra)));
     if (!tasks.length) throw new Error('no tasks to run');
     const model = o.model ?? settings.model;
     console.log(`task speed: ${tasks.length} tasks, model ${model}, ${o.bridge ? 'dev bridge' : 'window'}, data ${data}`);

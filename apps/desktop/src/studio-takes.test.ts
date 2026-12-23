@@ -123,7 +123,7 @@ describe('take lanes', () => {
     expect(k.clips.map((c) => c.take)).toEqual([t.takes![2]!.id, t.takes![1]!.id]);
   });
 
-  it('moves with Insert Silence and Duplicate Time', () => {
+  it('moves with Insert silence and Duplicate time', () => {
     const t = recorded();
     const s = song(t);
     insertSilence(s, 4, 4);

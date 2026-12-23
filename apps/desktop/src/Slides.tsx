@@ -11,7 +11,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { Starts, type Start } from './StartChoices';
+import { type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
@@ -145,6 +145,22 @@ function DeckCover({ path, modified }: { path: string; modified: number }) {
   if (text === null || !first) return <span className="wall-cover" />;
   return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
 }
+/** Whether a picture is something cut out of its background: see-through in at least two of its corners. */
+function isCutOut(img: HTMLImageElement): boolean {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(img, 0, 0, 16, 16);
+  const { data } = ctx.getImageData(0, 0, 16, 16);
+  return [0, 15, 240, 255].filter((i) => data[i * 4 + 3]! < 40).length >= 2;
+}
+/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. */
+function SlidePicture({ src }: { src: string }) {
+  const [cut, setCut] = useState(false);
+  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} onLoad={(e) => setCut(isCutOut(e.currentTarget))} />;
+}
+
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
 function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode; /** Play, on a slide that builds: how many bullets are in so far (the rest keep their place, unseen). */ upTo?: number }) {
   const src = usePicture(slide.picture);
@@ -154,7 +170,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   const look = backdrop ? { ...theme, backgroundImage: `url("${backdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : theme;
   return (
     <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-backdrop={slide.background ? true : undefined} style={look}>
-      {slide.picture && (src ? <img className="slide-picture" src={src} alt="" draggable={false} /> : <span className="slide-picture missing" aria-hidden="true" />)}
+      {slide.picture && (src ? <SlidePicture src={src} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
           {slide.kicker && <span className="slide-kicker">{slide.kicker}</span>}
@@ -271,7 +287,7 @@ function boxInside(box: Box): ReactNode {
   if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
   if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
-  if (box.kind === 'picture') return box.src ? <SlideBoxPicture link={box.src} /> : null;
+  if (box.kind === 'picture') return box.src ? <SlideBoxPicture box={box} link={box.src} /> : null;
   return box.kind !== 'line' && box.text ? <span className="slide-box-text"><Marked text={box.text} /></span> : null;
 }
 /** Words with `**bold**` and `*italic*` marks, drawn bold and italic with the marks taken out. */
@@ -297,8 +313,20 @@ function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: strin
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
-function SlideBoxPicture({ link }: { link: string }) {
+function SlideBoxPicture({ box, link }: { box: Box; link: string }) {
   const src = usePicture(link);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  if (src && box.crop) {
+    // The part kept, as large as it fits in the box.
+    const [l, t, r, b] = box.crop, kept = { x: (100 - l - r) / 100, y: (100 - t - b) / 100 };
+    const aspect = size ? (size.w * kept.x) / (size.h * kept.y) : 1, wide = aspect > (box.w * 16) / (box.h * 9);
+    return (
+      <span className="slide-box-cropped" style={{ aspectRatio: aspect, ...(wide ? { width: '100%' } : { height: '100%' }), ...(size ? {} : { visibility: 'hidden' }) }}>
+        <img src={src} alt="" draggable={false} onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
+          style={{ width: `${100 / kept.x}%`, height: `${100 / kept.y}%`, left: `${-l / kept.x}%`, top: `${-t / kept.y}%` }} />
+      </span>
+    );
+  }
   return src ? <img className="slide-box-picture" src={src} alt="" draggable={false} /> : <span className="slide-box-picture missing" aria-hidden="true" />;
 }
 
@@ -1130,6 +1158,22 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
+  }, []);
+  // A picture pasted with nothing to type in at hand goes on the slide too, without clicking the slide first.
+  const pasteRef = useRef(addPicture); pasteRef.current = addPicture;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target;
+      if (e.defaultPrevented || playingRef.current || !pageRef.current || typing(t)) return;
+      // In the page, or on what the page stands in: another place's own field or list is left alone.
+      if (!(t instanceof Node) || !(pageRef.current.contains(t) || t.contains(pageRef.current))) return;
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+      if (!f) return;
+      e.preventDefault();
+      void pasteRef.current(f);
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
   }, []);
   useEffect(() => onFindKey(() => pageRef.current, () => setFinding(true)), []);
   const onPageKey = (e: ReactKeyboardEvent) => {

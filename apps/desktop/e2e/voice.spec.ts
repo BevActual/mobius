@@ -265,7 +265,6 @@ test('Listen in Notes reads the open page aloud with whoever speaks, in parts, a
 
   // With speaking off, Listen says so and opens Settings, Voice at Speaking.
   await shell().evaluate(() => window.mobius.preferences.set({ speakWith: 'off' }));
-  const listen = shell().locator('[data-listen]');
   await runTool(shell(), 'Read aloud');
   await expect(shell().locator('.listen-problem')).toContainText('Speaking is off');
   await shell().getByRole('button', { name: 'Set up speaking' }).click();

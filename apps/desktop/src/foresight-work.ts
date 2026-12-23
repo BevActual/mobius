@@ -6,7 +6,7 @@
  * Neither model has any tool. Whatever an email says, all that comes back is words, which this file checks and Home
  * shows; where they go is decided here from the email's own headers, never by a model.
  */
-import { isNotesFailure, type CalendarEvent, type ForesightLooks, type MailContent, type MailMessage, type MobiusBridge, type NotesFailure } from '@mobius/shared';
+import { isNotesFailure, type CalendarEvent, type ForesightLooks, type MailContent, type MobiusBridge, type NotesFailure } from '@mobius/shared';
 import { formatWith } from './dates';
 import { dayOf } from './brief';
 import { parseBook, readYear } from './money-format';

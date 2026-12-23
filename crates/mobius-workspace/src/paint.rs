@@ -133,6 +133,15 @@ fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<
     Ok(bytes)
 }
 
+fn small_picture(zip: &mut zip::ZipArchive<fs::File>) -> Res<Vec<u8>> {
+    read_entry(zip, "Thumbnails/thumbnail.png", 4 * 1024 * 1024).or_else(|_| read_entry(zip, "mergedimage.png", MAX_FILE))
+}
+
+/// The small picture (a PNG) an OpenRaster file carries of itself, for Files.
+pub fn look_of(path: &Path) -> Option<Vec<u8>> {
+    small_picture(&mut zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?).ok()
+}
+
 /// A picture's stack, as `Paint::stack` reads it.
 pub struct Stack {
     pub name: String,
@@ -224,7 +233,7 @@ impl Paint {
         let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
         let (w, h) = size_of(&stack).ok_or("this picture has no size")?;
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Canvas opens pictures up to 8192 pixels a side".into());
+            return Err("Paint opens pictures up to 8192 pixels a side".into());
         }
         let mut layers = Vec::new();
         let groups = layer_groups(&stack);
@@ -352,7 +361,7 @@ impl Paint {
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
     pub fn thumbnail(&self, name: &str) -> Res<Value> {
         let (_, mut zip) = self.open(name)?;
-        let data = read_entry(&mut zip, "Thumbnails/thumbnail.png", 4 * 1024 * 1024).or_else(|_| read_entry(&mut zip, "mergedimage.png", MAX_FILE))?;
+        let data = small_picture(&mut zip)?;
         Ok(json!({ "ok": true, "data": base64_encode(&data) }))
     }
 
@@ -371,7 +380,7 @@ impl Paint {
         }
         let (Some(w), Some(h)) = (doc["width"].as_u64(), doc["height"].as_u64()) else { return Err("a picture needs its size".into()) };
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Canvas keeps pictures up to 8192 pixels a side".into());
+            return Err("Paint keeps pictures up to 8192 pixels a side".into());
         }
         let layers = doc["layers"].as_array().ok_or("a picture needs its layers")?;
         if layers.is_empty() || layers.len() > MAX_LAYERS {

@@ -26,10 +26,10 @@ pub fn tool_descriptions() -> Vec<Value> {
     let adjust = json!({ "type": "object", "description": "An adjustment layer: it changes every layer below it. Any of exposure, contrast, highlights, shadows, warmth, tint, saturation, each -100 to 100." });
     vec![
         json!({ "name": "canvas.read", "capability": "files.read",
-            "description": "What a picture in the Canvas app (painting) is made of: its size and its layers, top first, each with its kind (pixels, text with its words, or adjustment with its settings), opacity, blend mode, and whether it is hidden or still waiting for the person to keep it. Without a picture, the pictures there are.",
+            "description": "What a picture in the Paint app is made of: its size and its layers, top first, each with its kind (pixels, text with its words, or adjustment with its settings), opacity, blend mode, and whether it is hidden or still waiting for the person to keep it. Without a picture, the pictures there are.",
             "input_schema": { "type": "object", "properties": { "picture": { "type": "string", "description": "The picture's name, as Paint lists it." } } } }),
         json!({ "name": "canvas.add_layers", "capability": "files.write",
-            "description": "Add new layers on top of a picture in the Canvas app (painting): flats (shapes of flat colour, such as an underpainting or blocked-in areas to paint over), text, or an adjustment that changes the layers below. Read the picture first (canvas.read) for its size. The layers show dashed in Paint until the person keeps or discards them; nothing else in the picture changes.",
+            "description": "Add new layers on top of a picture in the Paint app: flats (shapes of flat colour, such as an underpainting or blocked-in areas to paint over), text, or an adjustment that changes the layers below. Read the picture first (canvas.read) for its size. The layers show dashed in Paint until the person keeps or discards them; nothing else in the picture changes.",
             "input_schema": { "type": "object", "properties": {
                 "picture": { "type": "string", "description": "The picture's name." },
                 "layers": { "type": "array", "description": "The new layers, top first (1 to 8). Give each a name and one of shapes, text or adjust.", "items": { "type": "object", "properties": {
@@ -73,7 +73,7 @@ fn read(paint: &Paint, picture: Option<&str>) -> Res<String> {
     let Some(picture) = picture else {
         let list = paint.list()?;
         let lines: Vec<String> = list.as_array().into_iter().flatten().map(|p| format!("- {} ({} × {})", p["name"].as_str().unwrap_or("?"), p["width"], p["height"])).collect();
-        return Ok(if lines.is_empty() { "There are no pictures in Canvas yet.".into() } else { format!("Pictures in Canvas:\n{}", lines.join("\n")) });
+        return Ok(if lines.is_empty() { "There are no pictures in Paint yet.".into() } else { format!("Pictures in Paint:\n{}", lines.join("\n")) });
     };
     let doc = paint.stack(picture)?;
     let mut out = format!("{} is {} × {} pixels, with {} layers, top first:", doc.name, doc.width, doc.height, doc.layers.len());

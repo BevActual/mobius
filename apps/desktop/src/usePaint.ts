@@ -178,7 +178,7 @@ export function composite(layers: readonly PaintLayer[], w: number, h: number, i
 }
 
 /** The Paint app's pictures and the one open: its layers, the layer being painted on, undo and keeping it. */
-/** The picture kinds Canvas exports flattened. */
+/** The picture kinds Paint exports flattened. */
 export type PaintExportFormat = 'png' | 'jpg' | 'webp';
 
 export function usePaint(active = true) {
@@ -441,7 +441,7 @@ export function usePaint(active = true) {
   }, [api, open, refresh]);
 
   /**
-   * The picture flattened as PNG, JPEG or WebP, at `scale` of its size: kept in Photo's Canvas album, or as a file in
+   * The picture flattened as PNG, JPEG or WebP, at `scale` of its size: kept in Photo's Paint album, or as a file in
    * the workspace's Exports (`to: 'file'`).
    */
   const exportPicture = useCallback(async (format: PaintExportFormat, opts: { scale?: number; to?: 'photo' | 'file' } = {}) => {

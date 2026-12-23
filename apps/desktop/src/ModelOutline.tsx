@@ -190,7 +190,6 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
   ptsNow.current = pts;
   const blNow = useRef(bl);
   blNow.current = bl;
-  const toSvg = (p: Pt) => `${p[0]},${-p[1]}`;
   const defined = rules.length > 0 && solved.free === 0 && !solved.broken.length;
   // The marks along each edge: its rules' letters, and its length or radius when it has one.
   const marks = pts.map((_, e) => {

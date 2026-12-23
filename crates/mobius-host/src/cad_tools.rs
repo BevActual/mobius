@@ -47,7 +47,7 @@ pub fn report(built: &mobius_workspace::cad::Built) -> Value {
     let mut notes = Vec::new();
     if built.pieces == 0 {
         notes.push("Nothing is left: the cuts take away everything, or no shape adds.".to_owned());
-    } else if built.pieces > 1 {
+    } else if built.pieces > 1 && built.components.is_empty() {
         notes.push(format!("The part is in {} separate pieces: shapes that should join do not touch.", built.pieces));
     }
     if !built.problems.is_empty() {
@@ -56,7 +56,7 @@ pub fn report(built: &mobius_workspace::cad::Built) -> Value {
     if built.pieces > 0 && base < 1.0 {
         notes.push("Nothing sits flat on the bed (z at its lowest): a printer needs a flat base, or supports.".to_owned());
     }
-    json!({
+    let mut said = json!({
         "size_mm": size,
         "lowest_z": round(built.min[2], 2),
         "volume_mm3": round(built.volume, 1),
@@ -65,7 +65,11 @@ pub fn report(built: &mobius_workspace::cad::Built) -> Value {
         "problems": built.problems.iter().map(|(id, why)| json!({ "shape": id, "why": why })).collect::<Vec<_>>(),
         "printing": { "overhang_mm2": round(overhang, 0), "on_bed_mm2": round(base, 0) },
         "notes": notes,
-    })
+    });
+    if !built.components.is_empty() {
+        said["components"] = built.components.iter().map(|c| json!({ "id": c.id, "volume_mm3": round(c.volume, 1), "size_mm": (0..3).map(|i| round(c.max[i] - c.min[i], 2)).collect::<Vec<_>>(), "from": c.min.map(|v| round(v, 2)) })).collect();
+    }
+    said
 }
 
 #[cfg(test)]

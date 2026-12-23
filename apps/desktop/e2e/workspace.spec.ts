@@ -131,7 +131,7 @@ test('the app hub shows every app with what is happening in it, starts new thing
   // A group of one joins the group beside it, so no app sits alone: Agent leads Every day. Review is gone (it is
   // Home's Changes now).
   await expect(apps.getByRole('group', { name: 'Every day' }).getByRole('button', { name: /^Agent/ })).toBeVisible();
-  await expect(apps.getByRole('group', { name: 'Studio' }).getByRole('button', { name: /^Canvas/ })).toBeEnabled();
+  await expect(apps.getByRole('group', { name: 'Studio' }).getByRole('button', { name: /^Paint/ })).toBeEnabled();
   await expect(apps.getByRole('button', { name: /^Review/ })).toHaveCount(0);
   for (const group of await apps.getByRole('group').all()) expect(await group.getByRole('button').count()).toBeGreaterThan(1);
   // Nothing runs past the hub's right edge, and the Start actions show their whole words.
@@ -346,7 +346,7 @@ test('Mobius beside the page is a panel of its own on the frame, a gap and its o
         const edge = card.getBoundingClientRect().left;
         const visible = (width: string, color: string) => parseFloat(width) > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(color);
         const found: string[] = [];
-        // Panels on the frame (docs/design/panel-look.md): the panel's own edge is its one line, a gap from the page.
+        // Panels on the frame (docs/design/guide.md): the panel's own edge is its one line, a gap from the page.
         const dock = card.closest('.dock.right')!;
         // A hairline is 1px, but Chromium draws a border in whole device pixels and reports what it drew: 0.8px at 125%
         // display scaling, 0.67px at 150%. Any width is an edge; none is the fault.

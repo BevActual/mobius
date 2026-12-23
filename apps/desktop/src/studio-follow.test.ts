@@ -3,10 +3,10 @@ import { FOLLOW_ACTIONS, FOLLOW_NAMES, parseSong, readFollow, writeSong } from '
 
 describe('follow actions (Live 12, 16.7)', () => {
   it('names every action as Live does', () => {
-    expect(FOLLOW_ACTIONS.map((a) => FOLLOW_NAMES[a])).toEqual(['No Action', 'Stop', 'Play Again', 'Previous', 'Next', 'First', 'Last', 'Any', 'Other', 'Jump']);
+    expect(FOLLOW_ACTIONS.map((a) => FOLLOW_NAMES[a])).toEqual(['No action', 'Stop', 'Play again', 'Previous', 'Next', 'First', 'Last', 'Any', 'Other', 'Jump']);
   });
 
-  it('reads follow actions in range, with Next and No Action where they are missing', () => {
+  it('reads follow actions in range, with Next and No action where they are missing', () => {
     expect(readFollow({})).toEqual({ a: 'next', b: 'none', chance: 1 });
     expect(readFollow({ a: 'other', b: 'stop', chance: 0.333, time: 3.1, times: 2.6, jump: 2 })).toEqual({ a: 'other', b: 'stop', chance: 0.33, time: 3, times: 3, jump: 2 });
     expect(readFollow({ a: 'sideways', chance: 7, time: -1, times: 0.5, jump: -1 })).toEqual({ a: 'next', b: 'none', chance: 1 });

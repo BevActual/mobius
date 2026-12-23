@@ -65,7 +65,7 @@ button.desk-row:disabled { opacity: 1; cursor: default; }
 /* Home is a reading page (Instrument, density): a column at most 680px wide. The full
    conversation, its composer and the strips above it share the column. */
 .chat.full[data-empty] .desk { max-width: var(--reading-w); }
-html .chat.full :is(.chat-scroll, .composer, .review-strip, .chat-sees, .turn-summary, .turn-history) { max-width: var(--reading-w); }
+html .chat.full :is(.chat-scroll, .composer, .review-strip, .turn-summary, .turn-history) { max-width: var(--reading-w); }
 .chat.full .turn-history { width: 100%; margin-left: auto; margin-right: auto; box-sizing: border-box; }
 .desk .starter { font-size: var(--fs-reading); }
 

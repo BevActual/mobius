@@ -4,15 +4,14 @@ import type { FileEntry, FilePeek, FilesActionResult, FoundEntry, TrashEntry } f
 import { FilesRecent } from './FilesRecent';
 import { RichText } from './RichText';
 import { useUndoKeys } from './undo-keys';
-import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId, undoAt } from './ReviewStrip';
+import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
-import { APP_ICONS } from './Rail';
 import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
-import { appName, type AppId } from './apps';
+import { appName } from './apps';
 import { FilesBar, type FilesBarParts } from './FilesBar';
-import { SORT_ENDS, SORTS, fileKind, sortEntries, type FilesSort } from './files-view';
+import { SORT_ENDS, SORTS, fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from './files-view';
 import { folderTyped, GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from './relative-time';
@@ -26,6 +25,7 @@ import { conflictStem, pairFor } from './sync-view';
 import { useFolderSharing } from './folder-sharing';
 import { RenameManyDialog } from './FilesRenameMany';
 import { useBoxSelect } from './files-box-select';
+import { discardFiles } from './discard-file';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -69,13 +69,14 @@ export function useFiles(conversation: string, busy: boolean) {
     setLoading(false);
     if (!result) { setEntries([]); setProblem(window.mobius.files ? 'That folder could not be read.' : null); return; }
     if ('error' in result) { setEntries([]); setProblem(result.error); return; }
-    setEntries(result.entries); setListedFor(folder); setProblem(null);
-    if (folder === '') setRoots(result.entries.filter((e) => e.type === 'folder'));
+    const shown = folder === '' ? result.entries.filter((e) => !unusedFolder(e)) : result.entries;
+    setEntries(shown); setListedFor(folder); setProblem(null);
+    if (folder === '') setRoots(shown.filter((e) => e.type === 'folder'));
   }, [folder]);
   // The sidebar's folders are the workspace's top level, wherever Files is looking.
   const listRoots = useCallback(async () => {
     const result = await window.mobius.files?.list('').catch(() => null);
-    if (result && 'entries' in result) setRoots(result.entries.filter((e) => e.type === 'folder'));
+    if (result && 'entries' in result) setRoots(result.entries.filter((e) => e.type === 'folder' && !unusedFolder(e)));
   }, []);
   const loadMade = useCallback(async () => {
     const result = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
@@ -118,8 +119,7 @@ export function useFiles(conversation: string, busy: boolean) {
   }, [loadMade]);
   const keep = () => { if (made.turn) keepTurn(made.turn); else window.dispatchEvent(new CustomEvent(KEPT_EVENT)); };
   const discard = async () => {
-    await undoAt(conversation, made.files);
-    keep();
+    if (await discardFiles(conversation, made.files)) keep(); else window.dispatchEvent(new CustomEvent(KEPT_EVENT));
     void list();
   };
   // The person's own changes: each re-lists, and says what went wrong in the bar instead of failing quietly.
@@ -463,7 +463,7 @@ export function FilesCrumbs({ files }: { files: FilesState }): ReactNode {
 export function filesSub(files: FilesState): ReactNode {
   if (!files.available || (files.place.kind === 'folder' && files.problem) || files.place.kind === 'add-drive') return undefined;
   if (files.place.kind === 'drive') { if (files.drives.problem || files.drives.loading) return undefined; const n = files.drives.entries.length; return n === 0 ? 'Empty' : n === 1 ? '1 item' : `${n} items`; }
-  const n = files.place.kind === 'made' ? files.made.files.length : files.place.kind === 'trash' ? files.trashItems.length : files.place.kind === 'tag' ? (files.found?.length ?? 0) : files.entries.length;
+  const n = files.place.kind === 'made' ? files.made.files.length : files.place.kind === 'trash' ? files.trashItems.length : files.place.kind === 'tag' || files.place.kind === 'recent' ? (files.found?.length ?? 0) : files.entries.length;
   const count = n === 0 ? 'Empty' : n === 1 ? '1 item' : `${n} items`;
   // A synced folder adds its sync line: the one most urgent state, with its fix one click away.
   const pair = files.place.kind === 'folder' ? pairFor(files.sync.pairs, files.place.path) : null;
@@ -585,7 +585,7 @@ function DriveRows({ files, local = false }: { files: FilesState; local?: boolea
       ))}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.name} entries={[
         { label: 'Open', run: () => files.setPlace({ kind: 'drive', drive: menu.id, path: '' }) },
-        { label: local ? 'Remove from This Computer…' : 'Remove Drive…', danger: true, separated: true, run: () => setRemoving({ id: menu.id, name: menu.name }) },
+        { label: local ? 'Remove from this computer…' : 'Remove drive…', danger: true, separated: true, run: () => setRemoving({ id: menu.id, name: menu.name }) },
       ]} onClose={() => setMenu(null)} />}
       <Confirm open={removing !== null} title={`Remove “${removing?.name ?? ''}”?`}
         description={local ? 'Files stops showing it. The folder and its files stay on this computer as they are.' : 'Files stops showing it and forgets its password. Everything on the server stays as it is.'}
@@ -797,7 +797,7 @@ function FilesTools({ files, onNewFolder, children, ...bar }: { files: FilesStat
       {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={folderName} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
       <button type="button" className="strip-btn files-tool" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.back}</svg></button>
       <button type="button" className="strip-btn files-tool" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.forward}</svg></button>
-      {onNewFolder && <button type="button" className="strip-btn bar-tool-btn files-tool" aria-label="New folder" title="New folder (Ctrl+Shift+N)" onClick={onNewFolder}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.newFolder}</svg><span>New Folder</span></button>}
+      {onNewFolder && <button type="button" className="strip-btn bar-tool-btn files-tool" aria-label="New folder" title="New folder (Ctrl+Shift+N)" onClick={onNewFolder}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.newFolder}</svg><span>New folder</span></button>}
       <button ref={goBtn} type="button" className="strip-btn files-tool" aria-label="Go to folder" title="Go to folder (Ctrl+Shift+G): type where" onClick={() => setGoTo(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15h14V8H9.5L8 6.5zM10 11.5h4.5M12.5 9.5l2 2-2 2" /></svg></button>
       {children}
     </ToolbarControls>
@@ -941,14 +941,14 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     ...(many ? [] : [{ label: 'Copy path', keys: 'Ctrl+Shift+C', run: () => copyPath(path) }]),
     ...(!many && type === 'file' && files.place.kind === 'folder' && window.mobius.files?.peek ? [{ label: 'Show beside', run: () => showPiece('files.file', path) }] : []),
     // A copy of a drive's file goes back over it, as long as no one has changed it there since.
-    ...(!many && type !== 'folder' && files.drives.canSaveBack && linkOf(path) ? [{ label: `Save Back to ${files.drives.nameOfDrive(linkOf(path)!.drive)}`, run: () => void files.drives.saveBack(path) }] : []),
+    ...(!many && type !== 'folder' && files.drives.canSaveBack && linkOf(path) ? [{ label: `Save back to ${files.drives.nameOfDrive(linkOf(path)!.drive)}`, run: () => void files.drives.saveBack(path) }] : []),
     ...(!many && files.can.show ? [{ label: SHOW_IN, run: () => files.show(path) }] : []),
     ...tagEntries(typed),
     ...(onAsk ? [{ label: 'Ask Mobius about this', separated: true, run: () => onAsk(many ? `Tell me about these: ${all.join(', ')}.` : type === 'folder' ? `What is in the folder ${path}/?` : `Tell me about ${path}.`) }] : []),
     ...(!many && type === 'folder' && files.place.kind === 'folder' ? sharing.entries(path) : []),
     ...(!many && type === 'file' && files.place.kind === 'folder' ? sharing.fileEntries(path) : []),
     ...(!many && type === 'folder' ? syncItems(path) : []),
-    ...(all.some(changeable) ? [{ label: many ? `Move ${all.length} Items to Trash` : 'Move to Trash', keys: 'Delete', danger: true, separated: true, run: () => trash(all) }] : []),
+    ...(all.some(changeable) ? [{ label: many ? `Move ${all.length} items to Trash` : 'Move to Trash', keys: 'Delete', danger: true, separated: true, run: () => trash(all) }] : []),
   ];
   };
   // Sync: pair a folder with a drive folder, or pause, sync now and stop a paired one.
@@ -957,12 +957,12 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     const pair = files.sync.pairs.find((p) => p.folder === path);
     if (pair) {
       return [
-        { label: pair.paused ? 'Resume Syncing' : 'Pause Syncing', separated: true, run: () => void files.sync.pause(pair, !pair.paused) },
-        { label: 'Sync Now', run: () => void files.sync.syncNow(pair) },
-        { label: 'Stop Syncing…', run: () => setStopping(pair.id) },
+        { label: pair.paused ? 'Resume syncing' : 'Pause syncing', separated: true, run: () => void files.sync.pause(pair, !pair.paused) },
+        { label: 'Sync now', run: () => void files.sync.syncNow(pair) },
+        { label: 'Stop syncing…', run: () => setStopping(pair.id) },
       ];
     }
-    return files.drives.accounts.some((a) => !isPlace(a)) && files.sync.canPair(path) ? [{ label: 'Sync with a Drive…', separated: true, run: () => files.setSyncDialog({ kind: 'pair', folder: path }) }] : [];
+    return files.drives.accounts.some((a) => !isPlace(a)) && files.sync.canPair(path) ? [{ label: 'Sync with a drive…', separated: true, run: () => files.setSyncDialog({ kind: 'pair', folder: path }) }] : [];
   };
   const startNewFolder = async () => {
     const path = await files.newFolder();
@@ -1078,11 +1078,13 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   if (files.place.kind === 'recent' || files.place.kind === 'tag' || files.searching) {
     const listing = files.place.kind === 'recent' || files.place.kind === 'tag';
     const q = listing ? files.query.trim().toLowerCase() : '';
-    const list = (files.found ?? []).filter((e) => !q || e.name.toLowerCase().includes(q));
+    // Recents calls work as its app does; what was searched for or tagged is shown by the name it was found by.
+    const called = (e: FoundEntry) => (files.place.kind === 'recent' ? shownName(e) : e.name);
+    const list = (files.found ?? []).filter((e) => !q || `${called(e)}\n${e.name}`.toLowerCase().includes(q));
     const label = files.place.kind === 'recent' ? 'Recents' : files.place.kind === 'tag' ? `Tagged ${tagOf(files.place.colour).name}` : 'Found everywhere';
     const foundMenu = (e: FoundEntry): MenuEntry[] => [
       { label: 'Open', keys: 'Enter', run: () => open(e.path, e.type) },
-      { label: 'Show in Folder', run: () => files.reveal(e.path) },
+      { label: 'Show in folder', run: () => files.reveal(e.path) },
       { label: 'Copy path', run: () => copyPath(e.path) },
       ...(files.can.show ? [{ label: SHOW_IN, run: () => files.show(e.path) }] : []),
       ...tagEntries([{ path: e.path, folder: e.type === 'folder' }]),
@@ -1117,10 +1119,10 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
             }}>
               {list.map((e, i) => (
-                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={e.name}
+                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={called(e)}
                   title={e.path} onClick={() => setSelected(e.path)} onDoubleClick={() => open(e.path, e.type)}
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
-                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{e.name}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1130,7 +1132,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             </div>
           </div>
         )}
-        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={foundAt.entry.name} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
+        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
       </section>
     );
   }
@@ -1332,7 +1334,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   );
 }
 
-/** The Trash: what was moved there, where each came from and when. Put Back returns it; Empty Trash deletes for good, after asking. */
+/** The Trash: what was moved there, where each came from and when. Put back returns it; Empty Trash deletes for good, after asking. */
 function TrashPage({ files, bars }: { files: FilesState; bars: ReactNode }) {
   const one = useOneBar();
   const [selected, setSelected] = useState<string | null>(null);
@@ -1366,18 +1368,18 @@ function TrashPage({ files, bars }: { files: FilesState; bars: ReactNode }) {
   };
   const where = (from: string) => { if (!from.includes('/')) return from ? 'Workspace' : '—'; const parent = from.slice(0, from.lastIndexOf('/')); return parent.split('/').map((p, i) => (i === 0 ? folderName(p) : p)).join(' › '); };
   const entries = (t: TrashEntry): MenuEntry[] => [
-    ...(t.from ? [{ label: 'Put Back', keys: 'Ctrl+Backspace', run: () => putBack(t.held) }] : []),
-    { label: 'Delete Immediately…', keys: 'Delete', danger: true, separated: true, run: () => ask(t.held, `“${t.name}”`) },
+    ...(t.from ? [{ label: 'Put back', keys: 'Ctrl+Backspace', run: () => putBack(t.held) }] : []),
+    { label: 'Delete immediately…', keys: 'Delete', danger: true, separated: true, run: () => ask(t.held, `“${t.name}”`) },
   ];
   return (
     <section className="skills-page files-page" aria-label="Trash">
       {one ? <FilesBar files={files} shownAs={folderName} own={[
-        { label: 'Put back', title: 'Put Back (Ctrl+Backspace)', icon: BAR_ICONS.putBack, disabled: !pick?.from, run: () => { if (pick) putBack(pick.held); } },
+        { label: 'Put back', title: 'Put back (Ctrl+Backspace)', icon: BAR_ICONS.putBack, disabled: !pick?.from, run: () => { if (pick) putBack(pick.held); } },
         { label: 'Empty', name: 'Empty Trash…', title: 'Empty Trash… (Ctrl+Shift+Backspace)', icon: BAR_ICONS.trash, disabled: files.trashItems.length === 0, run: emptyAll },
       ]} /> : <ToolbarControls label="Files">
         <button type="button" className="strip-btn files-tool" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.back}</svg></button>
         <button type="button" className="strip-btn files-tool" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.forward}</svg></button>
-        <button type="button" className="strip-btn files-tool" aria-label="Put Back" title="Put Back (Ctrl+Backspace)" disabled={!pick?.from} onClick={() => { if (pick) putBack(pick.held); }}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.putBack}</svg></button>
+        <button type="button" className="strip-btn files-tool" aria-label="Put back" title="Put back (Ctrl+Backspace)" disabled={!pick?.from} onClick={() => { if (pick) putBack(pick.held); }}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.putBack}</svg></button>
         <button type="button" className="strip-btn files-tool" aria-label="Empty Trash…" title="Empty Trash… (Ctrl+Shift+Backspace)" disabled={files.trashItems.length === 0} onClick={emptyAll}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.trash}</svg></button>
       </ToolbarControls>}
       {bars}

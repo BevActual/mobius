@@ -97,6 +97,10 @@ export interface MailBridge {
     followUps?(): Promise<MailFollowUp[] | NotesFailure>;
     /** Raised once for each follow-up whose time came with no answer. */
     onNoReply?(listener: (event: { due: MailFollowUp[] }) => void): () => void;
+    /** Whether the page a Browser tab shows asks for a sign-in code, and the one its own site has just emailed. While it asks, the mail is read again sooner. */
+    codeFor?(tab: string): Promise<{ asks: boolean; code?: { id: string; code: string; from: string } }>;
+    /** Puts the code from that message into the tab's page. Does not submit. */
+    fillCode?(tab: string, id: string): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: { by: string }) => void): () => void;
   };
 }

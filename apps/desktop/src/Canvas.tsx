@@ -21,7 +21,7 @@ import { MOST_NOTES, addNotes, notesIn } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
 
-export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
+export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
@@ -119,7 +119,7 @@ export function CanvasBoard(props: BoardProps) {
   const wall = useWall(boards.page?.path);
   if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
   return (
-    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Board">
+    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Whiteboard">
       {hasWork(boards)
         ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, CANVAS_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
         : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} />}
@@ -549,7 +549,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   if (!boards.page) return null;
   if (!board) {
     return (
-      <section className="canvas-page empty" aria-label="Board">
+      <section className="canvas-page empty" aria-label="Whiteboard">
         <p className="note-empty">This board could not be read ({parsed && 'error' in parsed ? parsed.error : 'unknown'}). Fix the file, or put back what Mobius changed.</p>
       </section>
     );
@@ -573,12 +573,12 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     const act = (fn: (b: Board) => void) => () => { setMenuAt(null); change(fn); };
     const align = (how: Align, label: string) => ({ label, run: act((b) => alignItems(b, ids, how)) });
     return [
-      { label: 'Bring to Front', keys: 'Ctrl+Shift+]', run: act((b) => arrange(b, ids, 'front')) },
-      { label: 'Bring Forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
-      { label: 'Send Backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
-      { label: 'Send to Back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
-      ...(boxes > 1 ? [{ ...align('left', 'Align Left'), separated: true }, align('centre', 'Align Centers'), align('right', 'Align Right'), align('top', 'Align Tops'), align('middle', 'Align Middles'), align('bottom', 'Align Bottoms')] : []),
-      ...(boxes > 2 ? [{ label: 'Distribute Across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute Down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
+      { label: 'Bring to front', keys: 'Ctrl+Shift+]', run: act((b) => arrange(b, ids, 'front')) },
+      { label: 'Bring forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
+      { label: 'Send backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
+      { label: 'Send to back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
+      ...(boxes > 1 ? [{ ...align('left', 'Align left'), separated: true }, align('centre', 'Align centers'), align('right', 'Align right'), align('top', 'Align tops'), align('middle', 'Align middles'), align('bottom', 'Align bottoms')] : []),
+      ...(boxes > 2 ? [{ label: 'Distribute across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
       { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => { setMenuAt(null); duplicate(); } },
       { label: locked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', run: act((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } }) },
       ...(!locked ? [{ label: 'Delete', keys: 'Delete', danger: true, run: () => { setMenuAt(null); remove(); } }] : []),
@@ -632,10 +632,10 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   const beside = chosen();
 
   return (
-    <section className="canvas-page" aria-label="Board" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
+    <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
-      <div className="canvas-bar" role="toolbar" aria-label="Board tools">
+      <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={tool === x.id} className="canvas-tool" aria-label={x.label} title={`${x.label} (${x.key.toUpperCase()})`} onClick={() => setTool(x.id)}>
@@ -699,7 +699,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
         className="canvas-view"
         ref={view}
         role="application"
-        aria-label="Board"
+        aria-label="Whiteboard"
         aria-roledescription="whiteboard"
         tabIndex={0}
         onPointerDown={pressEmpty}

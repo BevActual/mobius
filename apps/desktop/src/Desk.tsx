@@ -44,6 +44,8 @@ interface Props {
   onOpenSchedules?: () => void;
   /** Where the message box puts its suggestions, under the greeting. */
   starters?: ReactNode;
+  /** For someone starting out: their apps, and the choice of an AI (DeskStart.tsx). */
+  start?: ReactNode;
   /**
    * First run: which of Mail and Calendar have no account yet, and where to connect each. While one is missing, the
    * desk offers it first, so the first answers can be about the person's own mail and days.
@@ -180,7 +182,7 @@ function Group({ label, rows, short = SHORT, onKeyDown }: { label: string; rows:
  * then what is left of today, then what Mobius is doing; each row can be answered where it is. Notices come under
  * those, and then what was open. Each thing is said once.
  */
-export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, foresight, now = new Date() }: Props) {
+export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, start, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, foresight, now = new Date() }: Props) {
   // On a space's front page only what is the space's: its threads, and what its Tasks list asks. The rest is counted,
   // so nothing that waits is hidden without a word.
   const ours = (id: string) => !space || space.info.threads.some((t) => t.id === id);
@@ -489,6 +491,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
         </div>
       )}
       {space?.more}
+      {!space && start}
       {!space && connect && (connect.mail || connect.calendar) && (
         <div className="desk-group" role="group" aria-label="Get started">
           <h3 className="desk-head">Get started</h3>
@@ -497,7 +500,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
               <Icon app={connect.mail ? 'mail' : 'calendar'} />
               <span className="desk-stack">
                 <span className="desk-name">{connect.mail && connect.calendar ? 'Connect your mail and calendar' : connect.mail ? 'Connect your mail' : 'Connect your calendar'}</span>
-                <span className="desk-sub">Mobius can then plan around your real days.</span>
+                <span className="desk-sub">{start ? 'Read, answer and plan here, beside your other work.' : 'Mobius can then plan around your real days.'}</span>
               </span>
               {connect.mail && <button type="button" className="desk-act" data-primary onClick={connect.onMail}>Add mail</button>}
               {connect.calendar && <button type="button" className="desk-act" {...(connect.mail ? {} : { 'data-primary': true })} onClick={connect.onCalendar}>Add calendar</button>}
@@ -522,12 +525,12 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
         </div>
       )}
       {apps.length > 0 && (
-        <Group label="In your apps" rows={apps.map(({ app, item, text, more, target }) => (
+        <Group label="In your apps" rows={apps.map(({ app, item, about, text, more, target }) => (
           <li key={app}>
             <button type="button" className="desk-row" onClick={() => (target && onOpenTarget ? onOpenTarget(target) : onOpenApp(app))}>
               <Icon app={app} />
               <span className="desk-name" title={item}>{item ?? appName(app)}</span>
-              {item && <span className="desk-text">{appName(app)}</span>}
+              {item && <span className="desk-text" title={about}>{about ?? appName(app)}</span>}
               <span className="desk-when">{text}{more && <span className="desk-more">{more}</span>}</span>
               {go('Open')}
             </button>

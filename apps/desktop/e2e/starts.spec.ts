@@ -112,7 +112,7 @@ test('Forms with nothing in it starts an event sign-up', async () => {
 });
 
 test('Publish with nothing in it starts a flyer', async () => {
-  await start('Publish');
+  await start('Page layout');
   await shot('publish');
   await starts().getByRole('button', { name: 'Flyer' }).click();
   await expect.poll(() => fs.existsSync(workspace('publish')) && fs.readdirSync(workspace('publish'), { recursive: true }).join()).toContain('Flyer.json');

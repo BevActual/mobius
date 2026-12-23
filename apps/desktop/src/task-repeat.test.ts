@@ -13,7 +13,7 @@ describe('custom repeats', () => {
     expect(repeatWords('2 weeks')).toBe('Every 2 weeks');
     expect(repeatWords('mon, thu')).toBe('Every Mon, Thu');
     expect(repeatWords('3 days after done')).toBe('Every 3 days after done');
-    expect(repeatWords('month')).toBe('Every Month');
+    expect(repeatWords('month')).toBe('Every month');
   });
   it('finds the next day as tasks.rs next_due does', () => {
     // 2026-11-16 is a Monday.

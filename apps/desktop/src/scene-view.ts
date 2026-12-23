@@ -1,5 +1,5 @@
 /**
- * Scene's 3D view: its own small WebGL renderer, as Model's (cad-view.ts, whose camera it shares). Two looks, as
+ * 3D's 3D view: its own small WebGL renderer, as Model's (cad-view.ts, whose camera it shares). Two looks, as
  * Blender's: Solid, a studio light that shows the shapes plainly; and Lit, the scene's own lights on its materials
  * (metal and roughness, in the GGX model glTF uses), with the world's light all round. Chosen objects get an orange
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.
@@ -107,11 +107,11 @@ void main() {
 }`;
 const LINE_VS = `attribute vec3 p; uniform mat4 vp; void main() { gl_Position = vp * vec4(p, 1.0); }`;
 const FLAT_FS = `precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }`;
-// Edit Mode's corners, edges and chosen faces: drawn a hair nearer the eye than the surface they lie on.
+// Edit mode's corners, edges and chosen faces: drawn a hair nearer the eye than the surface they lie on.
 const OVER_VS = `attribute vec3 p; uniform mat4 vp; uniform float size;
 void main() { vec4 c = vp * vec4(p, 1.0); c.z -= 0.0002 * c.w; gl_Position = c; gl_PointSize = size; }`;
 
-/** What Edit Mode draws over the mesh being edited, in the world (x y z …). */
+/** What Edit mode draws over the mesh being edited, in the world (x y z …). */
 export interface EditOverlay {
   /** Every edge, two corners at a time, and the chosen ones. */
   edges: Float32Array;
@@ -237,7 +237,7 @@ export class SceneRenderer {
   clean = false;
   /** The camera being looked through, whose own lines are left out. */
   looking: string | null = null;
-  /** Edit Mode's corners, edges and faces, over the mesh being edited. */
+  /** Edit mode's corners, edges and faces, over the mesh being edited. */
   overlay: EditOverlay | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -305,7 +305,7 @@ export class SceneRenderer {
     gl.drawArrays(gl.LINES, 0, got.n);
     gl.disableVertexAttribArray(p);
   }
-  /** Edit Mode's pieces: `mode` is LINES, POINTS or TRIANGLES; `size` is a dot's width in pixels. */
+  /** Edit mode's pieces: `mode` is LINES, POINTS or TRIANGLES; `size` is a dot's width in pixels. */
   private drawOver(name: string, data: Float32Array, vp: Float32Array, rgba: [number, number, number, number], mode: number, size = 1) {
     const gl = this.gl;
     if (!data.length) return;
@@ -453,7 +453,7 @@ export class SceneRenderer {
         const colour: [number, number, number, number] = o.id === active ? [1, 0.67, 0.25, 1] : chosen.has(o.id) ? [0.94, 0.48, 0.13, 1] : [...(lit ? ([0.85, 0.85, 0.85] as Vec3) : this.ink), 0.9];
         this.drawLines('gizmo', vp, colour);
       }
-      // Edit Mode: the mesh's edges and corners in the ink, what is chosen in orange, chosen faces tinted.
+      // Edit mode: the mesh's edges and corners in the ink, what is chosen in orange, chosen faces tinted.
       const ov = this.overlay;
       if (ov) {
         const dpr2 = size ? 1 : window.devicePixelRatio || 1;

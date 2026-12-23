@@ -99,7 +99,7 @@ fn menu<R: Runtime>(app: &AppHandle<R>, shown: &Shown) -> tauri::Result<Menu<R>>
     if !shown.items.is_empty() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         if shown.items.iter().any(|i| i.status == "Working") {
-            menu.append(&MenuItem::with_id(app, "stop-all", "Stop All", true, None::<&str>)?)?;
+            menu.append(&MenuItem::with_id(app, "stop-all", "Stop all", true, None::<&str>)?)?;
         }
         for item in &shown.items {
             let label = if item.status.is_empty() { item.title.clone() } else { format!("{} — {}", item.title, item.status) };

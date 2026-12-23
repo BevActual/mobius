@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasWebPictures, isPixel, picturesFrom, placeOf, shownHtml, withoutPixels } from './mail-pictures';
+import { hasOwnLook, hasWebPictures, isPixel, picturesFrom, placeOf, shownHtml, withoutPixels } from './mail-pictures';
 
 describe('pictures from the web in mail', () => {
   it('finds pictures, backgrounds and CSS urls from the web, not ones in the mail itself', () => {
@@ -51,5 +51,12 @@ describe('the HTML as shown', () => {
   });
   it('sees pictures linked without a scheme', () => {
     expect(hasWebPictures('<img src="//cdn.example/a.png">')).toBe(true);
+  });
+});
+
+describe('an email with a look of its own', () => {
+  it('has colors, a style sheet or pictures; plain words, even formatted, do not', () => {
+    for (const own of ['<table bgcolor="#eee"><tr><td>Hi</td></tr></table>', '<p style="margin:0;color:#333">Hi</p>', "<div style='background-color:#fff'>Hi</div>", '<img src="cid:logo">', '<style>p{color:red}</style><p>Hi</p>', '<font color="red">Hi</font>']) expect(hasOwnLook(own), own).toBe(true);
+    for (const plain of ['<h1>Receipt</h1><p>Paid <b>$45</b></p>', '<div style="font-size:14px">The background: a color: blue</div>', '<p>Hi <a href="https://example.com/?bgcolor">there</a></p>']) expect(hasOwnLook(plain), plain).toBe(false);
   });
 });

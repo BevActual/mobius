@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Notebook } from '@mobius/shared';
-import { firstMention, linkMention, pageGraph, recentChanges, templateText, wikiFolders } from './knowledge-view';
+import { GRAPH, dotSize, firstMention, graphGroups, linkMention, pageGraph, recentChanges, templateText, wikiFolders } from './knowledge-view';
 
 describe('knowledge', () => {
   it('finds a page mentioned without a link, and links it in place', () => {
@@ -38,6 +38,21 @@ describe('knowledge', () => {
     const d = (i: number, j: number) => Math.hypot(g.nodes[i]!.x - g.nodes[j]!.x, g.nodes[i]!.y - g.nodes[j]!.y);
     expect(d(0, 1)).toBeLessThan(d(0, 3));
     expect(pageGraph([]).nodes).toEqual([]);
+  });
+
+  it('gives pages that lead to one another a group, and leaves a page alone without one', () => {
+    // Two triangles joined by one link, a pair, and a page alone.
+    expect(graphGroups(9, [[0, 1], [1, 2], [0, 2], [3, 4], [4, 5], [3, 5], [2, 3], [6, 7]])).toEqual([0, 0, 0, 1, 1, 1, undefined, undefined, undefined]);
+    expect(graphGroups(2, [])).toEqual([undefined, undefined]);
+  });
+
+  it('keeps every title clear of the other pages', () => {
+    const names = Array.from({ length: 36 }, (_, i) => `Page number ${i}`);
+    const g = pageGraph([{ name: 'Pages', pages: names.map((title, i) => ({ path: `Pages/${title}.md`, title, modified: 1, links: [`Pages/${names[(i * 7 + 1) % 36]}.md`, `Pages/${names[(i + 5) % 6]}.md`] })) }]);
+    const box = g.nodes.map((n) => { const r = dotSize(n.degree), half = Math.max(r, n.title.length * GRAPH.words * 0.28); return { l: n.x * GRAPH.width - half, r: n.x * GRAPH.width + half, t: n.y * GRAPH.height - r, b: n.y * GRAPH.height + r + GRAPH.words }; });
+    const over = box.flatMap((a, i) => box.slice(i + 1).filter((b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b));
+    expect(over).toEqual([]);
+    for (const b of box) { expect(b.l).toBeGreaterThanOrEqual(0); expect(b.r).toBeLessThanOrEqual(GRAPH.width); expect(b.t).toBeGreaterThanOrEqual(0); expect(b.b).toBeLessThanOrEqual(GRAPH.height); }
   });
 
   it('fills a template with the title and today', () => {

@@ -19,8 +19,10 @@ const PRESETS = [
   { id: 'other', name: 'Another provider', help: 'Your provider lists its IMAP and SMTP servers; most need an app password.' },
 ] as const;
 
-export function AccountDialog({ connect, onClose }: { connect: Connect; onClose: () => void }) {
-  const [preset, setPreset] = useState<(typeof PRESETS)[number]['id']>('icloud');
+export type MailPreset = (typeof PRESETS)[number]['id'];
+
+export function AccountDialog({ connect, onClose, start = 'icloud' }: { connect: Connect; onClose: () => void; /** The provider chosen as it opens. */ start?: MailPreset }) {
+  const [preset, setPreset] = useState<MailPreset>(start);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [imap, setImap] = useState('');

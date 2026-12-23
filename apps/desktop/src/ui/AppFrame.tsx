@@ -535,10 +535,10 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             <div className="one-start" data-tauri-drag-region>
               {toolbar.lead}
               <div className="one-name" data-tauri-drag-region>
-                <h1 className="strip-title" title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
+                <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
                   <NameMenu title={title} words={typeof toolbar.title === 'string' ? toolbar.title : ''} />
                 </h1>
-                {toolbar.sub && <span className="toolbar-sub">{toolbar.sub}</span>}
+                {toolbar.sub && <span className="toolbar-sub" data-tauri-drag-region>{toolbar.sub}</span>}
               </div>
               {sideButton}
             </div>
@@ -549,10 +549,10 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                   <button type="button" className="strip-btn" aria-label="Redo" title={`Redo (${mod}${isMac() ? '⇧Z' : 'Shift+Z'})`} disabled={undo?.canRedo === false} onMouseDown={keep} onClick={() => press('redo')}>{REDO_ICON}</button>
                 </div>
               )}
-              <div ref={setSlot} className="one-slot" />
+              <div ref={setSlot} className="one-slot" data-tauri-drag-region />
             </div>
             <div className="one-end" data-tauri-drag-region>
-              <div className="one-tray">
+              <div className="one-tray" data-tauri-drag-region>
                 {toolbar.working}
                 {toolbar.status}
                 <span ref={setModeSlot} className="bar-mode" />
@@ -613,9 +613,9 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             {toolbar.work && (
               <div className="bar-view-group" role="group" aria-label="Work tabs" data-name="Work tabs" data-priority="keep">
                 <span className="bar-view-label" aria-hidden="true">Tabs</span>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on Top" aria-pressed={prefs.work && prefs.workAt === 'top'} title="A tab for each thing open, in a row above the title" onClick={() => setPref({ work: true, workAt: 'top' })}>Top</button>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on the Left" aria-pressed={prefs.work && prefs.workAt === 'left'} title="A tab for each thing open, in a list at the left that its button shows and hides" onClick={() => setPref({ work: true, workAt: 'left', side: true })}>Left</button>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="No Tabs" aria-pressed={!prefs.work} title="No tabs for what is open: the title names it" onClick={() => setPref({ work: false })}>Off</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on top" aria-pressed={prefs.work && prefs.workAt === 'top'} title="A tab for each thing open, in a row above the title" onClick={() => setPref({ work: true, workAt: 'top' })}>Top</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on the left" aria-pressed={prefs.work && prefs.workAt === 'left'} title="A tab for each thing open, in a list at the left that its button shows and hides" onClick={() => setPref({ work: true, workAt: 'left', side: true })}>Left</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="No tabs" aria-pressed={!prefs.work} title="No tabs for what is open: the title names it" onClick={() => setPref({ work: false })}>Off</button>
               </div>
             )}
           </div>,

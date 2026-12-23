@@ -14,14 +14,12 @@ describe('what the Ask box shows', () => {
     expect(turn.asked).toBe('Make it shorter');
     expect(turn.answer).toBe('');
     expect(turn.steps.map((s) => s.state)).toEqual(['done', 'now']);
-    expect(turn.changed).toBe(false);
   });
   it('is headed by the words asked, not the steps sent with them', () => {
     expect(askTurn([user(withSteps('Make it shorter', 'Cut it to half.'))], true)!.asked).toBe('Make it shorter');
   });
-  it('knows when the work itself was changed, and when it was only read', () => {
-    expect(askTurn([user('x'), tool('1', 'files.edit', 'done'), said('Done.')], false)!.changed).toBe(true);
-    expect(askTurn([user('x'), tool('1', 'files.read', 'done'), said('Two things.')], false)!).toMatchObject({ changed: false, answer: 'Two things.' });
-    expect(askTurn([user('x'), tool('1', 'files.edit', 'failed')], false)!.changed).toBe(false);
+  it('ends with what Mobius said, whether it changed the work or only read it', () => {
+    expect(askTurn([user('x'), tool('1', 'files.edit', 'done'), said('Shorter now.')], false)!.answer).toBe('Shorter now.');
+    expect(askTurn([user('x'), tool('1', 'files.read', 'done'), said('Two things.')], false)!.answer).toBe('Two things.');
   });
 });

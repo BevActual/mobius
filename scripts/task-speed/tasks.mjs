@@ -3,6 +3,7 @@
 // workspace files and Mobius's answer, never the model's own word that it did the work.
 import fs from 'node:fs';
 import path from 'node:path';
+import { hardTasks } from './hard-tasks.mjs';
 
 const pad = (n) => String(n).padStart(2, '0');
 const day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -76,7 +77,7 @@ const SPEND = [1840, 1720, 1910, 1655, 2040, 1980, 2210, 3125, 1890, 1760, 1830,
 /**
  * Each task: `id`, `kind` (what it mostly tests), `say` (what the person types), `target_ms` (how long until it is
  * done for it to feel quick, from the message being sent to the turn being over), `seed(ws, today)` and
- * `check(ws, answer, today)`. `apps` are the apps whose tools the task needs (for runs with --only-needed-tools). `extra: true` tasks run only when asked for (they need the network or Code's tools).
+ * `check(ws, answer, today)`. `apps` are the apps whose tools the task needs (for runs with --only-needed-tools). `extra: true` tasks run only when asked for (they need the network or Code's tools), and `hard: true` ones with --hard.
  */
 export const TASKS = [
   {
@@ -139,7 +140,9 @@ export const TASKS = [
     target_ms: 1500,
     seed(ws) { write(ws, 'calendar/Calendar.ics', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nEND:VCALENDAR\r\n'); },
     check(ws, answer, today) {
-      const days = comingDays(today, 2);
+      // The coming Tuesday; the one after it too, only when the coming one is a day or two away.
+      const [first, second] = comingDays(today, 2);
+      const days = [0, 1].includes(today.getDay()) ? [first, second] : [first];
       const e = events(ws).find((x) => /dentist/i.test(x.summary));
       if (!e) return ok(false, 'no dentist event');
       return ok(days.includes(e.date) && e.hour === 15, `the dentist event is ${e.date} ${e.hour ?? 'all day'}h, not Tuesday ${days[0]} 15h`);
@@ -227,6 +230,7 @@ export const TASKS = [
     seed() {},
     check: (ws, answer) => ok(/example|illustrat|documentation|domain/i.test(answer), 'the answer does not say the page is an example domain'),
   },
+  ...hardTasks({ write, read, filesUnder, openTasks, events, comingDays, day, ok, notesTitled, digits, MONTHS, SPEND }),
 ];
 
 /** A task's score: right or not, times how close it came to its target time (0 to 100), like the game bench. */

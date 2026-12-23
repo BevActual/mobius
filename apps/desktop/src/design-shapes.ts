@@ -66,11 +66,6 @@ export function cornersCss(n: { radius: number; corners?: Corners }): string | n
   return n.corners ? n.corners.map((r) => `${r}px`).join(' ') : n.radius;
 }
 
-/** The corners a field shows: the radius when they match, otherwise "Mixed" (null). */
-export function sameCorner(n: { radius: number; corners?: Corners }): number | null {
-  return n.corners ? null : n.radius;
-}
-
 /** The corners of the outline pulled in by `inset` (an inside border, or a shadow's spread), each kept to its room. */
 export function insetRadii(n: { w: number; h: number; radius: number; corners?: Corners }, inset: number): Corners {
   const w = Math.max(0, n.w - inset * 2), h = Math.max(0, n.h - inset * 2);

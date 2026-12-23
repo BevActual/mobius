@@ -475,20 +475,20 @@ test('a team’s chat shows as the team, people by name, and its + makes a chann
   await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toBeVisible();
   await expect(team).not.toContainText('@pb:team.example');
 
-  // New Channel: the name typed is shaped the way channels are named, and the new channel opens.
+  // New channel: the name typed is shaped the way channels are named, and the new channel opens.
   await team.getByRole('button', { name: 'Add to Northway' }).click();
-  await shell().getByRole('menuitem', { name: 'New Channel…' }).click();
+  await shell().getByRole('menuitem', { name: 'New channel…' }).click();
   const sheet = shell().getByRole('dialog', { name: 'New channel' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Design Review');
   await sheet.getByRole('textbox', { name: 'What it is for' }).fill('Fridays at 2');
-  await sheet.getByRole('button', { name: 'Make Channel' }).click();
+  await sheet.getByRole('button', { name: 'Make channel' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(shell().getByRole('textbox', { name: 'Message #design-review' })).toBeVisible();
   await expect(team.getByRole('button', { name: /^design-review/ })).toBeVisible();
 
-  // Message Someone: everyone but the person, by name; Enter starts it with the one picked.
+  // Message someone: everyone but the person, by name; Enter starts it with the one picked.
   await team.getByRole('button', { name: 'Add to Northway' }).click();
-  await shell().getByRole('menuitem', { name: 'Message Someone…' }).click();
+  await shell().getByRole('menuitem', { name: 'Message someone…' }).click();
   const find = shell().getByRole('dialog', { name: 'Message someone' });
   const people = find.getByRole('list', { name: 'People in the team' });
   await expect(people.getByRole('button')).toHaveText(['AAda Wu', 'BBen Okafor']);
@@ -578,7 +578,7 @@ test('a team conversation starts or joins a call, sealed with a key per person, 
   const away = shell().getByRole('status').filter({ hasText: 'In a call in #general' });
   await expect(away).toBeVisible();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-call-away.png') });
-  await away.getByRole('button', { name: 'Go to Call' }).click();
+  await away.getByRole('button', { name: 'Go to call' }).click();
   await expect(call).toBeVisible();
   await call.getByRole('button', { name: 'Leave' }).click();
   await expect(call).toHaveCount(0);
