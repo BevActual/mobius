@@ -2423,7 +2423,7 @@ mod tests {
         let back = notes.import_docx("Imported", "C:\\Users\\me\\Pack notes.docx", &to_base64(&bytes)).unwrap();
         assert_eq!((back["path"].as_str().unwrap(), back["title"].as_str().unwrap()), ("Imported/Pack notes.md", "Battery pack"));
         let page = fs::read_to_string(dir.path().join("work/notes/Imported/Pack notes.md")).unwrap();
-        assert_eq!(page, "# Battery pack\n\nThe **cells**:\n\n![](Pack%20notes%20files/picture-1.png)\n\n\\[away\\]\n");
+        assert_eq!(page, "# Battery pack\n\nThe **cells**:\n\n![cell](Pack%20notes%20files/picture-1.png)\n\n\\[away\\]\n");
         assert_eq!(fs::read(dir.path().join("work/notes/Imported/Pack notes files/picture-1.png")).unwrap(), png);
         // Again: a new page beside it. Not a Word file: refused, and no page is left behind.
         assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");

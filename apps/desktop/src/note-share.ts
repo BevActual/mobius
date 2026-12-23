@@ -1,4 +1,6 @@
+import { readPictureLook } from './doc-picture';
 import { fileAddress, isPageFile } from './note-files';
+import { croppedPicture } from './picture-crop';
 
 const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -10,6 +12,11 @@ blockquote{margin:0;padding-left:14px;border-left:3px solid #c7c7cc;color:#6e6e7
 ul[data-type=taskList]{list-style:none;padding-left:2px}ul[data-type=taskList] li{display:flex;gap:8px}ul[data-type=taskList] li p{margin:0}
 @media (prefers-color-scheme:dark){body{background:#1c1c1e;color:#f5f5f7}th,td{border-color:#3a3a3c}}`;
 
+const PLACE_CSS = {
+  center: 'display:block;margin-inline:auto', right: 'display:block;margin-left:auto',
+  'beside left': 'float:left;margin:4px 20px 12px 0', 'beside right': 'float:right;margin:4px 0 12px 20px',
+} as const;
+
 /**
  * The page as one web page to send or keep: its formatted text, with its pictures inside it (so nothing is left
  * behind) and links to other notes kept as their words.
@@ -19,8 +26,13 @@ export async function pageAsHtml(title: string, bodyHtml: string, page: string, 
   for (const img of [...doc.querySelectorAll('img')]) {
     const src = img.getAttribute('src') ?? '';
     const url = await fileAddress(page, src, kind);
-    if (url) img.setAttribute('src', url);
-    else img.remove();
+    if (!url) { img.remove(); continue; }
+    // A document's picture goes as it shows: only the part kept of it, at its width and place.
+    const look = readPictureLook(img.dataset.look);
+    img.removeAttribute('data-look');
+    img.setAttribute('src', (look.crop && await croppedPicture(url, look.crop)) || url);
+    if (look.width) img.style.width = `${look.width}%`;
+    if (look.place) img.setAttribute('style', `${img.getAttribute('style') ?? ''}${PLACE_CSS[look.place]}`);
   }
   for (const a of [...doc.querySelectorAll('a[href]')]) {
     const href = a.getAttribute('href') ?? '';
