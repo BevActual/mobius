@@ -188,3 +188,8 @@
 .paint-over { flex: none; display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-4); background: var(--page); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); overflow-x: auto; scrollbar-width: none; font-size: var(--fs-sm); }
 .paint-over-item { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); }
 .paint-over-end { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; position: sticky; right: 0; background: var(--page); }
+/* The brush's settings, the picture and its facts stand on one surface, up under the bar. */
+.app[data-one] .stage .paint-page .paint-over { background: none; border: 0; }
+.app[data-one] .stage .paint-page .paint-foot { background: none; border: 0; }
+.app[data-one] .stage .paint-page .paint-over-end { background: var(--frame); }
+.app[data-one] .ui-panels-content:has(> .paint-page .paint-stage)::before { display: none; }

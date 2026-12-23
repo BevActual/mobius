@@ -534,3 +534,13 @@
 .app[data-one] .stage .photo-page { padding-top: var(--bar-h); }
 /* Too narrow for all the photo's facts: they keep their size and scroll sideways. */
 @container (max-width: 700px) { .photo-page .photo-info { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; } .photo-page .photo-info > * { flex: none; } }
+/* The open photo has one quiet surround from the top of the window to the filmstrip: the way back, the photo and its
+   facts all stand on it, with no bands or lines between them. */
+.app[data-one] .ui-panels-content:has(> .photo-page .photo-stage)::before { display: none; }
+.app[data-one] .stage .photo-page:has(.photo-stage) { background: var(--photo-stage); }
+.app[data-one] .stage .photo-page:has(.photo-stage) :is(.photo-over, .photo-info) { --muted: color-mix(in srgb, var(--ink) 72%, var(--photo-stage)); color: var(--muted); }
+.app[data-one] .stage .photo-page .photo-stage { padding-top: var(--sp-1); }
+.app[data-one] .stage .photo-page .photo-info { border-top: 0; background: none; }
+/* Double-clicking a photo opens it or zooms in; it never selects the pictures, which would wash them out. */
+:is(.photo-page .photo-grid, .photo-page .photo-stage, .photo-filmstrip) { user-select: none; }
+.photo-page .photo-stage :is(input, textarea) { user-select: text; }
