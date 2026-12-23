@@ -198,12 +198,19 @@ pub fn read(root: &Path, rel: &str, pages: Option<&str>) -> Result<Read, String>
     if size > MOST_BYTES {
         return Err("that file is too big to read here".into());
     }
+    read_bytes(&rel, &std::fs::read(&file).map_err(|e| e.to_string())?, pages)
+}
+
+/// Reads a file that is not in the workspace yet, by its name and bytes (a receipt dropped on Money).
+pub fn read_bytes(rel: &str, bytes: &[u8], pages: Option<&str>) -> Result<Read, String> {
+    if bytes.len() as u64 > MOST_BYTES {
+        return Err("that file is too big to read here".into());
+    }
     let ext = rel.rsplit('.').next().unwrap_or("").to_lowercase();
-    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
     if ext == "pdf" {
-        let total = pdf::page_count(&bytes)?;
+        let total = pdf::page_count(bytes)?;
         let (a, b) = page_range(pages, total)?;
-        let words = pdf::words(&bytes, a, b)?;
+        let words = pdf::words(bytes, a, b)?;
         let read = read_words(&words, total, "pdf");
         if read.lines.is_empty() {
             return Err(format!("{rel} has no text in it: it is pictures of pages (a scan). Ask the person to save the pages as pictures, and read those."));
@@ -211,7 +218,7 @@ pub fn read(root: &Path, rel: &str, pages: Option<&str>) -> Result<Read, String>
         return Ok(read);
     }
     if PICTURES.contains(&ext.as_str()) {
-        let words = ocr::words(&bytes)?;
+        let words = ocr::words(bytes)?;
         return Ok(read_words(&words, 1, "ocr"));
     }
     Err("files.read_document reads PDFs and pictures of pages; read other files with files.read".into())

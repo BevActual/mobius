@@ -494,6 +494,8 @@ moved on to [the new look](#the-new-look).
   Pressing a part changes that part, and Edit (Enter) opens all of them.
 - **A person has one face everywhere** (`Face.tsx`): their photo from Contacts, else their initials on a color worked out
   from their name. Do not draw initials another way.
+- **Press and hold a name to look** (`Peek.tsx`). It works on any name in the page's text and on every `Face`. A quick
+  press still does what it did. Put `data-no-peek` on a surface where holding already means something.
 - **What goes together says so** (`GoesWith.tsx`): each thing by its app's tile, its name and one gray line, opening it.
 - Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").

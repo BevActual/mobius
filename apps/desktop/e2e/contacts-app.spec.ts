@@ -225,3 +225,33 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await app().getByRole('button', { name: 'Meet with Dev Raman' }).click();
   await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue(/dev\.raman@mail\.example/);
 });
+
+test('pressing and holding a name shows who it is, gone on letting go, and sliding onto Meet starts an event with them', async () => {
+  await start();
+  const row = people().getByRole('option', { name: /Priya Raman/ });
+  const name = row.getByText('Priya Raman', { exact: true });
+  const hold = async () => {
+    const box = (await name.boundingBox())!;
+    await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+    await shell().mouse.down();
+  };
+  const card = shell().getByRole('dialog', { name: 'Priya Raman' });
+  await hold();
+  await expect(card).toContainText('Buyer, Northway Motors');
+  await shot('peek-name.png');
+  await shell().waitForTimeout(700);
+  await shell().mouse.up();
+  await expect(card).toHaveCount(0);
+  // Held to look, not pressed: nobody was chosen.
+  await expect(app().getByRole('article', { name: 'Priya Raman' })).toHaveCount(0);
+
+  await hold();
+  await expect(card).toBeVisible();
+  // Its place settles as it comes in.
+  await shell().waitForTimeout(500);
+  const there = (await card.locator('[data-act="meet"]').boundingBox())!;
+  await shell().mouse.move(there.x + there.width / 2, there.y + 20, { steps: 6 });
+  await expect(card.locator('[data-act="meet"]')).toHaveAttribute('data-on', 'true');
+  await shell().mouse.up();
+  await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue('Priya Raman <priya@northway.example>');
+});

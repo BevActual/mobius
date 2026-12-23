@@ -31,6 +31,6 @@ export function Face({ name, photo, size = 32, className }: { name: string; /** 
   const hue = hueOf(name);
   const cls = className ? `face ${className}` : 'face';
   return src && broken !== src
-    ? <img className={cls} src={src} alt="" width={size} height={size} onError={() => setBroken(src)} />
-    : <span className={cls} aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, background: `oklch(0.9 0.05 ${hue})`, color: `oklch(0.38 0.08 ${hue})` }}>{initialsOf(name)}</span>;
+    ? <img className={cls} data-person={name} src={src} alt="" width={size} height={size} onError={() => setBroken(src)} />
+    : <span className={cls} data-person={name} aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, background: `oklch(0.9 0.05 ${hue})`, color: `oklch(0.38 0.08 ${hue})` }}>{initialsOf(name)}</span>;
 }

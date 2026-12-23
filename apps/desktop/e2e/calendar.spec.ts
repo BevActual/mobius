@@ -674,6 +674,7 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
 
   // Opened again, it says the same, and Every week puts it back to a plain repeat.
   await page().getByRole('button', { name: /^Standup, / }).first().click();
+  await edit();
   await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText(said);
   await choose(editor, 'Repeat', 'Every week');
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');

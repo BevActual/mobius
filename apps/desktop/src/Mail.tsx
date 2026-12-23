@@ -30,7 +30,8 @@ import './mail.css';
 import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
-import { earlierIn, fileKind, previewFor, sizeWords, type Thread, toneOf } from './mail-threads';
+import { Face } from './Face';
+import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
@@ -163,7 +164,6 @@ function Glyph({ name, filled = false }: { name: keyof typeof MAIL_ICONS; filled
 /** Where a mailbox's list comes from, as the sidebar names it. */
 export const BOX_NAMES: Record<MailBox, string> = { inbox: 'Inbox', sent: 'Sent', flagged: 'Flagged', later: 'Later', archive: 'Done', trash: 'Trash' };
 
-const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 /** One of eight colors for a person, always the same one: their face in the list and on their mail. */
 const shownName = (p: { name: string; email: string }) => p.name || p.email;
 
@@ -955,7 +955,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
       <h1 className="mail-subject">{content.subject || '(no subject)'}</h1>
       <Earlier content={content} />
       <header className="mail-reader-head">
-        <span className="mail-avatar" data-tone={toneOf(content.from.email)} aria-hidden="true">{initials(content.from.name, content.from.email)}</span>
+        <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
           <div><b title={content.from.email}>{shownName(content.from)}</b> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
@@ -1046,7 +1046,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
         else if (key === 'h' && onLater) { e.preventDefault(); onLater(); }
         else if (key === 'x' && onChoose) { e.preventDefault(); onChoose(false); }
       }}>
-      <span className="mail-avatar mail-row-face" data-tone={toneOf(face?.email ?? '')} aria-hidden="true">{initials(face?.name ?? '', face?.email ?? '?')}</span>
+      <Face name={face?.name || face?.email || '?'} size={34} className="mail-row-face" />
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
       <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && <span className="mail-needs-reply"> · Reply</span>}<span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span></span>
@@ -1457,7 +1457,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
     <article className="mail-piece mail-reader" aria-label={content.subject || 'Message'}>
       <Earlier content={content} />
       <header className="mail-reader-head">
-        <span className="mail-avatar" data-tone={toneOf(content.from.email)} aria-hidden="true">{initials(content.from.name, content.from.email)}</span>
+        <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
           <div><b title={content.from.email}>{shownName(content.from)}</b></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>

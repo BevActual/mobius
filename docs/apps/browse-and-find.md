@@ -107,6 +107,9 @@ Everyone you know in one address book: the same one Mail offers names from and C
 - **From Mail** (shown when there is someone): people you have emailed at least twice who are on no card, most written
   to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
   computer.
+- **Press and hold a name**, anywhere in Mobius, to see who it is: their card, next meeting and latest mail. Let go and
+  it is gone. Slide onto **Email**, **Call** or **Meet** before letting go to do that. A first name works when only one
+  person you know has it. From the keyboard, Ctrl+K and their name finds them.
 - **Birthdays soon**: birthdays in the next 30 days, soonest first, with the age they turn when the year is known. Birthdays and anniversaries
   also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
@@ -129,6 +132,9 @@ Slack, Matrix, Teams chats and Telegram in one place, and chat and calls with yo
 - **Your team**: signed in to a [team](../guide/sync-and-teams.md#work-as-a-team) whose server has chat, you see its channels and people here, encrypted from end to end. **+** on the team makes a channel or starts a direct message, and a conversation can hold a call.
 - **A channel** shows each person's messages together beside their face, yours on the right, with reactions. A message of one to three emoji is drawn large. **N replies** opens the thread in place, and **Back to #channel** returns.
 - **Write** at the bottom. Enter sends and Shift+Enter starts a new line. Only you send: Mobius never sends a message.
+- **When a message asks for your time** ("Lunch tomorrow at 12:30?"), its words are underlined. Press them to see
+  whether you are free, in that day's calendar. **Reply** puts an answer in the box for you to send, and **Hold it** adds
+  the time to Calendar.
 - **Catch me up** (in the toolbar) attaches the open channel as someone else's words, which Mobius treats as data, as it does an email. It puts the ask in Mobius's box: at most five lines on what was said and decided, and a reply drafted to anything that waits on you, for you to send.
 
 - **Ask Mobius about your chats** from anywhere ("anything urgent in Ops?"). It lists your chats and reads the ones it needs, as someone else's words. It has no way to send: a reply it suggests is yours to send.
