@@ -27,7 +27,7 @@ describe('selections', () => {
     expect(shown(floodMask(d, w, h, 3, 0, 0, true), w)).toEqual(['...#', '....', '....']);
     expect(shown(floodMask(d, w, h, 9, 9, 0, true), w)).toEqual(['....', '....', '....']);
   });
-  it('lets close colours in by the tolerance', () => {
+  it('lets close colors in by the tolerance', () => {
     const { d, w, h } = picture(['rR', 'Rb']);
     expect(shown(floodMask(d, w, h, 0, 0, 5, true), w)).toEqual(['#.', '..']);
     expect(shown(floodMask(d, w, h, 0, 0, 20, true), w)).toEqual(['##', '#.']);
@@ -82,7 +82,7 @@ describe('transform', () => {
     expect(dragHandle(t, 100, 50, 1, 0, 160, 45, false).sx).toBeCloseTo(-1.5);
     expect(dragHandle(placementOf(box), 100, 50, 1, 0, -500, 45, false).sx).toBeCloseTo(0.01);
   });
-  it('turns around the centre, snapping to 15 degrees', () => {
+  it('turns around the center, snapping to 15 degrees', () => {
     const t = placementOf(box);
     const a = turnTo(t, 0, { x: 160, y: 45 }, { x: 60, y: 145 }, false);
     expect(degrees(a)).toBe(90);

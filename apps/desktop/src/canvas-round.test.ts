@@ -56,7 +56,7 @@ describe('arrange, align and distribute', () => {
     arrange(b, new Set(['c']), 'forward');
     expect(b.items.map((x) => x.id)).toEqual(['b', 'c', 'a']);
   });
-  it('aligns edges and centres, and spaces evenly', () => {
+  it('aligns edges and centers, and spaces evenly', () => {
     const b = three();
     alignItems(b, new Set(['a', 'b', 'c']), 'top');
     expect(b.items.map((x) => ('y' in x ? x.y : 0))).toEqual([0, 0, 0]);

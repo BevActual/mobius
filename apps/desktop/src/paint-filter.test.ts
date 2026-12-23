@@ -35,7 +35,7 @@ describe('filters', () => {
     expect(out[0]).toBe(60);
   });
 
-  it('adds grey grain, the same each time, and keeps alpha', () => {
+  it('adds gray grain, the same each time, and keeps alpha', () => {
     const d = new Uint8ClampedArray(64 * 4).fill(128);
     const a = applyFilter(d, 8, 8, 'noise', 20), b = applyFilter(d, 8, 8, 'noise', 20);
     expect(a).toEqual(b);
@@ -64,7 +64,7 @@ describe('filters', () => {
     expect(out[(20 + 5) * 4]).toBe(0);
   });
 
-  it('pixelates into cells of one average colour', () => {
+  it('pixelates into cells of one average color', () => {
     const out = applyFilter(edge(), 20, 1, 'pixelate', 4);
     expect([...out.slice(8 * 4, 12 * 4)].filter((_, i) => i % 4 === 0)).toEqual([128, 128, 128, 128]);
     expect(out[0]).toBe(0);

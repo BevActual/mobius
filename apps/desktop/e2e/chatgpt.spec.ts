@@ -76,7 +76,7 @@ test('signing in on ChatGPT\'s page lets the agent answer on the ChatGPT plan', 
   await expect(row().getByRole('status')).toHaveText('Not signed in');
 });
 
-test('a sign-in that is waiting on ChatGPT\'s page can be cancelled', async () => {
+test('a sign-in that is waiting on ChatGPT\'s page can be canceled', async () => {
   first = await startModel([]);
   openai = await startOpenAi([]);
   mobius = await launch(fixture.origin + '/', { openMobius: true, userData, env: { MOBIUS_AGENT_URL: first.url, MOBIUS_AGENT_MODEL: 'first-model', MOBIUS_TEST_CHATGPT: openai.url } });

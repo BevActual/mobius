@@ -23,7 +23,7 @@ describe('the Library', () => {
     expect(names(search(LIBRARY, 'sounds', '', { type: ['Bass', 'Pad'], character: ['Dark'] }))).toEqual(['Dark Pad', 'Sub Bass']);
   });
 
-  it('collections: 1 to 7 toggle a colour, 0 clears', () => {
+  it('collections: 1 to 7 toggle a color, 0 clears', () => {
     let c = collect({}, 'a', 3);
     c = collect(c, 'a', 1);
     expect(c.a).toEqual([1, 3]);

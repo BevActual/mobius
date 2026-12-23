@@ -9,7 +9,7 @@ export interface AppInfo { id: AppId; name: string; available: boolean; group: A
 /** Every application Mobius will have. Only the ones marked available can be opened. */
 export const APPS: readonly AppInfo[] = [
   { id: 'agent', name: 'Agent', available: true, group: 'Assistant' },
-  { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalogue Updates MCP Tools' },
+  { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalog Updates MCP Tools' },
   { id: 'mail', name: 'Mail', available: true, group: 'Every day' },
   { id: 'calendar', name: 'Calendar', available: true, group: 'Every day' },
   { id: 'messages', name: 'Messages', available: true, group: 'Every day', also: 'Chat Slack Matrix Teams Telegram Channels' },

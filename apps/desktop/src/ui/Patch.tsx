@@ -410,7 +410,7 @@ export const PatchCanvas = forwardRef<HTMLDivElement, PatchCanvasProps>(function
     return canConnect(a, b);
   }, [cables, canConnect]);
 
-  const cancel = useCallback(() => { setDraft(null); setStatus('Cable cancelled'); }, []);
+  const cancel = useCallback(() => { setDraft(null); setStatus('Cable canceled'); }, []);
   const finish = useCallback((key: string) => {
     const d = draftRef.current;
     const from = d ? ports.current.get(d.from)?.info : undefined;

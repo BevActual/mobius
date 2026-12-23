@@ -342,7 +342,7 @@ function Instruments() {
         <EnvelopeGraph value={env} reset={base} onChange={setEnv} /></div>
       <div className="sheet-col"><span className="sheet-note">Filter, lowpass, with the envelope opening it (thin muted curve); Sweep drags in the readout</span>
         <FilterGraph value={filt} reset={{ cutoff: 1800, resonance: 0.2 }} min={80} max={12000} envAmount={sweep} envAmountReset={0.35} onEnvAmount={setSweep} onChange={setFilt} /></div>
-      <div className="sheet-col"><span className="sheet-note">Knobs: arcs fill from the origin (pan from C, tune from 0, decay from 1×); values ink once off their default, grey at it</span>
+      <div className="sheet-col"><span className="sheet-note">Knobs: arcs fill from the origin (pan from C, tune from 0, decay from 1×); values ink once off their default, gray at it</span>
         <div className="sheet-row">
           <Knob label="Pan" value={pan} min={-1} max={1} step={0.01} format={panLabel} onChange={setPan} />
           <Knob label="Drive" value={drive} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={setDrive} />
@@ -350,7 +350,7 @@ function Instruments() {
           <Knob label="Decay" value={kitDecay} min={0.5} max={2} step={0.01} scale="log" origin={1} format={(v) => `${v.toFixed(2)}×`} onChange={setKitDecay} />
           <Knob label="Tone" value={0.5} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={() => {}} disabled />
         </div></div>
-      <div className="sheet-col sheet-wide"><span className="sheet-note">Mobius proposed "warmer": the settings it moved (on knobs, cells and graphs) read in Mobius's colour and dashed until kept; Discard glides them back</span>
+      <div className="sheet-col sheet-wide"><span className="sheet-note">Mobius proposed "warmer": the settings it moved (on knobs, cells and graphs) read in Mobius's color and dashed until kept; Discard glides them back</span>
         <WarmerDemo /></div>
       <div className="sheet-col sheet-wide"><span className="sheet-note">Steps: an on-step is ink to its velocity, an accent full height; click, Shift+click accents, drag paints; arrows, Space, Shift+Enter, + and −. Step 5 playing.</span>
         <StepGrid label="Drums" rows={drums} cells={cells} now={4} onChange={(r, s, v) => setCells((c) => c.map((row, i) => (i === r ? row.map((x, j) => (j === s ? v : x)) : row)))} /></div>
@@ -359,7 +359,7 @@ function Instruments() {
       <div className="sheet-col sheet-wide"><span className="sheet-note">Automation lanes, 4 bars at 32 per beat: click adds a point and drags it, double-click or Delete removes, arrows nudge (Alt drags off the grid, Ctrl+arrows move between points, Enter adds one a step later). The second is empty, at the setting's own level.</span>
         <AutomationLane label="Volume" points={lane} beats={16} pxPerBeat={32} grid={0.25} onChange={setLane} />
         <AutomationLane label="Filter cutoff" points={cutLane} beats={16} pxPerBeat={32} grid={0.25} empty={0.6} onChange={setCutLane} /></div>
-      <div className="sheet-col sheet-wide"><span className="sheet-note">In a track's colour, with no head (the app names it in its track head): a dragged or focused point shows its place and value beside it.</span>
+      <div className="sheet-col sheet-wide"><span className="sheet-note">In a track's color, with no head (the app names it in its track head): a dragged or focused point shows its place and value beside it.</span>
         <AutomationLane label="Lead volume" points={lane} beats={16} pxPerBeat={32} grid={0.25} color="violet" head={false} onChange={setLane} /></div>
     </div>
   );
@@ -373,7 +373,7 @@ function Charts() {
       <div className="sheet-col"><span className="sheet-note">Columns, two series: legend above, value tooltip on hover or arrow keys</span>
         <Chart label="P2 build spend by month" categories={months} format={money}
           series={[{ name: 'Parts', values: [4200, 5100, 4800, 6900, 7400, 6100] }, { name: 'Labour', values: [2600, 2900, 3100, 3600, 3900, 3300] }]} /></div>
-      <div className="sheet-col"><span className="sheet-note">Line, three series in the people's own colours; a gap where a value is missing</span>
+      <div className="sheet-col"><span className="sheet-note">Line, three series in the people's own colors; a gap where a value is missing</span>
         <Chart label="Cells tested per week" kind="line" categories={['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8']}
           series={[{ name: 'Veltro', color: 'teal', values: [12, 18, 22, 21, 30, 34, 33, 41] }, { name: 'Axion', color: 'violet', values: [8, 9, 14, null, 19, 23, 27, 26] }, { name: 'Northway', color: 'amber', values: [3, 6, 6, 10, 12, 12, 15, 20] }]} /></div>
       <div className="sheet-col"><span className="sheet-note">Area, one series (no legend: the label names it); Mobius made it, so dashed until kept</span>
@@ -597,7 +597,7 @@ export function Sheet() {
               <span className="sheet-sub">Key</span>
               <Select label="Key" hideLabel quiet value={key} onChange={setKey} choices={[{ value: 'C', label: 'C major' }, { value: 'Am', label: 'A minor' }, { value: 'G', label: 'G major' }]} />
             </div>
-            <Swatches label="Track colour" value={swatch} onChange={setSwatch} />
+            <Swatches label="Track color" value={swatch} onChange={setSwatch} />
           </div>
         </Card>
 
@@ -678,9 +678,9 @@ export function Sheet() {
             <Chip onClick={() => setFilter(!filter)} pressed={filter}>Unread</Chip>
           </div>
           <div className="sheet-row">
-            <span className="sheet-note">Content colours:</span>
+            <span className="sheet-note">Content colors:</span>
             {CONTENT_COLORS.map((c) => <Dot key={c} color={c} label={c} />)}
-            <span className="sheet-note">Status (the one status colour):</span>
+            <span className="sheet-note">Status (the one status color):</span>
             <Dot color="red" label="Overdue" />
           </div>
           <div className="sheet-row">

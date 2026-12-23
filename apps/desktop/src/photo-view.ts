@@ -238,7 +238,7 @@ export type WatermarkPlace = 'bottom-right' | 'bottom-left' | 'top-right' | 'top
 export interface ExportSettings { format: ExportFormat; size: number; quality: number; watermark: string; markPlace: WatermarkPlace; markSize: number; markOpacity: number }
 export const EXPORT_DEFAULTS: ExportSettings = { format: 'jpg', size: 0, quality: 92, watermark: '', markPlace: 'bottom-right', markSize: 4, markOpacity: 70 };
 export const WATERMARK_PLACES: readonly { value: WatermarkPlace; label: string }[] = [
-  { value: 'bottom-right', label: 'Bottom right' }, { value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }, { value: 'top-left', label: 'Top left' }, { value: 'centre', label: 'Centre' },
+  { value: 'bottom-right', label: 'Bottom right' }, { value: 'bottom-left', label: 'Bottom left' }, { value: 'top-right', label: 'Top right' }, { value: 'top-left', label: 'Top left' }, { value: 'centre', label: 'Center' },
 ];
 /** The longest watermark text kept. */
 export const MAX_WATERMARK = 80;

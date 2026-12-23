@@ -44,7 +44,7 @@ Frames on a canvas, as in Sketch and Figma.
 - The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
   icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
-  or at 45°. A line's **Stroke** in the inspector sets its colour and width, arrowheads at the end or both ends, and
+  or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
   solid or dashed.
 - **Images**: paste a picture, drop one on a frame, or use **Image** in the bar (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
@@ -60,13 +60,13 @@ Frames on a canvas, as in Sketch and Figma.
   Ctrl+Shift+H): a hidden layer is not drawn, and a locked one stays put while you work around it.
 - Right-click a layer, a frame or the canvas for cut, copy, paste, duplicate, rename, bring to front, send to back,
   hide, lock and delete, each with its shortcut. **Shift+1** fits everything, **Shift+2** zooms to what is picked.
-- Give a frame or shape a **Border** from the inspector (colour or style, and width). Drag layers up or down the layer
+- Give a frame or shape a **Border** from the inspector (color or style, and width). Drag layers up or down the layer
   list to change what is in front, or onto another frame to move them there.
 - **Export** a frame as a PNG at 1×, 2× or 3× from the inspector (or right-click › Export as PNG). It is saved in
   Photo, in a **Design exports** album.
 - **Components**: pick layers and choose **Create component** (Ctrl+Alt+K). They move to a component frame, marked in
   purple, and a copy takes their place. Insert more copies from the component's inspector. Change the component and
-  every copy follows; a copy can still have its own text and colours. **Go to main** selects the component, and
+  every copy follows; a copy can still have its own text and colors. **Go to main** selects the component, and
   **Detach** turns a copy back into plain layers.
 - **Groups**: pick layers and press **Ctrl+G** (or right-click › Group selection). A click on any of them picks the
   whole group, and Ctrl+click picks one layer inside it. The layer list shows each group with its layers under it;
@@ -83,14 +83,14 @@ Frames on a canvas, as in Sketch and Figma.
   layout can **Fill width** or **Fill height** (Resizing in its inspector): it takes the room the layout has left for
   it, so a row's label grows while its icon keeps its size.
 - **Rich text**: pick words in a text layer's Text box and press **B**, **I** or **U** (or Ctrl+B, Ctrl+I, Ctrl+U), or
-  give them a colour of their own under **Picked words**. **Auto width** makes the box as wide as its words, **Auto
+  give them a color of their own under **Picked words**. **Auto width** makes the box as wide as its words, **Auto
   height** keeps its width and grows down with its lines, and **Fixed** keeps the size you give it.
 - **Text**: a text layer's inspector sets its **Font** (Inter and JetBrains Mono come with Mobius; Arial, Georgia and
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
   style from the inspector or Assets, and changing a layer's own type takes it off the style.
 - **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
-  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, colour) to a frame or layer, and
+  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
 - **More effects**: **Add another shadow** stacks shadows, and each can be a **Drop shadow** or an **Inner shadow**
   (inside the edge). **Blend** mixes a layer with what is under it (Multiply, Screen, Overlay and the rest), and
@@ -108,15 +108,15 @@ Frames on a canvas, as in Sketch and Figma.
   folder: the SVG keeps text as text and shapes as paths, for other design tools; the PDF has a page per picked frame,
   drawn at twice its size. **Export page as PDF** (right-click the empty canvas) puts every frame on the page in one
   PDF, and **Copy as SVG** copies a frame to paste into another app.
-- **Code** (a layer's inspector): **Show CSS** gives the layer's CSS, with the colour styles it uses as custom
+- **Code** (a layer's inspector): **Show CSS** gives the layer's CSS, with the color styles it uses as custom
   properties, to read or **Copy CSS**. A layer's own **Export** saves it alone as a PNG into Photo at 1×, 2× or 3×.
-  **Export tokens** (with nothing picked, under Colour styles) saves the styles beside the design as
+  **Export tokens** (with nothing picked, under Color styles) saves the styles beside the design as
   `<design> tokens.css` (custom properties, a block per mode, a class per text style) and `<design> tokens.json`
   (Design Tokens format).
 - **React to frame**: paste a React component's code onto the canvas, or pick a file with **Import React component…**
   (the canvas's right-click menu), and it becomes a new frame of layers: inline styles, text, images, inline SVG (as
   paths) and the components the file defines, laid out as a browser would for absolute positions, block flow and
-  flexbox. Each element with children is a group named after it, and colour custom properties become colour styles.
+  flexbox. Each element with children is a group named after it, and color custom properties become color styles.
   Parts worked out as the code runs (conditions, lists, props it cannot see) are left out, and Design says how many.
 - **Screenshot to layers**: a picture layer's **Rebuild as layers** (in its inspector or right-click menu) sends the
   picture to Mobius, which rebuilds what it shows as editable layers over it and hides the picture.
@@ -130,7 +130,7 @@ Frames on a canvas, as in Sketch and Figma.
   live beside the designs in `designs/.versions/<folder>/<design>/`, the names in `names.json` there.
 - **Open as React in Code** (a frame's right-click menu) writes the frame as a React component, `src/design/<Frame>.tsx`,
   into the project open in Code (or a new one named after the design) and opens it there; **Copy as React** copies the
-  same code. Colour styles become CSS custom properties on the outer box, a frame with auto layout uses flexbox, each
+  same code. Color styles become CSS custom properties on the outer box, a frame with auto layout uses flexbox, each
   component placed becomes a component of its own, and shapes, paths and boolean groups are inline SVG.
 - **Prototype**: a layer's **On click** (in its inspector) goes to another frame, or back; the picked layer shows its
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
@@ -147,10 +147,10 @@ Frames on a canvas, as in Sketch and Figma.
   the layer, or which component to use. Renaming a property renames it on every copy.
 - **Variants**: **Add variant** on a component makes another version of it beside it (a hover or a dark one), in a
   **Variant set** with properties (Variant, and more from **Add property**). A copy of any version switches between
-  them from its inspector, keeping its own text and colours on the layers of the same name.
-- **Assets** (from the **Panels** menu, on the left) shows the design's components, colour styles and text styles. Choose a
-  component to place a copy in the picked frame (or the page's first), or a colour style to put it on what is picked:
-  a shape's or frame's fill, or text's colour.
+  them from its inspector, keeping its own text and colors on the layers of the same name.
+- **Assets** (from the **Panels** menu, on the left) shows the design's components, color styles and text styles. Choose a
+  component to place a copy in the picked frame (or the page's first), or a color style to put it on what is picked:
+  a shape's or frame's fill, or text's color.
 - **Layout grids**: **Add layout grid** in a frame's inspector lays columns over it (or rows, or squares), with a count,
   gutter and margin; layers snap to them as they move. **Ctrl+Shift+4** hides or shows every grid.
 - **Rulers and guides**: **Shift+R** shows rulers along the canvas. Drag from one onto a frame for a guide across or
@@ -159,17 +159,17 @@ Frames on a canvas, as in Sketch and Figma.
 - **Masks**: pick a shape and the layers over it and choose **Use as mask** (Ctrl+Alt+M): the back-most shape (a
   rectangle, ellipse or path) clips the rest and is not drawn itself, as a round avatar crops its photo. Again on the
   mask group takes the mask off.
-- **More fills**: **Add fill** under a shape's Fill paints another colour over its own (a see-through one tints it);
+- **More fills**: **Add fill** under a shape's Fill paints another color over its own (a see-through one tints it);
   each has its own row, with − to take it off.
 - **Picture fit**: an image's **Fit** is Fill, cropped (the default), Fit, all of it (room left around it), or Stretch.
-- **Modes** (light and dark): with nothing picked, **Add dark mode** under Colour styles gives every colour style a
-  second colour, one swatch per mode. A frame's **Mode** (its inspector) picks which colours it shows, so one screen
+- **Modes** (light and dark): with nothing picked, **Add dark mode** under Color styles gives every color style a
+  second color, one swatch per mode. A frame's **Mode** (its inspector) picks which colors it shows, so one screen
   and its components can be seen in both without a second copy. **Add mode** adds more (a high-contrast one, say);
   rename one by its name, remove one with its ×.
 - **Libraries**: tick **Share as a library** in Assets, and that design's components show in every other design's
   Assets under its name. Placing one brings the component in, on a page called Library, with the styles it uses.
   When the library changes, its section offers **Take updates**: the brought-in components become as the library's
-  are now, and their copies follow, keeping their own text and colours. **Add styles** adds all of its styles.
+  are now, and their copies follow, keeping their own text and colors. **Add styles** adds all of its styles.
 - Mobius's changes are dashed to keep or discard. **Draft a screen…** (in Mobius beside a design) adds a new frame for
   the screen you describe, built from the design's own styles and components; **Name the layers** gives every layer a
   name that says what it is. It can also make pictures with your
@@ -197,7 +197,7 @@ Your pictures, with edits you can always take back.
 - The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. Over
   an open photo stand the way back to its album and **Show original**; its size, date, stars, keywords and edits show along
   the foot of the page.
-- The albums stay at the left while a photo is open, on a neutral grey. **Ctrl+\** puts them away to give the photo the
+- The albums stay at the left while a photo is open, on a neutral gray. **Ctrl+\** puts them away to give the photo the
   room; put away while editing, they are still there when you go back to the album.
 - **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
@@ -245,13 +245,13 @@ Your pictures, with edits you can always take back.
   flip, straighten) sit in the **Adjust** panel in the
   [inspector](../getting-started/tour.md#the-inspector), open from the start. An adjustment can apply to all of the
   picture or to part of it: the subject or the sky, a line, an ellipse, or where you paint. **The subject** is found by
-  a small model built into Mobius and **The sky** from the picture's colours, both on your computer; **Find again** looks
-  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a colour wheel each for the shadows, midtones and highlights (drag
-  the dot away from the middle for a stronger colour; double-click to take it away), with Balance and Blending for where
-  they meet. **Curve** bends the tones (all three colours or one) by dragging points on a tone curve. **Color mixer** changes one colour at a time (its hue, saturation and luminance), such
-  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be grey or white. **Compare**, in the bar (or **Y**), shows the photo before its adjustments on the left of a line and after on the right; drag the line, or move it with the arrow keys. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colours do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
+  a small model built into Mobius and **The sky** from the picture's colors, both on your computer; **Find again** looks
+  once more after cropping, and **Invert** applies an adjustment everywhere but its area (the background, say). **Color grading** has a color wheel each for the shadows, midtones and highlights (drag
+  the dot away from the middle for a stronger color; double-click to take it away), with Balance and Blending for where
+  they meet. **Curve** bends the tones (all three colors or one) by dragging points on a tone curve. **Color mixer** changes one color at a time (its hue, saturation and luminance), such
+  as a deeper blue sky or softer greens. **Pick a neutral**, under Color, sets Warmth and Tint when you click something in the photo that should be gray or white. **Compare**, in the bar (or **Y**), shows the photo before its adjustments on the left of a line and after on the right; drag the line, or move it with the arrow keys. The warning button on the histogram (or **J**) shows clipping on the photo: red where highlights blow out (faint where only one or two colors do), blue where shadows go black. **Detail** has Texture (sharper or smoother fine detail), Clarity (more or less local contrast), Dehaze
   (takes haze away, or adds it), Sharpen (along edges only, so flat sky stays smooth), Noise (smooths speckle while
-  keeping edges) and Color noise (takes out blotches of colour). **Effects** has Vignette and film Grain.
+  keeping edges) and Color noise (takes out blotches of color). **Effects** has Vignette and film Grain.
   Light, Color, Detail, Effects, Curve, Color mixer and Where each fold away, and each has its own reset once you change
   it.
 - **Info**, in the foot of the photo, says when it was taken and with what: camera, lens, and its aperture, shutter
@@ -262,7 +262,7 @@ Your pictures, with edits you can always take back.
   face model built into Mobius does this on your computer; the photo is never sent anywhere. Type who each one is (names
   from other photos are offered), or remove one that is not a face. **Find again** looks once more and keeps the names.
   In the album, **Person** shows only the photos with someone in them.
-- **Save as filter** keeps an adjustment's look (its amounts, colour mix and curve) in **Filters** under **Yours**, to
+- **Save as filter** keeps an adjustment's look (its amounts, color mix and curve) in **Filters** under **Yours**, to
   set on other photos in one click. Each is a small file in the hidden `photos/.presets` folder; hover one to remove it.
 - Keys: **←** and **→** step through the album, hold **M** to see the original, **Z** zooms, **Esc** goes back. In
   Crop, **R** rotates and **Enter** is Done.
@@ -302,37 +302,37 @@ library and for adjusting photos.
   sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
   **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
   steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
-  Your brush and colour are remembered next time.
-- **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
-  arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
+  Your brush and color are remembered next time.
+- **Color** opens the color picker: drag in the square for saturation and brightness and along the strip for hue (the
+  arrow keys work on both), or type a hex color. Under them are the colors you painted with most recently, then
   swatches.
 - **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape over the picture), and the **Magic wand**
-  (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
+  (**W**) selects the color you click on the marked layer, within its **Tolerance** (all of that color when
   **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
   click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
   **Selection**, in the bar, has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
-  selection** (**Ctrl+Shift+I**); beside it are **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
+  selection** (**Ctrl+Shift+I**); beside it are **Fill with color** (**Alt+Backspace**), **Clear selection** (**Delete**) and
   **Layer via copy** (**Ctrl+J**).
 - **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
   pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
   change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
   **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Image** also flips them and turns them
   a quarter.
-- **Gradient** (**G**) fades the colour out along the line you drag.
+- **Gradient** (**G**) fades the color out along the line you drag.
 - **Text** (**T**): click on the picture and type; Ctrl+Enter or Escape (or a click elsewhere) keeps it as a text layer
-  named by its words. The row over the picture sets the font (Sans, Serif, Mono, Hand), size, bold and alignment, and the colour is
+  named by its words. The row over the picture sets the font (Sans, Serif, Mono, Hand), size, bold and alignment, and the color is
   the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
   words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
   layers keep their words in the `.ora` file; other apps see their pixels.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
-  from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
+  from the nearby patch that looks most like its surroundings, its color matched to what is around the mark.
 - **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
-  right, top and bottom, four ways, or turned round the centre 6 or 8 ways. Faint dashed lines show the axes.
+  right, top and bottom, four ways, or turned round the center 6 or 8 ways. Faint dashed lines show the axes.
 - **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in **Guides**. Faint lines fan out
   of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
   lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
   straight across or up, as with a ruler. Both are remembered for the next picture.
-- **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
+- **Smudge** (**R**): drag through the paint to pull its color along, as a finger through wet paint; it thins out the
   further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
 - **Filters**: **Blur…**, **Sharpen…**, **Add noise…** and more, under **Filters** in **Adjust**, change the marked layer (inside the selection, when
   there is one). The bar under the picture sets how much, shown as you drag; **Apply** (Enter) keeps it as one step,
@@ -344,12 +344,12 @@ library and for adjusting photos.
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
 - **Mobius in Canvas**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
-  picture up. It reads what the picture is made of and adds new layers on top: shapes of flat colour to paint over,
+  picture up. It reads what the picture is made of and adds new layers on top: shapes of flat color to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
   picture; nothing else in the picture changes.
 - **Layer styles**: under a layer's Opacity and Blend, **Drop shadow** and **Outline** draw round what the layer has,
   and follow it as it is painted or moved. The shadow's distance, softness and darkness, and the outline's width, can be
-  changed; the outline takes the brush's colour (**Use brush colour** sets it again). They are kept in the `.ora` file
+  changed; the outline takes the brush's color (**Use brush color** sets it again). They are kept in the `.ora` file
   beside the layer; other apps show the layer without them.
 - **Masks**: **Add mask** in Layers (or right-click a layer) gives the layer a mask, made from the selection when there
   is one. The mask's picture sits beside the layer's: click it to paint on the mask, where the brush hides the layer and
@@ -414,8 +414,8 @@ A studio for writing, recording and mixing songs.
   launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
   Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
-- **Tracks** are numbered rows in compact sizes: the number in the track's colour, the name and instrument on the left,
-  the notes as solid clips in the track's colour along the bars. The whole song fits across the window; Ctrl and the
+- **Tracks** are numbered rows in compact sizes: the number in the track's color, the name and instrument on the left,
+  the notes as solid clips in the track's color along the bars. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
@@ -425,7 +425,7 @@ A studio for writing, recording and mixing songs.
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
   opens its devices.
 - **Devices** run left to right in the order the sound flows. The arrow in a device's head folds it to that head, so a long chain fits, and opens it again. A small Track strip comes first, with the track's
-  colour, Volume and Pan. Then comes the instrument, with a switch that bypasses it alone (saved as `instrumentOn`) and a
+  color, Volume and Pan. Then comes the instrument, with a switch that bypasses it alone (saved as `instrumentOn`) and a
   menu at its end to change it, and its sound in four groups:
   - Oscillator: Shape (sine to saw), Detune, Sub (a sine an octave down) and Drive.
   - Filter: a curve with one point to drag, across for Cutoff and up for Resonance. Sweep, in the row of values under
@@ -508,7 +508,7 @@ A studio for writing, recording and mixing songs.
   at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
   a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
-  with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which greys with a
+  with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
   Re-enable button; the track menu's Re-Enable Automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.
 - **Clip envelopes** (Live 12, 27): under a clip's notes and velocities, a lane moves that clip's Volume (a share of
@@ -606,7 +606,7 @@ A code editor for projects in your workspace.
   the lines back; **Try another** asks again; typing another request ("and handle the empty list") changes it further.
   Mobius only answers here (it changes no files itself), and each edit has a chat of its own.
 - **Mobius suggests as you type** (under **Options** in the status line, off at first) shows the code a model running on this computer would
-  write next, as grey text at the cursor a moment after you stop typing at the end of a line. Tab takes it, Ctrl+Right
+  write next, as gray text at the cursor a moment after you stop typing at the end of a line. Tab takes it, Ctrl+Right
   (Alt+Right on a Mac) takes its next word, typing what it says keeps the rest showing, and Esc puts it away. It needs a
   coder model with fill-in-the-middle, such as Qwen2.5-Coder, started in Settings, Models; nothing leaves the computer.
 - **Formatting** uses the project's own formatter when it has one, with the project's settings: Prettier installed in
@@ -617,7 +617,7 @@ A code editor for projects in your workspace.
   use it; a click lists them (Shift+F12). **Reference counts** under **Options** turns them off.
 - **Inlay hints**: with a language server that gives them (TypeScript, Rust, Go and others), types and parameter names
   show faintly in the line; **Type and parameter hints** under **Options** turns them off.
-- **Bracket colours**: brackets in code take one of three colours by how deep they are, so a pair shares a colour.
+- **Bracket colors**: brackets in code take one of three colors by how deep they are, so a pair shares a color.
 - **Coverage**: **Run with coverage** in Tests runs the test command so it also writes which lines ran (Vitest, Jest,
   `node --test`, pytest with pytest-cov, `go test`). The margin shows them green, and lines that did not run red; Tests
   gives the share. Code also reads `coverage/lcov.info`, `lcov.info` or `coverage.out` written by any other tool.
@@ -657,8 +657,8 @@ A code editor for projects in your workspace.
   save trim trailing spaces and add or take off the last newline. The status line shows the indent in use.
 - **Keyboard shortcuts** (View menu): the editor's commands and their keys. **Change** takes the next keys pressed, and
   the command then answers those only; a warning marks keys two commands share; **Reset** gives the usual keys back.
-- **Semantic colours**: with a language server that gives them, parameters, properties, constants, types and
-  functions are coloured by what they are, over the text's own colours; **Colours from the language server** under **Options**
+- **Semantic colors**: with a language server that gives them, parameters, properties, constants, types and
+  functions are colored by what they are, over the text's own colors; **Colors from the language server** under **Options**
   turns them off.
 - **Emmet**: in HTML (and Vue, Svelte, JSX and TSX at a line's start or after a tag) Tab after an abbreviation such as
   `ul>li.item*3`, `.card` or `a[href=/x]` writes the elements out with the caret in the first; in CSS, `m10`, `w100p`
@@ -751,15 +751,15 @@ A code editor for projects in your workspace.
   and `${folder}`). Yours come before the built-in ones and are kept on this computer (`code-tools.json`). This is how
   Code takes what an editor's extension would bring, without running extension code.
 - **Extensions** (in Language tools) searches Open VSX, the open registry of VS Code extensions, and installs an
-  extension's snippets, its colours for languages (TextMate grammars) and the file types it names. Nothing else is
+  extension's snippets, its colors for languages (TextMate grammars) and the file types it names. Nothing else is
   taken from the package and none of its code runs. Snippets join completions (type their prefix, or Ctrl+Space), also
-  in files no language server knows. A grammar colours its language in the editor, the language's own comment marks
-  are what **Ctrl+/** uses, and the status line names the language; Code's own engine reads the grammar, and a pattern it cannot read is left uncoloured rather than guessed.
-  Colour themes are not used, as Code keeps Mobius's own themes. Kept on this computer (`code-extensions/`).
+  in files no language server knows. A grammar colors its language in the editor, the language's own comment marks
+  are what **Ctrl+/** uses, and the status line names the language; Code's own engine reads the grammar, and a pattern it cannot read is left uncolored rather than guessed.
+  Color themes are not used, as Code keeps Mobius's own themes. Kept on this computer (`code-extensions/`).
 - **With no file open**, a start page shows the project, the files you opened lately, and Open a file, New file and
   Run tests.
 - **Shortcuts** live in tooltips and Help, not the status bar, and show as your computer writes them: Ctrl on Windows
-  and Linux, ⌘ on a Mac. Files wear one grey line icon; colour is kept for git marks and Mobius's changes.
+  and Linux, ⌘ on a Mac. Files wear one gray line icon; color is kept for git marks and Mobius's changes.
 - **Console**: Mobius can run a command in the project's folder (it asks every time, and stops after five minutes)
   beside your own.
 

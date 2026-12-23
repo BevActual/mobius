@@ -472,7 +472,7 @@ export function scenePrompt(words: string, doc: SceneDoc, chosen: readonly Scene
     `Change this scene: "${words.trim()}".`,
     `Its objects: ${names}.`,
     chosen.length ? `Chosen: ${chosen.map((o) => `${o.name} (id ${o.id})`).join(', ')}.` : '',
-    'Read skills.read app:scene for the file format, then change the objects in the file. Metres, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is.',
+    'Read skills.read app:scene for the file format, then change the objects in the file. Meters, z up, the floor at z = 0; a cube is 2 m across at scale 1. Keep the ids of objects you leave alone, and everything not asked about as it is.',
   ].filter(Boolean).join(' ');
 }
 

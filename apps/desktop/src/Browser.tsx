@@ -187,7 +187,7 @@ function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFol
     ...(api.savePdf ? [{ label: 'Save as PDF', run: () => pageOutput('pdf', tab, onSay), disabled: !web }] : []),
     ...(api.capture ? [{ label: 'Save a picture of the page', run: () => pageOutput('picture', tab, onSay), disabled: !web }] : []),
     // Favourites, kept across spaces, as Arc's: a tile above Pinned.
-    { label: isFavourite(sp, tab.url) ? 'Remove from favourites' : 'Add to favourites', run: () => setSpaces((s) => toggleFavourite(s, { url: tab.url, title: tab.title })), disabled: !web || tab.private === true || (!isFavourite(sp, tab.url) && sp.favourites.length >= MAX_FAVOURITES) },
+    { label: isFavourite(sp, tab.url) ? 'Remove from favorites' : 'Add to favorites', run: () => setSpaces((s) => toggleFavourite(s, { url: tab.url, title: tab.title })), disabled: !web || tab.private === true || (!isFavourite(sp, tab.url) && sp.favourites.length >= MAX_FAVOURITES) },
     ...sp.spaces.filter((s) => s.id !== (sp.tabSpace[tab.id] ?? sp.current)).map((s, i) => ({ label: `Move to ${s.name}`, separated: i === 0, run: () => { setSpaces((st) => moveTab(st, tab.id, s.id)); } })),
     // Air Traffic Control, as Arc's: this site's links, opened in a new tab, go to this tab's space from now on.
     ...(sp.spaces.length > 1 && web ? [routeItem(tab, sp)] : []),
@@ -544,7 +544,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
           {!query && <span aria-hidden="true"><KeyCaps keys="Ctrl+Shift+A" /></span>}
         </label>
         {!searching && sp.favourites.length > 0 && (
-          <ul className="favourites" role="list" aria-label="Favourites">
+          <ul className="favourites" role="list" aria-label="Favorites">
             {sp.favourites.map((f) => {
               const openTab = favouriteTab(sp, tabs, f.url);
               const showing = openTab !== null && tabs.find((t) => t.id === openTab)?.active === true;

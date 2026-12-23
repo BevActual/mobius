@@ -25,7 +25,7 @@ export type PageKind = 'person' | 'organisation' | 'project' | 'place' | 'topic'
 /** Each kind, its names, and the facts its info box offers first (as a Wikipedia infobox template does). */
 export const PAGE_KINDS: readonly { id: PageKind; name: string; plural: string; facts: readonly string[] }[] = [
   { id: 'person', name: 'Person', plural: 'People', facts: ['Role', 'Works at', 'Email', 'Phone', 'Met'] },
-  { id: 'organisation', name: 'Organisation', plural: 'Organisations', facts: ['What it does', 'Website', 'Based in', 'Your contact'] },
+  { id: 'organisation', name: 'Organization', plural: 'Organizations', facts: ['What it does', 'Website', 'Based in', 'Your contact'] },
   { id: 'project', name: 'Project', plural: 'Projects', facts: ['Goal', 'Status', 'Started', 'Lead'] },
   { id: 'place', name: 'Place', plural: 'Places', facts: ['Address', 'Kind of place', 'Website'] },
   { id: 'topic', name: 'Topic', plural: 'Topics', facts: ['Field', 'Also called', 'In short'] },
@@ -205,7 +205,7 @@ export function draftPrompt(today: string | null, have: readonly string[] | null
   return [
     named.length > 0
       ? `Draft Knowledge pages for: ${named.map((n) => `"${n}"`).join(', ')}.${when}`
-      : `Draft up to three new Knowledge pages about the people, organisations, projects or places that keep coming up in my mail, calendar, notes and docs lately and have no page yet.${when}`,
+      : `Draft up to three new Knowledge pages about the people, organizations, projects or places that keep coming up in my mail, calendar, notes and docs lately and have no page yet.${when}`,
     'Look with mail.search, calendar.list, contacts.search and search.everything; pick only what comes up several times or clearly matters, never someone mentioned once.',
     have === null ? 'First see which pages exist with files.list on wiki/ (drafts waiting in wiki/' + DRAFTS + '/ count too), and draft none of those.' : have.length > 0 ? `Pages that already exist (do not draft these): ${have.slice(0, 200).join(', ')}.` : 'There are no pages yet.',
     `Write each page with files.write to wiki/${DRAFTS}/<Name>.md as Markdown: front matter with kind (person, organisation, project, place, topic or thing), about: world and facts (indented \`Key: value\` lines: the info box), then \`# <Name>\`, two or three sentences on who or what it is and how it matters to me, a few short sections, and a numbered source on every fact: [^1] after it and a \`[^1]: <App> · <item> · <date>\` line at the end.`,
