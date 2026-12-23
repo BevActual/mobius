@@ -80,7 +80,7 @@ const SHOTS = [
   ['passwords', 'Passwords', async (p) => { await p.locator('input[type=password]').first().fill('sample'); await p.keyboard.press('Enter'); await p.getByText('One-time codes').first().click(); await p.getByText('Northway Bank').first().click(); }],
   ['media', 'Media'], ['docs', 'Docs', backInTime],
   ['database', 'Database', async (p) => { await p.getByRole('radio', { name: 'Board' }).first().click(); }],
-  ['board', 'Board', async (p) => { await p.getByText('Offsite retro').first().click(); }],
+  ['board', 'Whiteboard', async (p) => { await p.getByText('Offsite retro').first().click(); }],
   ['money', 'Money', receipt],
   // Mobius Live's three pictures: the week as it was, the review on Friday at two, then at three.
   ['live-1', 'Calendar', async () => {}, LIVE],
