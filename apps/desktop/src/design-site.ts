@@ -16,9 +16,12 @@ import { around, bottom, crosses, holds, inOrder, nest, planOf, right, type Box,
 
 /** A picture as the site carries it: its file, its size, and a small copy for phones when there is one. */
 export interface SitePicture { file: string; w: number; h: number; small?: { file: string; w: number } }
+/** The fonts a site brings with it: Mobius's own two, and Inter's letters beyond western Europe's when they are used. */
+export type SiteFont = 'inter' | 'inter-more' | 'mono';
+export const FONT_FILES: Readonly<Record<SiteFont, string>> = { inter: 'fonts/inter.woff2', 'inter-more': 'fonts/inter-more.woff2', mono: 'fonts/jetbrains-mono.woff2' };
 export interface SitePage { frame: string; name: string; file: string; /** The frame a phone gets instead. */ phone?: string; /** Text that would be too small to read on a phone. */ tiny: string[]; /** Pictures nobody has described. */ undescribed: string[] }
-export interface Site { name: string; pages: SitePage[]; /** The pages and the style sheet, by file. */ files: Record<string, string>; fonts: ('inter' | 'mono')[]; /** Links that go nowhere: the layer's name and its page's. */ lost: { page: string; layer: string }[] }
-export interface SiteWith { pictures: Readonly<Record<string, SitePicture>>; /** The same pictures as `data:` addresses, for those cut into a shape. */ inline: Readonly<Record<string, string>>; measure: (text: string, font: string) => number }
+export interface Site { name: string; pages: SitePage[]; /** The pages and the style sheet, by file. */ files: Record<string, string>; fonts: SiteFont[]; /** Links that go nowhere: the layer's name and its page's. */ lost: { page: string; layer: string }[] }
+export interface SiteWith { /** What the site is called until it is given a name of its own. */ name?: string; pictures: Readonly<Record<string, SitePicture>>; /** The same pictures as `data:` addresses, for those cut into a shape. */ inline: Readonly<Record<string, string>>; measure: (text: string, font: string) => number }
 
 type Css = Record<string, string | number>;
 const UNITLESS = new Set(['opacity', 'font-weight', 'line-height', 'z-index', 'flex-shrink', 'aspect-ratio']);
@@ -489,7 +492,7 @@ export function buildSite(source: DesignDoc, page: string | null, given: SiteWit
   };
 
   const files: Record<string, string> = {}, list: SitePage[] = [];
-  const siteName = named.name?.trim() || pages[0]?.frame.name || 'Website';
+  const siteName = named.name?.trim() || given.name || pages[0]?.frame.name || 'Website';
   for (const { frame, phone, file } of pages) {
     const info: SitePage = { frame: frame.id, name: frame.name, file, tiny: [], undescribed: [], ...(phone ? { phone: phone.id } : {}) };
     let body = writePage(frame, info, { h1: true });
@@ -509,10 +512,10 @@ export function buildSite(source: DesignDoc, page: string | null, given: SiteWit
 
   const used = [...looks.values()];
   const all = `${used.map((l) => cssText(l.css)).join()}${fontStack(mainFont)}`;
-  const fonts: Site['fonts'] = [...(all.includes('"Inter"') ? ['inter' as const] : []), ...(all.includes('"JetBrains Mono"') ? ['mono' as const] : [])];
-  const face = (family: string, file: string) => `@font-face { font-family: "${family}"; src: url("fonts/${file}.woff2") format("woff2"); font-weight: 100 900; font-display: swap }\n`;
+  const fonts: Site['fonts'] = [...(all.includes('"Inter"') ? ['inter' as const, ...(/[\u0100-\u02ff\u1e00-\u1eff]/.test(Object.values(files).join('')) ? ['inter-more' as const] : [])] : []), ...(all.includes('"JetBrains Mono"') ? ['mono' as const] : [])];
+  const face = (f: SiteFont) => `@font-face { font-family: "${f === 'mono' ? 'JetBrains Mono' : 'Inter'}"; src: url("${FONT_FILES[f]}") format("woff2"); font-weight: 100 900; font-display: swap${f === 'inter-more' ? '; unicode-range: U+0100-02FF, U+1E00-1EFF' : ''} }\n`;
   const phoneRules = used.filter((l) => Object.keys(l.phone).length);
-  files['style.css'] = `${fonts.includes('inter') ? face('Inter', 'inter') : ''}${fonts.includes('mono') ? face('JetBrains Mono', 'jetbrains-mono') : ''}
+  files['style.css'] = `${fonts.map(face).join('')}
 ${styles.size ? `:root { ${[...styles].map(([k, v]) => `${k}: ${v}`).join('; ')} }\n` : ''}*, ::before, ::after { box-sizing: border-box }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth }
 body { margin: 0; font: 16px/1.5 ${fontStack(mainFont)}; -webkit-font-smoothing: antialiased }

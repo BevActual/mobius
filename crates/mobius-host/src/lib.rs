@@ -71,6 +71,7 @@ pub mod page_menus;
 pub mod browser_import;
 pub mod browser_sync;
 pub mod open_elsewhere;
+pub mod design_site;
 pub mod pages;
 pub mod database;
 pub mod db_lists;

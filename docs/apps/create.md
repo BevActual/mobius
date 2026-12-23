@@ -46,7 +46,7 @@ Frames on a canvas, as in Sketch and Figma.
   (Ctrl+N).
 - **All designs**, in the menu under the design's name, shows every design by its first frame, the newest first. Pick one
   to open it, or the one you were in to go back. The list at the left has the same small pictures.
-- The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
+- The top bar has **Draw**, **Prototype**, **Hand off** and **Website**, each with its own tools; the shapes are behind one **Shape**
   icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
   or at 45°. A line's **Stroke** in the inspector sets its color and width, arrowheads at the end or both ends, and
@@ -129,6 +129,20 @@ Frames on a canvas, as in Sketch and Figma.
 - **Big designs**: a design can hold up to 16 MB (200 frames of up to 2,000 layers). On a page of more than 12 frames,
   frames far from the view are drawn without their layers, frames seen from far out (under 30%) are one picture each
   until something in them is picked, and the layer list shows a frame's layers when its arrow opens it.
+- **Website** turns the page of the design you are on into a website. Each frame is a web page, shown on a computer and a
+  phone side by side; drag the handle between them, or pick computer, tablet or phone in the bar, to try any width.
+  Mobius finds the sections, rows and columns in where your layers are: big type and wide spaces shrink with the screen,
+  and columns stand below each other on a phone. To draw the phone yourself, add a frame named after the page
+  (**Home, phone** beside **Home**) and a phone gets that one. Layers drawn across each other stay as drawn and grow and
+  shrink together.
+  - Links from **Prototype** become links between pages, and a frame that opens over another opens over the page.
+    **On click** can also **Open a web or email address**.
+  - **Before it goes out** tries every page from 320 to 2560 wide, and lists links that go nowhere, words too small for a
+    phone, and pictures with no description for people who can't see them, which you can write there.
+  - **Save website** writes ordinary web pages (HTML, one style sheet, pictures made small, the fonts it uses, no scripts)
+    to `pages/<name>/` in your workspace, to put with any web host. Saving again brings the same folder up to date; a file
+    you changed there yourself is kept beside the new one as `name (yours)`. **Try it in Browser** saves and opens it.
+    Mobius puts nothing online by itself.
 - **Version history** (the clock in **Hand off**, or under the design's name): a version is kept every few minutes as you work and before Mobius
   changes the design. **Save version** names the design as it is now, and a name keeps a version for good; double-click
   an autosave (or **Name it**) to name it. Picking a version shows its frames and what restoring it would change

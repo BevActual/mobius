@@ -75,6 +75,9 @@
  * Modes: `"modes": ["Light", "Dark"]` gives each colour style a colour per mode, `"modes": { "Dark": "#1c1c1e" }` beside
  * its `color` (the first mode's); a frame with `"mode": "Dark"` shows style colours in that mode.
  *
+ * Website (design-site.ts): `"site": { "name", "about", "lang" }` says what the design is called as a website; a layer's
+ * `"href"` is the web address, email address or phone number it opens there, and an image's `"alt"` what it shows.
+ *
  * Libraries: a design with `"library": true` shares its components and styles; one brought in from it keeps
  * `"from": { "design", "id" }` (see design-library.ts).
  *
@@ -179,6 +182,12 @@ export interface AfterDelay { ms: number; to: string }
 export interface DesignSite { name?: string; about?: string; lang?: string }
 /** A web address, an email address or a phone number a layer may open on a website. */
 export const isAddress = (v: unknown): v is string => typeof v === 'string' && /^(https?:\/\/|mailto:|tel:)\S+$/i.test(v.trim());
+/** What a person typed as an address (`example.com`, `name@example.com`, `+1 555 0100`), as a link needs it, or null. */
+export function addressOf(typed: string): string | null {
+  const t = typed.trim();
+  const as = isAddress(t as unknown) ? t : /^[^\s@/]+@[^\s@]+\.[^\s@]+$/.test(t) ? `mailto:${t}` : /^\+?[\d\s().-]{6,}$/.test(t) ? `tel:${t.replace(/[^\d+]/g, '')}` : /^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$/u.test(t) ? `https://${t}` : null;
+  return as && isAddress(as) ? as : null;
+}
 function readSite(v: unknown): { site?: DesignSite } {
   if (typeof v !== 'object' || v === null) return {};
   const o = v as Record<string, unknown>, part = (k: string, most: number) => (typeof o[k] === 'string' && (o[k] as string).trim() ? { [k]: (o[k] as string).slice(0, most) } : {});

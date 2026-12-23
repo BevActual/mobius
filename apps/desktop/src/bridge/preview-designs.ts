@@ -32,6 +32,7 @@ const MODIFIED: Record<string, number> = { 'Trip app/Home.json': now - 3_600_000
 const FILES: Record<string, string> = {};
 /** Versions kept as the preview is used: what a design held before a save (one every few minutes), and named ones. */
 const VERSIONS: Record<string, { whenMs: number; content: string; source: 'kept'; name?: string }[]> = {};
+export const SITES: Record<string, { folder: string; files: { path: string; text?: string; base64?: string }[] }> = {};
 const title = (path: string) => path.slice(path.indexOf('/') + 1, -5);
 
 export const PREVIEW_DESIGNS: Record<string, (...args: never[]) => unknown> = {
@@ -74,5 +75,12 @@ export const PREVIEW_DESIGNS: Record<string, (...args: never[]) => unknown> = {
     return { path, ref, name, image: true };
   }) as never,
   'designs.asset': ((_path: string, ref: string) => (FILES[ref] ? { dataUrl: FILES[ref], size: 1 } : { ok: false, message: 'that file is not there' })) as never,
+  // A website saved in the preview is kept in memory, so what would be written can be read back.
+  'designs.saveSite': ((path: string, name: string, files: { path: string; text?: string; base64?: string }[]) => {
+    const had = SITES[path];
+    SITES[path] = { folder: had?.folder ?? `pages/${name}`, files };
+    return { folder: SITES[path].folder, files: files.length, kept: [] };
+  }) as never,
+  'designs.site': ((path: string) => (SITES[path] ? { folder: SITES[path].folder, files: SITES[path].files.length } : null)) as never,
   'designs.remove': ((path: string) => { delete TEXT[path]; return { path }; }) as never,
 };
