@@ -3,6 +3,8 @@
  * its dabs along a stroke. The pixels themselves live in canvases (usePaint.ts).
  */
 
+import type { Medium } from './paint-media';
+
 /** Blend modes as the canvas names them (and OpenRaster, after `svg:`), with their words. */
 export const BLENDS: readonly { value: GlobalCompositeOperation; label: string }[] = [
   { value: 'source-over', label: 'Normal' },
@@ -123,8 +125,17 @@ export interface BrushSettings {
   stabiliser: number;
   /** Pixel art: square dabs on whole pixels, no soft edge (the Pixel brush). */
   pixel?: boolean;
+  /** Real paint, or a stick on rough paper: what it is, and how it behaves (paint-media.ts). */
+  media?: BrushMedia | undefined;
 }
+/** A brush that paints with a medium: each amount 0 to 1, as `MediaSettings` tells. */
+export interface BrushMedia { medium: Medium; bristles: number; mix: number; body: number; paper: number }
+/** Where a brush stands in the list. */
+export type BrushGroup = 'basic' | 'paint' | 'dry';
+export const BRUSH_GROUPS: readonly { id: BrushGroup; label: string }[] = [{ id: 'basic', label: 'Brushes and pens' }, { id: 'paint', label: 'Paint' }, { id: 'dry', label: 'Charcoal and pastel' }];
 export interface BrushPreset extends BrushSettings { id: string; name: string }
+const media = (id: string, name: string, size: number, flow: number, m: BrushMedia, more: Partial<BrushPreset> = {}): BrushPreset =>
+  ({ id, name, size, opacity: 100, flow, hardness: 80, spacing: 0.06, jitter: 0, scatter: 0, grain: 0, pressureSize: true, pressureOpacity: true, stabiliser: 0.25, media: m, ...more });
 export const BRUSHES: readonly BrushPreset[] = [
   { id: 'round', name: 'Round', size: 12, opacity: 100, flow: 100, hardness: 80, spacing: 0.1, jitter: 0, scatter: 0, grain: 0, pressureSize: true, pressureOpacity: false, stabiliser: 0.2 },
   { id: 'pencil', name: 'Pencil', size: 4, opacity: 90, flow: 80, hardness: 95, spacing: 0.08, jitter: 0.05, scatter: 0, grain: 0.55, pressureSize: true, pressureOpacity: true, stabiliser: 0.1 },
@@ -135,8 +146,23 @@ export const BRUSHES: readonly BrushPreset[] = [
   { id: 'chalk', name: 'Chalk', size: 30, opacity: 100, flow: 80, hardness: 60, spacing: 0.15, jitter: 0.2, scatter: 0.1, grain: 0.85, pressureSize: true, pressureOpacity: true, stabiliser: 0.1 },
   { id: 'pixel', name: 'Pixel', size: 1, opacity: 100, flow: 100, hardness: 100, spacing: 0.25, jitter: 0, scatter: 0, grain: 0, pressureSize: false, pressureOpacity: false, stabiliser: 0, pixel: true },
   { id: 'spray', name: 'Spatter', size: 14, opacity: 100, flow: 90, hardness: 90, spacing: 0.6, jitter: 0.6, scatter: 1.6, grain: 0, pressureSize: false, pressureOpacity: true, stabiliser: 0 },
+  media('oil', 'Oil', 56, 80, { medium: 'oil', bristles: 0.6, mix: 0.4, body: 0.6, paper: 0.35 }),
+  media('knife', 'Palette knife', 80, 100, { medium: 'oil', bristles: 0.15, mix: 0.2, body: 1, paper: 0.05 }, { pressureSize: false }),
+  media('dry-brush', 'Dry brush', 64, 28, { medium: 'oil', bristles: 1, mix: 0.1, body: 0.25, paper: 0.8 }),
+  media('gouache', 'Gouache', 40, 100, { medium: 'oil', bristles: 0.3, mix: 0.05, body: 0.12, paper: 0.15 }),
+  media('watercolor', 'Watercolor', 72, 80, { medium: 'wash', bristles: 0, mix: 0.4, body: 0, paper: 0.5 }),
+  media('charcoal', 'Charcoal', 34, 70, { medium: 'dry', bristles: 0, mix: 0, body: 0, paper: 0.9 }, { stabiliser: 0.1 }),
+  media('pastel', 'Pastel', 44, 100, { medium: 'dry', bristles: 0, mix: 0, body: 0, paper: 0.6 }, { stabiliser: 0.1 }),
+  media('colored-pencil', 'Colored pencil', 9, 60, { medium: 'dry', bristles: 0, mix: 0, body: 0, paper: 0.75 }, { stabiliser: 0.1 }),
 ];
+export const brushGroup = (b: BrushSettings): BrushGroup => (!b.media ? 'basic' : b.media.medium === 'dry' ? 'dry' : 'paint');
 export const brushById = (id: string): BrushPreset => BRUSHES.find((b) => b.id === id) ?? BRUSHES[0]!;
+const readMedia = (saved: unknown, preset: BrushMedia): BrushMedia => {
+  const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+  const n = (k: 'bristles' | 'mix' | 'body' | 'paper') => { const v = Number(o[k] ?? NaN); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : preset[k]; };
+  // The medium is the brush's own, so another brush's settings never turn oil into chalk.
+  return { medium: preset.medium, bristles: n('bristles'), mix: n('mix'), body: n('body'), paper: n('paper') };
+};
 /** Settings kept from before, each checked and kept in range; anything missing comes from `preset`. */
 export function readBrush(saved: unknown, preset: BrushPreset): BrushSettings {
   const o = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
@@ -147,6 +173,7 @@ export function readBrush(saved: unknown, preset: BrushPreset): BrushSettings {
     spacing: n('spacing', 0.02, 1), jitter: n('jitter', 0, 1), scatter: n('scatter', 0, 2), grain: n('grain', 0, 1),
     pressureSize: b('pressureSize'), pressureOpacity: b('pressureOpacity'), stabiliser: n('stabiliser', 0, 0.95),
     ...(preset.pixel ? { pixel: true } : {}),
+    ...(preset.media ? { media: readMedia(o.media, preset.media) } : {}),
   };
 }
 /** Where the line is drawn to when the pen is at `to`: it trails behind by `amount` (0 follows exactly). */

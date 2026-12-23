@@ -584,9 +584,9 @@ export function usePaint(active = true) {
   }, [open, layers, changeLayers]);
   /**
    * A new layer holding `canvas`'s pixels, above the marked one (Layer via copy, a cut), or in place of `replace`. A
-   * `named` layer keeps `base` as it is unless another layer has that name.
+   * `named` layer keeps `base` as it is unless another layer has that name, and one `onTop` stands over all the others.
    */
-  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false): string | null => {
+  const addLayerFrom = useCallback((canvas: HTMLCanvasElement, base: string, label: string, replace?: string, named = false, onTop = false): string | null => {
     const was = replace ? layers.findIndex((l) => l.id === replace) : -1;
     if (!open || (was < 0 && layers.length >= MAX_LAYERS)) return null;
     const made: PaintLayer = { id: newId(), name: freshLayerName(layers.filter((l) => l.id !== replace).map((l) => l.name), base, named), canvas, opacity: 1, visible: true, locked: false, blend: 'source-over' };
@@ -594,8 +594,8 @@ export function usePaint(active = true) {
       changeLayers(label, layers.map((l, i) => (i === was ? made : l)), made.id);
       return made.id;
     }
-    const at = Math.max(0, layers.findIndex((l) => l.id === current));
-    const group = layers[at]?.group;
+    const at = onTop ? 0 : Math.max(0, layers.findIndex((l) => l.id === current));
+    const group = onTop ? undefined : layers[at]?.group;
     changeLayers(label, [...layers.slice(0, at), group ? { ...made, group } : made, ...layers.slice(at)], made.id);
     return made.id;
   }, [open, layers, current, changeLayers]);

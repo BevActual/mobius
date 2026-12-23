@@ -1325,3 +1325,91 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   await expect(group).toHaveCount(0);
   await expect(row('Layer 1')).not.toHaveAttribute('data-in-group', 'true');
 });
+
+/** A new picture `width` × `height`, and its place on screen. */
+async function fresh(name: string, width: number, height: number) {
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill(name);
+  await sheet.getByRole('textbox', { name: 'Width' }).fill(String(width));
+  await sheet.getByRole('textbox', { name: 'Height' }).fill(String(height));
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  await expect(sheet).toHaveCount(0);
+  const screen = shell().getByRole('img', { name: `${name}, ${width} × ${height}` });
+  const box = await still(screen), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  /** How many different colors stand in a square round the middle, `off` pixels to the right. */
+  const colors = (off = 0) => screen.evaluate((c: HTMLCanvasElement, at: { x: number; y: number }) => {
+    const r = c.getBoundingClientRect(), s = c.width / r.width;
+    const d = c.getContext('2d')!.getImageData(Math.round((at.x - r.left) * s) - 15, Math.round((at.y - r.top) * s) - 15, 30, 30).data, seen = new Set<number>();
+    for (let i = 0; i < d.length; i += 4) seen.add((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!);
+    return seen.size;
+  }, { x: x + off, y });
+  return { x, y, colors };
+}
+
+test('oil, watercolor and charcoal are brushes of their own: set in their own words, painted with, undone', async () => {
+  await start();
+  const { x, y, colors } = await fresh('Media', 500, 320);
+  const stroke = async () => { await shell().mouse.move(x - 120, y); await shell().mouse.down(); for (let i = 1; i <= 24; i++) await shell().mouse.move(x - 120 + i * 10, y + Math.sin(i / 4) * 6); await shell().mouse.up(); };
+  const pick = async (from: string, to: string, has: string[], hasNot: string) => {
+    await shell().getByRole('button', { name: `Brush: ${from}` }).click();
+    await shell().getByRole('radio', { name: to }).click();
+    for (const name of has) await expect(shell().getByRole('slider', { name })).toBeVisible();
+    await expect(shell().getByRole('slider', { name: hasNot })).toHaveCount(0);
+    await shell().keyboard.press('Escape');
+    await expect(shell().getByRole('button', { name: `Brush: ${to}` })).toBeVisible();
+  };
+  await expect.poll(() => colors()).toBe(1);
+  await pick('Round', 'Oil', ['Bristles', 'Mixing', 'Thickness', 'Canvas'], 'Hardness');
+  await stroke();
+  // Streaks and light on the paint: many colors from the one in hand.
+  await expect.poll(() => colors()).toBeGreaterThan(80);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => colors()).toBe(1);
+  await pick('Oil', 'Watercolor', ['Spread', 'Paper'], 'Bristles');
+  await stroke();
+  await expect.poll(() => colors()).toBeGreaterThan(20);
+  await shell().keyboard.press('Control+z');
+  await pick('Watercolor', 'Charcoal', ['Paper'], 'Spread');
+  await stroke();
+  await expect.poll(() => colors()).toBeGreaterThan(20);
+  // Back to a plain brush: nothing of the charcoal stays with it.
+  await shell().keyboard.press('Control+z');
+  await pick('Charcoal', 'Ink pen', ['Hardness', 'Grain'], 'Paper');
+  await stroke();
+  await shell().mouse.move(x, y + 100);
+  await expect.poll(() => colors()).toBeGreaterThan(1);
+});
+
+test('a picture is turned into a painting as you watch, kept as a layer over it, or stopped on the way', async () => {
+  await start();
+  const { x, y, colors } = await fresh('Repaint', 600, 400);
+  await shell().mouse.move(x - 150, y);
+  await shell().mouse.down();
+  for (let i = 1; i <= 15; i++) await shell().mouse.move(x - 150 + i * 20, y);
+  await shell().mouse.up();
+  const layers = shell().getByRole('listbox', { name: 'Layers' });
+  const ask = async () => {
+    await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: 'Adjust' }).click();
+    await shell().getByRole('button', { name: 'Filters' }).click();
+    await shell().getByRole('menuitem', { name: 'Turn into a painting…' }).click();
+    return shell().getByRole('toolbar', { name: 'Turn into a painting' });
+  };
+  // Cancel leaves the picture as it was.
+  let bar = await ask();
+  await bar.getByRole('radio', { name: 'Pastel' }).click();
+  await bar.getByRole('button', { name: 'Cancel' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(layers.getByRole('option')).toHaveText([/Layer 1/, /Paper/]);
+  bar = await ask();
+  await expect(bar.getByRole('radio', { name: 'Oil' })).toHaveAttribute('aria-checked', 'true');
+  await bar.getByRole('button', { name: 'Paint', exact: true }).click();
+  await expect(bar.getByRole('progressbar', { name: 'Painting' })).toBeVisible();
+  await expect(layers.getByRole('option')).toHaveText([/Painting/, /Layer 1/, /Paper/], { timeout: 60_000 });
+  await expect(bar).toHaveCount(0);
+  await shell().mouse.move(x, y + 250);
+  await expect.poll(() => colors()).toBeGreaterThan(80);
+  // One step to undo.
+  await shell().keyboard.press('Control+z');
+  await expect(layers.getByRole('option')).toHaveText([/Layer 1/, /Paper/]);
+});
