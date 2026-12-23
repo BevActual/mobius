@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ColourWheel } from './ColourWheel';
 import { VideoRange } from './VideoRange';
-import { LOOKS, isCard, lookFilter, type Adjust, type Look, type Shot } from './cut-format';
+import { LOOKS, lookFilter, type Adjust, type Look, type Shot } from './cut-format';
 import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from './video-grade';
 
 /** A picture drawn by a canvas as large as its box, drawn again whenever what it shows or its size changes. */
