@@ -2309,6 +2309,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
     background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
+:root:is([data-transparency="reduced"], [data-drawing="software"]) { --float-bg: var(--raised); --float-blur: none; }
 /* The title row's menus open the way the shared ones do: from where they hang, quickly. */
 html .menu-panel { box-shadow: var(--shadow-3); transform-origin: top left; animation: float-in var(--dur-fast) var(--ease); }
 .strip-right .menu-panel { transform-origin: top right; }

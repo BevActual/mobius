@@ -336,4 +336,11 @@ test('the tools are glass over the page, and solid for anyone who asks for more 
   expect(solid.blur).toBe('none');
   expect(solid.see).not.toMatch(/\/ 0\.\d+\)|, 0\.\d+\)/);
   await page.emulateMedia({ contrast: null });
+  // And where Chromium draws without a graphics card, or Windows' own transparency is off.
+  for (const [name, value] of [['drawing', 'software'], ['transparency', 'reduced']] as const) {
+    await page.evaluate(([n, v]) => { document.documentElement.dataset[n!] = v; }, [name, value]);
+    expect((await look()).blur).toBe('none');
+    await page.evaluate((n) => { delete document.documentElement.dataset[n]; }, name);
+  }
+  expect((await look()).blur).toContain('blur');
 });
