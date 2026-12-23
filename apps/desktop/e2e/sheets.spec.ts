@@ -240,6 +240,19 @@ test('a table is typed with Tab and Enter in a new workbook straight away, and t
   expect(fs.existsSync(book('Workbook'))).toBe(false);
 });
 
+test('a form keeps sending its answers to a workbook that is renamed', async () => {
+  const form = path.join(userData, 'workspace', 'forms', 'Forms', 'Sign up.json');
+  fs.mkdirSync(path.dirname(form), { recursive: true });
+  fs.writeFileSync(form, JSON.stringify({ version: 1, questions: [{ id: 'q1', kind: 'short', title: 'Name' }], send: { sheet: { workbook: 'Offsite budget', sheet: 'People' } } }));
+  await start();
+  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Rename workbook' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Summer');
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect.poll(() => JSON.parse(fs.readFileSync(form, 'utf8')).send).toEqual({ sheet: { workbook: 'Summer', sheet: 'People' } });
+});
+
 test('a chart is made of the table the chosen cell is in, its total left out', async () => {
   await start();
   await cell('B3').click();

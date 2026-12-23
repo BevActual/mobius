@@ -2,6 +2,7 @@ import { freeName, type SheetStart } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { changedCells } from './sheets-view';
+import { formsFollow } from './forms-follow';
 import { withCells, withReached } from './sheets-change';
 
 const LAST_KEY = 'mobius.sheets.last';
@@ -231,6 +232,9 @@ export function useSheets(active = true) {
   // The workbook being given another name, asked in a dialog over the sheet.
   const [renamingWorkbook, setRenamingWorkbook] = useState<string | null>(null);
   /** Gives a workbook another name, after anything still being written to it; answers why not when it can't. */
+  const sayStuck = useCallback((forms: readonly string[]) => {
+    if (forms.length) setMessage(`Choose this workbook again in ${forms.join(', ')}, under where its answers go: that form still sends them to the old name.`);
+  }, []);
   const renameWorkbook = useCallback((name: string, next: string) => inTurn(async (): Promise<{ name: string } | string> => {
     const done = await api?.renameWorkbook?.(name, next);
     if (!done) return 'This workbook can’t be renamed here.';
@@ -238,8 +242,9 @@ export function useSheets(active = true) {
     const d = live.current;
     await refresh();
     if (d?.workbook === name) await open(done.name, d.sheet);
+    sayStuck(await formsFollow({ workbook: name }, { workbook: done.name }));
     return { name: done.name };
-  }), [api, inTurn, refresh, open]);
+  }), [api, inTurn, refresh, open, sayStuck]);
 
   /** A workbook made from one of the starts (starts.ts), with its numbers, look and chart, then opened. */
   const startWorkbook = useCallback(async (start: SheetStart) => {
@@ -300,7 +305,8 @@ export function useSheets(active = true) {
     if (isNotesFailure(done)) { setMessage(done.message); return; }
     await refresh();
     if (d.sheet === sheet) await open(d.workbook, done.sheet); else await reload();
-  }, [api, refresh, open, reload]);
+    sayStuck(await formsFollow({ workbook: d.workbook, sheet }, { workbook: d.workbook, sheet: done.sheet }));
+  }, [api, refresh, open, reload, sayStuck]);
 
   /** Goal Seek on the open sheet: the number for `changing` that makes `target` come to `want`, or why not. */
   const goalSeek = useCallback(async (target: string, want: number, changing: string): Promise<{ value: number; text: string } | string> => {
