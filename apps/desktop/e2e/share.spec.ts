@@ -35,8 +35,8 @@ async function mcp(url: string, token: string, body: object): Promise<{ status: 
 }
 
 test('another agent can read the workspace over MCP once allowed, and change files only when allowed too', async () => {
-  fs.mkdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true });
-  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'garden.md'), '# Garden\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'notes', 'Home'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'garden.md'), '# Garden\n');
   mobius = await launch(fixture.origin + '/', { userData, env: {} });
   const port = await freePort();
   await shell().waitForFunction(() => Boolean((window as unknown as { mobius: { share?: unknown } }).mobius.share));
@@ -56,7 +56,7 @@ test('another agent can read the workspace over MCP once allowed, and change fil
 
   const init = await mcp(url, token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
   expect(init.json.result.serverInfo.name).toBe('mobius');
-  const read = await mcp(url, token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'files.read', arguments: { path: 'notes/garden.md' } } });
+  const read = await mcp(url, token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'files.read', arguments: { path: 'notes/Home/garden.md' } } });
   expect(read.json.result.content[0].text).toContain('# Garden');
   const refused = await mcp(url, token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'files.write', arguments: { path: 'notes/x.md', content: 'x' } } });
   expect(refused.json.error).toBeTruthy();
