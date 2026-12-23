@@ -3909,6 +3909,7 @@ export function App() {
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
+          : inWiki && wikiPlace.kind === 'page' && wiki.page ? `${wiki.page.path.split('/')[0]} · Knowledge`
           : filed[app]?.page && homeApp(app) !== app ? `${filed[app]!.page!.path.split('/')[0]} · ${inCards && cardsDue?.of.get(decks.page?.path ?? '') ? `${cardsDue.of.get(decks.page!.path)} to study` : KIND_NAME[app] ?? appName(app)}` // Folded into another app: its folder and what it is
           : inReader && reading.page ? readerSub(reading.text) // Reader: the site the article came from
           : inMail ? (mail.accounts.length === 0 ? 'No account yet' : mail.counts.all === 0 ? 'Nothing unread' : `${mail.counts.all} unread`)
