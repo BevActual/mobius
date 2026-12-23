@@ -1060,3 +1060,57 @@ test('a drawing (SVG) shows when its document is opened, and goes to Word as a p
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx')).toString('latin1')).toContain('word/media/image1.png');
 });
+
+test('a document slides back through time in its own page: what changed is marked, and going back can be undone', async () => {
+  const was = '# Offsite plan\n\nWe meet on Friday.\n';
+  const then = '# Offsite plan\n\nWe meet on Friday at noon.\n\nBring a coat.\n';
+  const now = '# Offsite plan\n\nWe meet on Friday at noon.\n\nBring a coat.\n\n## Costs\n\nLunch is paid for.\n';
+  fs.mkdirSync(path.dirname(file('Work/Offsite plan.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite plan.md'), now);
+  const kept = file('.versions/Work/Offsite plan');
+  fs.mkdirSync(kept, { recursive: true });
+  const day = 86_400_000;
+  fs.writeFileSync(path.join(kept, `${Date.now() - 3 * day}.md`), was);
+  fs.writeFileSync(path.join(kept, `${Date.now() - day}.md`), then);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite plan', exact: true }).click();
+  await expect(page()).toContainText('Lunch is paid for.');
+  await page().click();
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  const bar = editor().getByRole('group', { name: 'Back through time' });
+  const past = editor().getByRole('document', { name: 'The document as it was' });
+  await expect(bar.getByRole('status')).toContainText('Now');
+  await expect(bar.getByRole('status')).toContainText('added “Costs”');
+
+  // The slider has the keyboard: back a moment, and the page itself is as it was, with the words that came in marked.
+  const slider = bar.getByRole('slider', { name: 'Moment' });
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('ArrowLeft');
+  await expect(past).not.toContainText('Lunch is paid for.');
+  await expect(bar.getByRole('status')).toContainText('Yesterday');
+  await expect(past.locator('.past-new')).toHaveText([' at noon', 'Bring a coat.']);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-time.png') });
+  await shell().keyboard.press('ArrowLeft');
+  await expect(past).not.toContainText('Bring a coat.');
+  await expect(slider).toHaveAttribute('aria-valuetext', /the first one kept/);
+  // Looking changes nothing.
+  expect(fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+
+  // Escape is back at the page as it is; every version is still in the list too.
+  await shell().keyboard.press('Escape');
+  await expect(page()).toContainText('Lunch is paid for.');
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await bar.getByRole('button', { name: 'List' }).click();
+  await expect(shell().getByRole('region', { name: 'History' }).getByRole('navigation', { name: 'Versions' }).getByRole('button')).toHaveCount(2);
+  await shell().keyboard.press('Escape');
+
+  await page().click();
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(page()).not.toContainText('Bring a coat.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+  await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+});

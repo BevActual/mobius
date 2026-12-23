@@ -90,10 +90,20 @@ export const PREVIEW_DOCS: Record<string, (...args: never[]) => unknown> = {
   }) as never,
   'docs.remove': ((path: string) => { delete TEXT[path]; return { path }; }) as never,
   'docs.search': ((query: string) => Object.entries(TEXT).filter(([, t]) => t.toLowerCase().includes(query.toLowerCase())).map(([path, t]) => ({ path, title: title(path), notebook: path.split('/')[0], line: t.split('\n').find((l) => l.toLowerCase().includes(query.toLowerCase())) ?? '' }))) as never,
-  'docs.versions': ((path: string) => [
-    { whenMs: now - 50 * 60_000, content: (TEXT[path] ?? '').replace(/\n## Schedule[\s\S]*?(?=\n## )/, ''), source: 'kept' },
-    { whenMs: now - 30 * hour, content: (TEXT[path] ?? '').split('\n').slice(0, 5).join('\n'), source: 'checkpoint' },
-  ]) as never,
+  // As if written over a week: each step takes back one thing the page now has.
+  'docs.versions': ((path: string) => {
+    let text = TEXT[path] ?? '';
+    const steps: [number, 'kept' | 'checkpoint', RegExp, string][] = [
+      [50 / 60, 'kept', /, with the battery packs fitted and the motor tested at full load/, ''],
+      [3, 'checkpoint', /\n> Sam needs[^\n]*\n/, ''],
+      [22, 'kept', /\n- Two spare packs[^\n]*/, ''],
+      [26, 'kept', /Eight 60 kWh packs/, 'Six 60 kWh packs'],
+      [30, 'checkpoint', /\n## Schedule[\s\S]*?(?=\n## |$)/, ''],
+      [52, 'kept', /\n## Open questions[\s\S]*$/, ''],
+      [120, 'kept', / This brief is what everyone[^\n]*/, ''],
+    ];
+    return steps.flatMap(([hours, source, was, put]) => { const next = text.replace(was, put); if (next === text) return []; text = next; return [{ whenMs: now - hours * hour, content: text, source }]; });
+  }) as never,
   'docs.attach': ((path: string, name: string, base64: string) => {
     const ref = `${path.slice(path.indexOf('/') + 1, -3)} files/${name}`.replace(/ /g, '%20');
     FILES[ref] = base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;

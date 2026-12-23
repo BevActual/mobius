@@ -85,7 +85,10 @@ Longer documents, with an outline and comments.
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
-- **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
+- **Earlier versions** (in ⋯, or Ctrl+Alt+Shift+H) lets you slide the document back through time. The page shows itself
+  as it was, with what changed at that moment marked, and says whether it was you or Mobius. **Copy this part** takes
+  only that; **Go back to here** puts the whole document back, and **Undo** in the note at the foot takes it back
+  again. **List** shows every version, compared line by line. Escape returns to the page. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
@@ -364,6 +367,10 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
   payment with a receipt.
+- **A receipt finds its payment**: drop a photo or PDF of a receipt on Money (or **+**, **Receipt…**). Mobius reads it on
+  this computer, finds the payment with the same amount, shop and day, keeps the receipt with it and files it. The card
+  says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
+  the payment. Photos are read by Windows; elsewhere you choose the payment.
 - **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
   what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
   **+ Category** adds one.

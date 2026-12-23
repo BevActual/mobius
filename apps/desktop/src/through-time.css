@@ -1,0 +1,31 @@
+/* A document slid back through time: its page as it was, what changed marked in it, and the slider under it. */
+.past-new { border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; background: linear-gradient(90deg, rgba(91, 140, 255, 0.26), rgba(155, 107, 255, 0.26)); }
+.past-gone { color: var(--muted); text-decoration: line-through; }
+span.past-gone { margin-right: 0.3em; }
+.past-page .doc-page { cursor: text; caret-color: transparent; padding-bottom: 180px; }
+
+.past-bar { position: absolute; left: 50%; bottom: var(--sp-5); z-index: 6; box-sizing: border-box; width: min(760px, calc(100% - 2 * var(--sp-5))); transform: translateX(-50%); display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 16px; border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge), var(--shadow-2); animation: past-bar-in var(--dur-med) var(--ease) both; }
+@keyframes past-bar-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+.past-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.past-head p { flex: 1 1 220px; min-width: 0; margin: 0; }
+.past-head b { font-weight: 650; margin-right: 6px; }
+.past-head span { color: var(--muted); }
+@media (min-width: 1000px) { .past-head { flex-wrap: nowrap; } .past-head p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.past-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.past-close:hover { background: var(--sel); color: var(--ink); }
+.past-close:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); }
+.past-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.past-slide { display: flex; align-items: center; gap: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.past-track { position: relative; flex: 1; height: 28px; }
+/* Ticks and thumb share one line: the thumb's middle runs from half its width in to half its width from the end. */
+.past-track::before { content: ''; position: absolute; inset: 12px 12px auto; height: 4px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 45%, transparent) calc(var(--at) * 100%), color-mix(in srgb, var(--ink) 16%, transparent) 0); }
+.past-track i { position: absolute; top: 8px; left: calc(12px + var(--i) * (100% - 24px)); width: 3px; height: 12px; margin-left: -1.5px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 42%, transparent); }
+.past-track i[data-by] { height: 16px; top: 6px; background: linear-gradient(#5b8cff, #9b6bff); }
+.past-track i[data-named] { height: 20px; top: 4px; }
+.past-track input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: grab; outline: none; }
+.past-track input:active { cursor: grabbing; }
+.past-track input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.26); transition: scale var(--dur-fast) var(--ease); }
+.past-track input:active::-webkit-slider-thumb { scale: 1.15; }
+.past-track input:focus-visible::-webkit-slider-thumb { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .past-bar { animation: none; } }
+@media (forced-colors: active) { .past-bar { border: 1px solid; } .past-new { text-decoration: underline; } }

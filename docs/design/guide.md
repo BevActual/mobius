@@ -496,6 +496,10 @@ moved on to [the new look](#the-new-look).
   from their name. Do not draw initials another way.
 - **Press and hold a name to look** (`Peek.tsx`). It works on any name in the page's text and on every `Face`. A quick
   press still does what it did. Put `data-no-peek` on a surface where holding already means something.
+- **The past is shown in the thing itself** (`ThroughTime.tsx`): earlier versions are the page as it was, with what
+  changed marked, on a slider. A list of versions is the second way in, not the first.
+- **Something dropped goes to where it belongs** (`ReceiptCard.tsx`): Mobius does it, shows where it went and why, and
+  offers Undo. When it is not sure it asks; it never guesses.
 - **What goes together says so** (`GoesWith.tsx`): each thing by its app's tile, its name and one gray line, opening it.
 - Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").
