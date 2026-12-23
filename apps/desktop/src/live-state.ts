@@ -62,13 +62,15 @@ export function lastWords(text: string, max = 90): string {
 
 /** The read every Live message starts with: the program the person is in, with its controls (docs/design/instant.md). */
 export const LIVE_FRONT_READ = { tool: 'computer.front', arguments: {} } as const;
+/** The same when they said "this" or "that": what they pointed at gets a ring on the screen, so they see what was taken. */
+const LIVE_FRONT_POINTED = { tool: 'computer.front', arguments: { ring: true } } as const;
 
 /**
  * The reads a message starts with. While Live is on, the program in front comes first, so the model's first step can be
  * the action itself instead of finding the window (two or three model calls, 4 to 6 seconds, on the PC). The core skips
  * it when computer use is off or Mobius itself is in front. At most six reads, as the core takes.
  */
-export function withLiveReads<T extends { tool: string; arguments: Record<string, unknown> }>(reads: readonly T[], live: boolean): readonly (T | typeof LIVE_FRONT_READ)[] {
+export function withLiveReads<T extends { tool: string; arguments: Record<string, unknown> }>(reads: readonly T[], live: boolean, pointed = false): readonly (T | typeof LIVE_FRONT_READ | typeof LIVE_FRONT_POINTED)[] {
   if (!live || reads.some((r) => r.tool === LIVE_FRONT_READ.tool)) return reads;
-  return [LIVE_FRONT_READ, ...reads].slice(0, 6);
+  return [pointed ? LIVE_FRONT_POINTED : LIVE_FRONT_READ, ...reads].slice(0, 6);
 }

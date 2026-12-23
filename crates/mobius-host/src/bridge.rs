@@ -1215,6 +1215,16 @@ impl Bridge {
                 crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
             }
 
+            // The person started (true) or stopped (false) speaking to Mobius Live: what they point at meanwhile is what
+            // "this" and "that" mean (computer.front).
+            ("computer", "pointing") => {
+                match self.computer.get().filter(|_| arg(0) == &json!(true) && self.preference("computerUse") == Value::Bool(true)) {
+                    Some(computer) => crate::computer::pointing::start(computer.clone()),
+                    None => crate::computer::pointing::stop(),
+                }
+                Ok(Value::Null)
+            }
+
             // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
             // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.
             ("computer", "reflex") => {

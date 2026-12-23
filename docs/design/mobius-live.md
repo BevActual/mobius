@@ -59,6 +59,25 @@ The bar is one body that changes shape, never one bar replaced by another (`live
   (`ui/trefoilFluid.ts`).
 - In a window of its own the bar keeps its size and only the words change. With Reduce Motion there is one short fade.
 
+## "This" and "that"
+
+Point at something and say "Add this to my budget", or "Swap that for this one" (Andrew, 2026-12-23: "Build both,
+pointing first"). What the pointer rests on while you speak is what you mean.
+
+- **Resting, not passing.** The pointer has to stay about a quarter of a second. The last four rests are kept, in order.
+- **The whole thing, not the pixel.** On a product's picture it means the product, with its name and price; on a word in
+  an email's row, the email. A big list or page is only named, never sent whole.
+- **You see what it took.** A ring in the bar's colors goes round it for two and a half seconds, and a thin one round
+  what you pointed at before it. So a wrong guess shows before anything is done with it.
+- **Words that only sound like it don't count**: "this week", "tell Priya that I'm late" (`saysThis`).
+- **"Click this"** presses what the pointer is on at once, unless it sends, pays, deletes or confirms.
+- **What is looked at.** Only where the pointer is, only while you speak with Live on; it is forgotten once the message is
+  sent. Over other programs only with "Let Mobius use this computer" on. A password field is never read.
+
+Inside Mobius it is `live-pointing.ts`; over other programs `pointing` in mobius-host's computer.rs follows the pointer and
+`computer.front` says what it was on. While Mobius works, what you add steers it, and it looks at what you point at
+itself if it needs to.
+
 ## Checking its own work
 
 Agents often say "done" when it isn't (in one study of computer use, most of the tasks that failed ended with the agent

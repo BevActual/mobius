@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreatePen, CreateSolidBrush, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HGDIOBJ, InvalidateRect,
-    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, Polygon, Rectangle, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    BeginPaint, CreatePen, CreateSolidBrush, DT_CALCRECT, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HDC, HGDIOBJ, IntersectClipRect, InvalidateRect,
+    NULL_BRUSH, NULL_PEN, PAINTSTRUCT, PS_SOLID, Polygon, Rectangle, RestoreDC, RoundRect, SaveDC, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -975,6 +975,77 @@ fn overlay() {
     }
 }
 
+/// The Live bar's colors, left to right (live.css, --live-colors), as red, green, blue.
+const SPECTRUM: [(u8, u8, u8); 7] = [(38, 132, 255), (145, 92, 255), (226, 62, 196), (250, 92, 84), (248, 172, 60), (150, 212, 84), (46, 208, 196)];
+/// How many strips the ring's color changes in.
+const STRIPS: i32 = 28;
+
+/// A color `along` (0 to 1) the spectrum.
+fn spectrum(along: f32) -> COLORREF {
+    let at = along.clamp(0.0, 1.0) * (SPECTRUM.len() - 1) as f32;
+    let i = (at as usize).min(SPECTRUM.len() - 2);
+    let t = at - i as f32;
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u32;
+    let (a, b) = (SPECTRUM[i], SPECTRUM[i + 1]);
+    COLORREF(mix(a.0, b.0) | mix(a.1, b.1) << 8 | mix(a.2, b.2) << 16)
+}
+
+/// A rounded ring round what the person pointed at, with its name in the corner.
+///
+/// # Safety
+/// `dc` must be a device context being painted. Every object made here is deleted before returning.
+unsafe fn ring_meant(dc: HDC, (x, y, w, h): (i32, i32, i32, i32), name: &str, latest: bool) {
+    let (l, t, r, b) = (x - 6, y - 6, x + w + 6, y + h + 6);
+    let round = |color: COLORREF| {
+        // SAFETY: as the function's own.
+        unsafe {
+            let pen = CreatePen(PS_SOLID, if latest { 4 } else { 2 }, color);
+            let before = SelectObject(dc, HGDIOBJ(pen.0));
+            let _ = RoundRect(dc, l, t, r, b, 28, 28);
+            SelectObject(dc, before);
+            let _ = DeleteObject(HGDIOBJ(pen.0));
+        }
+    };
+    if !latest {
+        round(COLORREF(0x008C_8C8C));
+        return;
+    }
+    let (from, wide) = (l - 4, r - l + 8);
+    for i in 0..STRIPS {
+        // SAFETY: as the function's own; the clip is put back after each strip.
+        unsafe {
+            let saved = SaveDC(dc);
+            IntersectClipRect(dc, from + wide * i / STRIPS, t - 4, from + wide * (i + 1) / STRIPS, b + 4);
+            round(spectrum(i as f32 / (STRIPS - 1) as f32));
+            let _ = RestoreDC(dc, saved);
+        }
+    }
+    let mut text: Vec<u16> = name.encode_utf16().collect();
+    if text.is_empty() {
+        return;
+    }
+    // SAFETY: as the function's own.
+    unsafe {
+        let mut size = RECT::default();
+        DrawTextW(dc, &mut text, &mut size, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        let (tall, long) = (size.bottom + 8, size.right + 20);
+        // Above the ring, or under it at the top of the screen, so it never covers what it names.
+        let top = if t - tall - 5 < 0 { b + 5 } else { t - tall - 5 };
+        let mut place = RECT { left: l + 16, top, right: l + 16 + long, bottom: top + tall };
+        let back = CreateSolidBrush(LABEL_BACK);
+        let before = SelectObject(dc, HGDIOBJ(back.0));
+        let before_pen = SelectObject(dc, GetStockObject(NULL_PEN));
+        let _ = RoundRect(dc, place.left, place.top, place.right, place.bottom, tall, tall);
+        SelectObject(dc, before_pen);
+        SelectObject(dc, before);
+        let _ = DeleteObject(HGDIOBJ(back.0));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, COLORREF(0x00FF_FFFF));
+        place.left += 10;
+        DrawTextW(dc, &mut text, &mut place, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    }
+}
+
 unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER if wparam.0 == GLIDE_TIMER => {
@@ -1034,6 +1105,10 @@ unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARA
                     if let Some((x, y, w, h)) = mark.area {
                         let (x, y) = (x - left, y - top);
                         let _ = Ellipse(dc, x - 10, y - 8, x + w + 10, y + h + 8);
+                    }
+                    // What the person meant by "this", in the Live bar's colors; what came before it, quieter.
+                    for (i, (area, name)) in mark.meant.iter().enumerate() {
+                        ring_meant(dc, (area.0 - left, area.1 - top, area.2, area.3), name, i + 1 == mark.meant.len());
                     }
                     if let Some(point) = mark.point {
                         let (x, y) = lock(&GLIDE).map_or(point, |g| g.now());

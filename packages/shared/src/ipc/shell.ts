@@ -320,6 +320,9 @@ export interface ShellBridge {
     /** A reflex (docs/design/instant.md): what was said to Mobius Live, done at once when it is one plain, safe command
      *  in the program in front ("click Save", "scroll down"). `done: false` means it is for the model. */
     reflex?(said: string): Promise<{ done: boolean; what?: string; why?: string }>;
+    /** The person started (true) or stopped speaking to Mobius Live: what their pointer rests on meanwhile is what they
+     *  mean by "this" and "that". */
+    pointing?(speaking: boolean): Promise<void>;
   };
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {

@@ -21,6 +21,7 @@ import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
+import { followPointer, saysThis, takePointed } from '../live-pointing';
 import { setLive, setLiveEnder, setLiveMuter } from '../live-state';
 import { mayBeReflex, noteReflex, reflexLine, takeReflexes } from '../reflex';
 import { appReflex } from '../app-reflex';
@@ -246,6 +247,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     return () => { setLiveEnder(null); setLiveMuter(null); setLive({ status: 'off' }); };
   }, [talkOn]);
   useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
+  // While they speak, what their pointer rests on is what "this" and "that" mean (live-pointing.ts).
+  const speaking = talk.status === 'hearing';
+  useEffect(() => { if (speaking) return followPointer(); }, [speaking]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
   // The first time, Live says what it is and sets up what it needs (LiveStart.tsx); after that, a press starts it.
   const [meeting, setMeeting] = useState(false);
@@ -424,7 +428,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const send = () => {
       // What reflexes did since the last message goes with it, so the model knows (docs/design/instant.md).
       const done = takeReflexes();
-      go(text, done ? [...context, done].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
+      const pointed = saysThis(text) ? takePointed() : null;
+      const extra = [done, pointed].filter((item) => item !== null);
+      go(text, extra.length > 0 ? [...context, ...extra].slice(-MAX_CONTEXT_ITEMS) : context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
     };
     // A plain command in Mobius ("open Calendar", "new note") runs as Ctrl+K would, at once.
     const mine = appReflex(text);
