@@ -1808,6 +1808,14 @@ pub(crate) fn entity(r: &quick_xml::events::BytesRef<'_>) -> String {
     }
 }
 
+/// Whether a number format shows dates: it has days, months or years in it.
+pub(crate) fn is_date_code(code: &str) -> bool {
+    // Quoted text and [colours] are not part of the date pattern.
+    let bare: String = code.split('"').step_by(2).collect::<String>().split('[').map(|p| p.split_once(']').map_or(p, |(_, rest)| rest)).collect();
+    let lower = bare.to_lowercase();
+    lower.contains('y') || lower.contains('d') || (lower.contains('m') && !lower.contains('h') && !lower.contains('s'))
+}
+
 /// Which cell styles (by index in cellXfs) show dates, from styles.xml: Excel's built-in date formats (14-22, 45-47)
 /// and custom formats with days, months or years in them.
 fn date_styles(xml: &[u8]) -> Vec<bool> {
@@ -1821,10 +1829,7 @@ fn date_styles(xml: &[u8]) -> Vec<bool> {
             Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
                 "numFmt" => {
                     if let (Some(id), Some(code)) = (attr(&e, "numFmtId").and_then(|v| v.parse().ok()), attr(&e, "formatCode")) {
-                        // Quoted text and [colours] are not part of the date pattern.
-                        let bare: String = code.split('"').step_by(2).collect::<String>().split('[').map(|p| p.split_once(']').map_or(p, |(_, rest)| rest)).collect();
-                        let lower = bare.to_lowercase();
-                        custom.insert(id, lower.contains('y') || lower.contains('d') || (lower.contains('m') && !lower.contains('h') && !lower.contains('s')));
+                        custom.insert(id, is_date_code(&code));
                     }
                 }
                 "cellXfs" => in_cell_xfs = true,
@@ -1844,7 +1849,7 @@ fn date_styles(xml: &[u8]) -> Vec<bool> {
 }
 
 /// A date serial as `2026-12-06` (with the time when it has one), as Sheets' date functions read it.
-fn serial_text(serial: f64) -> String {
+pub(crate) fn serial_text(serial: f64) -> String {
     let days = serial.floor() as i64;
     // Excel counts 1900 as a leap year: serials from 61 on are one day ahead of the real calendar.
     let (y, m, d) = crate::formula::civil_from_serial(if days < 61 { days + 1 } else { days });

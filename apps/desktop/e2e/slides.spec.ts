@@ -355,9 +355,10 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
   const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx'));
   expect(pptx.subarray(0, 2).toString()).toBe('PK');
-  // The chart went as a picture, and the first slide's notes as its notes page.
+  // The chart went as a chart with its workbook, and the first slide's notes as its notes page.
   const names = pptx.toString('latin1');
-  expect(names).toContain('ppt/media/image1.png');
+  expect(names).toContain('ppt/charts/chart1.xml');
+  expect(names).toContain('ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx');
   expect(names).toContain('ppt/notesSlides/notesSlide1.xml');
 
   const chooser = shell().waitForEvent('filechooser');
@@ -373,8 +374,8 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   // The look came back with it: the deck's palette and heading font, the second slide dark and pushed in.
   expect(md.startsWith('<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n')).toBe(true);
   expect(md).toContain('<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why');
-  // The chart came back as a picture in the deck's files folder.
-  expect(md).toContain('![](Kickoff%20from%20PowerPoint%20files/slide%20picture%201.png)');
+  // The chart came back as a chart, in its place.
+  expect(md).toContain('"chart":{"labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12.0,18.0]}],"type":"column"}');
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();
   await expect(nav().getByRole('button')).toHaveCount(2);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
@@ -621,6 +622,29 @@ test('Print or save as PDF: every slide not skipped, one to a landscape page', a
     await shell().locator('.slides-print-page').first().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-print.png') });
     await shell().emulateMedia({ media: 'screen' });
   }
+});
+
+test("PowerPoint's charts open as charts whose numbers can be changed", async () => {
+  await start();
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open a PowerPoint file…');
+  await (await chooser).setFiles(path.resolve(import.meta.dirname, 'fixtures', 'visits-charts.pptx'));
+  const canvas = page().locator('.slides-canvas');
+  await expect(canvas.getByRole('img', { name: 'Column chart of Lisbon, Faro' })).toBeVisible();
+  const over = canvas.locator('.slide-box').filter({ hasText: 'Visits by month' });
+  await expect(over).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-charts.png') });
+  // The slide's title stands clear above both.
+  await expect.poll(async () => { const [title, box] = [await canvas.locator('.slide-title').first().boundingBox(), await over.boundingBox()]; return title!.y + title!.height <= box!.y; }).toBe(true);
+  await canvas.locator('.slide-box[data-kind="chart"]').click();
+  await runTool(shell(), 'Edit data…');
+  await expect(shell().getByRole('textbox', { name: 'Chart data table' })).toHaveValue('\tLisbon\tFaro\nJanuary\t120\t40\nFebruary\t135.5\t\nMarch\t180\t75');
+  await shell().keyboard.press('Escape');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.pptx/ })).toBeVisible({ timeout: 15_000 });
+  const out = path.join(userData, 'workspace', 'Exports');
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(out, fs.readdirSync(out)[0]!), path.join(process.env.MOBIUS_SCREENS, 'charts.pptx'));
 });
 
 test('Ctrl+B and Ctrl+I mark words bold and italic on the slide, and the marks go to PowerPoint and come back', async () => {

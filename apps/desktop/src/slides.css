@@ -71,6 +71,8 @@
 .slides-page .slides-canvas[data-bare]:not(:hover):not(:focus-within) .slide-face :is(.slide-title, .slide-bullets-edit):placeholder-shown::placeholder { opacity: 0.35; }
 .slides-page .slide-face textarea.slide-title { field-sizing: content; min-height: 1.1em; }
 .slides-page .slide-face, .slide-play .slide-face, .slides-layout-face .slide-face { justify-content: safe center; }
+/* A title over a chart or a table stands at the top, clear of it (slides-format.ts titleAtTop). */
+:is(.slides-page, .slide-play, .starts-item-face) .slide-face[data-top] { justify-content: flex-start; padding-top: 3%; }
 
 /* Bullets keep their dots while typed: the list underneath sets the height and draws the dots, the field over it holds
    the same lines in see-through text, so wrapped lines stay lined up. */

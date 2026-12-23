@@ -1,4 +1,4 @@
-import type { DeckTheme, Slide, SlideFont } from './slides-format';
+import { titleAtTop, type DeckTheme, type Slide, type SlideFont } from './slides-format';
 import { PALETTE_LOOKS, inkOn } from './slides-theme';
 
 /** A slide as PowerPoint gets it (pptx.rs reads this): its colours worked out from the deck's theme, fonts by name. */
@@ -16,6 +16,8 @@ export interface PptxSlide {
   /** A picture behind the whole slide, in place of its colour: a link into the deck's files. */
   background?: string;
   fit: '' | 'side' | 'full';
+  /** Its title stands at the top, over a chart or a table. */
+  top?: boolean;
   skip: boolean;
   transition: string;
   /** Its bullets come in one click at a time (PowerPoint: a fade on each paragraph of the body). */
@@ -42,8 +44,8 @@ export function darker(hex: string, keep: number): string {
 /** Where the slide's picture goes: beside its words, or filling a slide with none (as Slides draws it). */
 const fitOf = (s: Slide): PptxSlide['fit'] => (!s.picture ? '' : s.title.trim() || s.kicker.trim() || s.text.trim() || s.bullets.some((b) => b.trim()) ? 'side' : 'full');
 
-/** The deck as pptx.rs wants it. `charts` holds each chart box's picture (PNG, base64) by `slide:box`. */
-export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: string, charts: ReadonlyMap<string, string> = new Map()): { title: string; slides: PptxSlide[] } {
+/** The deck as pptx.rs wants it. `posters` holds each clip's first frame (PNG, base64) by `slide:box`. */
+export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: string, posters: ReadonlyMap<string, string> = new Map()): { title: string; slides: PptxSlide[] } {
   const looks = PALETTE_LOOKS[theme.palette];
   return {
     title,
@@ -63,17 +65,14 @@ export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: stri
         picture: s.picture,
         ...(s.background ? { background: s.background } : {}),
         fit: fitOf(s),
+        ...(titleAtTop(s) ? { top: true } : {}),
         skip: s.skip,
         transition: s.transition,
         build: Boolean(s.build) && s.bullets.some((b) => b.trim()),
-        boxes: s.boxes.flatMap((b, j) => {
+        boxes: s.boxes.map((b, j) => {
           // A clip takes its poster frame with it (PowerPoint shows it until the clip plays).
-          if (b.kind === 'video') { const png = charts.get(`${i}:${j}`); return [png ? { ...b, png } : { ...b }]; }
-          if (b.kind !== 'chart') return [{ ...b }];
-          const png = charts.get(`${i}:${j}`);
-          if (!png) return [];
-          const { chart: _chart, ...rest } = b;
-          return [{ ...rest, png }];
+          const png = b.kind === 'video' ? posters.get(`${i}:${j}`) : undefined;
+          return png ? { ...b, png } : { ...b };
         }),
       };
     }),

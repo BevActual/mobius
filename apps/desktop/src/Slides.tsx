@@ -1,7 +1,6 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
 import { picturesForOffice } from './drawn-picture';
 import { KeptSteps } from './kept-steps';
@@ -16,7 +15,7 @@ import { Starts, type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -154,7 +153,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   // A background picture covers the slide's style colour; until it is read, the colour shows.
   const look = backdrop ? { ...theme, backgroundImage: `url("${backdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : theme;
   return (
-    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-backdrop={slide.background ? true : undefined} style={look}>
+    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-top={titleAtTop(slide) || undefined} data-backdrop={slide.background ? true : undefined} style={look}>
       {slide.picture && (src ? <img className="slide-picture" src={src} alt="" draggable={false} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
@@ -476,48 +475,27 @@ function SlideChart({ chart, w, h }: { chart: ChartData; w: number; h: number })
   );
 }
 
-/** A chart drawn as a picture (PNG, base64) `w` by `h` slide units, its words in `ink`: how it goes to PowerPoint. */
-function chartPicture(chart: ChartData, w: number, h: number, ink: string): Promise<string | null> {
+/** The chart colors as they are on screen, in the order a chart takes them: how a chart goes to PowerPoint. */
+function chartColours(): string[] {
   const css = getComputedStyle(document.documentElement);
-  let svg = renderToStaticMarkup(<SlideChart chart={chart} w={w} h={h} />)
-    .replace(/var\((--chart-[\w-]+)\)/g, (_, name: string) => css.getPropertyValue(name).trim() || '#2a78d6');
-  const style = `<style>text{fill:${ink};font-family:Arial,sans-serif}.slide-chart-grid{stroke:${ink};stroke-opacity:.15;stroke-width:1.5}</style>`;
-  svg = svg.replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(40, w)}" height="${Math.max(40, h)}"`).replace(/(<svg[^>]*>)/, `$1${style}`);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width * 2; c.height = img.height * 2;
-      const g = c.getContext('2d');
-      if (!g) { resolve(null); return; }
-      g.drawImage(img, 0, 0, c.width, c.height);
-      const url = c.toDataURL('image/png');
-      resolve(url.slice(url.indexOf(',') + 1));
-    };
-    img.onerror = () => resolve(null);
-    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
-  });
+  return CHART_ORDER.map((name) => css.getPropertyValue(`--chart-${name}`).trim() || '#2a78d6');
 }
 
-/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn, charts as pictures. */
+/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn. */
 export async function deckForPowerPoint(markdown: string, title: string, deck?: string): Promise<string> {
   const slides = parseDeck(markdown);
   const theme = parseTheme(markdown);
-  const charts = new Map<string, string>();
+  const posters = new Map<string, string>();
   for (const [i, s] of slides.entries()) {
     for (const [j, b] of s.boxes.entries()) {
       // A clip goes with the frame it starts on, PowerPoint's poster.
-      if (b.kind === 'video' && b.src && deck) { charts.set(`${i}:${j}`, await videoPoster(deck, b.src, b.w * 16, b.h * 9)); continue; }
-      if (b.kind !== 'chart' || !b.chart) continue;
-      const look = PALETTE_LOOKS[theme.palette][s.style];
-      const png = await chartPicture(b.chart, b.w * 16, b.h * 9, b.color ?? look.ink);
-      if (png) charts.set(`${i}:${j}`, png);
+      if (b.kind === 'video' && b.src && deck) posters.set(`${i}:${j}`, await videoPoster(deck, b.src, b.w * 16, b.h * 9));
     }
   }
   // Drawings and other pictures PowerPoint can't be counted on to show go drawn.
   const refs = slides.flatMap((s) => [s.picture, s.background ?? '', ...s.boxes.flatMap((b) => (b.kind === 'picture' && b.src ? [b.src] : []))]).filter(Boolean);
   const pictures = deck ? await picturesForOffice(refs, (ref) => slidePicture(deck, ref)) : {};
-  return JSON.stringify({ ...pptxDeck(slides, theme, title, charts), pictures });
+  return JSON.stringify({ ...pptxDeck(slides, theme, title, posters), chartColours: chartColours(), pictures });
 }
 
 /** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
