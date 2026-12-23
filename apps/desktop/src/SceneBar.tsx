@@ -33,8 +33,6 @@ const ICONS = {
   smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
   key: barIcon('M10 4l6 6-6 6-6-6z'),
   unkey: barIcon('M10 4l6 6-6 6-6-6zM7.500 10h5'),
-  play: barIcon('M7 4.500 15.500 10 7 15.500z'),
-  pause: barIcon('M7 5v10M13 5v10'),
   camera: barIcon('m12.500 9 5-2.500v7l-5-2.500', <rect x="2.500" y="6" width="10" height="8" rx="1.500" />),
   film: barIcon('M7 4.500v11M13 4.500v11M3.500 8H7M3.500 12H7M13 8h3.500M13 12h3.500', <rect x="3.500" y="4.500" width="13" height="11" rx="1.500" />),
   toVideo: barIcon('M4 5.500h7.500v9H4zM11.500 9l4.500-2.500v7L11.500 11'),
@@ -44,7 +42,7 @@ export { ICONS as SCENE_ICONS };
 export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
 const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
 
-export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'smooth' | 'picture' | 'play' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
+export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'smooth' | 'picture' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
 export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, choose, brushes, lights, add, name, share, more }: {
   part: ScenePart;
   onPart: (part: ScenePart) => void;
@@ -77,16 +75,17 @@ export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, cho
   const mesh = [
     { label: 'Choose', title: 'Choose corners (1), edges (2) or faces (3)', icon: ICONS.choose, menu: choose },
     does('extrude', 'Extrude', 'Extrude: pull the chosen faces out (E)', ICONS.extrude), does('inset', 'Inset', 'Inset: draw the chosen faces in, with a ring round them (I)', ICONS.inset),
-    does('loop', 'Loop cut', 'Loop cut: a cut round the shape, across the chosen edge (Ctrl+R)', ICONS.loop), does('bevel', 'Bevel', 'Bevel: cut the chosen edges off, rounder with the wheel (Ctrl+B)', ICONS.bevel),
-    does('merge', 'Merge', 'Merge: the chosen corners made one, at their middle (M)', ICONS.merge),
+    { label: 'Cut and join', title: 'Cut and join: a loop cut, a bevel, corners merged', icon: ICONS.loop, menu: [
+      { label: 'Loop cut', detail: 'Round the shape, across the chosen edge', keys: 'Ctrl+R', icon: ICONS.loop, run: act.loop.run }, { label: 'Bevel', detail: 'The chosen edges cut off, rounder with the wheel', keys: 'Ctrl+B', icon: ICONS.bevel, run: act.bevel.run },
+      { label: 'Merge', detail: 'The chosen corners made one, at their middle', keys: 'M', icon: ICONS.merge, run: act.merge.run },
+    ] },
   ];
   const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', ICONS.finer)];
   const groups: Record<ScenePart, BarTool[][]> = {
     build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier]],
     look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit)], [{ label: 'Add a light', title: 'Add a light: point, sun or spot', icon: ICONS.light, menu: lights },
       does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
-    animate: [[does('play', act.play.on ? 'Pause' : 'Play', act.play.on ? 'Pause (Space)' : 'Play the animation (Space)', act.play.on ? ICONS.pause : ICONS.play)],
-      [does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]],
+    animate: [[does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]], // playing it is on the timeline
     render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', ICONS.camera)],
       [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', ICONS.toVideo)]],
   };

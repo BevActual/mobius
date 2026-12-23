@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
+import { SceneObjects } from './SceneObjects';
+import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
   DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
   type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
@@ -41,7 +44,7 @@ const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = 
 
 export const SCENE_WORDS: SidebarWords = {
   app: 'Scene', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
-  about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in metres, so Mobius can read and change them too.',
+  about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in meters, so Mobius can read and change them too.',
 };
 
 export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
@@ -85,6 +88,8 @@ interface Modal {
   limit?: number;
   segments?: number;
   remake?: (segments: number) => Pick<Modal, 'start' | 'corners' | 'ways' | 'limit' | 'segments'> | null;
+  /** Dragged with a tool of the bar, and let go to keep: things move along the floor, turn about the upright and size with the drag. */
+  drag?: boolean;
 }
 type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number } | { kind: 'bevel'; t: number; segments: number };
 
@@ -99,6 +104,17 @@ function toScreen(p: Vec3, cam: Camera, w: number, h: number, fov: number): [num
   const x = m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, y = m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, ww = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
   const k = Math.abs(ww) < 1e-9 ? 1e-9 : ww;
   return [((x / k + 1) / 2) * w, ((1 - y / k) / 2) * h];
+}
+
+/** How far a drag goes along the floor, level with the pivot; null where the view is too level to tell. */
+function onFloor(m: Modal, w: number, h: number, fov: number): Vec3 | null {
+  const at = (x: number, y: number): Vec3 | null => {
+    const ray = rayAt(m.cam, w / Math.max(1, h), (x / w) * 2 - 1, 1 - (y / h) * 2, fov);
+    const t = (m.pivot[2] - ray.o[2]) / (ray.d[2] || 1e-9);
+    return Math.abs(ray.d[2]) < 0.08 || t <= 0 ? null : add3(ray.o, scale3(ray.d, t));
+  };
+  const from = at(m.x0, m.y0), to = at(m.x, m.y);
+  return from && to ? sub3(to, from) : null;
 }
 
 /** What G, R or S comes to so far: how far, how many degrees about which way, or how many times. */
@@ -116,6 +132,9 @@ export function modalChange(m: Modal, w: number, h: number, fov: number): ModalC
       const len2 = sx * sx + sy * sy;
       const t = len2 < 1e-6 ? 0 : ((m.x - m.x0) * sx + (m.y - m.y0) * sy) / len2;
       d = scale3(dir, m.snap ? Math.round(t * 10) / 10 : t);
+    } else if (m.drag && !m.corners && onFloor(m, w, h, fov)) {
+      d = onFloor(m, w, h, fov)!;
+      if (m.snap) d = d.map((v) => Math.round(v * 10) / 10) as Vec3;
     } else {
       // The pointer's move, in the plane facing the eye through the pivot.
       const eye = eyeOf(m.cam);
@@ -149,16 +168,16 @@ export function modalChange(m: Modal, w: number, h: number, fov: number): ModalC
   }
   if (m.kind === 'turn') {
     const a0 = Math.atan2(m.y0 - pivotAt[1], m.x0 - pivotAt[0]), a1 = Math.atan2(m.y - pivotAt[1], m.x - pivotAt[0]);
-    let deg = typed ?? (-(a1 - a0) * 180) / Math.PI;
+    let deg = typed ?? (m.drag ? (m.x - m.x0) * 0.5 : (-(a1 - a0) * 180) / Math.PI);
     if (typed === null && m.snap) deg = Math.round(deg / 5) * 5;
     const eye = eyeOf(m.cam);
     const look = sub3(m.cam.target, eye);
     const l = Math.hypot(...look) || 1;
     // About the chosen axis, or about the line of sight (turning as the pointer goes round).
-    return { kind: 'turn', axis: m.axis !== null ? UNIT[m.axis]! : scale3(look, -1 / l), deg };
+    return { kind: 'turn', axis: m.axis !== null ? UNIT[m.axis]! : m.drag ? UNIT[2]! : scale3(look, -1 / l), deg };
   }
   const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]) || 1, r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
-  let k = typed ?? r1 / r0;
+  let k = typed ?? (m.drag ? Math.exp((m.x - m.x0 - (m.y - m.y0)) * 0.005) : r1 / r0);
   if (typed === null && m.snap) k = Math.round(k * 10) / 10;
   return { kind: 'scale', by: m.axis === null ? [k, k, k] : (UNIT[m.axis]!.map((u) => (u ? k : 1)) as Vec3), k };
 }
@@ -205,7 +224,14 @@ function modalWords(m: Modal, c: ModalChange): string {
   return `Scale${axis}: ${r(c.k)}×`;
 }
 
-export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt: string) => void }) {
+const NO_LISTS: readonly PanelSpec[] = [];
+
+export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
+  const one = useOneBar();
+  const aside = useListAside(listPanels);
+  const [part, setPart] = useState<ScenePart>('build');
+  /** What a drag on an object does: choose it, or move, turn or size it. */
+  const [hand, setHand] = useState<SceneHand>('select');
   const path = scene.page?.path ?? null;
   /** The scene as its file has it, and (`doc`) with every animated object where it is at the frame shown. */
   const saved = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
@@ -267,12 +293,13 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setSculpting(null); setStroke(null); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
+  const lastDrag = useRef({ of: '', at: 0 });
   const history = useUndo('scene', path, scene.text, scene.edit);
   /**
    * A change to the scene. It starts from the scene at the frame shown; an animated object moved, turned or scaled
    * there gets a key at this frame (as Blender's auto keying), and the rest keep their place in the file as it was.
    */
-  const change = useCallback((fn: (d: SceneDoc) => void) => {
+  const change = useCallback((fn: (d: SceneDoc) => void, drag?: string) => {
     if (!doc || !saved) return;
     const next = structuredClone(doc);
     fn(next);
@@ -285,7 +312,10 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       else { o.at = file.at; o.turn = file.turn; o.scale = file.scale; }
     }
     const text = writeScene(next);
-    history.record(scene.text, text);
+    // A slider's drag is one step: its changes a moment apart are taken back together.
+    const now = performance.now(), was = lastDrag.current;
+    history.record(scene.text, text, !!drag && drag === was.of && now - was.at < 700);
+    lastDrag.current = { of: drag ?? '', at: now };
     scene.edit(text);
   }, [doc, saved, frameNo, scene, history]);
   const historyNow = useRef(history);
@@ -447,6 +477,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const moved = new Map(applyModal(m, w, h, viewFov).map((o) => [o.id, o]));
     change((d) => { d.objects = d.objects.map((o) => moved.get(o.id) ?? o); });
   };
+
+  const finishNow = useRef(finishModal);
+  finishNow.current = finishModal;
 
   /** G, R or S on the chosen corners of the mesh being edited (`base`, the mesh as it is before). */
   const startEditModal = (kind: Modal['kind'], base: SceneObject | null = baseEditable, corners: readonly number[] = picked, along?: Vec3, before?: number[]) => {
@@ -692,15 +725,42 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     return near.find((c) => { const [a, b] = topo.edges[c.i]!; return seenFrom(world, idx, eye, middleOf([world[a]!, world[b]!])); })?.i ?? null;
   };
 
+  /**
+   * Move, Turn or Size in the hand: the object pressed on (or, while editing, the corner, edge or face) is chosen and
+   * follows the drag until it is let go. False where there is nothing under the pointer: the drag turns the view.
+   */
+  const grabWith = (kind: Exclude<SceneHand, 'select'>, e: ReactPointerEvent): boolean => {
+    if (editing) {
+      const at = elementAt(e.clientX, e.clientY);
+      if (at === null || !topo) return false;
+      const alone = [...pickAfter(topo, new Set<number>(), editMode, at, false)];
+      const corners = alone.every((c) => pickedSet.has(c)) ? picked : alone;
+      setPicked(corners);
+      startEditModal(kind, baseEditable, corners);
+    } else {
+      const hit = pickObject(doc!.objects, geometry, rayFor(e.clientX, e.clientY));
+      if (!hit) return false;
+      const ids = chosen.includes(hit.id) ? chosen : [hit.id];
+      setChosen(ids);
+      startModal(kind, ids);
+    }
+    setModal((m) => m && { ...m, drag: true });
+    // Let go anywhere, outside the view too, keeps it; a press that did not move only chooses.
+    canvas.current?.setPointerCapture(e.pointerId);
+    window.addEventListener('pointerup', () => { const m = modalNow.current; if (m?.drag) finishNow.current(Math.hypot(m.x - m.x0, m.y - m.y0) > 3 || m.typed !== ''); }, { once: true });
+    return true;
+  };
+
   const press = (e: ReactPointerEvent) => {
     if (!doc) return;
     wrap.current?.focus({ preventScroll: true });
     e.preventDefault();
     pointer.current = local(e.clientX, e.clientY);
-    if (modal) { finishModal(e.button === 0); return; }
+    if (modal) { if (!modal.drag) finishModal(e.button === 0); else if (e.button !== 0) finishModal(false); return; }
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && e.altKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false }); return; }
     if (e.button !== 0) return;
     if (sculpting && !e.altKey && startStroke(e)) return;
+    if (hand !== 'select' && !sculpting && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && grabWith(hand, e)) return;
     if (editing && topo) {
       // In Edit Mode a click chooses a corner, edge or face; a drag still turns the view.
       const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
@@ -795,7 +855,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     });
     if (made) setChosen([(made as SceneObject).id]);
   };
-  const edit = (ids: readonly string[], fn: (o: SceneObject) => void) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); });
+  const edit = (ids: readonly string[], fn: (o: SceneObject) => void, drag?: string) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); }, drag && `${drag} ${ids.join()}`);
   const shaped = (o: SceneObject) => o.kind !== 'light' && o.kind !== 'camera';
   /**
    * The chosen shapes' subdivision set to `levels` (one added at the bottom when they have none). Blender's Ctrl+1 to
@@ -820,6 +880,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const keyHere = (ids: readonly string[]) => {
     if (!ids.length) { setNote('Choose something to key first.'); return; }
     change((d) => { for (const o of d.objects) if (ids.includes(o.id)) o.keys = setKey(o.keys ?? [], frameNo, o); });
+    setPart('animate');
     setNote(`Key at frame ${frameNo}`);
   };
   /** Alt+I: the chosen objects' keys at this frame taken away. */
@@ -886,7 +947,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (!t?.closest?.('.scene-view, .scene-inspector')) return;
+      if (!t?.closest?.('.scene-view, .scene-inspector, .scene-objects')) return;
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable;
       if (e.key === 'Escape' && typing) { wrap.current?.focus(); return; }
       if (typing || !doc) return;
@@ -912,7 +973,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
       // The timeline's keys, as Blender's: Space plays, the arrows step and jump between keys.
       if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setPlaying((p) => !p); return; }
+        if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setPart('animate'); setPlaying((p) => !p); return; }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const right = e.key === 'ArrowRight'; goTo(e.shiftKey ? (right ? anim.end : anim.start) : frameNo + (right ? 1 : -1)); return; }
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); jumpKey(e.key === 'ArrowDown'); return; }
       }
@@ -1087,9 +1148,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
 
   if (!scene.page) {
     return (
-      <section className="scene-view scene-empty-view" aria-label="Scene">
-        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in metres." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
-      </section>
+      <PanelLayout app="scene" panels={listPanels}><section className="scene-view scene-empty-view" aria-label="Scene">
+        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+      </section></PanelLayout>
     );
   }
   if (!doc || !shown) return null;
@@ -1117,7 +1178,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       { label: 'Inset faces', keys: 'I', run: insetNow },
       { label: 'Loop cut', keys: 'Ctrl+R', run: () => loopCutNow() },
       { label: 'Bevel edges', keys: 'Ctrl+B', run: bevelNow },
-      { label: 'Merge at centre', keys: 'M', run: mergeNow },
+      { label: 'Merge at center', keys: 'M', run: mergeNow },
       { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
     ] : []),
     ...MODIFIER_TYPES.map((t, i) => ({ label: `Add ${MODIFIER_NAMES[t.type].toLowerCase()}`, keys: t.keys, separated: i === 0, disabled: !canModify, run: () => (t.type === 'subdivide' ? setSubdivide(1) : addModifier(t.type)) })),
@@ -1135,9 +1196,46 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     return `Edit Mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
   })() : null;
 
+  const stage = one ? stageOf(look === 'lit' ? doc.world : null) : null;
+  const choose = (id: string, more: boolean) => { if (editing && editing !== id) { setEditing(null); setPicked([]); } setChosen((c) => (more ? (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]) : [id])); };
+  const hide = (id: string) => edit([id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; });
+  const objects = <SceneObjects doc={doc} chosen={chosen} active={active?.id ?? null} search={one} icon={(o) => <Icon>{KIND_ICON[o.kind]}</Icon>} onChoose={choose} onHide={hide}
+    onFrame={(id) => { setChosen([id]); window.setTimeout(() => frame(), 0); }} />;
+  const objectsPanel: PanelSpec = { id: 'objects', name: 'Objects', dock: 'left', group: 'side', shown: true, render: () => objects };
+  const material = sel.some((o) => o.material);
+  const allSmooth = material && sel.every((o) => !o.material || o.smooth);
+  const exports: MenuEntry[] = [
+    { label: 'Picture', detail: 'Through the camera, lit', keys: 'F12', run: () => void savePicture() },
+    { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+    { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+    { label: 'Export glTF (.glb)', detail: 'For Blender, a game engine or the web', separated: true, run: () => void exportGlb() },
+  ];
+  const own = new Set(['Save a picture through the camera', 'Save a film of the animation', 'Send a film to Video…', 'Bring in glTF…', 'Export glTF (.glb)', 'Edit corners, edges and faces', 'Back to objects', 'Sculpt with brushes', 'Stop sculpting', 'More detail', 'Extrude faces', 'Inset faces', 'Loop cut', 'Bevel edges', 'Merge at center']);
+  const toPart = (next: ScenePart) => {
+    setPart(next);
+    // Corners and brushes belong to Build: going elsewhere is going back to objects.
+    if (next !== 'build') { if (editing) toggleEdit(); if (sculpting) toggleSculpt(); }
+  };
   return (
-    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`}>
+    <PanelLayout app="scene" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, objectsPanel] : listPanels}>
+    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      {one ? <SceneBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
+        act={{
+          edit: { run: toggleEdit, off: !editing && !canEdit, on: !!editing }, sculpt: { run: toggleSculpt, off: !sculpting && !canEdit, on: !!sculpting }, finer: { run: finerNow, off: !sculptObj },
+          extrude: { run: extrudeNow }, inset: { run: insetNow }, loop: { run: () => loopCutNow() }, bevel: { run: bevelNow }, merge: { run: mergeNow },
+          lit: { run: () => setLook(look === 'lit' ? 'solid' : 'lit'), on: look === 'lit' }, picture: { run: () => texPicker.current?.click(), off: !material },
+          smooth: { run: () => edit(chosen, (x) => { if (allSmooth) delete x.smooth; else if (x.material) x.smooth = true; }), off: !material, on: allSmooth },
+          key: { run: () => keyHere(chosen), off: !sel.length }, unkey: { run: () => unkey(chosen), off: !sel.some((o) => o.keys?.some((k) => k.frame === frameNo)) },
+          through: { run: lookThrough, on: !!through }, photo: { run: () => void savePicture() }, film: { run: () => void makeFilm(), off: !!filming }, video: { run: () => setToVideo(true), off: !!filming || !window.mobius.video },
+        }}
+        modifiers={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, disabled: !canModify, run: () => addModifier(t.type) }))}
+        choose={EDIT_MODES.map((m) => ({ label: m.label, keys: m.key, checked: m.id === editMode, run: () => setEditMode(m.id) }))}
+        brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
+        lights={ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) }))}
+        add={[...addEntries, { label: 'Bring in glTF…', separated: true, run: () => picker.current?.click() }]} share={exports}
+        name={[...(listPanels.length ? [{ label: 'All scenes', run: aside.show }] : []), ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])]}
+        more={menu.filter((e) => !own.has(e.label) && e.label !== 'Scene with Mobius…').map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <SceneTabs editing={!!editing} sculpting={!!sculpting} />
       <ToolbarControls label="Add">
         <Menu label="Add" entries={addEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Add an object (Shift+A)">Add ▾</button>} />
@@ -1194,44 +1292,31 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       <ToolbarControls label="glTF" tab="render">
         <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
       </ToolbarControls>
-      <AppMenu label="Scene" entries={menu} />
-      <div className="scene-body">
-        <div className="scene-outliner" role="list" aria-label="Objects">
-          <div className="scene-outliner-head muted">Objects <span>{doc.objects.length}</span></div>
-          {doc.objects.map((o) => (
-            <div key={o.id} role="listitem" className="scene-row" data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active?.id || undefined} data-hidden={o.hidden || undefined}>
-              <button type="button" className="scene-row-name" aria-pressed={chosen.includes(o.id)} aria-label={`${o.name}, ${KIND_NAMES[o.kind].toLowerCase()}`}
-                onClick={(e) => { if (editing && editing !== o.id) { setEditing(null); setPicked([]); } setChosen((c) => (e.shiftKey || e.ctrlKey || e.metaKey ? (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]) : [o.id])); }}
-                onDoubleClick={() => { setChosen([o.id]); window.setTimeout(() => frame(), 0); }}>
-                <Icon>{KIND_ICON[o.kind]}</Icon>{o.name}{doc.camera === o.id && <span className="scene-badge muted" title="The scene’s camera">camera</span>}
-              </button>
-              <button type="button" className="scene-eye" aria-label={`${o.hidden ? 'Show' : 'Hide'} ${o.name}`} aria-pressed={!!o.hidden} title={o.hidden ? 'Show it' : 'Hide it (H)'} onClick={() => edit([o.id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })}>
-                <Icon>{o.hidden ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
-              </button>
-            </div>
-          ))}
-          {!doc.objects.length && <p className="scene-empty muted">Add a cube, a light and a camera from Add (Shift+A) to start.</p>}
-        </div>
-        <div className="scene-stage" ref={wrap} tabIndex={-1} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+      <AppMenu label="Scene" entries={menu} /></>}
+      <div className="scene-body" data-one={one || undefined}>
+        {!one && <div className="scene-outliner">{objects}</div>}
+        <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
           <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onContextMenu={(e) => e.preventDefault()} />
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
-              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : modal?.drag ? ' · X, Y or Z for one axis · Ctrl snaps' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
               : editWords ? <span>{editWords}</span>
               : sculptWords ? <span>{sculptWords}</span>
-              : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
+              : camObject ? <span>Through {camObject.name}</span> : null}
           </div>
-          <p className="scene-hint muted" aria-hidden="true">{editing
-            ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · I inset · Ctrl+B bevel · M merge · X delete'
-            : sculpting ? 'Drag on it to sculpt · Ctrl the other way · Shift smooths · drag off it to turn · X S G I T brushes · [ ] size · Tab objects'
-            : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
+          {one && <div className="scene-corner glass-over" role="group" aria-label="The view">
+            <button type="button" className="one-tool" aria-label="Frame" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}><Icon><path d="M3.5 7V3.5H7M13 3.500h3.500V7M16.500 13v3.500H13M7 16.500H3.500V13" /></Icon></button>
+            <Menu label="View from" align="end" entries={VIEW_BUTTONS.filter((v) => v.id !== 'camera').map((v) => ({ label: v.label, keys: v.key, run: () => turnTo(v.id as ViewName) }))}
+              trigger={<button type="button" className="one-tool" aria-label="View from" title="View from the front (1), the right (3) or the top (7)"><Icon>{KIND_ICON.cube}</Icon></button>} />
+            <button type="button" className="one-tool" aria-label="Camera" aria-pressed={!!through} title="Look through the scene’s camera (0)" onClick={lookThrough}><Icon>{KIND_ICON.camera}</Icon></button>
+          </div>}
           {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
           {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         </div>
-        <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={sel.length > 0}
-          onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />
+        {(!one || part === 'animate') && <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={one ? null : sel.length > 0}
+          onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />}
       </div>
       <input ref={texPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Picture for the material" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
@@ -1240,15 +1325,17 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
-          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} bare={one} />
           : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
-          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
+          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
+              size={shaped(active) ? sizeWords(boxOf([active])!) : null} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
               frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
     </section>
+    </PanelLayout>
   );
 }
 
@@ -1270,40 +1357,89 @@ function Triple({ legend, unit, value, onChange, step, min }: { legend: string; 
   );
 }
 
-function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture }: {
-  o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
+/** Exact numbers shown or put away: kept for the next object chosen, on this device. */
+const NUMBERS = 'mobius.scene.numbers';
+const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
+
+/** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
+function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture }: {
+  o: SceneObject; count: number; size: string | null; isCamera: boolean; animate: boolean; edit: (fn: (o: SceneObject) => void, drag?: string) => void; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
   frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void;
 }) {
   const keyNow = o.keys?.find((k) => k.frame === frame);
   const mat = o.material ?? DEFAULT_MATERIAL;
+  const [numbers, setNumbers] = useState(numbersOpen);
+  const showNumbers = (on: boolean) => { setNumbers(on); try { localStorage.setItem(NUMBERS, on ? '1' : '0'); } catch { /* not remembered */ } };
+  const finish = (label: string, value: number, max: number, set: (m: SceneObject['material'] & object, v: number) => void) => (
+    <Slider label={label} value={value} min={0} max={max} step={0.05} hideValue onChange={(v) => edit((x) => { if (x.material) set(x.material, v); }, label)} />
+  );
   return (
     <div className="scene-inspector" aria-label={`About ${o.name}`}>
-      {count > 1 && <p className="muted scene-many">{count} chosen: material changes go to all of them; place, turn and scale to {o.name}.</p>}
-      <TextField label="Name" value={o.name} maxLength={80} onChange={(name) => editOne((x) => { x.name = name.slice(0, 80) || KIND_NAMES[x.kind]; })} />
-      <Triple legend="Place" unit="m" value={o.at} onChange={(v) => editOne((x) => { x.at = v; })} />
-      <Triple legend="Turn" unit="degrees" step={5} value={o.turn} onChange={(v) => editOne((x) => { x.turn = v; })} />
-      {o.kind !== 'light' && o.kind !== 'camera' && <Triple legend="Scale" unit="×" value={o.scale} min={0.001} onChange={(v) => editOne((x) => { x.scale = v; })} />}
+      <div className="scene-title">
+        <input type="text" className="scene-name" aria-label="Name" value={o.name} maxLength={80} onChange={(e) => editOne((x) => { x.name = e.target.value.slice(0, 80) || KIND_NAMES[x.kind]; }, 'name')} />
+        <p className="muted">{count > 1 ? `${count} chosen. Material changes go to all of them.` : size ?? KIND_NAMES[o.kind]}</p>
+      </div>
       {o.material && (
         <div className="scene-group" role="group" aria-label="Material">
           <strong>Material</strong>
-          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Colour" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; })} /></label>
-          <div className="scene-row">
-            <NumberField label="Metal" value={mat.metal} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.metal = v; })} />
-            <NumberField label="Rough" value={mat.rough} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.rough = v; })} />
-            <NumberField label="Glow" value={mat.emit ?? 0} min={0} max={10} step={0.5} onChange={(v) => edit((x) => { if (x.material) { if (v > 0) x.material.emit = v; else delete x.material.emit; } })} />
+          <div className="scene-swatches">
+            {SCENE_MATERIALS.map((m) => (
+              <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} style={{ '--ball': m.colour } as CSSProperties}
+                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; } })} />
+            ))}
           </div>
-          <div className="scene-row scene-picture">
-            {mat.texture ? <>
+          <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
+          <div className="scene-line"><span>Picture</span>
+            {mat.texture ? <span className="scene-picture">
               <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>
               <Button kind="quiet" onClick={onPicture}>Change…</Button>
               <Button kind="quiet" onClick={() => edit((x) => { if (x.material) delete x.material.texture; })}>Remove picture</Button>
-            </> : <Button onClick={onPicture} title="A picture over its surface, tinted by its colour">Add a picture…</Button>}
+            </span> : <Button kind="quiet" onClick={onPicture} title="A picture over its surface, tinted by its color">Add a picture…</Button>}
           </div>
+        </div>
+      )}
+      {o.material && (
+        <div className="scene-group" role="group" aria-label="Finish">
+          <strong>Finish</strong>
+          {finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
+          {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}
+          {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>
       )}
-      {o.material && <Modifiers o={o} editOne={editOne} onApply={onApply} />}
-      <div className="scene-group" role="group" aria-label="Animation">
+      {o.light && (
+        <div className="scene-group" role="group" aria-label="Light">
+          <strong>Light</strong>
+          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : 1000; } })}
+            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }]} />
+          <div className="scene-row">
+            <NumberField label={o.light.type === 'sun' ? 'Strength' : 'Power (W)'} value={o.light.power} min={0} max={1e6} step={o.light.type === 'sun' ? 0.5 : 100} onChange={(v) => editOne((x) => { if (x.light) x.light.power = v; })} />
+            <label className="scene-field scene-colour"><span>Color</span><input type="color" aria-label="Light color" value={o.light.colour} onChange={(e) => editOne((x) => { if (x.light) x.light.colour = e.target.value; }, 'light')} /></label>
+          </div>
+        </div>
+      )}
+      {o.camera && (
+        <div className="scene-group" role="group" aria-label="Camera">
+          <strong>Camera</strong>
+          <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
+          {!isCamera && <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
+        </div>
+      )}
+      <div className="scene-group" role="group" aria-label="Place">
+        <strong>Place</strong>
+        {o.kind !== 'light' && o.kind !== 'camera' && <>
+          <Slider label="Turn" value={round(((o.turn[2] + 180) % 360 + 360) % 360 - 180, 0.1)} min={-180} max={180} format={(v) => `${v}°`} onChange={(v) => editOne((x) => { x.turn[2] = v; }, 'turn')} />
+          <Slider label="Size" value={round(sizeOf(o), 0.01)} min={0.05} max={20} step={0.01} origin={1} reset={1} scale="log" format={(v) => `${Math.round(v * 100) / 100}×`} onChange={(v) => editOne((x) => { x.scale = sized(x, v); }, 'size')} />
+        </>}
+        <details className="scene-numbers" open={numbers} onToggle={(e) => showNumbers(e.currentTarget.open)}>
+          <summary>Exact numbers</summary>
+          <Triple legend="Place" unit="m" value={o.at} onChange={(v) => editOne((x) => { x.at = v; })} />
+          <Triple legend="Turn" unit="degrees" step={5} value={o.turn} onChange={(v) => editOne((x) => { x.turn = v; })} />
+          {o.kind !== 'light' && o.kind !== 'camera' && <Triple legend="Scale" unit="×" value={o.scale} min={0.001} onChange={(v) => editOne((x) => { x.scale = v; })} />}
+        </details>
+      </div>
+      {o.material && !!o.modifiers?.length && <Modifiers o={o} editOne={editOne} onApply={onApply} />}
+      {animate && <div className="scene-group" role="group" aria-label="Animation" data-first>
         <strong>Animation <span className="muted">{o.keys?.length ? `${o.keys.length} key${o.keys.length === 1 ? '' : 's'}, frames ${o.keys[0]!.frame} to ${o.keys.at(-1)!.frame}` : 'no keys'}</span></strong>
         {keyNow ? <>
           <Segmented<'smooth' | 'linear'> label="From this key" wide value={keyNow.ease ?? 'smooth'} onChange={(v) => editOne((x) => { const k = x.keys?.find((y) => y.frame === frame); if (k) { if (v === 'linear') k.ease = 'linear'; else delete k.ease; } })}
@@ -1313,25 +1449,7 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
           {o.keys?.length ? <p className="muted scene-empty-line">Moving it here keys frame {frame} by itself.</p> : null}
           <Button keys="I" onClick={onKey}>Key at frame {frame}</Button>
         </>}
-      </div>
-      {o.light && (
-        <div className="scene-group" role="group" aria-label="Light">
-          <strong>Light</strong>
-          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : 1000; } })}
-            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }]} />
-          <div className="scene-row">
-            <NumberField label={o.light.type === 'sun' ? 'Strength' : 'Power (W)'} value={o.light.power} min={0} max={1e6} step={o.light.type === 'sun' ? 0.5 : 100} onChange={(v) => editOne((x) => { if (x.light) x.light.power = v; })} />
-            <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Light colour" value={o.light.colour} onChange={(e) => editOne((x) => { if (x.light) x.light.colour = e.target.value; })} /></label>
-          </div>
-        </div>
-      )}
-      {o.camera && (
-        <div className="scene-group" role="group" aria-label="Camera">
-          <strong>Camera</strong>
-          <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
-          {isCamera ? <p className="muted">Pictures are taken through this camera.</p> : <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
-        </div>
-      )}
+      </div>}
       <div className="scene-row">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
@@ -1341,7 +1459,7 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
 
 /** Blender's timeline: play, step and jump between keys, the frame shown, the scene's first and last frames. */
 function Timeline({ anim, frame, playing, keys, canKey, onFrame, onPlay, onJump, onAnim, onKey }: {
-  anim: Animation; frame: number; playing: boolean; keys: number[]; canKey: boolean;
+  anim: Animation; frame: number; playing: boolean; keys: number[]; /** Null where the bar has Key. */ canKey: boolean | null;
   onFrame: (f: number) => void; onPlay: () => void; onJump: (back: boolean) => void; onAnim: (a: Animation) => void; onKey: () => void;
 }) {
   const span = Math.max(1, anim.end - anim.start);
@@ -1371,7 +1489,7 @@ function Timeline({ anim, frame, playing, keys, canKey, onFrame, onPlay, onJump,
           {[...new Set([...FPS_CHOICES, anim.fps])].sort((a, b) => a - b).map((f) => <option key={f} value={f}>{f} fps</option>)}
         </select>
       </label>
-      <Button kind="quiet" keys="I" disabled={!canKey} title="Key the chosen objects at this frame" onClick={onKey}>Key</Button>
+      {canKey !== null && <Button kind="quiet" keys="I" disabled={!canKey} title="Key the chosen objects at this frame" onClick={onKey}>Key</Button>}
     </div>
   );
 }
@@ -1390,7 +1508,6 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
         {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
           trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
       </div>
-      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision, solidify, bevel.</p>}
       {mods.map((m, i) => (
         <div key={i} className="scene-mod" role="group" aria-label={`${MODIFIER_NAMES[m.type]} modifier`} data-off={m.on === false || undefined}>
           <div className="scene-mod-head">
@@ -1439,8 +1556,8 @@ function SceneTabs({ editing, sculpting }: { editing: boolean; sculpting: boolea
   return null;
 }
 
-function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onBevel, onMerge, onDelete, onLeave }: {
-  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onBevel: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
+function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onBevel, onMerge, onDelete, onLeave, bare }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onBevel: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void; /** The bar has the tools. */ bare: boolean;
 }) {
   const set = new Set(picked);
   const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
@@ -1456,11 +1573,11 @@ function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onIn
       <p className="muted">{picked.length ? `Chosen: ${picked.length} corner${picked.length === 1 ? '' : 's'}, ${edges} edge${edges === 1 ? '' : 's'}, ${faces} face${faces === 1 ? '' : 's'}.` : `Click a ${mode === 'corner' ? 'corner' : mode === 'edge' ? 'edge' : 'face'} to choose it; Shift+click for more; A for all.`}</p>
       {mid && <Triple legend="Middle of chosen" unit="m" value={mid.map((v) => Math.round(v * 1e4) / 1e4) as Vec3} onChange={onMiddle} />}
       <div className="scene-row">
-        <Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
+        {!bare && <><Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
         <Button disabled={!faces} onClick={onInset}>Inset</Button>
         <Button disabled={edges !== 1} onClick={onLoopCut}>Loop cut</Button>
         <Button disabled={!edges} onClick={onBevel}>Bevel</Button>
-        <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
+        <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button></>}
         <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
       </div>
       <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
@@ -1496,23 +1613,16 @@ function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength
 }
 
 function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc['world']) => void }) {
-  const count = (k: ObjectKind[]) => doc.objects.filter((o) => k.includes(o.kind)).length;
   return (
     <div className="scene-inspector" aria-label="This scene">
-      <strong>This scene</strong>
-      <dl className="scene-facts">
-        <div><dt>Objects</dt><dd>{count(['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'mesh'])}</dd></div>
-        <div><dt>Lights</dt><dd>{count(['light'])}</dd></div>
-        <div><dt>Cameras</dt><dd>{count(['camera'])}</dd></div>
-      </dl>
+      <strong className="scene-name">This scene</strong>
       <div className="scene-group" role="group" aria-label="World">
-        <strong>World <span className="muted">the light all round</span></strong>
+        <strong>Light all round</strong>
         <div className="scene-row">
-          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="World colour" value={doc.world.colour} onChange={(e) => onWorld({ ...doc.world, colour: e.target.value })} /></label>
+          <label className="scene-field scene-colour"><span>Color</span><input type="color" aria-label="World color" value={doc.world.colour} onChange={(e) => onWorld({ ...doc.world, colour: e.target.value })} /></label>
           <NumberField label="Strength" value={doc.world.strength} min={0} max={2} step={0.1} onChange={(v) => onWorld({ ...doc.world, strength: v })} />
         </div>
       </div>
-      <p className="muted">Click an object to choose it; Shift+click to choose more. G moves, R turns and S scales what is chosen: then X, Y or Z keeps to one axis, and a number sets how far. Lit shows the scene’s own lights and materials. Sizes are in metres.</p>
     </div>
   );
 }

@@ -300,7 +300,7 @@ const OWN_LIST: Partial<Record<AppId, string>> = {
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
-const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas'];
+const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene'];
 
 /** Whether the window is at least this wide, kept up to date as it is resized. */
 function useWideWindow(min: number): boolean {
@@ -3452,7 +3452,7 @@ export function App() {
           void conversation.send(prompt, [noteContext({ path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' })]);
         }} />;
       case 'scene':
-        return <SceneView scene={scenes} onAsk={(prompt) => {
+        return <SceneView scene={scenes} listPanels={listFor('scene')} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
