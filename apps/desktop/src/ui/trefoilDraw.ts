@@ -17,8 +17,8 @@ export function drawTrefoilRibbon(
   const px = path.map((d) => box.cx + d.x * box.scale);
   const py = path.map((d) => box.cy + d.y * box.scale);
   const w = path.map((d) => box.band * d.width * d.size);
-  // The mark's gap: a little under a quarter of the band, between the rounded end and the pass on top.
-  const gap = box.band * 0.22;
+  // The mark's gap: a little under half of the band, between the rounded end and the pass on top.
+  const gap = box.band * 0.46;
   const hidden = path.map((d, i) => {
     for (let j = 0; j < n; j++) {
       const e = path[j]!;
