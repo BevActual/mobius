@@ -15,7 +15,7 @@ import { NoteMarks, NotesBar } from './NotesBar';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { FindMarks } from './doc-find';
 import { onPrintKey } from './ui/find-box';
 import { DocFind, findKeyOf } from './DocFind';
@@ -28,7 +28,7 @@ import { BulletToTask } from './task-shortcut';
 import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, keepLeft, loadIntoEditor, restoreKept } from './editor-load';
+import { KeptStates, keepLeft, loadIntoEditor, replaceAsEdit, replacedText, restoreKept } from './editor-load';
 import { useLiveLink } from './live-editor';
 
 /** Each page's editor state, kept while Mobius is open (KeptStates): across pages and across leaving Notes. */
@@ -42,6 +42,7 @@ import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, t
 import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock } from './note-insert';
 import { markdownOf } from './editor-markdown';
+import { redrawMarks, useSteadyEditor } from './editor-steady';
 import { useWhenPaused } from './use-when-paused';
 import { useMeeting } from './useMeeting';
 import { useDictation } from './composer/useDictation';
@@ -435,7 +436,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const lastSaid = useRef(0);
   const sayTimer = useRef<number | null>(null);
   const sayWhere = useRef<() => void>(() => undefined);
-  const editor = useEditor({
+  const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
@@ -529,7 +530,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       // A transaction that changed nothing itself, only what the editor added after it (its empty last line when a
       // page opens), is not an edit: saving it would write the page out again in the editor's own way.
       if (transaction.getMeta('mobius-load') || !transaction.docChanged) return;
-      const md = markdownOf(e);
+      const md = replacedText(e) ?? markdownOf(e);
       known.current = md;
       notes.edit(md);
     },
@@ -577,7 +578,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       const now = present(heard, sharedPath);
       if (now.length === 0 && peopleNow.current.length === 0) return;
       peopleNow.current = now;
-      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(presenceKey, true));
+      redrawMarks(editor, presenceKey);
     };
     const off = api.onPresence((p) => { heard = [...heard.filter((h) => Date.now() - h.at < 60_000), p]; redraw(); });
     sayWhere.current();
@@ -677,7 +678,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     if (!at.length) return;
     editor.view.dispatch(editor.state.tr.setMeta(citeKey, at));
     afterPaint(() => { if (!editor.isDestroyed) (editor.view.nodeDOM(at[0]!) as HTMLElement | null)?.scrollIntoView?.({ block: 'center' }); });
-    const t = window.setTimeout(() => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(citeKey, null)); }, 2000);
+    const t = window.setTimeout(() => { redrawMarks(editor, citeKey, null); }, 2000);
     return () => window.clearTimeout(t);
   }, [editor, notes.text, path, source]);
   // A page opened from the list takes the cursor, at its end (a new page: under its title).
@@ -699,7 +700,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [path, editor]);
   useEffect(() => setSelection(null), [path, source]);
   const quoteKey = quotesNow.current.join('\u0000');
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, true)); }, [editor, quoteKey]);
+  useEffect(() => { redrawMarks(editor, commentKey); }, [editor, quoteKey]);
   // Writing a comment on the chosen words, where they are.
   const [composing, setComposing] = useState<{ quote: string; top: number; left: number } | null>(null);
   useEffect(() => setComposing(null), [path]);
@@ -861,11 +862,19 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  /** Another whole text for this page, as one step Ctrl+Z takes back. */
+  const putWhole = (text: string) => {
+    if (editor && !editor.isDestroyed && !sourceNow.current) { replaceAsEdit(editor, notes.text, text); known.current = text; }
+    notes.edit(text);
+  };
+  // Taken back with Ctrl+Z: there is nothing left for the message's Undo to do.
+  useEffect(() => { if (restored && notes.text === restored.was) setRestored(null); }, [notes.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const restore = (content: string, whenMs: number) => {
     const at = timeLabel(whenMs);
     setRestored({ was: notes.text, label: `${dayOf(whenMs, Date.now())}, ${at}` });
-    notes.edit(content);
+    putWhole(content);
     setHistory(false);
+    window.setTimeout(() => { if (editor && !editor.isDestroyed && !sourceNow.current) editor.commands.focus(undefined, { scrollIntoView: false }); });
   };
   // Linking another note: the Link field lists the notes whose title has what was typed.
   const [linkChoice, setLinkChoice] = useState(0);
@@ -1088,7 +1097,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   ];
   metaNow.current = notes.page && !source ? { parts: metaParts, tags, onTag: showTag } : null;
   const metaText = metaNow.current ? `${metaParts.join('|')}|${tags.join(' ')}` : '';
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(metaKey, true)); }, [editor, metaText]);
+  useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
 
   // The page's headings, for the Outline panel beside it (the same panel as Docs'), read once the page is in the editor.
   useEffect(() => {
@@ -1318,7 +1327,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       {/* Copied, Saved and their failures: the shared pill at the foot of the page, as Restored is, never a line across the top. */}
       {shared && history !== 'list' && !restored && <UndoToast text={shared} onDismiss={() => setShared(null)} />}
       {notes.justTrashed && !restored && !shared && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
-      {restored && !history && <UndoToast text={`Restored the version from ${restored.label}.`} onUndo={() => { notes.edit(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
+      {restored && !history && <UndoToast text={`Restored the version from ${restored.label}.`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
       {review && !kept && !history && !showingChanges && !working && (
         <div ref={reviewBar} className="note-review" role="status">
           <span className="review-dot" aria-hidden="true" />

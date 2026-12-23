@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent } from '@tiptap/react';
+import { useSteadyEditor } from './editor-steady';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
 import { Placeholder } from '@tiptap/extensions';
@@ -56,7 +57,7 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks,
     const current = editor.getAttributes('link').href as string | undefined;
     setLinking({ text: editor.state.doc.textBetween(from, to, ' '), address: current?.replace(/^mailto:/, '') ?? '' });
   };
-  const editor = useEditor({
+  const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,

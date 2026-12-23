@@ -348,6 +348,10 @@ impl Bridge {
             "forget" => notes.forget(text(0)),
             // A page's earlier versions, a file added beside it, and one of those files to show.
             "versions" => text(0).ok_or_else(|| "a page is needed".to_owned()).and_then(|p| notes.versions(p)),
+            "keepVersion" => match (text(0), text(1)) {
+                (Some(page), Some(words)) => notes.keep_text(page, words),
+                _ => Err("a page and its text are needed".to_owned()),
+            },
             "nameVersion" => match (text(0), text(1)) {
                 (Some(page), Some(name)) => notes.name_version(page, name, args.get(2).and_then(Value::as_u64)),
                 _ => Err("a page and a name are needed".to_owned()),

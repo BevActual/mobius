@@ -168,7 +168,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
   let at = 0;
   return (
     <ToolbarControls label="Tools" tab={ONE_BAR}>
-      <div ref={ref} className="one-tools" data-bare={bare || undefined} role="toolbar" aria-label="Tools">
+      <div ref={ref} className="one-tools" data-tauri-drag-region data-bare={bare || undefined} role="toolbar" aria-label="Tools">
         {note && <span className="one-note" role="status">{note}</span>}
         {first && <div className="one-group" data-new><OneTool tool={first} /></div>}
         {add.length > 0 && <div className="one-group"><OneTool tool={{ label: 'Add', icon: PLUS, menu: add }} /></div>}
