@@ -50,7 +50,10 @@ export function drawTrefoilRibbon(
 /** "rgb(r, g, b)" or "rgba(…)" as numbers; null for anything else. */
 export function rgbOf(colour: string): [number, number, number, number] | null {
   const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/.exec(colour);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])] : null;
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+  // What color-mix() comes out as, on glass: "color(srgb 0.2 0.2 0.23 / 0.62)", each part 0 to 1.
+  const c = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?/.exec(colour);
+  return c ? [Number(c[1]) * 255, Number(c[2]) * 255, Number(c[3]) * 255, c[4] === undefined ? 1 : Number(c[4])] : null;
 }
 
 /** `ink` mixed toward `page` as a piece dims (level 1 is all ink). */

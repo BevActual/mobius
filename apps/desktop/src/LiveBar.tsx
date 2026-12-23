@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView } from '@mobius/shared';
 import type { Activity } from './activity';
 import { endLive, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { SpeakerIcon } from './ui/SpeakerIcon';
 import { LivingTrefoil } from './ui/DotMatrix';
+import { APP_ICONS } from './Rail';
+import type { AppId } from './apps';
 
 /** A step that goes ahead by itself unless stopped (Auto's countdown before send or delete). */
 export interface LiveCountdown { until: number; what: string; onStop: () => void; onGo: () => void }
@@ -69,7 +71,23 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     needsYou: !!ask || !!countdown || borrow?.state === 'asking' || borrow?.state === 'using',
     muted: live.status === 'muted',
     silent,
+    app: working && !activity.needsYou ? activity.app : null,
+    // The share of the plan that is done, counting the step it is on: how far the light has come along the bar.
+    reach: working && !activity.needsYou && activity.step && activity.step.total > 1 ? Math.min(1, (activity.step.done + 1) / activity.step.total) : null,
   };
+}
+
+/**
+ * How far Mobius's light reaches along the bar, 0 to 1. It says one of two things: how loud you are while you talk, or
+ * how far the work is while Mobius works (all the way as it answers). With no plan to measure it stays near the mark; at rest there is none.
+ */
+export function lightReach(view: LiveBarView): number {
+  if (view.ask || view.countdown || view.mode === 'waiting' || view.mode === 'stopped') return 0;
+  if (view.state === 'Hearing you') return 0.25 + 0.75 * view.voice;
+  // Its answer comes when the work is done: the light has gone all the way.
+  if (view.state === 'Speaking') return 1;
+  if (view.mode === 'working') return view.reach ?? 0.3;
+  return 0;
 }
 
 /** Nothing on the bar wants looking at: Mobius only listens, says nothing and waits on nothing. */
@@ -192,10 +210,12 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
       </button>
     </>
   );
+  const reach = lightReach(view);
   return (
     <div ref={root} className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={ask ? 'true' : undefined}
       style={held && !ask ? { minWidth: held } : undefined}
       onPointerEnter={() => setHeld(root.current?.offsetWidth ?? null)} onPointerLeave={() => setHeld(null)}>
+      <span className="live-light" aria-hidden="true" data-on={reach > 0 || undefined} style={{ '--reach': reach } as CSSProperties} />
       {ask ? (
         <>
           <div className="live-ask-head">
@@ -229,6 +249,7 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
       ) : (
         <>
           {logo}
+          {view.app && view.app in APP_ICONS && <svg viewBox="0 0 20 20" className="live-app" data-app={view.app} aria-hidden="true">{APP_ICONS[view.app as AppId]}</svg>}
           <div className="live-bar-text" aria-live="polite">
             <p className="live-bar-says" data-words={says.words || undefined} title={says.text}>{says.text}</p>
             {says.count && <span className="live-bar-count">{says.count}</span>}
@@ -239,8 +260,7 @@ export function LiveBarFace({ view, act, onSize, mark = { action: 'open', title:
             {view.countdown && <><button type="button" className="live-bar-word" onClick={() => act('countdownStop')}>Stop</button><button type="button" className="live-bar-word" data-main onClick={() => act('countdownGo')}>Go now</button></>}
             {!view.countdown && view.canHandBack && <button type="button" className="live-bar-word" data-main onClick={() => act('handBack')}>Hand back</button>}
             {!view.countdown && view.canTakeOver && <button type="button" className="live-bar-word" onClick={() => act('takeOver')} title="Pause Mobius where it is and do it yourself">Take over</button>}
-            {!view.countdown && stop}
-            {always}
+            <span className="live-bar-icons">{!view.countdown && stop}{always}</span>
           </div>
         </>
       )}

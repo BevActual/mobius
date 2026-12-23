@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeviceVoiceStatus, PreferencesSettings } from '@mobius/shared';
+import type { AppId } from './apps';
+import { APP_ICONS } from './Rail';
 import { liveNeeds, meetLive } from './live-start';
 import { deviceText, megabytes } from './settings/voice-status';
 import { Button } from './ui/Button';
 import { Dialog } from './ui/Dialog';
 import { LivingTrefoil } from './ui/DotMatrix';
 
-const TRY = ['What’s on today?', 'Move my call with Sam to Friday.', 'Sum up this page.'];
+const TRY: { app: AppId; say: string }[] = [{ app: 'calendar', say: 'What’s on today?' }, { app: 'mail', say: 'Tell Priya I’ll be ten minutes late.' }, { app: 'docs', say: 'Sum up this page.' }];
 
 /**
  * The first time Mobius Live starts: what it is, three things to say, and one button. Everything the bar no longer
@@ -61,7 +63,7 @@ export function LiveStart({ open, onClose, onStart, preferences, onPreferences, 
           : onOpenVoice && <Button ref={main} kind="primary" onClick={() => { onClose(); onOpenVoice('listening'); }}>Set up listening</Button>}</>}
     >
       <span className="live-start-mark" aria-hidden="true"><LivingTrefoil className="live-start-trefoil" mode="listening" voice={0.4} /></span>
-      <ul className="live-start-try" aria-label="Things to say">{TRY.map((t) => <li key={t}>“{t}”</li>)}</ul>
+      <ul className="live-start-try" aria-label="Things to say">{TRY.map((t) => <li key={t.say}><svg viewBox="0 0 20 20" className="live-app" data-app={t.app} aria-hidden="true">{APP_ICONS[t.app]}</svg>“{t.say}”</li>)}</ul>
       {need === 'nothing' ? (
         <p className="live-start-note">
           Uses your microphone until you end it. Esc twice stops Mobius.

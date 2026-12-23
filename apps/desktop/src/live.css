@@ -1,0 +1,115 @@
+/* Mobius Live (LiveBar.tsx, LiveStart.tsx, LiveWindow.tsx; docs/design/mobius-live.md): one bar over the app while you
+   talk with Mobius and its panel is closed. It floats low and centred, as a call's controls do, only as wide as the one
+   thing it says. Glass, as everything that lies over the work is (docs/design/guide.md, Light and depth). It stands
+   outside `.app`, so it carries its own values. */
+.dock.right[hidden] { display: none !important; }
+.live-bar, .live-mark {
+  --live-glass: color-mix(in srgb, var(--raised) 64%, transparent);
+  --live-blur: blur(22px) saturate(1.9);
+  --live-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55), 0 0 0 0.5px rgba(20, 24, 40, 0.15);
+  --live-lift: 0 2px 4px rgba(20, 24, 40, 0.06), 0 14px 36px -10px rgba(20, 24, 40, 0.3);
+  --live-fill: color-mix(in srgb, var(--ink) 7%, transparent);
+  --live-hover: color-mix(in srgb, var(--ink) 12%, transparent);
+  --live-light: 0.6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]) :is(.live-bar, .live-mark) {
+    --live-glass: color-mix(in srgb, #34343a 62%, transparent);
+    --live-edge: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.6);
+    --live-lift: 0 14px 36px -10px rgba(0, 0, 0, 0.75);
+    --live-fill: rgb(255 255 255 / 0.11);
+    --live-hover: rgb(255 255 255 / 0.18);
+    --live-light: 0.7;
+  }
+}
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: max-content; max-width: min(600px, calc(100vw - 32px)); min-height: 52px; padding: 7px 8px; border-radius: 26px; background: var(--live-glass); -webkit-backdrop-filter: var(--live-blur); backdrop-filter: var(--live-blur); color: var(--ink); box-shadow: var(--live-edge), var(--live-lift); animation: live-bar-in var(--dur-med) var(--ease); }
+.live-bar > :not(.live-light) { position: relative; }
+@keyframes live-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* Mobius's light, caught in the edge of the glass and never behind the words: it starts at the mark and reaches as far as
+   you are loud, or as far as the work is (lightReach). None at rest, so color still means that something is happening. */
+.live-light { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity var(--dur-med) var(--ease), --live-reach var(--dur-slow) var(--ease); --live-reach: calc(var(--reach) * 100%); --live-colors: linear-gradient(90deg, oklch(0.66 0.19 265), oklch(0.68 0.2 325) 35%, oklch(0.74 0.17 40) 68%, oklch(0.8 0.15 95)); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--live-reach) - 36px), transparent calc(var(--live-reach) + 12px)); mask-image: linear-gradient(90deg, #000 calc(var(--live-reach) - 36px), transparent calc(var(--live-reach) + 12px)); }
+@property --live-reach { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.live-light[data-on] { opacity: 1; }
+.live-light::before { content: ''; position: absolute; inset: 0; padding: 2px; border-radius: inherit; background: var(--live-colors); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.live-light::after { content: ''; position: absolute; inset: auto 0 -9px; height: 16px; background: var(--live-colors); filter: blur(8px); opacity: var(--live-light); }
+.live-bar[data-state="hearing-you"] .live-light { transition-duration: var(--dur-med), var(--dur-fast); }
+
+.live-bar-mark { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--live-hover); }
+.live-bar-trefoil { width: 30px; height: 30px; }
+/* The app the step is in, by its own icon. */
+.live-app { flex: none; box-sizing: border-box; width: 24px; height: 24px; padding: 3.5px; border-radius: 6.5px; background: var(--app-tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.live-bar-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding-left: 2px; }
+.live-bar-says { flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-md, 14px); font-weight: var(--fw-semibold, 600); line-height: 1.3; }
+/* Speech reads as speech, in plain weight. */
+.live-bar-says[data-words] { font-weight: var(--fw-regular, 400); }
+.live-bar-count { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.live-bar-hint { flex: 1 0 100%; margin: 2px 0 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--fs-sm); }
+.live-bar-actions { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 8px; }
+/* Plain icons on the glass, as in the bar at the top: a fill only under the pointer, or for what is switched on. */
+.live-bar-icons { display: flex; align-items: center; }
+.live-bar-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.live-bar-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+.live-bar-icon[aria-label="Stop Mobius"] svg, .live-bar-icon svg.live-bar-dots { fill: currentColor; stroke: none; }
+.live-bar-icon[aria-label="Unmute Mobius Live"], .live-bar-icon[aria-expanded="true"] { background: var(--live-fill); }
+.live-bar-word { flex: none; height: 36px; padding: 0 15px; border: 0; border-radius: 18px; background: var(--live-fill); color: var(--ink); font: inherit; font-size: var(--fs-md, 14px); font-weight: var(--fw-medium, 500); white-space: nowrap; cursor: pointer; }
+.live-bar-word[data-main] { background: var(--ink); color: var(--on-ink); }
+.live-bar-icon:hover, .live-bar-word:hover { background: var(--live-hover); }
+.live-bar-word[data-main]:hover { background: color-mix(in srgb, var(--ink) 86%, var(--raised)); }
+.live-bar-icon:focus-visible, .live-bar-word:focus-visible, .live-bar-mark:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Asking for an OK: a card. What it wants, what it will send, then two answers of the same size. */
+.live-bar[data-asking] { flex-direction: column; align-items: stretch; gap: 14px; width: min(420px, calc(100vw - 32px)); padding: 16px; border-radius: 28px; --live-glass: color-mix(in srgb, var(--raised) 78%, transparent); }
+.live-ask-head { display: flex; align-items: flex-start; gap: 8px; }
+.live-ask-text { flex: 1 1 auto; min-width: 0; padding: 4px 4px 0; }
+.live-ask-what { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--fs-lg); font-weight: var(--fw-semibold, 600); line-height: 1.3; }
+.live-ask-note { margin: 3px 0 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--fs-sm); line-height: 1.35; }
+.live-ask-preview { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; padding: 11px 14px; border-radius: 14px; background: var(--live-fill); font-size: var(--fs-md, 14px); line-height: 1.4; }
+.live-ask-answers { display: flex; gap: 8px; }
+.live-ask-answers .live-bar-word { flex: 1 1 0; height: 42px; border-radius: 21px; }
+.live-ask-more { display: flex; align-items: center; gap: 6px; }
+.live-ask-gap { flex: 1; }
+
+/* The first time Live starts (LiveStart.tsx): the mark, what to say, one button. */
+.live-start { width: min(420px, calc(100vw - 32px)); padding: 28px; border-radius: 28px; text-align: center; }
+.live-start .ui-dialog-body { display: contents; }
+.live-start-mark { order: -1; display: grid; place-items: center; margin: 4px auto 8px; }
+.live-start-trefoil { width: 84px; height: 84px; }
+.live-start .ui-dialog-title { font-size: var(--fs-2xl); }
+.live-start-try { display: grid; margin: 14px 0 0; padding: 0; list-style: none; }
+.live-start-try li { display: flex; align-items: center; gap: 12px; padding: 9px 4px; text-align: left; font-size: var(--fs-md); }
+.live-start-try .live-app { width: 28px; height: 28px; padding: 4px; border-radius: 7.5px; }
+.live-start-note { text-wrap: balance; margin: 12px 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; }
+.live-start .ui-dialog-actions { display: grid; grid-template-columns: 1fr; justify-content: stretch; gap: 4px; margin-top: 18px; }
+.live-start .ui-dialog-actions > * { order: 1; width: 100%; height: 42px; justify-content: center; border-color: transparent; border-radius: 21px; font-size: var(--fs-md); }
+.live-start .ui-dialog-actions > :last-child { order: 0; }
+.live-start-problem { margin: 8px 0 0; color: var(--danger); font-size: var(--fs-sm); }
+
+/* Over other programs, in a window of its own as big as the bar (LiveWindow.tsx). Nothing behind that window can be seen
+   through it, so there it is solid, with the same shape and light; the shell rounds the window itself. */
+.live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
+.live-window .live-bar { position: relative; left: auto; bottom: auto; transform: none; max-width: 600px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; animation: none; }
+.live-window .live-bar[data-asking] { width: 420px; }
+/* At rest: the mark alone, a round button at the edge of the screen. */
+.live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: 0; border-radius: 50%; background: var(--raised); cursor: pointer; }
+.live-window .live-mark:hover, .live-window .live-mark:focus-visible { background: var(--soft); }
+.live-mark-trefoil { width: 34px; height: 34px; }
+
+/* At the top of the card (Little Mobius opened from the Live bar): part of the card, not a box in it. */
+.mini-live { flex: none; border-bottom: var(--hairline-w) solid var(--line); }
+.mini-live .live-bar { position: relative; left: auto; bottom: auto; transform: none; flex-wrap: wrap; width: 100%; max-width: none; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; animation: none; }
+
+/* It is narrow: what Live is doing keeps the row with the icons, and the answers in words stand under it. */
+.mini-live .live-bar-actions { display: contents; }
+.mini-live .live-bar-text { flex: 1 1 40%; }
+.mini-live .live-bar-word { order: 1; flex: 1 0 40%; }
+.mini-live .live-light::before { inset: auto 0 0; height: 2px; padding: 0; border-radius: 0; -webkit-mask: none; mask: none; }
+
+/* Solid for anyone who asks for less see-through, and where there is no graphics card. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; } }
+:root:is([data-transparency="reduced"], [data-drawing="software"]) .live-bar.live-bar { --live-glass: var(--raised); --live-blur: none; }
+@supports not (backdrop-filter: blur(1px)) { .live-bar.live-bar { --live-glass: var(--raised); } }
+@media (prefers-contrast: more) { .live-bar.live-bar { --live-edge: inset 0 0 0 1px var(--ink); --live-light: 0; } }
+@media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } .live-light { transition: none; } }
+@media (forced-colors: active) { .live-bar, .live-bar-icon, .live-bar-word { border: 1px solid ButtonText; } .live-light { display: none; } }

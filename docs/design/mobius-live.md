@@ -21,6 +21,11 @@ replaces the small working pill in the title row.
 
 - **The mark** shows what is happening: it listens (and follows your voice), works, waits for you, or stops. Pressing
   it opens the conversation.
+- **Glass, with one light** (live.css). The bar is glass over the work, its buttons plain icons. Mobius's color runs along
+  its edge from the mark, never behind the words, and says one thing: how loud you are while you talk, how far the work is
+  while Mobius works, all the way as it answers. There is none while it only listens or waits on you. Over other programs
+  the bar is solid, because its window can't show what lies behind it.
+- **Where it works.** The step has its app's icon beside it when it is in one of Mobius's apps.
 - **One thing at a time.** The bar is as wide as what it says, and says one thing. In order: Mobius asking for your mouse
   or keyboard, or using it; your control; Auto's countdown; what you just said, for three and a half seconds, so you
   see it was heard right; what Mobius is saying; the step it is on ("Adding the event", 2 of 4); Listening. With the
