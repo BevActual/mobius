@@ -1,0 +1,408 @@
+// The main window, part 16: what a pane draws for each app.
+import type { ReactNode } from 'react';
+import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
+import { type AppId, recentItems, askAbout } from '../apps';
+import { noteContext, sheetItem } from '../surface';
+import { ChatPanel } from '../ChatPanel';
+import { ActivityPage } from '../ActivityApp';
+import { AgentPage } from '../AgentPage';
+import { TasksPage, TasksGlance } from '../Tasks';
+import { CalendarPage, CalendarGlance } from '../Calendar';
+import { DocEditor } from '../Docs';
+import { SheetGrid, SheetsGlance } from '../Sheets';
+import { MailPage } from '../Mail';
+import { MessagesPage } from '../Messages';
+import { SlidesEditor } from '../Slides';
+import { CodeEditor, CodeGlance } from '../Code';
+import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, RoomsView, NotebookView, PasswordsView, MediaView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
+import { ViewPage, PinnedView } from '../Views';
+import { ResearchPage } from '../Research';
+import { researchSteps } from '../research-format';
+import { ReaderPage } from '../Reader';
+import { DatabasePage } from '../Database';
+import { TerminalPage, TerminalPanel } from '../Terminal';
+import { ReviewPage } from '../Review';
+import { BrowserPage } from '../Browser';
+import { SkillEditor } from '../Skills';
+import { ExtensionsPage, SkillsToolbar, SkillList } from '../Extensions';
+import { FilesPage } from '../Files';
+import { MailActions } from '../MailPlan';
+import { SpaceOverview, memoryPage, SpaceTools, SideThreads } from '../Projects';
+import { FromMobius } from '../KnowledgeDrafts';
+import { SharedQueue, WantedPages, KindPages, RecentChanges, PageGraph, WikiPage } from '../Wiki';
+import { expandSlash } from '../skill-format';
+import { changeTarget } from '../actions';
+import { Desk } from '../Desk';
+import { readRuns } from '../background';
+import { progressText } from '../task-progress';
+import { codeTaskOf } from '../code-task';
+import { ABILITY_ITEM, markSaved, jobSteps, abilityAsk } from '../ability-offer';
+import { inboxItems } from '../inbox';
+import { restOfToday, deskAppRows } from '../desk-apps';
+import { ContactsView } from '../ContactsApp';
+import { smartView } from '../tasks-view';
+import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
+import { spaceOnHome, comingUp } from '../projects-view';
+import { SpaceCards } from '../SpaceCards';
+import { NoteEditor } from '../NoteEditor';
+import { notebookText } from './parts';
+import type { WithRequests } from './useRequests';
+
+export function paneContentOf(w: WithRequests) {
+  const {
+    cover, onStartPage, launcherOpen, hubOpen, settingsOpen, menuOverPage, active, openApp, reading, browser, notes,
+    app, onNoteSelection, startWithMobius, meetingToken, liveMarks, conversation, projects, spaceInfo, tasks, listFor,
+    taskFocus, docs, onWritingTool, onDocComments, slides, deckShares, onSlidesTool, extPlace, openSettingsAt, skills,
+    video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
+    terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
+    setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
+    cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media,
+    decks, contacts, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code, surface,
+    codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow, eventToken,
+    showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots, setAgentView, setSideMode,
+    inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity, taskProgress, launch,
+    movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView, learnedMemory,
+    openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards, debugTest,
+    inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings, closeSettings,
+    preferences, reloadSettings, inBrowser, inSheets, inPhoto, inVideo, inCode,
+  } = w;
+  /** What one pane draws for an app. Each app is on screen at most once, so its state is never split in two. */
+  const paneContent = (id: AppId): ReactNode => {
+    switch (id) {
+      case 'browser':
+        return (
+          <>
+            {cover?.url && <img className="page-cover" src={cover.url} alt="" data-testid="page-cover" />}
+            <BrowserPage onStartPage={onStartPage} hidden={launcherOpen || hubOpen || settingsOpen || menuOverPage || cover !== null || onStartPage} onOpen={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); }} onRead={(path, title) => { openApp('reader'); void reading.open(path, title); }} split={browser.split ?? null} tabs={browser.tabs} peek={browser.peek ?? null} />
+          </>
+        );
+      case 'notes':
+        return <NoteEditor notes={notes} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={notes.page && liveMarks.notes.has(notes.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+      case 'tasks':
+        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} tasks={tasks} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+      case 'docs':
+        return <DocEditor docs={docs} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
+      case 'slides':
+        return <SlidesEditor slides={slides} share={deckShares} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
+      case 'skills':
+        if (extPlace !== 'skills') return <ExtensionsPage place={extPlace} onOpenApp={openApp} onAdjust={openSettingsAt} />;
+        return <>
+          <SkillsToolbar skills={skills} onRun={(name) => { openApp('agent'); void conversation.send(expandSlash(`/${name}`, skills.names), []); }} />
+          {skills.open ? <SkillEditor skills={skills} review={liveMarks.skills.has(skills.open.name) ? { conversation: conversation.state.conversation } : null} /> : <SkillList skills={skills} />}
+        </>;
+      case 'video':
+        return <VideoEditor video={video} listPanels={listFor('video')} onOpenVoice={openListening} review={video.project && liveMarks.video.has(video.project) ? { conversation: conversation.state.conversation } : null} />;
+      case 'studio':
+        return <StudioEditor songs={songs} listPanels={listFor('studio')} review={songs.page && liveMarks.songs.has(songs.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+      case 'photo':
+        return <PhotoEditor photos={photos} listPanels={listFor('photo')} onEditInPaint={async (pixels, source, name) => { if (await paint.createFrom(name, pixels, source)) openApp('canvas'); }} review={photos.open && liveMarks.photos.has(photos.open.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} changed={liveMarks.photos} />;
+      case 'canvas':
+        return <PaintEditor paint={paint} listPanels={listFor('canvas')} />;
+      case 'design':
+        return <DesignEditor designs={designs} listPanels={listFor('design')} onOpenInCode={openDesignInCode} onAskMobius={askAboutDesign} review={designs.page && liveMarks.designs.has(designs.page.path) ? { conversation: conversation.state.conversation } : null} />;
+      case 'files':
+        return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
+      case 'terminal':
+        // Terminal alone (Ctrl+K, New command): the terminal folded into Code, opened by itself.
+        return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} onFix={fixTerminal} />;
+      case 'database':
+        return <DatabasePage db={databases} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
+      case 'wiki':
+        if (wikiPlace.kind === 'shared') return <SharedQueue incoming={wikiIncoming} />;
+        if (wikiPlace.kind === 'drafts') return <FromMobius wiki={wiki} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, false)} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        if (wikiPlace.kind === 'wanted') return <WantedPages wiki={wiki} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, false)} onOpen={() => setWikiPlace({ kind: 'page' })} />;
+        if (wikiPlace.kind === 'of') return <KindPages wiki={wiki} of={wikiPlace.of} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        if (wikiPlace.kind === 'recent') return <RecentChanges wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        if (wikiPlace.kind === 'graph') return <PageGraph wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        // With no page open: the pages, newest first, rather than an empty editor.
+        if (!wiki.page) return <RecentChanges wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        return <WikiPage wiki={wiki} autoFocus={app === 'wiki'} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, true)} />;
+      case 'reader':
+        return <ReaderPage reading={reading} onAsk={startWithMobius} tab={active ? { url: active.url, title: active.title } : null} review={reading.page && liveMarks.reading.has(reading.page.path) ? { conversation: conversation.state.conversation } : null} />;
+      case 'research':
+        return <ResearchPage research={research} listPanels={listFor('research')} steps={research.page ? researchSteps(conversation.state.items, `research/${research.page.path}`) : []} busy={conversation.state.busy} asking={askingResearch} onAskDone={() => setAskingResearch(false)} onAsk={onResearch} review={research.page && liveMarks.research.has(research.page.path) ? { conversation: conversation.state.conversation } : null} />;
+      case 'views':
+        return (
+          <ViewPage
+            views={views}
+            apps={viewApps}
+            databases={databases.list}
+            review={views.page && viewMarks.has(views.page.path) ? { conversation: conversation.state.conversation } : null}
+            onOpen={openViewTarget}
+          />
+        );
+      case 'cad':
+        return <ModelView cad={cad} listPanels={listFor('cad')} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !cad.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' })]);
+        }} />;
+      case 'scene':
+        return <SceneView scene={scenes} listPanels={listFor('scene')} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !scenes.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' })]);
+        }} />;
+      case 'rooms':
+        return <RoomsView rooms={homes} onOpenScene={(path, title) => openTarget({ app: 'scene', path, title })} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !homes.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' })]);
+        }} />;
+      case 'notebook':
+        return <NotebookView notebooks={nbooks} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !nbooks.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' })]);
+        }} />;
+      case 'passwords':
+        return <PasswordsView pw={pw} />;
+      case 'media':
+        return <MediaView media={media} onAsk={(prompt, catalogue) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready) { setDraft(prompt); return; }
+          const library = { kind: 'file' as const, title: 'Media library', source: 'media/library.json', text: JSON.stringify(media.library).slice(0, MAX_CONTEXT_ITEM_CHARS) };
+          void conversation.send(prompt, [library, { kind: 'file', title: 'Media files', source: 'media/files', text: catalogue }]);
+        }} />;
+      case 'cards':
+        return <CardsView decks={decks} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !decks.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' })]);
+        }} />;
+      case 'contacts':
+        return <ContactsView c={contacts} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
+      case 'pdf':
+        return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // The chat opens beside the PDF, as for any app's ask (the right dock alone may hold no chat).
+          if (!shows('agent')) { setChatOpen(true); setFocusToken((n) => n + 1); }
+          if (!ready || !pdfs.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [{ kind: 'file', title: pdfs.page.title, source: `pdf/${pdfs.page.path}`, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) }]);
+        }} />;
+      case 'type':
+        return <TypeView faces={faces} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !faces.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: faces.page.path, title: faces.page.title, text: faces.text, folder: 'type' })]);
+        }} />;
+      case 'forms':
+        return <FormsView forms={formsList} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !formsList.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: formsList.page.path, title: formsList.page.title, text: formsList.text, folder: 'forms' })]);
+        }} />;
+      case 'money':
+        return <MoneyView books={books} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !books.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: books.page.path, title: books.page.title, text: books.text, folder: 'money' })]);
+        }} />;
+      case 'motion':
+        return <MotionView motion={motion} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !motion.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' })]);
+        }} />;
+      case 'publish':
+        return <PublishView publish={publish} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !publish.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' })]);
+        }} />;
+      case 'board':
+        return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} onAsk={(prompt, send) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!send || !ready || !boards.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' })]);
+        }} />;
+      case 'code':
+        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
+      case 'mail':
+        return <MailPage onOpen={openTarget} mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
+      case 'messages':
+        return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
+      case 'sheets':
+        return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+      case 'calendar':
+        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
+      case 'agent':
+        // Agents app (marked): while the sidebar is on Agents, the main area is the chosen agent's page.
+        if (inAgents) {
+          return (
+            <AgentPage
+              view={agentView ?? { kind: 'show', id: botOfConversation(conversation.id, botIds) }}
+              bots={bots.bots}
+              loading={!bots.loaded}
+              conversations={conversation.list}
+              onShow={setAgentView}
+              onCreate={bots.create}
+              onUpdate={bots.update}
+              onNewSession={(id) => { conversation.newConversation(id); setAgentView(null); setSideMode('sessions'); }}
+              onOpenSession={(id) => { conversation.select(id); setSideMode('sessions'); }}
+              onOpenSafety={() => openSettingsAt('safety')}
+              onOpenSchedules={() => openSettingsAt('schedules')}
+            />
+          );
+        }
+        if (inChanges) return <ReviewPage review={review} onOpenFile={openChangedFile} onOpenConversation={(id) => { conversation.select(id); setSideMode('sessions'); }} />;
+        if (inActivity) return <ActivityPage feed={activityFeed} conversations={conversation.list} active={conversation.id} onOpenConversation={(id) => { conversation.select(id); setSideMode('sessions'); }} onOpenApp={openApp} onOpenSchedules={() => openSettingsAt('schedules')} />;
+        return (
+          <ChatPanel
+            surface={surface}
+            onOpenItem={openTarget}
+            variant="full"
+            {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: `Message Mobius in ${spaceInfo.name}` } : {})}
+            spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
+            desk={(starters) => (
+              <Desk
+                starters={starters}
+                // Tasks due are under Today, each with Done and Later, so In your apps does not say them again.
+                rows={deskAppRows({ tabs: browser.tabs, mail: mail.messages, unread: mail.counts.all, dueToday: [], events: calendar.events, notes: notes.notebooks, docs: docs.notebooks, ...(cardsDue ? { cards: cardsDue } : {}) }, new Date())}
+                today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())}
+                onOpenTarget={openTarget}
+                changed={changed}
+                activity={activity}
+                progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
+                conversations={conversation.list}
+                onOpenApp={openApp}
+                onOpenConversation={conversation.select}
+                onOpenSchedules={() => openSettingsAt('schedules')}
+                opened={recentItems(12)}
+                onOpenRecent={launch.openRecent}
+                suggested={{ count: mail.counts.suggested, onOpen: () => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); } }}
+                {...(!movedSeen && projects.list.length > 0 ? { moved: { spaces: projects.list.length, onShow: () => chooseSpace(projects.list[0]!.id), onDismiss: seeMoved } } : {})}
+                {...(spaceInfo ? { space: {
+                  info: spaceOnHome(spaceInfo, conversation.list, new Date()),
+                  cards: <SpaceCards key={spaceInfo.id} project={spaceInfo} conversations={conversation.list}
+                    onOpenThing={(id) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); }}
+                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }} />,
+                  coming: comingUp(spaceInfo, tasks.all[spaceInfo.list ?? ''] ?? [], ahead.filter((e) => !calendar.hidden.has(e.calendar)), new Date()),
+                  more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
+                    onForget={(id) => void conversation.remove(id)}
+                    onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
+                    onNewThread={threadIn}
+                    onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
+                    onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
+                    onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
+                    onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
+                    onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
+                  onLeave: () => chooseSpace(''),
+                } } : {})}
+                pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
+                inbox={{
+                  items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
+                  onOpen: (item) => {
+                    if (item.target) openTarget(item.target);
+                    // An update due: its Tasks list, where Details posts one; a space without a list shows its Home.
+                    else if (item.project) { const p = projects.list.find((x) => x.id === item.project); if (p?.list) openTarget({ app: 'tasks', list: p.list }); else if (p) chooseSpace(p.id); }
+                    else if (item.kind === 'suggested') { setWikiPlace({ kind: 'shared' }); openApp('wiki'); }
+                    else if (item.kind === 'learned') openRemembered();
+                  },
+                  onDone: async (item) => (item.task ? tasks.complete(item.task.list, item.task.task) : true),
+                }}
+                background={{
+                  items: handoffs.done,
+                  by: (run) => { const on = botOfConversation(run.conversation, botIds); return on === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === on)?.name; },
+                  onOpen: (run) => {
+                    // An Ability's run opened in its chat: the new Ability waits there for Keep, and its row is gone, so the
+                    // job it came from counts as saved; otherwise that job's row would offer Save again meanwhile.
+                    if (run.item?.startsWith(ABILITY_ITEM) && !run.failed && !run.stopped) markSaved(run.item.slice(ABILITY_ITEM.length));
+                    // A code task's row stays: its review (Commit, Open a PR, Fix CI) goes on from there.
+                    if (!codeTaskOf(run.item)) handoffs.drop(run.conversation);
+                    conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
+                  },
+                  // Keeping an Ability's run is what saves its job: from then on, that job offers it no more.
+                  onKeep: (run) => { if (run.item?.startsWith(ABILITY_ITEM)) markSaved(run.item.slice(ABILITY_ITEM.length)); handoffs.keep(run); },
+                  // Save as Ability: Mobius writes it from the job's own steps, in a chat of its own; the new Ability
+                  // lands in the Inbox to Keep, like any change.
+                  onSaveAbility: (run) => void (async () => {
+                    // Held before anything is awaited, so a second press starts nothing; once its run is listed, that
+                    // run hides the offer until it fails, is stopped, or is kept.
+                    const listed = readRuns().some((x) => x.item === `${ABILITY_ITEM}${run.conversation}` && !x.stopped && conversation.list.find((c) => c.id === x.conversation)?.activity !== 'failed');
+                    if (savingAbility.current.has(run.conversation) || listed) return;
+                    savingAbility.current.add(run.conversation);
+                    try {
+                      const job = jobSteps(await window.mobius.agent.history(run.conversation).catch(() => []));
+                      const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
+                      if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
+                      handoffs.start(result.id, `Ability from ${run.ask}`, undefined, undefined, `${ABILITY_ITEM}${run.conversation}`);
+                      setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
+                    } finally { savingAbility.current.delete(run.conversation); }
+                  })(),
+                  onDone: (run) => handoffs.drop(run.conversation),
+                  review: codeReview,
+                }}
+                // First run: once a model answers, mail and calendar are what make its answers about the person's own day.
+                {...(settings?.configured && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
+              />
+            )}
+            state={conversation.state}
+            settings={settings}
+            coreReady={coreStatus === 'ready'}
+            onSend={sendAsked}
+            onDrive={driveTasks}
+            onStop={conversation.stop}
+            onTakeOver={conversation.takeOver}
+            onSteer={conversation.steer}
+            appCard={<>{pieceCards}{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
+            onOpenMail={(id) => { openApp('mail'); void mail.read(id); }}
+            onHandBack={handBack}
+            onAnswer={conversation.answer}
+            onReply={conversation.reply}
+            onSaveSettings={saveSettings}
+            onSetup={() => setSetup('open')}
+            focusToken={focusToken}
+            talkToken={talkToken}
+            incoming={incoming}
+            onShowTab={(tab) => { openApp('browser'); window.mobius.browser.activate(tab); }}
+            conversations={conversation.list}
+            activeConversation={conversation.id}
+            onNewConversation={() => conversation.newConversation()}
+            onSelectConversation={conversation.select}
+            onOpenSettings={(section) => (section ? openSettingsAt(section) : openSettings())}
+            onOpenAbilities={() => { closeSettings(); openApp('skills'); }}
+            onRetry={conversation.retry}
+            onEdit={conversation.edit}
+            onDetails={conversation.toolDetails}
+            effort={preferences.value.reasoningEffort}
+            onEffort={(reasoningEffort) => void preferences.set({ reasoningEffort })}
+            onModelChanged={() => void reloadSettings()}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  // What the agent's message box suggests asking about where the person is ("Ask about your mail"). With nothing
+  // particular to point at, it keeps its own "Message Mobius".
+  const asked = settingsOpen ? 'Ask about settings' : askAbout(app, !!surface.note || (inBrowser && surface.hasPage) || (inSheets && !!sheets.data) || (inPhoto && !!photos.open) || (inVideo && !!video.project) || (inCode && !!code.open));
+  // In one of the person's own agents' chats, the box names that agent instead ("Message Handy").
+  const chatBot = botOfConversation(conversation.id, botIds);
+  const chatAgent = chatBot === MAIN_BOT_ID ? undefined : bots.bots.find((b) => b.id === chatBot)?.name;
+  const askHint = chatAgent ? `Message ${chatAgent}` : asked === 'Ask Mobius' ? undefined : asked;
+  return {
+    paneContent, askHint,
+  };
+}
+
+/** What the main window has once this part has run: everything before it, and its own. */
+export type WithPaneContent = WithRequests & ReturnType<typeof paneContentOf>;
