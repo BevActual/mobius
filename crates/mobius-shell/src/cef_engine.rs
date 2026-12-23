@@ -1229,7 +1229,7 @@ mod chromium {
     /// out, Chromium puts Windows' own dark grey there, and such a page's black text cannot be read. A page drawn dark
     /// (its `color-scheme`, or a plain text file while Mobius is dark) still gets Chromium's dark behind it.
     fn web_page() -> BrowserSettings {
-        BrowserSettings { background_color: 0xFFFF_FFFF, ..Default::default() }
+        BrowserSettings { background_color: if std::env::var("MOBIUS_NO_WHITE").is_ok() { 0 } else { 0xFFFF_FFFF }, ..Default::default() }
     }
 
     /// Makes the page of a tab that is waiting for one (see `open`), starting Chromium first if it is not running yet.
