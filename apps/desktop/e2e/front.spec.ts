@@ -32,6 +32,8 @@ test('the launcher\'s own window stays while you type in it, goes when you leave
     await expect.poll(async () => (await otherWindows(mobius.app)).length).toBe(1);
     const box = (await otherWindows(mobius.app))[0]!.getByRole('combobox', { name: 'Find apps, pages and commands' });
     await expect(box).toBeVisible();
+    // The launcher fills its window, no taller: what is at its end can be reached.
+    expect(await box.evaluate((field) => Math.round(field.closest('.launcher')!.getBoundingClientRect().bottom) - window.innerHeight)).toBe(0);
     type('notes');
     await expect(box).toHaveValue('notes');
     const now = await windowsOnScreen(mobius.app);

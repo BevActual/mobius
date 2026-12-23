@@ -33,6 +33,7 @@ mod windows_front {
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, WA_INACTIVE, WM_ACTIVATE, WM_NCDESTROY,
+        WM_SHOWWINDOW,
     };
     use windows::core::w;
 
@@ -41,8 +42,8 @@ mod windows_front {
         front: AtomicBool,
     }
 
-    /// Posted by a window to itself when it is activated or stops being active: the answer is read, and told, once
-    /// Windows has finished moving the activation.
+    /// Posted by a window to itself when it is activated, stops being active, is shown or is hidden: the answer is
+    /// read, and told, once Windows has finished moving the activation.
     // SAFETY: only asks Windows for a message number of our own.
     static LOOK: LazyLock<u32> = LazyLock::new(|| unsafe { RegisterWindowMessageW(w!("Mobius::Front")) });
     /// Each watch on a window is a subclass with a number of its own (the ones in cef_engine.rs are 1 and 2).
@@ -55,8 +56,9 @@ mod windows_front {
     }
 
     fn in_front(window: HWND) -> bool {
-        // SAFETY: both only ask Windows about a window; one that is gone is not in front.
-        unsafe { GetForegroundWindow() == window && !IsIconic(window).as_bool() }
+        // Windows can leave a window that was hidden, as into the tray, as its foreground one: nobody sees it.
+        // SAFETY: these only ask Windows about a window; one that is gone is not in front.
+        unsafe { GetForegroundWindow() == window && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() }
     }
 
     pub fn is(window: &tauri::Window) -> bool {
@@ -86,6 +88,8 @@ mod windows_front {
                 if (w.0 & 0xFFFF) as u32 == WA_INACTIVE {
                     keep_keyboard(window);
                 }
+                let _ = PostMessageW(Some(window), *LOOK, WPARAM(0), LPARAM(0));
+            } else if message == WM_SHOWWINDOW {
                 let _ = PostMessageW(Some(window), *LOOK, WPARAM(0), LPARAM(0));
             } else if message == *LOOK {
                 // Held for the call: what is told may close the window, and that lets go of the watch.
