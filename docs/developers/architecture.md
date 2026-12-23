@@ -28,6 +28,9 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
   menus, and runs the updater.
 - **The interface** (`apps/desktop`) is React 19 + TypeScript + Vite. It calls the shell through one bridge,
   `window.mobius`, whose types come from `packages/shared`.
+  `App.tsx` draws the window; what it holds is in `src/window/`, one file for each part (panes, work tabs, side panels,
+  shortcuts, menus, opening things). Each part takes what the parts before it returned, in the order `App` calls them. A
+  part that needs something made after it reads it when it runs, from `later` (`window/later.ts`).
 - **The host** (`crates/mobius-host`) sits between the two. It validates every request from the window, runs the
   services that need the operating system, and supervises the core: starts it, restarts it within a budget, and passes
   calls and notifications both ways.
