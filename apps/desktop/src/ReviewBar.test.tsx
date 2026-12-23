@@ -17,6 +17,14 @@ describe('the review buttons', () => {
   });
 });
 
+describe('Edit beside Keep and Discard', () => {
+  it('comes first and quiet where what Mobius made opens to be changed, and is left out elsewhere', () => {
+    const html = renderToStaticMarkup(<TryAnotherContext.Provider value={noop}><ReviewActions onEdit={noop} onKeep={noop} onDiscard={noop} /></TryAnotherContext.Provider>);
+    expect([...html.matchAll(/>([A-Z][a-z ]+)</g)].map((m) => m[1])).toEqual(['Edit', 'Discard', 'Try another', 'Keep']);
+    expect(renderToStaticMarkup(<ReviewActions onKeep={noop} onDiscard={noop} />)).not.toContain('Edit');
+  });
+});
+
 describe('the floating change bar', () => {
   it('puts the mark and who first, then Why, Discard, Try another and Keep last, on one bar', () => {
     const html = renderToStaticMarkup(

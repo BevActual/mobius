@@ -186,6 +186,20 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await expect(page()).toContainText('We need a few days away, together, to plan next year.');
 });
 
+test('a table row Mobius filled in is marked in its table, with no empty row struck out', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Rota.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Rota.md'), '# Rota\n\n| Day | Who |\n| --- | --- |\n| Monday | Dana |\n|  |  |\n');
+  await start([callsTool('files-edit', { path: 'docs/Work/Rota.md', old: '|  |  |', new: '| Tuesday | Sam |' }), says(['Filled it in.'])]);
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Rota', exact: true }).click();
+  await expect(page()).toContainText('Monday');
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Sam has Tuesday');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(page().locator('.doc-change-new')).toContainText('Tuesday');
+  await expect(page().locator('.doc-change-old')).toHaveCount(0);
+  await expect(page().locator('.doc-change').getByRole('button', { name: 'Edit this change' })).toBeVisible();
+});
+
 test('a change Mobius makes to the open document is marked as it lands, and its Keep comes when the turn ends', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

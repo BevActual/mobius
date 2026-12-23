@@ -20,7 +20,8 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
+import { useLanded } from './landed';
+import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
@@ -1363,12 +1364,23 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // Worked out again each time Mobius's change reads the page again, so its changes show as each call lands (and a
   // last one read just after the turn ends is not missed). Kept or put back one by one, they are left as they are.
   const reckoned = useRef(-1);
+  const landed = useLanded(docs);
+  // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
+  // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
+  useEffect(() => {
+    if (busy || !diff || before === null || reckoned.current !== docs.reloads) return;
+    const next = carryEdits(diff, docs.text);
+    if (next.length === diff.length && next.every((l, i) => l === diff[i])) return;
+    if (!next.some((l) => l.kind !== 'same')) { void keepAll(); return; }
+    setBefore(beforeOf(next));
+    setDiff(next);
+  }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
     return readBefore(review.conversation, `docs/${path}`, (text) => {
-      setBefore(text);
-      const d = compare(text, docs.text);
+      const { was, lines: d } = text === null ? { was: null, lines: compare(null, docs.text) } : landed(text);
+      setBefore(was);
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
     });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1416,7 +1428,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `docs/${path}` : undefined);
   const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
   const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
-  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
+  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow, diff);
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.

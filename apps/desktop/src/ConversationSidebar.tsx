@@ -15,6 +15,7 @@ import { Turns } from './Rewind';
 import { botFromConversation } from './bot-view';
 import { SideNew } from './SideNew';
 import { AppSidebar, DotCharacter, SidebarRow, SidebarSearch, SidebarSection, type CharacterState } from './ui';
+import { discardFiles } from './discard-file';
 import './conversation-sidebar.css';
 
 interface Props {
@@ -277,7 +278,8 @@ export function ChangesWaiting({ conversations, onSelect, onRows, glyph }: {
   }, [ids, tick]);
   if (rows.length === 0) return null;
   const discard = async (id: string, files: string[], turn: string | null) => {
-    for (const path of files) await window.mobius.changes?.undoFile(id, path).catch(() => undefined);
+    // Refused (one changed again since): the row stays, as its changes do.
+    if (!await discardFiles(id, files)) { window.dispatchEvent(new CustomEvent(KEPT_EVENT)); return; }
     // The row goes at once (reading the turns again is slow on some computers). The core still lists a turn after it
     // is put back: settle it, and everything showing it reads it again.
     setRows((cur) => cur.filter((r) => r.conversation.id !== id));

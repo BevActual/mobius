@@ -54,7 +54,7 @@ export function useLearnedMemory(): MemoryItem[] {
   return learned;
 }
 
-/** Suggested changes to this wiki: changes offered by people, your own wiki and Mobius, each Decline / Edit first / Keep, then Undo. */
+/** Suggested changes to this wiki: changes offered by people, your own wiki and Mobius, each Edit / Decline / Keep, then Undo. */
 export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
   const api = window.mobius.wiki;
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -108,8 +108,8 @@ export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
                     <span className="wiki-line-text">{c.text}</span>
                   </span>
                   <span className="wiki-line-actions" data-always>
+                    <button type="button" className="review-btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit</button>
                     <button type="button" className="review-btn" onClick={() => void decline(c)}>Decline</button>
-                    <button type="button" className="review-btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit first</button>
                     <button type="button" className="review-btn" data-kind="keep" onClick={() => void keep(c)}>Keep</button>
                   </span>
                 </>

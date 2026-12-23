@@ -2028,9 +2028,14 @@ impl Calendar {
         Ok(item)
     }
 
-    /// The person chose Add: the suggestion becomes an event in its calendar.
-    pub fn accept(&self, id: &str) -> Res<Value> {
-        let item = self.read_suggestions().into_iter().find(|s| s["id"] == id).ok_or("that suggestion is gone")?;
+    /// The person chose Keep: the suggestion becomes an event in its calendar, with what they changed first (`edited`).
+    pub fn accept(&self, id: &str, edited: Option<&Value>) -> Res<Value> {
+        let mut item = self.read_suggestions().into_iter().find(|s| s["id"] == id).ok_or("that suggestion is gone")?;
+        for key in ["title", "start", "end", "location", "notes"] {
+            if let Some(text) = edited.and_then(|e| e.get(key)).filter(|v| v.is_string()) {
+                item[key] = text.clone();
+            }
+        }
         let calendar = item["calendar"].as_str().unwrap_or(DEFAULT_CALENDAR).to_owned();
         let added = self.add(&calendar, &Draft::from_json(&item))?;
         self.take_suggestion(id)?;
@@ -2524,14 +2529,14 @@ mod tests {
         assert!(c.suggest("Nope", &draft("x", "2026-11-12", None), "why").is_err());
         assert_eq!(c.suggestions().as_array().unwrap().len(), 2);
 
-        let added = c.accept(s["id"].as_str().unwrap()).unwrap();
-        assert_eq!(added["title"], "Prep slides");
-        assert_eq!(c.accept(trip["id"].as_str().unwrap()).unwrap()["end"], "2026-11-15");
+        let added = c.accept(s["id"].as_str().unwrap(), Some(&json!({ "title": "Prep the slides", "start": "2026-11-12T11:00", "end": "2026-11-12T12:30", "calendar": "Nope" }))).unwrap();
+        assert_eq!((added["title"].as_str(), added["start"].as_str(), added["end"].as_str()), (Some("Prep the slides"), Some("2026-11-12T11:00"), Some("2026-11-12T12:30")), "as the person changed it");
+        assert_eq!(c.accept(trip["id"].as_str().unwrap(), None).unwrap()["end"], "2026-11-15");
         assert_eq!(c.events("2026-11-12", "2026-11-14").unwrap().as_array().unwrap().len(), 2);
         let again = c.suggest("Calendar", &draft("Gym", "2026-11-12T18:00", None), "You said twice a week.").unwrap();
         c.decline(again["id"].as_str().unwrap()).unwrap();
         assert_eq!(c.suggestions(), json!([]));
-        assert!(c.accept(again["id"].as_str().unwrap()).is_err());
+        assert!(c.accept(again["id"].as_str().unwrap(), None).is_err());
     }
 
     #[test]

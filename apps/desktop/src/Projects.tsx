@@ -373,10 +373,12 @@ function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectI
   }, [page]);
   useEffect(() => { void load(); }, [load, incoming.waiting.length]);
   useEffect(() => window.mobius.wiki?.onChanged(() => void load()), [load]);
-  const act = async (c: WikiChange, keep: boolean) => {
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const act = async (c: WikiChange, keep: boolean, text?: string) => {
     const api = window.mobius.wiki;
-    const r = await (keep ? api?.keepChange?.(c.id) : api?.declineChange?.(c.id))?.catch(() => null);
+    const r = await (keep ? api?.keepChange?.(c.id, text) : api?.declineChange?.(c.id))?.catch(() => null);
     setProblem(r && r.ok ? null : r && !r.ok ? r.message : 'That could not be done.');
+    if (r?.ok) setEditing(null);
     await incoming.load();
     await load();
   };
@@ -388,11 +390,20 @@ function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectI
         {(lines ?? []).map((l, i) => <li key={`${i}-${l}`} className="proj-row proj-fact"><span className="proj-row-title">{l}</span></li>)}
         {proposed.map((c) => (
           <li key={c.id} className="proj-row proj-fact" data-proposed aria-label={`${c.text}, proposed by ${c.from}`}>
+            {editing?.id === c.id ? (
+              <form className="proj-fact-edit" onSubmit={(e) => { e.preventDefault(); void act(c, true, editing.text); }}>
+                <input autoFocus aria-label="Edit the line" value={editing.text} onChange={(e) => setEditing({ id: c.id, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }} />
+                <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
+                <button type="submit" className="btn primary" disabled={!editing.text.trim()}>Keep</button>
+              </form>
+            ) : <>
             <span className="proj-row-text"><span className="proj-row-title">{c.text}</span><span className="proj-row-sub">Proposed by {c.from}</span></span>
             <span className="proj-row-actions">
+              <button type="button" className="btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit</button>
               <button type="button" className="btn" onClick={() => void act(c, false)}>Discard</button>
               <button type="button" className="btn primary" onClick={() => void act(c, true)}>Keep</button>
             </span>
+            </>}
           </li>
         ))}
       </ul>

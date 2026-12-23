@@ -7,6 +7,7 @@ import { openWebLink } from './web-link';
 import { newItemIn, startPage } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
+import { useLanded } from './landed';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from './ui';
@@ -37,7 +38,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 import { onCommand } from './commands';
 import { liveTitle } from './notes-state';
 import { saveToPdfs } from './save-pdf';
-import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
+import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock } from './note-insert';
 import { markdownOf } from './editor-markdown';
@@ -963,20 +964,31 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     const rest = compare(before, next);
     setDiff(rest.some((line) => line.kind !== 'same') ? rest : null);
   };
+  const landed = useLanded(notes);
   // While the turn runs they are worked out again each time Mobius's change reloads the page.
   useEffect(() => {
     if (!review || kept || !path || (changes && !working)) return undefined;
     return readBefore(review.conversation, `notes/${path}`, (text) => {
       // A page the turn made has nothing to compare with: it keeps the bar above it.
       if (text === null) return;
-      setWas(text);
-      const d = diffLines(text, notes.text);
+      const { was: before, lines: d } = landed(text);
+      setWas(before);
       if (d.some((l) => l.kind !== 'same')) setChanges(d);
     });
   }, [review?.conversation, kept, path, working ? notes.page?.base : null]); // eslint-disable-line react-hooks/exhaustive-deps
   // After the turn, the page read again (a step of it put back by its Undo) is compared again with the page before it:
   // what was put back stops showing as Mobius's, and with nothing left the review goes.
   const reckoned = useRef(notes.reloads);
+  // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
+  // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
+  useEffect(() => {
+    if (working || !changes || was === null || reckoned.current !== notes.reloads) return;
+    const next = carryEdits(changes, notes.text);
+    if (next.length === changes.length && next.every((l, i) => l === changes[i])) return;
+    if (!next.some((l) => l.kind !== 'same')) { void keepChanges(); return; }
+    setWas(beforeOf(next));
+    setChanges(next);
+  }, [notes.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (reckoned.current === notes.reloads) return;
     reckoned.current = notes.reloads;
@@ -1009,7 +1021,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `notes/${path}` : undefined);
   const said = useTurnSaid(review && !kept && !working ? review.conversation : null);
   const changesKey = showingChanges && changes && was !== null ? `${path}:${was.length}:${changes.length}:${changes.map((l) => l.kind[0]).join('')}:${working ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
-  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
+  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow, changes);
   // Markdown as this editor would draw it, for the words a change took out.
   const renderMarkdown = (markdown: string): string | null => {
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;

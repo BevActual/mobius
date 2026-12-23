@@ -92,7 +92,7 @@ Agents and Activity. Open it by typing "Changes" or "Review" in the launcher (Ct
   put back from here.
 
 What waits for your answer is in [Activity](#activity). Changes themselves are kept or discarded in their apps; see
-[Keep, Discard, Try another](../guide/working-with-mobius.md#keep-discard-try-another).
+[Edit, Keep, Discard, Try another](../guide/working-with-mobius.md#edit-keep-discard-try-another).
 
 ## Store
 

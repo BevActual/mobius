@@ -60,7 +60,7 @@ export function calendarCalls(): CalendarBridge {
       remove: (calendar, id, occurrence, scope) => call('calendar', 'remove', [calendar, id, occurrence ?? null, scope ?? null], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       sources: () => call('calendar', 'sources', [], () => []),
       suggestions: () => call('calendar', 'suggestions', [], () => []),
-      accept: (id) => call('calendar', 'accept', [id], () => ({ ok: false as const, message: 'Calendar is not available.' })),
+      accept: (id, edited) => call('calendar', 'accept', edited ? [id, edited] : [id], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       decline: (id) => call('calendar', 'decline', [id], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       accounts: () => call('calendar', 'accounts', [], () => []),
       subscribe: (name, link) => call('calendar', 'subscribe', [name, link], () => ({ ok: false as const, message: 'Calendar is not available.' })),

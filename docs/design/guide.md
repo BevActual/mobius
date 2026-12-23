@@ -268,6 +268,12 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   Keep and Discard for all of it are under the answer too, since the box can lie over the change's own.
 - **What Mobius changed has a colored edge and one light tint**, with Keep and Discard: in a page, in a reply it wrote, in
   a list. Nothing else has that edge. The side panel is for longer talks.
+- **What Mobius made can be changed before it is kept.** The order is the same everywhere: Edit, Discard, Try another,
+  Keep. Edit is quiet and Keep is the only filled one. Edit opens the thing where it is shown, with the cursor in it;
+  there is no separate edit mode, and Keep keeps the person's version. What was typed stays if a pop-up is closed, except
+  in a one-line row, which has Cancel. Where the change is already in the work (a cell, a task), typing over it is the
+  edit and there is no button. Discard never takes away what the person typed outside the change, and where there is an
+  Undo it brings back their version.
 - **The message box on Home** keeps +, Show me first, talk, the microphone and Send. The rest is under +.
 
 ### Comments
@@ -560,8 +566,8 @@ moved on to [the new look](#the-new-look).
   Live bar changes that in one press.
 - **Results are real objects** (the task, the event, the draft), with Keep all or Discard per turn. Questions and
   approvals are buttons.
-- **A change Mobius made stays dashed where it happens**, with one floating **Why · Discard · Try another · Keep** bar
-  near it and the request in one line under it. Keep is in ink and is the primary action. No banners across the top
+- **A change Mobius made stays dashed where it happens**, with one floating **Why · Edit · Discard · Try another · Keep**
+  bar near it and the request in one line under it. Keep is in ink and is the primary action. No banners across the top
   and no second copy of the proposal elsewhere.
 - **The composer** has four controls: the plus button, Mode (Agent, Ask, Plan and the app's own), Permission (Ask each
   time, Review changes, Apply changes, Auto) and the model. What Mobius asks about each time, and what Auto and Run
@@ -676,8 +682,10 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
+| 23 Dec 2026 | What Mobius made can be edited before it is kept (Andrew: "we have keep and discard but edit would actually be useful as well") | Keep or Discard; Edit in two places, each named its own way | A suggestion that is nearly right is changed, not thrown away |
 | 23 Dec 2026 | Every command is in sentence case | Title Case in menus, sentence case on buttons | The same tool stood in both, so its name was written two ways; nine labels in ten already had this one |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |

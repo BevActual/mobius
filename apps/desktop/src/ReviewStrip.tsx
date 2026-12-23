@@ -429,16 +429,25 @@ export function countOf(entries: readonly { count: number; unit: string }[]): st
   return [...by].map(([unit, n]) => `${n} ${n === 1 ? unit : unit === 'draft reply' ? 'draft replies' : `${unit}s`}`).join(', ');
 }
 
+/** Why files changed again after the turn were not put back. */
+export const stayed = (stay: number, asked: number): string =>
+  asked === 1 ? 'This changed again after that turn. Putting it back would lose those changes too.'
+    : stay === asked ? 'These changed again after that turn. Putting them back would lose those changes too.'
+      : `${stay} of ${asked} files changed again after that turn, so ${stay === 1 ? 'it stays as it is' : 'they stay as they are'}. The rest went back.`;
+
 /**
  * Puts these files of the conversation's last turn back, all at once (one checkpoint, not one per file: a tidy of a
  * hundred files took most of a minute). All of the turn's files also moves back the archives and folders its moves
  * left behind. One by one where the bridge cannot do it at once.
  */
-export async function undoAt(conversation: string, paths: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function undoAt(conversation: string, paths: readonly string[]): Promise<{ ok: true } | { ok: false; error: string; /** Some went back, and some stay. */ partly?: boolean }> {
   const failed = { ok: false as const, error: 'That could not be undone.' };
   if (window.mobius.changes.undoFiles) {
     const result = await window.mobius.changes.undoFiles(conversation, paths).catch(() => failed);
-    return result.ok ? { ok: true } : { ok: false, error: result.error };
+    if (!result.ok) return { ok: false, error: result.error };
+    // Changed again since the turn: left as they are, and said, so a Discard never looks done while a change stays.
+    const stay = 'kept' in result ? result.kept ?? [] : [];
+    return stay.length === 0 ? { ok: true } : { ok: false, error: stayed(stay.length, paths.length), partly: stay.length < paths.length };
   }
   for (const path of paths) {
     const result = await window.mobius.changes.undoFile(conversation, path).catch(() => failed);
