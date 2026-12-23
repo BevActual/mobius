@@ -39,6 +39,7 @@
 [data-app="money"] { --app-tile: var(--app-money); }
 [data-app="notebook"] { --app-tile: var(--app-notebook); }
 [data-app="passwords"] { --app-tile: var(--app-passwords); }
+[data-app="recorder"] { --app-tile: var(--app-recorder); }
 [data-app="rooms"] { --app-tile: var(--app-rooms); }
 [data-app="type"] { --app-tile: var(--app-type); }
 [data-app="views"] { --app-tile: var(--app-views); }

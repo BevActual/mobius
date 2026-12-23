@@ -1,5 +1,5 @@
 import type { AppId } from './apps';
-import type { BookmarkEntry, ConversationInfo, HistoryEntry, MailMessage, NoteHit, Notebook, TaskItem, WorkbookInfo } from '@mobius/shared';
+import type { BookmarkEntry, ConversationInfo, HistoryEntry, MailMessage, NoteHit, Notebook, Recording, TaskItem, WorkbookInfo } from '@mobius/shared';
 
 /** Everything Mobius keeps, found in one place: conversations, notes, documents and decks, sheets, mail, tasks and pages. */
 export type HubKind = 'conversation' | 'note' | 'doc' | 'sheet' | 'made' | 'mail' | 'task' | 'page';
@@ -31,6 +31,7 @@ export type HubTarget =
   | { app: 'studio'; path: string; title: string }
   | { app: 'photo'; path: string }
   | { app: 'video'; project: string }
+  | { app: 'recorder'; name: string }
   | { app: 'code'; project: string }
   | { app: 'browser'; url: string }
   /** The calendar, at a day when given (YYYY-MM-DD), with an event on that day open when its id is given. */
@@ -76,6 +77,8 @@ export interface HubSources {
   songFolders?: Notebook[];
   albums?: { name: string; photos: { path: string; name: string; modified: number }[] }[];
   videoProjects?: string[];
+  /** Found by name and by what was said in it. */
+  recordings?: readonly Recording[];
   codeProjects?: { name: string; modified: number }[];
   /** Mail matching the query (or the latest). */
   mail?: MailMessage[];
@@ -138,6 +141,7 @@ export function hubResults(sources: HubSources, query: string, filter: HubFilter
     }
     for (const a of sources.albums ?? []) for (const p of a.photos) add({ key: `photo:${p.path}`, kind: 'made', title: p.name, where: `Photo › ${a.name}`, when: p.modified, target: { app: 'photo', path: p.path } }, `${p.name} ${a.name}`);
     for (const v of sources.videoProjects ?? []) add({ key: `video:${v}`, kind: 'made', title: v, where: 'Video', when: null, target: { app: 'video', project: v } }, v);
+    for (const r of sources.recordings ?? []) add({ key: `recorder:${r.name}`, kind: 'made', title: r.name, where: 'Recorder', when: Date.parse(r.about.at ?? '') || null, target: { app: 'recorder', name: r.name } }, `${r.name} ${(r.about.said ?? []).map((s) => s.text).join(' ')}`);
     for (const d of sources.databases ?? []) add({ key: `database:${d.name}`, kind: 'made', title: d.name, where: 'Database', when: d.modified, target: { app: 'database', name: d.name } }, d.name);
     for (const c of sources.codeProjects ?? []) add({ key: `code:${c.name}`, kind: 'made', title: c.name, where: 'Code', when: c.modified, target: { app: 'code', project: c.name } }, c.name);
   }

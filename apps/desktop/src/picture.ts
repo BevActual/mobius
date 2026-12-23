@@ -48,6 +48,8 @@ export async function pictureOfWindow(): Promise<{ ok: true; picture: string } |
   if (!media?.getDisplayMedia) return { ok: false, error: 'Showing a window is not available here.' };
   let stream: MediaStream;
   try {
+    // The window may be captured only for a moment after the person asked (recorder.rs).
+    await window.mobius.recording?.allow();
     stream = await media.getDisplayMedia({ video: true, audio: false });
   } catch {
     return { ok: false, error: 'No window was shared.' };

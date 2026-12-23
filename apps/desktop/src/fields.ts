@@ -48,7 +48,7 @@ export const FIELDS: readonly Field[] = [
   },
   {
     id: 'makers', name: 'Film makers and musicians', line: 'Cut a film, write a song, and finish both.',
-    main: [['video', 'Cutting, titles and animation on a timeline.'], ['studio', 'Songs and scores: tracks, piano roll and mixer.']],
+    main: [['video', 'Cutting, titles and animation on a timeline.'], ['studio', 'Songs and scores: tracks, piano roll and mixer.'], ['recorder', 'Your screen, camera or voice, and screenshots you mark up.']],
     beside: [['photo', 'Stills and thumbnails.'], ['scene', '3D shots and titles.'], ['docs', 'Scripts and shot lists.'], ['media', 'Your films and music, played.']],
   },
   {

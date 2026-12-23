@@ -33,7 +33,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Skill' | 'File'; name: string } {
+function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Library' | 'Typeface' | 'Deck' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Recording' | 'Skill' | 'File'; name: string } {
   const strip = (p: string) => p.replace(/\.md$/i, '');
   if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
   if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
@@ -53,6 +53,7 @@ function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | '
   if (path.startsWith('pdf/')) return { kind: 'PDF', name: path.slice('pdf/'.length).replace(/\.pdf$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('type/')) return { kind: 'Typeface', name: path.slice('type/'.length).replace(/\.json$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('cards/')) return { kind: 'Deck', name: path.slice('cards/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
+  if (path.startsWith('recordings/')) return { kind: 'Recording', name: path.slice('recordings/'.length).split('/')[0]! };
   if (path.startsWith('media/')) return { kind: 'Library', name: 'Media' };
   if (path.startsWith('forms/')) return { kind: 'Form', name: path.slice('forms/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('money/')) return { kind: 'Book', name: path.slice('money/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
@@ -117,7 +118,7 @@ export const keepTurn = (id: string, scope: KeepScope = 'all') => {
 };
 /** The apps a list of changed files belongs to, by name, in the order they first appear: "Tasks, Calendar, Sheets". */
 export function appsOf(paths: readonly string[]): string[] {
-  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Skill: 'Store', File: 'Files' };
+  const NAMES: Record<string, string> = { Note: 'Notes', Doc: 'Docs', Deck: 'Slides', Sheet: 'Sheets', Tasks: 'Tasks', Calendar: 'Calendar', Code: 'Code', Design: 'Design', Board: 'Whiteboard', Report: 'Research', Article: 'Reader', Database: 'Database', Photo: 'Photo', Song: 'Music', Cut: 'Video', Recording: 'Recorder', Skill: 'Store', File: 'Files' };
   const out: string[] = [];
   for (const p of paths) { const name = NAMES[describeChange(p).kind] ?? 'Files'; if (!out.includes(name)) out.push(name); }
   return out;
@@ -412,7 +413,7 @@ export function WaitingRow({ icon, name, state, title, onOpen }: { icon: ReactNo
 }
 
 /** The rail's icon for each app the summary names. */
-const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
+const APP_IDS: Record<string, string> = { Notes: 'notes', Docs: 'docs', Slides: 'slides', Sheets: 'sheets', Tasks: 'tasks', Calendar: 'calendar', Code: 'code', Design: 'design', Whiteboard: 'board', Research: 'research', Reader: 'reader', Database: 'database', Photo: 'photo', Music: 'studio', Video: 'video', Recorder: 'recorder', Abilities: 'skills', Store: 'skills', Files: 'files', Mail: 'mail' };
 
 interface SummaryEntry { key: string; app: string; name: string; count: number; unit: string; title: string; target: HubTarget | null; undo: () => void }
 

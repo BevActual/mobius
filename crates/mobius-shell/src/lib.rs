@@ -25,6 +25,9 @@ mod default_browser;
 mod front;
 mod launcher;
 mod live_float;
+mod recorder;
+#[cfg(windows)]
+mod recorder_watch;
 mod menu;
 mod profiles;
 mod updater;
@@ -619,6 +622,15 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     if namespace == "liveBar" {
         return live_float::call(&app, &method, &args);
     }
+    // Recorder: the screen's side of it. What is recorded is kept by the host (`recorder` calls not named here).
+    if namespace == "recording" {
+        // Only the main window records; the bar's own window may only read what it shows and say what was pressed.
+        let bar = label == recorder::LABEL;
+        if bar != matches!(method.as_str(), "last" | "act") || !(bar || label == "main") {
+            return Err(serde_json::json!({ "kind": "not_available", "message": "Not a call for this window." }));
+        }
+        return tauri::async_runtime::spawn_blocking(move || recorder::call(&app, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+    }
     if namespace == "clipboard" {
         return clipboard::call(&app, &method, &args);
     }
@@ -1049,6 +1061,10 @@ pub fn run() {
                 // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
                 if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_window(launcher::LABEL) {
                     let _ = launcher.close();
+                }
+                // And Recorder's bar, with its listening to the mouse.
+                if let WindowEvent::Destroyed = event {
+                    recorder::over(&mini_handle);
                 }
                 // And the Live bar's window.
                 if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_window(live_float::LABEL) {

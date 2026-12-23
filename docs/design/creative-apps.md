@@ -6,7 +6,7 @@ it competes against, and what should be built into the apps Mobius already has i
 build into each existing app, then keeps the candidate new apps for later.
 
 > Since then he approved Part 2's apps (3, 8 and 9 December) and they are built: see [New apps](new-apps.md),
-> [Paint](paint.md), [Publish](publish.md), [Motion](motion.md) and [CAD](model.md). No further new apps are planned.
+> [Paint](paint.md), [Publish](publish.md), [Motion](motion.md) and [CAD](model.md). Since then the list may change again: [Recorder](recorder.md) was added in December 2026.
 
 ## How each idea is judged
 
