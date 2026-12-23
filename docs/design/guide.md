@@ -157,6 +157,10 @@ the rules here replace "two rows" and "Toolbars and tabs". Every other app is st
 whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
 the list above in the same change.
 
+Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
+It is neutral grey, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
+comments and panels of the app underneath wait until it closes.
+
 ### Where each thing goes
 
 There is no More button. A tool has one home, and it is beside what it changes:
@@ -595,6 +599,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
+| 22 Dec 2026 | Settings opens under the same one-row bar as the app it is opened from | Two rows of its own, whatever the app had | Opening Settings changed the whole frame of the window |
 | 22 Dec 2026 | The new look's left panel runs to the edge; open work is a row of app icons | A box on the frame; a list of names over the app's list | Two lists squeezed each other |
 | 22 Dec 2026 | Home, Docs, Mail, Files and Messages have one row and an Ask box; Docs has comments beside their words | Two rows, the side panel, a list of comments | Fewer things on screen, and each one where it is needed |
 | 22 Dec 2026 | The chosen tool is ink on grey in every app | Inverted black in Design, a grey circle in Canvas | One look for "chosen" |
