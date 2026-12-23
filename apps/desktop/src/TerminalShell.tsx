@@ -34,10 +34,13 @@ export function ShellPage({ cwd, focusToken, modes }: { cwd: string; focusToken?
   const [problem, setProblem] = useState<string | null>(null);
   const [finding, setFinding] = useState<string | null>(null);
   const opening = useRef(false);
+  const asked = useRef(0);
 
   const refresh = useCallback(async () => {
+    const mine = ++asked.current;
     const list = (await api?.sessions?.()) ?? [];
-    setSessions(list);
+    // A shell ending and its tab being closed ask at the same moment: an older answer that comes last is not drawn.
+    if (mine === asked.current) setSessions(list);
     return list;
   }, [api]);
 
