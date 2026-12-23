@@ -207,7 +207,7 @@ fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<()> {
     let ahead = (wanted + 7 - at(today)) % 7;
     let first = today + Duration::days(if ahead == 0 { 7 } else { ahead as i64 });
     let is = NAMES.get(at(day)).copied().unwrap_or_default();
-    Err(format!("{day} is a {is}, not a {name}: the coming ones are {first} and {}. Try again with the right date; if the person gave the date itself, leave weekday out", first + Duration::days(7)))
+    Err(format!("{day} is a {is}, not a {name}: the coming ones are {first} and {}. Try again with the right date; if the person gave this date themselves, give its own weekday", first + Duration::days(7)))
 }
 
 /// The events of a list whose title holds every one of these words; those holding any of them, when none holds them all.
