@@ -66,7 +66,7 @@ Panels on the frame turns the gaps off for more room.
 +---------+------------------------------------------+------+--------+
 ```
 
-The top bar is changing from two rows to one, an app at a time: Home, Docs, Mail, Files and Messages have
+The top bar is changing from two rows to one, an app at a time: most apps have
 [the new look](#the-new-look) and its one row. The drawing above and the two rows below are for the apps still on tabs.
 
 - **Title row:** the app icon (the open app's icon, a dot while something waits anywhere; it opens the command
@@ -133,6 +133,9 @@ People move between pieces of work, not between apps, so what is open is one lis
 - **A row with a dashed edge and a dot** holds a change of Mobius's that waits for you.
 - **A space** is a named set of things with its own tabs, chats and rules for Mobius. "Everything" shows all of it. A
   space never hides work: search looks everywhere and says which space a result is in.
+- **Home in a space is its front page**: its name and how far it is, *Carry on* (what it holds, as cards that show what is
+  inside), *Needs you* beside *Coming up*, then links, threads and memory. Only what is the space's own is there; how much
+  waits elsewhere is said beside Show everything.
 
 ## The suite
 
@@ -140,6 +143,20 @@ Wherever apps are listed they are in three families, in this order: **Every day*
 Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Board, Money) and **Studio**
 (Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
 become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
+
+### Apps that live in another
+
+Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database. The rule is one sentence:
+**the thing keeps its own screen and tools; only the list and the app it stands in change.**
+
+- **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
+  deck are together. Each row has its kind's gray icon and says what it is. Search, New (the arrow beside it) and the
+  Trash cover every kind (`guest-pages.ts`).
+- **One app.** Its icon, color and name at the left are the bigger app's. The line under the name says the folder and
+  the kind ("Spanish · Study cards").
+- **Nothing is lost.** The old name still opens it from Ctrl+K, its links and files don't move, and what had a place of
+  its own (Knowledge's graph, recent changes) goes in the menu of its folder.
+- **What is about the person is in Settings**, not in an app: What Mobius remembers.
 
 ## Layout by the kind of work
 
@@ -159,10 +176,10 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Home, Docs, Mail, Files, Messages and the Browser with its Reader have it, on from the start.** View › New look turns it off. For these apps
-the rules here replace "two rows" and "Toolbars and tabs". Every other app is still on tabs, and split view shows two rows
-whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); add it to
-the list above in the same change.
+good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board and the
+Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
+tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
+it off the list above in the same change.
 
 Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
 It is neutral gray, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
@@ -255,13 +272,15 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **The bar has no band and no line.** Its tools float in a few rounded groups, and what scrolls up under them fades away.
 - **One recipe** (`--glass`, `--glass-blur` and `--lit-edge` in `new-look.css`; `--float-bg` and `--float-blur` for
   menus): see-through enough to carry the color beneath, blurred enough to read on, lit along its top edge. An app's own
-  controls that stand over a picture, a film or a scene wear `.glass-over`. Where what lies under the bar is dark, the app's view says `data-under="dark"` and the bar's glass
-  turns dark with light icons.
+  controls that stand over a picture, a film or a scene wear `.glass-over`. On a canvas, what is chosen has its choices
+  in one glass capsule beside it, and a tool in hand has its own at the bottom middle.
+  Where what lies under the bar is dark, the app's view says `data-under="dark"` and the bar's glass turns dark with
+  light icons.
 - **Rounder than what is docked.** Groups in the bar are capsules; menus and pop-ups have `--radius-float`, and their rows
   sit inside that corner evenly.
 - **It turns solid** for anyone who asks for less transparency or more contrast, and where there is no graphics card. A web page is drawn by the system over
   the window, so nothing over it can be glass, and in the Browser the page starts under the bar.
-- **Color is for finding things**: the left panel's tint, icons, folders, faces, what is picked. Never behind text you
+- **Color is for finding things**: icons, folders, faces, what is picked. Never behind text you
   read for long. Text on a tint keeps 4.5:1.
 - **Say a thing once.** A name in the bar isn't also a heading in the panel, and a button isn't in two places on screen.
 
@@ -623,6 +642,8 @@ Newest first. The full older pages are in [the archive](../archive/).
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
+| 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
+| 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |
 | 22 Dec 2026 | Apps are in three families: Every day, Work, Studio | Browse and find, Write and plan, Create | Named for when they are used, so each has one obvious place |

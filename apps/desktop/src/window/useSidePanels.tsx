@@ -1,11 +1,10 @@
 // The main window, part 12: each app's own list at the side, and the pieces of other apps beside the work.
 import { type ReactNode, useRef, useMemo, useState, useEffect } from 'react';
 import { botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
-import type { AppId } from '../apps';
+import { type AppId, homeApp } from '../apps';
 import { ConversationSidebar } from '../ConversationSidebar';
 import { ActivitySidebar } from '../ActivityApp';
 import { CommentsGroup } from '../Comments';
-import { NotesSidebar } from '../NotesSidebar';
 import { TasksSidebar, TasksListPiece } from '../Tasks';
 import { CalendarSidebar, CalendarDayPiece } from '../Calendar';
 import { NotePiece } from '../NotePiece';
@@ -16,7 +15,7 @@ import { MailSidebar, MailThreadPiece } from '../Mail';
 import { MessagesSidebar } from '../Messages';
 import { SlidesSidebar } from '../Slides';
 import { CodeSidebar } from '../Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, PublishSidebar, MotionSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, NotebookSidebar, MediaSidebar, PasswordsSidebar, CardsSidebar, TypeSidebar, PdfSidebar, FormsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, MotionSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, NotebookSidebar, MediaSidebar, PasswordsSidebar, TypeSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../Views';
 import { ResearchSidebar } from '../Research';
 import { feeds as readerFeeds, FeedsSection } from '../ReaderFeeds';
@@ -27,13 +26,13 @@ import { ReviewSidebar } from '../Review';
 import { BrowserSidebar } from '../Browser';
 import { ExtensionsSidebar } from '../Extensions';
 import { FilesSidebar, FilePiece } from '../Files';
-import { WikiSidebar } from '../Wiki';
+import { NotesList } from '../NotesList';
 import { EDGE_W } from '../dock-fit';
 import { ContactsSidebar } from '../ContactsApp';
 import { SidebarHead } from '../SidebarHead';
 import { PieceResults } from '../PieceResult';
 import { type PanelSpec, PanelLayout } from '../ui';
-import { NO_PANELS, LIST_HANDED } from './parts';
+import { sideIcon, NO_PANELS, LIST_HANDED } from './parts';
 import type { WithShortcuts } from './useShortcuts';
 import type { Later } from './later';
 
@@ -41,13 +40,13 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const {
     reading, browser, newTab, surface, openRight, setFocusToken, downloads, pinnedPages, active, inReader, openApp,
     setNotice, workBeside, newLook, inActivity, activityFeed, conversation, inChanges, review, bots, archive, sideMode,
-    setSideMode, agentView, setAgentView, botIds, listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files,
-    mail, chat, docs, calendar, createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos,
-    paint, terminal, databases, inViews, views, viewMarks, wiki, wikiPlace, setWikiPlace, wikiIncoming, research,
-    boards, publish, motion, cad, scenes, homes, nbooks, media, pw, decks, faces, pdfs, contacts, formsList, books,
-    code, shows, setChatOpen, sheets, designs, slides, inAgents, createInList, favourites, appearance, openComments,
-    commentDoc, setCommentFocus, ownListRef, setShowEvent, app, split, panes, windowWidth, rightOpen, rightFloating,
-    rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
+    setSideMode, agentView, setAgentView, botIds, wiki, inWiki, wikiPlace, setWikiPlace, wikiIncoming, inNotesList,
+    listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
+    createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
+    formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, nbooks, media, pw,
+    faces, contacts, books, code, shows, setChatOpen, sheets, designs, slides, inAgents, createInList, favourites,
+    appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app, split, panes, windowWidth,
+    rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
@@ -88,7 +87,9 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
             />
           );
         case 'notes':
-          return <NotesSidebar folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => later.current.togglePin({ kind: 'note', id: path, title })} starts={later.current.startsFor('notes')} onStart={later.current.startWithMobius} />;
+        case 'cards':
+        case 'wiki':
+          return <NotesList wiki={wiki} showing={inWiki} place={wikiPlace} onPlace={(place) => { setWikiPlace(place); openApp('wiki'); }} onEnter={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); }} incoming={wikiIncoming} pageIcon={sideIcon('wiki')} guests={inNotesList} icon={sideIcon('notes')} onHost={() => openApp('notes')} folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => later.current.togglePin({ kind: 'note', id: path, title })} starts={later.current.startsFor('notes')} onStart={later.current.startWithMobius} />;
         case 'files':
           return <FilesSidebar files={files} pin={null} />;
         case 'mail':
@@ -96,7 +97,9 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'messages':
           return <MessagesSidebar messages={chat} pin={null} />;
         case 'docs':
-          return <DocsSidebar space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={later.current.startsFor('docs')} onStart={later.current.startWithMobius} />;
+        case 'pdf':
+        case 'publish':
+          return <DocsSidebar guests={inDocsList} icon={sideIcon('docs')} onHost={() => openApp('docs')} space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={later.current.startsFor('docs')} onStart={later.current.startWithMobius} />;
         case 'calendar':
           return <CalendarSidebar calendar={calendar} pin={null} changed={liveMarks.calendars} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} onNew={createFor('calendar')!.run} starts={later.current.startsFor('calendar')} onStart={later.current.startWithMobius} />;
         case 'tasks':
@@ -115,11 +118,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <TerminalSidebar term={terminal} pin={null} />
         case 'database':
         case 'views':
+        case 'forms':
           // Views are Database's pages (fold-in): dashboards listed under the databases.
-          return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} onDatabase={inViews ? () => openApp('database') : undefined}
+          return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} forms={formsGuest} onDatabase={inViews || inForms ? () => openApp('database') : undefined}
             views={{ pages: views.notebooks.flatMap((nb) => nb.pages), current: inViews ? (views.page?.path ?? null) : null, changed: viewMarks, onOpen: (path, title) => { openApp('views'); void views.open(path, title); }, onNew: () => { openApp('views'); newView(views); } }} />
-        case 'wiki':
-          return <WikiSidebar wiki={wiki} place={wikiPlace} onPlace={setWikiPlace} incoming={wikiIncoming} pin={null} />
         case 'reader':
           // Reader is the Browser's reader mode (fold-in, 2026-11-22): the same tabs panel, with the article current in Read later.
           return browserSidebar;
@@ -127,8 +129,6 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
         case 'board':
           return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
-        case 'publish':
-          return <PublishSidebar publish={publish} pin={null} starts={later.current.startsFor('publish')} onStart={later.current.startWithMobius} />
         case 'motion':
           return <MotionSidebar motion={motion} pin={null} starts={later.current.startsFor('motion')} onStart={later.current.startWithMobius} />
         case 'cad':
@@ -143,16 +143,10 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <MediaSidebar media={media} />;
         case 'passwords':
           return <PasswordsSidebar pw={pw} />;
-        case 'cards':
-          return <CardsSidebar decks={decks} pin={null} starts={later.current.startsFor('cards')} onStart={later.current.startWithMobius} />;
         case 'type':
           return <TypeSidebar faces={faces} pin={null} starts={later.current.startsFor('type')} onStart={later.current.startWithMobius} />;
-        case 'pdf':
-          return <PdfSidebar pdfs={pdfs} pin={null} />;
         case 'contacts':
           return <ContactsSidebar c={contacts} />;
-        case 'forms':
-          return <FormsSidebar forms={formsList} pin={null} starts={later.current.startsFor('forms')} onStart={later.current.startWithMobius} />;
         case 'money':
           return <MoneySidebar books={books} pin={null} starts={later.current.startsFor('money')} onStart={later.current.startWithMobius} />;
         case 'code':
@@ -341,7 +335,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
   const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
   const withOwnList = (id: AppId, content: ReactNode): ReactNode => {
     const panels = ownListPanels[id];
-    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={id} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
+    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
   };
   return {
     openPieces, shownPieces, pieceCards, bringing, settingsPanels, listFor, withOwnList,

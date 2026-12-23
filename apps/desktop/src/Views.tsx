@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { BAR_ICONS, OneBarTools, UndoToast, useOneBar } from './ui';
+import { BAR_ICONS, OneBarTools, useOneBar, type BarTool, type MenuEntry, UndoToast } from './ui';
 import { EmptyState } from './EmptyState';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -210,34 +210,32 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
     return items;
   };
 
+  const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }));
   const onHome = pinned === views.page.path;
-  const togglePin = () => setPinnedViewPath(onHome ? null : views.page!.path);
+  const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
-      {one ? (
-        <OneBarTools app="views" add={TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }))}
-          groups={view.tiles.length > 0 ? [[{ label: editing ? 'Done' : 'Edit tiles', title: editing ? 'Done moving and removing tiles' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }]] : []}
-          name={[{ label: 'Pin to Home', checked: onHome, run: togglePin }]} />
-      ) : (
-        <div className="views-bar" role="toolbar" aria-label="View">
-          <span className="views-bar-gap" />
-          <button type="button" className="btn" aria-pressed={onHome} title={onHome ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={togglePin}>{onHome ? 'Pinned to Home' : 'Pin to Home'}</button>
-          <div className="views-add">
-            <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
-            {adding && (
-              <ContextMenu
-                x={Math.max(8, (addButton.current?.getBoundingClientRect().right ?? 0) - 200)}
-                y={(addButton.current?.getBoundingClientRect().bottom ?? 0) + 4}
-                label="Add tile"
-                items={TILE_KINDS.map((k) => ({ label: kindName(k), run: () => add(k.kind) }))}
-                onClose={() => setAdding(false)}
-              />
-            )}
-          </div>
-          {view.tiles.length > 0 && <button type="button" className={editing ? 'btn primary' : 'btn'} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>}
+      {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
+        [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
+        [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
+      ]} /> : (<div className="views-bar" role="toolbar" aria-label="View">
+        <span className="views-bar-gap" />
+        <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
+        <div className="views-add">
+          <button ref={addButton} type="button" className="btn" aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add tile</button>
+          {adding && (
+            <ContextMenu
+              x={Math.max(8, (addButton.current?.getBoundingClientRect().right ?? 0) - 200)}
+              y={(addButton.current?.getBoundingClientRect().bottom ?? 0) + 4}
+              label="Add tile"
+              items={TILE_KINDS.map((k) => ({ label: kindName(k), run: () => add(k.kind) }))}
+              onClose={() => setAdding(false)}
+            />
+          )}
         </div>
-      )}
+        {view.tiles.length > 0 && <button type="button" className={editing ? 'btn primary' : 'btn'} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>}
+      </div>)}
       {views.message && <p className="views-message" role="alert">{views.message}</p>}
       <div className="views-scroll">
       <header className="views-head">

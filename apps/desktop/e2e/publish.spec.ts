@@ -148,7 +148,8 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   await expect(bar).toBeVisible();
   await expect(view().getByRole('region', { name: 'Master: Body' })).toBeVisible();
   await bar.getByRole('textbox', { name: 'Master name' }).fill('Inside');
-  await shell().getByRole('button', { name: 'Page number', exact: true }).click();
+  await shell().getByRole('button', { name: 'Add', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Page number' }).click();
   await expect.poll(() => (saved() as Pub & { masters?: { name: string; items: Item[] }[] }).masters?.[0]).toMatchObject({ name: 'Inside', items: [{ kind: 'number' }] });
   // Move it to the outside corner.
   await shell().getByRole('spinbutton', { name: 'X' }).fill('180');
@@ -216,8 +217,8 @@ test('a doc is laid out as a new publication: its title, its words in columns, i
   fs.writeFileSync(path.join(docs, 'Fair files', 'green.png'), Buffer.from(DOT_PNG, 'base64'));
   fs.writeFileSync(path.join(docs, 'Fair.md'), `# The spring fair\n\n${LONG.replace('# Spring fair\n\n', '')}\n\n![The green](Fair%20files/green.png)\n`);
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Publish', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Publish' }).getByRole('menuitem', { name: 'Lay out a doc…' }).click();
+  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await shell().getByRole('menuitem', { name: 'Lay out a doc…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Lay out a doc' });
   await dialog.getByRole('option', { name: /spring fair/ }).click();
   await shot('publish-lay-out.png');
@@ -251,8 +252,8 @@ test('Fit the copy asks Mobius to rewrite the story to fit its frames', async ()
 
 test('a publication starts from a template, and prints with crop marks when asked', async () => {
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Publish', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Publish' }).getByRole('menuitem', { name: 'New from a template…' }).click();
+  await shell().getByRole('heading', { name: 'Flyer' }).getByRole('button').click();
+  await shell().getByRole('menuitem', { name: 'New from a template…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Start from a template' });
   await expect(dialog.getByRole('listitem')).toHaveCount(5);
   await shot('publish-templates.png');

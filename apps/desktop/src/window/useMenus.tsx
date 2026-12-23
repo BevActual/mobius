@@ -36,8 +36,8 @@ export function useMenus(w: WithAsking) {
     setCommenting, toggleSplit, toggleMini, closeSettings, openApp, openHub, openLauncher, toAddress, togglePin,
     browser, newTab, setSelectionMenu, reading, setToast, terminal, databases, setCheckedLastOn, setNotesSort, mail,
     slides, exportDeck, video, paint, photos, code, sheets, exportWorkbook, setSideMode, opener, openTarget, files,
-    chat, wiki, setWikiPlace, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight, openRight,
-    setFocusToken, setIncoming, settings, setChatOpen, homeTab, startTaskNow, widgetsForWindow,
+    chat, wiki, setWikiPlace, openRemembered, used, openLauncherIn, launcherOpen, launcherSources, ownApp, hasRight,
+    openRight, setFocusToken, setIncoming, settings, setChatOpen, homeTab, startTaskNow, widgetsForWindow,
   } = w;
   const menuContext: MenuContext = {
     app,
@@ -315,7 +315,8 @@ export function useMenus(w: WithAsking) {
     openChannel: (account, channel) => { opener.current = null; closeSettings(); openApp('messages'); chat.choose({ account, channel }); },
     knowledge: () => wiki.notebooks,
     openPage: (path, title) => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); },
-    howIWork: () => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'mine' }); openApp('wiki'); },
+    howIWork: () => { opener.current = null; openRemembered(); },
+    lookAcross: (kind) => { opener.current = null; closeSettings(); setWikiPlace({ kind }); openApp('wiki'); },
     loaded: (id) => used(id),
     openMade: (id, path, title) => { opener.current = null; closeSettings(); openTarget({ app: id, path, title }, title); },
   });

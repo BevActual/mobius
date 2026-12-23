@@ -87,16 +87,16 @@ export function useAppData() {
   const homes = useNotes('rooms', used('rooms'));
   const nbooks = useNotes('notebooks', used('notebook'));
   const books = useNotes('money', used('money'));
-  const formsList = useNotes('forms', used('forms'));
-  const decks = useNotes('cards', used('cards'));
-  const cardsDue = useCardsDue(decks.notebooks, used('cards'));
+  const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
+  const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
+  const cardsDue = useCardsDue(decks.notebooks, used('cards') || used('notes'));
   const faces = useNotes('type', used('type'));
   const pdfs = useNotes('pdf', used('pdf'));
   const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
-  const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
+  const views = useNotes('views', used('views') || used('database') || used('forms')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
   // Changes are named by the pages' titles as they are now, not the file names they were made with.
@@ -109,8 +109,8 @@ export function useAppData() {
   const wikiIncoming = useWikiIncoming();
   const learnedMemory = useLearnedMemory();
   const projects = useProjects();
-  const [wikiPlace, setWikiPlace] = useState<WikiPlace>({ kind: 'mine' });
-  const databases = useDatabases(used('database') || used('views'));
+  const [wikiPlace, setWikiPlace] = useState<WikiPlace>({ kind: 'page' });
+  const databases = useDatabases(used('database') || used('views') || used('forms'));
   const terminal = useTerminal();
   const review = useReview(conversation.list, conversation.state.busy);
   const files = useFiles(conversation.state.conversation, conversation.state.busy);

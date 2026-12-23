@@ -3,20 +3,20 @@ import { createPortal } from 'react-dom';
 import type { ConnectorStatus } from '@mobius/shared';
 import { BringInDialog, InstallDialog } from './Skills';
 import type { SkillsState } from './useSkills';
-import { APPS, CORE_APPS, isInstalled, isListed, withApp, type AppId, type AppInfo } from './apps';
+import { APP_GROUPS, APPS, CORE_APPS, isAdded, isInstalled, isListed, withApp, wordsOf, type AppId, type AppInfo } from './apps';
 import { APP_ICONS } from './Rail';
 import { usePreferences } from './usePreferences';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { RowMark } from './RowMark';
-import { AppSidebar, Menu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast } from './ui';
+import { AppSidebar, BAR_ICONS, barIcon, Menu, OneBarTools, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar } from './ui';
 import { addressName, connectorDisplayName, connectorProblem, isConnectorName, splitArgs, suggestName } from './connector-form';
 import { dateTimeLabel } from './dates';
 import { EmptyState } from './EmptyState';
 import './abilities.css';
 
 /**
- * Store's categories, down its left panel: Apps (a grid of cards, each opening its own page), Skills and Connectors,
+ * Store's categories, down its left panel: Apps (rows, each opening its own page), Skills and Connectors,
  * the tools that give Mobius more to work with. Adding anything starts from its place: Add on an app's card or page,
  * New skill in the panel's head, Add a connector in the toolbar.
  */
@@ -108,26 +108,23 @@ export const openStoreItem = (id: AppId | null): void => storeItem.set(id);
 
 const matches = (q: string, ...words: (string | undefined)[]) => { const t = q.trim().toLowerCase(); return t === '' || words.some((w) => w?.toLowerCase().includes(t)); };
 /** Whether an app is found by the search: by its name, its other names or what it is for. */
-export const appMatches = (q: string, app: AppInfo) => matches(q, app.name, app.also, APP_PURPOSE[app.id]);
+export const appMatches = (q: string, app: AppInfo) => matches(q, wordsOf(app), APP_PURPOSE[app.id]);
 
 /** The apps the library lists: every app that can be added, leaving out Mobius's own apps, which are always there. */
 const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as readonly string[]).includes(a.id));
-/** Store's groups (apps-equivalents.md): Core, Add-ons, Pro. Files is core and always there. */
-const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
-const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
-  mail: 'Core', contacts: 'Core', calendar: 'Core', tasks: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
-  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', type: 'Pro', pdf: 'Add-ons', media: 'Add-ons', passwords: 'Add-ons', research: 'Add-ons',
-  studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
-};
+/** Store's groups are the three families the app list has (apps.ts). */
+const STORE_GROUPS = APP_GROUPS.filter((g) => g !== 'Assistant');
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */
 const ALWAYS = APPS.filter((a) => a.id === 'files');
-const STORE_APPS = [...LIBRARY, ...ALWAYS].filter((a) => STORE_GROUP[a.id]);
+const STORE_APPS = APPS.filter((a) => LIBRARY.includes(a) || ALWAYS.includes(a));
+/** The apps that stand inside this one (Cards in Notes), for its page. */
+const insideOf = (id: AppId): AppInfo[] => APPS.filter((a) => a.modeOf === id && a.available && APP_PURPOSE[a.id]);
 
 /** The added apps, from the preferences, so a change shows at once everywhere. */
 function useInstalled(): { installed: AppInfo[]; available: AppInfo[]; change: (id: AppId, add: boolean) => Promise<boolean> } {
   const preferences = usePreferences();
   const list = preferences.value.installedApps;
-  const added = (a: AppInfo) => (Array.isArray(list) ? list.includes(a.id) : isInstalled(a.id));
+  const added = (a: AppInfo) => (Array.isArray(list) ? isAdded(a.id, new Set(list)) : isInstalled(a.id));
   const change = async (id: AppId, add: boolean) => {
     try { await preferences.set({ installedApps: withApp(id, add) }); return true; } catch { return false; }
   };
@@ -180,7 +177,7 @@ export function ExtensionsSidebar({ place, onPlace, skills, pin, changed }: { pl
       <SidebarSearch label="Search Store" value={q} onChange={setQ} />
       <SidebarSection title="Categories" action={pin}>
         {row('apps', STORE_APPS.length, <><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.2" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1.2" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1.2" /><rect x="11" y="11" width="5.5" height="5.5" rx="1.2" /></>)}
-        {row('skills', skills.available ? skills.list.length : 0, <path d="M10 3.5 11.8 8.2 16.5 10l-4.7 1.8L10 16.5l-1.8-4.7L3.5 10l4.7-1.8z" />)}
+        {row('skills', skills.available ? skills.list.length : 0, <path d="M6 4.5h8M6 8.5h8M6 12.5h5M4 16h12" />)}
         {row('connectors', connectorCount(status), <><path d="M8 3.5v3M12 3.5v3M6.5 6.5h7v3a3.5 3.5 0 0 1-7 0z" /><path d="M10 13v3.5" /></>)}
       </SidebarSection>
       {(skills.list.length > 0 || naming) && (
@@ -244,6 +241,9 @@ export function SkillList({ skills }: { skills: SkillsState }) {
   );
 }
 
+const RUN = barIcon('M7 5v10l8-5z');
+const INSTALL = barIcon('M10 3.500v8.500M6.500 8.500 10 12l3.500-3.500M4.500 13v2.500h11V13');
+const BRING_IN = barIcon('M3 5.500V15h14V7.500H9.500L8 5.500zM10 9v4M8.200 11.200 10 13l1.800-1.800');
 /** The toolbar's controls while Skills shows: New skill, Install a skill, From other agents, and for an open skill Run
  * and Delete. */
 export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (name: string) => void }) {
@@ -253,16 +253,34 @@ export function SkillsToolbar({ skills, onRun }: { skills: SkillsState; onRun: (
   const pick = () => picker.current?.click();
 
   const open = skills.open;
+  const one = useOneBar();
+  const file = <input ref={picker} type="file" accept=".md,text/markdown,text/plain" hidden aria-label="Choose a SKILL.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(setShared); }} />;
+  const sheets = <>
+    {shared !== null && <InstallDialog text={shared} skills={skills} onClose={() => setShared(null)} />}
+    {bringing && <BringInDialog onClose={() => setBringing(false)} />}
+  </>;
+  if (one) return <>
+    <OneBarTools app="skills" first={{ label: 'New skill', title: 'New skill (Ctrl+N)', icon: BAR_ICONS.add, run: requestNewSkill, disabled: !skills.available }} groups={[
+      open ? [
+        { label: 'Run', title: `Run /${open.name}`, icon: RUN, run: () => onRun(open.name) },
+        { label: 'Delete skill', title: `Delete /${open.name}`, icon: BAR_ICONS.trash, run: () => void skills.remove() },
+      ] : [],
+      [
+        { label: 'Install a skill', title: 'Install a skill from a file', icon: INSTALL, run: pick, disabled: !skills.available },
+        ...(window.mobius.skills?.found ? [{ label: 'From other agents', title: 'Bring in skills from Claude Code, Codex or Hermes on this computer', icon: BRING_IN, run: () => setBringing(true), disabled: !skills.available }] : []),
+      ],
+    ]} />
+    {file}{sheets}
+  </>;
   return (
     <ToolbarControls label="Skills">
       <button type="button" className="strip-btn abl-tool" onClick={requestNewSkill} disabled={!skills.available} title="New skill (Ctrl+N)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>New skill</span></button>
       {open && <button type="button" className="strip-btn abl-tool" onClick={() => onRun(open.name)} title={`Run /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.5v9l7-4.5z" /></svg><span>Run</span></button>}
       {open && <button type="button" className="strip-btn abl-tool" onClick={() => void skills.remove()} aria-label="Delete skill" title={`Delete /${open.name}`}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6" /></svg></button>}
       <button type="button" className="strip-btn abl-tool" onClick={pick} disabled={!skills.available} title="Install a skill from a file"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v8M6.5 8.5 10 12l3.5-3.5M4.5 13.5v2h11v-2" /></svg><span>Install a skill…</span></button>
-      <input ref={picker} type="file" accept=".md,text/markdown,text/plain" hidden aria-label="Choose a SKILL.md" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void f.text().then(setShared); }} />
-      {shared !== null && <InstallDialog text={shared} skills={skills} onClose={() => setShared(null)} />}
+      {file}
       {window.mobius.skills?.found && <button type="button" className="strip-btn abl-tool" onClick={() => setBringing(true)} disabled={!skills.available} title="Bring in skills from Claude Code, Codex or Hermes on this computer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5h5l1.5 1.5h6.5v7.5h-13z" /><path d="M10 9.5v4M8 11.5h4" /></svg><span>From other agents…</span></button>}
-      {bringing && <BringInDialog onClose={() => setBringing(false)} />}
+      {sheets}
     </ToolbarControls>
   );
 }
@@ -280,8 +298,8 @@ function useUndo(): [Undoable | null, (u: Undoable | null) => void] {
 }
 
 /**
- * The app library, as a grid of cards by group: each card opens the app's page; an added app opens from its Open and
- * is removed from its ⋯ menu (its files are kept, and Undo puts it back); one not added yet has Add.
+ * The app library, as rows by family with the app's icon in front: a row opens the app's page; an added app opens from its
+ * Open and is removed from its ⋯ menu (its files are kept, and Undo puts it back); one not added yet has Add.
  */
 function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; onOpenApp?: ((id: AppId) => void) | undefined; onAdjust?: ((section: AdjustSection) => void) | undefined }) {
   const { installed, change } = useInstalled();
@@ -292,7 +310,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
   const always = (app: AppInfo) => ALWAYS.includes(app);
   const added = (app: AppInfo) => always(app) || installed.some((a) => a.id === app.id);
   const list = STORE_APPS.filter((a) => appMatches(q, a));
-  const groups = STORE_GROUPS.map((group) => ({ group, members: list.filter((a) => STORE_GROUP[a.id] === group) })).filter((g) => g.members.length > 0);
+  const groups = STORE_GROUPS.map((group) => ({ group, members: list.filter((a) => a.group === group) })).filter((g) => g.members.length > 0);
   const set = async (app: AppInfo, add: boolean) => {
     setProblem(null);
     if (!(await change(app.id, add))) { setProblem('That could not be changed.'); return; }
@@ -322,7 +340,7 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
           <span className="store-item-icon">{icon(item, 32)}</span>
           <span className="store-item-title">
             <h1>{item.name}</h1>
-            <span className="store-item-group">{STORE_GROUP[item.id]}</span>
+            <span className="store-item-group">{item.group}</span>
           </span>
           <span className="store-item-actions">
             {on
@@ -333,6 +351,12 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
         {problem && <p className="field-error abl-problem" role="alert">{problem}</p>}
         <p className="store-item-about">{APP_PURPOSE[item.id]}</p>
         {on && <p className="store-item-state">{always(item) ? 'Always there' : 'Added'}{fix && <> · <button type="button" className="store-link" onClick={fix}>Adjust in Settings</button></>}</p>}
+        {insideOf(item.id).length > 0 && (
+          <section className="store-item-section" aria-label={`In ${item.name}`}>
+            <h2>In {item.name}</h2>
+            <ul>{insideOf(item.id).map((a) => <li key={a.id} className="store-inside">{icon(a, 18)}<span><b>{a.name}</b><span>{APP_PURPOSE[a.id]}</span></span></li>)}</ul>
+          </section>
+        )}
         <section className="store-item-section" aria-label="What it can reach">
           <h2>What it can reach</h2>
           <ul>{reachOf(item.id).map((r) => <li key={r}>{r}</li>)}</ul>
@@ -356,14 +380,16 @@ function AppLibrary({ item, onOpenApp, onAdjust }: { item: AppInfo | undefined; 
                   onKeyDown={(e) => { if (on && !always(app) && e.key === 'Delete' && e.target === e.currentTarget.querySelector('.store-card-main')) { e.preventDefault(); void set(app, false); } }}
                   onContextMenu={(e) => { if (!on || always(app)) return; e.preventDefault(); setMenu({ app, x: e.clientX, y: e.clientY }); }}>
                   <button type="button" className="store-card-main" aria-label={`About ${app.name}`} onClick={() => storeItem.set(app.id)}>
-                    {icon(app, 22)}
-                    <span className="store-card-name">{app.name}</span>
-                    <span className="store-card-line">{APP_PURPOSE[app.id]}</span>
+                    {icon(app, 26)}
+                    <span className="store-card-words">
+                      <span className="store-card-name">{app.name}</span>
+                      <span className="store-card-line">{APP_PURPOSE[app.id]}</span>
+                    </span>
                   </button>
                   <span className="store-card-foot">
                     {on
-                      ? <><span className="store-card-state">{always(app) ? 'Always there' : 'Added'}</span>{onOpenApp && <button type="button" className="btn" aria-label={`Open ${app.name}`} onClick={() => onOpenApp(app.id)}>Open</button>}{always(app) ? <span className="store-card-spacer" aria-hidden="true" /> : more(app)}</>
-                      : <button type="button" className="btn abl-add" aria-label={`Add ${app.name}`} onClick={() => void set(app, true)}>Add</button>}
+                      ? <>{!always(app) && more(app)}{onOpenApp && <button type="button" className="store-get" aria-label={`Open ${app.name}`} onClick={() => onOpenApp(app.id)}>Open</button>}</>
+                      : <button type="button" className="store-get" data-add aria-label={`Add ${app.name}`} onClick={() => void set(app, true)}>Add</button>}
                   </span>
                 </li>
               );
@@ -389,6 +415,7 @@ function ConnectorsLoading() {
 
 /** The MCP servers Mobius starts from mcp.json, as plain rows: what each is doing, and Remove in its ⋯ menu. */
 function Connectors() {
+  const one = useOneBar();
   const api = window.mobius.extensions;
   const { status, reload } = useConnectors();
   const [q] = useAbilitiesQuery();
@@ -454,7 +481,8 @@ function Connectors() {
   };
   return (
     <>
-      {api?.addConnector && (
+      {api?.addConnector && one && <OneBarTools app="skills" first={{ label: 'Add a connector', icon: BAR_ICONS.add, run: () => addingConnector.set(true) }} />}
+      {api?.addConnector && !one && (
         <ToolbarControls label="Connectors">
           <button type="button" className="strip-btn abl-tool" onClick={() => addingConnector.set(true)} title="Add a connector"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Add a connector…</span></button>
         </ToolbarControls>

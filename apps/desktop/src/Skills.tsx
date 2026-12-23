@@ -144,7 +144,7 @@ export function SkillEditor({ skills, review }: { skills: SkillsState; review?: 
   if (!skills.open) return <section className="skills-page empty" aria-label="Skills"><p className="note-empty">No skill is open.</p></section>;
   const name = skills.open.name;
   return (
-    <section className="skills-page" aria-label="Skills">
+    <section className="skills-page skill-page" aria-label="Skills">
       <h2 className="sr-only">/{name}</h2>
       {skills.message && <p className="tasks-message" role="alert">{skills.message}</p>}
       {changedRows.length > 0 && (

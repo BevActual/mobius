@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_GROUPS, APPS, askAbout, isAvailable, isListed, noteOpened, recentApps, setInstalledApps, withApp, type AppId } from './apps';
+import { APP_GROUPS, APPS, askAbout, findApp, homeApp, isAvailable, isListed, noteOpened, recentApps, setInstalledApps, withApp, wordsOf, type AppId } from './apps';
 
 describe('apps', () => {
   it('the ask box names what is open in each app, not another app’s things', () => {
@@ -72,6 +72,21 @@ describe('recent items', () => {
     setInstalledApps(['notes']);
     expect(isAvailable('views')).toBe(false);
     setInstalledApps(null);
+  });
+
+  it('study cards are in Notes, PDFs and page layouts in Docs, forms in Database: found by their old words, and one added before brings its app', () => {
+    const inside = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database' } as const;
+    for (const [id, home] of Object.entries(inside) as [AppId, AppId][]) {
+      expect(isListed(findApp(id)!)).toBe(false);
+      expect(homeApp(id)).toBe(home);
+      setInstalledApps([id]);
+      expect(isAvailable(home)).toBe(true);
+      expect(isAvailable(id)).toBe(true);
+      expect(withApp('mail', true)).toContain(home);
+      expect(wordsOf(findApp(home)!)).toContain(findApp(id)!.name);
+    }
+    setInstalledApps(null);
+    expect(homeApp('mail')).toBe('mail');
   });
 
   it('Terminal is Code’s: not listed on its own, and one added before the fold brings Code with it', () => {

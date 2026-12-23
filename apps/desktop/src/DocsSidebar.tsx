@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { NotesState } from './useNotes';
+import type { Guest } from './guest-pages';
 import type { Start } from './SideNew';
 import { NotesSidebar, type SidebarWords, type ListSpace } from './NotesSidebar';
 
@@ -22,6 +23,10 @@ export function DocsSidebar({ docs, pin = null, ...rest }: {
   /** A folder synced with a drive shows the sync glyph after its name (Files pairs it). */
   synced?: (folder: string) => ReactNode;
   space?: ListSpace | null;
+  /** PDFs and page layouts, kept in the same folders (guest-pages.ts). */
+  guests?: readonly Guest[];
+  icon?: ReactNode;
+  onHost?: () => void;
 }) {
   return <NotesSidebar notes={docs} words={DOCS_WORDS} pin={pin} folder="docs" {...rest} />;
 }

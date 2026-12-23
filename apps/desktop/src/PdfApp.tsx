@@ -12,7 +12,8 @@ import { pagesToPrint, printDoc } from './print-doc';
 import { onPrintKey } from './ui/find-box';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { isNotesFailure } from '@mobius/shared';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn } from './NotesSidebar';
+import { PDF_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { AppMenu, BAR_ICONS, Button, Dialog, IconButton, Menu, OneBarTools, OverViews, Segmented, ToolbarControls, ToolbarUndoFrom, useOneBar, type BarTool, type MenuEntry } from './ui';
@@ -30,11 +31,6 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 const NOTE_ICONS: Record<string, string> = Object.fromEntries(Object.entries(
   import.meta.glob('../../../node_modules/pdfjs-dist/web/images/annotation-*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>,
 ).map(([file, url]) => [file.slice(file.lastIndexOf('/') + 1), url]));
-
-export const PDF_WORDS: SidebarWords = {
-  app: 'PDF', group: 'folder', groups: 'Folders', item: 'PDF', items: 'PDFs', defaultGroup: 'PDFs',
-  about: 'Each PDF is kept as it is, a file any reader opens, with your highlights, notes, filled-in fields and signatures in it.',
-};
 
 export function PdfSidebar(props: { pdfs: NotesState; pin: ReactNode }) {
   const { pdfs, ...rest } = props;

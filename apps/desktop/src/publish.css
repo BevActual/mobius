@@ -169,3 +169,7 @@
 .pub-template-pic svg { height: 150px; width: auto; max-width: 100%; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.15)); }
 .pub-template-pic[data-wide] svg { height: auto; width: 100%; }
 .pub-crop > button { grid-column: 1 / -1; }
+
+/* On the one-row bar the desk runs up under it, and the zoom stands on the desk's corner. */
+.app[data-one] .pub-desk { margin-top: calc(-1 * var(--bar-h)); padding-top: calc(var(--bar-h) + 24px); background: color-mix(in srgb, var(--ink) 5%, var(--page)); }
+.pub-zooms { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; align-items: center; gap: 2px; padding-inline: 4px; }

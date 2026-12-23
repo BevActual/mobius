@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, barShare, barTools, runTool } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Home = { walls: { id: string; a: number[]; b: number[] }[]; openings: { id: string; wall: string; kind: string; at: number }[]; rooms: { id: string; name: string; at: number[]; floor?: string }[] };
@@ -61,8 +61,8 @@ async function at(x: number, y: number, options: { button?: 'left' | 'right'; cl
 }
 /** A button on the Make tab, where a home is saved as other files. */
 const make = async (name: string) => {
-  await shell().getByRole('tab', { name: 'Make', exact: true }).click();
-  await shell().locator('.strip-btn').getByText(name, { exact: true }).click();
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name, exact: true }).click();
 };
 
 async function start(): Promise<void> {
@@ -136,16 +136,16 @@ test('a home is walls on a plan: draw a wall across a room to split it, put a do
 test('a home is saved as a plan, a picture and glTF, and opens in Scene to furnish', async () => {
   await start();
   const files = path.join(folder(), 'Flat files');
-  await make('Plan (SVG)');
+  await make('Save the plan (SVG)');
   await expect.poll(() => fs.existsSync(path.join(files, 'Flat plan.svg'))).toBe(true);
   const svg = fs.readFileSync(path.join(files, 'Flat plan.svg'), 'utf8');
   expect(svg).toContain('width="160mm"');
   expect(svg).toContain('>Living room<');
-  await make('Picture');
+  await make('Save a picture');
   await expect.poll(() => fs.existsSync(path.join(files, 'Flat.png'))).toBe(true);
   expect(fs.readFileSync(path.join(files, 'Flat.png')).subarray(1, 4).toString()).toBe('PNG');
   if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(files, 'Flat.png'), path.join(process.env.MOBIUS_SCREENS, '05-picture.png'));
-  await make('glTF');
+  await make('Export for other 3D apps (glTF)');
   await expect.poll(() => fs.existsSync(path.join(files, 'Flat.glb'))).toBe(true);
   expect(fs.readFileSync(path.join(files, 'Flat.glb')).subarray(0, 4).toString()).toBe('glTF');
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Flat.glb' })).toBeVisible();
@@ -164,7 +164,7 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   type Piece = { id: string; kind: string; at: number[]; w: number; d: number; turn: number; colour?: string };
   const pieces = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { furniture?: Piece[] }).furniture ?? [];
   // The Furniture menu, then a click near the north wall: the sofa stands back against it, facing into the room.
-  await shell().locator('.strip-btn').getByText('Furniture', { exact: true }).click();
+  await barTools(shell()).getByRole('button', { name: 'Furniture' }).click();
   await shell().getByRole('menuitem', { name: /^Sofa/ }).click();
   await expect(view().getByRole('status').filter({ hasText: 'Click where the sofa goes' })).toBeVisible();
   await at(3, 3.4);
@@ -174,7 +174,7 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await expect(view().locator('.rooms-status')).toContainText('1 piece of furniture');
 
   // A double bed by the west wall, from the keyboard (U), turned to face east; R turns it a quarter.
-  await shell().locator('.strip-btn').getByText('Furniture', { exact: true }).click();
+  await barTools(shell()).getByRole('button', { name: 'Furniture' }).click();
   await shell().getByRole('menuitem', { name: /^Double bed/ }).click();
   await at(1.2, 1.8);
   await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.turn).toBe(90);
@@ -214,8 +214,7 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
 test('lengths and areas show in feet and inches when asked, while the file keeps meters', async () => {
   await start();
   await expect(plan()).toContainText('22.5 m²');
-  await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Show feet and inches' }).click();
+  await runTool(shell(), 'Show feet and inches');
   await expect(plan()).toContainText('242 ft²');
   await expect(plan()).toContainText('19′ 8″');
   await expect(view().getByText('1 room, 242 ft² of floor · 4 walls, 1 door, 1 window')).toBeVisible();
@@ -229,7 +228,6 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   await shot('20-feet.png');
   expect(await shell().evaluate(() => localStorage.getItem('mobius.rooms.units'))).toBe('imperial');
 
-  await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Show meters' }).click();
+  await runTool(shell(), 'Show meters');
   await expect(plan()).toContainText('3.05 m');
 });

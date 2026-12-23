@@ -120,7 +120,8 @@ export const PREVIEW_FILES: Record<string, (...args: never[]) => unknown> = {
   // Space's preview: a short sample for Markdown and text, as the core would read it.
   'files.peek': ((path: string) => {
     const item = TREE.get(path);
-    if (!item || item.type !== 'file') return { kind: 'none', reason: 'A folder has no preview.' };
+    // (Files that only the other apps' sample data names have an inside too.)
+    if (item ? item.type !== 'file' : !/\.(md|csv)$/i.test(path)) return { kind: 'none', reason: 'A folder has no preview.' };
     if (/\.(md|txt|csv)$/i.test(path)) {
       const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
       const md = path.endsWith('.md');
