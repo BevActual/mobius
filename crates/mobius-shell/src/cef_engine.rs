@@ -1568,7 +1568,10 @@ mod chromium {
         crate::gpu_watch::record(gpu);
         let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
         let mut app = MobiusApp::new(shared.clone(), gpu, watch);
-        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
+        crate::heap_watch::mark("cef initialize");
+        let done = initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1;
+        crate::heap_watch::mark("cef initialized");
+        done
     }
 }
 
@@ -1909,7 +1912,9 @@ impl CefEngine {
         self.shared.interface.forget();
         // The private context is let go before CEF goes: held past shutdown, letting it go later would touch freed memory.
         lock(&self.shared.private).take();
+        crate::heap_watch::mark("cef shutdown");
         cef::shutdown();
+        crate::heap_watch::mark("cef shut down");
         // "Clear cookies and site data when Mobius closes": Chromium has let go of its files now.
         if self.shared.links.bridge().is_some_and(|b| b.browser_settings().clear_on_exit) {
             crate::cef_settings::clear_on_disk(&self.shared.cache, true, true);

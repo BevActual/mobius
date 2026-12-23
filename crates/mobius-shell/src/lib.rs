@@ -48,6 +48,8 @@ mod hang_watch;
 mod engine_starts;
 mod mp4_writer;
 mod ui_ipc;
+#[cfg(windows)]
+mod heap_watch;
 mod ui_engine;
 
 use std::path::PathBuf;
@@ -824,6 +826,8 @@ pub fn run() {
     if let Some(code) = cef_engine::run_helper_process() {
         std::process::exit(code);
     }
+    #[cfg(windows)]
+    heap_watch::start();
     // A delete Windows refuses in the workspace says which program holds the files.
     #[cfg(windows)]
     let _ = mobius_workspace::notes::FILE_HOLDERS.set(file_holders);
@@ -876,7 +880,9 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
             // Chromium or the system web view for Mobius's own window, chosen once, before it is built.
             ui_engine::settle(&data_dir);
-            let handle = app.handle().clone();
+            #[cfg(windows)]
+    heap_watch::mark("setup");
+    let handle = app.handle().clone();
             let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
             let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
             let args = mobius_host::start::core_args(&data_dir, &base_dir, test_mode);
@@ -915,7 +921,9 @@ pub fn run() {
             if test_mode {
                 mobius_host::start::ready_for_tests(&bridge, &core);
             }
-            let quit_handle = handle.clone();
+            #[cfg(windows)]
+    heap_watch::mark("bridge made");
+    let quit_handle = handle.clone();
             bridge.set_quit(Arc::new(move || quit_handle.exit(0)));
             // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.
             #[cfg(windows)]
@@ -987,11 +995,15 @@ pub fn run() {
                 Some((x, y, _, _)) => builder.position(x, y),
                 None => builder.center(),
             };
-            let window = builder.build()?;
+            #[cfg(windows)]
+    heap_watch::mark("building the window");
+    let window = builder.build()?;
             if maximised {
                 let _ = window.maximize();
             }
-            let scale = window.scale_factor()?;
+            #[cfg(windows)]
+    heap_watch::mark("window built");
+    let scale = window.scale_factor()?;
             let size = window.inner_size()?.to_logical::<f64>(scale);
             #[cfg(target_os = "linux")]
             let _ = WEB_DATA.set(data_dir.join("webview"));
@@ -1113,7 +1125,9 @@ pub fn run() {
                     resized.fit(size);
                 }
             });
-            // Zoom of the interface is applied to it, and page areas are placed in the same units.
+            #[cfg(windows)]
+    heap_watch::mark("window listened to");
+    // Zoom of the interface is applied to it, and page areas are placed in the same units.
             let zoom_bridge = bridge.clone();
             let zoom_web = web.clone();
             let zoomed = interface.clone();
@@ -1157,7 +1171,9 @@ pub fn run() {
                     _ => serde_json::Value::Null,
                 }));
             }
-            let zoom = bridge.zoom();
+            #[cfg(windows)]
+    heap_watch::mark("setup nearly over");
+    let zoom = bridge.zoom();
             web.set_zoom(zoom);
             interface.zoom(zoom);
             Ok(())
@@ -1166,12 +1182,18 @@ pub fn run() {
     match app {
         Ok(app) => app.run(|handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                #[cfg(windows)]
+                heap_watch::mark("exit");
                 if let Some(engines) = handle.try_state::<Engines>() {
                     let shut_down = end_anyway(handle, QUIT_WITHIN);
                     engines.0.shutdown();
+                    #[cfg(windows)]
+                    heap_watch::mark("engines shut down");
                     drop(shut_down);
                 }
                 finish(handle);
+                #[cfg(windows)]
+                heap_watch::mark("finished");
             }
         }),
         Err(error) => eprintln!("the Mobius shell could not start: {error}"),

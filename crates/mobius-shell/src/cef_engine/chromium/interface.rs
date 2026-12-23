@@ -115,6 +115,7 @@ wrap_request_context_handler! {
     }
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
+            crate::heap_watch::mark("profile ready");
             let Some(context) = request_context else { return };
             for host in ["tauri.localhost", "media.localhost"] {
                 let mut factory = DoorFactory::new(self.shared.clone());
@@ -341,6 +342,7 @@ wrap_life_span_handler! {
         fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
             let Some(browser) = browser.cloned() else { return };
             let Some(host) = browser.host() else { return };
+            crate::heap_watch::mark("interface page made");
             any_size(&host);
             let mut observer = TabDevTools::new(self.shared.clone());
             let registration = host.add_dev_tools_message_observer(Some(&mut observer));
@@ -542,14 +544,20 @@ wrap_resource_handler! {
         fn open(&self, request: Option<&mut Request>, handle_request: Option<&mut i32>, callback: Option<&mut Callback>) -> i32 {
             let (Some(request), Some(handle), Some(callback)) = (request, handle_request, callback.cloned()) else { return 0 };
             *handle = 0;
+            crate::heap_watch::mark("door open");
             let kept = self.answer.clone();
-            answer(&self.shared, self.browser, Asked::of(request), move |answer| {
+            let asked = Asked::of(request);
+            crate::heap_watch::mark(&format!("door asked {} {} bytes", asked.url, asked.body.len()));
+            answer(&self.shared, self.browser, asked, move |answer| {
                 *lock(&kept) = answer;
+                crate::heap_watch::mark("door answered");
                 callback.cont();
+                crate::heap_watch::mark("door continued");
             });
             1
         }
         fn response_headers(&self, response: Option<&mut Response>, response_length: Option<&mut i64>, _redirect_url: Option<&mut CefString>) {
+            crate::heap_watch::mark("door headers");
             let answer = lock(&self.answer);
             if let Some(response) = response {
                 response.set_status(i32::from(answer.status));
@@ -589,6 +597,7 @@ wrap_resource_handler! {
             if count == 0 {
                 return 0;
             }
+            crate::heap_watch::mark(&format!("door read {count} of {bytes_to_read}"));
             // SAFETY: CEF gives a buffer of `bytes_to_read` bytes, and `count` is no more than that or than what is left.
             unsafe { std::ptr::copy_nonoverlapping(answer.body[answer.sent..].as_ptr(), data_out, count) };
             answer.sent += count;
