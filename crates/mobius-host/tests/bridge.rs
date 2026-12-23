@@ -1986,8 +1986,12 @@ fn changes_after_a_turn_ends_do_not_join_it() {
     std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
     b.on_core_notification("agent.event", &json!({ "conversation": "c-1", "turn": 1, "event": { "kind": "done" } }));
     wait(&|| call(&b, "changes", "turns", json!(["c-1"]))["turns"][0]["ended"] == true);
-    // The person writes their own doc afterwards.
+    // The person writes their own doc afterwards, and in the turn's note, which can still be read as the turn left it.
     std::fs::write(ws.join("docs/Mine.md"), "# Mine\n").unwrap();
+    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n\nMore\n").unwrap();
+    assert_eq!(call(&b, "changes", "after", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": "# Turn\n" }));
+    assert_eq!(call(&b, "changes", "before", json!(["c-1", "notes/Turn.md"])), json!({ "ok": true, "text": null }));
+    std::fs::write(ws.join("notes/Turn.md"), "# Turn\n").unwrap();
     assert_eq!(call(&b, "changes", "lastTurn", json!(["c-1"]))["files"], json!(["notes/Turn.md"]));
     assert_eq!(call(&b, "changes", "undoFile", json!(["c-1", "docs/Mine.md"]))["ok"], false, "not the turn's to put back");
     let undone = call(&b, "changes", "undo", json!(["c-1"]));

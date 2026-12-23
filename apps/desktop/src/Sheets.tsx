@@ -4,16 +4,17 @@ import { EmptyState } from './EmptyState';
 import { SheetPreview } from './StartChoices';
 import { SHEET_STARTS } from './starts';
 import { ContextMenu } from './ContextMenu';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { SHOW_COMMENTED } from './Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
-import { readBefore } from './readBefore';
+import { cellsBack, stillChanged } from './put-back';
+import { readAfter, readBefore } from './readBefore';
 import { paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, allOpen, cellLook, choicesIn, isTicked, MAX_STYLED, nextOpen, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
@@ -31,7 +32,7 @@ import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
 import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { onFindKey } from './ui/find-box';
-import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
+import { Button, Chart, Dialog, Menu, PanelTab, PointMenu, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useToolbarTabs, UndoToast, type MenuEntry } from './ui';
 import { SheetsBar, type CellStyles } from './SheetsBar';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
@@ -58,19 +59,31 @@ export function SheetsGlance() {
   return <AppGlance slot={slot} title={`Selected ${selection.range}`} facts={selection.facts} />;
 }
 
-const NEW_WORKBOOK = 'mobius-sheets-new-workbook';
-/** Whether a sidebar is shown to ask for the name; with the sidebar hidden, the workbook is made as "Workbook". */
-let namers = 0;
+/** Asks for a workbook's new name; what is wrong with one is said under it. */
+function RenameWorkbook({ name, onRename, onClose }: { name: string; onRename: (next: string) => Promise<string | null>; onClose: () => void }) {
+  const [next, setNext] = useState(name);
+  const [problem, setProblem] = useState<string | null>(null);
+  const rename = async () => {
+    if (!next.trim()) return;
+    const wrong = next.trim() === name ? null : await onRename(next.trim());
+    if (wrong) setProblem(wrong); else onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Rename workbook"
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!next.trim()} onClick={() => void rename()}>Rename</Button></>}>
+      <form aria-label="Rename workbook" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
+        <TextField label="Name" value={next} onChange={(v) => { setNext(v); setProblem(null); }} maxLength={80} autoFocus onFocus={(e) => e.currentTarget.select()} />
+      </form>
+      {problem && <p className="field-error" role="alert">{problem.charAt(0).toUpperCase() + problem.slice(1)}.</p>}
+    </Dialog>
+  );
+}
 
 /** The workbooks, each with its sheets. */
 export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
   const [query, setQuery] = useState('');
   const [only, setOnly] = useOnlySpace();
   const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
-  // Every New workbook asks for its name here, with "Workbook" chosen so typing replaces it.
-  const startNaming = () => { setName('Workbook'); setNaming(true); };
   // A workbook Mobius changed in its last turn opens when none is, once, so a visit after asking lands on it.
   const offered = useRef(false);
   useEffect(() => {
@@ -80,11 +93,6 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
     offered.current = true;
     sheets.openIfIdle(book.name, book.sheets[0] ?? 'Sheet 1');
   }, [changed, sheets.workbooks]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const go = () => startNaming(); namers++; window.addEventListener(NEW_WORKBOOK, go); return () => { namers--; window.removeEventListener(NEW_WORKBOOK, go); }; }, []);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (await sheets.createWorkbook(name.trim() || 'Workbook')) { setNaming(false); setName(''); }
-  };
   const here = sheets.data;
   // Search matches a workbook's name or the name of one of its sheets.
   const q = query.trim().toLowerCase();
@@ -94,13 +102,7 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
   return (
     // The shared sidebar's spacing and search, as every other app's list; the panel's own header names it Workbooks.
     <AppSidebar label="Sheets" className="sheets-side">
-      {naming && (
-        <form className="notes-name" onSubmit={(e) => void submit(e)}>
-          <input autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Workbook name" placeholder="Workbook name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
-          <button type="submit" className="btn primary">Create</button>
-        </form>
-      )}
-      <SideNew item="workbook" onNew={startNaming} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
+      <SideNew item="workbook" onNew={() => void sheets.createWorkbook('Workbook')} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       <SidebarSearch label="Search sheets" value={query} onChange={setQuery} />
       {space && !q && !narrowed && <button type="button" className="side-space" title={`List only the workbooks that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>}
       {space && narrowed && (
@@ -129,9 +131,18 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = n
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
       {sheets.justTrashed && createPortal(<UndoToast text={`Moved “${sheets.justTrashed.name}” to the Trash`} onUndo={() => void sheets.restoreWorkbook()} onDismiss={sheets.clearJustTrashed} />, document.body)}
+      {sheets.renamingWorkbook && <RenameWorkbook name={sheets.renamingWorkbook} onClose={() => sheets.setRenamingWorkbook(null)} onRename={async (next) => {
+        const was = sheets.renamingWorkbook!;
+        const done = await sheets.renameWorkbook(was, next);
+        if (typeof done === 'string') return done;
+        // The space it was in keeps it under its new name.
+        if (space?.holds(was) && done.name !== was) { space.remove(was); space.add(done.name, done.name); }
+        return null;
+      }} />}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
           { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
+          ...(sheets.canRename ? [{ label: 'Rename…', run: () => sheets.setRenamingWorkbook(bookMenu.name) }] : []),
           ...(space ? [space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) }] : []),
           ...(window.mobius.files?.trash ? [{ label: 'Move to Trash', danger: true, separated: true, run: () => void sheets.trashWorkbook(bookMenu.name) }] : []),
         ]} />
@@ -274,6 +285,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const [anchor, setAnchor] = useState<Pos>({ r: 0, c: 0 });
   const [focus, setFocus] = useState<Pos>({ r: 0, c: 0 });
   const [edit, setEdit] = useState<Edit | null>(null);
+  // Enter after Tabs goes to the next row's cell under the one the Tabs began in, as in Excel, so a table is typed row
+  // by row. It holds only while the Tabs follow one another: `at` is the cell the last one led to.
+  const tabs = useRef<{ from: number; at: Pos } | null>(null);
   // The reference a click while typing a formula put in, so a drag or another click replaces it.
   const [pick, setPick] = useState<{ start: number; end: number; from: Pos } | null>(null);
   const [fillTo, setFillTo] = useState<Pos | null>(null);
@@ -443,7 +457,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // Automatic columns group their thousands (48,000), except a column of years.
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   const display = (r: number, c: number) => {
-    if ((formats[c] ?? 'auto') === 'auto' && makesDate(raw(r, c))) return formatted(shown(r, c), 'date');
+    // A day a formula came to reads as one; one that was typed stays as it was.
+    if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
     return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
   };
   // A selection takes in whole every merged block it touches.
@@ -458,6 +473,12 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // The header stays put at the top, and the chosen cell and the one being typed in are there wherever the view is.
   const rows = useRowsToDraw(gridEl, height, heights, hidden, [...(headerOn ? [0] : []), focus.r, sel.r1, ...(edit ? [edit.at.r] : [])], merges);
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  // A workbook just made takes the keyboard, once the menu or button it was made from has let go of it.
+  useEffect(() => {
+    if (!data || sheets.justMade.current !== data.workbook) return undefined;
+    const t = window.setTimeout(() => { sheets.justMade.current = null; grid.current?.focus(); }, 60);
+    return () => window.clearTimeout(t);
+  }, [data?.workbook]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const go = goingTo.current;
     const g = go && go.sheet === data?.sheet ? parseRange(go.range) : null;
@@ -502,7 +523,17 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   useEffect(() => {
     if (!review || kept || !file || !data) { setChanged(new Set()); return; }
     const every = () => setChanged(new Set(data.cells.flatMap((row, r) => row.map((t, c) => (t ? `${r}:${c}` : '')).filter(Boolean))));
-    return readBefore(review.conversation, file, (text) => { if (text === null) every(); else setChanged(changedCells(parseCsv(text), data.cells)); }, every);
+    let live = true;
+    const stop = readBefore(review.conversation, file, (text) => {
+      void readAfter(review.conversation, file).then((after) => {
+        if (!live) return;
+        // Cells typed since the turn ended are the person's own.
+        if (after !== null) setChanged(new Set(stillChanged(parseCsv(text ?? ''), parseCsv(after), data.cells).map((c) => `${c.row}:${c.col}`)));
+        else if (text === null) every();
+        else setChanged(changedCells(parseCsv(text), data.cells));
+      });
+    }, every);
+    return () => { live = false; stop(); };
   }, [review?.conversation, kept, file, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // Charts Mobius added or changed in that turn are dashed until kept, like its cells.
   const [newCharts, setNewCharts] = useState<Set<string>>(new Set());
@@ -525,8 +556,21 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     setKept(true);
   };
   const discardAll = async () => {
-    if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!review || !file || !data) return;
+    const after = await readAfter(review.conversation, file);
+    const left = after === null ? null : parseCsv(after);
+    if (left && changedCells(left, data.cells).size > 0) {
+      // Typed in since: only Mobius's cells go back.
+      const was = await window.mobius.changes.before(review.conversation, file).catch(() => null);
+      if (!was || !was.ok) { setNotice('This sheet could not be put back. Try once more.'); return; }
+      if (was.text === null) { setNotice('You changed this sheet after Mobius made it, so it stays.'); return; }
+      const cells = cellsBack(parseCsv(was.text), left, data.cells);
+      if (!cells) { setNotice('Rows or columns moved since Mobius’s change, so it can’t be taken out on its own. Nothing was changed.'); return; }
+      await apply(cells);
+      return;
+    }
+    const result = await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!result || !result.ok) { setNotice(result ? result.error : 'This sheet could not be put back. Try once more.'); return; }
     setChanged(new Set());
     await sheets.reload();
   };
@@ -536,9 +580,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   useEffect(() => onCommand('redo', () => { if (!edit && data) void redo(); }));
   // Print or save as PDF (File menu, Ctrl+P): the sheet's used cells as a plain table, each page with the header row.
   // Save to PDFs (File menu) lays the same table out and keeps it in the PDF app instead of printing it.
-  const [printing, setPrinting] = useState<false | 'print' | 'pdf'>(false);
+  const [printing, setPrinting] = useState<false | 'print' | 'pdf' | 'email'>(false);
   useEffect(() => onCommand('print', () => { if (data) setPrinting('print'); }));
   useEffect(() => onCommand('save-pdf', () => { if (data) setPrinting('pdf'); }));
+  useEffect(() => onCommand('email-pdf', () => { if (data) setPrinting('email'); }));
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && data && document.querySelector('.sheet-page')) { e.preventDefault(); setPrinting('print'); } };
     window.addEventListener('keydown', onKey);
@@ -548,7 +593,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     if (!printing) return undefined;
     const name = data ? (data.sheet && data.sheet !== 'Sheet 1' ? `${data.workbook} - ${data.sheet}` : data.workbook) : 'Workbook';
     const t = window.setTimeout(() => {
-      if (printing === 'pdf') { void saveToPdfs(name, setNotice).finally(() => setPrinting(false)); return; }
+      if (printing !== 'print') { void saveToPdfs(name, setNotice, printing === 'email').finally(() => setPrinting(false)); return; }
       window.print(); setPrinting(false);
     }, 150);
     return () => window.clearTimeout(t);
@@ -565,7 +610,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   if (!data) {
     return (
       <section className="sheet-page empty" aria-label="Sheet">
-        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => { if (namers > 0) window.dispatchEvent(new Event(NEW_WORKBOOK)); else void sheets.createWorkbook('Workbook'); } }}
+        <EmptyState app="sheets" label="No workbook open" title={sheets.workbooks.length ? 'No workbook open' : 'No workbooks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New workbook', run: () => void sheets.createWorkbook('Workbook') }}
           starts={SHEET_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.cells} />, run: () => void sheets.startWorkbook(s) }))} />
       </section>
     );
@@ -694,6 +739,17 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     setSuggest(0);
     if (focus.r !== anchor.r || focus.c !== anchor.c) setAnchor(focus);
   };
+  const tabbed = (from: Pos, to: Pos, back: boolean) => {
+    const was = tabs.current;
+    const on = was !== null && was.at.r === from.r && was.at.c === from.c;
+    tabs.current = to.r === from.r ? { from: Math.min(on ? was.from : from.c, back ? to.c : from.c), at: to } : null;
+    return to;
+  };
+  const enterFrom = (at: Pos) => {
+    const was = tabs.current;
+    tabs.current = null;
+    return was && was.at.r === at.r && was.at.c === at.c ? was.from : at.c;
+  };
   const commit = (then: Pos | null) => {
     if (!edit) return;
     const { at, text } = edit;
@@ -734,7 +790,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       if (e.key === 'Tab' || (e.key === 'Enter' && fnTyping && fnTyping.word.length > 0 && fnMatches.length > 0 && fnMatches[0]!.name !== fnTyping.word.toUpperCase())) { putFunction(fnMatches[suggest % fnMatches.length]!.name); e.preventDefault(); return; }
     }
     if (!edit) return;
-    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: edit.at.c }); e.preventDefault(); } else if (e.key === 'Tab') { commit((protect && nextOpen(data.styles, edit.at, e.shiftKey)) || { r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
+    if (e.key === 'Enter') { commit({ r: Math.max(0, edit.at.r + (e.shiftKey ? -1 : 1)), c: e.shiftKey ? edit.at.c : enterFrom(edit.at) }); e.preventDefault(); } else if (e.key === 'Tab') { commit(tabbed(edit.at, (protect && nextOpen(data.styles, edit.at, e.shiftKey)) || { r: edit.at.r, c: Math.max(0, edit.at.c + (e.shiftKey ? -1 : 1)) }, e.shiftKey)); e.preventDefault(); } else if (e.key === 'Escape') { cancel(); e.preventDefault(); }
   };
   const caretOf = (el: HTMLInputElement) => el.selectionStart ?? el.value.length;
 
@@ -967,7 +1023,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       // A merged block is one cell to the arrows: they go past its far edge.
       const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
       go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select({ r: to.r, c: Math.max(0, to.c) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+    } else if (k === 'Tab') { const to = (protect && nextOpen(data.styles, focus, e.shiftKey)) || stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select(tabbed(focus, { r: to.r, c: Math.max(0, to.c) }, e.shiftKey)); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;
@@ -1094,22 +1150,25 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     void apply(got.changes);
   };
   // Charts: a block with names along its first row and column and numbers in the rest.
-  const canChartSel = sheets.canChart && sel.r1 > sel.r0 && sel.c1 > sel.c0;
+  // With one cell chosen, the table it is in is the block; its row of totals stays out, as it would dwarf the rest.
+  const around = rangeSize(sel) === 1 ? regionAround(data.cells, focus.r, focus.c) : null;
+  const toChart = around ? { ...around, r1: around.r1 === footerAt && around.r1 - around.r0 > 1 ? around.r1 - 1 : around.r1 } : sel;
+  const canChartSel = sheets.canChart && toChart.r1 > toChart.r0 && toChart.c1 > toChart.c0 && chartData(rangeName(toChart), data.values) !== null;
   const chart = chosenChart ? data.charts?.find((c) => c.at === chosenChart) ?? null : null;
   const addChart = (kind: SheetChart['kind']) => {
     if (!canChartSel) return;
     const taken = new Set((data.charts ?? []).map((c) => c.at));
-    let r = sel.r0;
+    let r = toChart.r0;
     while (taken.has(cellName(r, used.cols + 1))) r++;
     const at = cellName(r, used.cols + 1);
-    void sheets.setCharts([{ at, kind, range: rangeName(sel) }]).then((ok) => { if (ok) setChosenChart(at); });
+    void sheets.setCharts([{ at, kind, range: rangeName(toChart) }]).then((ok) => { if (ok) setChosenChart(at); });
   };
   const changeChart = (change: { kind?: SheetChart['kind']; range?: string }) => {
     if (!chart) return;
     void sheets.setCharts([{ at: chart.at, kind: change.kind ?? chart.kind, range: change.range ?? chart.range, ...(chart.title ? { title: chart.title } : {}) }]);
   };
   // The one-row bar's lists (SheetsBar.tsx).
-  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose a block of cells first' }), run: () => addChart(k.id) })) : [];
+  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose cells with numbers first' }), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
     ...addPicture,
     { label: 'PivotTable…', run: () => setPivotOpen(true) },
@@ -1131,7 +1190,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { label: 'Remove duplicates', run: back(removeDuplicates) },
   ];
   const wholeSheet: MenuEntry[] = [
-    { label: 'Header row', checked: headerOn, run: back(() => setHeaderRow(!headerOn)) },
+    ...(sheets.canRename ? [{ label: 'Rename workbook…', run: () => sheets.setRenamingWorkbook(data.workbook) }] : []),
+    { label: 'Header row', separated: sheets.canRename, checked: headerOn, run: back(() => setHeaderRow(!headerOn)) },
     { label: 'Freeze first column', checked: freeze, run: back(toggleFreeze) },
     { label: 'Protect sheet', checked: protect, disabled: !sheets.canView, run: back(toggleProtect) },
     { label: 'Names…', separated: true, disabled: !sheets.canName, run: () => setNamesOpen(true) },
@@ -1164,7 +1224,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
           cells: [
             { label: `Show ${chart.range}`, run: () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } } },
-            { label: `Draw ${rangeName(sel)} instead`, disabled: !canChartSel || rangeName(sel) === chart.range, run: () => changeChart({ range: rangeName(sel) }) },
+            { label: `Draw ${rangeName(toChart)} instead`, disabled: !canChartSel || rangeName(toChart) === chart.range, run: () => changeChart({ range: rangeName(toChart) }) },
           ],
           remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
         } : null}
@@ -1230,7 +1290,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       </ToolbarControls>
       {sheets.canChart && (
         <ToolbarControls label="Chart" tab="insert">
-          {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(`${k.label} chart`, canChartSel ? `A ${k.label.toLowerCase()} chart of ${rangeName(sel)}` : 'Choose a block of cells first: names in the first row and column, numbers in the rest', () => addChart(k.id), { disabled: !canChartSel })}</ToolbarItem>)}
+          {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(`${k.label} chart`, canChartSel ? `A ${k.label.toLowerCase()} chart of ${rangeName(toChart)}` : 'Choose a block of cells first: names in the first row and column, numbers in the rest', () => addChart(k.id), { disabled: !canChartSel })}</ToolbarItem>)}
         </ToolbarControls>
       )}
       {/* Formulas: AutoSum, the function library, and checking for errors. */}
@@ -1281,7 +1341,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
             {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(k.label, `Draw it as a ${k.label.toLowerCase()} chart`, () => changeChart({ kind: k.id }), { pressed: chart.kind === k.id })}</ToolbarItem>)}
           </ToolbarControls>
           <ToolbarControls label="Chart data" tab="chart">
-            {toolText(`Draws ${chart.range}`, canChartSel ? `Draw ${rangeName(sel)} instead` : 'Choose another block of cells to draw them instead', () => changeChart({ range: rangeName(sel) }), { disabled: !canChartSel || rangeName(sel) === chart.range })}
+            {toolText(`Draws ${chart.range}`, canChartSel ? `Draw ${rangeName(toChart)} instead` : 'Choose another block of cells to draw them instead', () => changeChart({ range: rangeName(toChart) }), { disabled: !canChartSel || rangeName(toChart) === chart.range })}
             {toolText('Show cells', 'Choose the cells it draws', () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } })}
           </ToolbarControls>
           <ToolbarControls label="Remove" tab="chart">
@@ -1491,7 +1551,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                       data-in={(inSel && multi && !isFocus && !edit) || undefined}
                       data-ref={refAt >= 0 ? refAt % REF_COLORS.length : undefined}
                       data-cell={key}
-                      data-num={isNumeric(value) || (r === 0 && numberHead[c]) || undefined}
+                      data-num={isFigure(value) || (r === 0 && numberHead[c]) || undefined}
                       data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
                       data-formula={raw(r, c).startsWith('=') || undefined}
@@ -1640,7 +1700,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           <button type="button" className="selection-btn" title="Copy the chosen cells (Ctrl+C)" onClick={back(() => copyRange(sel))}>Copy</button>
           {canQuick && <button type="button" className="selection-btn" title="Add them up, the total going under them" onClick={back(() => quick('SUM'))}>Sum</button>}
           <button type="button" className="selection-btn" title={`Sort by ${columnName(focus.c)}, smallest first`} onClick={back(() => sortBy(focus.c, true))}>Sort</button>
-          {canChartSel && <button type="button" className="selection-btn" title={`A column chart of ${rangeName(sel)}`} onClick={() => addChart('column')}>Chart</button>}
+          {canChartSel && <button type="button" className="selection-btn" title={`A column chart of ${rangeName(toChart)}`} onClick={() => addChart('column')}>Chart</button>}
           <button type="button" className="selection-btn" title="Clear the chosen cells (Delete)" onClick={back(() => clearRange(sel))}>Clear</button>
           {onAsk && <button type="button" className="selection-btn" data-action="ask" title="Ask Mobius about these cells (Ctrl+Shift+J)" onClick={onAsk}>Ask Mobius</button>}
         </CellSelectionBar>
@@ -1658,7 +1718,7 @@ const readStat = (): StatId => { try { const v = window.localStorage.getItem(STA
  *  and a click offers the others. With no numbers in it, only how many cells hold something. */
 function SelectionStat({ stats }: { stats: ReturnType<typeof selectionStats> }) {
   const [stat, setStat] = useState<StatId>(readStat);
-  const valueOf = (id: StatId) => (id === 'count' ? String(stats.count) : statNumber(stats[id]));
+  const valueOf = (id: StatId) => (id === 'count' ? String(stats.count) : (stats.say ?? statNumber)(stats[id]));
   if (stats.numbers === 0) return <span className="sheet-stat">Count <b>{stats.count}</b></span>;
   const pick = (id: StatId) => { setStat(id); try { window.localStorage.setItem(STAT_KEY, id); } catch { /* kept for now */ } };
   const label = STATS.find((x) => x.id === stat)!.label;

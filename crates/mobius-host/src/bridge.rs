@@ -611,6 +611,8 @@ pub struct Bridge {
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
     computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    /// A job the person shows Mobius Live once.
+    watching: crate::watching::Watching,
     /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
     /// Also whether they already took over since, so a stream of mouse moves pauses it once.
     computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
@@ -989,6 +991,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
+            watching: crate::watching::Watching::default(),
             computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
@@ -1058,7 +1061,7 @@ impl Bridge {
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
-            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").named_by_file().with_files(),
+            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1220,6 +1223,31 @@ impl Bridge {
                 let window = arg(1).as_u64().ok_or_else(|| BridgeError::Invalid("window is needed".into()))?;
                 crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
             }
+
+            // The person started (true) or stopped (false) speaking to Mobius Live: what they point at meanwhile is what
+            // "this" and "that" mean (computer.front).
+            ("computer", "pointing") => {
+                match self.computer.get().filter(|_| arg(0) == &json!(true) && self.preference("computerUse") == Value::Bool(true)) {
+                    Some(computer) => crate::computer::pointing::start(computer.clone()),
+                    None => crate::computer::pointing::stop(),
+                }
+                Ok(Value::Null)
+            }
+
+            // "Watch me do this": what the person does is kept as steps until they say that's it (watching.rs). Answers
+            // whether other programs are seen too, or only Mobius.
+            ("computer", "watch") => {
+                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).cloned();
+                let everywhere = computer.is_some();
+                let emit = self.emit.clone();
+                self.watching.start(computer, move |steps| emit("mobius:watching", json!({ "steps": steps })));
+                Ok(json!({ "everywhere": everywhere }))
+            }
+            ("computer", "watched") => {
+                self.watching.told(arg(0).as_str().unwrap_or_default(), arg(1).as_str().unwrap_or_default());
+                Ok(Value::Null)
+            }
+            ("computer", "stopWatching") => Ok(json!(self.watching.stop())),
 
             // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
             // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.

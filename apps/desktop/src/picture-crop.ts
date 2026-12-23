@@ -3,6 +3,10 @@
 /** What is cut from the left, top, right and bottom, in percent of the whole picture. */
 export type PictureCrop = readonly [number, number, number, number];
 
+/** Where a picture is held to size or crop it: its corners and its sides. */
+export const GRIPS = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+export const SIDE_NAMES: Record<string, string> = { n: 'top', e: 'right side', s: 'bottom', w: 'left side' };
+
 /** The least of a picture a crop leaves, in percent. */
 const LEAST = 5;
 export const within = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
@@ -27,6 +31,23 @@ export function dragCrop(crop: PictureCrop, grip: string, dx: number, dy: number
   if (grip.includes('n')) t = within(t + dy, 0, 100 - LEAST - b);
   if (grip.includes('s')) b = within(b - dy, 0, 100 - LEAST - t);
   return [l, t, r, b];
+}
+
+/** Where something is and how big: in Slides, in percent of the slide. */
+export interface Frame { x: number; y: number; w: number; h: number }
+/** The whole picture around `kept`, the part of it a crop leaves. */
+export function wholeAround(kept: Frame, [l, t, r, b]: PictureCrop): Frame {
+  const w = (kept.w * 100) / (100 - l - r), h = (kept.h * 100) / (100 - t - b);
+  return { x: kept.x - (w * l) / 100, y: kept.y - (h * t) / 100, w, h };
+}
+/** The part of a `whole` picture a crop leaves. */
+export function keptOf(whole: Frame, [l, t, r, b]: PictureCrop): Frame {
+  return { x: whole.x + (whole.w * l) / 100, y: whole.y + (whole.h * t) / 100, w: (whole.w * (100 - l - r)) / 100, h: (whole.h * (100 - t - b)) / 100 };
+}
+/** Where a picture stands in a box it is shown whole in, `aspect` its width over its height in the box's own units. */
+export function fitted(box: Frame, aspect: number): Frame {
+  const w = Math.min(box.w, box.h * aspect), h = w / aspect;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
 }
 
 /** The part of a picture that is kept, drawn on its own (for a web page to send): a `data:` address. Null when it can't be read. */

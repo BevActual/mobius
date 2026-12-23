@@ -71,6 +71,15 @@ export function DocBeside({ editor, viewing, busy, mod, onLink, onComment, onAsk
     // Above what it belongs to, or under it where the window's top is in the way.
     const roof = (el.closest('.doc-scroll')?.getBoundingClientRect().top ?? 0) + (parseFloat(getComputedStyle(el).getPropertyValue('--bar-h')) || 0);
     const y = top - me.height - GAP < roof && bottom + me.height + GAP < window.innerHeight ? bottom + GAP : top - me.height - GAP;
+    // A table's tools are there the whole time it is typed in, so they stand in the margin at its right, over nothing;
+    // with no room there, they go above its right end, where the line before it has usually ended.
+    if (s.on === 'table' && box) {
+      const page = el.closest('.doc-scroll')?.getBoundingClientRect();
+      const beside = page !== undefined && page.right - box.right >= me.width + 2 * GAP;
+      el.style.left = `${Math.round((beside ? box.right + GAP : box.right - me.width) - base.left)}px`;
+      el.style.top = `${Math.round((beside ? Math.max(box.top, roof + GAP) : y) - base.top)}px`;
+      return;
+    }
     el.style.left = `${Math.round(Math.max(4, Math.min(left - base.left - (box ? 0 : 24), base.width - me.width - 4)))}px`;
     el.style.top = `${Math.round(y - base.top)}px`;
   }, [editor, s.on]);

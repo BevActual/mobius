@@ -73,13 +73,13 @@ export const fileAll = (book: Pick<Book, 'rules' | 'categories'>, txns: readonly
 
 // ——— Subscriptions ———
 
-export type Every = 'week' | 'month' | 'quarter' | 'year';
+export type Every = 'week' | 'fortnight' | 'month' | 'quarter' | 'year';
 export interface Subscription {
   key: string;
   /** The payee as the latest charge wrote it. */
   payee: string;
   every: Every;
-  /** The latest charge, in cents (negative). */
+  /** The latest charge, in cents (negative), or the latest pay (positive). */
   amount: number;
   /** What it costs over a year, in cents (positive). */
   yearly: number;
@@ -99,12 +99,13 @@ const dateOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 const EVERY: ReadonlyArray<readonly [Every, number, number, number, number]> = [
   // kind, least gap, most gap, how many charges make it one, a year's charges
   ['week', 6, 8, 4, 52],
+  ['fortnight', 13, 15, 3, 26],
   ['month', 26, 35, 3, 12],
   ['quarter', 85, 95, 3, 4],
   ['year', 355, 375, 2, 1],
 ];
 const addEvery = (date: string, every: Every): string => {
-  if (every === 'week') return dateOf(dayOf(date) + 7);
+  if (every === 'week' || every === 'fortnight') return dateOf(dayOf(date) + (every === 'week' ? 7 : 14));
   const months = every === 'month' ? 1 : every === 'quarter' ? 3 : 12;
   const y = +date.slice(0, 4);
   const m = +date.slice(5, 7) - 1 + months;
@@ -119,9 +120,18 @@ const addEvery = (date: string, every: Every): string => {
  */
 export function subscriptions(txns: readonly Txn[], today: string, categories: readonly Category[] = []): Subscription[] {
   const skip = new Set(categories.filter((c) => c.transfer || c.income).map((c) => c.id));
+  return repeats(txns.filter((t) => t.amount < 0 && !skip.has(t.category)), today);
+}
+
+/** The money in that repeats, such as pay: found as charges are, among what is filed as income. */
+export function repeatingPay(txns: readonly Txn[], today: string, categories: readonly Category[]): Subscription[] {
+  const income = new Set(categories.filter((c) => c.income).map((c) => c.id));
+  return repeats(txns.filter((t) => t.amount > 0 && income.has(t.category)), today);
+}
+
+function repeats(txns: readonly Txn[], today: string): Subscription[] {
   const groups = new Map<string, Txn[]>();
   for (const t of txns) {
-    if (t.amount >= 0 || skip.has(t.category)) continue;
     const k = payeeKeyOf(t.payee);
     if (k) groups.set(k, [...(groups.get(k) ?? []), t]);
   }
@@ -140,16 +150,16 @@ export function subscriptions(txns: readonly Txn[], today: string, categories: r
     while (start > 0 && gaps[start - 1]! >= lo - 1 && gaps[start - 1]! <= hi + 1) start -= 1;
     const run = list.slice(start);
     if (run.length < least) continue;
-    const amounts = run.map((t) => -t.amount).sort((a, b) => a - b);
+    const amounts = run.map((t) => Math.abs(t.amount)).sort((a, b) => a - b);
     const usual = amounts[Math.floor(amounts.length / 2)]!;
     // Steady: most charges within 10% of the usual one (a price rise now and then is fine).
-    if (run.filter((t) => Math.abs(-t.amount - usual) <= usual * 0.1 + 1).length * 3 < run.length * 2) continue;
+    if (run.filter((t) => Math.abs(Math.abs(t.amount) - usual) <= usual * 0.1 + 1).length * 3 < run.length * 2) continue;
     const latest = run[run.length - 1]!;
     const before = run[run.length - 2]!;
     const next = addEvery(latest.date, every);
     out.push({
-      key, payee: latest.payee, every, amount: latest.amount, yearly: -latest.amount * perYear, last: latest.date, next, count: run.length,
-      rose: -latest.amount > -before.amount * 1.05,
+      key, payee: latest.payee, every, amount: latest.amount, yearly: Math.abs(latest.amount) * perYear, last: latest.date, next, count: run.length,
+      rose: Math.abs(latest.amount) > Math.abs(before.amount) * 1.05,
       stopped: dayOf(today) - dayOf(next) > 7,
     });
   }
@@ -175,6 +185,52 @@ export function upcoming(subs: readonly Subscription[], from: string, days: numb
   list.sort((a, b) => a.date.localeCompare(b.date) || a.payee.localeCompare(b.payee));
   let balance = start;
   return list.map((u) => { balance += u.amount; return { ...u, balance }; });
+}
+
+/** What the everyday accounts may hold over the days ahead. */
+export interface LookAhead {
+  /** The charges and pay due, in date order, each with what is held after it. */
+  coming: Upcoming[];
+  /** Spending that does not repeat, in cents a month, as it was over the last three months; it is spread over the days ahead. */
+  usual: number;
+  /** What is held at the end of some of the days: every week, or every month when looking further than 100 days. */
+  line: { date: string; balance: number }[];
+  low: { date: string; balance: number };
+}
+/**
+ * Looks `days` past `from` (the newest transaction): what is held now, the charges and the pay that repeat, and the usual
+ * other spending. With less than four weeks of transactions there is no usual spending to go by yet.
+ */
+export function lookAhead(book: Pick<Book, 'categories'>, txns: readonly Txn[], from: string, days: number, start: number): LookAhead {
+  const both = [...subscriptions(txns, from, book.categories), ...repeatingPay(txns, from, book.categories)].filter((s) => !s.stopped);
+  const known = new Set(both.map((s) => `${Math.sign(s.amount)}${s.key}`));
+  const of = new Map(book.categories.map((c) => [c.id, c]));
+  const today = dayOf(from);
+  const first = Math.max(today - 90, txns.reduce((m, t) => Math.min(m, dayOf(t.date)), today));
+  let other = 0;
+  for (const t of txns) {
+    const at = dayOf(t.date);
+    if (at <= first || at > today || known.has(`${Math.sign(t.amount)}${payeeKeyOf(t.payee)}`)) continue;
+    for (const part of partsOf(t)) {
+      const c = of.get(part.category);
+      if (!c?.transfer && !c?.income && (c || part.amount < 0)) other -= part.amount;
+    }
+  }
+  const perDay = today - first >= 28 ? Math.max(0, other) / (today - first) : 0;
+  const due = upcoming(both, from, days, 0);
+  const out: LookAhead = { coming: [], usual: Math.round((perDay * 365) / 12), line: [{ date: from, balance: start }], low: { date: from, balance: start } };
+  let held = start, next = 0;
+  for (let n = 1; n <= days; n += 1) {
+    const date = dateOf(today + n);
+    held -= perDay;
+    for (; next < due.length && due[next]!.date === date; next += 1) {
+      held += due[next]!.amount;
+      out.coming.push({ ...due[next]!, balance: Math.round(held) });
+    }
+    if (Math.round(held) < out.low.balance) out.low = { date, balance: Math.round(held) };
+    if (n === days || (days > 100 ? dateOf(today + n + 1).endsWith('-01') : n % 7 === 0)) out.line.push({ date, balance: Math.round(held) });
+  }
+  return out;
 }
 
 // ——— Budgets, balances, totals ———
@@ -254,6 +310,19 @@ export function balances(book: Pick<Book, 'accounts'>, txns: readonly Txn[]): Ma
   const out = new Map(book.accounts.map((a) => [a.id, a.opening]));
   for (const t of txns) if (out.has(t.account)) out.set(t.account, out.get(t.account)! + t.amount);
   return out;
+}
+
+/** What all the accounts held together at the end of each month, less what is owed on cards: from the first month with a transaction to the last. */
+export function worthByMonth(book: Pick<Book, 'accounts'>, txns: readonly Txn[], months: readonly string[]): { month: string; worth: number }[] {
+  const mine = new Set(book.accounts.map((a) => a.id));
+  const list = txns.filter((t) => mine.has(t.account) && t.date).map((t) => ({ month: t.date.slice(0, 7), amount: t.amount })).sort((a, b) => a.month.localeCompare(b.month));
+  if (list.length === 0) return [];
+  const [first, last] = [list[0]!.month, list[list.length - 1]!.month];
+  let worth = book.accounts.reduce((n, a) => n + a.opening, 0), i = 0;
+  return [...months].sort().filter((m) => m >= first && m <= last).map((month) => {
+    for (; i < list.length && list[i]!.month <= month; i += 1) worth += list[i]!.amount;
+    return { month, worth };
+  });
 }
 
 /** The months up to and including `last`, oldest first ("2026-01"…). */

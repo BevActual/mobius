@@ -439,6 +439,15 @@ impl Bridge {
                 },
                 None => failed("Which file?"),
             },
+            // The file as the turn left it, so an app can tell what the person changed since from what the turn did.
+            "after" => match (arg(1).as_str(), &end) {
+                (Some(path), Some(end)) => match self.workspace.read_at(end, path) {
+                    Ok(text) => json!({ "ok": true, "text": text }),
+                    Err(e) => failed(e),
+                },
+                (Some(_), None) => failed("Mobius is still working on that turn."),
+                (None, _) => failed("Which file?"),
+            },
             // Each step of the turn that changed something: its call, its files, and whether it was put back already.
             "steps" => {
                 let steps: Vec<Value> = self

@@ -18,6 +18,8 @@ const ICONS = {
   smaller: barIcon('M3.5 14.5 7 6l3.5 8.5M4.7 11.5h4.6M12.5 10h4.5'),
   bigger: barIcon('M3.5 14.5 7 6l3.5 8.5M4.7 11.5h4.6M12.5 10H17M14.75 7.75v4.5'),
   words: I.write,
+  crop: barIcon('M6 2.5V14h11.5M2.5 6H14v11.5'),
+  whole: barIcon('M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13'),
   align: barIcon('M4 3.5v13M7 6h8v3H7zM7 11.5h5v3H7z'),
 };
 
@@ -27,7 +29,7 @@ const Swatch = ({ value }: { value: string | undefined }) => <span className="sl
 export interface BoxTools {
   kind: BoxKind;
   colors: { label: string; value: string | undefined; choices: readonly { name: string; value: string }[]; pick: (value: string | undefined) => void } | null;
-  /** Table: rows, columns and cells. Chart: its kinds and its numbers. Video: how it plays. */
+  /** Table: rows, columns and cells. Chart: its kinds and its numbers. Video: how it plays. Picture: cropping it. */
   own: readonly MenuEntry[];
   words: { smaller: (() => void) | null; bigger: (() => void) | null; edit: (() => void) | null } | null;
   arrange: readonly MenuEntry[];
@@ -44,7 +46,8 @@ function boxTools(b: BoxTools): BarTool[][] {
   const own = OWN[b.kind];
   const color = b.colors;
   return [
-    own && b.own.length > 0 ? [{ ...own, ...(b.own.length === 1 ? { label: b.own[0]!.label, title: b.own[0]!.label, run: b.own[0]!.run } : { menu: b.own }) }] : [],
+    b.kind === 'picture' ? b.own.map((e, i) => ({ label: e.label, title: i === 0 ? 'Choose the part of the picture that shows (double-click it)' : 'Take the crop off', icon: i === 0 ? ICONS.crop : ICONS.whole, pressed: e.checked, run: e.run }))
+      : own && b.own.length > 0 ? [{ ...own, ...(b.own.length === 1 ? { label: b.own[0]!.label, title: b.own[0]!.label, run: b.own[0]!.run } : { menu: b.own }) }] : [],
     [
       ...(color ? [{ label: color.label, icon: <Swatch value={color.value} />, panel: (close: () => void) => (
         <div className="slides-bar-colors" role="group" aria-label={color.label}>

@@ -1,0 +1,23 @@
+/* The grips that size and crop a picture by hand, in Docs (doc-picture.ts) and Slides (SlideCrop.tsx). */
+.picture-grips { display: none; position: absolute; inset: 0; pointer-events: none; }
+.picture-keep { position: absolute; inset: 0; }
+.picture-grips span { position: absolute; width: 20px; height: 20px; translate: -50% -50%; touch-action: none; pointer-events: auto; }
+.picture-grips span::after { content: ''; position: absolute; inset: 5px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.picture-grips :is([data-grip="nw"], [data-grip="w"], [data-grip="sw"]) { left: 0; }
+.picture-grips :is([data-grip="n"], [data-grip="s"]) { left: 50%; }
+.picture-grips :is([data-grip="ne"], [data-grip="e"], [data-grip="se"]) { left: 100%; }
+.picture-grips :is([data-grip="nw"], [data-grip="n"], [data-grip="ne"]) { top: 0; }
+.picture-grips :is([data-grip="w"], [data-grip="e"]) { top: 50%; }
+.picture-grips :is([data-grip="sw"], [data-grip="s"], [data-grip="se"]) { top: 100%; }
+.picture-grips :is([data-grip="nw"], [data-grip="se"]) { cursor: nwse-resize; }
+.picture-grips :is([data-grip="ne"], [data-grip="sw"]) { cursor: nesw-resize; }
+.picture-grips :is([data-grip="n"], [data-grip="s"]) { cursor: ns-resize; }
+.picture-grips :is([data-grip="w"], [data-grip="e"]) { cursor: ew-resize; }
+
+/* Cropping: all of the picture, faint where it is cut away, and the part kept in its frame. */
+[data-cropping] .picture-grips { overflow: clip; overflow-clip-margin: 12px; }
+[data-cropping] .picture-keep { pointer-events: auto; cursor: move; touch-action: none; outline: 1.5px solid var(--paper); box-shadow: 0 0 0 3px var(--ink), 0 0 0 9999px color-mix(in srgb, var(--paper) 62%, transparent); }
+[data-cropping] .picture-grips span::after { border-radius: 2px; }
+[data-cropping] .picture-grips span:focus-visible { outline: none; }
+[data-cropping] .picture-grips span:focus-visible::after { background: var(--ink); outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (forced-colors: active) { [data-cropping] .picture-keep { outline: 3px solid Highlight; } }

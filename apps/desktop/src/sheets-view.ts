@@ -1,3 +1,4 @@
+import { hoursText, whenIn, type When } from './sheets-when';
 import { systemLocale } from './dates';
 /** Column letters as spreadsheets name them: A..Z, AA..AZ, and on. */
 export function columnName(col: number): string {
@@ -151,11 +152,21 @@ export function numberIn(shown: string): number | null {
   return Number.isFinite(n) ? (pct ? n / 100 : n) : null;
 }
 
+/** What stands at the right of its cell: a number, or a time, so hours line up as numbers do. */
+export const isFigure = (shown: string): boolean => isNumeric(shown) || (shown.includes(':') && whenIn(shown.trim())?.kind === 'time');
+
+/** What a cell is worth when it is compared: a number, or a day or time as formulas count it. */
+export const worthOf = (shown: string): number | null => numberIn(shown) ?? whenIn(shown.trim())?.at ?? null;
+
 /** What the status bar says about the selected cells, as Numbers does: the sum, average, smallest and largest of the numbers. */
-export function selectionStats(values: readonly string[]): { count: number; numbers: number; sum: number; average: number; min: number; max: number } {
-  const nums = values.map(numberIn).filter((n): n is number => n !== null);
+export function selectionStats(values: readonly string[]): { count: number; numbers: number; sum: number; average: number; min: number; max: number; say?: (n: number) => string } {
+  let nums = values.map(numberIn).filter((n): n is number => n !== null);
+  // Only times: hours add up to hours. Only days have no sum, so they are counted.
+  const times = nums.length ? [] : values.filter((v) => v.trim() !== '').map((v) => whenIn(v.trim()));
+  const say = times.length > 0 && times.every((w) => w?.kind === 'time') ? hoursText : undefined;
+  if (say) nums = times.map((w) => w!.at);
   const sum = nums.reduce((a, b) => a + b, 0);
-  return { count: values.filter((v) => v !== '').length, numbers: nums.length, sum, average: nums.length ? sum / nums.length : 0, min: nums.length ? Math.min(...nums) : 0, max: nums.length ? Math.max(...nums) : 0 };
+  return { count: values.filter((v) => v !== '').length, numbers: nums.length, sum, average: nums.length ? sum / nums.length : 0, min: nums.length ? Math.min(...nums) : 0, max: nums.length ? Math.max(...nums) : 0, ...(say ? { say } : {}) };
 }
 
 /** A number for the status bar: grouped the way this computer writes numbers, with at most two decimals. */
@@ -166,7 +177,7 @@ export const statNumber = (n: number) => n.toLocaleString(systemLocale(), { maxi
 export function selectionGlance(stats: ReturnType<typeof selectionStats>): { label: string; value: string }[] {
   const count = { label: 'Count', value: String(stats.count) };
   return stats.numbers > 0
-    ? [{ label: 'Sum', value: statNumber(stats.sum) }, { label: 'Average', value: statNumber(stats.average) }, count]
+    ? [{ label: 'Sum', value: (stats.say ?? statNumber)(stats.sum) }, { label: 'Average', value: (stats.say ?? statNumber)(stats.average) }, count]
     : [count];
 }
 
@@ -186,9 +197,6 @@ export function serialDate(n: number, locale: string | undefined = systemLocale(
   try { return day.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); } catch { return day.toISOString().slice(0, 10); }
 }
 
-/** Whether a formula gives a date (=TODAY(), =DATE(…), =EDATE(…)+7), so an Automatic column shows it as one. */
-export const makesDate = (formula: string) => /^=\s*(TODAY|DATE|EDATE|NOW)\(/i.test(formula);
-
 /** The currency of the computer's region, for the Currency format; dollars where the region is not known. */
 export function localCurrency(locale: string | undefined): string {
   const region = (() => { try { return new Intl.Locale(locale ?? navigator.language).maximize().region; } catch { return undefined; } })();
@@ -200,6 +208,11 @@ export function localCurrency(locale: string | undefined): string {
 /** What a cell shows in a column with this format. Words, errors and empty cells are shown as they are. */
 export function formatted(shown: string, format: NumberFormat | undefined, locale: string | undefined = systemLocale()): string {
   if (!format || format === 'auto') return shown;
+  if (format === 'date') {
+    // A day typed in its own way, or one a formula came to; a time stays a time.
+    const w = whenIn(shown);
+    if (w) return w.kind === 'time' ? shown : w.kind === 'day' ? serialDate(w.at, locale) : `${serialDate(w.at, locale)}, ${shown.split(' ')[1]}`;
+  }
   const n = numberIn(shown);
   if (n === null) return shown;
   try {
@@ -236,12 +249,34 @@ export function shiftFormats(formats: Readonly<Record<number, NumberFormat>>, at
   return out;
 }
 
+const parts = (at: number) => { const d = new Date(Math.round((at - 25_569) * 86_400_000)); return { months: d.getUTCFullYear() * 12 + d.getUTCMonth(), day: d.getUTCDate() }; };
+/** Days that are the same day of their month, as many months apart each time: how many. 0 for any others. */
+function monthsApart(all: readonly When[]): number {
+  const p = all.map((w) => parts(w.at)), step = p[1]!.months - p[0]!.months;
+  return p.every((x, i) => x.day === p[0]!.day && (i === 0 || x.months - p[i - 1]!.months === step)) ? step : 0;
+}
+/** The same day some months on, or the month's last when it has fewer days. */
+function monthsOn(at: number, months: number): number {
+  const p = parts(at), to = p.months + months;
+  const last = new Date(Date.UTC(Math.floor(to / 12), (to % 12) + 1, 0)).getUTCDate();
+  return Date.UTC(Math.floor(to / 12), to % 12, Math.min(p.day, last)) / 86_400_000 + 25_569;
+}
+
 /**
  * The cells a fill puts beyond `seed` (as typed), `count` more along the way: two or more numbers keep their step,
- * text ending in a number counts on ("Week 1", "Week 2"), formulas move their references, anything else repeats.
+ * days and times go on, text ending in a number counts on ("Week 1", "Week 2"), formulas move their references, anything else repeats.
  */
 export function fillSeries(seed: readonly string[], count: number, along: 'down' | 'right'): string[] {
   const out: string[] = [];
+  // Days go on by a day and times by an hour, or by the step between the ones given.
+  const whens = seed.map((s) => whenIn(s));
+  if (whens.every((w) => w !== null && w.kind === whens[0]!.kind)) {
+    const all = whens as When[], last = all[all.length - 1]!;
+    const by = all.length > 1 ? (last.at - all[0]!.at) / (all.length - 1) : last.kind === 'time' ? 1 / 24 : 1;
+    // The same day of each month (1 January, 1 February) goes on by months.
+    const months = all.length > 1 && last.kind === 'day' ? monthsApart(all) : 0;
+    return Array.from({ length: count }, (_, i) => all[0]!.write(months ? monthsOn(last.at, months * (i + 1)) : last.at + by * (i + 1)));
+  }
   const nums = seed.map((s) => (s.startsWith('=') ? null : numberIn(s)));
   const allNums = seed.length >= 2 && nums.every((n) => n !== null) && seed.every((s) => !/[$€£¥%,]/.test(s));
   const step = allNums ? (nums[nums.length - 1]! - nums[0]!) / (seed.length - 1) : 0;
@@ -273,7 +308,8 @@ export function sortedRows(cells: readonly (readonly string[])[], values: readon
     if (x === '' || y === '') return x === y ? a - b : x === '' ? 1 : -1;
     const nx = numberIn(x);
     const ny = numberIn(y);
-    const d = nx !== null && ny !== null ? nx - ny : nx !== null ? -1 : ny !== null ? 1 : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+    const [wx, wy] = [whenIn(x), whenIn(y)];
+    const d = wx && wy ? wx.at - wy.at : nx !== null && ny !== null ? nx - ny : nx !== null ? -1 : ny !== null ? 1 : x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
     return (ascending ? d : -d) || a - b;
   });
   const out: { row: number; col: number; text: string }[] = [];
@@ -359,6 +395,7 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'AVERAGEIFS', args: 'average range, range, test, …', about: 'The average of the cells whose rows pass every test.' },
   { name: 'MAXIFS', args: 'max range, range, test, …', about: 'The largest of the cells whose rows pass every test.' },
   { name: 'MINIFS', args: 'min range, range, test, …', about: 'The smallest of the cells whose rows pass every test.' },
+  { name: 'SUBTOTAL', args: 'function, range…', about: 'A total that leaves out the subtotals in its range (9: sum, 1: average, 2: count).' },
   { name: 'COUNTBLANK', args: 'range', about: 'How many cells are empty.' },
   { name: 'SUMPRODUCT', args: 'ranges…', about: 'Multiplies the ranges cell by cell and adds it up.' },
   { name: 'MEDIAN', args: 'numbers…', about: 'The middle number.' },
@@ -387,12 +424,17 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'REPT', args: 'text, times', about: 'The text repeated.' },
   { name: 'TEXTJOIN', args: 'between, skip empty, texts…', about: 'Joins text with something between.' },
   { name: 'VALUE', args: 'text', about: 'Text as a number.' },
+  { name: 'TEXT', args: 'value, pattern', about: 'A number or a date written your way: TEXT(A2, "d mmm yyyy").' },
   { name: 'EXACT', args: 'text, text', about: 'True when the two are the same, capitals too.' },
   { name: 'VLOOKUP', args: 'find, table, column, [nearest]', about: 'Finds a row by its first cell and gives one of its cells.' },
   { name: 'HLOOKUP', args: 'find, table, row, [nearest]', about: 'Finds a column by its top cell and gives one of its cells.' },
   { name: 'XLOOKUP', args: 'find, in, give, [if not found]', about: 'Finds a value in one range and gives the matching cell of another.' },
   { name: 'MATCH', args: 'find, range, [kind]', about: 'Where a value is in a range.' },
   { name: 'INDEX', args: 'range, row, [column]', about: 'The cell at a row and column of a range.' },
+  { name: 'ROW', args: '[cell]', about: 'The number of a row, or of the one the formula is in.' },
+  { name: 'COLUMN', args: '[cell]', about: 'The number of a column, or of the one the formula is in.' },
+  { name: 'ROWS', args: 'range', about: 'How many rows a range has.' },
+  { name: 'COLUMNS', args: 'range', about: 'How many columns a range has.' },
   { name: 'TODAY', args: '', about: "Today's date." },
   { name: 'NOW', args: '', about: 'The date and time now.' },
   { name: 'DATE', args: 'year, month, day', about: 'A date from its parts.' },
@@ -402,6 +444,18 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'WEEKDAY', args: 'date, [type]', about: 'The day of the week, Sunday 1 (type 2: Monday 1).' },
   { name: 'DAYS', args: 'end, start', about: 'Days between two dates.' },
   { name: 'EDATE', args: 'date, months', about: 'The date so many months later.' },
+  { name: 'EOMONTH', args: 'date, months', about: 'The last day of the month so many months later.' },
+  { name: 'DATEDIF', args: 'start, end, "Y" | "M" | "D"', about: 'Whole years, months or days between two dates.' },
+  { name: 'NETWORKDAYS', args: 'start, end, [days off]', about: 'Work days between two dates, both counted.' },
+  { name: 'WORKDAY', args: 'start, days, [days off]', about: 'The date so many work days later.' },
+  { name: 'WEEKNUM', args: 'date, [type]', about: 'The week of the year (type 21: as calendars in Europe count).' },
+  { name: 'ISOWEEKNUM', args: 'date', about: 'The week of the year, as calendars in Europe count.' },
+  { name: 'DATEVALUE', args: 'text', about: 'Text as a date.' },
+  { name: 'TIME', args: 'hour, minute, second', about: 'A time from its parts.' },
+  { name: 'HOUR', args: 'time', about: 'The hour of a time.' },
+  { name: 'MINUTE', args: 'time', about: 'The minutes of a time.' },
+  { name: 'SECOND', args: 'time', about: 'The seconds of a time.' },
+  { name: 'TIMEVALUE', args: 'text', about: 'Text as a time.' },
   { name: 'PMT', args: 'rate, periods, now, [left], [at start]', about: 'The payment each period on a loan (paid out is negative).' },
   { name: 'PV', args: 'rate, periods, payment, [left], [at start]', about: 'What a run of payments is worth today.' },
   { name: 'FV', args: 'rate, periods, payment, [now], [at start]', about: 'What savings come to at the end.' },
@@ -415,10 +469,10 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
 /** The Formulas tab's function library, by kind, as Excel's ribbon has it. Every function is in one group. */
 export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[] }[] = [
   { label: 'Logical', names: ['IF', 'IFS', 'IFERROR', 'IFNA', 'SWITCH', 'AND', 'OR', 'NOT', 'XOR', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR'] },
-  { label: 'Text', names: ['CONCATENATE', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'TRIM', 'UPPER', 'LOWER', 'PROPER', 'REPT', 'VALUE', 'EXACT'] },
-  { label: 'Date', names: ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'EDATE'] },
-  { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH'] },
-  { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
+  { label: 'Text', names: ['CONCATENATE', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'TRIM', 'UPPER', 'LOWER', 'PROPER', 'REPT', 'VALUE', 'TEXT', 'EXACT'] },
+  { label: 'Date', names: ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'DATEDIF', 'EDATE', 'EOMONTH', 'WORKDAY', 'NETWORKDAYS', 'WEEKNUM', 'ISOWEEKNUM', 'DATEVALUE', 'TIME', 'HOUR', 'MINUTE', 'SECOND', 'TIMEVALUE'] },
+  { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS'] },
+  { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUBTOTAL', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
   { label: 'Finance', names: ['PMT', 'PV', 'FV', 'NPER', 'RATE', 'NPV', 'IRR'] },
   { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'SPARKLINE'] },
 ];
@@ -554,8 +608,8 @@ export function filterChoices(values: readonly (readonly string[])[], col: numbe
   const all = [...seen];
   const blanks = all.includes(BLANKS);
   const rest = all.filter((v) => v !== BLANKS);
-  const nums = rest.every((v) => numberIn(v) !== null);
-  rest.sort((a, b) => (nums ? numberIn(a)! - numberIn(b)! : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
+  const nums = rest.every((v) => worthOf(v) !== null);
+  rest.sort((a, b) => (nums ? worthOf(a)! - worthOf(b)! : a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })));
   return blanks ? [...rest, BLANKS] : rest;
 }
 

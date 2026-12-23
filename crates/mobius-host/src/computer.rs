@@ -110,6 +110,14 @@ pub enum Person {
     Stopped,
 }
 
+/// What the person did with their own hands while Mobius watches a job (watching.rs).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Hand {
+    Click { at: (i32, i32), window: u64, right: bool, double: bool },
+    /// Enter, Tab, Esc, Delete, or a combination with Ctrl, Alt or the Windows key. Never what is typed letter by letter.
+    Keys(Vec<String>),
+}
+
 /// What the screen shows while Mobius acts: the frame, and its pointer with a label where it is acting. Or, when it
 /// points something out (`hold`), no frame: the pointer and label, and a ring round `area`, held for that long.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -120,6 +128,9 @@ pub struct Mark {
     pub area: Option<(i32, i32, i32, i32)>,
     /// Pointing, not acting: how long it stays on the screen.
     pub hold: Option<std::time::Duration>,
+    /// What the person pointed at while they spoke, in order, each with its name: a ring in Mobius's colors goes round
+    /// the last, and a quieter one round those before it.
+    pub meant: Vec<((i32, i32, i32, i32), String)>,
 }
 
 /// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
@@ -166,6 +177,10 @@ pub trait Computer: Send + Sync {
     fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
         Err(NO_ACTING.into())
     }
+    /// Where the person's pointer is on the screen, and the window it is over. `None` when that is Mobius's own.
+    fn pointer(&self) -> Option<((i32, i32), u64)> {
+        None
+    }
     /// Show the frame and pointer while Mobius acts, or take them away (`None`).
     fn show(&self, _mark: Option<&Mark>) {}
     /// A picture of the window as it is on the screen now.
@@ -201,6 +216,8 @@ pub trait Computer: Send + Sync {
     }
     /// Start telling `on_person` when the person's own mouse or keyboard is used while Mobius acts.
     fn watch(&self, _on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {}
+    /// Tell `on_hand` each click and key combination of the person's own, or stop (`None`).
+    fn record(&self, _on_hand: Option<std::sync::Arc<dyn Fn(Hand) + Send + Sync>>) {}
     /// The windows a person could switch to, front first.
     fn windows(&self) -> Result<Vec<Window>, String>;
     /// The controls of one window, in tree order, at most `limit` of them.
@@ -335,7 +352,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": "List the windows open on this computer, front first: each one's app, title and id. Use it before reading or acting in another program.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": FRONT, "capability": "computer.read",
-            "description": "The program the person is working in now (the window in front, when it is not Mobius), with its controls as computer.read gives them, and the other windows open. Mobius Live gives it with what the person says, so you can act at once.",
+            "description": "The program the person is working in now (the window in front, when it is not Mobius), with its controls as computer.read gives them, what their pointer is on, and the other windows open. Mobius Live gives it with what the person says, so you can act at once; when they add \"this\" or \"that\" while you work, call it to see what they point at.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": READ, "capability": "computer.read", "resource_arg": "app",
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
@@ -376,7 +393,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Scroll in another program's window, over a control or a point. {aim} Name nothing to scroll the window's main list or page."),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
         json!({ "name": STEPS, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
+            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. After a job on several things, look once at the result against what was asked, then say how many were done and name any that were not or that you are not sure of. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "steps": { "type": "array", "maxItems": MAX_STEPS, "items": { "type": "object",
                 "properties": { "do": { "type": "string", "enum": ["click", "click_at", "type", "keys", "scroll"] }, "control": { "type": "string" }, "role": { "type": "string" }, "index": { "type": "integer" }, "x": { "type": "integer" }, "y": { "type": "integer" },
                     "text": { "type": "string" }, "keys": { "type": "string" }, "lines": { "type": "integer" }, "sideways": { "type": "boolean" }, "button": { "type": "string", "enum": ["left", "right"] }, "double": { "type": "boolean" } },
@@ -396,7 +413,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
             computer.open(app)?;
             Ok(format!("Opened {app}. Use computer.windows to find its window."))
         }
-        FRONT => front(computer),
+        FRONT => front(computer, args.get("ring").and_then(Value::as_bool).unwrap_or(false)),
         READ | FOCUS => {
             let window = find_window(computer, args)?;
             if tool == FOCUS {
@@ -520,6 +537,15 @@ pub fn reflex(computer: &dyn Computer, said: &str) -> Option<Result<String, Stri
                 Ok(said) if said.contains(NOTHING_CHANGED) => None,
                 other => Some(other),
             }
+        }
+        // "Click this": what the pointer is on, in the program in front.
+        Reflex::Press(name) if matches!(name.as_str(), "this" | "that" | "here" | "this one" | "that one" | "this button" | "that button" | "right here") => {
+            let ((x, y), over) = *pointing::rested(computer).last()?;
+            let control = (over == window.id).then(|| computer.find(window.id, &Target::Point { x, y }).ok()).flatten()?;
+            if is_risky(&control.name) || !control.enabled {
+                return None;
+            }
+            Some(act(computer, CLICK, &with(json!({ "x": x, "y": y }))))
         }
         Reflex::Press(name) => {
             // Only in the program in front: "click Save" pressed Save in another window on the PC, which nobody meant.
@@ -799,7 +825,7 @@ const FRONT_CONTROLS: usize = 200;
 
 /// The window in front with its controls, and the other windows. An error when Mobius itself is in front (no other
 /// program's window has the keyboard), so a Live turn about Mobius's own apps carries nothing about other programs.
-fn front(computer: &dyn Computer) -> Result<String, String> {
+fn front(computer: &dyn Computer, ring: bool) -> Result<String, String> {
     let windows = computer.windows()?;
     let window = windows.iter().find(|w| w.focused && !w.minimized).ok_or("Mobius itself is in front: no other program is.")?;
     let controls = computer.read(window.id, FRONT_CONTROLS + 1)?;
@@ -812,11 +838,192 @@ fn front(computer: &dyn Computer) -> Result<String, String> {
     if drawn(&controls) {
         text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
     }
+    text.push_str(&pointed_at(computer, &windows, window, &controls, ring).unwrap_or_default());
     let others: Vec<Window> = windows.iter().filter(|w| w.id != window.id).take(8).cloned().collect();
     if !others.is_empty() {
         text.push_str(&format!("Also open: {}", windows_text(&others).trim_start_matches("Windows, front first:\n")));
     }
     Ok(text)
+}
+
+/// What the person's pointer was on while they spoke, for "add this to my budget" and "swap that for this one": each
+/// control it rested on, and what that belongs to when it is a small part of the window (a product's picture, with its
+/// name and price). `ring` shows on the screen what was taken, so a wrong guess is seen before anything is done with it.
+fn pointed_at(computer: &dyn Computer, windows: &[Window], front: &Window, controls: &[Control], ring: bool) -> Option<String> {
+    const MEANS: &str = "\"This\", \"that\" or \"here\" most likely means that; if it could mean something else, ask.\n";
+    let mut told: Vec<String> = Vec::new();
+    let mut meant: Vec<((i32, i32, i32, i32), String)> = Vec::new();
+    for (at, id) in pointing::rested(computer) {
+        let Some(window) = windows.iter().find(|w| w.id == id && !w.minimized) else { continue };
+        let found = (id == front.id).then(|| under(controls, at)).flatten();
+        let (control, part_of) = match found {
+            Some((i, whole)) => (controls[i].clone(), &controls[whole]),
+            // Past the controls read, or in another window: asked for by the point alone.
+            None => match computer.find(id, &Target::Point { x: at.0, y: at.1 }) {
+                Ok(control) => (control, &controls[..0]),
+                Err(_) => continue,
+            },
+        };
+        let place = if id == front.id { String::new() } else { format!(", in {} \"{}\" (window {})", window.app, cut(&window.title), window.id) };
+        let mut text = format!("{}{place}", control_line(&Control { depth: 0, ..control.clone() }, true));
+        let parts: Vec<String> = part_of.iter().filter(|c| says_something(c)).take(MAX_PART).map(|c| control_line(&Control { depth: 1, ..c.clone() }, true)).collect();
+        if !parts.is_empty() {
+            text.push_str(&format!(". It belongs with:\n{}", parts.join("\n")));
+        }
+        // Moving about on one thing is still that one thing.
+        if told.last() != Some(&text) {
+            let name = part_of.iter().chain([&control]).map(|c| c.name.trim()).find(|n| !n.is_empty()).unwrap_or_default();
+            meant.push((part_of.first().map_or(control.bounds, |c| c.bounds), name.chars().take(40).collect()));
+            told.push(text);
+        }
+    }
+    if ring && !meant.is_empty() {
+        computer.show(Some(&Mark { hold: Some(MEANT_HOLD), meant, ..Mark::default() }));
+    }
+    Some(match told.as_slice() {
+        [] => return None,
+        [one] => format!("Their pointer is on {one}\n{MEANS}"),
+        many => format!(
+            "While they spoke their pointer rested on these, in order:\n{}\n{}",
+            many.iter().enumerate().map(|(i, t)| format!("{}. {t}", i + 1)).collect::<Vec<_>>().join("\n"),
+            "\"This\", \"that\" and \"here\" most likely mean these, in the order they were said; if it could mean something else, ask.\n"
+        ),
+    })
+}
+
+/// How long the rings round what the person pointed at stay.
+const MEANT_HOLD: std::time::Duration = std::time::Duration::from_millis(2500);
+
+/// Where the person's pointer is while they speak to Mobius Live. It is looked at only then, only its place is kept, and
+/// it is forgotten when the message is sent or a few seconds later.
+pub mod pointing {
+    use super::Computer;
+    use std::sync::{Arc, Mutex, PoisonError};
+    use std::time::{Duration, Instant};
+
+    /// A place on the screen and the window there.
+    pub type Place = ((i32, i32), u64);
+
+    const EVERY: Duration = Duration::from_millis(60);
+    /// How long the pointer has to stay to count as pointing at something, rather than passing over it.
+    const REST: Duration = Duration::from_millis(260);
+    /// How far it may stray meanwhile, in pixels.
+    const NEAR: i32 = 24;
+    /// Nobody speaks longer than this in one go (talk.ts cuts a stretch at 30 s).
+    const LONGEST: Duration = Duration::from_secs(40);
+    /// How long after someone stopped speaking their pointing is still what they meant: their words are being written.
+    const KEPT: Duration = Duration::from_secs(8);
+    const MOST: usize = 4;
+
+    #[derive(Default)]
+    struct Trail {
+        /// Which stretch of speech this is: an older one's thread stops when a new one starts.
+        stretch: u64,
+        speaking: bool,
+        ended: Option<Instant>,
+        seen: Vec<(Instant, Place)>,
+    }
+
+    static TRAIL: Mutex<Trail> = Mutex::new(Trail { stretch: 0, speaking: false, ended: None, seen: Vec::new() });
+
+    fn trail() -> std::sync::MutexGuard<'static, Trail> {
+        TRAIL.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The person started speaking: their pointer is followed until `stop`.
+    pub fn start(computer: Arc<dyn Computer>) {
+        let stretch = {
+            let mut t = trail();
+            *t = Trail { stretch: t.stretch + 1, speaking: true, ended: None, seen: Vec::new() };
+            t.stretch
+        };
+        let _ = std::thread::Builder::new().name("mobius-pointing".into()).spawn(move || {
+            let began = Instant::now();
+            while began.elapsed() < LONGEST {
+                let at = computer.pointer();
+                {
+                    let mut t = trail();
+                    if t.stretch != stretch || !t.speaking {
+                        return;
+                    }
+                    if let Some(at) = at {
+                        t.seen.push((Instant::now(), at));
+                    }
+                }
+                std::thread::sleep(EVERY);
+            }
+        });
+    }
+
+    /// They stopped speaking.
+    pub fn stop() {
+        let mut t = trail();
+        t.speaking = false;
+        t.ended = Some(Instant::now());
+    }
+
+    /// What they pointed at while they last spoke, in order, and it is forgotten; else where the pointer is now.
+    pub(super) fn rested(computer: &dyn Computer) -> Vec<Place> {
+        let seen = {
+            let mut t = trail();
+            let fresh = t.speaking || t.ended.is_some_and(|at| at.elapsed() < KEPT);
+            let seen = std::mem::take(&mut t.seen);
+            if fresh { seen } else { Vec::new() }
+        };
+        let rests = rests(&seen);
+        if rests.is_empty() { computer.pointer().into_iter().collect() } else { rests }
+    }
+
+    /// The places the pointer stayed at, in order, the last few of them.
+    pub(super) fn rests(seen: &[(Instant, Place)]) -> Vec<Place> {
+        let mut out: Vec<Place> = Vec::new();
+        let mut from = 0;
+        let near = |a: Place, b: Place| a.1 == b.1 && (a.0.0 - b.0.0).abs() <= NEAR && (a.0.1 - b.0.1).abs() <= NEAR;
+        for i in 0..seen.len() {
+            if !near(seen[from].1, seen[i].1) {
+                from = i;
+            }
+            let last = i + 1 == seen.len() || !near(seen[from].1, seen[i + 1].1);
+            if last && seen[i].0.duration_since(seen[from].0) >= REST {
+                let place = seen[i].1;
+                if !out.last().is_some_and(|p| near(*p, place)) {
+                    out.push(place);
+                }
+            }
+        }
+        out.split_off(out.len().saturating_sub(MOST))
+    }
+}
+
+/// The most controls told of what the pointer is on.
+const MAX_PART: usize = 10;
+
+fn says_something(c: &Control) -> bool {
+    !c.name.trim().is_empty() || c.value.as_deref().is_some_and(|v| !v.trim().is_empty())
+}
+
+/// The control under a point, by its place in the outline, and the outline of what it belongs to: the nearest thing
+/// round it that says two things or more, if that is at most a quarter of the window (else nothing).
+fn under(controls: &[Control], (x, y): (i32, i32)) -> Option<(usize, std::ops::Range<usize>)> {
+    let holds = |c: &Control| x >= c.bounds.0 && y >= c.bounds.1 && x < c.bounds.0 + c.bounds.2 && y < c.bounds.1 + c.bounds.3;
+    let area = |c: &Control| i64::from(c.bounds.2.max(0)) * i64::from(c.bounds.3.max(0));
+    let whole = controls.iter().find(|c| c.depth == 0).map_or(0, area);
+    let hit = controls.iter().enumerate().filter(|(_, c)| c.depth > 0 && holds(c)).max_by_key(|(i, c)| (c.depth, -area(c), *i))?.0;
+    let subtree = |i: usize| i..controls[i + 1..].iter().position(|c| c.depth <= controls[i].depth).map_or(controls.len(), |n| i + 1 + n);
+    let mut at = hit;
+    loop {
+        if area(&controls[at]) * 4 > whole {
+            return Some((hit, hit..hit));
+        }
+        let part = subtree(at);
+        if controls[part.clone()].iter().filter(|c| says_something(c)).count() >= 2 {
+            return Some((hit, part));
+        }
+        match controls[..at].iter().rposition(|c| c.depth < controls[at].depth) {
+            Some(parent) if controls[parent].depth > 0 => at = parent,
+            _ => return Some((hit, hit..hit)),
+        }
+    }
 }
 
 /// Run computer.steps: each step as its own tool would, in order, stopping at the first that fails or when
@@ -864,7 +1071,7 @@ pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> boo
             Ok(text) => said.push(format!("{}. {text}", i + 1)),
             Err(e) if i == 0 => return Err(format!("Step 1: {e}")),
             Err(e) => {
-                said.push(format!("{}. Not done: {e}", i + 1));
+                said.push(format!("{}. {}{e}", i + 1, mobius_agent::proof::NOT_DONE));
                 if i + 1 < list.len() {
                     said.push(format!("Steps {} to {} were not done.", i + 2, list.len()));
                 }
@@ -1157,7 +1364,7 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
 }
 
 /// How a step's result begins its last part when the window did not change, so a reflex can tell.
-const NOTHING_CHANGED: &str = "Nothing in the window changed";
+const NOTHING_CHANGED: &str = mobius_agent::proof::UNCHANGED;
 /// The line that says a drawn window's picture changed, after which the new picture is attached.
 const PICTURE_CHANGED: &str = "The picture in the window changed";
 
@@ -1311,7 +1518,7 @@ fn point(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         Target::Point { x, y } => ((x, y), None, format!("{x},{y}")),
         Target::Control { .. } => (center(&control), Some(control.bounds), described(&control)),
     };
-    computer.show(Some(&Mark { point: Some(point), label, area, hold: Some(std::time::Duration::from_secs(POINT_HOLD_SECS)) }));
+    computer.show(Some(&Mark { point: Some(point), label, area, hold: Some(std::time::Duration::from_secs(POINT_HOLD_SECS)), ..Mark::default() }));
     Ok(format!("Pointed at {what} in {} for {POINT_HOLD_SECS} seconds.", window.app))
 }
 
@@ -1366,6 +1573,15 @@ pub fn windows_text(windows: &[Window]) -> String {
     out
 }
 
+/// A field whose text is never read: marked as a password, or, since some programs don't mark theirs, named like one or
+/// showing only dots.
+pub fn secret(control: &Control) -> bool {
+    const NAMES: [&str; 11] = ["password", "passwort", "passcode", "passphrase", "pin", "cvv", "cvc", "secret", "token", "2fa", "otp"];
+    let name = control.name.to_lowercase();
+    let dots = control.value.as_deref().map(str::trim).is_some_and(|v| !v.is_empty() && v.chars().all(|c| matches!(c, '•' | '●' | '*' | '∙' | '·')));
+    control.password || (matches!(control.role.as_str(), "edit" | "document" | "combo box") && (dots || name.split(|c: char| !c.is_alphanumeric()).any(|word| NAMES.contains(&word))))
+}
+
 /// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
 fn control_line(c: &Control, place: bool) -> String {
     let mut line = "  ".repeat(usize::from(c.depth.min(30)));
@@ -1373,7 +1589,7 @@ fn control_line(c: &Control, place: bool) -> String {
     if !c.name.trim().is_empty() {
         line.push_str(&format!(" \"{}\"", cut(&c.name)));
     }
-    if c.password {
+    if secret(c) {
         line.push_str(" (password field, not read)");
     } else if let Some(value) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
         line.push_str(&format!(" = \"{}\"", cut(value)));
@@ -1550,6 +1766,8 @@ mod tests {
         hears: Option<Option<u64>>,
         heard: Mutex<Option<std::time::Instant>>,
         most_ms: u64,
+        /// Where the person's pointer is, and over which window.
+        pointer: Option<((i32, i32), u64)>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
@@ -1609,7 +1827,10 @@ mod tests {
                     shown.extend(self.hidden.iter().cloned());
                     shown.into_iter().find(|c| c.name.eq_ignore_ascii_case(name)).ok_or_else(|| format!("No control called \"{name}\"."))
                 }
-                Target::Point { .. } => Ok(self.controls[0].clone()),
+                Target::Point { x, y } => {
+                    let holds = |c: &&Control| c.depth > 0 && *x >= c.bounds.0 && *y >= c.bounds.1 && *x < c.bounds.0 + c.bounds.2 && *y < c.bounds.1 + c.bounds.3;
+                    Ok(self.controls.iter().rfind(holds).unwrap_or(&self.controls[0]).clone())
+                }
             }
         }
         fn act(&self, window: u64, action: &Action) -> Result<(), String> {
@@ -1625,8 +1846,13 @@ mod tests {
             }
             Ok(())
         }
+        fn pointer(&self) -> Option<((i32, i32), u64)> {
+            self.pointer
+        }
         fn show(&self, mark: Option<&Mark>) {
-            self.did.lock().unwrap().push(format!("show {}", mark.map_or("none", |m| m.label.as_str())));
+            let mut did = self.did.lock().unwrap();
+            did.push(format!("show {}", mark.map_or("none", |m| m.label.as_str())));
+            did.extend(mark.iter().flat_map(|m| &m.meant).map(|(area, name)| format!("show ring {name} {area:?}")));
         }
         fn reveal(&self, _window: u64, name: &str) -> Option<Control> {
             let found = self.hidden.iter().find(|c| c.name.eq_ignore_ascii_case(name)).cloned();
@@ -1659,12 +1885,85 @@ mod tests {
             hears: None,
             heard: Mutex::new(None),
             most_ms: 20,
+            pointer: None,
         }
     }
 
     /// What the fake did, without the reading done to see what changed.
     fn done(f: &Fake) -> Vec<String> {
         f.did.lock().unwrap().iter().filter(|d| !d.starts_with("read")).cloned().collect()
+    }
+
+    #[test]
+    fn what_the_pointer_is_on_goes_with_what_the_person_says() {
+        let c = |depth, role: &str, name: &str, bounds| Control { depth, role: role.into(), name: name.into(), bounds, enabled: true, ..Control::default() };
+        let mut f = fake();
+        f.controls = vec![
+            c(0, "window", "Shop", (0, 0, 800, 600)),
+            c(1, "list", "Desks", (0, 0, 800, 500)),
+            c(2, "list item", "", (0, 0, 200, 200)),
+            c(3, "image", "", (0, 0, 200, 120)),
+            c(3, "text", "Oak desk", (10, 130, 100, 20)),
+            c(3, "text", "$740", (10, 160, 100, 20)),
+            c(2, "list item", "", (200, 0, 200, 200)),
+            c(3, "text", "Walnut desk", (210, 130, 100, 20)),
+        ];
+        // On the picture, which has no name: the product it belongs to is told, and not the one beside it.
+        f.pointer = Some(((60, 60), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        let told = text.split("Their pointer is on ").nth(1).unwrap();
+        assert!(told.starts_with("image [0,0 200x120]. It belongs with:\n  text \"Oak desk\" [10,130 100x20]\n  text \"$740\""), "{told}");
+        assert!(!told.contains("Walnut"), "{told}");
+        // On empty space in the big list: only the list is named, not everything in it.
+        f.pointer = Some(((600, 400), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        let told = text.split("Their pointer is on ").nth(1).unwrap();
+        assert!(told.starts_with("list \"Desks\"") && !told.contains("belongs with"), "{told}");
+        // Over Mobius, or nothing known: nothing is said.
+        f.pointer = None;
+        assert!(!run(&f, FRONT, &json!({})).unwrap().contains("pointer is on"));
+        // The ring goes round the whole product, only when asked for.
+        assert!(!f.did.lock().unwrap().iter().any(|d| d.starts_with("show")));
+        f.pointer = Some(((60, 60), 11));
+        run(&f, FRONT, &json!({ "ring": true })).unwrap();
+        assert!(f.did.lock().unwrap().contains(&"show ring Oak desk (0, 0, 200, 200)".to_owned()), "{:?}", f.did.lock().unwrap());
+        // A password field is named, never read.
+        let mut f = fake();
+        f.pointer = Some(((20, 55), 11));
+        let text = run(&f, FRONT, &json!({})).unwrap();
+        assert!(text.contains("Their pointer is on edit \"PIN\" (password field, not read)") && !text.contains("1234"), "{text}");
+    }
+
+    #[test]
+    fn the_pointer_points_where_it_rests_not_where_it_passes() {
+        let began = std::time::Instant::now();
+        let at = |ms: u64, x: i32| (began + std::time::Duration::from_millis(ms), ((x, 100), 11));
+        // It rests on one thing, crosses another, and rests on a third.
+        let mut seen: Vec<_> = (0..8).map(|i| at(i * 60, 100 + (i as i32 % 3) * 5)).collect();
+        seen.extend([at(480, 200), at(540, 320), at(600, 420)]);
+        seen.extend((0..8).map(|i| at(660 + i * 60, 500)));
+        let places: Vec<i32> = pointing::rests(&seen).iter().map(|p| p.0.0).collect();
+        assert_eq!(places, [105, 500]);
+        // Never still: nothing is taken from it.
+        let seen: Vec<_> = (0..20).map(|i| at(i * 60, i as i32 * 60)).collect();
+        assert!(pointing::rests(&seen).is_empty());
+        assert!(pointing::rests(&[]).is_empty());
+    }
+
+    #[test]
+    fn click_this_presses_what_the_pointer_is_on_unless_it_sends_or_pays() {
+        let mut f = fake();
+        f.controls.push(Control { depth: 1, role: "button".into(), name: "Bold".into(), bounds: (200, 20, 40, 24), enabled: true, ..Control::default() });
+        f.controls.push(Control { depth: 1, role: "button".into(), name: "Send".into(), bounds: (300, 20, 40, 24), enabled: true, ..Control::default() });
+        f.pointer = Some(((210, 30), 11));
+        assert!(reflex(&f, "click this").unwrap().unwrap().starts_with("Clicked button \"Bold\""));
+        f.pointer = Some(((310, 30), 11));
+        assert!(reflex(&f, "click that button").is_none(), "for the model, which asks");
+        // In another window than the one in front, or nowhere known: the model.
+        f.pointer = Some(((210, 30), 22));
+        assert!(reflex(&f, "click this").is_none());
+        f.pointer = None;
+        assert!(reflex(&f, "click this").is_none());
     }
 
     #[test]
@@ -1866,7 +2165,7 @@ mod tests {
             w.focused = false;
         }
         assert_eq!(reflex(&f, "press enter"), None);
-        assert!(front(&f).is_err());
+        assert!(front(&f, false).is_err());
     }
 
     #[test]

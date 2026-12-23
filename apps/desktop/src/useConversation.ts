@@ -2,6 +2,7 @@ import type { SuggestedRead } from './surface';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { MAIN_BOT_ID, botOfConversation, conversationIdFor, splitContext, type ContextItem, type ConversationInfo, type CoreStatus, type AnswerFor } from '@mobius/shared';
 import { preferencesSettled } from './usePreferences';
+import { saysThis } from './live-pointing';
 import { liveNow, withLiveReads } from './live-state';
 import { findToolArguments, findToolResult, initialConversation, reduce, type ConversationState } from './conversation';
 
@@ -160,7 +161,7 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
       const id = active.current;
       sending.current = id;
       ownTurn.current = id;
-      const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off');
+      const reads = withLiveReads(options.reads ?? [], liveNow().status !== 'off', saysThis(text));
       const extra = { ...(options.plan ? { plan: true } : {}), ...(options.ask ? { ask: true } : {}), ...(options.quick ? { quick: true } : {}), ...(options.mode ? { mode: options.mode } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(options.finish ? { finish: true } : {}), ...(options.runEverything ? { runEverything: true } : {}), ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(appRef.current ? { app: appRef.current } : {}), ...(appRef.current === 'code' && codeRef.current ? { codeProject: codeRef.current.project, ...(codeRef.current.beside.length > 0 ? { codeBeside: codeRef.current.beside } : {}) } : {}) };
       // A choice made just before sending (the effort, say) reaches the core first.
       await preferencesSettled();

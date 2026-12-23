@@ -33,6 +33,17 @@ export function liveTitle(content: string, fallback: string): string {
   return fallback;
 }
 
+/**
+ * A deck's title: its file's name, as given. A deck nobody has named yet ("Untitled deck 2") is called what its first
+ * slide says instead (deck_title in notes.rs does the same for the list).
+ */
+export function deckTitle(content: string, path: string, fallback: string): string {
+  const stem = path.split('/').pop()?.replace(/\.md$/, '') ?? '';
+  if (!/^Untitled( deck)?( \d+)?$/.test(stem)) return fallback;
+  const first = /^##? +(\S.*)$/m.exec(content.split(/^---[ \t]*$/m).find((c) => c.trim() !== '') ?? '');
+  return first ? first[1]!.trim().slice(0, 200) : stem;
+}
+
 /** The notebook that holds the dated notes Today's note makes. */
 export const JOURNAL = 'Journal';
 

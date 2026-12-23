@@ -38,11 +38,17 @@ impl Computer for SystemComputer {
     fn act(&self, window: u64, action: &Action) -> Result<(), String> {
         crate::computer_act::act(window, action)
     }
+    fn pointer(&self) -> Option<((i32, i32), u64)> {
+        crate::computer_act::pointer()
+    }
     fn show(&self, mark: Option<&Mark>) {
         crate::computer_act::show(mark);
     }
     fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
         crate::computer_act::watch(on_person);
+    }
+    fn record(&self, on_hand: Option<std::sync::Arc<dyn Fn(mobius_host::computer::Hand) + Send + Sync>>) {
+        crate::computer_act::record(on_hand);
     }
     fn focused(&self, window: u64) -> Option<Control> {
         crate::computer_act::focused(window)
@@ -121,11 +127,14 @@ pub(crate) mod win {
     /// window, and not owned by another window.
     fn switchable(handle: HWND) -> bool {
         // SAFETY: plain Win32 queries on a window handle EnumWindows gave.
+        unsafe { GetWindowTextLengthW(handle) != 0 && !GetWindow(handle, GW_OWNER).is_ok_and(|owner| !owner.is_invalid()) && on_this_desktop(handle) }
+    }
+
+    /// Whether a window is there to be seen: visible, not cloaked, and not a tool window (the taskbar is one).
+    pub(crate) fn on_this_desktop(handle: HWND) -> bool {
+        // SAFETY: plain Win32 queries; a window that has gone is not visible.
         unsafe {
-            if !IsWindowVisible(handle).as_bool() || GetWindowTextLengthW(handle) == 0 {
-                return false;
-            }
-            if GetWindow(handle, GW_OWNER).is_ok_and(|owner| !owner.is_invalid()) {
+            if !IsWindowVisible(handle).as_bool() {
                 return false;
             }
             if (GetWindowLongW(handle, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0 {

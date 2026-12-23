@@ -13,7 +13,7 @@ import { NodeSelection, Plugin, PluginKey, type EditorState } from '@tiptap/pm/s
 import { Decoration, DecorationSet, type NodeView } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { fileAddress, noteImage } from './note-files';
-import { dragCrop, pictureCrop, tenth, within, type PictureCrop } from './picture-crop';
+import { GRIPS, SIDE_NAMES, dragCrop, pictureCrop, tenth, within, type PictureCrop } from './picture-crop';
 
 export type PicturePlace = 'center' | 'right' | 'beside left' | 'beside right';
 export interface PictureLook { width?: number; crop?: PictureCrop; place?: PicturePlace }
@@ -89,8 +89,6 @@ export function chosenPicture(state: EditorState): PictureLook | null {
 const inLine = (ctx: { parentType?: unknown } | undefined): boolean => { const t = ctx?.parentType; return (typeof t === 'string' ? t : (t as { name?: string } | undefined)?.name) === 'paragraph'; };
 type Render = (node: JSONContent, h: unknown, ctx: { parentType?: unknown } | undefined) => string;
 
-const GRIPS = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
-const SIDE_NAMES: Record<string, string> = { n: 'top', e: 'right side', s: 'bottom', w: 'left side' };
 
 /** One picture on the page: shown in its look, with grips to size it when it is chosen and, while cropping, to crop it. */
 class PictureView implements NodeView {
@@ -107,7 +105,7 @@ class PictureView implements NodeView {
   constructor(private node: PmNode, private editor: Editor, private getPos: () => number | undefined, private page: () => string | undefined, decorations: readonly Decoration[]) {
     this.dom.className = 'note-figure doc-picture';
     this.frame.className = 'doc-picture-frame';
-    this.grips.className = 'doc-picture-grips';
+    this.grips.className = 'picture-grips';
     this.grips.contentEditable = 'false';
     this.img.draggable = false;
     this.clip.className = 'doc-picture-clip';
@@ -176,7 +174,7 @@ class PictureView implements NodeView {
       return b;
     };
     const keep = document.createElement('div');
-    keep.className = 'doc-picture-keep';
+    keep.className = 'picture-keep';
     if (crops) keep.dataset.grip = 'move';
     keep.append(...(crops ? GRIPS : GRIPS.filter((g) => g.length === 2)).map(grip));
     this.grips.replaceChildren(keep);

@@ -270,6 +270,34 @@ export const TASK_STARTS: readonly { id: string; name: string; text: string }[] 
   { id: 'move', name: 'Moving home', text: '## Before\n\n- [ ] Book the van\n- [ ] Tell the bank, work and the post office\n- [ ] Move the internet and power\n\n## On the day\n\n- [ ] Read the meters\n- [ ] Keep keys, chargers and kettle apart\n\n## After\n\n- [ ] Change the locks\n- [ ] Meet the neighbors\n' },
 ];
 
+/** A database with one table in it: its first row names the columns, and a column's choices make it a pick list. */
+export interface DatabaseStart { id: string; name: string; table: string; rows: readonly (readonly string[])[]; choices?: { column: string; values: readonly string[] } }
+export const DATABASE_STARTS: readonly DatabaseStart[] = [
+  {
+    id: 'reading', name: 'Reading list', table: 'Books',
+    rows: [
+      ['Title', 'Author', 'Status', 'Pages', 'Rating'],
+      ['Middlemarch', 'George Eliot', 'Reading', '880', ''], ['Frankenstein', 'Mary Shelley', 'Finished', '280', '5'], ['Walden', 'Henry David Thoreau', 'To read', '352', ''],
+    ],
+    choices: { column: 'Status', values: ['To read', 'Reading', 'Finished'] },
+  },
+  {
+    id: 'home', name: 'Home inventory', table: 'Things',
+    rows: [
+      ['Item', 'Room', 'Bought', 'Price', 'Warranty until'],
+      ['Example: washing machine', 'Laundry', '2026-03-14', '749', '2028-03-14'], ['Example: desk lamp', 'Office', '2026-09-02', '65', '2027-09-02'],
+    ],
+  },
+  {
+    id: 'clients', name: 'Clients', table: 'Clients',
+    rows: [
+      ['Name', 'Company', 'Stage', 'Value', 'Next step'],
+      ['Example: Ana', 'Example Studio', 'Talking', '2400', 'Send a quote'], ['Example: Ben', 'Example Cafe', 'Won', '900', 'Plan the first day'],
+    ],
+    choices: { column: 'Stage', values: ['New', 'Talking', 'Won', 'Lost'] },
+  },
+];
+
 /** `name`, or "name 2" and so on when a list or workbook has it already (case aside, as files are named). */
 export function freeName(name: string, taken: readonly Pick<TaskListInfo, 'name'>[]): string {
   const has = new Set(taken.map((t) => t.name.toLowerCase()));

@@ -283,3 +283,11 @@ export function changedSlides(before: readonly Slide[], after: readonly Slide[])
   });
   return out;
 }
+/**
+ * Whether a slide's title stands at the top, not in the middle: with no other words, over a chart, table, picture or
+ * clip that would otherwise lie on it.
+ */
+export function titleAtTop(s: Slide): boolean {
+  if (!s.title.trim() || s.picture || s.text.trim() || s.bullets.some((b) => b.trim())) return false;
+  return s.boxes.some((b) => ['chart', 'table', 'picture', 'video'].includes(b.kind) && b.x < 50 && b.y < 58 && b.y + b.h > 42);
+}

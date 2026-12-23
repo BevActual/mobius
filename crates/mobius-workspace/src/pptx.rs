@@ -1,15 +1,15 @@
 //! PowerPoint decks (.pptx) to and from Slides' own decks (Markdown, slides-format.ts in the window), so a deck goes
 //! to someone on PowerPoint or Keynote and a PowerPoint file opens in Slides.
 //!
-//! Out: the window sends each slide as drawn (its colours worked out from the deck's theme, its charts as pictures),
+//! Out: the window sends each slide as drawn (its colours worked out from the deck's theme),
 //! and every slide becomes one PowerPoint slide: its words in one text box, its picture, its boxes and shapes, its
-//! presenter notes, whether it is skipped and how it moves on.
+//! presenter notes, whether it is skipped and how it moves on. A chart goes as PowerPoint's own (pptx_chart.rs).
 //!
 //! In: each slide's title, its body text as bullets, other text boxes as Slides boxes (kept where they were, with their
 //! text colour and size), rectangles, ellipses and lines as Slides shapes with their colours (the file's theme
-//! colours worked out), tables, clips, its first picture, its notes and whether it is hidden. A slide's background
+//! colours worked out), tables, charts, clips, its first picture, its notes and whether it is hidden. A slide's background
 //! (its own, its layout's or its master's) picks the nearest palette and slide style, the file's fonts pick the
-//! deck's, and how a slide moves on is kept. Other animations, SmartArt and charts are left behind.
+//! deck's, and how a slide moves on is kept. Other animations and SmartArt are left behind.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -19,6 +19,7 @@ use quick_xml::reader::Reader;
 use serde_json::Value;
 
 use crate::docx::{attr, esc, local, part, picture_size};
+use crate::pptx_chart::{chart_parts, read_chart, ChartLook};
 
 pub const MAX_PPTX: usize = 100 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 400 * 1024 * 1024;
@@ -33,6 +34,9 @@ const SLIDE_W: i64 = 12_192_000;
 const SLIDE_H: i64 = 6_858_000;
 /// The slide's body text size: 1.5% of its width, as slides.css draws it (14.4 pt on a 13.333 inch slide).
 const EM_PT: f64 = 14.4;
+/// A chart's words: 22 of the slide's 1600 units (Slides.tsx `SlideChart`), on a slide 960 pt wide.
+const CHART_PT: f64 = 13.2;
+const CHART_URI: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
 fn hex(v: &Value) -> Option<String> {
     let s = v.as_str()?.trim();
@@ -379,6 +383,9 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     let title = text_of(deck, "title");
     let mut media: Vec<(String, Vec<u8>)> = Vec::new();
     let mut parts: Vec<(String, String)> = Vec::new();
+    // Each chart: its part, and the workbook its numbers are edited in.
+    let mut charts: Vec<(String, Vec<u8>)> = Vec::new();
+    let chart_colours: Vec<String> = deck.get("chartColours").and_then(Value::as_array).into_iter().flatten().filter_map(hex).collect();
     for (i, slide) in slides.iter().enumerate() {
         let n = i + 1;
         let ink = slide.get("ink").and_then(hex).unwrap_or_else(|| "1D1A2E".into());
@@ -488,7 +495,8 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             let heights: Vec<f64> = blocks.iter().map(|b| b.2 * 1.08 + 4.0).collect();
             let total_pt = heights.iter().sum::<f64>() + gap * (blocks.len() - 1) as f64;
             let area = (emu_y(6.0) as f64 / 12_700.0, emu_y(88.0) as f64 / 12_700.0);
-            let mut top = area.0 + ((area.1 - total_pt) / 2.0).max(0.0);
+            let at_top = slide.get("top").and_then(Value::as_bool).unwrap_or(false);
+            let mut top = if at_top { area.0 } else { area.0 + ((area.1 - total_pt) / 2.0).max(0.0) };
             let builds = slide.get("build").and_then(Value::as_bool).unwrap_or(false);
             for (block, h) in blocks.iter().zip(heights) {
                 let frame = (left, (top * 12_700.0).round() as i64, width, (h * 12_700.0).round() as i64);
@@ -586,10 +594,19 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                     }
                 }
                 "chart" => {
-                    // A chart goes as the picture the window drew of it.
-                    let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
-                    if let Some(rel) = png.and_then(|bytes| add_media(bytes, &mut rels, &mut media)) {
-                        picture_shape(&mut shapes, &rel, frame, String::new());
+                    let look = ChartLook { colours: &chart_colours, ink: &colour, font: &body_font, pt: CHART_PT };
+                    if let Some(made) = b.get("chart").and_then(|c| chart_parts(c, &look)) {
+                        charts.push(made);
+                        let rel = format!("rId{}", rels.len() + 1);
+                        rels.push(format!("<Relationship Id=\"{rel}\" Type=\"{REL_NS}/chart\" Target=\"../charts/chart{}.xml\"/>", charts.len()));
+                        let id = shapes.id();
+                        shapes.xml.push_str(&format!(
+                            "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Chart {id}\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></p:xfrm><a:graphic><a:graphicData uri=\"{CHART_URI}\"><c:chart xmlns:c=\"{CHART_URI}\" r:id=\"{rel}\"/></a:graphicData></a:graphic></p:graphicFrame>",
+                            frame.0,
+                            frame.1,
+                            frame.2.max(1),
+                            frame.3.max(1)
+                        ));
                     }
                 }
                 _ => {}
@@ -659,7 +676,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     let notes_master = format!("{XML_HEAD}<p:notesMaster {NS}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>{empty_tree}</p:cSld><p:clrMap {clr_map}/></p:notesMaster>");
     let notes_master_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/theme\" Target=\"../theme/theme2.xml\"/></Relationships>");
 
-    let mut types = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Default Extension=\"mp4\" ContentType=\"video/mp4\"/><Default Extension=\"mov\" ContentType=\"video/quicktime\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+    let mut types = format!("{XML_HEAD}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Default Extension=\"mp4\" ContentType=\"video/mp4\"/><Default Extension=\"mov\" ContentType=\"video/quicktime\"/><Default Extension=\"xlsx\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\"/><Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/><Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/><Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/><Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
     if has_notes {
         types.push_str("<Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml\"/><Override PartName=\"/ppt/theme/theme2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
     }
@@ -669,6 +686,9 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         }
         let kind = if name.starts_with("ppt/slides/") { "slide" } else { "notesSlide" };
         types.push_str(&format!("<Override PartName=\"/{name}\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.{kind}+xml\"/>"));
+    }
+    for n in 1..=charts.len() {
+        types.push_str(&format!("<Override PartName=\"/ppt/charts/chart{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"));
     }
     types.push_str("</Types>");
     let root_rels = format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/officeDocument\" Target=\"ppt/presentation.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
@@ -703,6 +723,12 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     }
     for (name, bytes) in &media {
         put(&format!("ppt/media/{name}"), bytes)?;
+    }
+    for (i, (xml, book)) in charts.iter().enumerate() {
+        let (n, workbook) = (i + 1, format!("Microsoft_Excel_Worksheet{}.xlsx", i + 1));
+        put(&format!("ppt/charts/chart{n}.xml"), xml.as_bytes())?;
+        put(&format!("ppt/charts/_rels/chart{n}.xml.rels"), format!("{XML_HEAD}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{REL_NS}/package\" Target=\"../embeddings/{workbook}\"/></Relationships>").as_bytes())?;
+        put(&format!("ppt/embeddings/{workbook}"), book)?;
     }
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
 }
@@ -1008,6 +1034,8 @@ struct ShapeIn {
     video: Option<String>,
     /// A table's cells, row by row, and whether its first row is a header.
     table: Option<(Vec<Vec<String>>, bool)>,
+    /// A chart's relationship.
+    chart: Option<String>,
     /// Its preset geometry (`rect`, `ellipse`, `line`...), and whether it is a connector (always a line).
     geom: String,
     line: bool,
@@ -1187,6 +1215,7 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
         if let (Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)), Some(s)) = (&event, shape.as_mut()) {
             match local(e.name()).as_str() {
                 "ph" => s.placeholder = Some(attr(e, "type").unwrap_or_else(|| "body".into())),
+                "chart" => s.chart = attr(e, "r:id"),
                 "blip" => s.picture = attr(e, "r:embed"),
                 "srcRect" => s.crop = crop_of(["l", "t", "r", "b"].map(|side| attr(e, side))),
                 "media" => s.video = attr(e, "r:embed").or(s.video.take()),
@@ -1238,7 +1267,7 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                             p.push_str(&format!("{}{}", if run_bold { BOLD } else { "" }, if run_italic { ITALIC } else { "" }));
                         }
                     }
-                    // A table is read as a table; a chart's words are not in the slide.
+                    // A table is read as a table.
                     "tbl" if shape.is_some() => {
                         if let Some(s) = shape.as_mut() {
                             s.table = Some((Vec::new(), true));
@@ -1493,6 +1522,19 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                 if let (false, Some((x, y, w, h))) = (rows.is_empty(), shape.at) {
                     slide.boxes.push(serde_json::json!({ "kind": "table", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "table": { "rows": rows, "header": header } }));
                 }
+                continue;
+            }
+            if let Some(rel) = &shape.chart {
+                let Some((target, _)) = slide_rels.get(rel).filter(|(_, kind)| kind == "chart") else { continue };
+                let Some((chart, title)) = part(&mut archive, target, &mut budget).and_then(|xml| read_chart(&xml)) else { continue };
+                // One in a layout's place says no place of its own: it goes where a new chart does.
+                let (x, y, w, h) = shape.at.filter(|a| a.2 > 0 && a.3 > 0).map_or((20.0, 22.0, 60.0, 64.0), |(x, y, w, h)| (pct(x, size_w), pct(y, size_h), pct(w, size_w), pct(h, size_h)));
+                // A Slides chart has no title: its words stay over it, in a text box.
+                let over = if title.is_empty() { 0.0 } else { (h * 0.2).min(8.0) };
+                if over > 0.0 {
+                    slide.boxes.push(serde_json::json!({ "kind": "text", "x": x, "y": y, "w": w, "h": over, "text": title }));
+                }
+                slide.boxes.push(serde_json::json!({ "kind": "chart", "x": x, "y": y + over, "w": w, "h": h - over, "chart": chart }));
                 continue;
             }
             match shape.placeholder.as_deref() {
