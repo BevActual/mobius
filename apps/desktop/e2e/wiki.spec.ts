@@ -38,12 +38,33 @@ async function openWiki(): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Knowledge');
   await shell().keyboard.press('Enter');
 }
+/** Notes' list, which has Knowledge's pages in it. */
+const listed = () => shell().getByRole('complementary', { name: 'Notebooks' });
+/** What Mobius remembers about the person, in Settings. */
+async function openRemembered() {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('What Mobius remembers');
+  await shell().getByRole('option', { name: /What Mobius remembers/ }).first().click();
+  return shell().getByRole('region', { name: 'What Mobius remembers' }).last();
+}
+async function openNotes(): Promise<void> {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+}
+/** What looks across every page is in a section's menu. */
+async function across(name: string | RegExp, section = 'Pages'): Promise<void> {
+  await listed().getByRole('button', { name: `Section options for ${section}` }).click();
+  await shell().getByRole('menuitem', { name }).click();
+}
+async function newPage(): Promise<void> {
+  await listed().getByRole('button', { name: 'New, something else' }).click();
+  await shell().getByRole('menuitem', { name: 'New page' }).click();
+}
 
 test('How I work is what Mobius remembers: what it learned is dashed until Keep, Not true forgets it, and both undo', async () => {
   await start();
-  await openWiki();
-  const page = shell().getByRole('region', { name: 'How I work' });
-  await expect(page.getByRole('img', { name: /Only you and your Mobius see this page\./ })).toBeVisible();
+  const page = await openRemembered();
   const learned = page.getByRole('listitem', { name: 'Answers mail in the morning, Mobius learned this' });
   await expect(learned).toHaveAttribute('data-proposed');
   await expect(learned).toContainText('From Mail');
@@ -80,7 +101,7 @@ test('what Mobius learned waits in the Inbox as one row; Look opens How I work, 
   const row = desk.getByRole('group', { name: 'Needs you' }).getByRole('button', { name: 'Mobius learned 1 thing about you: “Answers mail in the morning” · Keep it or say Not true' });
   await expect(row).toBeVisible();
   await row.click();
-  const page = shell().getByRole('region', { name: 'How I work' });
+  const page = shell().getByRole('region', { name: 'What Mobius remembers' }).last();
   await page.getByRole('listitem', { name: 'Answers mail in the morning, Mobius learned this' }).getByRole('button', { name: 'Keep' }).click();
   await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('· kept -->');
   await shell().keyboard.press('Control+k');
@@ -91,11 +112,11 @@ test('what Mobius learned waits in the Inbox as one row; Look opens How I work, 
 
 test('a line shared from How I work waits in Shared with this wiki: Edit first, Keep, Decline, and Undo', async () => {
   await start();
-  await openWiki();
-  const mine = shell().getByRole('region', { name: 'How I work' });
+  const mine = await openRemembered();
   await mine.getByRole('listitem', { name: 'Vegetarian', exact: true }).getByRole('button', { name: 'Share' }).click();
-  await expect(mine.getByRole('status')).toContainText('Shared “Vegetarian” with Knowledge');
-  const side = shell().getByRole('navigation', { name: 'Knowledge' });
+  await expect(mine.getByRole('status')).toContainText('Shared “Vegetarian”');
+  await openNotes();
+  const side = listed();
   await expect(side.getByRole('button', { name: /Suggested changes/ })).toContainText('1');
   await side.getByRole('button', { name: /Suggested changes/ }).click();
   const queue = shell().getByRole('region', { name: 'Suggested changes' });
@@ -132,7 +153,7 @@ test('a wiki page keeps its earlier versions from the checkpoints, and one can b
   }), { timeout: 15_000 }).toBe(true);
   fs.writeFileSync(page, '# Team rules\n\nBuilds start on Tuesdays.\n');
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
+  await listed().getByRole('button', { name: /Team rules/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Tuesdays');
   await runTool(shell(), 'Versions');
   const versions = shell().getByRole('region', { name: 'Versions' });
@@ -149,7 +170,7 @@ test('Links here, on the right, lists the pages that link to this one, and a cli
   fs.writeFileSync(path.join(dir, 'Onboarding.md'), '# Onboarding\n\nRead the [Team rules](Team%20rules.md) first.\n');
   await start();
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
+  await listed().getByRole('button', { name: /Team rules/ }).click();
   await runTool(shell(), 'Links here');
   const links = shell().getByRole('list', { name: 'Pages that link here' });
   await links.getByRole('button', { name: /Onboarding/ }).click();
@@ -159,8 +180,7 @@ test('Links here, on the right, lists the pages that link to this one, and a cli
 test('in How I work a line can be added with its kind, changed and forgotten, in the same memory.md', async () => {
   fs.writeFileSync(memory(), '# What Mobius remembers\n\n- Likes boutique hotels <!-- prefs · Browser, June · kept -->\n- Rui runs the terrace venue <!-- people · Mail · kept -->\n- Uses metric units\n');
   await start();
-  await openWiki();
-  const page = shell().getByRole('region', { name: 'How I work' });
+  const page = await openRemembered();
   // How I work groups its lines by kind, each kind its own list: count them across the page.
   const lines = page;
   await expect(lines.getByRole('listitem')).toHaveCount(3);
@@ -183,7 +203,7 @@ test('what Mobius would like to remember waits in How I work until the person sa
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Remember that I prefer vegetarian options at team meals');
   await composer.press('Enter');
-  const page = shell().getByRole('region', { name: 'How I work' });
+  const page = shell().getByRole('region', { name: 'What Mobius remembers' }).last();
   const ask = page.getByRole('group', { name: 'Mobius would like to remember' });
   await expect(ask).toContainText('“Prefers vegetarian options at team meals”');
   await expect(ask).toContainText('Noticed in Mail from Rui');
@@ -193,12 +213,12 @@ test('what Mobius would like to remember waits in How I work until the person sa
   expect(fs.readFileSync(memory(), 'utf8')).toContain('- Prefers vegetarian options at team meals <!-- prefs · Mail from Rui -->');
 });
 
-test('Journey is gone from the apps: looking for it finds How I work in Knowledge', async () => {
+test('Journey is gone from the apps: looking for it finds What Mobius remembers in Settings', async () => {
   await start();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journey');
   await shell().keyboard.press('Enter');
-  await expect(shell().getByRole('region', { name: 'How I work' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'What Mobius remembers' }).last()).toBeVisible();
 });
 
 test('the launcher finds a Knowledge page by its title from another app, and opens it', async () => {
@@ -223,7 +243,7 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   fs.writeFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), '# Kestrel\n');
   await start();
   await openWiki();
-  const side = shell().getByRole('navigation', { name: 'Pages' });
+  const side = listed();
   // Move to another folder, from the page's menu.
   await side.getByRole('button', { name: /Team rules/ }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move to Team' }).click();
@@ -234,7 +254,9 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   await shell().getByRole('menuitem', { name: 'Move to Trash' }).click();
   await expect.poll(() => fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(false);
   const trash = side.getByRole('region', { name: 'Trash' });
-  await expect(trash.getByRole('button', { name: /Old plan, in the Trash, 30 days left/ })).toBeVisible();
+  await trash.getByRole('button', { name: 'Trash', exact: true }).click();
+  await expect(trash).toContainText('30 days left');
+  await expect(trash.getByRole('button', { name: 'Old plan', exact: true })).toBeVisible();
   await shell().getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(true);
   await expect(trash).toHaveCount(0);
@@ -249,7 +271,7 @@ test('a Knowledge page can move to another folder and to the Trash, with Undo, P
   // Delete from the keyboard (focus goes to a row beside it), then Put back from the Trash; then Delete forever.
   await side.getByRole('button', { name: /Old plan/ }).focus();
   await shell().keyboard.press('Delete');
-  await expect(side.locator('button.list-row[data-path]:focus')).toHaveCount(1);
+  await expect(side.locator('button.list-row:focus')).toHaveCount(1);
   await trash.getByRole('button', { name: /Old plan/ }).click();
   await shell().getByRole('menuitem', { name: 'Put back' }).click();
   await expect.poll(() => fs.existsSync(path.join(pages, 'Old plan.md'))).toBe(true);
@@ -275,17 +297,16 @@ test('Knowledge finds words inside pages, links unlinked mentions, shows Recent 
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
   };
-  const side = shell().getByRole('navigation', { name: 'Pages' });
+  const side = listed();
 
   // 1. Search reads the text: "Mondays" is in no title, so the page shows under In the text with its line.
-  await shell().getByRole('searchbox', { name: 'Search knowledge' }).fill('mondays');
-  const inText = side.getByRole('region', { name: 'In the text' });
+  await shell().getByRole('searchbox', { name: 'Search notes' }).fill('mondays');
+  const inText = side.getByRole('region', { name: 'Results' });
   await expect(inText.getByRole('button', { name: /Team rules/ })).toContainText('Builds start on Mondays');
-  await expect(inText.locator('mark')).toHaveText('Mondays');
   await shot('search');
   await inText.getByRole('button', { name: /Team rules/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Builds start');
-  await shell().getByRole('searchbox', { name: 'Search knowledge' }).fill('');
+  await shell().getByRole('searchbox', { name: 'Search notes' }).fill('');
 
   // 2. Unlinked mentions: Team rules and Onboarding name Priya Shah without a link; Link makes one, Undo takes it back.
   await side.getByRole('button', { name: /^Priya Shah$/ }).click();
@@ -302,8 +323,7 @@ test('Knowledge finds words inside pages, links unlinked mentions, shows Recent 
   await expect(mentions.getByRole('button', { name: /^Team rules/ })).toBeVisible();
 
   // 3. Recent changes: the pages, newest first, under Today; a click opens one.
-  const places = shell().getByRole('navigation', { name: 'Knowledge' });
-  await places.getByRole('button', { name: 'Recent changes' }).click();
+  await across('Recent changes');
   const recent = shell().getByRole('region', { name: 'Recent changes' });
   await expect(recent.getByRole('list', { name: 'Today' })).toContainText('Garden');
   await shot('recent');
@@ -311,7 +331,7 @@ test('Knowledge finds words inside pages, links unlinked mentions, shows Recent 
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Tomatoes');
 
   // 4. Graph: a dot per page, a line per link; Enter on a dot opens its page.
-  await places.getByRole('button', { name: 'Graph' }).click();
+  await across('Graph of the pages');
   const graph = shell().getByRole('group', { name: 'Pages and their links' });
   await expect(graph.getByRole('button')).toHaveCount(4);
   await expect(graph.locator('line')).toHaveCount(1);
@@ -323,7 +343,7 @@ test('Knowledge finds words inside pages, links unlinked mentions, shows Recent 
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Read the');
 
   // 5. New page from a template: Meeting notes lays out the page with today's date.
-  await shell().getByRole('button', { name: 'New page' }).click();
+  await newPage();
   await shell().getByRole('textbox', { name: 'Page title' }).fill('Planning');
   await shell().getByRole('radiogroup', { name: 'Start from' }).getByRole('radio', { name: 'Meeting notes' }).click();
   await shot('templates');
@@ -345,7 +365,7 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
   };
-  const side = shell().getByRole('navigation', { name: 'Pages' });
+  const side = listed();
 
   // The info box shows the facts beside the text; the editor shows no front matter.
   await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
@@ -386,22 +406,20 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
   expect(saved).not.toContain('Met:');
   expect(saved).toContain('Since 2024.');
 
-  // A page with no box gets one from the toolbar, as the kind chosen; then it is listed under By kind.
+  // A page with no box gets one from the toolbar, as the kind chosen; then it is listed by its kind.
   await side.getByRole('button', { name: 'Veltro', exact: true }).click();
   await runTool(shell(), 'Info box: Organisation');
   await expect(box.getByRole('textbox', { name: 'What it does' })).toBeVisible();
   await box.getByRole('textbox', { name: 'What it does' }).fill('Battery cells');
   await box.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => fs.readFileSync(path.join(dir, 'Veltro.md'), 'utf8')).toMatch(/^---\nkind: organisation\nabout: world\nfacts:\n {2}What it does: Battery cells\n---\n\n# Veltro\n/);
-  const kinds = shell().getByRole('navigation', { name: 'Kinds' });
-  await expect(kinds.getByRole('button', { name: /People/ })).toContainText('1');
-  await kinds.getByRole('button', { name: /Organisations/ }).click();
+  await across('Organisations');
   const list = shell().getByRole('region', { name: 'Organisations' });
   await expect(list.getByRole('button', { name: /Veltro/ })).toBeVisible();
   await shot('kinds');
 
   // A new page from the Person template starts with an empty box to fill in.
-  await shell().getByRole('button', { name: 'New page' }).click();
+  await newPage();
   await shell().getByRole('textbox', { name: 'Page title' }).fill('Priya Shah');
   await shell().getByRole('radiogroup', { name: 'Start from' }).getByRole('radio', { name: 'Person' }).click();
   await shell().getByRole('textbox', { name: 'Page title' }).press('Enter');
@@ -421,7 +439,7 @@ test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
   };
-  const side = shell().getByRole('navigation', { name: 'Pages' });
+  const side = listed();
   await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
   const text = shell().getByRole('textbox', { name: 'Document text' });
   // A red link is drawn dotted; a written page's link is not.
@@ -440,8 +458,7 @@ test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red
   await shot('red-links');
 
   // Wanted pages lists both, with who wants them; Write it makes one and opens it.
-  const places = shell().getByRole('navigation', { name: 'Knowledge' });
-  await places.getByRole('button', { name: /Wanted pages/ }).click();
+  await across('Wanted pages (2)');
   const wanted = shell().getByRole('region', { name: 'Wanted pages' });
   await expect(wanted.getByRole('listitem')).toHaveCount(2);
   await expect(wanted.getByRole('listitem', { name: 'Veltro' })).toContainText('Linked from Sam Okafor');
@@ -459,7 +476,9 @@ test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red
   await text.getByRole('link', { name: 'Veltro' }).click();
   await expect(text.getByRole('heading', { name: 'Veltro' })).toBeVisible();
   await expect.poll(() => fs.existsSync(path.join(dir, 'Veltro.md'))).toBe(true);
-  await expect(places.getByRole('button', { name: /Wanted pages/ })).toHaveCount(0);
+  await listed().getByRole('button', { name: 'Section options for Pages' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Recent changes' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: /Wanted pages/ })).toHaveCount(0);
 });
 
 test('Knowledge facts carry numbered sources, and Check against sources has Mobius re-read them and date the check', async () => {
@@ -474,7 +493,7 @@ test('Knowledge facts carry numbered sources, and Check against sources has Mobi
     says(['Sam is now head of supply; I cited the mail that says so.']),
   ]);
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  await listed().getByRole('button', { name: 'Sam Okafor', exact: true }).click();
   const text = shell().getByRole('textbox', { name: 'Document text' });
   // Each source is a raised number in the text and a numbered line under it; a number goes to its line.
   await expect(text.locator('sup[data-footnote="1"]')).toBeVisible();
@@ -508,9 +527,8 @@ test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves o
     says(['I drafted Veltro and Lena Marsh.']),
   ]);
   await openWiki();
-  const places = shell().getByRole('navigation', { name: 'Knowledge' });
-  await places.getByRole('button', { name: /From Mobius/ }).click();
-  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  await listed().getByRole('button', { name: /^New pages/ }).click();
+  const drafts = shell().getByRole('region', { name: 'New pages' });
   await drafts.getByRole('button', { name: 'Suggest pages' }).click();
   const log = shell().getByRole('log', { name: 'Conversation' });
   for (let i = 0; i < 2; i++) await log.getByRole('group', { name: 'Approval needed: files.write' }).first().getByRole('button', { name: 'Allow once' }).click();
@@ -519,10 +537,10 @@ test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves o
   expect(asked).toContain('Draft up to three new Knowledge pages');
   expect(asked).toContain('do not draft these): Sam Okafor.');
 
-  // Both wait under From Mobius, not among the pages.
+  // Both wait under New pages, not among the pages.
   await expect(drafts.getByRole('listitem')).toHaveCount(2);
   await expect(drafts.getByRole('listitem', { name: 'Veltro' })).toContainText('Organisation');
-  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toHaveCount(0);
+  await expect(listed().getByRole('button', { name: 'Veltro', exact: true })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-drafts.png') }); }
 
   // Open one: the page is dashed with Keep and Discard; Keep moves it to Pages, and Sam's red link is red no more.
@@ -533,10 +551,10 @@ test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves o
   await bar.getByRole('button', { name: 'Keep' }).click();
   await expect.poll(() => fs.existsSync(path.join(dir, 'Pages', 'Veltro.md'))).toBe(true);
   expect(fs.existsSync(path.join(dir, 'From Mobius', 'Veltro.md'))).toBe(false);
-  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toBeVisible();
+  await expect(listed().getByRole('button', { name: 'Veltro', exact: true })).toBeVisible();
 
   // Discard the other: it goes to the Trash.
-  await places.getByRole('button', { name: /From Mobius/ }).click();
+  await listed().getByRole('button', { name: /^New pages/ }).click();
   await drafts.getByRole('listitem', { name: 'Lena Marsh' }).getByRole('button', { name: 'Discard' }).click();
   await expect(drafts.getByRole('listitem')).toHaveCount(0);
   expect(fs.existsSync(path.join(dir, 'From Mobius', 'Lena Marsh.md'))).toBe(false);
@@ -549,8 +567,8 @@ test('a general-knowledge page is drafted from Wikipedia on demand, with the art
     says(['I drafted Lisbon from Wikipedia.']),
   ]);
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: /From Mobius/ }).click();
-  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  await listed().getByRole('button', { name: /^New pages/ }).click();
+  const drafts = shell().getByRole('region', { name: 'New pages' });
   const form = drafts.getByRole('form', { name: 'From Wikipedia' });
   await expect(form.getByRole('button', { name: 'Draft from Wikipedia' })).toBeDisabled();
   await form.getByRole('textbox', { name: 'Look up on Wikipedia' }).fill('Lisbon');
@@ -588,7 +606,7 @@ test('in a section shared with a team, Recent changes and the page say who chang
     });
   });
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: 'Recent changes' }).click();
+  await across('Recent changes');
   const recent = shell().getByRole('region', { name: 'Recent changes' });
   await expect(recent.getByRole('button', { name: /^Guide/ })).toContainText('Team · Ann ·');
   await expect(recent.getByRole('button', { name: /^Releases/ })).toContainText('Team · You ·');
@@ -609,11 +627,11 @@ test('a long page shows a numbered Contents box beside it, and a click brings th
   fs.writeFileSync(path.join(dir, 'Ada Lovelace.md'), `# Ada Lovelace\n\n${filler(4)}\n\n## Early life\n\n${filler(12)}\n\n### School\n\n${filler(12)}\n\n## The Analytical Engine\n\n${filler(12)}\n\n## Legacy\n\n${filler(12)}\n`);
   await start();
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Short/ }).click();
+  await listed().getByRole('button', { name: /Short/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Two');
   await expect(shell().getByRole('navigation', { name: 'Contents' })).toHaveCount(0);
 
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Ada Lovelace/ }).click();
+  await listed().getByRole('button', { name: /Ada Lovelace/ }).click();
   const contents = shell().getByRole('navigation', { name: 'Contents' });
   await expect(contents.getByRole('listitem')).toHaveText(['1Early life', '1.1School', '2The Analytical Engine', '3Legacy']);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-contents-top.png') });
@@ -633,11 +651,10 @@ test('Random page opens another of your pages, never the one open', async () => 
   fs.writeFileSync(path.join(dir, 'Onboarding.md'), '# Onboarding\n\nWelcome aboard.\n');
   await start();
   await openWiki();
-  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
+  await listed().getByRole('button', { name: /Team rules/ }).click();
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Mondays');
-  const random = shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: 'Random page' });
-  await random.click();
+  await across('Open a page at random');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Welcome aboard');
-  await random.click();
+  await across('Open a page at random');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Mondays');
 });

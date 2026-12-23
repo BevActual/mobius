@@ -426,7 +426,7 @@ const SECTIONS: readonly SettingsSection[] = [
     keywords: ['memory'],
     subpages: [
       { id: 'memory', label: 'What Mobius remembers', rows: [
-        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'facts', 'personal', 'learned'),
+        row('remembered', 'What Mobius remembers', 'Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here.', 'memory', 'remember', 'forget', 'discard', 'why', 'knowledge', 'wiki', 'how I work', 'journey', 'facts', 'personal', 'learned'),
       ] },
     ],
   },

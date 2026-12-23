@@ -121,7 +121,7 @@ test('a space is a place: its rules in Space settings, its memory page in Knowle
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   expect(fs.existsSync(path.join(userData, 'workspace', 'projects', 'Kestrel'))).toBe(true);
   expect(fs.existsSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'))).toBe(true);
-  await more('Kestrel', 'Open memory in Knowledge');
+  await more('Kestrel', 'Open its memory in Notes');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toBeVisible();
   await home();
   await more('Kestrel', 'Show the folder in Files');

@@ -31,7 +31,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'database', name: 'Database', available: true, group: 'Work' },
   { id: 'forms', name: 'Forms', available: true, group: 'Work', modeOf: 'database', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
   { id: 'views', name: 'Dashboards', available: true, group: 'Work', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
-  { id: 'wiki', name: 'Knowledge', available: true, group: 'Work', also: 'Wiki How I work Memory Journey What Mobius knows' },
+  { id: 'wiki', name: 'Knowledge', available: true, group: 'Work', modeOf: 'notes', also: 'Wiki Pages Graph Links Encyclopedia' },
   { id: 'board', name: 'Board', available: true, group: 'Work', also: 'Whiteboard Boards Stickies Sticky notes Diagram Mind map' },
   { id: 'money', name: 'Money', available: true, group: 'Work', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
   { id: 'photo', name: 'Photo', available: true, group: 'Studio' },

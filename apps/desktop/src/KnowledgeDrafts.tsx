@@ -41,8 +41,8 @@ export function FromMobius({ wiki, busy, onAsk, onOpen }: { wiki: NotesState; bu
   const [lookUp, setLookUp] = useState('');
   const fromWikipedia = () => { const t = lookUp.trim(); if (!t || !onAsk) return; onAsk(wikipediaPrompt(t, isoDay(new Date()))); setLookUp(''); };
   return (
-    <section className="skills-page wiki-page kn-drafts" aria-label="From Mobius">
-      <header className="kn-head"><h1>From Mobius</h1></header>
+    <section className="skills-page wiki-page kn-drafts" aria-label="New pages">
+      <header className="kn-head"><h1>New pages</h1></header>
       <p className="kn-lede">Pages Mobius drafted from your mail, calendar, notes and docs, about the people, organisations and projects that keep coming up, or from Wikipedia when you ask. Each waits here until you keep it.</p>
       <div className="kn-drafts-acts">
         {onAsk && <button type="button" className="btn primary" disabled={busy} onClick={() => onAsk(draftPrompt(isoDay(new Date()), pageTitles(wiki)))}>Suggest pages</button>}

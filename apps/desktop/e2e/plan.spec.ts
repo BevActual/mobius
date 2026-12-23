@@ -166,7 +166,7 @@ test('Mobius asks before remembering, uses what it remembers next time, and it c
   await openSettings(shell());
   const page = shell().getByRole('region', { name: 'Settings' });
   await goToSection(shell(), 'What Mobius remembers');
-  const list = page.getByRole('list', { name: 'What Mobius remembers' });
+  const list = page.getByRole('region', { name: 'What Mobius remembers' }).last();
   await expect(list).toContainText('Prefers boutique hotels');
   await list.getByRole('button', { name: 'Forget: Prefers boutique hotels' }).click();
   await expect(page).toContainText('Nothing yet');

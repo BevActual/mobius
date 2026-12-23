@@ -1,9 +1,30 @@
+import type { ReactNode } from 'react';
 import type { Notebook, NotePage } from '@mobius/shared';
+import type { GuestFolder } from './guest-pages';
 import { linkTo } from './note-links';
-import { newHead, writeHead } from './knowledge-page';
+import { DRAFTS, newHead, writeHead } from './knowledge-page';
 
 /** Every page of the wiki with its folder. */
 const allPages = (notebooks: readonly Notebook[]) => notebooks.flatMap((nb) => nb.pages.map((pg) => ({ ...pg, notebook: nb.name })));
+
+/**
+ * Knowledge's sections as Notes lists them: Pages first, each with its pages, Mobius's drafts left out (they wait below).
+ * A project's page goes in the notebook named like the project, as Memory, and stays under Projects when there is none.
+ */
+export function wikiFolders(sections: readonly Notebook[], notebooks: readonly string[], mark?: ReactNode): GuestFolder[] {
+  const named = new Map(notebooks.map((n) => [n.trim().toLowerCase(), n]));
+  const out: GuestFolder[] = [];
+  const order = ['Pages', 'Projects', 'Shared'];
+  const rank = (name: string) => { const i = order.indexOf(name); return i < 0 ? order.length : i; };
+  for (const nb of [...sections].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))) {
+    if (nb.name === DRAFTS || nb.pages.length === 0) continue;
+    const homed = nb.name === 'Projects' ? nb.pages.filter((pg) => named.has(pg.title.trim().toLowerCase())) : [];
+    for (const pg of homed) out.push({ name: named.get(pg.title.trim().toLowerCase())!, pages: [{ ...pg, as: 'Memory', mark }] });
+    const rest = homed.length ? nb.pages.filter((pg) => !homed.includes(pg)) : nb.pages;
+    if (rest.length > 0) out.push({ name: nb.name, pages: rest });
+  }
+  return out;
+}
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

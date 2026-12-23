@@ -269,7 +269,7 @@ export function SpaceTools({ project, onSettings, onOpenFiles, onOpenMemory, onO
         <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
           { label: 'Space Settings…', run: onSettings },
           { label: 'Show the folder in Files', run: onOpenFiles },
-          { label: 'Open memory in Knowledge', run: onOpenMemory },
+          { label: 'Open its memory in Notes', run: onOpenMemory },
           { label: 'Keep what’s beside with this space', separated: true, disabled: beside === 0, run: () => setKept(keepPiecesWith(project.id)) },
           ...(kept > 0 ? [{ label: kept === 1 ? 'Forget its piece' : `Forget its ${kept} pieces`, run: () => { forgetPiecesOf(project.id); setKept(0); } }] : []),
         ]} />
@@ -382,7 +382,7 @@ function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectI
   };
   if (quiet && (lines ?? []).length === 0 && proposed.length === 0) return null;
   return (
-    <Group label="Space memory" heading="Memory" link={{ label: 'Open in Knowledge', run: onOpen }}>
+    <Group label="Space memory" heading="Memory" link={{ label: 'Open in Notes', run: onOpen }}>
       {problem && <p className="field-error proj-row-note" role="alert">{problem}</p>}
       <ul className="proj-rows" role="list" aria-label="What this space knows">
         {(lines ?? []).map((l, i) => <li key={`${i}-${l}`} className="proj-row proj-fact"><span className="proj-row-title">{l}</span></li>)}
