@@ -38,6 +38,11 @@ export const PAGES_MOVED = 'mobius-pages-moved';
 export interface PagesMoved { kind: NotesKind; from: string; to: string }
 const sayMoved = (detail: PagesMoved) => window.dispatchEvent(new CustomEvent<PagesMoved>(PAGES_MOVED, { detail }));
 
+/** Said on the window when the person closes the tab of a page, by its app and path. */
+const WORK_GONE = 'mobius-work-gone';
+interface WorkGone { app: string; path: string }
+export const sayWorkGone = (detail: WorkGone) => window.dispatchEvent(new CustomEvent<WorkGone>(WORK_GONE, { detail }));
+
 /** This window holds one document: it opens that one, and what was open last is the main window's to remember. */
 const ALONE_HERE = workWindow()?.open?.alone === true;
 
@@ -131,19 +136,21 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     saving.current = next.catch(() => false);
     return next;
   }, [saveNow]);
+  /** What was typed in a page that was changed somewhere else, kept as a page of its own beside it. Whether it was. */
+  const copyBeside = useCallback(async (p: OpenPage, mine: string): Promise<boolean> => {
+    if (!api) return false;
+    const made = await api.createPage(p.path.split('/')[0] ?? '', `${liveTitle(mine, p.title || 'Note')} (your version)`);
+    return !isNotesFailure(made) && !isNotesFailure(await api.save(made.path, await written(p.path, mine), made.modified));
+  }, [api]);
   /** Before the window goes: what was typed is written. A save that failed is tried again; text the person has not
    *  yet chosen to keep over a version changed elsewhere is kept as a copy beside it, so neither is lost. */
   const keepBeforeGoing = useCallback(async () => {
     const { page: p, status: s, text: mine } = live.current;
     if (!p || !api) { await saving.current; return; }
     if (s === 'unsaved' || s === 'error') { await save(); return; }
-    if (s === 'conflict') {
-      const made = await api.createPage(p.path.split('/')[0] ?? '', `${liveTitle(mine, p.title || 'Note')} (your version)`);
-      if (!isNotesFailure(made)) await api.save(made.path, await written(p.path, mine), made.modified);
-      return;
-    }
+    if (s === 'conflict') { await copyBeside(p, mine); return; }
     await saving.current;
-  }, [api, save]);
+  }, [api, save, copyBeside]);
   // Quitting (the tray's Quit, or the installer replacing Mobius) waits for an edit not yet written.
   useEffect(() => saveBeforeQuit(keepBeforeGoing), [keepBeforeGoing]);
   // Handing a task back to Mobius: what was typed is written first (never a copy, as on quitting).
@@ -318,13 +325,35 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (doc && livePath && doc.path === `${kind}/${livePath}`) doc.changed(text);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** After a conflict: keep the person's text (overwrite) or take the version on disk. */
+  /** After a conflict: keep the person's text (overwrite) or take the version on disk. The one not chosen stays among
+   *  the page's versions; where a page keeps none, what was typed becomes a page of its own. */
   const resolve = useCallback(async (keepMine: boolean) => {
-    const p = live.current.page;
-    if (!p) return;
-    if (keepMine) await save(true);
-    else await load(p.path, p.title);
-  }, [load, save]);
+    const { page: p, text: mine } = live.current;
+    if (!p || !api) return;
+    const kept = async (words: string) => { const done = await api.keepVersion?.(p.path, words).catch(() => null); return !!done && !isNotesFailure(done); };
+    if (keepMine) {
+      const theirs = await api.read(p.path);
+      if (!isNotesFailure(theirs)) await kept(theirs.content);
+      await save(true);
+      return;
+    }
+    if (!(await kept(mine)) && !(await copyBeside(p, mine))) { setMessage('What you typed could not be kept, so nothing was changed. Copy it first.'); return; }
+    // Typed on meanwhile: that is not in what was kept, so the choice stays open.
+    if (live.current.page?.path === p.path && live.current.text !== mine) return;
+    await load(p.path, p.title);
+  }, [api, copyBeside, load, save]);
+
+  // Its tab was closed with the choice still open: what was typed is kept beside it, as on quitting, and the page is
+  // the one on disk again.
+  useEffect(() => {
+    const closed = (e: Event) => {
+      const { page: p, status: s, text: mine } = live.current;
+      if (!p || s !== 'conflict' || (e as CustomEvent<WorkGone>).detail.path !== p.path || (e as CustomEvent<WorkGone>).detail.app !== kind) return;
+      void copyBeside(p, mine).then((done) => (done && live.current.page?.path === p.path ? load(p.path, p.title) : undefined)).catch(() => undefined);
+    };
+    window.addEventListener(WORK_GONE, closed);
+    return () => window.removeEventListener(WORK_GONE, closed);
+  }, [kind, copyBeside, load]);
 
   const createNotebook = useCallback(async (name: string) => {
     const made = await api?.createNotebook(name);
