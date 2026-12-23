@@ -713,6 +713,32 @@ test('a brand new voice from a description: three takes to hear, and only the on
   expect(await shell().evaluate(() => (window as unknown as { forgot: string[] }).forgot)).toEqual(['nano:mine-0a2']);
 });
 
+test('listening back says when it cannot run, and what would make it', async () => {
+  await start([]);
+  // What is set up here is made up: Mobius's voice and Whisper, and Moonshine once it is asked for.
+  await shell().evaluate(async () => {
+    const voice = window.mobius.voice!;
+    const here = new Set(['nano', 'base.en']);
+    const status = (model: string) => ({ state: here.has(model) ? 'ready' : 'absent', model, available: true, bytes: 141_000_000 }) as never;
+    const listeners = new Set<(s: never) => void>();
+    const tell = (s: never) => listeners.forEach((l) => l(s));
+    voice.deviceStatus = (model) => Promise.resolve(status(model ?? 'base.en'));
+    voice.onDevice = (l) => { listeners.add(l as never); return () => { listeners.delete(l as never); }; };
+    voice.deviceSetup = (model) => { here.add(model ?? ''); tell(status(model ?? '')); return Promise.resolve(status(model ?? '')); };
+    await window.mobius.preferences.set({ speakWith: 'device', speakVoice: 'mobius', listenModel: 'base.en' });
+  });
+  await openSettings();
+  await go('Voice', 'Speaking');
+  await advanced('Speaking');
+  const row = page().getByRole('region', { name: 'Listen back before speaking', exact: true });
+  await expect(row.getByRole('note')).toContainText('It needs Moonshine');
+  await row.getByRole('button', { name: /^Set up/ }).click();
+  await expect(row.getByRole('note')).toContainText('is the listener, to save memory');
+  await row.getByRole('button', { name: 'Listen with Moonshine' }).click();
+  await expect(row.getByRole('note')).toHaveCount(0);
+  await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).listenModel).toBe('moonshine');
+});
+
 test('a voice is changed by saying so, undone, and kept as a voice of its own with the first one as it was', async () => {
   const saved = () => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'preferences.json'), 'utf8')) as Record<string, unknown>;
   const voice = (name: string) => page().getByRole('radio', { name, exact: true });
