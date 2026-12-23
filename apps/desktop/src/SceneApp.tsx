@@ -13,7 +13,7 @@ import { SceneRendered } from './SceneRendered';
 import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
-  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, hitObject, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
   lightSize, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
@@ -359,8 +359,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   // Turned from there, the view goes round what the camera looks at, near or far.
   const reach = useMemo(() => {
     if (!camObject || !doc) return 10;
-    const hit = pickObject(doc.objects.filter((o) => o.kind !== 'light' && o.kind !== 'camera'), geometry, { o: camObject.at, d: lookOf(camObject) });
-    return camObject.camera?.focus ?? (hit ? Math.max(0.2, hit.t) : 10);
+    if (camObject.camera?.focus) return camObject.camera.focus;
+    const ray = { o: camObject.at, d: lookOf(camObject) }, hit = pickObject(doc.objects.filter((o) => o.kind !== 'light' && o.kind !== 'camera'), geometry, ray);
+    return hit ? Math.max(0.2, hitObject(hit, geometry(hit), ray) ?? 10) : 10;
   }, [camObject, doc, geometry]);
   const viewCam = camObject ? throughCamera(camObject, reach) : cam;
   const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
