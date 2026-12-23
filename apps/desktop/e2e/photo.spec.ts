@@ -411,14 +411,17 @@ test('export settings choose the format and size, and the album exports every ph
   expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
 });
 
-/** A grey RGB PNG, `w` × `h`: plain, or each pixel from `f` (0 to 1). */
-function greyPng(w: number, h: number, f?: (x: number, y: number) => number): Buffer {
+/** An RGB PNG, `w` × `h`: plain grey, or each pixel from `f` (a grey from 0 to 1, or red, green and blue from 0 to 255). */
+function greyPng(w: number, h: number, f?: (x: number, y: number) => number | readonly number[]): Buffer {
   const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type, 'latin1'), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(body)); return Buffer.concat([len, body, crc]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
   const rows = Buffer.alloc((w * 3 + 1) * h, 0x60);
   for (let y = 0; y < h; y++) {
     rows[y * (w * 3 + 1)] = 0;
-    if (f) for (let x = 0; x < w; x++) rows.fill(Math.round(Math.min(1, Math.max(0, f(x, y))) * 255), y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+    if (f) for (let x = 0; x < w; x++) {
+      const v = f(x, y), i = y * (w * 3 + 1) + 1 + x * 3;
+      if (typeof v === 'number') rows.fill(Math.round(Math.min(1, Math.max(0, v)) * 255), i, i + 3); else rows.set(v, i);
+    }
   }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
@@ -1372,4 +1375,57 @@ test('Ctrl+F goes to the search box, bringing the albums back when they are put 
   await expect(search).toHaveCount(0);
   await shell().keyboard.press('Control+f');
   await expect(search).toBeFocused();
+});
+
+test('holding on a photo lifts its subject: copied, saved on nothing, and opened in Canvas', async () => {
+  // A red ball on a plain wall, which the model built into Mobius finds.
+  const w = 480, h = 320;
+  const inBall = (x: number, y: number) => Math.hypot(x - 240, y - 160) < 90;
+  fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(w, h, (x, y) => (inBall(x, y) ? [Math.round(230 - Math.hypot(x - 210, y - 130) * 0.6), 40, 40] : [206, 214, 222])));
+  await start();
+  const photo = shell().getByRole('img', { name: 'The photo with edits' });
+  const box = (await photo.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const lifted = shell().locator('.photo-lift img');
+  // A click alone lifts nothing.
+  await photo.click();
+  await expect(lifted).toHaveCount(0);
+  await shell().mouse.move(middle.x, middle.y);
+  await shell().mouse.down();
+  await expect(lifted).toBeVisible({ timeout: 60_000 });
+  // The menu waits for the pointer to let go.
+  const menu = shell().getByRole('menu', { name: 'The subject' });
+  await expect(menu).toHaveCount(0);
+  await shell().mouse.up();
+  await menu.getByRole('menuitem', { name: 'Save as a picture' }).click();
+  await expect(lifted).toHaveCount(0);
+  const find = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? find(path.join(dir, f.name)) : [path.join(dir, f.name)]));
+  const made = () => find(path.join(userData, 'workspace', 'photos')).filter((f) => f.endsWith('.png') && !f.endsWith('coastline.png'));
+  await expect.poll(made).toHaveLength(1);
+  // Cut to the ball, its corners see-through and its middle solid.
+  const file = `data:image/png;base64,${fs.readFileSync(made()[0]!).toString('base64')}`;
+  const seen = await shell().evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+    return { w: c.width, h: c.height, corner: alpha(1, 1), middle: alpha(c.width >> 1, c.height >> 1) };
+  }, file);
+  expect(Math.abs(seen.w - 180)).toBeLessThan(16);
+  expect(Math.abs(seen.h - 180)).toBeLessThan(16);
+  expect(seen).toMatchObject({ corner: 0, middle: 255 });
+  // The same from the menu, with no holding; Escape puts it back.
+  await photo.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
+  await expect(menu).toBeVisible({ timeout: 60_000 });
+  await shell().keyboard.press('Escape');
+  await expect(lifted).toHaveCount(0);
+  await photo.click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
+  await menu.getByRole('menuitem', { name: 'Open in Canvas' }).click();
+  await expect(shell().locator('.paint-page')).toBeVisible();
 });
