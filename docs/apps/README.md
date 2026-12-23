@@ -9,8 +9,8 @@ changed. **All apps** (Ctrl+K, then All apps) groups them by what they are for, 
 
 Some things that were apps now live in another one. Reader is the Browser's reader mode, Research is a mode in the
 message box, Terminal is in Code, and Dashboards are in Database. Knowledge's pages and study cards are in Notes' list,
-PDFs and page layouts in Docs', and forms in Database's: each keeps its own screen and tools, and Ctrl+K still finds it
-by its name. Search is Ctrl+K, and Projects became
+PDFs and page layouts in Docs', forms in Database's, notebooks in Code's, typefaces in Design's and animations in
+Video's: each keeps its own screen and tools, and Ctrl+K still finds it by its name. Search is Ctrl+K, and Projects became
 [spaces](write-and-plan.md#spaces-was-projects).
 
 | Group | Apps |

@@ -129,7 +129,7 @@ minutes while the edits keep coming, and the one it settles at after 2 quiet min
 own vault keeps none (Rewind's checkpoints cover a person's own files). Versions are sealed for `<doc>#version`, so a
 server can't pass one off as a change of the document.
 
-**Change key.** Someone removed still knows the folder's key. People… › Change Key (owner) moves the folder to a new
+**Change key.** Someone removed still knows the folder's key. People… › Change key (owner) moves the folder to a new
 space under a new key: the owner's computer takes and sends everything first, makes the new space under the same
 owner token, the server copies the remaining members' token hashes and roles to it (`carry`), the owner's computer
 sends the files under the new key and swaps the folder in its own vault's list, and last leaves the old space a note of
@@ -158,7 +158,7 @@ own vault key. So email and password on a new computer bring their files.
 
 In the app, **Settings › Sync › Team** (`TeamRow` in `apps/desktop/src/settings/ServerSync.tsx`) signs in, joins
 from an invitation link (`https://server/team/<id>#<code>`) or makes a team; admins get People… (invitation links,
-Make Admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) keeps the sign-in in the secret store
+Make admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) keeps the sign-in in the secret store
 (`server-sync:team`). When sync was off, signing in turns it on with the bundle's vault key, the device token standing
 in for the server's invite code; when it was on, the team must be on the same server and, for sign-in, the same
 person's vault. Signing out leaves sync on.
@@ -347,6 +347,6 @@ This is `server_sync/runner_chat.rs`.
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
   sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `chunk.rs` big files in pieces, `share.rs` shared folders.
 - `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
-  something, every minute besides, at once on Sync Now, backing off 1, 2, 5, then 10 minutes when the server can't be
+  something, every minute besides, at once on Sync now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's
   `serverSync` calls behind Settings › Sync.

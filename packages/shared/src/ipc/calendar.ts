@@ -141,6 +141,8 @@ export interface CalendarBridge {
     importCards(book: string, text: string): Promise<{ book: string; added: string[]; skipped: number; unreadable: number } | NotesFailure>;
     /** Saves the chosen cards as one `.vcf` in Exports. */
     exportCards(name: string, which: [book: string, id: string][]): Promise<{ path: string; count: number } | NotesFailure>;
+    /** Starts a call in the computer's own app for calls. The number is digits, with a plus in front or not. */
+    call(number: string): Promise<{ ok: true } | NotesFailure>;
     accounts(): Promise<ContactAccount[] | NotesFailure>;
     /** Signs in, finds the address books, and syncs each with a folder of its own (shown in Files' sync too). */
     connect(account: { name: string; server: string; username: string; password: string }): Promise<{ id: string; name: string; books: string[] } | NotesFailure>;

@@ -802,6 +802,10 @@ pub struct Mail {
     connector: Connector,
     /// Connects to a server's filter service (ManageSieve), for the away reply; tests connect without TLS.
     sieve: SieveConnector,
+    /// One reading of the servers at a time: two at once would both add the same new message.
+    syncing: Mutex<()>,
+    /// The messages whose sign-in code was filled into a page: not offered again.
+    codes_used: Mutex<Vec<String>>,
 }
 
 /// Connects to an account's filter service on its mail server.
@@ -1016,7 +1020,7 @@ impl Mail {
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
         let dir = data_dir.join("mail");
         let saved = std::fs::read_to_string(dir.join("mail.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at) }
+        Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at), syncing: Mutex::new(()), codes_used: Mutex::new(Vec::new()) }
     }
 
     /// The filter service on the mail server's own name; a test server's on the port the tests give.
@@ -1197,6 +1201,7 @@ impl Mail {
 
     /// Mirrors one account (or every one). True when anything changed. Problems are kept on the account.
     pub fn sync(&self, only: Option<&str>) -> bool {
+        let _one = self.syncing.lock().unwrap_or_else(|p| p.into_inner());
         let accounts: Vec<Account> = self.lock().accounts.iter().filter(|a| only.is_none_or(|id| a.id == id)).cloned().collect();
         let mut changed = false;
         for mut account in accounts.into_iter().filter(|a| !a.is_local()) {
@@ -1223,6 +1228,38 @@ impl Mail {
             changed |= self.sync(Some(id));
         }
         changed
+    }
+
+    /// Reads the servers again now if the last time is `older_ms` ago: a page is waiting for a code. True when anything
+    /// changed. Nothing is read while another reading is going on.
+    pub fn sync_soon(&self, older_ms: u64) -> bool {
+        if self.syncing.try_lock().is_err() {
+            return false;
+        }
+        let due: Vec<String> = self.lock().accounts.iter().filter(|a| !a.is_local() && now_ms().saturating_sub(a.last_sync_ms) >= older_ms).map(|a| a.id.clone()).collect();
+        due.iter().fold(false, |changed, id| self.sync(Some(id)) || changed)
+    }
+
+    /// The newest sign-in code the site at `page_host` sent in the last few minutes: the message, the code, and who it is
+    /// from. A code already filled in is not given again.
+    pub fn code_for(&self, page_host: &str) -> Option<(String, String, String)> {
+        use crate::code_fill::{FRESH_MS, code_in, sent_by_site};
+        let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+        let used = self.codes_used.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let mut from: Vec<Message> = self.lock().messages.iter().filter(|m| m.mailbox != "sent" && !m.trashed && (now - m.date_ms).abs() < FRESH_MS && sent_by_site(page_host, &m.from.email)).cloned().collect();
+        from.sort_by_key(|m| std::cmp::Reverse(m.date_ms));
+        // Only the newest: asking for another code ends the one before it.
+        let (m, code) = from.into_iter().find_map(|m| {
+            let raw = std::fs::read(self.file_of(&m.id)?).ok()?;
+            let code = code_in(&m.subject, read_message(&raw)["text"].as_str().unwrap_or(""))?;
+            Some((m, code))
+        })?;
+        let name = if m.from.name.trim().is_empty() { page_host.to_owned() } else { m.from.name.trim().to_owned() };
+        (!used.contains(&m.id)).then_some((m.id, code, name))
+    }
+
+    pub fn code_used(&self, id: &str) {
+        self.codes_used.lock().unwrap_or_else(|p| p.into_inner()).push(id.to_owned());
     }
 
     fn sync_account(&self, account: &mut Account, password: &str) -> Res<bool> {

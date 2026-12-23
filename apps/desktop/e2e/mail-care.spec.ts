@@ -69,7 +69,7 @@ test('one tap makes the event, the task and the document, they go together, and 
   await together.getByRole('button', { name: /Email/ }).click();
   await expectOnApp(shell(), 'Mail');
 
-  await made().getByRole('button', { name: 'Undo All' }).click();
+  await made().getByRole('button', { name: 'Undo all' }).click();
   await expect(page().getByRole('button', { name: 'Take care of this' })).toBeVisible();
   expect(read('docs/Motor call brief.md')).toBe('');
   expect(read('tasks/Kestrel P2.md')).not.toContain('load figures');

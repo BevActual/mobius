@@ -1310,7 +1310,7 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   // Hiding the group hides the fill; folding it hides its rows.
   await shell().getByRole('button', { name: 'Hide group Group 1' }).click();
   await expect.poll(() => white(0, 0)).toBe(true);
-  await shell().getByRole('button', { name: 'Fold Group 1' }).click();
+  await shell().getByRole('button', { name: 'Fold group 1' }).click();
   await expect(row('Layer 2')).toHaveCount(0);
   await expect.poll(() => entryText(file, 'stack.xml'), { timeout: 10_000 }).toContain('visibility="hidden" isolation="auto" mobius:closed="true"');
   // Undo unfolds and shows it again.

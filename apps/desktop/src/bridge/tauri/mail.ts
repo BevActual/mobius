@@ -41,6 +41,8 @@ export function mailCalls(): MailBridge {
       followUps: () => call('mail', 'followUps', [], () => []),
       onNoReply: (listener) => on<{ due: MailFollowUp[] }>('mobius:mail-no-reply', listener),
       send: (id) => call('mail', 'send', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
+      codeFor: (tab) => call('mail', 'codeFor', [tab], () => ({ asks: false })),
+      fillCode: (tab, id) => call('mail', 'fillCode', [tab, id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       onChanged: (listener) => on<{ by: string }>('mobius:mail-changed', listener),
     },
   };

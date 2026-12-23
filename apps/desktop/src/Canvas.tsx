@@ -573,12 +573,12 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
     const act = (fn: (b: Board) => void) => () => { setMenuAt(null); change(fn); };
     const align = (how: Align, label: string) => ({ label, run: act((b) => alignItems(b, ids, how)) });
     return [
-      { label: 'Bring to Front', keys: 'Ctrl+Shift+]', run: act((b) => arrange(b, ids, 'front')) },
-      { label: 'Bring Forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
-      { label: 'Send Backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
-      { label: 'Send to Back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
-      ...(boxes > 1 ? [{ ...align('left', 'Align Left'), separated: true }, align('centre', 'Align Centers'), align('right', 'Align Right'), align('top', 'Align Tops'), align('middle', 'Align Middles'), align('bottom', 'Align Bottoms')] : []),
-      ...(boxes > 2 ? [{ label: 'Distribute Across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute Down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
+      { label: 'Bring to front', keys: 'Ctrl+Shift+]', run: act((b) => arrange(b, ids, 'front')) },
+      { label: 'Bring forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
+      { label: 'Send backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
+      { label: 'Send to back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
+      ...(boxes > 1 ? [{ ...align('left', 'Align left'), separated: true }, align('centre', 'Align centers'), align('right', 'Align right'), align('top', 'Align tops'), align('middle', 'Align middles'), align('bottom', 'Align bottoms')] : []),
+      ...(boxes > 2 ? [{ label: 'Distribute across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
       { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => { setMenuAt(null); duplicate(); } },
       { label: locked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', run: act((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } }) },
       ...(!locked ? [{ label: 'Delete', keys: 'Delete', danger: true, run: () => { setMenuAt(null); remove(); } }] : []),

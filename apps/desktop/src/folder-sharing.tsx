@@ -87,7 +87,7 @@ export function HistoryDialog({ path, share, onClose, onRestored }: { path: stri
     <Dialog open onOpenChange={(on) => { if (!on) onClose(); }} title={`Version history of ${name}`} wide className="share-history"
       description={share.role !== 'read' ? `Restoring keeps today's version in the history, and everyone in ${share.name} gets the restored one.` : undefined}
       actions={<>
-        {share.role !== 'read' && chosen !== null && chosen !== latest && <Button kind="primary" disabled={busy} onClick={() => void restore()}>Restore This Version</Button>}
+        {share.role !== 'read' && chosen !== null && chosen !== latest && <Button kind="primary" disabled={busy} onClick={() => void restore()}>Restore this version</Button>}
         <Button onClick={onClose}>Done</Button>
       </>}
     >
@@ -142,7 +142,7 @@ export function ActivityDialog({ share, onClose, onHistory }: { share: SharedFol
 }
 
 /**
- * What a folder's menu offers: `share` for a folder that can be shared, `manage` (Invite People…, People…) for one
+ * What a folder's menu offers: `share` for a folder that can be shared, `manage` (Invite people…, People…) for one
  * this person shares already, nothing otherwise (a folder shared with them, one inside a shared folder, an app's
  * own folder, or anything outside the synced folders).
  */
@@ -191,7 +191,7 @@ export function useSharedChanges(app: string): Map<string, { name: string; at: n
 
 /**
  * Share… on a folder in Files, as Settings › Sync › Shared folders does it: only with a Mobius server set up, and
- * only for a folder inside an app's folder. A folder shared already offers Invite People… and People… instead.
+ * only for a folder inside an app's folder. A folder shared already offers Invite people… and People… instead.
  */
 export function useFolderSharing() {
   const api = window.mobius.serverSync;
@@ -230,16 +230,16 @@ export function useFolderSharing() {
     if (!choice) return activity;
     if (choice.kind === 'share') return [{ label: 'Share…', separated: true, run: () => void share(folder) }];
     return [
-      { label: 'Invite People…', separated: true, run: () => setOpen({ invite: choice.share }) },
+      { label: 'Invite people…', separated: true, run: () => setOpen({ invite: choice.share }) },
       { label: 'People…', run: () => setOpen({ people: choice.share }) },
       ...activity,
     ];
   };
 
-  /** The menu entries for one file: Version History… when it is in a shared folder and of a kind that keeps versions. */
+  /** The menu entries for one file: Version history… when it is in a shared folder and of a kind that keeps versions. */
   const fileEntries = (path: string): MenuEntry[] => {
     const within = sharing && api?.versions && keepsVersions(path) ? shareOf(path, sharing.shares) : null;
-    return within ? [{ label: 'Version History…', separated: true, run: () => setOpen({ history: path, share: within }) }] : [];
+    return within ? [{ label: 'Version history…', separated: true, run: () => setOpen({ history: path, share: within }) }] : [];
   };
 
   const dialogs = (

@@ -385,6 +385,7 @@
 .app[data-one] .browser-chrome .address input { height: 38px; border-radius: 19px; }
 .app[data-one] .browser-chrome .address:not([data-editing]) input { background: var(--glass); border-color: transparent; box-shadow: var(--lit-edge); }
 .app[data-one] .browser-chrome .address-reader { position: absolute; right: calc(var(--control-h) + 2px); top: 50%; transform: translateY(-50%); width: var(--control-h); height: var(--control-h); background: none; color: var(--muted); }
+.app[data-one] .browser-chrome .address:has(.address-reader) .address-rest { padding-right: calc(var(--control-h) * 2 + var(--sp-1)); }
 .app[data-one] .browser-chrome .address-reader:is(:hover, [aria-pressed="true"]) { color: var(--ink); }
 .app[data-one] .browser-chrome .address:has(.address-reader) .address-zoom { right: calc(var(--control-h) * 2 + 4px); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] { background: var(--pick); }
@@ -407,3 +408,8 @@
 .app[data-one] .browser-chrome > .notice { position: static; flex: 0 1 auto; min-width: 60px; max-width: 240px; box-shadow: none; background: none; }
 /* Over a web page, which may be white in the dark, Ask's box is solid so its small words stay readable. */
 :root:has(.app[data-one][data-app="browser"]) .ask-box { background: var(--raised); }
+/* A code from Mail, ready for the page: it says what it will fill, so it is as wide as its words. */
+.browser-chrome > .browser-code > .strip-btn, .app[data-one] .browser-chrome > .browser-code > .strip-btn { display: inline-flex; align-items: center; gap: var(--sp-2); width: auto; padding: 0 var(--sp-3); white-space: nowrap; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.browser-code { animation: browser-code-in var(--dur-med) var(--ease); }
+@keyframes browser-code-in { from { opacity: 0; transform: translateX(-8px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .browser-code { animation: none; } }

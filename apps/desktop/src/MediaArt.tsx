@@ -1,6 +1,6 @@
 /**
  * A cover for something that has none of its own: colors and a shape picked by its name, always the same for the same
- * name, with the name set on it as a printed jacket has it. Used by Media's shelves, player and Now Playing.
+ * name, with the name set on it as a printed jacket has it. Used by Media's shelves, player and Now playing.
  */
 const INKS: readonly (readonly [string, string, string])[] = [
   ['#16324f', '#e2725b', '#f6c28b'], ['#2b1d4e', '#c65d7b', '#f3b27a'], ['#0d3b45', '#4fa3a5', '#d9e8d0'], ['#4a1236', '#d9583b', '#f7b267'],

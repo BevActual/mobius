@@ -104,6 +104,7 @@ const LABELS: Record<string, string> = {
   'mail.sort': 'Sorting your unread mail',
   'mail.draft_replies': 'Drafting replies',
   'mail.draft': 'Drafting an email',
+  'mail.send': 'Sending an email',
   'todo.write': 'Making a plan',
   'notes.search': 'Looking through notes',
   'tasks.plan_day': 'Working out your day',

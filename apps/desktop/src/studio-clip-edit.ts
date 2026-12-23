@@ -1,6 +1,6 @@
 /**
  * Arrangement edits from Live 12 that Music lacked: Split (Ctrl+E) cuts a clip in two at the playhead, Crop Clip
- * (Ctrl+Shift+J) keeps only what a MIDI clip plays, Duplicate Loop doubles a MIDI clip's loop with its notes copied
+ * (Ctrl+Shift+J) keeps only what a MIDI clip plays, Duplicate loop doubles a MIDI clip's loop with its notes copied
  * into the new half, and Flatten turns a frozen track into an audio track playing its freeze file.
  */
 import { recordOver } from './studio-view';
@@ -22,7 +22,7 @@ export function splitClip(clips: readonly ArrangeClip[], id: string, at: number,
 }
 
 /**
- * Crop Clip: a MIDI clip keeps only the notes it plays, moved so its own time starts at 0. A looped one keeps its
+ * Crop clip: a MIDI clip keeps only the notes it plays, moved so its own time starts at 0. A looped one keeps its
  * loop's notes (the loop then runs from 0, and its start marker keeps its place in it); a plain one keeps those from its
  * start marker for its length. Null when there is nothing to take away (an audio clip, or one already cropped).
  */
@@ -42,7 +42,7 @@ export function cropClip(c: ArrangeClip): ArrangeClip | null {
   return out;
 }
 
-/** Duplicate Loop: a looped MIDI clip's loop made twice as long, its notes copied into the new half. */
+/** Duplicate loop: a looped MIDI clip's loop made twice as long, its notes copied into the new half. */
 export function duplicateLoop(c: ArrangeClip): ArrangeClip | null {
   if (c.audio || !c.loop) return null;
   const { start, end } = c.loop;

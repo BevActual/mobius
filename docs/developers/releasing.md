@@ -61,7 +61,7 @@ Mobius uses `tauri-plugin-updater`, reading `releases/latest/download/latest.jso
 
 - The shell checks 20 seconds after start and then every four hours. When an update is ready, the toolbar shows
   **Update available · Restart to install**.
-- **Settings › About › Software Update** shows the version and has **Check for updates**. **Automatically install
+- **Settings › About › Software update** shows the version and has **Check for updates**. **Automatically install
   updates** (on by default) installs a downloaded update the next time Mobius quits.
 - Closing the window leaves Mobius in the tray, so it may not quit for days: once an update is downloaded, the tray
   menu also offers **Restart to Update**.
