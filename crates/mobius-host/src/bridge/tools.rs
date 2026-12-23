@@ -786,7 +786,9 @@ impl Bridge {
         let text = self.cad.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
         if tool == crate::cad_tools::CHECK {
             let built = mobius_workspace::cad::build_with(&text, &self.cad_files(Some(&path)))?;
-            return Ok(Value::String(crate::cad_tools::report(&built).to_string()));
+            let mut said = crate::cad_tools::report(&built);
+            if let Some(stress) = mobius_workspace::cad::stress_words(&text, &self.cad_files(Some(&path))) { said["stress"] = stress; }
+            return Ok(Value::String(said.to_string()));
         }
         let kind = args.get("kind").and_then(Value::as_str).unwrap_or("stl");
         let saved = self.cad_export(&path, kind, &text);

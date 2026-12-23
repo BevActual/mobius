@@ -247,3 +247,27 @@
 .cad-parts tfoot :is(th, td) { border-bottom: 0; color: inherit; font-weight: 600; }
 .cad-parts button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cad-parts button:hover { text-decoration: underline; }
+
+/* The stress check: arrows and words over the view, and its faces and answer at the right. */
+.cad-stress-marks { stroke: #e8590c; stroke-width: 3; }
+.cad-stress-marks marker path { fill: #e8590c; stroke: none; }
+.cad-stress-marks circle { fill: var(--cad-pick); stroke: #fff; stroke-width: 2; }
+.cad-stress-marks .cad-stress-worst { fill: none; stroke: var(--ink); stroke-width: 2; }
+.cad-stress-mark.cad-stress-mark { position: absolute; display: flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; transform: translate(-50%, -50%); font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.cad-stress-mark:not(.app[data-one] *) { background: var(--raised); box-shadow: 0 0 0 0.5px var(--hairline), 0 2px 8px -3px rgb(0 0 0 / 0.3); }
+.cad-stress-face { display: flex; align-items: center; justify-content: space-between; min-height: 28px; font-variant-numeric: tabular-nums; }
+.cad-stress-load + .cad-stress-load { padding-top: 6px; border-top: 0.5px solid var(--hairline); }
+.cad-stress-load > .cad-row > * { flex: 1 1 90px; min-width: 0; }
+.cad-stress-off { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; font-size: 16px; line-height: 1; }
+.cad-stress-off:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.cad-stress-says { display: grid; gap: 10px; }
+.cad-stress-says > strong { font-size: 17px; font-weight: var(--fw-semibold); }
+.cad-stress-says[data-how="bad"] > strong { color: var(--danger, #d93025); }
+.cad-stress-says p { margin: 0; }
+.cad-stress-scale { display: grid; grid-template-columns: 1fr auto; gap: 4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cad-stress-scale i { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgb(33 56 158), rgb(20 153 184), rgb(115 204 92), rgb(250 204 38), rgb(214 31 26)); }
+.cad-stress-worst[data-behind] { stroke-dasharray: 3 3; }
+.cad-stress-load .cad-field { gap: 4px; }
+.cad-stress-load .cad-field > span { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+/* What to click next is said whole, on two lines where the views stand beside it. */
+.cad-body[data-one] .cad-status > .cad-measure { white-space: normal; border-radius: 12px; }

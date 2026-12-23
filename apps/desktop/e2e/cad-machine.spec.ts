@@ -157,3 +157,48 @@ test('a STEP file comes in as named components where it has them, or says it nee
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 50 mm');
   await shot('cad-step-in.png');
 });
+
+test('a bracket of a machine is held, pushed and checked, and the set-up is kept in its file', async () => {
+  await start({
+    version: 1,
+    components: [{ id: 'c1', name: 'Bracket', finish: 'cast' }, { id: 'c2', name: 'Bolt', finish: 'steel' }],
+    shapes: [
+      { id: 's1', name: 'Back', kind: 'box', size: [40, 6, 50], at: [0, 0, 0], in: 'c1' }, { id: 's2', name: 'Shelf', kind: 'box', size: [40, 46, 6], at: [0, -20, 44], in: 'c1' },
+      { id: 's3', name: 'Rod', kind: 'cylinder', r: 3, h: 20, at: [0, 0, 60], in: 'c2' },
+    ],
+  });
+  await shell().getByRole('radio', { name: 'Check' }).click();
+  await shell().getByRole('button', { name: 'Stress check' }).click();
+  await expect(inspector().getByRole('combobox', { name: 'Material' })).toHaveText(/Aluminum, cast/);
+  await expect(inspector().getByRole('button', { name: 'Check it' })).toBeDisabled();
+  // The bracket alone, without the bolt over it.
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 46 × 50 mm');
+  // Held at its foot, seen in the middle from the front low down; pushed down on the shelf, in the middle from above.
+  const box = (await view().getByRole('application', { name: '3D view' }).boundingBox())!;
+  const click = async (down: number) => { await shell().mouse.click(box.x + box.width / 2, box.y + box.height * down); };
+  await view().getByRole('button', { name: 'Front', exact: true }).click();
+  await click(0.65);
+  await expect(inspector().getByRole('group', { name: 'Held at' }).getByText('Face 1')).toBeVisible();
+  await inspector().getByRole('group', { name: 'Pushed at' }).getByRole('button', { name: 'Choose faces' }).click();
+  await view().getByRole('button', { name: 'Top', exact: true }).click();
+  await click(0.6);
+  const load = inspector().getByRole('group', { name: 'Pushed face 1' });
+  await expect(load.getByRole('combobox', { name: 'Direction' })).toHaveText(/Into the face/);
+  await load.getByLabel('Newtons on face 1').fill('400');
+  await expect.poll(() => (saved() as Part & { stress?: { of: string; held: { way: number[] }[]; loads: { force: number[] }[] } }).stress).toMatchObject({ of: 'c1', held: [{ way: [0, -1, 0] }], loads: [{ force: [0, 0, -400] }] });
+  await view().getByRole('button', { name: '3D', exact: true }).click();
+  await shot('cad-stress-set.png');
+  await inspector().getByRole('button', { name: 'Check it' }).click();
+  const says = inspector().getByRole('status', { name: 'Result' });
+  await expect(says).toContainText('It holds', { timeout: 60_000 });
+  await expect(says.getByText(/of 165 MPa$/)).toBeVisible();
+  await expect(says.getByRole('switch', { name: /times larger$/ })).toBeChecked();
+  await shot('cad-stress.png');
+  // Pushed much harder it does not; another face chosen or a number changed asks for the check again.
+  await load.getByLabel('Newtons on face 1').fill('40000');
+  await expect(says).toHaveCount(0);
+  await inspector().getByRole('button', { name: 'Check it' }).click();
+  await expect(says).toContainText('It would bend for good', { timeout: 60_000 });
+  await inspector().getByRole('button', { name: 'Close' }).click();
+  await expect(works()).toBeVisible();
+});

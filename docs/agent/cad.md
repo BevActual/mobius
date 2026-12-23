@@ -63,6 +63,13 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - `step` shapes are solids from a STEP file the person brought in (`file`, `size`; `solid` its number in the file from 0,
   left out: all of them), exact as the file has them. Treat them as `mesh` shapes; to scale one is not possible. A file
   of several solids comes in as one component each, named as in the file. They need CAD's exact kernel.
+- **Stress check** (CAD > Check > Stress check): `stress` beside `shapes` sets it up, and `cad.check` then also gives the
+  highest stress, how many times the load it would take to bend it for good (`times_to_spare`) and how far it moves:
+  {`of` a component's id (in an assembly; one solid at a time), `material` {`name`, `e`, `nu`, `yields`} in MPa (steel
+  210000, 0.3, 235; aluminum 6061 69000, 0.33, 276; PLA 3500, 0.36, 50), `held` [{`at`, `way`}] and `loads` [{`at`, `way`,
+  `force` [x, y, z] in newtons}]}. `at` is a point on a face and `way` the direction that face looks, out of the part; the
+  whole face is held or pushed. Set it up only from what the person said or agreed to: say which faces, load and
+  material you took. It is an estimate for a steady load: say so, and never call a part safe where someone could get hurt.
 - **Parts list** (CAD > Parts list…) counts components that are `like` one another, or share a name (a number or "copy"
   at its end left aside), a finish and a volume: give the same thing the same name and the right finish.
 - Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the

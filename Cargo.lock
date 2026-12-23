@@ -4634,6 +4634,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobius-stress"
+version = "0.0.0"
+
+[[package]]
 name = "mobius-sync"
 version = "0.0.0"
 dependencies = [
@@ -4663,6 +4667,7 @@ dependencies = [
  "kamadak-exif",
  "manifold3d",
  "mobius-occt",
+ "mobius-stress",
  "pdf-extract",
  "pulldown-cmark",
  "quick-xml 0.38.4",

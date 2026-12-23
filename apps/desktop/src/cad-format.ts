@@ -115,7 +115,12 @@ export interface Component {
 /** The corner taken away to look inside: right of `x`, in front of `y` and above `z`, as many as are given. */
 export interface Section { x?: number; y?: number; z?: number }
 
-export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section }
+/** A place on a part's surface: a point on a face, the way the face looks there, and the push on it in newtons. */
+export interface StressPlace { at: Vec3; way: Vec3; force?: Vec3 }
+/** A stress check as it is set up: what the part is made of (MPa), where it is held and pushed, and in an assembly the component checked. */
+export interface StressSetup { of?: string; material: { name: string; e: number; nu: number; yields: number }; held: StressPlace[]; loads: StressPlace[] }
+
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup }
 export const MAX_COMPONENTS = 200;
 
 export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', 'step', ...FINISHES];
@@ -162,6 +167,18 @@ function readSection(raw: unknown): Section | null {
   const out: Section = {};
   for (const k of ['x', 'y', 'z'] as const) { const v = (raw as Record<string, unknown>)[k]; if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.max(-2 * MAX_LEN, Math.min(2 * MAX_LEN, v)); }
   return Object.keys(out).length ? out : null;
+}
+
+function readStress(raw: unknown, ids: ReadonlySet<string>): StressSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, m = (o.material ?? {}) as Record<string, unknown>;
+  const places = (v: unknown, push: boolean): StressPlace[] => (Array.isArray(v) ? v : []).slice(0, 50).flatMap((p) => (p && typeof p === 'object' && Array.isArray(p.at) && Array.isArray(p.way)
+    ? [{ at: triple(p.at, [0, 0, 0], -3600, 3600), way: triple(p.way, [0, 0, 0], -1, 1), ...(push ? { force: triple(p.force, [0, 0, 0], -1e7, 1e7) } : {}) }] : []));
+  return {
+    ...(typeof o.of === 'string' && ids.has(o.of) ? { of: o.of } : {}),
+    material: { name: typeof m.name === 'string' && m.name.trim() ? m.name.slice(0, 60) : 'Own material', e: num(m.e, 210000, 0.1, 2e6), nu: num(m.nu, 0.3, 0, 0.49), yields: num(m.yields, 235, 0.01, 1e5) },
+    held: places(o.held, false), loads: places(o.loads, true),
+  };
 }
 
 function readShape(raw: unknown, i: number): Shape | null {
@@ -261,6 +278,8 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   for (const c of components) if (c.like && (!ids.has(c.like) || components.find((x) => x.id === c.like)?.like)) delete c.like;
   const section = readSection((raw as { section?: unknown }).section);
   if (section) part.section = section;
+  const stress = readStress((raw as { stress?: unknown }).stress, ids);
+  if (stress) part.stress = stress;
   return { part };
 }
 
@@ -321,7 +340,10 @@ export function writePart(part: Part): string {
   const params = part.params?.length ? `  "params": [\n${part.params.map((p) => `    ${JSON.stringify({ name: p.name, expr: p.expr })}`).join(',\n')}\n  ],\n` : '';
   const components = part.components?.length ? `  "components": [\n${part.components.map((c) => `    ${JSON.stringify(componentOut(c))}`).join(',\n')}\n  ],\n` : '';
   const section = part.section ? `  "section": ${JSON.stringify(part.section)},\n` : '';
-  return `{\n  "version": 1,\n${params}${components}${section}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  // A face's way to six places: it is a direction, not a size.
+  const place = (p: StressPlace) => ({ at: p.at.map(round), way: p.way.map((v) => Math.round(v * 1e6) / 1e6), ...(p.force ? { force: p.force.map(round) } : {}) });
+  const stress = part.stress ? `  "stress": ${JSON.stringify({ ...part.stress, held: part.stress.held.map(place), loads: part.stress.loads.map(place) })},\n` : '';
+  return `{\n  "version": 1,\n${params}${components}${section}${stress}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
 }
 
 function componentOut(c: Component): Record<string, unknown> {

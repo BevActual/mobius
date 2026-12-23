@@ -9,7 +9,7 @@ import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import {
   MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
-  type Component, type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
+  type Component, type EdgePick, type StressSetup, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
@@ -17,16 +17,18 @@ import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
 import { stepPieces } from './cad-step';
 import { PartsDialog } from './CadParts';
+import { StressPanel, type StressPick } from './CadStress';
+import { bendScale, checkedOf, checkedPart, faceOf, facesFrom, newStress, pushOf, readStress, stressMesh, three, type StressAnswer } from './cad-stress';
 import type { SheetStart } from './starts';
 import { CadBar, type CadPart } from './CadBar';
-import { dimsOf, drawDims, type DimId } from './cad-dims';
+import { dimsOf, drawDims, onScreen, type DimId } from './cad-dims';
 import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
 import { facesOf } from './cad-picked';
 import { CadShapes, CadSizes } from './CadShapes';
 import { apartOf, freshComponent, hitComponent, lookOfComponent, poseOf, posedBox, type Pose } from './cad-assembly';
 import { CadComponents, ComponentInspector, MachineStrip, assemblyWeight } from './CadMachine';
 import { applyExprs, evaluate, fieldOf, isPlainNumber, resolveParams, setField, type ExprKey } from './cad-params';
-import { PartView, VIEWS, framing, hex, rayAt, snug, type Camera, type ViewName } from './cad-view';
+import { PartView, VIEWS, eyeOf, framing, hex, rayAt, snug, viewProj, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
 
 export const MODEL_WORDS: SidebarWords = {
@@ -125,6 +127,11 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const [drawing, setDrawing] = useState(false);
   const [listing, setListing] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The stress check while it is open: which faces a click chooses, and the answer with the text it was worked out from. */
+  const [stressing, setStressing] = useState<{ pick: StressPick; /** In an assembly, the component checked. */ of?: string } | null>(null);
+  const [stressed, setStressed] = useState<{ text: string; answer?: StressAnswer; failed?: string } | null>(null);
+  const [stressBusy, setStressBusy] = useState(false);
+  const [bend, setBend] = useState(true);
   /** The timeline's marker: how many shapes are built (null: all of them). New shapes go in at it. */
   const [rollAt, setRollAt] = useState<number | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -133,7 +140,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setComp(null); setApart(0); setTurned(0); setRunning(false); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setComp(null); setApart(0); setTurned(0); setRunning(false); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); setStressing(null); setStressed(null); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const wholeBox = useRef<{ min: Vec3; max: Vec3 }>({ min: [0, 0, 0], max: [0, 0, 0] });
@@ -159,18 +166,23 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     return () => { offUndo(); offRedo(); };
   }, []);
 
+  /** The stress check as it is set up, or as it starts; the text is what the host works it out from. */
+  const stressSetup = useMemo(() => (!part || !stressing ? null : part.stress && part.stress.of === stressing.of ? part.stress : newStress(part, stressing.of)), [part, !stressing, stressing?.of]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stressText = useMemo(() => (part && stressSetup ? writePart(checkedPart(part, stressSetup)) : null), [part, stressSetup]);
+  const answer = stressed && stressed.text === stressText && !stressing?.pick ? stressed.answer ?? null : null;
   // What is drawn: the part as saved, or as it is while a shape is dragged.
   // Rolled back on the timeline, only the shapes before the marker are built.
   const rolled = part && rollAt !== null && rollAt < part.shapes.length ? rollAt : null;
   const shown = useMemo(() => {
     const upTo = (p: NonNullable<typeof part>) => (rolled === null ? p : { ...p, shapes: p.shapes.slice(0, rolled) });
+    if (part && stressSetup) return { ...checkedPart(part, stressSetup), stress: undefined };
     if (!part || (gesture?.kind !== 'move' && gesture?.kind !== 'pull') || !gesture.moved) return part && upTo(part);
     const next = structuredClone(part);
     if (gesture.kind === 'pull') { pullTo(next, gesture.id, gesture.pull, gesture.value); keepThrough(part, next); return upTo(next); }
     const s = next.shapes.find((x) => x.id === gesture.id);
     if (s) s.at = [gesture.start[0] + gesture.delta[0], gesture.start[1] + gesture.delta[1], gesture.start[2]];
     return upTo(next);
-  }, [part, gesture, rolled]);
+  }, [part, gesture, rolled, stressSetup]);
   /** Puts new shapes in at the timeline's marker (at the end when it is there), the marker moving on past them. */
   const put = (p: NonNullable<typeof part>, ...made: Shape[]) => {
     const at = rolled === null ? p.shapes.length : Math.min(rolled, p.shapes.length);
@@ -204,6 +216,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     else void run(shownText);
   }, [shownText]);
 
+  // Choosing a shape or a component goes back to the part.
+  useEffect(() => { if (selected || comp) setStressing(null); }, [selected, comp]);
   // The view: made once per canvas, drawn whenever what it shows changes.
   useEffect(() => {
     const el = canvas.current;
@@ -247,18 +261,23 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     let was = performance.now(), raf = requestAnimationFrame(function step(now) { const by = Math.min(100, now - was) / 4000 / quickest; was = now; setTurned((t) => t + by); raf = requestAnimationFrame(step); });
     return () => cancelAnimationFrame(raf);
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chosenShape = shown?.shapes.find((s) => s.id === selected) ?? null;
-  const chosenFaces = useMemo(() => (mesh && chosenShape && !measuring ? facesOf(mesh, chosenShape) : new Set<number>()), [mesh, chosenShape, measuring]);
+  const chosenShape = stressing ? null : shown?.shapes.find((s) => s.id === selected) ?? null;
+  const faces = useMemo(() => (mesh && stressing && !mesh.components ? facesFrom(mesh) : null), [mesh, !stressing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stressFaces = useMemo(() => new Set(faces && stressSetup ? [...stressSetup.held, ...stressSetup.loads].flatMap((p) => [...faceOf(faces, p)]) : []), [faces, stressSetup]);
+  const chosenFaces = useMemo(() => (stressing ? (answer ? new Set<number>() : stressFaces) : mesh && chosenShape && !measuring ? facesOf(mesh, chosenShape) : new Set<number>()), [mesh, chosenShape, measuring, !stressing, answer, stressFaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What the view draws: the part, or the stress check's answer over it, bent as much larger as can be seen. */
+  const bends = useMemo(() => (answer ? bendScale(answer) : 1), [answer]);
+  const drawn = useMemo(() => (answer ? stressMesh(answer, bend ? bends : 0) : mesh && { mesh, heat: null }), [answer, bends, bend, mesh]);
   useEffect(() => {
     const v = view.current;
     if (!v) return;
-    v.setMesh(mesh);
+    v.setMesh(drawn?.mesh ?? null, drawn?.heat ?? null);
     v.setFaces(chosenFaces);
     if (mesh && following.current && !gestureNow.current) fit(null, mesh);
-  }, [mesh]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drawn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { view.current?.setFaces(chosenFaces); }, [chosenFaces]);
   const colour = part ? partColour(part) : PART_COLOUR;
-  const looks = useMemo(() => new Map((mesh?.components ?? [{ id: '' }]).map((c) => { const l = part ? lookOfComponent(part, c.id) : { colour: PART_COLOUR, metal: 0, rough: 0.45 }; return [c.id, { ...l, colour: hex(l.colour) }]; })), [part, mesh]);
+  const looks = useMemo(() => new Map((mesh?.components ?? [{ id: '' }]).map((c) => { const l = part ? lookOfComponent(part, c.id || stressSetup?.of || '') : { colour: PART_COLOUR, metal: 0, rough: 0.45 }; return [c.id, { ...l, colour: hex(l.colour) }]; })), [part, mesh, stressSetup?.of]);
   /** The chosen shape where the view shows it: not when its component is held somewhere else than where it was drawn. */
   const inPlace = (() => { const c = part?.components?.find((x) => x.id === comp); return !c || (!c.at && !c.turn && !c.like && !apart && !turned); })();
   useEffect(() => {
@@ -274,14 +293,14 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     v.looks = (id) => looks.get(id) ?? { colour: hex(colour), metal: 0, rough: 0.45 };
     v.pose = pose;
     v.box = mesh && mesh.triangles.length ? posedBox(mesh, pose) : null;
-    v.section = part?.section ?? null;
-    v.picked = chosenShape ? null : comp;
+    v.section = stressing ? null : part?.section ?? null;
+    v.picked = chosenShape || stressing ? null : comp;
     // What it cuts or keeps is not there to be seen, so its box is drawn as well as the walls it leaves.
     v.chosen = chosenShape && !chosenShape.hidden && !isFinish(chosenShape) && !measuring && inPlace && (chosenShape.op !== 'add' || !chosenFaces.size) ? copyBoxes(chosenShape) : null;
     v.marks = marks;
     const raf = requestAnimationFrame(() => v.draw(cam));
     return () => cancelAnimationFrame(raf);
-  }, [cam, mesh, chosenShape, chosenFaces, colour, marks, measuring, looks, pose, comp, inPlace, part?.section]);
+  }, [cam, mesh, chosenShape, chosenFaces, colour, marks, measuring, looks, pose, comp, inPlace, part?.section, drawn, !stressing]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
@@ -304,7 +323,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   };
 
   /** What a click in an assembly would choose, once it proves a click and not a turn of the view. */
-  const pressed = useRef<{ component: string | null; shape: string | null } | null>(null);
+  const pressed = useRef<{ component: string | null; shape: string | null; face?: { at: Vec3; way: Vec3; tri: number } } | null>(null);
   /** The component's shape that left the triangle met: the last one that did, as it is the one seen. */
   const shapeUnder = (id: string, tri: number): string | null => {
     const source = part?.components?.find((c) => c.id === id)?.like ?? id;
@@ -320,6 +339,12 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam, moved: false }); return; }
     if (e.button !== 0) return;
     const { o, d } = rayFor(e.clientX, e.clientY);
+    if (stressing) {
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
+      const tri = stressing.pick && mesh && faces ? hitTriangle(mesh, o, d) : null, at = tri === null ? null : hitMesh(mesh!, o, d);
+      if (tri !== null && at) pressed.current = { component: null, shape: null, face: { at, way: faces!.normals[tri / 3]!, tri: tri / 3 } };
+      return;
+    }
     // In an assembly the first click chooses the component, and the next one the shape of it under the pointer.
     if (mesh?.components && !((onFace || measuring) && !apart && !turned)) {
       const got = hitComponent(mesh, pose, o, d);
@@ -348,6 +373,38 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     }
     setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
     if (!hit) setSelected(null);
+  };
+  /** A change to the stress check, kept in the part's file. */
+  const editStress = (fn: (s: StressSetup) => void) => { if (!stressSetup) return; const next = structuredClone(stressSetup); fn(next); change((p) => { p.stress = next; }); };
+  /** A face chosen for the stress check, or let go of when it already was. */
+  const pickFace = ({ at, way, tri }: { at: Vec3; way: Vec3; tri: number }) => {
+    const key = stressing?.pick;
+    if (!key || !faces) return;
+    editStress((s) => {
+      const had = s[key].findIndex((p) => faceOf(faces, p).has(tri));
+      if (had >= 0) s[key].splice(had, 1);
+      else s[key].push(key === 'held' ? { at, way } : { at, way, force: way.map((v) => v * -100) as Vec3 });
+    });
+  };
+  const openStress = () => {
+    if (stressing) { setStressing(null); following.current = true; return; }
+    setSelected(null); setMeasuring(false); setMarks([]); setOnFace(false); setApart(0); setTurned(0); setRunning(false); setRollAt(null);
+    following.current = true;
+    const of = part ? checkedOf(part, comp) : undefined;
+    setComp(null);
+    setStressing({ pick: part?.stress?.held.length && part.stress.of === of ? null : 'held', ...(of ? { of } : {}) });
+  };
+  const checkStress = async () => {
+    const api = window.mobius.cad;
+    if (!stressText || !api?.stress) return;
+    const text = stressText;
+    setStressing({ ...stressing, pick: null });
+    setStressBusy(true);
+    try {
+      const got = await api.stress(text, path ?? undefined);
+      setStressed(isNotesFailure(got) ? { text, failed: got.message } : { text, answer: readStress(got) });
+    } catch (e) { setStressed({ text, failed: e instanceof Error ? e.message : 'The check could not be made.' }); }
+    setStressBusy(false);
   };
   /** One size changed by its handle, in one step to undo; a named size it is made of changes instead. */
   const sizeBy = useCallback((id: string, p: Pull, value: number) => {
@@ -415,7 +472,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       setGesture(null);
       const click = pressed.current;
       pressed.current = null;
-      if (click && !g?.moved) { setComp(click.component); setSelected(click.shape); }
+      if (click?.face) { if (!g?.moved) pickFace(click.face); }
+      else if (click && !g?.moved) { setComp(click.component); setSelected(click.shape); }
       if (g?.kind === 'pull' && g.moved) sizeBy(g.id, g.pull, g.value);
       if (g?.kind === 'move' && g.moved && (g.delta[0] || g.delta[1])) {
         change((p) => { const s = p.shapes.find((x) => x.id === g.id); if (s) s.at = [g.start[0] + g.delta[0], g.start[1] + g.delta[1], g.start[2]]; });
@@ -685,8 +743,10 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       }
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); duplicate(selected); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && stressing) { if (stressing.pick) setStressing({ ...stressing, pick: null }); else openStress(); return; }
       if (e.key === 'Escape' && onFace) { setOnFace(false); return; }
       if (e.key === 'Escape') { if (measuring || marks.length) { setMeasuring(false); setMarks([]); } else if (selected) setSelected(null); else setComp(null); return; }
+      if (stressing && (k === 'm' || k === 'k')) return;
       if (k === 'm') { e.preventDefault(); setMeasuring((x) => !x); setMarks([]); setOnFace(false); return; }
       if (k === 'k') { e.preventDefault(); setOnFace((x) => !x); setMeasuring(false); return; }
       if (k === 'f') { e.preventDefault(); fit(); return; }
@@ -716,6 +776,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Check for printing…', run: () => setChecking(true) },
+    { label: 'Stress check…', disabled: !part.shapes.length, run: () => { if (!stressing) openStress(); } },
     { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
     { label: 'Bring in STEP, STL, 3MF or DXF…', run: () => picker.current?.click() },
     { label: 'Save a picture of the view', run: () => void savePicture() },
@@ -791,7 +852,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     else if (x.exprs) { delete x.exprs[key]; if (!Object.keys(x.exprs).length) delete x.exprs; }
   }) } : null;
   /** Rows of the CAD menu that the bar, Add, Export or a shape's own menu already hold. */
-  const placed = new Set(['CAD with Mobius…', 'Check for printing…', 'Measure', 'Bring in STEP, STL, 3MF or DXF…', 'Save a picture of the view', 'Make a drawing…', 'Parts list…', 'Back one step']);
+  const placed = new Set(['CAD with Mobius…', 'Check for printing…', 'Stress check…', 'Measure', 'Bring in STEP, STL, 3MF or DXF…', 'Save a picture of the view', 'Make a drawing…', 'Parts list…', 'Back one step']);
   return (
     <PanelLayout app="cad" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, shapesPanel] : listPanels}>
     <section className="cad-view" aria-label={`Part: ${cad.page.title}`}>
@@ -800,7 +861,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
         act={{
           box: { run: () => add('box') }, cylinder: { run: () => add('cylinder') }, prism: { run: () => add('prism') }, face: { run: draw, on: onFace, off: !mesh?.triangles.length },
           hole: { run: addHole, off: !mesh?.triangles.length }, fillet: { run: () => add('fillet'), off: !steps }, chamfer: { run: () => add('chamfer'), off: !steps }, shell: { run: () => add('shell'), off: !steps },
-          measure: { run: measure, on: measuring }, print: { run: () => setChecking(true) }, back: { run: () => toStep((rolled ?? steps) - 1), off: !steps || rolled === 0 }, on: { run: () => toStep((rolled ?? steps) + 1), off: rolled === null },
+          measure: { run: measure, on: measuring }, print: { run: () => setChecking(true) }, stress: { run: openStress, on: !!stressing, off: !part.shapes.length }, back: { run: () => toStep((rolled ?? steps) - 1), off: !steps || rolled === 0 }, on: { run: () => toStep((rolled ?? steps) + 1), off: rolled === null },
           sheet: { run: () => setDrawing(true) }, parts: { run: () => setListing(true), off: !part.components?.length }, picture: { run: () => void savePicture() },
         }}
         add={addEntries} share={exports}
@@ -833,6 +894,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       {/* Make: what the part becomes outside CAD: a print, a drawing, a file. */}
       <ToolbarControls label="Check" tab="make">
         <button type="button" className="strip-btn bar-text-btn" title="What would go wrong printing it" onClick={() => setChecking(true)}>Check for printing…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Whether the part holds what it has to carry" aria-pressed={!!stressing} disabled={!part.shapes.length} onClick={openStress}>Stress check</button>
         <button type="button" className="strip-btn bar-text-btn" title="The part from the front, top and side with its sizes, to print or save as DXF" onClick={() => setDrawing(true)}>Drawing…</button>
       </ToolbarControls>
       <ToolbarControls label="Export" tab="make">
@@ -849,6 +911,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
           <div className="cad-status" aria-live="polite">
             {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : <span className="muted">Nothing yet</span>}
             {mesh && mesh.volume > 0 && <span aria-label="Volume">{(mesh.volume / 1000).toFixed(2)} cm³</span>}
+            {stressing?.pick && <span className="cad-measure" role="status">{stressing.pick === 'held' ? 'Click the faces it is held at' : 'Click the faces that are pushed or pulled'}</span>}
             {onFace && <span className="cad-measure" role="status">Click a flat face of the part to draw on it</span>}
             {measuring && <span className="cad-measure" aria-label="Measured">{marks.length < 2 ? (marks.length ? 'Now click a second point' : 'Click two points on the part') : (() => {
               const [a, b] = marks as [Vec3, Vec3];
@@ -859,6 +922,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
             {failure && <span className="cad-bad" role="alert">{failure}</span>}
             {problems.map((p) => <span key={p.id} className="cad-bad">{part.shapes.find((s) => s.id === p.id)?.name ?? p.id}: {p.problem}</span>)}
           </div>
+          {stressing && stressSetup && <StressMarks setup={stressSetup} cam={cam} w={stage.w} h={stage.h} size={size} mesh={mesh} answer={answer} times={bend ? bends : 0} />}
           {dims.length > 0 && sel && <>
             <svg className="cad-dims" aria-hidden="true">{dims.map((d) => <path key={d.id} d={`M${d.a} L${d.b} M${d.from} L${d.a} M${d.to} L${d.b}`} />)}</svg>
             {dims.map((d) => (
@@ -882,7 +946,7 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
               {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" aria-pressed={cam.yaw === VIEWS[v.id].yaw && cam.pitch === VIEWS[v.id].pitch} title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}
               <button type="button" className="cad-fit" title="Fit the part in the view (F)" onClick={() => fit()}>Fit</button>
             </div>}
-            {(size || part.section) && <MachineStrip section={part.section} box={wholeBox.current} onSection={(next) => change((p) => { if (next) p.section = next; else delete p.section; })}
+            {!stressing && (size || part.section) && <MachineStrip section={part.section} box={wholeBox.current} onSection={(next) => change((p) => { if (next) p.section = next; else delete p.section; })}
               {...((mesh?.components?.filter((c) => c.count).length ?? 0) > 1 ? { apart } : {})} onApart={setApart} onTake={take}
               {...(part.components?.some((c) => c.runs) ? { running } : {})} onRun={() => setRunning((x) => !x)} />}
           </div>
@@ -893,7 +957,10 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
         <SumsOf.Provider value={sums}>
-        {sel && isFinish(sel) ? <FinishInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+        {stressing && stressSetup ? <StressPanel part={part} setup={stressSetup} edit={editStress} onCheckOther={(of) => { following.current = true; setStressing({ pick: part.stress?.of === of ? null : 'held', of }); }}
+          pick={stressing.pick} onPick={(pick) => setStressing({ ...stressing, pick })} answer={answer} busy={stressBusy} failed={stressed?.text === stressText ? stressed?.failed ?? null : null} onCheck={() => void checkStress()}
+          bend={bend} times={bends} onBend={setBend} onDone={openStress} />
+          : sel && isFinish(sel) ? <FinishInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : chosenComp ? <ComponentInspector part={part} component={chosenComp} mesh={mesh} edit={(fn) => editComponent(chosenComp.id, fn)} onDuplicate={() => againComponent(chosenComp)} onDelete={() => removeComponent(chosenComp.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
@@ -912,6 +979,44 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
     </section>
     </PanelLayout>
   );
+}
+
+/** Where a part is held and pushed, over the view: a dot and a word, an arrow and its newtons; and the most stressed place once it is worked out. */
+function StressMarks({ setup, cam, w, h, size, mesh, answer, times }: { setup: StressSetup; cam: Camera; w: number; h: number; size: Vec3 | null; mesh: PartMesh | null; answer: StressAnswer | null; times: number }) {
+  if (w < 1 || h < 1) return null;
+  const m = viewProj(cam, w / h), long = 0.22 * Math.max(...(size ?? [40, 40, 40]));
+  const at = (p: Vec3) => onScreen(m, w, h, p);
+  /** Where a place has moved to in the answer: by the corner nearest it. */
+  const moved = (p: Vec3): Vec3 => {
+    if (!answer || !times) return p;
+    let best = Infinity, near = 0;
+    for (let i = 0; i < answer.positions.length; i += 3) { const d = Math.hypot(answer.positions[i]! - p[0], answer.positions[i + 1]! - p[1], answer.positions[i + 2]! - p[2]); if (d < best) { best = d; near = i; } }
+    return p.map((v, k) => v + answer.moved[near + k]! * times) as Vec3;
+  };
+  const arrows = setup.loads.flatMap((p) => {
+    const f = p.force ?? [0, 0, 0], l = Math.hypot(...f);
+    if (!l) return [];
+    // A push ends on the face, a pull starts from it.
+    const on = moved(p.at), pulls = f[0] * p.way[0] + f[1] * p.way[1] + f[2] * p.way[2] > 0, k = (pulls ? long : -long) / l;
+    const other = at(on.map((v, i) => v + f[i]! * k) as Vec3), here = at(on);
+    return here && other ? [{ from: pulls ? here : other, to: pulls ? other : here, label: other, says: `${three(pushOf(p).newtons)} N` }] : [];
+  });
+  const held = setup.held.flatMap((p) => { const dot = at(p.at); return dot ? [dot] : []; });
+  const worst = answer && at(moved(answer.mostAt));
+  // Behind something, as seen from here: said, as the color under the mark is then another place's.
+  const eye = eyeOf(cam), way = answer && (answer.mostAt.map((v, i) => v - eye[i]!) as Vec3), front = mesh && way && hitMesh(mesh, eye, way);
+  const behind = !!front && Math.hypot(...front.map((v, i) => v - answer!.mostAt[i]!)) > long * 0.1;
+  return <>
+    <svg className="cad-dims cad-stress-marks" aria-hidden="true">
+      <defs><marker id="cad-push" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" /></marker></defs>
+      {arrows.map((a, i) => <path key={i} d={`M${a.from} L${a.to}`} markerEnd="url(#cad-push)" />)}
+      {held.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="5" />)}
+      {worst && <circle className="cad-stress-worst" data-behind={behind || undefined} cx={worst[0]} cy={worst[1]} r="7" />}
+    </svg>
+    {arrows.map((a, i) => <span key={i} className="cad-stress-mark glass-over" style={{ left: a.label[0], top: a.label[1] - 14 }}>{a.says}</span>)}
+    {!answer && held.map((p, i) => <span key={i} className="cad-stress-mark glass-over" style={{ left: p[0], top: p[1] - 20 }}>Held</span>)}
+    {answer && worst && <span className="cad-stress-mark glass-over" style={{ left: worst[0], top: worst[1] - 22 }}>{three(answer.most)} MPa{behind && ', behind here'}</span>}
+  </>;
 }
 
 /** The shape being inspected, for fields whose size can be a sum of parameters. */

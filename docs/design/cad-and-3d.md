@@ -86,7 +86,7 @@ OCCT (CMake and Ninja, as the Chromium engine's job has), and Model's first B-re
    real timeline to keep or discard; "make the wall 3 mm" changes the parameter; a design check for thin walls, holes
    too close to an edge and overhangs.
 
-Later: sheet metal, surface modelling, CAM toolpaths, simulation (stress).
+Later: sheet metal, surface modelling, CAM toolpaths.
 
 ## Scene, the Blender competitor
 

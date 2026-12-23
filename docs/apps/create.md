@@ -1003,6 +1003,13 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
+- **Stress check** (in Check) says whether a part holds what it has to carry. Choose what it is made of, click the faces
+  it is held at, then the faces that are pushed or pulled, with how hard (in newtons, with the weight that is) and which way.
+  **Check it** takes a few seconds and colors the part by how stressed it is, with the highest stress, how many times the
+  load it would take to bend it for good, and how far it moves, drawn larger so it can be seen. In a machine it checks one
+  component at a time. The set-up is kept with the part; Mobius reads the answer too when it checks a part. It is an
+  estimate for a steady load on one solid, by finite elements on up to 60,000 small bricks: it leaves out knocks,
+  wear, screws and joints, and doesn't stand in for an engineer's check where someone could get hurt.
 - **Bring in a STEP file** (in Add, or under the part's name) from a supplier or another CAD program (SolidWorks, Fusion,
   Inventor, FreeCAD): one solid comes in as a shape; a machine comes in as its components, with the names and places
   the file gives them, up to 200. They start as steel; choose each one's finish. Their curves stay true, so they go into

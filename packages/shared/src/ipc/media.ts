@@ -72,6 +72,8 @@ export interface CadDrawingData {
 }
 /** A solid in a STEP file: its name there, its box in the file’s own place in mm, and why it cannot be used when the file does not close it. */
 export interface CadStepSolid { name: string; min: [number, number, number]; max: [number, number, number]; volume: number; problem?: string | null }
+/** A part's stress check: its surface as base64 (corners and triangles), at each corner the stress in MPa and the move in mm; the highest stress and where, the furthest move, and how many times the load bends it for good. */
+export interface CadStressData { positions: string; triangles: string; stress: string; moved: string; most: number; mostAt: [number, number, number]; furthest: number; safety: number }
 export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number; /** An assembly's components: each one's triangles (the first one's number, and how many), volume and box. */ components?: { id: string; first: number; count: number; volume: number; min: number[]; max: number[] }[] }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
@@ -452,6 +454,8 @@ export interface MediaBridge {
     export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
     /** The solids in a STEP file that is in the part's files (`file` is its `ref`), before they are brought in. */
     stepSolids?(path: string, file: string): Promise<{ ok: true; solids: CadStepSolid[] } | NotesFailure>;
+    /** The stress check the part's text sets up in `stress`, worked out by finite elements: seconds, not at once. */
+    stress?(text: string, path?: string): Promise<({ ok: true } & CadStressData) | NotesFailure>;
     /** The part's drawing views (front, top, right, from a corner) on CAD's exact kernel: lines on the page in mm. */
     drawing(text: string, path?: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
     /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */

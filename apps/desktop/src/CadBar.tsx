@@ -6,7 +6,7 @@ import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool,
  */
 export type CadPart = 'shape' | 'check' | 'drawing';
 const PARTS: readonly { id: CadPart; label: string; title: string }[] = [
-  { id: 'shape', label: 'Shape', title: 'Shape: add shapes, cut holes and finish the edges' }, { id: 'check', label: 'Check', title: 'Check: measure it, go back through how it was built, and see whether it will print' },
+  { id: 'shape', label: 'Shape', title: 'Shape: add shapes, cut holes and finish the edges' }, { id: 'check', label: 'Check', title: 'Check: measure it, go back through how it was built, and see whether it will print and hold' },
   { id: 'drawing', label: 'Drawing', title: 'Drawing: the part from each side with its sizes' },
 ];
 const ICONS = {
@@ -16,10 +16,11 @@ const ICONS = {
   print: barIcon('M4 4.500h12M4 15.500h12M10 4.500V8M7.500 8h5l-1 2.500h-3zM6 15.500v-2.500h8v2.500'),
   back: barIcon('M12 5 7 10l5 5M4.500 5v10'),
   on: barIcon('M8 5l5 5-5 5M15.500 5v10'),
+  stress: barIcon('M3.500 3.500v13M3.500 7h10.500c1.500 0 2.500 1 2.500 2.500M3.500 10.500h9M14.500 11.500v5M12.500 14.500l2 2 2-2'),
   parts: barIcon('M7.500 5.500h9M7.500 10h9M7.500 14.500h9M3.500 5.500h1M3.500 10h1M3.500 14.500h1'),
   sheet: barIcon('M3.500 4.500h13v11h-13zM6 7h3.500v3.500H6zM12 7h2v3.500h-2zM11 13h3'),
 };
-export type CadAct = 'box' | 'cylinder' | 'prism' | 'face' | 'hole' | 'fillet' | 'chamfer' | 'shell' | 'measure' | 'print' | 'back' | 'on' | 'sheet' | 'parts' | 'picture';
+export type CadAct = 'box' | 'cylinder' | 'prism' | 'face' | 'hole' | 'fillet' | 'chamfer' | 'shell' | 'measure' | 'print' | 'stress' | 'back' | 'on' | 'sheet' | 'parts' | 'picture';
 export interface CadDo { run: () => void; off?: boolean; on?: boolean }
 
 export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
@@ -42,7 +43,7 @@ export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
       [does('hole', 'Add a hole', 'Hole: round, down through the part', ICONS.hole), does('fillet', 'Add round edges', 'Round edges: of the shapes before it'), does('chamfer', 'Add bevel edges', 'Bevel edges: of the shapes before it'), does('shell', 'Add hollow', 'Hollow: the shapes before it, with walls and an open side')],
       [measure],
     ],
-    check: [[measure, does('print', 'Check for printing', 'Check for printing: what would go wrong', ICONS.print)], [does('back', 'Back one step', 'Back one step: the part before its last shape', ICONS.back), does('on', 'Forward one step', 'Forward one step: the next shape built again', ICONS.on)]],
+    check: [[measure, does('print', 'Check for printing', 'Check for printing: what would go wrong', ICONS.print), does('stress', 'Stress check', 'Stress check: whether it holds what it has to carry', ICONS.stress)], [does('back', 'Back one step', 'Back one step: the part before its last shape', ICONS.back), does('on', 'Forward one step', 'Forward one step: the next shape built again', ICONS.on)]],
     drawing: [[does('sheet', 'Make a drawing', 'Make a drawing: the front, top and side with their sizes, to print or save as DXF', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('picture', 'Save a picture', 'Save a picture: the view as it is now, with the part’s files', I.picture)]],
   };
   const all = (p: CadPart): MenuEntry[] => groups[p].flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }));

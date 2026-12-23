@@ -1780,6 +1780,11 @@ impl Bridge {
                 },
                 _ => cad_failed("a part and one of its files are needed"),
             }),
+            // The stress check the part's text sets up: seconds of sums, away from the window.
+            ("cad", "stress") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::stress_json(text, &self.cad_files(args.get(1).and_then(Value::as_str))).unwrap_or_else(cad_failed),
+                None => cad_failed("a part is needed"),
+            }),
             // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
             ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),

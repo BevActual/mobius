@@ -955,6 +955,42 @@ pub fn drawing(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Val
     Ok(json!({ "views": views, "size": size.map(r4), "problems": problems.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>() }))
 }
 
+/// The stress check a part's file sets up in `stress`: `material` {`e`, `nu`, `yields`}, `held` and `loads` [{`at`,
+/// `way`, `force`}], and in an assembly `of`, the component checked (one solid at a time; the first when left out).
+fn stressed(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(mobius_stress::Answer, mobius_stress::Material), String> {
+    use mobius_stress::{BRICKS, Body, Material, Place};
+    let mut part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let setup = part.get("stress").cloned().ok_or("the part has no stress check set up")?;
+    if let Some(components) = part.get_mut("components").and_then(Value::as_array_mut) {
+        let id = |c: &Value| c.get("id").and_then(Value::as_str).map(str::to_owned);
+        let of = setup.get("of").and_then(Value::as_str).map(str::to_owned).filter(|of| components.iter().any(|c| id(c).as_ref() == Some(of))).or_else(|| components.first().and_then(id));
+        for c in components { c["hidden"] = json!(id(c) != of); }
+    }
+    let built = build_value(&part, load, None)?;
+    let three = |v: &Value, key: &str| -> [f64; 3] { triple(v, key, [0.0; 3], -1e9, 1e9) };
+    let places = |key: &str| -> Vec<Place> { setup.get(key).and_then(Value::as_array).map(|a| a.iter().take(50).map(|v| Place { at: three(v, "at"), way: three(v, "way"), force: three(v, "force") }).collect()).unwrap_or_default() };
+    let number = |key: &str, lo: f64, hi: f64| setup.get("material").and_then(|m| num(m, key)).filter(|v| *v >= lo && *v <= hi).ok_or_else(|| format!("the stress check’s material has no {key} that makes sense"));
+    let m = Material { e: number("e", 0.1, 2e6)?, nu: number("nu", 0.0, 0.49)?, yields: number("yields", 0.01, 1e5)? };
+    let body = Body { positions: &built.positions, triangles: &built.triangles, volume: built.volume, min: built.min, max: built.max };
+    Ok((mobius_stress::check(&body, m, &places("held"), &places("loads"), BRICKS)?, m))
+}
+/// The stress check for the window: the surface with each corner's stress (MPa) and move (mm), and what it comes to.
+pub fn stress_json(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Value, String> {
+    let (a, m) = stressed(text, load)?;
+    let tris: Vec<u8> = a.triangles.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let floats = |v: &[f32]| crate::photos::base64_encode(&le_bytes(v));
+    Ok(json!({ "ok": true, "positions": floats(&a.positions), "triangles": crate::photos::base64_encode(&tris), "stress": floats(&a.stress), "moved": floats(&a.moved),
+        "most": a.most, "mostAt": a.most_at, "furthest": a.furthest, "safety": m.yields / a.most.max(1e-12) }))
+}
+/// The same in a few numbers, for Mobius's own check of a part; nothing when none is set up.
+pub fn stress_words(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<Value> {
+    serde_json::from_str::<Value>(text).ok()?.get("stress")?;
+    Some(match stressed(text, load) {
+        Ok((a, m)) => json!({ "highest_mpa": (a.most * 100.0).round() / 100.0, "at": a.most_at.map(|v| (v * 10.0).round() / 10.0), "yields_at_mpa": m.yields, "times_to_spare": (m.yields / a.most.max(1e-12) * 100.0).round() / 100.0, "moves_mm": (a.furthest * 1e4).round() / 1e4 }),
+        Err(why) => json!({ "problem": why }),
+    })
+}
+
 /// The part as a STEP file (millimetres), for other CAD programs, on CAD's exact kernel.
 pub fn step(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let k = mobius_occt::kernel()?;
@@ -1103,6 +1139,23 @@ mod tests {
             assert!(b.problems[0].1.contains(why), "{:?}", b.problems);
         }
         assert!(step_solids(b"solid of another kind").is_err());
+    }
+
+    /// The set-up in the file is what is checked: a plate with a hole pulled gathers about three times the stress beside
+    /// it (Kirsch), in an assembly only the component named.
+    #[test]
+    fn a_stress_check_set_up_in_the_file() {
+        let shapes = r#"{"kind":"box","size":[100,50,4],"in":"a"},{"kind":"cylinder","r":5,"h":4,"op":"cut","sides":64,"in":"a"},{"kind":"box","size":[9,9,9],"at":[0,0,4],"in":"b"}"#;
+        let setup = r#""material":{"e":210000,"nu":0.3,"yields":235},"held":[{"at":[-50,0,2],"way":[-1,0,0]}],"loads":[{"at":[50,0,2],"way":[1,0,0],"force":[2000,0,0]}]"#;
+        let machine = format!(r#"{{"components":[{{"id":"b"}},{{"id":"a"}}],"stress":{{"of":"a",{setup}}},"shapes":[{shapes}]}}"#);
+        let said = stress_words(&machine, &|_| None).unwrap();
+        let most = said["highest_mpa"].as_f64().unwrap_or(0.0);
+        assert!(most > 26.0 && most < 34.0, "{said}");
+        assert!(said["at"][0].as_f64().unwrap().abs() < 2.5 && said["at"][1].as_f64().unwrap().abs() < 6.0, "{said}");
+        let all = stress_json(&machine, &|_| None).unwrap();
+        assert!((all["safety"].as_f64().unwrap() - 235.0 / most).abs() < 0.1);
+        assert_eq!(stress_words(r#"{"shapes":[]}"#, &|_| None), None);
+        assert!(stress_words(r#"{"shapes":[{"kind":"box"}],"stress":{}}"#, &|_| None).unwrap()["problem"].as_str().unwrap().contains("material"));
     }
 
     /// Components are solids of their own: a cut in one takes nothing from another, a copy stands where it is put, and
