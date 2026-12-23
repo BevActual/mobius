@@ -34,8 +34,6 @@ export interface Suggestion {
 /** A read done before the model is asked: a tool that only reads, and its arguments. */
 export interface SuggestedRead { tool: string; arguments: Record<string, unknown> }
 
-const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
 /**
  * Plan my day's reads: the day itself, worked out in code before the model is asked (which tasks, when, the Focus time
  * hour and lunch; the model placing them was right four runs in five), and unread mail for the one reply.

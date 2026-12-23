@@ -410,5 +410,3 @@ export function paneContentOf(w: WithRequests) {
   };
 }
 
-/** What the main window has once this part has run: everything before it, and its own. */
-export type WithPaneContent = WithRequests & ReturnType<typeof paneContentOf>;

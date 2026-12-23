@@ -3,8 +3,7 @@ import { assignEntries, mailAssignment } from './assign';
 import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
@@ -16,7 +15,7 @@ import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
-import { fillSnippet, putAt, type Snippet } from './mail-snippets';
+import { fillSnippet, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
@@ -189,9 +188,11 @@ function FolderIcon({ of }: { of: MailBox | 'drafts' | 'label' }) {
 export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const one = useOneBar();
   const v = mail.view;
+  // Another mailbox opens with nothing read beside it: a message of the one before would look like part of it.
+  const go = (to: typeof v) => { mail.setOpen(null); mail.setView(to); };
   const inBox = (b: MailBox, category: MailCategory | 'all' = 'all') => v.kind === 'box' && v.box === b && (b !== 'inbox' || v.category === category);
   // Inbox opens on Important, and stays the current row on any of its split tabs.
-  const box = (b: MailBox, count?: number) => <SidebarRow icon={<FolderIcon of={b} />} label={BOX_NAMES[b]} {...(count ? { count } : {})} current={b === 'inbox' ? splitOf(v) !== null || inBox('inbox') : inBox(b)} onSelect={() => mail.setView(b === 'inbox' ? IMPORTANT : { kind: 'box', box: b, category: 'all' })} />;
+  const box = (b: MailBox, count?: number) => <SidebarRow icon={<FolderIcon of={b} />} label={BOX_NAMES[b]} {...(count ? { count } : {})} current={b === 'inbox' ? splitOf(v) !== null || inBox('inbox') : inBox(b)} onSelect={() => go(b === 'inbox' ? IMPORTANT : { kind: 'box', box: b, category: 'all' })} />;
   const suggested = mail.drafts.filter((d) => d.by === 'mobius').length;
   return (
     <AppSidebar label="Mailboxes">
@@ -208,7 +209,7 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
       </>}>
         {box('inbox', mail.counts.all)}
         {box('later')}
-        <SidebarRow icon={<FolderIcon of="drafts" />} label="Drafts" {...(mail.counts.drafts ? { count: mail.counts.drafts } : {})} current={v.kind === 'drafts' && !v.only} onSelect={() => mail.setView({ kind: 'drafts' })} />
+        <SidebarRow icon={<FolderIcon of="drafts" />} label="Drafts" {...(mail.counts.drafts ? { count: mail.counts.drafts } : {})} current={v.kind === 'drafts' && !v.only} onSelect={() => go({ kind: 'drafts' })} />
         {box('sent')}
         {box('flagged')}
         {box('archive')}
@@ -217,11 +218,11 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
       {/* Mobius sorts the Inbox into these; a message moves to another from its toolbar or right-click menu. */}
       <SidebarSection title="Labels" {...(one ? { foldable: true, defaultOpen: v.kind === 'box' && v.box === 'inbox' && v.category !== 'primary' && v.category !== 'all' } : {})}>
         {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-          <SidebarRow key={c.id} icon={<FolderIcon of="label" />} label={c.label} {...(mail.counts[c.id as MailCategory] ? { count: mail.counts[c.id as MailCategory] } : {})} current={c.id !== 'primary' && inBox('inbox', c.id)} onSelect={() => mail.setView(c.id === 'primary' ? IMPORTANT : { kind: 'box', box: 'inbox', category: c.id })} />
+          <SidebarRow key={c.id} icon={<FolderIcon of="label" />} label={c.label} {...(mail.counts[c.id as MailCategory] ? { count: mail.counts[c.id as MailCategory] } : {})} current={c.id !== 'primary' && inBox('inbox', c.id)} onSelect={() => go(c.id === 'primary' ? IMPORTANT : { kind: 'box', box: 'inbox', category: c.id })} />
         ))}
       </SidebarSection>
       <SidebarSection title="From Mobius">
-        <SidebarRow icon={<span className="mail-folder-icon"><MobiusMark size={16} /></span>} label="Suggested replies" {...(suggested ? { count: suggested } : {})} title={suggested ? `${suggested} to review` : 'Suggested replies'} current={v.kind === 'drafts' && v.only === 'mobius'} onSelect={() => mail.setView({ kind: 'drafts', only: 'mobius' })} />
+        <SidebarRow icon={<span className="mail-folder-icon"><MobiusMark size={16} /></span>} label="Suggested replies" {...(suggested ? { count: suggested } : {})} title={suggested ? `${suggested} to review` : 'Suggested replies'} current={v.kind === 'drafts' && v.only === 'mobius'} onSelect={() => go({ kind: 'drafts', only: 'mobius' })} />
       </SidebarSection>
     </AppSidebar>
   );

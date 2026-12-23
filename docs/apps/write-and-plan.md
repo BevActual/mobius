@@ -125,7 +125,10 @@ unless it is overdue.
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
   later or put off), **Someday**, **Flagged**, and the **Logbook** (what was done, under the day it was done).
 - **Times and repeats**: type a time after the day ("Call Sam tomorrow at 3pm", "Stand-up mon 9:30"; a time on its
-  own means today), or set a time and a repeat (every day, weekday, week, month or year) in **Details**. Ticking off
+  own means today), and how often ("Water plants every Sunday", "Stand-up every weekday 9:30", "Pay rent every month on
+  the 1st"), or set a time and a repeat in **Details**. A day can also be said as "1/20" (in the order your computer
+  writes dates), "end of month", "on the 15th" or "Christmas day". The chip beside the words shows what was read; press
+  it to keep them as words. Ticking off
   a repeating task moves it to its next day and leaves it open.
 - **Right-click a task** to tick it, rename it, show its details, plan it for today, tomorrow, next week or Someday,
   give it a deadline, flag it, move it to another list or delete it.
@@ -196,7 +199,8 @@ Your calendars by day, week or month.
   The same event opens the same page again.
 - **Make an event** by sweeping across the hours, double-clicking a time, right-clicking empty time, or with **New
   event** at the top of the Calendars panel (Ctrl+N). **Q**, or **Calendar › Quick event**, takes one said in words, such as
-  "Lunch fri 1pm". Drag an event to move it, in any view.
+  "Lunch fri 1pm", "Book club every Tuesday 7pm" or "Trip Jan 5 to Jan 9". The title of a new event can say when, too:
+  the day and time below follow it, and **Keep all the words** leaves them in the title. Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.
 - **The bar** has **Add** (say the event in words, or press Q) and, once an event is picked, Edit, Duplicate, Move,

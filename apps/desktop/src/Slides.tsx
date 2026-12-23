@@ -11,7 +11,7 @@ import { listBack } from './put-back';
 import { readAfter, readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
-import { Starts, type Start } from './StartChoices';
+import { type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';

@@ -297,8 +297,6 @@ test('Edit mode (Tab): choose a face, extrude it with E, move corners with G, me
   const mesh = () => (object('Cube') as unknown as { kind: string; mesh?: { positions: number[]; indices: number[] } });
   await expect.poll(() => mesh().kind).toBe('mesh');
   const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
-  // The lowest corner in the middle of the top (corners on the sides are left out).
-  const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
   expect(Math.max(...zs())).toBe(2);
   expect(mesh().mesh!.positions.length / 3).toBe(12);
   await expect(status()).toContainText('1 of 6 faces chosen');

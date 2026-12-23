@@ -359,6 +359,23 @@ fn this_year() -> i32 {
     chrono::Local::now().year()
 }
 
+/// Whether a formula refers to cells (B2:B9), leaving out words in quotes and functions such as LOG10(.
+fn names_cells(formula: &str) -> bool {
+    let bare: String = formula.split('"').step_by(2).collect::<Vec<_>>().join(" ");
+    let mut rest = bare.as_str();
+    while let Some(at) = rest.find(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+        rest = &rest[at..];
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        let letters = word.chars().take_while(char::is_ascii_alphabetic).count();
+        if (1..=3).contains(&letters) && word.len() > letters && word[letters..].chars().all(|c| c.is_ascii_digit()) && !after.trim_start().starts_with('(') {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
 /// `facts.calc`: formulas worked out by the Sheets engine, so a number Mobius says is a number it computed.
 pub fn calc(args: &Value) -> Result<String, String> {
     let formulas: Vec<&str> = match args.get("formulas") {
@@ -380,6 +397,11 @@ pub fn calc(args: &Value) -> Result<String, String> {
     let table: Vec<Vec<String>> = args.get("table").and_then(Value::as_array).map(|rows| rows.iter().map(|r| r.as_array().map(|r| r.iter().map(cell).collect()).unwrap_or_default()).collect()).unwrap_or_default();
     if table.len() > 5000 || table.iter().any(|r| r.len() > 200) {
         return Err("that table is too big to work out here; put it in a sheet and use sheets.analyze".into());
+    }
+    if table.is_empty()
+        && let Some(f) = formulas.iter().find(|f| names_cells(f))
+    {
+        return Err(format!("{f} refers to cells, and no table was given: give the rows as table, or write the numbers in the formula. For a workbook in Sheets, use sheets.analyze"));
     }
     let mut book = crate::formula::Book::new();
     book.insert("Data", table.as_slice());
@@ -570,6 +592,16 @@ mod tests {
         assert_eq!(r[10]["error"], "a function or name it does not know");
         assert!(out["text"].as_str().unwrap().starts_with("ROUND(PMT(5%/12, 360, -300000), 2) = 1610.46"));
         assert!(calc(&json!({ "formulas": [] })).is_err());
+    }
+
+    #[test]
+    fn formulas_about_cells_need_the_cells() {
+        let why = calc(&json!({ "formulas": ["SUM(B8:B13)/SUM(B2:B13)"] })).unwrap_err();
+        assert!(why.contains("no table"), "{why}");
+        for fine in ["LOG10(100)", "1E3+2", "DATE(2027,1,4)", "\"Q3\"&\"x\""] {
+            assert!(calc(&json!({ "formulas": [fine] })).is_ok(), "{fine}");
+        }
+        assert!(calc(&json!({ "formulas": ["SUM(A1:A2)"], "table": [[1], [2]] })).unwrap().contains("= 3"));
     }
 
     #[test]

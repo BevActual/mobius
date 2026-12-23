@@ -1,4 +1,4 @@
-import { calendarPrefs, isoDay, isoTime } from './calendar-view';
+import { calendarPrefs, isoTime } from './calendar-view';
 import { dayMonthOrder } from './dates';
 
 /**
@@ -161,4 +161,3 @@ export function eventNameFrom(subject: string, person: string): string {
   return first && !/@/.test(first) && name.length <= 32 && !name.toLowerCase().includes(first.toLowerCase()) ? `${name} with ${first}` : name;
 }
 
-export const dayOfSaid = (s: SaidTime): string => isoDay(new Date(`${s.start}:00`));

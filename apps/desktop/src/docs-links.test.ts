@@ -53,6 +53,12 @@ describe('The docs', () => {
     expect(broken).toEqual([]);
   });
 
+  it('list every design page, so each one says whether it still holds', () => {
+    const list = readFileSync(join(ROOT, 'docs/design/README.md'), 'utf8');
+    const missing = readdirSync(join(ROOT, 'docs/design')).filter((name) => name.endsWith('.md') && name !== 'README.md' && !list.includes(`](${name}`));
+    expect(missing).toEqual([]);
+  });
+
   it('name only sections that Settings has', () => {
     const sections = new Set(SETTINGS.map((section) => section.label));
     const userPages = [join(ROOT, 'README.md'), join(ROOT, 'docs/troubleshooting.md'), ...['getting-started', 'guide', 'apps'].flatMap((f) => markdownIn(`docs/${f}`))];

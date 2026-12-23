@@ -1,5 +1,3 @@
-/* The Agent app's sidebar on the shared frame, in Mail's vocabulary: search on its own row, quiet headings. */
-.ui-side .side-glyph { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--muted); }
 /* An agent's group reads like a section heading (sentence case, grey), not a shouted label. */
 .agent-side .group-toggle { padding: 2px 4px; font-size: 11px; letter-spacing: 0.01em; text-transform: none; }
 .agent-side .group-toggle:hover { background: none; color: var(--ink); }

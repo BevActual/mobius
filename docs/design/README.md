@@ -30,9 +30,6 @@ request, or move it to the archive with a line saying what replaced it.
 | [Panel layouts](panel-layouts.md) | An app with a second layout (the rest moved to the guide) | In |
 | [Design mocks](mocks/README.md) | The mock-ups behind Instrument | Pictures only |
 
-[Design rules](rules.md), [Panel look](panel-look.md), [Theme tokens](theme-tokens.md) and
-[Workspace layout](workspace-layout.md) only point to the guide, for older links.
-
 ## The workspace
 
 | Page | What it is | State |
@@ -41,6 +38,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [Home](home.md) | One Inbox for what needs you | In |
+| [Ease](ease.md) | Setting Mobius up and changing it, made simpler | Partly |
 | [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
 | [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
 | [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |

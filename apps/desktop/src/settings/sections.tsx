@@ -4,55 +4,7 @@ import { Select } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
-import {
-  type SavedServer,
-  type SitePermissionKept,
-  CHAT_TEXT_RANGE,
-  SIDEBAR_WIDTH,
-  SIDEBAR_APPS,
-  type SidebarApp,
-  DEFAULT_KEYBINDINGS,
-  SHORTCUT_ACTIONS,
-  isModelName,
-  SHORTCUT_INFO,
-  ZOOM_RANGE,
-  comboOfPress,
-  comboProblem,
-  conflictFor,
-  FIXED_KEYS,
-  fixedKeyFor,
-  settleBindings,
-  describeCombo,
-  formatCombo,
-  type AboutInfo,
-  type ActivityEntry,
-  type AgentConfigureRequest,
-  type AgentGrant,
-  type AgentResult,
-  type AgentSettings,
-  type AppearanceSettings,
-  type BookmarkEntry,
-  type ImportResult,
-  type ImportSource,
-  type ChatFont,
-  type ConversationInfo,
-  type EffortChoice,
-  type Density,
-  type CoreStatus,
-  type HistoryView,
-  type KeyBindings,
-  type PreferencesSettings,
-  type ShareStatus,
-  type ShortcutAction,
-  type SidebarMode,
-  type TextDirection,
-  type ThemeChoice,
-  type ToolSteps,
-  type AccessLevel,
-  type AppAccess,
-  LANGUAGES,
-  isLanguage,
-} from '@mobius/shared';
+import { type SavedServer, type SitePermissionKept, CHAT_TEXT_RANGE, SIDEBAR_WIDTH, SIDEBAR_APPS, type SidebarApp, DEFAULT_KEYBINDINGS, SHORTCUT_ACTIONS, SHORTCUT_INFO, ZOOM_RANGE, comboOfPress, comboProblem, conflictFor, FIXED_KEYS, fixedKeyFor, settleBindings, describeCombo, formatCombo, type AboutInfo, type ActivityEntry, type AgentConfigureRequest, type AgentGrant, type AgentResult, type AgentSettings, type AppearanceSettings, type BookmarkEntry, type ImportResult, type ImportSource, type ChatFont, type ConversationInfo, type EffortChoice, type Density, type CoreStatus, type HistoryView, type KeyBindings, type PreferencesSettings, type ShareStatus, type ShortcutAction, type SidebarMode, type TextDirection, type ThemeChoice, type ToolSteps, type AccessLevel, type AppAccess, LANGUAGES, isLanguage } from '@mobius/shared';
 import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
@@ -72,7 +24,7 @@ import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, loadBestFit, saveBestFit, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { Remembered } from '../Remembered';
 import type { Item } from '../conversation';
-import type { BrowserSettings, ClockChoice, MemoryItem, StayAwake, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, StayAwake, WeekStartChoice } from '@mobius/shared';
 import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
@@ -309,19 +261,6 @@ export function AppearanceSection({ subpage, highlight, appearance, onAppearance
 }
 
 // ---- Model ---------------------------------------------------------------------------------------------------
-
-export function DictationModelField({ value, onSave }: { value: string; onSave: (value: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const valid = isModelName(text);
-  return (
-    <form className="inline-form" onSubmit={(event) => { event.preventDefault(); if (valid && text !== value) onSave(text); }}>
-      <input type="text" aria-label="Speech model" value={text} spellCheck={false} autoComplete="off" onChange={(event) => setText(event.target.value)} />
-      <button type="submit" className="btn" aria-label="Use speech model" disabled={!valid || text === value}>Use</button>
-      {!valid && <span className="field-error" role="alert">Use a model name of 1 to 200 characters on one line.</span>}
-    </form>
-  );
-}
 
 /** Best fit, as the message box's model menu has it: short questions go to the model for quick jobs. */
 function BestFit({ path, highlight, ready }: { path: string; highlight: boolean; ready: boolean }) {
