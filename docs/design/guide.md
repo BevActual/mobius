@@ -213,7 +213,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   Delete. Don't fill the row because there is room.
 - **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill;
   Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Canvas' Draw, Select, Adjust and Image; Design's Draw,
-  Prototype and Hand off. They are words, because they are places to work, not tools. Tools needed in every group stay
+  Prototype and Hand off; Code's Write, Changes and Run. They are words, because they are places to work, not tools. Tools needed in every group stay
   put (`fixed`). A tool's key goes to its group by itself.
 - **The words fit at 1317 wide.** Ten icons beside three or four groups are the most that do, so a group with more puts
   the kin behind one icon (Design's Shape, Canvas' Selection). How the tool in hand works (a brush's size and color, a
