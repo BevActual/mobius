@@ -2425,9 +2425,8 @@ input.side-search.side-search {
 .msg.user .msg-steps p { margin: var(--sp-1) 0 0; white-space: pre-wrap; }
 
 /* ---- Timeless frame (docs/design/theme-tokens.md) ---------------------------------------------------------------------
-   Three flat surfaces and hairlines, no blur, and shadows only on what floats. Docked panels (the sidebar, Mobius beside the page) are frame, edge to edge. */
+   Three flat surfaces and hairlines for the work itself (glass is only for what lies over it: new-look.css), and shadows only on what floats. Docked panels (the sidebar, Mobius beside the page) are frame, edge to edge. */
 :root {
-  --glass-edge: inset 0 0 0 var(--hairline-w) var(--line);
   --panel-inset: 0px;
   --panel-radius: 0px;
   --panel-bg: var(--frame);

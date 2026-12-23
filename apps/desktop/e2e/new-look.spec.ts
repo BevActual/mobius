@@ -321,3 +321,19 @@ test('open apps keep to one row: the count at its end lists the rest', async () 
   await expect(row.getByRole('tab', { selected: true })).toHaveCount(1);
   await expect(more).toBeVisible();
 });
+
+test('the tools are glass over the page, and solid for anyone who asks for more contrast', async () => {
+  await start();
+  const page = shell();
+  const undo = page.getByRole('group', { name: 'History' });
+  await expect(undo).toBeVisible();
+  const look = () => undo.evaluate((el) => { const s = getComputedStyle(el); return { blur: s.backdropFilter, see: s.backgroundColor }; });
+  const glass = await look();
+  expect(glass.blur).toContain('blur');
+  expect(glass.see).toMatch(/\/ 0\.\d+\)|, 0\.\d+\)/);
+  await page.emulateMedia({ contrast: 'more' });
+  const solid = await look();
+  expect(solid.blur).toBe('none');
+  expect(solid.see).not.toMatch(/\/ 0\.\d+\)|, 0\.\d+\)/);
+  await page.emulateMedia({ contrast: null });
+});

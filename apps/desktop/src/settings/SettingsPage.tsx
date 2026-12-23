@@ -280,8 +280,10 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
       {/* At the page's own corner: Settings has no tool row to put them in. */}
       {one ? (
         <ToolbarControls label="Settings" tab={ONE_BAR}>
-          <OneTool tool={{ label: 'Back', title: `Back (${MAC ? 'Cmd+[' : 'Alt+Left'})`, icon: BACK, disabled: trail.at === 0, run: () => step(-1) }} />
-          <OneTool tool={{ label: 'Forward', title: `Forward (${MAC ? 'Cmd+]' : 'Alt+Right'})`, icon: FORWARD, disabled: trail.at >= trail.places.length - 1, run: () => step(1) }} />
+          <div className="one-group">
+            <OneTool tool={{ label: 'Back', title: `Back (${MAC ? 'Cmd+[' : 'Alt+Left'})`, icon: BACK, disabled: trail.at === 0, run: () => step(-1) }} />
+            <OneTool tool={{ label: 'Forward', title: `Forward (${MAC ? 'Cmd+]' : 'Alt+Right'})`, icon: FORWARD, disabled: trail.at >= trail.places.length - 1, run: () => step(1) }} />
+          </div>
         </ToolbarControls>
       ) : (
         <div className="settings-steps" role="group" aria-label="Settings">
