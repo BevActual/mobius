@@ -52,7 +52,7 @@ The bar is one body that changes shape, never one bar replaced by another (`live
 
 - The glass stretches or closes to its new size on a soft spring, in half a second. The logo and the buttons that stay glide to their new places.
 - The old words blur away and the new ones come into focus once there is glass under them. The question before sending grows out of the bar and closes back into it.
-- The logo stays upright, sways a little and never turns over or spins. Your voice swells its lobes, one light travels it while Mobius works, and it settles as the plain logo when the work is done (`ui/trefoilFluid.ts`).
+- The logo keeps its shape: only light moves in it. It brightens with your voice, one light travels it while Mobius works, and it is the plain logo again when the work is done or Mobius waits for you (`ui/trefoilFluid.ts`).
 - In a window of its own the bar keeps its size and only the words change. With Reduce Motion there is one short fade.
 
 ## Built and next

@@ -138,26 +138,24 @@ export interface LivingTrefoilProps {
   mode: TrefoilMode;
   /** While listening: how loud the voice is now, 0 to 1. */
   voice?: number;
-  /** The angle (radians, 0 = right) the nearest lobe reaches toward: where the work is, such as the dock it is in. */
-  lean?: number;
   at?: number;
   className?: string;
 }
 
 /**
- * The living mark (ui/trefoilFluid.ts): Mobius's own knot as one soft band that shows what Mobius is doing. In ink and
- * flat at rest, exactly the logo; while it listens or works it has Mobius's colors, sways a little in depth, and one
- * light travels round it. Every change flows into the next. Reduce Motion: one still frame.
+ * The living mark (ui/trefoilFluid.ts): Mobius's own knot as one soft band that shows what Mobius is doing. It is
+ * always exactly the logo: its shape never moves. While Mobius listens or works it has Mobius's colors and only the light
+ * in it moves. Every change flows into the next. Reduce Motion: one still frame.
  */
-export function LivingTrefoil({ mode, voice, lean, at, className }: LivingTrefoilProps) {
-  const now = useRef({ mode, voice: voice ?? 0, lean });
-  now.current = { mode, voice: voice ?? 0, lean };
+export function LivingTrefoil({ mode, voice, at, className }: LivingTrefoilProps) {
+  const now = useRef({ mode, voice: voice ?? 0 });
+  now.current = { mode, voice: voice ?? 0 };
   const ref = useRef<HTMLCanvasElement>(null);
   const body = useRef<{ s: FluidState; t: number } | null>(null);
   // With Reduce Motion or a fixed time there is one frame, so it is drawn again when the mode changes.
   const still = at !== undefined || reduced();
   useFrames(ref, (ctx, t, el) => {
-    const { mode: doing, voice: loud, lean: toward } = now.current;
+    const { mode: doing, voice: loud } = now.current;
     if (still || !body.current) body.current = { s: fluidStart(doing), t };
     else body.current = { s: fluidStep(body.current.s, doing, loud, t - body.current.t), t };
     const s = body.current.s;
@@ -172,10 +170,10 @@ export function LivingTrefoil({ mode, voice, lean, at, className }: LivingTrefoi
     const colorOf = (d: TrefoilDot) => {
       const flat = inkAt([ink[0], ink[1], ink[2]], page, d.level);
       if (s.color < 0.01) return flat;
-      const lit = `oklch(${((dark ? 0.6 : 0.56) + 0.16 * d.level).toFixed(3)} ${(0.11 + 0.065 * d.level).toFixed(3)} ${fluidHue(d.u - s.hue).toFixed(1)})`;
+      const lit = `oklch(${((dark ? 0.55 : 0.5) + 0.25 * d.level).toFixed(3)} ${(0.11 + 0.065 * d.level).toFixed(3)} ${fluidHue(d.u).toFixed(1)})`;
       return s.color > 0.99 ? lit : `color-mix(in oklab, ${lit} ${(s.color * 100).toFixed(1)}%, ${flat})`;
     };
-    drawFluidBand(ctx, fluidDots(s, 180, toward), { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND }, colorOf, { gloss: s.color, glow: s.color * (dark ? 0.5 : 0.34) });
-  }, at, still ? [mode, lean] : []);
+    drawFluidBand(ctx, fluidDots(s), { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND }, colorOf, { gloss: s.color, glow: s.color * (dark ? 0.5 : 0.34) * (0.6 + 0.6 * s.voice) });
+  }, at, still ? [mode] : []);
   return <canvas ref={ref} className={className ? `ui-trefoil ${className}` : 'ui-trefoil'} data-mode={mode} aria-hidden="true" />;
 }
