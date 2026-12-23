@@ -8,14 +8,15 @@ import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { readBefore } from './readBefore';
+import { listBack } from './put-back';
+import { readAfter, readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { Starts, type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
 import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -1087,7 +1088,17 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }, [review?.conversation, path, deck.page?.base]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!review || kept || !path) { setChanged(new Set()); return; }
-    return readBefore(review.conversation, `slides/${path}`, (text) => setChanged(changedSlides(text === null ? [] : parseDeck(text), slides)));
+    let live = true;
+    const stop = readBefore(review.conversation, `slides/${path}`, (text) => {
+      void readAfter(review.conversation, `slides/${path}`).then((after) => {
+        if (!live) return;
+        const now = changedSlides(text === null ? [] : parseDeck(text), slides);
+        // Slides edited since the turn ended are the person's own.
+        const own = after === null ? new Set<number>() : changedSlides(parseDeck(after), slides);
+        setChanged(new Set([...now].filter((i) => !own.has(i))));
+      });
+    });
+    return () => { live = false; stop(); };
   }, [review?.conversation, kept, path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
@@ -1098,7 +1109,21 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const discardAll = async () => {
     if (!review || !path) return;
-    await window.mobius.changes.undoFile(review.conversation, `slides/${path}`).catch(() => null);
+    const file = `slides/${path}`;
+    const after = await readAfter(review.conversation, file);
+    if (after !== null && after !== deck.text) {
+      // Edited since: only Mobius's slides go back.
+      const was = await window.mobius.changes.before(review.conversation, file).catch(() => null);
+      if (!was || !was.ok) { setPictureProblem('This deck could not be put back. Try once more.'); return; }
+      if (was.text === null) { setPictureProblem('You changed this deck after Mobius made it, so it stays.'); return; }
+      const { items, stays } = listBack(parseDeck(was.text), parseDeck(after), slides, writeSlide);
+      const same = JSON.stringify(parseTheme(after)) === JSON.stringify(deckTheme);
+      save(items.length ? items : [blankSlide()], '', same ? parseTheme(was.text) : deckTheme);
+      if (stays) setPictureProblem(stays === 1 ? 'One slide Mobius changed stays, because you edited it since.' : `${stays} slides Mobius changed stay, because you edited them since.`);
+      return;
+    }
+    const result = await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!result || !result.ok) { setPictureProblem(result ? result.error : 'This deck could not be put back. Try once more.'); return; }
     setChanged(new Set());
   };
 

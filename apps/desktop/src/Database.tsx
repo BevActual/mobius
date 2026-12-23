@@ -268,7 +268,7 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
 }
 
 /** Keep or discard what Mobius changed in a database in its last turn: the whole file goes back. */
-function useDbReview(review: { conversation: string } | null | undefined, name: string | null, list?: boolean) {
+function useDbReview(review: { conversation: string } | null | undefined, name: string | null, list: boolean | undefined, problem: (text: string) => void) {
   const [kept, setKept] = useState(false);
   useEffect(() => {
     let live = true;
@@ -291,7 +291,8 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
   };
   const discard = async () => {
     if (!review || !name) return;
-    await window.mobius.changes.undoFile(review.conversation, databaseFile(name, list)).catch(() => null);
+    const result = await window.mobius.changes.undoFile(review.conversation, databaseFile(name, list)).catch(() => null);
+    if (!result || !result.ok) problem(result && 'later' in result ? 'You changed this database after Mobius did, so it stays as it is: putting it back would lose your changes too.' : result ? result.error : 'This database could not be put back. Try once more.');
   };
   return { show: Boolean(review) && !kept, keep, discard };
 }
@@ -1401,7 +1402,7 @@ export function databaseSub(db: DatabasesState): string | undefined {
 
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
 export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
-  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list);
+  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
   const [record, setRecord] = useState<RecordRow | null>(null);
   if (!db.open) {
     return (

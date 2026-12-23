@@ -164,6 +164,28 @@ test('slides Mobius adds are marked in the navigator until kept', async () => {
   expect(fs.readFileSync(file(), 'utf8')).toContain('## Three days');
 });
 
+test('Discard takes out only the slides Mobius added, and what was typed since stays', async () => {
+  await start([
+    callsTool('files-edit', { path: 'slides/Presentations/Offsite kickoff.md', old: '- No laptops on day two\n', new: '- No laptops on day two\n\n---\n\n### Agenda\n## Three days\n- 12: arrive\n' }),
+    says(['I added an agenda slide.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Add an agenda slide');
+  await composer.press('Enter');
+  await shell().getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(nav().locator('[data-proposed]')).toHaveCount(1);
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('I added an agenda slide.');
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await page().getByRole('textbox', { name: 'Title' }).fill('Plan two years');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
+  await expect(nav().locator('[data-proposed]'), 'an edited slide is not counted as Mobius\'s').toHaveCount(1);
+  await page().getByRole('status').getByRole('button', { name: 'Discard' }).click();
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(nav().getByRole('button', { name: /^Slide 2: Plan two years/ })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('### Agenda');
+  expect(fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
+});
+
 test('a picture is kept beside the deck, a skipped slide is left out of Play, and a transition is written down', async () => {
   await start();
   await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();

@@ -316,6 +316,8 @@ export interface AgentBridge {
     undoStep?(conversation: string, callId: string, tool: string, nth: number): Promise<{ ok: true; files: string[]; kept: string[] } | (AgentFailure & { later?: boolean })>;
     /** A file as it was before the last turn: `text` is null when the turn made it. */
     before(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
+    /** A file as the last turn left it: `text` is null when the turn deleted it. Refused while the turn runs. */
+    after?(conversation: string, path: string): Promise<{ ok: true; text: string | null } | AgentFailure>;
     /** Every turn of the conversation, newest first, with what each changed between its start and its end. */
     turns(conversation: string): Promise<{ ok: true; turns: TurnRecord[] } | AgentFailure>;
     /** A file as it was before one turn (`start` names it); `text` is null when that turn made it. */

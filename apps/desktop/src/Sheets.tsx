@@ -12,7 +12,8 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
-import { readBefore } from './readBefore';
+import { cellsBack, stillChanged } from './put-back';
+import { readAfter, readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, allOpen, cellLook, choicesIn, isTicked, MAX_STYLED, nextOpen, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
@@ -538,7 +539,17 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   useEffect(() => {
     if (!review || kept || !file || !data) { setChanged(new Set()); return; }
     const every = () => setChanged(new Set(data.cells.flatMap((row, r) => row.map((t, c) => (t ? `${r}:${c}` : '')).filter(Boolean))));
-    return readBefore(review.conversation, file, (text) => { if (text === null) every(); else setChanged(changedCells(parseCsv(text), data.cells)); }, every);
+    let live = true;
+    const stop = readBefore(review.conversation, file, (text) => {
+      void readAfter(review.conversation, file).then((after) => {
+        if (!live) return;
+        // Cells typed since the turn ended are the person's own.
+        if (after !== null) setChanged(new Set(stillChanged(parseCsv(text ?? ''), parseCsv(after), data.cells).map((c) => `${c.row}:${c.col}`)));
+        else if (text === null) every();
+        else setChanged(changedCells(parseCsv(text), data.cells));
+      });
+    }, every);
+    return () => { live = false; stop(); };
   }, [review?.conversation, kept, file, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // Charts Mobius added or changed in that turn are dashed until kept, like its cells.
   const [newCharts, setNewCharts] = useState<Set<string>>(new Set());
@@ -561,8 +572,21 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     setKept(true);
   };
   const discardAll = async () => {
-    if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!review || !file || !data) return;
+    const after = await readAfter(review.conversation, file);
+    const left = after === null ? null : parseCsv(after);
+    if (left && changedCells(left, data.cells).size > 0) {
+      // Typed in since: only Mobius's cells go back.
+      const was = await window.mobius.changes.before(review.conversation, file).catch(() => null);
+      if (!was || !was.ok) { setNotice('This sheet could not be put back. Try once more.'); return; }
+      if (was.text === null) { setNotice('You changed this sheet after Mobius made it, so it stays.'); return; }
+      const cells = cellsBack(parseCsv(was.text), left, data.cells);
+      if (!cells) { setNotice('Rows or columns moved since Mobius’s change, so it can’t be taken out on its own. Nothing was changed.'); return; }
+      await apply(cells);
+      return;
+    }
+    const result = await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!result || !result.ok) { setNotice(result ? result.error : 'This sheet could not be put back. Try once more.'); return; }
     setChanged(new Set());
     await sheets.reload();
   };

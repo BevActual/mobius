@@ -150,6 +150,38 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
 });
 
+test('Discard takes out only what Mobius changed, and what was typed since stays', async () => {
+  await start([
+    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { E1: 'Per person', E2: '9', E3: '8' } }),
+    says(['Done.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('What does each person cost?');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('button', { name: 'Allow once' }).first().click();
+  await expect(log.locator('.msg.assistant')).toHaveText('Done.');
+  const bar = shell().getByRole('status').filter({ hasText: 'here in its last turn' });
+  await expect(bar).toContainText('Mobius changed 3 cells');
+  // Over one of Mobius's cells, beside another in the same row, and on a new row below.
+  const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
+  await type('E2', '77');
+  await type('F3', 'mine');
+  await type('A9', 'Below');
+  await expect(bar, 'typed cells are not counted as Mobius\'s').toContainText('Mobius changed 2 cells');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(cell('E3')).toHaveText('');
+  await expect(cell('E1')).toHaveText('');
+  await expect(cell('E2')).toHaveText('77');
+  await expect(cell('F3')).toHaveText('mine');
+  await expect(cell('A9')).toHaveText('Below');
+  await expect(bar).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
+  // It is an edit like any other: Ctrl+Z brings Mobius's cells back.
+  await grid().press('Control+z');
+  await expect(cell('E3')).toHaveText('8');
+});
+
 test('cells Mobius writes are marked as the call lands, and Keep comes when the turn ends', async () => {
   // The answer comes slowly, so the turn is still running when the cells are on the sheet.
   await start([
