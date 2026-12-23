@@ -35,6 +35,11 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const ics = (d: string) => d.replace(/-/g, '');
 const today = () => day(new Date());
+async function openApp(name: string): Promise<void> {
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+  await shell().keyboard.press('Enter');
+}
 /** The event sheet's shared day field: open its month, type the day and press Enter. */
 async function pickDay(sheet: Locator, label: string, iso: string): Promise<void> {
   await sheet.getByRole('button', { name: label, exact: true }).click();
@@ -642,6 +647,49 @@ test('a picked event brings its tools to the bar, and Duplicate copies it', asyn
   }
   await bar().getByRole('button', { name: 'Duplicate' }).click();
   await expect.poll(() => (fs.readFileSync(file('Work'), 'utf8').match(/SUMMARY:Budget review/g) ?? []).length).toBe(2);
+});
+
+test('a new event is named and timed by its title, repeats when said, and its box does not come back by itself', async () => {
+  await start();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('Control+n');
+  const editor = shell().getByRole('dialog', { name: 'New event' });
+  const title = editor.getByRole('textbox', { name: 'Title' });
+  // The block on the grid stands where the words say.
+  await title.fill('Lunch today 12:15-1pm');
+  await expect(page().locator('.cal-sweep[data-pending]')).toHaveText(new RegExp(at('12:15')));
+  await title.fill('Coffee with Ana tomorrow 10-10:30');
+  await expect(editor.getByText('Named “Coffee with Ana”')).toBeVisible();
+  await expect(editor.getByRole('combobox', { name: 'Start time' })).toHaveValue(new RegExp(at('10:00')));
+  await expect(editor.getByRole('combobox', { name: 'End time' })).toHaveValue(new RegExp(at('10:30')));
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-title-says-when.png') });
+  await editor.getByRole('button', { name: 'Add' }).click();
+  await expect(editor).toHaveCount(0);
+  const tomorrow = ics(day(new Date(Date.now() + 86_400_000)));
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(new RegExp(`DTSTART[^:]*:${tomorrow}T100000`));
+  expect(fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/SUMMARY:Coffee with Ana\r?\n/);
+
+  // The words can stay in the title: the box goes back to its own time.
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('Control+n');
+  await title.fill('Class of 1999 reunion friday');
+  await editor.getByRole('button', { name: 'Keep all the words' }).click();
+  await editor.getByRole('button', { name: 'Add' }).click();
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/SUMMARY:Class of 1999 reunion friday\r?\n/);
+
+  // Another app and back: no empty box is waiting.
+  await openApp('Tasks');
+  await openApp('Calendar');
+  await expect(page()).toBeVisible();
+  await expect(editor).toHaveCount(0);
+
+  // Quick add keeps a repeat.
+  await shell().keyboard.press('q');
+  const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  await quick.fill('Book club every Tuesday 7pm');
+  await expect(tools().getByText('Every week')).toBeVisible();
+  await quick.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/RRULE:FREQ=WEEKLY\r?\n[\s\S]*SUMMARY:Book club\r?\n|SUMMARY:Book club\r?\n[\s\S]*RRULE:FREQ=WEEKLY\r?\n/);
 });
 
 test('a custom repeat: every 2 weeks on chosen days, ending after a number of times, kept as the rule and shown in words', async () => {
