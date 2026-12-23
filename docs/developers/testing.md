@@ -81,6 +81,13 @@ is not frozen: freezing only the page would put it out of step with the shell's 
 `e2e/speed.spec.ts` measures start, switching apps, a long list and memory after long use against budgets; see
 [Speed](speed.md).
 
+## How quick the studio apps are
+
+`node scripts/studio-speed/run.mjs --release <version>` opens a test copy of Mobius with made-up work and times 3D, Rooms,
+Paint and notebooks: how many pictures a second while something is turned or painted, and how long the Rendered look
+and a painting take. It needs a real graphics card and a window in sight, so it is run by hand on a computer, not in
+continuous integration. The results are printed and kept as JSON.
+
 ## Continuous integration
 
 | Workflow | When | What |
