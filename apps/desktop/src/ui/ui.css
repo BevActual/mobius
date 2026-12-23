@@ -6,13 +6,13 @@
 .ui-menu-positioner { z-index: var(--z-menu); outline: 0; }
 .ui-menu {
   display: flex; flex-direction: column; min-width: var(--menu-min-w); padding: var(--menu-pad);
-  border-radius: var(--radius-panel); box-shadow: var(--glass-edge), var(--shadow-menu); outline: 0;
+  border-radius: var(--radius-float); box-shadow: var(--shadow-menu); outline: 0;
   /* A long menu (Music's Add effect) scrolls within the room the window has, as a select's list does. */
   max-height: var(--available-height); overflow-y: auto;
 }
 .ui-menu-item {
   display: flex; align-items: center; gap: var(--sp-2); height: var(--menu-row-h); padding: 0 var(--sp-2);
-  border-radius: calc(var(--radius-panel) - var(--menu-pad)); font-size: var(--fs-md); color: var(--ink);
+  border-radius: calc(var(--radius-float) - var(--menu-pad)); font-size: var(--fs-md); color: var(--ink);
   cursor: default; user-select: none; outline: 0;
 }
 .ui-menu-item[data-highlighted] { background: color-mix(in srgb, var(--sel) 50%, transparent); }
