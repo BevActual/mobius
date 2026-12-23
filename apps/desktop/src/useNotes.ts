@@ -618,7 +618,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, refresh, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, textNow, asRead, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

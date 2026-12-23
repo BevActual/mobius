@@ -7,7 +7,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
 import { MAX_ZOOM, framingAt, pointNear, setFraming, type Framing } from './cut-points';
-import { FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
+import { backgroundCss, FILM_SIZES, MOVES, moveAt, moveToPoints, clipTimeAt, type FilmSize, type Move, CARD_COLOURS, MAX_CARD, MAX_SOUNDS, addSound, changeSound, removeSound, soundLength, soundTimeAt, type Sound, SHAPES, SPEEDS, cardInk, isCard, changedShots, cutLength, fadeAt, locate, lookFilter, musicGain, parseCut, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, timecode, MAX_DISSOLVE, type Cut, type Shape, type Shot, type TitleAt, type TitleSize } from './cut-format';
 import { useFileReview } from './useFileReview';
 import type { VideoState } from './useVideo';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -373,7 +373,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     b.last = now;
     if (!g || d <= 0 || b.spent >= d) { endBetween(); return; }
     try {
-      if (b.ready) drawFrame(g, isCard(s) ? null : el, s, t - shotStart(cut, index), w, h, overlaysShown());
+      if (b.ready) drawFrame(g, isCard(s) ? null : el, s, t - shotStart(cut, index), w, h, overlaysShown(), null, cut.background);
       drawBetween(g, s.between, 1 - b.spent / d, b.was, w, h);
       if (cut.bars) drawBars(g, w, h);
     } catch { endBetween(); }
@@ -386,7 +386,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     still.width = layer.width = w; still.height = layer.height = h;
     const g = still.getContext('2d'), on = layer.getContext('2d');
     if (!g || !on) return;
-    try { drawFrame(g, isCard(was) ? null : el, was, shotLength(was), w, h); on.drawImage(still, 0, 0); if (cut.bars) drawBars(on, w, h); } catch { return; }
+    try { drawFrame(g, isCard(was) ? null : el, was, shotLength(was), w, h, undefined, null, cut.background); on.drawImage(still, 0, 0); if (cut.bars) drawBars(on, w, h); } catch { return; }
     between.current = { was: still, id: s.id, ready: isCard(s), spent: 0, last: performance.now() };
     layer.style.opacity = '1';
   };
@@ -565,7 +565,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     canvas.width = size.width; canvas.height = size.height;
     const g = canvas.getContext('2d');
     if (!g) return;
-    drawFrame(g, isCard(shot) ? null : el, shot, t - shotStart(cut, index), size.width, size.height, overlaysShown());
+    drawFrame(g, isCard(shot) ? null : el, shot, t - shotStart(cut, index), size.width, size.height, overlaysShown(), null, cut.background);
     if (cut.bars) drawBars(g, size.width, size.height);
     if (captionNow) drawCaption(g, captionNow.text, size.width, size.height);
     try {
@@ -883,8 +883,9 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const framingHands = framing && !playing ? {
     onPointerDown: (e: ReactPointerEvent<HTMLVideoElement>) => { if (e.button !== 0) return; grab.current = { x: e.clientX, y: e.clientY, from: framing, moved: false }; grabbed.current = false; e.currentTarget.setPointerCapture(e.pointerId); },
     onPointerMove: (e: ReactPointerEvent<HTMLVideoElement>) => {
-      const g = grab.current, box = e.currentTarget.parentElement?.getBoundingClientRect();
-      if (!g || !box) return;
+      // Its place before it is zoomed and moved: the whole frame, or what of it stands on a background.
+      const g = grab.current, box = { width: e.currentTarget.offsetWidth, height: e.currentTarget.offsetHeight };
+      if (!g || !box.width || !box.height) return;
       const dx = e.clientX - g.x, dy = e.clientY - g.y;
       if (!g.moved && Math.hypot(dx, dy) < 4) return;
       g.moved = true;
@@ -1347,14 +1348,16 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <div ref={viewer} className="video-viewer" data-full={full || undefined}>
         <div className="video-screen">
           {/* The picture's own box, its clip's shape, as large as fits: the title sits on the picture, not the page. */}
-          <div className="video-frame" data-shape={cut.shape} style={{ '--ar': shapeRatio(cut.shape) ?? aspect } as CSSProperties}>
+          <div className="video-frame" data-shape={cut.shape} style={{ '--ar': shapeRatio(cut.shape) ?? aspect, ...(cut.background && shot && !isCard(shot) ? { background: backgroundCss(cut.background) } : {}) } as CSSProperties}>
+            <div className="video-stand" data-on={(cut.background !== undefined && shot && !isCard(shot)) || undefined} style={{ '--clip': aspect } as CSSProperties}>
             <video ref={player} className="video-player" aria-label="Viewer" playsInline onTimeUpdate={onTime} onEnded={onTime} onError={() => setUnplayable(true)}
               style={{ filter: shot ? lookFilter(shot) : undefined, ...(shot?.move || shot?.points ? moveStyle(moveAt(shot, t - shotStart(cut, index))) : {}) }}
               onLoadedMetadata={(e) => { setUnplayable(false); const v = e.currentTarget; if (v.videoWidth > 0 && v.videoHeight > 0) setAspect(v.videoWidth / v.videoHeight); }}
               data-framing={(framing && !playing) || undefined} {...framingHands} onClick={() => { if (grabbed.current) { grabbed.current = false; return; } toggle(); }} />
-            {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
             {shot && !isCard(shot) && (shot.grade?.vignette || shot.grade?.grain) ? <Painted className="video-over" paint={(g, w, h) => drawOver(g, shot.grade, t - shotStart(cut, index), w, h)} /> : null}
-            {(cut.overlays ?? []).map((v) => <video key={v.id} ref={(el) => { if (el) overlayPlayers.current.set(v.id, el); else overlayPlayers.current.delete(v.id); }} className="video-overlay" data-place={v.place} data-overlay={v.id} hidden={overlayTimeAt(v, t) === null} src={overlaySrc[v.clip] || undefined} preload="auto" playsInline muted={v.volume === 0} aria-hidden="true" />)}
+            </div>
+            {shot && isCard(shot) && <div className="video-card" aria-hidden="true" style={{ background: shot.card }} />}
+            {(cut.overlays ?? []).map((v) => <video key={v.id} ref={(el) => { if (el) overlayPlayers.current.set(v.id, el); else overlayPlayers.current.delete(v.id); }} className="video-overlay" data-place={v.place} data-round={(v.round && v.place !== 'full') || undefined} data-overlay={v.id} hidden={overlayTimeAt(v, t) === null} src={overlaySrc[v.clip] || undefined} preload="auto" playsInline muted={v.volume === 0} aria-hidden="true" />)}
             {shot && fadeAt(shot, t - shotStart(cut, index)) > 0 && <div className="video-fade" aria-hidden="true" style={{ opacity: fadeAt(shot, t - shotStart(cut, index)) }} />}
             {shot && (shot.title || shot.titleUnder) && <>
               <Painted className="video-over" paint={(g, w, h) => drawTitle(g, shot, Math.max(t - shotStart(cut, index), !playing && part === 'titles' ? IN_SECONDS : 0), w, h, 1 - fadeAt(shot, t - shotStart(cut, index)))} />

@@ -40,6 +40,7 @@ describe('Live reads', () => {
     const mine = { tool: 'tasks.list', arguments: {} };
     expect(withLiveReads([mine], false)).toEqual([mine]);
     expect(withLiveReads([mine], true)).toEqual([LIVE_FRONT_READ, mine]);
+    expect(withLiveReads([mine], true, true)).toEqual([{ tool: 'computer.front', arguments: { ring: true } }, mine]);
     expect(withLiveReads([LIVE_FRONT_READ], true)).toEqual([LIVE_FRONT_READ]);
     expect(withLiveReads(Array.from({ length: 6 }, () => mine), true)).toHaveLength(6);
   });

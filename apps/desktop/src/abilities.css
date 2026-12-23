@@ -76,6 +76,11 @@ button.abl-main:focus-visible, .abl-item:focus-visible { outline: 2px solid var(
 
 /* Apps: rows in columns, by family. The icon, the name with what it is for, then Open or Add. */
 .store-group { max-width: 1120px; margin: 0 auto; padding: 0 var(--sp-6); }
+/* A field of work: whose apps these are, what the work comes to, and all of them added at once. */
+.store-field { display: flex; align-items: center; gap: var(--sp-4); max-width: 1120px; margin: 0 auto; padding: var(--sp-4) var(--sp-6) 0; }
+.store-field > div { flex: 1; min-width: 0; }
+.store-field h1 { margin: 0; font-size: 26px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
+.store-field p { margin: 4px 0 0; color: var(--muted); }
 .store-group-title { margin: 0; padding: var(--sp-6) 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--ink); }
 .store-group:first-child .store-group-title { padding-top: var(--sp-4); }
 .store-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); column-gap: var(--sp-6); }

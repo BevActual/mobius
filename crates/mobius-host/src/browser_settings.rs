@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 /// Zoom factors offered as the default page zoom, as Chrome offers them.
 pub const ZOOMS: [f64; 13] = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
+/// The most sites kept where adverts are allowed; the oldest leave first.
+const MAX_SITES: usize = 500;
 /// The most spelling languages kept.
 const MAX_LANGUAGES: usize = 8;
 
@@ -17,6 +19,10 @@ const MAX_LANGUAGES: usize = 8;
 pub struct BrowserSettings {
     /// Sites cannot read or set cookies inside pages of other sites (adverts, trackers).
     pub block_third_party_cookies: bool,
+    /// Adverts and trackers in pages are not loaded (ad_block.rs).
+    pub block_ads: bool,
+    /// Sites where they are loaded all the same, by registered name (`news.example`).
+    pub ads_allowed_on: Vec<String>,
     /// Pages are always loaded over https; a site without it shows a warning first.
     pub https_only: bool,
     /// Cookies, site data and cached files are cleared when Mobius closes (and at the next start, if it closed badly).
@@ -31,16 +37,23 @@ pub struct BrowserSettings {
     pub spellcheck: bool,
     /// The spelling languages (BCP 47, `en-US`); empty for the system's own language.
     pub spellcheck_languages: Vec<String>,
+    /// Pages out of sight for a long time give their memory back, and load again when their tab is shown.
+    pub rest_tabs: bool,
 }
 
 impl Default for BrowserSettings {
     fn default() -> Self {
-        Self { block_third_party_cookies: false, https_only: false, clear_on_exit: false, download_folder: None, ask_where_to_save: false, default_zoom: 1.0, spellcheck: true, spellcheck_languages: Vec::new() }
+        Self { block_third_party_cookies: false, block_ads: false, ads_allowed_on: Vec::new(), https_only: false, clear_on_exit: false, download_folder: None, ask_where_to_save: false, default_zoom: 1.0, spellcheck: true, spellcheck_languages: Vec::new(), rest_tabs: true }
     }
 }
 
 fn language_ok(tag: &str) -> bool {
     !tag.is_empty() && tag.len() <= 12 && tag.split('-').all(|p| !p.is_empty() && p.len() <= 8 && p.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// A site's name as [`crate::ad_block::site_of`] gives it: a host, without a scheme, a path or spaces.
+fn site_ok(site: &str) -> bool {
+    !site.is_empty() && site.len() <= 253 && !site.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@'))
 }
 
 impl BrowserSettings {
@@ -59,6 +72,9 @@ impl BrowserSettings {
         if !ZOOMS.iter().any(|z| (z - self.default_zoom).abs() < 1e-6) {
             self.default_zoom = 1.0;
         }
+        self.ads_allowed_on.retain(|s| site_ok(s));
+        let extra = self.ads_allowed_on.len().saturating_sub(MAX_SITES);
+        self.ads_allowed_on.drain(..extra);
         self.spellcheck_languages.retain(|l| language_ok(l));
         self.spellcheck_languages.dedup();
         self.spellcheck_languages.truncate(MAX_LANGUAGES);
@@ -74,9 +90,10 @@ impl BrowserSettings {
         let mut next = serde_json::to_value(self).map_err(|e| e.to_string())?;
         for (key, value) in fields {
             let ok = match key.as_str() {
-                "blockThirdPartyCookies" | "httpsOnly" | "clearOnExit" | "askWhereToSave" | "spellcheck" => value.is_boolean(),
+                "blockThirdPartyCookies" | "blockAds" | "httpsOnly" | "clearOnExit" | "askWhereToSave" | "spellcheck" | "restTabs" => value.is_boolean(),
                 "downloadFolder" => value.is_null() || value.as_str().is_some_and(|f| std::path::Path::new(f).is_absolute()),
                 "defaultZoom" => value.as_f64().is_some_and(|z| ZOOMS.iter().any(|o| (o - z).abs() < 1e-6)),
+                "adsAllowedOn" => value.as_array().is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(site_ok))),
                 "spellcheckLanguages" => value.as_array().is_some_and(|a| a.len() <= MAX_LANGUAGES && a.iter().all(|l| l.as_str().is_some_and(language_ok))),
                 _ => return Err(format!("There is no browser setting called {key}.")),
             };
@@ -86,6 +103,16 @@ impl BrowserSettings {
             next[key] = value.clone();
         }
         Ok(serde_json::from_value::<Self>(next).map_err(|e| e.to_string())?.tidied())
+    }
+
+    /// Allows adverts on a site, or blocks them there again.
+    #[must_use]
+    pub fn with_ads_on(mut self, site: &str, allowed: bool) -> Self {
+        self.ads_allowed_on.retain(|s| s != site);
+        if allowed {
+            self.ads_allowed_on.push(site.to_owned());
+        }
+        self.tidied()
     }
 
     /// The folder downloads go to, when one was chosen and still exists.
@@ -150,6 +177,8 @@ mod tests {
         assert!(s.patched(&json!({ "defaultZoom": 1.3 })).is_err(), "not one of the zooms offered");
         assert!(s.patched(&json!({ "spellcheckLanguages": ["en US"] })).is_err());
         assert!(s.patched(&json!({ "downloadFolder": "relative/path" })).is_err());
+        assert!(s.patched(&json!({ "adsAllowedOn": ["https://news.example/"] })).is_err());
+        assert_eq!(s.patched(&json!({ "blockAds": true, "adsAllowedOn": ["news.example"] })).unwrap().ads_allowed_on, ["news.example"]);
         assert!(s.patched(&json!({ "nope": true })).is_err());
         assert!(s.patched(&json!([1])).is_err());
         let cleared = s.patched(&json!({ "downloadFolder": null, "askWhereToSave": true })).unwrap();

@@ -9,6 +9,7 @@ pub mod numbers;
 pub mod voice_design;
 pub mod voice_local;
 pub mod access;
+pub mod ad_block;
 pub mod computer;
 pub mod antigravity;
 pub mod homeserver;
@@ -141,6 +142,7 @@ pub mod models;
 pub mod notify;
 pub mod process;
 pub mod quick_entry;
+pub mod watching;
 pub mod protocol;
 pub mod start;
 #[cfg(feature = "dev-bridge")]

@@ -46,4 +46,12 @@ describe('sheet rules', () => {
     expect(ruleText(rule({ when: 'between', value: '1', value2: '5' }))).toBe('B2:B4 between 1 and 5');
     expect(ruleText(rule({ when: 'scale' }))).toBe('B2:B4 color scale');
   });
+
+  it('compares days and times', () => {
+    expect(meets({ when: 'lt', value: '2026-12-10' }, '12/6/2026')).toBe(true);
+    expect(meets({ when: 'lt', value: '2026-12-10' }, '2027-01-02')).toBe(false);
+    expect(meets({ when: 'between', value: '9:00', value2: '17:00' }, '4:30 PM')).toBe(true);
+    expect(meets({ when: 'eq', value: '2026-12-06' }, '12/6/2026')).toBe(true);
+    expect(meets({ when: 'gt', value: '2026-12-10' }, 'later')).toBe(false);
+  });
 });

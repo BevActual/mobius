@@ -1,6 +1,7 @@
 //! The formulas of Sheets: `=SUM(B2:B4)`, `=D2/People!B1`, `=IF(A1>0,"yes","no")`. A cell that starts with `=` is a
 //! formula; anything else is a number if it reads as one, or text. Formulas are worked out here, once, so the window
 //! and the agent see the same numbers.
+use crate::when::{self, Kind, When};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -9,16 +10,41 @@ use std::sync::Arc;
 pub enum Val {
     Empty,
     Num(f64),
+    /// A day or a time of day: a number that reads as one (when.rs).
+    When(Box<When>),
     Text(String),
     Bool(bool),
     Err(&'static str),
 }
 
 impl Val {
+    /// A number that is a day or a time, where there is such a one.
+    fn when(at: f64, kind: Option<Kind>) -> Val {
+        kind.and_then(|k| when::said(at, k)).map_or(Val::Num(at), |w| Val::When(Box::new(w)))
+    }
+    fn kind(&self) -> Option<Kind> {
+        if let Val::When(w) = self { Some(w.kind) } else { None }
+    }
+    /// What it adds to a sum over cells: words, empty cells and TRUE or FALSE add nothing.
+    fn counts(&self) -> Option<f64> {
+        match self {
+            Val::Num(n) => Some(*n),
+            Val::When(w) => Some(w.at),
+            _ => None,
+        }
+    }
+    /// Words that read as a day or a time, as that (`"2026-01-05"` written in a formula).
+    fn read_when(self) -> Val {
+        match self {
+            Val::Text(t) => when::read(&t).map_or(Val::Text(t), |w| Val::When(Box::new(w))),
+            v => v,
+        }
+    }
     pub fn show(&self) -> String {
         match self {
             Val::Empty => String::new(),
             Val::Num(n) => show_number(*n),
+            Val::When(w) => w.text.clone(),
             Val::Text(t) => t.clone(),
             Val::Bool(b) => if *b { "TRUE".into() } else { "FALSE".into() },
             Val::Err(e) => (*e).to_owned(),
@@ -28,8 +54,9 @@ impl Val {
         match self {
             Val::Empty => Ok(0.0),
             Val::Num(n) => Ok(*n),
+            Val::When(w) => Ok(w.at),
             Val::Bool(b) => Ok(if *b { 1.0 } else { 0.0 }),
-            Val::Text(t) => number(t).ok_or("#VALUE!"),
+            Val::Text(t) => number(t).or_else(|| when::read(t).map(|w| w.at)).ok_or("#VALUE!"),
             Val::Err(e) => Err(e),
         }
     }
@@ -63,6 +90,11 @@ pub fn show_number(n: f64) -> String {
     let s = format!("{n:.10}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.to_owned() }
+}
+
+/// A number with all of its places, as a file keeps it: a time cut to ten would not come back to its second.
+pub fn plain(n: f64) -> String {
+    format!("{n}")
 }
 
 #[cfg(test)]
@@ -497,6 +529,8 @@ pub struct Calc<'a> {
     pub(crate) done: Vec<Vec<Vec<Slot>>>,
     pub(crate) read: HashMap<At, Arc<Formula>>,
     depth: usize,
+    /// The cell being worked out, for ROW() and COLUMN().
+    me: Option<(usize, usize)>,
 }
 
 impl<'a> Calc<'a> {
@@ -518,7 +552,7 @@ impl<'a> Calc<'a> {
         for (sheet, (_, rows)) in done.iter_mut().zip(&sheets) {
             sheet.resize(rows.len(), Vec::new());
         }
-        Calc { sheets, names, done, read, depth: 0 }
+        Calc { sheets, names, done, read, depth: 0, me: None }
     }
 
     fn sheet_at(&self, sheet: &str) -> Option<usize> {
@@ -675,10 +709,12 @@ impl<'a> Calc<'a> {
                     }
                     self.put(at, Slot::Busy);
                     self.depth += 1;
+                    let before = self.me.replace((row, col));
                     let v = match &f.expr {
                         Ok(e) => self.eval(sheet, e),
                         Err(e) => Val::Err(e),
                     };
+                    self.me = before;
                     self.depth -= 1;
                     v
                 } else {
@@ -687,6 +723,8 @@ impl<'a> Calc<'a> {
                         Val::Empty
                     } else if let Some(n) = number(raw) {
                         Val::Num(n)
+                    } else if let Some(w) = when::read(raw.trim()) {
+                        Val::When(Box::new(w))
                     } else {
                         Val::Text(raw.to_owned())
                     }
@@ -736,23 +774,32 @@ impl<'a> Calc<'a> {
     }
 
     fn numbers(&mut self, here: usize, args: &[Expr]) -> Result<Vec<f64>, &'static str> {
+        self.numbers_of(here, args).map(|(n, _)| n)
+    }
+    /// The numbers, and what they all are when every one is a day, or every one a time.
+    fn numbers_of(&mut self, here: usize, args: &[Expr]) -> Result<(Vec<f64>, Option<Kind>), &'static str> {
         let mut out = Vec::new();
+        let mut kind = Alike::default();
         for a in args {
             if let Expr::Range(sheet, from, to) = a {
                 self.each(here, sheet.as_ref(), *from, *to, &mut |v| {
                     match v {
                         Val::Err(e) => return Err(e),
-                        Val::Num(n) => out.push(*n),
                         // In a range, text and empty cells are left out, as spreadsheets do.
-                        Val::Text(_) | Val::Empty | Val::Bool(_) => {}
+                        v => if let Some(n) = v.counts() {
+                            kind.with(v.kind());
+                            out.push(n);
+                        }
                     }
                     Ok(())
                 })?;
             } else {
-                out.push(self.eval_inner(here, a)?.num()?);
+                let v = self.eval_inner(here, a)?.read_when();
+                kind.with(v.kind());
+                out.push(v.num()?);
             }
         }
-        Ok(out)
+        Ok((out, kind.of()))
     }
 
     fn eval(&mut self, here: usize, e: &Expr) -> Val {
@@ -781,8 +828,12 @@ impl<'a> Calc<'a> {
                 let (a, b) = (self.eval_inner(here, a)?, self.eval_inner(here, b)?);
                 match *op {
                     "&" => Val::Text(a.text()? + &b.text()?),
-                    "+" => Val::Num(a.num()? + b.num()?),
-                    "-" => Val::Num(a.num()? - b.num()?),
+                    "+" | "-" => {
+                        let (a, b) = (a.read_when(), b.read_when());
+                        let (minus, y) = (*op == "-", b.num()?);
+                        let answer = a.num()? + if minus { -y } else { y };
+                        Val::when(answer, when::together(a.kind(), b.kind(), minus, answer))
+                    }
                     "*" => Val::Num(a.num()? * b.num()?),
                     "/" => {
                         let d = b.num()?;
@@ -793,6 +844,8 @@ impl<'a> Calc<'a> {
                     }
                     "^" => Val::Num(a.num()?.powf(b.num()?)),
                     op => {
+                        // A day beside words that read as one is told apart as days are.
+                        let (a, b) = if a.kind().is_some() || b.kind().is_some() { (a.read_when(), b.read_when()) } else { (a, b) };
                         let order = match (&a, &b) {
                             (Val::Text(x), Val::Text(y)) => x.to_lowercase().cmp(&y.to_lowercase()),
                             (Val::Text(_), _) => std::cmp::Ordering::Greater,
@@ -818,20 +871,26 @@ impl<'a> Calc<'a> {
     fn call(&mut self, here: usize, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
         let want = |n: usize| if args.len() == n { Ok(()) } else { Err("#VALUE!") };
         Ok(match name {
-            "SUM" => Val::Num(self.numbers(here, args)?.iter().sum()),
+            "SUM" => {
+                // Times add up to a time (hours worked); days added up are no day.
+                let (n, kind) = self.numbers_of(here, args)?;
+                Val::when(n.iter().sum(), kind.filter(|k| *k == Kind::Time))
+            }
             "AVERAGE" => {
-                let n = self.numbers(here, args)?;
+                let (n, kind) = self.numbers_of(here, args)?;
                 if n.is_empty() {
                     return Err("#DIV/0!");
                 }
-                Val::Num(n.iter().sum::<f64>() / n.len() as f64)
+                Val::when(n.iter().sum::<f64>() / n.len() as f64, kind)
             }
-            "MIN" => Val::Num(self.numbers(here, args)?.into_iter().reduce(f64::min).unwrap_or(0.0)),
-            "MAX" => Val::Num(self.numbers(here, args)?.into_iter().reduce(f64::max).unwrap_or(0.0)),
+            "MIN" | "MAX" => {
+                let (n, kind) = self.numbers_of(here, args)?;
+                Val::when(n.into_iter().reduce(if name == "MIN" { f64::min } else { f64::max }).unwrap_or(0.0), kind)
+            }
             "COUNT" => {
                 let mut n = 0;
                 for a in args {
-                    n += self.values(here, a)?.iter().filter(|v| matches!(v, Val::Num(_))).count();
+                    n += self.values(here, a)?.iter().filter(|v| v.counts().is_some()).count();
                 }
                 Val::Num(n as f64)
             }
@@ -924,20 +983,41 @@ impl<'a> Calc<'a> {
                     Some(r) => self.values(here, r)?,
                     None => range.clone(),
                 };
-                let (mut sum, mut count) = (0.0, 0.0);
-                for (i, v) in range.iter().enumerate() {
-                    if matches_criterion(v, &test) {
-                        count += 1.0;
-                        if let Some(Val::Num(n)) = summed.get(i) {
-                            sum += n;
-                        }
-                    }
+                let picked: Vec<Option<&Val>> = range.iter().enumerate().filter(|(_, v)| matches_criterion(v, &test)).map(|(i, _)| summed.get(i)).collect();
+                if name == "COUNTIF" {
+                    Val::Num(picked.len() as f64)
+                } else {
+                    let (n, kind) = counted(picked.into_iter().flatten());
+                    Val::when(n.iter().sum(), kind.filter(|k| *k == Kind::Time))
                 }
-                Val::Num(if name == "SUMIF" { sum } else { count })
             }
             _ => return self.call_more(here, name, args),
         })
     }
+}
+
+/// Whether numbers are all days, or all times.
+#[derive(Default)]
+struct Alike(Option<Option<Kind>>);
+impl Alike {
+    fn with(&mut self, kind: Option<Kind>) {
+        self.0 = Some(match (self.0, kind) {
+            (None, k) => k,
+            (Some(a), b) if a == b => a,
+            // Days with and without a time are all moments.
+            (Some(Some(Kind::Day | Kind::Moment)), Some(Kind::Day | Kind::Moment)) => Some(Kind::Moment),
+            _ => None,
+        });
+    }
+    fn of(self) -> Option<Kind> {
+        self.0.flatten()
+    }
+}
+/// The numbers among cells, and what they all are.
+fn counted<'v>(cells: impl Iterator<Item = &'v Val>) -> (Vec<f64>, Option<Kind>) {
+    let mut kind = Alike::default();
+    let numbers = cells.filter_map(|v| { let n = v.counts()?; kind.with(v.kind()); Some(n) }).collect();
+    (numbers, kind.of())
 }
 
 /// Days from 1970-01-01 to a date, and back (Howard Hinnant's civil calendar), for the 1899-12-30 serial dates that
@@ -1121,7 +1201,7 @@ impl Calc<'_> {
                 Val::Bool(odd)
             }
             "ISBLANK" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Empty)) }
-            "ISNUMBER" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Num(_))) }
+            "ISNUMBER" => { between(1, 1)?; Val::Bool(self.eval(here, &args[0]).counts().is_some()) }
             "ISTEXT" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Text(_))) }
             "ISERROR" => { between(1, 1)?; Val::Bool(matches!(self.eval(here, &args[0]), Val::Err(_))) }
             "NA" => return Err("#N/A"),
@@ -1131,9 +1211,9 @@ impl Calc<'_> {
                 let range = self.values(here, &args[0])?;
                 let test = self.arg(here, args, 1)?;
                 let averaged = match args.get(2) { Some(r) => self.values(here, r)?, None => range.clone() };
-                let picked: Vec<f64> = range.iter().enumerate().filter(|(_, v)| matches_criterion(v, &test)).filter_map(|(i, _)| match averaged.get(i) { Some(Val::Num(x)) => Some(*x), _ => None }).collect();
+                let (picked, kind) = counted(range.iter().enumerate().filter(|(_, v)| matches_criterion(v, &test)).filter_map(|(i, _)| averaged.get(i)));
                 if picked.is_empty() { return Err("#DIV/0!") }
-                Val::Num(picked.iter().sum::<f64>() / picked.len() as f64)
+                Val::when(picked.iter().sum::<f64>() / picked.len() as f64, kind)
             }
             "SUMIFS" | "AVERAGEIFS" | "MAXIFS" | "MINIFS" => {
                 if n < 3 {
@@ -1141,17 +1221,17 @@ impl Calc<'_> {
                 }
                 let values = self.values(here, &args[0])?;
                 let pass = self.passing(here, &args[1..])?;
-                let picked: Vec<f64> = values.iter().zip(pass.iter()).filter(|(_, p)| **p).filter_map(|(v, _)| if let Val::Num(x) = v { Some(*x) } else { None }).collect();
+                let (picked, kind) = counted(values.iter().zip(pass.iter()).filter(|(_, p)| **p).map(|(v, _)| v));
                 if name == "SUMIFS" {
-                    Val::Num(picked.iter().sum())
+                    Val::when(picked.iter().sum(), kind.filter(|k| *k == Kind::Time))
                 } else if name == "MAXIFS" || name == "MINIFS" {
                     // As in Excel: 0 when no row passes.
                     let most = if name == "MAXIFS" { picked.iter().copied().fold(f64::NEG_INFINITY, f64::max) } else { picked.iter().copied().fold(f64::INFINITY, f64::min) };
-                    Val::Num(if picked.is_empty() { 0.0 } else { most })
+                    Val::when(if picked.is_empty() { 0.0 } else { most }, kind)
                 } else if picked.is_empty() {
                     return Err("#DIV/0!");
                 } else {
-                    Val::Num(picked.iter().sum::<f64>() / picked.len() as f64)
+                    Val::when(picked.iter().sum::<f64>() / picked.len() as f64, kind)
                 }
             }
             "COUNTIFS" => Val::Num(self.passing(here, args)?.iter().filter(|p| **p).count() as f64),
@@ -1171,24 +1251,24 @@ impl Calc<'_> {
                 if lists.iter().any(|l| l.len() != len) {
                     return Err("#VALUE!");
                 }
-                Val::Num((0..len).map(|i| lists.iter().map(|l| if let Val::Num(x) = l[i] { x } else { 0.0 }).product::<f64>()).sum())
+                Val::Num((0..len).map(|i| lists.iter().map(|l| l[i].counts().unwrap_or(0.0)).product::<f64>()).sum())
             }
             // ---- statistics ----
             "MEDIAN" | "STDEV" | "VAR" | "STDEVP" | "VARP" | "PRODUCT" | "LARGE" | "SMALL" => {
-                let mut nums = if matches!(name, "LARGE" | "SMALL") { between(2, 2)?; self.numbers(here, &args[..1])? } else { self.numbers(here, args)? };
+                let (mut nums, kind) = if matches!(name, "LARGE" | "SMALL") { between(2, 2)?; self.numbers_of(here, &args[..1])? } else { self.numbers_of(here, args)? };
                 match name {
                     "PRODUCT" => Val::Num(nums.iter().product()),
                     "MEDIAN" => {
                         if nums.is_empty() { return Err("#NUM!") }
                         nums.sort_by(f64::total_cmp);
                         let m = nums.len() / 2;
-                        Val::Num(if nums.len() % 2 == 0 { (nums[m - 1] + nums[m]) / 2.0 } else { nums[m] })
+                        Val::when(if nums.len() % 2 == 0 { (nums[m - 1] + nums[m]) / 2.0 } else { nums[m] }, kind)
                     }
                     "LARGE" | "SMALL" => {
                         let k = self.num_arg(here, args, 1)?.trunc() as usize;
                         if k == 0 || k > nums.len() { return Err("#NUM!") }
                         nums.sort_by(f64::total_cmp);
-                        Val::Num(if name == "SMALL" { nums[k - 1] } else { nums[nums.len() - k] })
+                        Val::when(if name == "SMALL" { nums[k - 1] } else { nums[nums.len() - k] }, kind)
                     }
                     _ => {
                         let sample = !name.ends_with('P');
@@ -1199,6 +1279,31 @@ impl Calc<'_> {
                         Val::Num(if name.starts_with("STDEV") { var.sqrt() } else { var })
                     }
                 }
+            }
+            "SUBTOTAL" => {
+                if n < 2 { return Err("#VALUE!") }
+                let how = match self.num_arg(here, args, 0)? as i64 % 100 {
+                    1 => "AVERAGE", 2 => "COUNT", 3 => "COUNTA", 4 => "MAX", 5 => "MIN", 6 => "PRODUCT", 7 => "STDEV", 8 => "STDEVP", 9 => "SUM", 10 => "VAR", 11 => "VARP",
+                    _ => return Err("#VALUE!"),
+                };
+                // The subtotals among the cells are left out, so a grand total over them counts nothing twice.
+                let mut cells = Vec::new();
+                for a in &args[1..] {
+                    let (sheet, from, to) = match a {
+                        Expr::Range(sheet, from, to) => (sheet, *from, *to),
+                        Expr::Cell(sheet, r, c) => (sheet, (*r, *c), (*r, *c)),
+                        _ => return Err("#VALUE!"),
+                    };
+                    if (to.0 - from.0 + 1).saturating_mul(to.1 - from.1 + 1) > MAX_RANGE { return Err("#REF!") }
+                    let on = self.on(here, sheet.as_ref());
+                    for r in from.0..=to.0.min(self.rows_of(on).saturating_sub(1)) {
+                        for c in from.1..=to.1 {
+                            if on.is_some_and(|s| self.raw((s, r, c)).to_ascii_uppercase().contains("SUBTOTAL(")) { continue }
+                            cells.push(self.at(on, r, c).clone());
+                        }
+                    }
+                }
+                self.over(how, cells)?
             }
             // ---- maths ----
             "SQRT" => { between(1, 1)?; let x = self.num_arg(here, args, 0)?; if x < 0.0 { return Err("#NUM!") } Val::Num(x.sqrt()) }
@@ -1293,7 +1398,11 @@ impl Calc<'_> {
                 }
                 Val::Text(parts.join(&sep))
             }
-            "VALUE" => { between(1, 1)?; let v = self.arg(here, args, 0)?; Val::Num(match v { Val::Num(x) => x, other => number(&other.text()?).ok_or("#VALUE!")? }) }
+            "VALUE" => { between(1, 1)?; let v = self.arg(here, args, 0)?; Val::Num(match v { Val::Num(x) => x, other => other.num()? }) }
+            "TEXT" => { between(2, 2)?; let v = self.arg(here, args, 0)?; match v.num() {
+                Ok(x) => Val::Text(when::by_pattern(x, &self.text_arg(here, args, 1)?).ok_or("#VALUE!")?),
+                Err(_) => Val::Text(v.text()?),
+            } }
             "EXACT" => { between(2, 2)?; Val::Bool(self.text_arg(here, args, 0)? == self.text_arg(here, args, 1)?) }
             // ---- lookups ----
             "VLOOKUP" | "HLOOKUP" => {
@@ -1314,6 +1423,26 @@ impl Calc<'_> {
                     let col = Self::find_in(&first, &wanted, approximate).ok_or("#N/A")?;
                     grid.get(index).and_then(|r| r.get(col)).cloned().unwrap_or(Val::Empty)
                 }
+            }
+            // Where a cell is, or the formula's own cell; and how many rows or columns a block has.
+            "ROW" | "COLUMN" => {
+                between(0, 1)?;
+                let (r, c) = match args.first() {
+                    None => self.me.ok_or("#VALUE!")?,
+                    Some(Expr::Cell(_, r, c)) => (*r, *c),
+                    Some(Expr::Range(_, from, _)) => *from,
+                    Some(_) => return Err("#VALUE!"),
+                };
+                Val::Num((if name == "ROW" { r } else { c }) as f64 + 1.0)
+            }
+            "ROWS" | "COLUMNS" => {
+                between(1, 1)?;
+                let (from, to) = match &args[0] {
+                    Expr::Cell(_, r, c) => ((*r, *c), (*r, *c)),
+                    Expr::Range(_, from, to) => (*from, *to),
+                    _ => return Err("#VALUE!"),
+                };
+                Val::Num((if name == "ROWS" { to.0 - from.0 } else { to.1 - from.1 }) as f64 + 1.0)
             }
             "MATCH" => {
                 between(2, 3)?;
@@ -1348,13 +1477,13 @@ impl Calc<'_> {
                 between(0, 0)?;
                 let now = chrono::Local::now().naive_local();
                 let days = now.and_utc().timestamp().div_euclid(86_400) as f64 + UNIX_SERIAL as f64;
-                Val::Num(if name == "TODAY" { days.floor() } else { days + f64::from(chrono::Timelike::num_seconds_from_midnight(&now)) / 86_400.0 })
+                if name == "TODAY" { Val::when(days.floor(), Some(Kind::Day)) } else { Val::when(days + f64::from(chrono::Timelike::num_seconds_from_midnight(&now)) / 86_400.0, Some(Kind::Moment)) }
             }
             "DATE" => {
                 between(3, 3)?;
                 let (y, m, d) = (self.num_arg(here, args, 0)? as i64, self.num_arg(here, args, 1)? as i64, self.num_arg(here, args, 2)? as i64);
                 let y = if (0..1900).contains(&y) { y + 1900 } else { y };
-                Val::Num(date_serial(y, m, d))
+                Val::when(date_serial(y, m, d), Some(Kind::Day))
             }
             "YEAR" | "MONTH" | "DAY" | "WEEKDAY" => {
                 between(1, 2)?;
@@ -1371,6 +1500,52 @@ impl Calc<'_> {
                     }
                 })
             }
+            "TIME" => {
+                between(3, 3)?;
+                let all = self.num_arg(here, args, 0)?.trunc() * 3600.0 + self.num_arg(here, args, 1)?.trunc() * 60.0 + self.num_arg(here, args, 2)?.trunc();
+                if all < 0.0 { return Err("#NUM!") }
+                Val::when(all.rem_euclid(86_400.0) / 86_400.0, Some(Kind::Time))
+            }
+            "HOUR" | "MINUTE" | "SECOND" => {
+                between(1, 1)?;
+                let at = as_date(&self.arg(here, args, 0)?)?;
+                if at < 0.0 { return Err("#NUM!") }
+                let of_day = (at * 86_400.0).round().rem_euclid(86_400.0);
+                Val::Num(match name { "HOUR" => (of_day / 3600.0).floor(), "MINUTE" => (of_day / 60.0).floor() % 60.0, _ => of_day % 60.0 })
+            }
+            "DATEVALUE" => { between(1, 1)?; Val::when(as_date(&self.arg(here, args, 0)?)?.floor(), Some(Kind::Day)) }
+            "TIMEVALUE" => { between(1, 1)?; Val::when(self.num_arg(here, args, 0)?.rem_euclid(1.0), Some(Kind::Time)) }
+            "DATEDIF" => {
+                between(3, 3)?;
+                let (from, to) = (as_date(&self.arg(here, args, 0)?)?.floor(), as_date(&self.arg(here, args, 1)?)?.floor());
+                if to < from { return Err("#NUM!") }
+                let ((y0, m0, d0), (y1, m1, d1)) = (date_of(from), date_of(to));
+                // Whole months between them: the last one counts once its day has come.
+                let months = (y1 - y0) * 12 + m1 - m0 - i64::from(d1 < d0);
+                Val::Num(match self.text_arg(here, args, 2)?.to_ascii_uppercase().as_str() {
+                    "D" => to - from,
+                    "M" => months as f64,
+                    "Y" => (months / 12) as f64,
+                    "YM" => (months % 12) as f64,
+                    "MD" => to - date_serial(y0, m0 + months, d0),
+                    _ => return Err("#NUM!"),
+                })
+            }
+            "WEEKNUM" | "ISOWEEKNUM" => {
+                between(1, 2)?;
+                let serial = as_date(&self.arg(here, args, 0)?)?.floor();
+                let kind = if name == "ISOWEEKNUM" { 21.0 } else if n == 2 { self.num_arg(here, args, 1)? } else { 1.0 };
+                let (y, _, _) = date_of(serial);
+                Val::Num(if kind == 21.0 {
+                    // The week of its Thursday, in that Thursday's year.
+                    let thursday = serial - (serial - 2.0).rem_euclid(7.0) + 3.0;
+                    ((thursday - date_serial(date_of(thursday).0, 1, 1)) / 7.0).floor() + 1.0
+                } else {
+                    let first = date_serial(y, 1, 1);
+                    let into = if kind == 2.0 { (first - 2.0).rem_euclid(7.0) } else { (first - 1.0).rem_euclid(7.0) };
+                    ((serial - first + into) / 7.0).floor() + 1.0
+                })
+            }
             "DAYS" => { between(2, 2)?; Val::Num((as_date(&self.arg(here, args, 0)?)? - as_date(&self.arg(here, args, 1)?)?).floor()) }
             "EDATE" => {
                 between(2, 2)?;
@@ -1379,14 +1554,14 @@ impl Calc<'_> {
                 let (ny, nm) = (y + (m - 1 + add).div_euclid(12), (m - 1 + add).rem_euclid(12) + 1);
                 // The same day, or the month's last when it has fewer.
                 let last = civil_from_days(days_from_civil(ny + nm / 12, nm % 12 + 1, 1) - 1).2;
-                Val::Num(date_serial(ny, nm, d.min(last)))
+                Val::when(date_serial(ny, nm, d.min(last)), Some(Kind::Day))
             }
             "EOMONTH" => {
                 between(2, 2)?;
                 let (y, m, _) = date_of(as_date(&self.arg(here, args, 0)?)?);
                 let add = self.num_arg(here, args, 1)?.trunc() as i64;
                 // Day 0 of the month after is the last day of this one.
-                Val::Num(date_serial(y, m + add + 1, 0))
+                Val::when(date_serial(y, m + add + 1, 0), Some(Kind::Day))
             }
             "NETWORKDAYS" | "WORKDAY" => {
                 between(2, 3)?;
@@ -1417,7 +1592,7 @@ impl Calc<'_> {
                         d += step;
                         if works(d) { left -= step }
                     }
-                    Val::Num(d as f64)
+                    Val::when(d as f64, Some(Kind::Day))
                 }
             }
             // A little chart in the cell, as Google Sheets has it: the window draws it from the range; the cell's own value
@@ -1471,6 +1646,24 @@ impl Calc<'_> {
             }
             _ => return Err("#NAME?"),
         })
+    }
+
+    /// One of SUBTOTAL's functions over cells already picked.
+    fn over(&mut self, how: &str, cells: Vec<Val>) -> Result<Val, &'static str> {
+        if let Some(Val::Err(e)) = cells.iter().find(|v| matches!(v, Val::Err(_))) {
+            return if how == "COUNT" || how == "COUNTA" { Ok(Val::Num(cells.iter().filter(|v| if how == "COUNT" { v.counts().is_some() } else { !matches!(v, Val::Empty) }).count() as f64)) } else { Err(e) };
+        }
+        if how == "COUNTA" {
+            return Ok(Val::Num(cells.iter().filter(|v| !matches!(v, Val::Empty)).count() as f64));
+        }
+        let (numbers, kind) = counted(cells.iter());
+        if how == "COUNT" {
+            return Ok(Val::Num(numbers.len() as f64));
+        }
+        let args: Vec<Expr> = numbers.iter().map(|n| Expr::Num(*n)).collect();
+        let v = if args.is_empty() && matches!(how, "SUM" | "MIN" | "MAX") { Val::Num(0.0) } else { self.call(usize::MAX, how, &args)? };
+        let keeps = match how { "SUM" => kind.filter(|k| *k == Kind::Time), "AVERAGE" | "MIN" | "MAX" => kind, _ => None };
+        Ok(Val::when(v.num()?, keeps))
     }
 }
 
@@ -1581,7 +1774,7 @@ pub mod money {
 fn matches_criterion(v: &Val, test: &Val) -> bool {
     let text = test.show();
     let (op, rest) = ["<=", ">=", "<>", "<", ">", "="].iter().find_map(|op| text.strip_prefix(op).map(|r| (*op, r))).unwrap_or(("=", text.as_str()));
-    match (v.num().ok().filter(|_| !matches!(v, Val::Text(_) | Val::Empty)), number(rest)) {
+    match (v.num().ok().filter(|_| !matches!(v, Val::Text(_) | Val::Empty)), number(rest).or_else(|| when::read(rest).map(|w| w.at))) {
         (Some(a), Some(b)) => match op {
             "<=" => a <= b,
             ">=" => a >= b,
@@ -1787,11 +1980,56 @@ mod tests {
         assert_eq!(row(4), ["1", "1", "Cherry", "3", "none"]);
         assert_eq!(row(5), ["5", "2", "oops", "7.5", "100"]);
         assert_eq!(row(6), ["Mob", "bi", "3", "a-b+c", "Apple, Banana, Cherry"]);
-        assert_eq!(row(7), ["46362", "2026", "1", "28", "19"]);
+        assert_eq!(row(7), ["2026-12-06", "2026", "1", "28", "19"]);
         assert_eq!(row(8), ["10", "2.138", "10", "2", "Hello Wide World"]);
         assert_eq!(row(9), ["fair", "2", "TRUE", "tree", "#N/A"]);
         assert_eq!(row(10), ["10", "5", "0", "1", "4.5"]);
     }
+    #[test]
+    fn days_and_times_typed_in_cells_count() {
+        let s = sheet(&[
+            &["Due", "Paid", "Start", "End", "Hours"],
+            &["2026-12-06", "2026-12-20", "9:00", "17:30", "=D2-C2"],
+            &["2026-11-15", "1/5/2027", "9:30 AM", "6:15 PM", "=D3-C3"],
+            &["=A2+30", "=B2-A2", "=MAX(A2:A3)", "=SUM(E2:E3)", "=SUM(E2:E3)*24"],
+            &["=A2<DATE(2026,12,7)", "=IF(B3>\"2026-12-31\",\"next year\",\"this year\")", "=COUNTIF(A2:A3,\">\"&A3)", "=COUNT(A2:D3)", "=AVERAGE(C2:C3)"],
+            &["=MONTH(B3)", "=\"Due \"&A2", "=TEXT(A2,\"d mmm yyyy\")", "=A2=DATE(2026,12,6)", "=VLOOKUP(DATE(2026,11,15),A2:B3,2,FALSE)"],
+            &["=DATEDIF(\"2020-02-29\",A2,\"Y\")", "=HOUR(D3)&\":\"&MINUTE(D3)", "=TIME(8,45,0)+C2", "=A2+D2", "=C2-D2"],
+            &["=ISNUMBER(A2)", "=ISTEXT(A2)", "=SUMIF(A2:A3,A2,E2:E3)", "=WEEKNUM(A2)", "=ISOWEEKNUM(\"2027-01-01\")"],
+            &["=MAXIFS(A2:A3,A2:A3,\"<2026-12-01\")", "=EOMONTH(A2,0)", "=B2-1", "=A2*1", "=A2+0.5"],
+        ]);
+        let book: Book = [("S", s.as_slice())].into_iter().collect();
+        let out = compute(&book, "S");
+        let row = |r: usize| out[r].iter().map(String::as_str).collect::<Vec<_>>();
+        assert_eq!((row(1)[4], row(2)[4]), ("8:30", "8:45"));
+        assert_eq!(row(3), ["2027-01-05", "14", "2026-12-06", "17:15", "17.25"]);
+        assert_eq!(row(4), ["TRUE", "next year", "1", "8", "9:15"]);
+        assert_eq!(row(5), ["1", "Due 2026-12-06", "6 Dec 2026", "TRUE", "1/5/2027"]);
+        assert_eq!(row(6), ["6", "18:15", "17:45", "2026-12-06 17:30", "-8:30"]);
+        assert_eq!(row(7), ["TRUE", "FALSE", "8:30", "50", "53"]);
+        assert_eq!(row(8), ["2026-11-15", "2026-12-31", "2026-12-19", "46362", "2026-12-06 12:00"]);
+    }
+
+    #[test]
+    fn subtotals_leave_each_other_out_and_a_formula_knows_its_place() {
+        let s = sheet(&[
+            &["2", "=ROW()", "=COLUMN()"],
+            &["3", "=ROW(A9)", "=ROWS(A1:C4)*COLUMNS(A1:C4)"],
+            &["=SUBTOTAL(9,A1:A2)", "=B1+ROW()", "=ROW()-ROW(A1)"],
+            &["10", "word", ""],
+            &["=SUBTOTAL(9,A4:A4)", "=SUBTOTAL(103,B4:C4)", "=SUBTOTAL(12,A1:A2)"],
+            &["=SUBTOTAL(109,A1:A5)", "=SUBTOTAL(1,A1:A5)", "=SUBTOTAL(4,A1:A5)"],
+        ]);
+        let book: Book = [("S", s.as_slice())].into_iter().collect();
+        let out = compute(&book, "S");
+        let row = |r: usize| out[r].iter().map(String::as_str).collect::<Vec<_>>();
+        assert_eq!(row(0), ["2", "1", "3"]);
+        assert_eq!(row(1), ["3", "9", "12"]);
+        assert_eq!(row(2), ["5", "4", "2"]);
+        assert_eq!(row(4), ["10", "1", "#VALUE!"]);
+        assert_eq!(row(5), ["15", "5", "10"]);
+    }
+
     #[test]
     fn loans_and_savings_match_excel() {
         let money = sheet(&[

@@ -31,7 +31,7 @@ const fn pref(field: &'static str, label: &'static str, can_be: &'static str) ->
     Safe { field, kept: Kept::Preferences, label, can_be }
 }
 
-pub const SAFE: [Safe; 23] = [
+pub const SAFE: [Safe; 22] = [
     look("theme", "Theme", "system, light, mid, dark or cool"),
     look("zoom", "Interface zoom", "a number from 0.75 to 1.5, 1 is normal; change it 0.1 at a time"),
     look("chatTextScale", "Conversation text size", "a number from 0.85 to 1.4, 1 is normal"),
@@ -54,7 +54,6 @@ pub const SAFE: [Safe; 23] = [
     pref("speakReplies", "Read replies aloud", "auto, always or never"),
     pref("speakSpeed", "Speaking speed", "a number from 0.5 to 2, 1 is normal"),
     pref("morningBrief", "Morning brief", "true or false"),
-    pref("checkInApps", "Suggestions when I open an app", "true or false"),
 ];
 
 /// How Mobius sounds is asked for in words, which become the three settings a voice is kept in (`voice`).
@@ -204,6 +203,7 @@ mod tests {
         for field in [
             "approvalMode", "appAccess", "computerUse", "agentPrivateUrls", "notifyNeedsYou", "liveStartWord", "installedApps", "quickModel", "imageModel", "hearingModel",
             "listenWith", "listenUrl", "speakWith", "speakUrl", "soundUrl", "loopUrl", "autoUpdate", "keybindings", "mailImagesFrom", "mailSignatures",
+            "foresight", "foresightMost", "foresightLooks", "foresightStop", "foresightModel", "foresightWriter",
         ] {
             assert!(split(&json!({ "changes": { field: true } })).is_err(), "{field}");
             // Nor beside one that is allowed: the whole change is refused.

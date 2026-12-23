@@ -67,8 +67,12 @@
 .slides-page .slide-face :is(input, textarea)::placeholder { color: currentColor; opacity: 0.35; }
 /* Empty fields keep their place but show their hint only under the pointer or while typing, so the slide reads as it plays. */
 .slides-page .slides-canvas:not(:hover):not(:focus-within) .slide-face :is(input, textarea):placeholder-shown::placeholder { opacity: 0; }
+/* A slide with nothing on it yet says where its title and bullets go. */
+.slides-page .slides-canvas[data-bare]:not(:hover):not(:focus-within) .slide-face :is(.slide-title, .slide-bullets-edit):placeholder-shown::placeholder { opacity: 0.35; }
 .slides-page .slide-face textarea.slide-title { field-sizing: content; min-height: 1.1em; }
 .slides-page .slide-face, .slide-play .slide-face, .slides-layout-face .slide-face { justify-content: safe center; }
+/* A title over a chart or a table stands at the top, clear of it (slides-format.ts titleAtTop). */
+:is(.slides-page, .slide-play, .starts-item-face) .slide-face[data-top] { justify-content: flex-start; padding-top: 3%; }
 
 /* Bullets keep their dots while typed: the list underneath sets the height and draws the dots, the field over it holds
    the same lines in see-through text, so wrapped lines stay lined up. */
@@ -215,6 +219,12 @@
 .slide-face .slide-box-picture { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .slide-face .slide-box-cropped { position: absolute; inset: 0; margin: auto; overflow: clip; pointer-events: none; }
 .slide-face .slide-box-cropped img { position: absolute; max-width: none; }
+.slides-canvas .slide-crop { position: absolute; z-index: 3; pointer-events: auto; touch-action: none; --ink: #1f2328; --paper: #fff; }
+.slides-canvas .slide-crop img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* What is cut away is faint by itself: a slide has any color, so nothing is laid over it. */
+.slides-canvas .slide-crop img[data-whole] { opacity: 0.35; }
+.slides-canvas .slide-crop .picture-keep { box-shadow: 0 0 0 3px var(--ink); }
+.slides-canvas .slide-crop .picture-grips { display: block; }
 .slide-face .slide-box-picture.missing { background: color-mix(in srgb, currentColor 8%, transparent); }
 .slide-face .slide-video, .slide-face .slide-video video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .slide-face .slide-video[data-still] { position: relative; }

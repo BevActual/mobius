@@ -65,6 +65,7 @@ The reasons are recorded in the [architecture decisions](../adr/README.md), espe
 | `crates/mobius-claude` | Claude Pro/Max through the official Claude Code CLI, with Mobius's tools and approvals |
 | `crates/mobius-audio` | Music's sound engine: plays and renders a `song.json` on a sample clock, away from the window (see `docs/reference/music-parity.md`) |
 | `crates/mobius-plugin-link`, `crates/mobius-plugins` | Music's CLAP and VST3 plug-ins, each in a process of its own (`mobius-plugins` is a separate workspace) |
+| `crates/mobius-stress` | CAD's stress check: finite elements on a grid laid over a part, on its own so that it is built optimised in a dev build too |
 | `crates/mobius-occt` | CAD's exact solids, through Open CASCADE, loaded when first needed |
 | `crates/mobius-voice` | Listening and speaking on this computer: a separate program (and workspace) that Mobius downloads when it is first needed |
 | `crates/mobius-sync` | Device sync: the vault key, sealing, merging, and the sync round |

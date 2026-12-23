@@ -24,6 +24,8 @@ impl Bridge {
                 }
                 self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
             }
+            // `@recorder/<recording>\n<file>`: what was recorded, from the recording's own folder.
+            ("@recorder", Some((name, file))) => self.recordings.films().clip_path(name, file)?,
             // `@media` + a library key: a file in one of the folders the person added to Media.
             ("@media", _) => self.media.file(clip)?,
             _ => self.video.clip_path(project, clip)?,
@@ -75,8 +77,63 @@ impl Bridge {
 
     /// The Video app: projects of clips in `video/`, and each project's cut.
     pub(super) fn video_call(&self, method: &str, args: &[Value]) -> Value {
+        self.film_call(&self.video, "mobius:video-changed", method, args)
+    }
+
+    /// Recorder (docs/design/recorder.md): what was recorded, in `recordings/`. A recording's film is kept as a Video
+    /// project is, so what is not Recorder's own goes to the same calls.
+    pub(super) fn recordings_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
-        let v = &self.video;
+        let r = &self.recordings;
+        let need = || "which recording?".to_owned();
+        let result = match method {
+            "list" => r.list(),
+            "begin" => match (text(0), text(1)) {
+                (Some(name), Some(kind)) => r.begin(name, kind),
+                _ => Err("a name and what is recorded are needed".to_owned()),
+            },
+            "append" => match (text(0), text(1), args.get(2).and_then(Value::as_u64), text(3)) {
+                (Some(name), Some(track), Some(at), Some(piece)) => r.append(name, track, at, piece),
+                _ => Err("a recording, a track and a piece of it are needed".to_owned()),
+            },
+            "end" => text(0).ok_or_else(need).and_then(|n| r.end(n)),
+            "changeAbout" => match (text(0), args.get(1)) {
+                (Some(name), Some(change)) => r.change_about(name, change),
+                _ => Err(need()),
+            },
+            "savePicture" => match (text(0), text(1), text(2)) {
+                (Some(name), Some(file), Some(data)) => r.save_picture(name, file, data),
+                _ => Err("a recording and a picture are needed".to_owned()),
+            },
+            "picture" => match (text(0), text(1)) {
+                (Some(name), Some(file)) => r.picture(name, file),
+                _ => Err(need()),
+            },
+            "rename" => match (text(0), text(1)) {
+                (Some(name), Some(to)) => r.rename(name, to),
+                _ => Err("a recording and a name are needed".to_owned()),
+            },
+            "toVideo" => text(0).ok_or_else(need).and_then(|n| r.to_video(n, &self.video)).inspect(|made| {
+                (self.emit)("mobius:video-changed", json!({ "project": made["project"], "by": "person" }));
+            }),
+            "wholeFilm" => text(0).ok_or_else(|| "which film?".to_owned()).and_then(|film| r.whole_film(film)),
+            "readCut" | "saveCut" | "saveExport" | "showExports" | "showFolder" | "peaks" | "spoken" | "writeDown" | "doneListening" => return self.film_call(r.films(), "mobius:recordings-changed", method, args),
+            _ => Err(format!("Recorder has no {method}")),
+        };
+        match result {
+            Ok(value) => {
+                if matches!(method, "begin" | "end" | "changeAbout" | "savePicture" | "rename") {
+                    (self.emit)("mobius:recordings-changed", json!({ "name": value["name"], "by": "person" }));
+                }
+                value
+            }
+            Err(message) => json!({ "ok": false, "message": message }),
+        }
+    }
+
+    /// Projects of clips and each one's cut, for Video and for Recorder.
+    fn film_call(&self, v: &mobius_workspace::video::Video, changed: &str, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
         let need = || "a project is needed".to_owned();
         let result = match method {
             "projects" => v.projects(),
@@ -135,7 +192,7 @@ impl Bridge {
         match result {
             Ok(value) => {
                 if matches!(method, "createProject" | "saveCut" | "addClip") {
-                    (self.emit)("mobius:video-changed", json!({ "project": value.get("project").or_else(|| value.get("name")), "by": "person" }));
+                    (self.emit)(changed, json!({ "project": value.get("project").or_else(|| value.get("name")), "by": "person" }));
                 }
                 value
             }

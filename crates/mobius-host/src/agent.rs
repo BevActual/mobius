@@ -583,18 +583,24 @@ impl AgentService {
         lock(&self.token_sources).push((address.to_owned(), source));
     }
 
+    /// A model beside the chat one as the core takes it: its address, name and key.
+    pub fn model_params(&self, QuickModel { base_url, model, key, here }: QuickModel) -> Value {
+        let mut p = json!({ "base_url": base_url, "model": model });
+        if here {
+            p["here"] = json!(true);
+        }
+        // A plan signed in to in the browser (ChatGPT, Copilot) gives its token the way it does for chat.
+        let signed_in = || lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(base_url.trim())).map(|(_, f)| f.clone()).and_then(|f| f().ok().flatten());
+        if let Some(k) = key.or_else(signed_in) {
+            p["api_key"] = json!(k);
+        }
+        p
+    }
+
     fn params(&self, s: &Saved) -> Result<Value, String> {
         let mut p = core_params(s);
-        if let Some(QuickModel { base_url, model, key, here }) = lock(&self.quick).clone() {
-            p["quick"] = json!({ "base_url": base_url, "model": model });
-            if here {
-                p["quick"]["here"] = json!(true);
-            }
-            // A plan signed in to in the browser (ChatGPT, Copilot) gives its token the way it does for chat.
-            let signed_in = || lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(base_url.trim())).map(|(_, f)| f.clone()).and_then(|f| f().ok().flatten());
-            if let Some(k) = key.or_else(signed_in) {
-                p["quick"]["api_key"] = json!(k);
-            }
+        if let Some(quick) = lock(&self.quick).clone() {
+            p["quick"] = self.model_params(quick);
         }
         let source = lock(&self.token_sources).iter().find(|(a, _)| a.eq_ignore_ascii_case(s.base_url.trim())).map(|(_, f)| f.clone());
         if let Some(source) = source {

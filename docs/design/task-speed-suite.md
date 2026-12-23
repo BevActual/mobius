@@ -159,6 +159,7 @@ prompt; no later request read more than 1,500 tokens again.
 
 With every task at 100 the old targets could no longer show a gain, so they are tighter from here on. A score printed
 by an earlier run is not comparable with a new one; `compare.mjs` scores every run again with today's targets.
+Each task also keeps every run by itself (`each`: right or not, time, rounds, tokens), and `compare.mjs` shows the fastest and slowest right run: two builds whose spans overlap are not shown to differ.
 
 The server held 65,536 tokens while Mobius planned for 128,000. After a first reply, a server on this computer is now
 asked how much its model holds (`/props` of llama.cpp, `max_model_len` of vLLM, `context_length` of Ollama).

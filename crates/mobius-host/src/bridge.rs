@@ -9,6 +9,7 @@ mod browser;
 mod code;
 mod conversations;
 mod documents;
+mod foresight;
 mod media;
 mod models;
 mod people;
@@ -610,6 +611,8 @@ pub struct Bridge {
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
     computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    /// A job the person shows Mobius Live once.
+    watching: crate::watching::Watching,
     /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
     /// Also whether they already took over since, so a stream of mouse moves pauses it once.
     computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
@@ -725,6 +728,7 @@ pub struct Bridge {
     paint: mobius_workspace::paint::Paint,
     skills: mobius_workspace::skills::Skills,
     video: mobius_workspace::video::Video,
+    recordings: mobius_workspace::recordings::Recordings,
     sheets: mobius_workspace::sheets::Sheets,
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
@@ -820,6 +824,8 @@ pub struct Bridge {
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
+    /// Ads and trackers in the Browser's tabs, blocked when the person asks for it.
+    ad_block: Arc<crate::ad_block::AdBlock>,
     /// The computer's Downloads folder, for when no folder of the person's is chosen.
     default_downloads_dir: Mutex<Option<PathBuf>>,
     browser_hooks: OnceLock<BrowserHooks>,
@@ -929,6 +935,9 @@ impl Bridge {
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
                     notes_emit("mobius:video-changed", json!({ "project": project, "by": "another app" }));
                 }
+                if let Some(name) = path.replace('\\', "/").strip_prefix("recordings/").and_then(|p| p.split('/').next().map(str::to_owned)) {
+                    notes_emit("mobius:recordings-changed", json!({ "name": name, "by": "another app" }));
+                }
                 if let Some(photo) = path.replace('\\', "/").strip_prefix("photos/") {
                     notes_emit("mobius:photos-changed", json!({ "path": photo.strip_suffix(mobius_workspace::photos::EDITS_SUFFIX).unwrap_or(photo), "by": "another app" }));
                 }
@@ -984,6 +993,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
+            watching: crate::watching::Watching::default(),
             computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
@@ -1002,6 +1012,12 @@ impl Bridge {
             grant_taker: OnceLock::new(),
             page_asks: Mutex::new(crate::page_asks::PageAsks::new()),
             page_menus: Mutex::new(crate::page_menus::PageMenus::new()),
+            ad_block: {
+                let settings = crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"));
+                let ads = crate::ad_block::AdBlock::new(data_dir.join("ad-lists"), Box::new(crate::ad_block::fetch_list));
+                ads.set(settings.block_ads, &settings.ads_allowed_on);
+                Arc::new(ads)
+            },
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
             default_downloads_dir: Mutex::new(None),
@@ -1053,11 +1069,12 @@ impl Bridge {
             signed_in_with: Mutex::new(Vec::new()),
             notes: mobius_workspace::notes::Notes::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             docs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "docs"),
-            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").named_by_file().with_files(),
+            slides: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "slides").decks().with_files(),
             photos: mobius_workspace::photos::Photos::new(data_dir.join("workspace")),
             paint: mobius_workspace::paint::Paint::new(data_dir.join("workspace")),
             skills: mobius_workspace::skills::Skills::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             video: mobius_workspace::video::Video::new(data_dir.join("workspace")),
+            recordings: mobius_workspace::recordings::Recordings::new(data_dir.join("workspace")),
             music: crate::music::Music::new(emit.clone()),
             homeserver: Arc::new(crate::homeserver::Homeserver::new(data_dir.join("homeserver"), emit.clone())),
             device_voice: Arc::new(crate::voice_local::DeviceVoice::new(data_dir.join("voice"), emit.clone())),
@@ -1215,6 +1232,31 @@ impl Bridge {
                 crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
             }
 
+            // The person started (true) or stopped (false) speaking to Mobius Live: what they point at meanwhile is what
+            // "this" and "that" mean (computer.front).
+            ("computer", "pointing") => {
+                match self.computer.get().filter(|_| arg(0) == &json!(true) && self.preference("computerUse") == Value::Bool(true)) {
+                    Some(computer) => crate::computer::pointing::start(computer.clone()),
+                    None => crate::computer::pointing::stop(),
+                }
+                Ok(Value::Null)
+            }
+
+            // "Watch me do this": what the person does is kept as steps until they say that's it (watching.rs). Answers
+            // whether other programs are seen too, or only Mobius.
+            ("computer", "watch") => {
+                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).cloned();
+                let everywhere = computer.is_some();
+                let emit = self.emit.clone();
+                self.watching.start(computer, move |steps| emit("mobius:watching", json!({ "steps": steps })));
+                Ok(json!({ "everywhere": everywhere }))
+            }
+            ("computer", "watched") => {
+                self.watching.told(arg(0).as_str().unwrap_or_default(), arg(1).as_str().unwrap_or_default());
+                Ok(Value::Null)
+            }
+            ("computer", "stopWatching") => Ok(json!(self.watching.stop())),
+
             // A reflex (docs/design/instant.md): what the person said to Mobius Live, done at once on this computer when
             // it is one plain, safe command in the program in front; `done: false` sends it to the model as before.
             ("computer", "reflex") => {
@@ -1371,15 +1413,11 @@ impl Bridge {
             ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
             ("browserSettings", "set") => {
                 let next = lock(&self.browser_settings).patched(&arg(0)).map_err(BridgeError::Invalid)?;
-                next.save(&self.browser_settings_file);
-                *lock(&self.browser_settings) = next.clone();
-                self.apply_download_dir();
-                if let Some(hooks) = self.browser_hooks.get() {
-                    (hooks.apply)(next.chromium_prefs());
-                }
-                (self.emit)("mobius:browser-settings-changed", json!(next));
-                Ok(json!(next))
+                Ok(self.use_browser_settings(next))
             }
+            // Ads and trackers on the page a tab shows, and allowing or blocking them on its site.
+            ("browserSettings", "blocking") => Ok(self.blocking_on(arg(0).as_str().unwrap_or(""))),
+            ("browserSettings", "blockHere") => Ok(self.block_here(arg(0).as_str().unwrap_or(""), arg(1).as_bool().unwrap_or(true))),
             // The folder downloads go to, from the system's folder picker (the end-to-end tests name theirs instead).
             ("browserSettings", "chooseFolder") => {
                 let named = std::env::var_os("MOBIUS_TEST_DOWNLOAD_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
@@ -1775,15 +1813,43 @@ impl Bridge {
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) => {
-                    let path = args.get(1).and_then(Value::as_str);
-                    let load = |file: &str| path.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+                    let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
                 None => cad_failed("a part is needed"),
             }),
+            // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
+            ("cad", "stepSolids") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(file)) => match self.cad_files(Some(path))(file) {
+                    Some(bytes) => mobius_workspace::cad::step_json(&bytes).unwrap_or_else(cad_failed),
+                    None => cad_failed("that file is not in the part’s files, or is too big (64 MB at most)"),
+                },
+                _ => cad_failed("a part and one of its files are needed"),
+            }),
+            // The stress check the part's text sets up: seconds of sums, away from the window.
+            ("cad", "stress") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::stress_json(text, &self.cad_files(args.get(1).and_then(Value::as_str))).unwrap_or_else(cad_failed),
+                None => cad_failed("a part is needed"),
+            }),
+            // The toolpaths the part's text sets up, and their G-code: seconds too.
+            ("cad", "toolpaths") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => {
+                    let path = args.get(1).and_then(Value::as_str);
+                    let name = path.map_or("Part", |p| p.rsplit('/').next().unwrap_or(p).trim_end_matches(".json"));
+                    mobius_workspace::cad::mill(text, &self.cad_files(path)).map_or_else(cad_failed, |job| job.json(name))
+                }
+                None => cad_failed("a part is needed"),
+            }),
+            ("cad", "saveToolpaths") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_array)) {
+                (Some(path), Some(files)) if !files.is_empty() && files.len() <= 100 => {
+                    let files: Vec<(String, String)> = files.iter().filter_map(|f| Some((f.get("name")?.as_str()?.to_owned(), f.get("text")?.as_str()?.to_owned()))).collect();
+                    self.save_gcode(path, &files)
+                }
+                _ => cad_failed("a part and its G-code files are needed"),
+            }),
             // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
             ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::drawing(text).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
+                Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
                 None => cad_failed("a part is needed"),
             }),
             // A drawing laid out on its sheet, saved beside the part as `<name> drawing.dxf` or `.svg` (the new one
@@ -1848,6 +1914,7 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("video", _) => Ok(self.video_call(method, args)),
+            ("recordings", _) => Ok(self.recordings_call(method, args)),
             // A sign-in code that came by email, for the page that asks for it (code_fill.rs).
             ("mail", "codeFor") => Ok(self.code_for_page(arg(0).as_str().unwrap_or(""))),
             ("mail", "fillCode") => Ok(match self.fill_code(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")) {
@@ -1899,6 +1966,7 @@ impl Bridge {
                 Ok(self.mcp_server.set(flag("enabled"), flag("allowChanges"), port))
             }
             ("agent", _) => self.agent_call(method, args),
+            ("foresight", _) => self.foresight_call(method, args),
             ("usage", "query") => {
                 let range = arg(0);
                 let day = |k: &str| range.get(k).and_then(Value::as_str).filter(|d| crate::usage::is_day(d)).map(str::to_owned);

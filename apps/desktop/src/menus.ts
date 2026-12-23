@@ -71,6 +71,7 @@ export interface MenuContext {
     tasks: { newList: () => void; clearDone: () => void; today: () => void; scheduled: () => void };
     docs: { newDocument: () => void; newFolder: () => void; fromTemplate: (path: string, title: string) => void; saveAsTemplate: () => void; openWord?: () => void };
     video: { newProject: () => void; showFolder: () => void };
+    recorder: { record: () => void; screenshot: () => void };
     studio: { newSong: () => void; play: () => void };
     photo: { newAlbum: () => void; export: () => void };
     paint: { newPicture: () => void; exportPng: () => void };
@@ -287,6 +288,11 @@ function appMenu(c: MenuContext): Menu | null {
       return { id: 'app', label: 'Video', items: [
         item('new-video-project', 'New project', d.video.newProject),
         item('show-footage', 'Show folder', d.video.showFolder),
+      ] };
+    case 'recorder':
+      return { id: 'app', label: 'Recorder', items: [
+        item('record', 'Record…', d.recorder.record),
+        item('take-screenshot', 'Screenshot…', d.recorder.screenshot),
       ] };
     case 'studio':
       return { id: 'app', label: 'Music', items: [

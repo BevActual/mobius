@@ -34,6 +34,11 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - **round** (box and cylinder): rounds every edge by that many mm.
 - **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
   sizes, saved beside the part as `<name> drawing.dxf` or `.svg`. Change the part, not the drawing file.
+  `drawing` beside `shapes` holds its tolerances: `{"sizes":{"d20":"H7","width":"±0.1","height":"+0.2/-0"},"general":"m",
+  "surface":"3.2"}`. Size keys are `width` (x), `depth` (y), `height` (z) and `d` with a round hole's diameter in mm.
+  A tolerance is an ISO 286 fit (H for holes; d, f, g, h, k, m, n, p for shafts; grades 6 to 11, to 500 mm), ± a number, or
+  over/under. `general` is ISO 2768-1 for sizes not marked (f, m, c or v), `surface` the roughness Ra in micrometers. Mark
+  only the sizes that must fit something: every tight tolerance costs money.
 - **Parameters**: `params` [{`name`, `expr`}] beside `shapes` holds named sizes and sums (`{"name":"wall","expr":"2"}`,
   `{"name":"width","expr":"depth * 1.5"}`; + − * / ^, brackets, sqrt/min/max/round, sin/cos/tan in degrees, 2in/3cm).
   A shape's `exprs` {"size.0":"width","h":"wall * 2","at.2":…} keeps the sum each size was made from (keys size.0-2, r,
@@ -60,6 +65,27 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - A DXF drawing the person brought in becomes `prism` shapes: one per closed outline, named after the file, arcs as `bulges`; outlines inside others are `cut` prisms (`<name> hole N`) 2 mm taller, starting 1 mm lower. Change `h` on all of them together to change the thickness.
 - `mesh` shapes are STL or 3MF files the person brought in (`file`, its link in the part's files; `size` as it came;
   `scale`, 1 as it came). Place, turn, scale, cut with or delete them, but never make one up.
+- `step` shapes are solids from a STEP file the person brought in (`file`, `size`; `solid` its number in the file from 0,
+  left out: all of them), exact as the file has them. Treat them as `mesh` shapes; to scale one is not possible. A file
+  of several solids comes in as one component each, named as in the file. They need CAD's exact kernel.
+- **Stress check** (CAD > Check > Stress check): `stress` beside `shapes` sets it up, and `cad.check` then also gives the
+  highest stress, how many times the load it would take to bend it for good (`times_to_spare`) and how far it moves:
+  {`of` a component's id (in an assembly; one solid at a time), `material` {`name`, `e`, `nu`, `yields`} in MPa (steel
+  210000, 0.3, 235; aluminum 6061 69000, 0.33, 276; PLA 3500, 0.36, 50), `held` [{`at`, `way`}] and `loads` [{`at`, `way`,
+  `force` [x, y, z] in newtons}]}. `at` is a point on a face and `way` the direction that face looks, out of the part; the
+  whole face is held or pushed. Set it up only from what the person said or agreed to: say which faces, load and
+  material you took. It is an estimate for a steady load: say so, and never call a part safe where someone could get hurt.
+- **Toolpaths** (CAD > Drawing > Toolpaths): `mill` beside `shapes` sets up milling the part out of a block, from above
+  (z up), on a three-axis machine: `{"material":"Aluminum","machine":"grbl","cutters":[{"d":6,"flutes":2},{"d":2}],
+  "stock":{"side":10,"top":0}}`. `material`: Aluminum, Brass, Steel, Stainless steel, Wood, Plywood or MDF, Acrylic,
+  Plastic, Foam. `machine`: `grbl` (hobby; a file for each tool), `linuxcnc` (Mach3 too) or `fanuc` (Haas too). `cutters`
+  are flat end mills, `d` in mm; a cutter's `rpm`, `feed` (mm/min) and `deep` (mm each pass) are worked out where left
+  out. Also `zero` (`middle`; else the block's front left corner; always its top), `tabs: false`, `slopes` (steps on
+  sloped faces, 0.5), `drills` (the widest hole drilled, 13), `spindle` (its fastest) and in an assembly `of`, the
+  component cut. `cad.check` then also gives `mill`: the block, minutes, each step and `notes` on what cannot be reached
+  (tell the person these). `cad.export` with kind `gcode` saves the files. Speeds are starting values: say so.
+- **Parts list** (CAD > Parts list…) counts components that are `like` one another, or share a name (a number or "copy"
+  at its end left aside), a finish and a volume: give the same thing the same name and the right finish.
 - Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the
   part), `sides` (flat sides on curves; normally chosen from the size).
 - A hole through a plate is a cylinder exactly as tall as the plate, at the same height; no need to make it longer.

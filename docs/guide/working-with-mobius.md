@@ -145,6 +145,10 @@ puts back only what Mobius changed: what you typed elsewhere in the page stays.
 
 **Why this** shows what you asked in the turn that made the change, so you can judge it against the request.
 
+What you typed after that turn is yours. In Sheets and Slides, **Discard** takes out only the cells or slides Mobius
+changed and leaves yours; if you changed a slide of its since, that slide stays and Slides says so. A database goes back
+whole or not at all, so once you have changed it too, it stays and says why.
+
 Where it makes sense the review is finer: Docs shows each edit as a proposal (old text struck, new text marked) with
 its own Discard, Code lets you keep or put back each changed line, and a note can be reviewed line by line. When a
 turn ends, a card in the conversation names every app it changed. Apps open on what is waiting for you.
@@ -218,12 +222,25 @@ Each morning, the first time Mobius is open from 5 o'clock (from the day after y
 tasks due today or overdue, today's events and mail waiting for you, a few short lines. It only reads to write it, so it
 changes nothing. **Play** reads it aloud with the voice chosen in **Settings › Voice › Speaking** (nothing is read until you
 press it), **Open** shows it as a chat you can carry on, and **Done** clears it. Turn it off, or have one written now, in
-**Settings › What Mobius can do › Schedules › Check-ins**.
+**Settings › What Mobius can do › Schedules › Morning brief**.
 
-Mobius also checks in when you open an app. The first time each day you stay a moment in Mail, Tasks, Calendar or
-Notes, it looks there and leaves up to three suggestions for it in the Inbox (from the day after you first open that
-app). It only reads and suggests, and never acts on a suggestion by itself: **Open** carries on in its chat, where you
-can ask it to do one. Turn this off with **When I open an app** in **Settings › What Mobius can do › Schedules › Check-ins**.
+## Foresight
+
+Mobius can get a few things ready before you ask: a reply to a question that waits for you, something you promised in an
+email, a one-page brief for a meeting with nothing prepared, a note about a bill that went up or was charged twice. They
+are at the top of Home, at most three a day, and none when nothing is worth it.
+
+- **Open** a row to read what is ready, with what it was made from.
+- **Edit** puts the cursor in it. What you type is saved as you type.
+- **Discard** takes it away, and asks if you want less of that kind. **Undo** brings it back with your own words.
+- **Keep** puts it where it belongs: an email in Drafts, a brief in Docs with the event, a message in its chat's message
+  box. Mobius never sends, pays or deletes anything here. You send it.
+
+It is off until you turn it on, from Home or in **Settings › What Mobius can do › Foresight**. There you also choose what
+it looks at (Messages is off to begin with), how many things a day, which model reads and which writes, from any service you have or on this computer, with about what a month costs, and
+where it stops for the month. What it has learned to leave out is listed with **Remove**, and **Last looked** says what
+it read and what that cost. It looks each morning and when new mail comes, while Mobius is open. With a model on this
+computer nothing leaves your PC; with another, the emails and pages it reads go to that model's service.
 
 ## Schedules
 

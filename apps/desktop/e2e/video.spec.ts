@@ -787,3 +787,46 @@ test('a title set in a style, coming in word by word, a second line, a wipe and 
   await expect.poll(() => (saved() as unknown as { bars?: boolean }).bars).toBe(true);
   await expect(shell().locator('.video-frame .video-title')).toContainText('A film by nobody');
 });
+
+test('a film on a background keeps it through a transition, under the bars and a caption, with a round clip over it, in the viewer and in the film made', async () => {
+  const film = {
+    version: 1, background: 'ocean', bars: true,
+    shots: [{ id: 's1', clip: 'terrace.webm', in: 0, out: 1.5, grade: { vignette: 100 } }, { id: 's2', clip: 'sunset.webm', in: 1, out: 3, title: 'Harbour', dissolve: 1, between: 'wipe' }],
+    overlays: [{ id: 'v1', clip: 'sunset.webm', at: 0, in: 0, out: 3.5, place: 'br', volume: 0, round: true }],
+    captions: [{ id: 'c1', at: 0, end: 3.5, text: 'Down by the water' }],
+  };
+  fs.writeFileSync(cutFile(), JSON.stringify(film));
+  await start([], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS });
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  const frame = shell().locator('.video-frame');
+  await expect(frame.locator('.video-stand')).toHaveAttribute('data-on', 'true');
+  await expect(frame.locator('.video-stand .video-over'), 'the vignette stays on the picture').toHaveCount(1);
+  await expect(frame.locator('.video-overlay')).toHaveAttribute('data-round', 'true');
+  await expect(frame.locator('.video-caption')).toHaveText('Down by the water');
+
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.' })).toBeVisible({ timeout: 60_000 });
+  const dir = path.join(project(), 'Exports'), name = fs.readdirSync(dir)[0]!;
+  const seen = await shell().evaluate(async ({ data, type }) => {
+    const v = document.createElement('video');
+    v.muted = true; v.src = URL.createObjectURL(await (await fetch(`data:${type};base64,${data}`)).blob());
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; });
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!, out: Record<string, number[]>[] = [];
+    c.width = 640; c.height = 360;
+    const read = (x: number, y: number) => [...g.getImageData(Math.round(640 * x), Math.round(360 * y), 1, 1).data].slice(0, 3);
+    // Before the transition, half way through it, and after.
+    for (const t of [0.7, 2, 3]) {
+      await new Promise((ok) => { v.onseeked = ok; v.currentTime = t; });
+      g.drawImage(v, 0, 0, 640, 360);
+      out.push({ beside: read(0.012, 0.5), bar: read(0.5, 0.03), picture: read(0.3, 0.5) });
+    }
+    return out;
+  }, { data: fs.readFileSync(path.join(dir, name)).toString('base64'), type: name.endsWith('.mp4') ? 'video/mp4' : 'video/webm' });
+  for (const { beside, bar, picture } of seen) {
+    // The ocean's blue beside the picture, black bars over both.
+    expect(beside![2]! - beside![0]!, JSON.stringify(seen)).toBeGreaterThan(40);
+    expect(Math.max(...bar!), JSON.stringify(seen)).toBeLessThan(30);
+    expect(Math.abs(picture![2]! - beside![2]!) + Math.abs(picture![0]! - beside![0]!), JSON.stringify(seen)).toBeGreaterThan(40);
+  }
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(dir, name), path.join(process.env.MOBIUS_SCREENS, `film-on-background${path.extname(name)}`));
+});

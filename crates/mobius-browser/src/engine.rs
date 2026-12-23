@@ -9,6 +9,13 @@ pub struct Bounds {
     pub height: i32,
 }
 
+/// Where Back and Forward lead from a page: `behind` with the nearest last, `ahead` with the nearest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trail {
+    pub behind: Vec<String>,
+    pub ahead: Vec<String>,
+}
+
 pub trait Engine: Send + Sync {
     /// Create a tab's page and load `url` in it. The page starts hidden.
     fn open(&self, tab: &str, url: &str);
@@ -22,6 +29,16 @@ pub trait Engine: Send + Sync {
     fn forward(&self, tab: &str);
     fn reload(&self, tab: &str);
     fn close(&self, tab: &str);
+    /// The addresses before and after the page's own in its history, nearest last and nearest first. None when the tab
+    /// has no page now (it waits to be shown, or rests), or the engine cannot say.
+    fn trail(&self, _tab: &str) -> Option<Trail> {
+        None
+    }
+    /// Lets the tab's page go, and with it its memory. The page is made again at `url`, as `zoom` and `muted` say, when
+    /// the tab is next shown or used. False when the engine cannot, or not now (a download is under way).
+    fn rest(&self, _tab: &str, _url: &str, _zoom: f64, _muted: bool) -> bool {
+        false
+    }
     /// Show exactly these pages, each at its place (one, or two side by side in split view); every other page is hidden.
     /// None at all hides them all, which is how overlays get drawn above the native pages.
     fn layout(&self, shown: &[(String, Bounds)]);
@@ -72,7 +89,7 @@ pub mod fake {
     use std::collections::HashMap;
     use std::sync::Mutex;
 
-    use super::{Bounds, Engine, Value};
+    use super::{Bounds, Engine, Trail, Value};
 
     /// An engine that does nothing but remember what it was asked, and answers scripts from a table.
     #[derive(Default)]
@@ -82,6 +99,8 @@ pub mod fake {
         /// Script text containing the key → the value to answer with.
         pub answers: Mutex<HashMap<String, Result<Value, String>>>,
         pub scripts: Mutex<Vec<(String, String)>>,
+        /// The trail of each tab that has a page.
+        pub trails: Mutex<HashMap<String, Trail>>,
     }
 
     impl FakeEngine {
@@ -122,6 +141,13 @@ pub mod fake {
         }
         fn close(&self, tab: &str) {
             self.note(format!("close {tab}"));
+        }
+        fn trail(&self, tab: &str) -> Option<Trail> {
+            self.trails.lock().ok()?.get(tab).cloned()
+        }
+        fn rest(&self, tab: &str, url: &str, zoom: f64, muted: bool) -> bool {
+            self.note(format!("rest {tab} {url} {zoom} {muted}"));
+            self.trails.lock().is_ok_and(|mut t| t.remove(tab).is_some())
         }
         fn layout(&self, shown: &[(String, Bounds)]) {
             if let Ok(mut l) = self.layouts.lock() {

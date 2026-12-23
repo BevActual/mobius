@@ -150,6 +150,84 @@ test('the agent adds a column of formulas, its cells are marked, and Discard put
   expect(fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
 });
 
+test('a table is typed with Tab and Enter in a new workbook straight away, and the workbook takes a name', async () => {
+  await start();
+  const books = shell().getByRole('navigation', { name: 'Workbooks' });
+  await shell().getByRole('button', { name: /^New workbook/ }).first().click();
+  await expect(books.getByRole('button', { name: /^Workbook/ })).toHaveAttribute('aria-current', 'page');
+  await expect(grid()).toBeFocused();
+  // No click first: the words go into A1, and Enter after Tabs starts the next row where the Tabs began.
+  await shell().keyboard.type('Costs');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('June');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('July');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('Rent');
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.type('900');
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('Food');
+  await shell().keyboard.press('Enter');
+  const book = (name: string) => path.join(userData, 'workspace', 'sheets', name, 'Sheet 1.csv');
+  await expect.poll(() => fs.readFileSync(book('Workbook'), 'utf8')).toBe('Costs,June,July\nRent,900\nFood\n');
+  // Renamed from its menu in the list; a name another workbook has is refused, and says so.
+  await books.getByRole('button', { name: /^Workbook/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Rename…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Rename workbook' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await shell().keyboard.type('Offsite budget');
+  await shell().keyboard.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('There is already a workbook with that name.');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Summer');
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(books.getByRole('button', { name: /^Summer/ })).toHaveAttribute('aria-current', 'page');
+  await expect(cell('A2')).toHaveText('Rent');
+  expect(fs.existsSync(book('Workbook'))).toBe(false);
+});
+
+test('a chart is made of the table the chosen cell is in, its total left out', async () => {
+  await start();
+  await cell('B3').click();
+  await barTools(shell()).getByRole('button', { name: 'Add' }).click();
+  await shell().getByRole('menuitem', { name: /^Column chart/ }).click();
+  const charts = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.charts.json');
+  await expect.poll(() => (fs.existsSync(charts) ? JSON.parse(fs.readFileSync(charts, 'utf8'))[0]?.range : null)).toBe('A1:D4');
+});
+
+test('Discard takes out only what Mobius changed, and what was typed since stays', async () => {
+  await start([
+    callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { E1: 'Per person', E2: '9', E3: '8' } }),
+    says(['Done.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('What does each person cost?');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('button', { name: 'Allow once' }).first().click();
+  await expect(log.locator('.msg.assistant')).toHaveText('Done.');
+  const bar = shell().getByRole('status').filter({ hasText: 'here in its last turn' });
+  await expect(bar).toContainText('Mobius changed 3 cells');
+  // Over one of Mobius's cells, beside another in the same row, and on a new row below.
+  const type = async (at: string, text: string) => { await cell(at).click(); await shell().keyboard.type(text); await shell().keyboard.press('Enter'); await expect(cell(at)).toHaveText(text); };
+  await type('E2', '77');
+  await type('F3', 'mine');
+  await type('A9', 'Below');
+  await expect(bar, 'typed cells are not counted as Mobius\'s').toContainText('Mobius changed 2 cells');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(cell('E3')).toHaveText('');
+  await expect(cell('E1')).toHaveText('');
+  await expect(cell('E2')).toHaveText('77');
+  await expect(cell('F3')).toHaveText('mine');
+  await expect(cell('A9')).toHaveText('Below');
+  await expect(bar).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).not.toContain('Per person');
+  // It is an edit like any other: Ctrl+Z brings Mobius's cells back.
+  await grid().press('Control+z');
+  await expect(cell('E3')).toHaveText('8');
+});
+
 test('cells Mobius writes are marked as the call lands, and Keep comes when the turn ends', async () => {
   // The answer comes slowly, so the turn is still running when the cells are on the sheet.
   await start([
@@ -253,6 +331,43 @@ test('pick a block, fill it down, undo, sort from the menu, and build a formula 
   await expect(format.getByRole('radio', { name: /Currency/ })).toBeChecked();
   await format.getByRole('radio', { name: /Automatic/ }).check();
   await expect(cell('D5')).toHaveText('5,420');
+});
+
+test('dates and times count: hours worked add up, a due date moves on, a date fills down, and Excel gets them as its own', async () => {
+  fs.writeFileSync(file('Budget'), 'Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n,8:45 AM,5:00 PM,=C3-B3,\n,10:00,14:15,=C4-B4,\nTotal,,,=SUM(D2:D4),\nPay,,,=D5*24*20,\n');
+  await start();
+  await expect(cell('D2')).toHaveText('8:30');
+  await expect(cell('D5')).toHaveText('21:00');
+  await expect(cell('D6')).toHaveText('420');
+  await expect(cell('E2')).toHaveText(/29 Jan 2027|Jan 29, 2027/);
+
+  // The date's corner, dragged down: the days after it, over the end of the year.
+  await cell('A2').click();
+  const corner = (await shell().locator('.sheet-fill').boundingBox())!, to = (await cell('A4').boundingBox())!;
+  await shell().mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x + 20, to.y + 10, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8').split('\n').slice(1, 4).map((l) => l.split(',')[0])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+
+  // Hours picked say their total.
+  await cell('D2').click();
+  await shell().keyboard.down('Shift');
+  await cell('D4').click();
+  await shell().keyboard.up('Shift');
+  await expect(shell().getByRole('status', { name: 'Selection' })).toContainText('Sum 21:00');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-hours.png') }); }
+
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as Excel' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, 'hours.xlsx'), excel);
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open an Excel file…');
+  await (await chooser).setFiles({ name: 'Hours.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const back = path.join(userData, 'workspace', 'sheets', 'Hours', 'Budget.csv');
+  await expect.poll(() => fs.existsSync(back) && fs.readFileSync(back, 'utf8')).toBe('Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n2026-12-31,8:45 AM,5:00 PM,=C3-B3\n2027-01-01,10:00,14:15,=C4-B4\nTotal,,,=SUM(D2:D4)\nPay,,,=D5*24*20\n');
 });
 
 test('a chart beside the grid never cuts off a column: it narrows, or goes under the grid when there is no room', async () => {

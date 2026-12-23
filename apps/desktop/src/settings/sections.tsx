@@ -421,6 +421,7 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'type', label: 'Type', help: { off: 'Mobius cannot open or change your typefaces.', ask: 'Mobius asks before it opens or changes a typeface.', read: 'Mobius opens your typefaces without asking, and asks before changing one.', act: 'Mobius opens and changes your typefaces without asking. You can still keep or discard what it changed.' } },
   { id: 'pdf', label: 'PDF', help: { off: 'Mobius cannot open your PDFs.', ask: 'Mobius asks before it reads a PDF.', read: 'Mobius reads your PDFs without asking. It never changes them.', act: 'Mobius reads your PDFs without asking. It never changes them.' } },
   { id: 'contacts', label: 'Contacts', help: { off: 'Mobius cannot see or change your contacts.', ask: 'Mobius asks before it reads or changes your contacts.', read: 'Mobius reads your contacts without asking, and asks before changing one.', act: 'Mobius reads and changes your contacts without asking. It never shares them.' } },
+  { id: 'recorder', label: 'Recorder', help: { off: 'Mobius cannot see or change your recordings.', ask: 'Mobius asks before it looks at a recording or changes one.', read: 'Mobius looks at your recordings without asking, and asks before changing one.', act: 'Mobius looks at and changes your recordings without asking. It never starts one: only you can.' } },
   { id: 'media', label: 'Media', help: { off: 'Mobius cannot open or change your library.', ask: 'Mobius asks before it opens or changes a library item.', read: 'Mobius opens your library without asking, and asks before changing one.', act: 'Mobius opens and changes your library without asking.' } },
 ];
 
@@ -862,7 +863,7 @@ function useBrowserSettings() {
 
 const zoomLabel = (z: number) => `${Math.round(z * 100)}%`;
 
-/** Page zoom and spelling, under Browser › General. */
+/** Idle tabs, page zoom and spelling, under Browser › General. */
 function PageLook({ highlight }: { highlight?: string | null }) {
   const { settings, change, problem } = useBrowserSettings();
   const [languages, setLanguages] = useState<string | null>(null);
@@ -875,6 +876,9 @@ function PageLook({ highlight }: { highlight?: string | null }) {
   };
   return (
     <>
+      <Row path={rowPath('browser', 'general', 'rest-tabs')} title="Rest idle tabs" description="Pages you have not looked at for two hours give their memory back. They load again when you open them, where you left off. Pinned and private tabs never rest, nor do pages that are playing or that you have typed into." highlight={highlight === 'rest-tabs'}>
+        <Toggle label="Rest tabs you are not using" checked={settings.restTabs} onChange={(restTabs) => change({ restTabs })} />
+      </Row>
       <Row path={rowPath('browser', 'general', 'default-zoom')} title="Page zoom" description="How big pages are shown, for sites you have not zoomed yourself (Ctrl+= and Ctrl+- on a page)." highlight={highlight === 'default-zoom'}>
         <Select label="Page zoom" hideLabel value={String(settings.defaultZoom)} onChange={(v: string) => change({ defaultZoom: Number(v) })} choices={BROWSER_ZOOMS.map((z) => ({ value: String(z), label: zoomLabel(z) }))} />
       </Row>
@@ -906,6 +910,20 @@ function BrowserPrivacy({ highlight }: { highlight?: string | null }) {
   };
   return (
     <>
+      <Row path={rowPath('browser', 'privacy', 'block-ads')} title="Block ads and trackers" description="Pages load without adverts and without what follows you from site to site. The shield beside the address turns it off for a site that needs them." highlight={highlight === 'block-ads'}>
+        <Toggle label="Block ads and trackers" checked={settings.blockAds} onChange={(blockAds) => change({ blockAds })} />
+        <p className="srow-text">What to block comes from EasyList and EasyPrivacy, by the EasyList authors (easylist.to). While this is on, Mobius fetches both lists from there every few days. The matching happens on this computer, and no page you open is sent anywhere for it.</p>
+        {settings.blockAds && settings.adsAllowedOn.length > 0 && (
+          <ul className="slist" aria-label="Sites where ads are allowed">
+            {[...settings.adsAllowedOn].sort().map((site) => (
+              <li key={site} className="slist-item">
+                <div className="slist-main"><span>{site}</span><span className="slist-sub">Ads and trackers load here</span></div>
+                <button type="button" className="btn" aria-label={`Block on ${site} again`} onClick={() => change({ adsAllowedOn: settings.adsAllowedOn.filter((s) => s !== site) })}>Block again</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Row>
       <Row path={rowPath('browser', 'privacy', 'third-party-cookies')} title="Block third-party cookies" description="Sites cannot use cookies inside other sites, which is how adverts follow you around the web. A few sign-ins that use another site may need it off." highlight={highlight === 'third-party-cookies'}>
         <Toggle label="Block third-party cookies" checked={settings.blockThirdPartyCookies} onChange={(blockThirdPartyCookies) => change({ blockThirdPartyCookies })} />
       </Row>

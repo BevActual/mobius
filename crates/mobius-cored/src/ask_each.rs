@@ -49,6 +49,23 @@ pub struct AskEachParams {
     /// code either way, with one more try when an answer does not follow it.
     #[serde(default)]
     pub format: Option<FormatParam>,
+    /// Ask this model and no other: for work with a model of its own (Mobius Foresight). When it cannot answer the
+    /// question fails; nothing steps in, since the person chose where these words may go and what they may cost.
+    #[serde(default, rename = "with")]
+    pub only: Option<OnlyParam>,
+}
+
+/// A model of the job's own: its server, name and key, as in `agent.configure`.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct OnlyParam {
+    pub base_url: String,
+    pub model: String,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    /// Sent with every model the host describes; a job of this kind is asked the same way wherever it runs.
+    #[serde(default, rename = "here")]
+    pub _here: bool,
 }
 
 #[derive(Deserialize, Clone)]
@@ -320,6 +337,7 @@ mod tests {
             quick: true,
             at_once: None,
             format: None,
+            only: None,
         }
     }
 

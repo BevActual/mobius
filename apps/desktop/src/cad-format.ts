@@ -8,7 +8,7 @@ import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
 import { LEAST_WALL, thinWalls } from './cad-walls';
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | FinishKind;
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | 'step' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
 export type FinishKind = 'fillet' | 'chamfer' | 'shell';
 /** Which edges a finish takes, by where they are: every edge, those round the top or the bottom, or the upright ones. */
@@ -59,6 +59,8 @@ export interface Shape {
   file?: string;
   /** A mesh: how much bigger it is made (1 as brought in). */
   scale?: number;
+  /** From a STEP file: which of its solids, counted from 0; all of them when left out. */
+  solid?: number;
   /** Mirrored copies across x = 0, y = 0 or both. */
   mirror?: ('x' | 'y')[];
   /** Round or bevel edges: which (all when left out). The radius of a rounding is `r`. */
@@ -113,15 +115,27 @@ export interface Component {
 /** The corner taken away to look inside: right of `x`, in front of `y` and above `z`, as many as are given. */
 export interface Section { x?: number; y?: number; z?: number }
 
-export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section }
+/** A place on a part's surface: a point on a face, the way the face looks there, and the push on it in newtons. */
+export interface StressPlace { at: Vec3; way: Vec3; force?: Vec3 }
+/** A stress check as it is set up: what the part is made of (MPa), where it is held and pushed, and in an assembly the component checked. */
+export interface StressSetup { of?: string; material: { name: string; e: number; nu: number; yields: number }; held: StressPlace[]; loads: StressPlace[] }
+
+/** What a drawing asks for: each size's tolerance as typed (`H7`, `±0.1`, `+0.2/0`) by its key (`width`, `depth`, `height`, or `d10` for the round holes of 10 mm), the general one (ISO 2768-1's f, m, c or v) and the surface (Ra, µm). */
+export interface DrawingSetup { sizes?: Record<string, string>; general?: string; surface?: string }
+
+/** How it is milled out of a block (cad_mill.rs): what of, with which cutters (mm; the speeds are worked out where left out), how much larger the block is, where the machine's zero is, and in an assembly the component cut. */
+export interface MillCutter { d: number; flutes?: number; rpm?: number; feed?: number; deep?: number }
+export interface MillSetup { of?: string; material: string; machine: 'grbl' | 'linuxcnc' | 'fanuc'; cutters: MillCutter[]; stock?: { side?: number; top?: number }; zero?: 'corner' | 'middle'; tabs?: boolean; slopes?: number; drills?: number; spindle?: number }
+
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup; drawing?: DrawingSetup; mill?: MillSetup }
 export const MAX_COMPONENTS = 200;
 
-export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', ...FINISHES];
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', 'step', ...FINISHES];
 export const MAX_SHAPES = 300;
 const MAX_LEN = 1000;
 export const PART_COLOUR = '#8a94ff';
 
-const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', gear: 'Gear', mesh: 'Mesh', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', gear: 'Gear', mesh: 'Mesh', step: 'STEP solid', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
@@ -161,6 +175,46 @@ function readSection(raw: unknown): Section | null {
   return Object.keys(out).length ? out : null;
 }
 
+function readStress(raw: unknown, ids: ReadonlySet<string>): StressSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, m = (o.material ?? {}) as Record<string, unknown>;
+  const places = (v: unknown, push: boolean): StressPlace[] => (Array.isArray(v) ? v : []).slice(0, 50).flatMap((p) => (p && typeof p === 'object' && Array.isArray(p.at) && Array.isArray(p.way)
+    ? [{ at: triple(p.at, [0, 0, 0], -3600, 3600), way: triple(p.way, [0, 0, 0], -1, 1), ...(push ? { force: triple(p.force, [0, 0, 0], -1e7, 1e7) } : {}) }] : []));
+  return {
+    ...(typeof o.of === 'string' && ids.has(o.of) ? { of: o.of } : {}),
+    material: { name: typeof m.name === 'string' && m.name.trim() ? m.name.slice(0, 60) : 'Own material', e: num(m.e, 210000, 0.1, 2e6), nu: num(m.nu, 0.3, 0, 0.49), yields: num(m.yields, 235, 0.01, 1e5) },
+    held: places(o.held, false), loads: places(o.loads, true),
+  };
+}
+
+function readMill(raw: unknown, ids: ReadonlySet<string>): MillSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, stock = (o.stock ?? {}) as Record<string, unknown>;
+  const some = <K extends string>(from: Record<string, unknown>, key: K, lo: number, hi: number) => { const v = from[key]; return (typeof v === 'number' && Number.isFinite(v) ? { [key]: Math.max(lo, Math.min(hi, v)) } : {}) as { [P in K]?: number }; };
+  const cutters = (Array.isArray(o.cutters) ? o.cutters : []).filter((c) => c && typeof c === 'object' && typeof c.d === 'number' && c.d > 0).slice(0, 4)
+    .map((c): MillCutter => ({ d: Math.max(0.2, Math.min(50, c.d)), ...some(c, 'flutes', 1, 12), ...some(c, 'rpm', 1, 100_000), ...some(c, 'feed', 1, 20_000), ...some(c, 'deep', 0.01, 100) }));
+  const block = { ...some(stock, 'side', 0, 500), ...some(stock, 'top', 0, 200) };
+  return {
+    ...(typeof o.of === 'string' && ids.has(o.of) ? { of: o.of } : {}),
+    material: typeof o.material === 'string' && o.material.trim() ? o.material.slice(0, 40) : 'Aluminum',
+    machine: o.machine === 'linuxcnc' || o.machine === 'fanuc' ? o.machine : 'grbl',
+    cutters: cutters.length ? cutters : [{ d: 6, flutes: 2 }], ...(Object.keys(block).length ? { stock: block } : {}),
+    ...(o.zero === 'middle' ? { zero: 'middle' as const } : {}), ...(o.tabs === false ? { tabs: false } : {}), ...some(o, 'slopes', 0.05, 20), ...some(o, 'drills', 0, 30), ...some(o, 'spindle', 100, 100_000),
+  };
+}
+
+function readDrawing(raw: unknown): DrawingSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, out: DrawingSetup = {};
+  if (o.sizes && typeof o.sizes === 'object') {
+    const sizes = Object.entries(o.sizes).filter((e): e is [string, string] => /^(width|depth|height|d\d+(\.\d+)?)$/.test(e[0]) && typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= 24).slice(0, 60);
+    if (sizes.length) out.sizes = Object.fromEntries(sizes);
+  }
+  if (typeof o.general === 'string' && /^[fmcv]$/.test(o.general)) out.general = o.general;
+  if (typeof o.surface === 'string' && /^\d{1,3}(\.\d{1,2})?$/.test(o.surface)) out.surface = o.surface;
+  return Object.keys(out).length ? out : null;
+}
+
 function readShape(raw: unknown, i: number): Shape | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
@@ -174,6 +228,11 @@ function readShape(raw: unknown, i: number): Shape | null {
     op: o.op === 'cut' || o.op === 'keep' ? o.op : 'add',
   };
   if (kind === 'box') s.size = triple(o.size, [20, 20, 20], 0.01, MAX_LEN);
+  if (kind === 'step') {
+    if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
+    s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
+    if (typeof o.solid === 'number' && Number.isInteger(o.solid) && o.solid >= 0) s.solid = o.solid;
+  }
   if (kind === 'mesh') {
     if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
     s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
@@ -253,6 +312,12 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   for (const c of components) if (c.like && (!ids.has(c.like) || components.find((x) => x.id === c.like)?.like)) delete c.like;
   const section = readSection((raw as { section?: unknown }).section);
   if (section) part.section = section;
+  const stress = readStress((raw as { stress?: unknown }).stress, ids);
+  if (stress) part.stress = stress;
+  const drawing = readDrawing((raw as { drawing?: unknown }).drawing);
+  if (drawing) part.drawing = drawing;
+  const mill = readMill((raw as { mill?: unknown }).mill, ids);
+  if (mill) part.mill = mill;
   return { part };
 }
 
@@ -276,6 +341,7 @@ export function writePart(part: Part): string {
     const o: Record<string, unknown> = { id: s.id, name: s.name, kind: s.kind };
     if (s.in) o.in = s.in;
     if (s.file) o.file = s.file;
+    if (s.solid !== undefined) o.solid = s.solid;
     if (s.teeth !== undefined) o.teeth = s.teeth;
     if (s.m !== undefined) o.m = round(s.m);
     if (s.slant) o.slant = round(s.slant);
@@ -312,7 +378,12 @@ export function writePart(part: Part): string {
   const params = part.params?.length ? `  "params": [\n${part.params.map((p) => `    ${JSON.stringify({ name: p.name, expr: p.expr })}`).join(',\n')}\n  ],\n` : '';
   const components = part.components?.length ? `  "components": [\n${part.components.map((c) => `    ${JSON.stringify(componentOut(c))}`).join(',\n')}\n  ],\n` : '';
   const section = part.section ? `  "section": ${JSON.stringify(part.section)},\n` : '';
-  return `{\n  "version": 1,\n${params}${components}${section}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  // A face's way to six places: it is a direction, not a size.
+  const place = (p: StressPlace) => ({ at: p.at.map(round), way: p.way.map((v) => Math.round(v * 1e6) / 1e6), ...(p.force ? { force: p.force.map(round) } : {}) });
+  const stress = part.stress ? `  "stress": ${JSON.stringify({ ...part.stress, held: part.stress.held.map(place), loads: part.stress.loads.map(place) })},\n` : '';
+  const drawing = part.drawing && Object.keys(part.drawing).length ? `  "drawing": ${JSON.stringify(part.drawing)},\n` : '';
+  const mill = part.mill ? `  "mill": ${JSON.stringify(part.mill)},\n` : '';
+  return `{\n  "version": 1,\n${params}${components}${section}${stress}${drawing}${mill}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
 }
 
 function componentOut(c: Component): Record<string, unknown> {
@@ -342,6 +413,7 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
     case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
     case 'gear': return { ...base, name: 'Gear', kind, teeth: 20, m: 2, h: 10 };
+    case 'step': return { ...base, name: 'STEP solid', kind, size: [20, 20, 20] };
     case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
     case 'fillet': return { id, at: [0, 0, 0], op: 'add', name: 'Round edges', kind, r: 1 };
     case 'chamfer': return { id, at: [0, 0, 0], op: 'add', name: 'Bevel edges', kind, d: 1 };
@@ -355,6 +427,7 @@ export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
     // A finish has no body of its own to pick or frame.
     case 'fillet': case 'chamfer': case 'shell': return { min: [0, 0, 0], max: [0, 0, 0] };
     case 'box': { const [w, d, h] = s.size ?? [20, 20, 20]; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
+    case 'step':
     case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
     case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }

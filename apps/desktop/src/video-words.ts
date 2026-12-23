@@ -90,7 +90,8 @@ export function captionsFrom(cut: Cut, said: ReadonlyMap<string, readonly Said[]
   return out.slice(0, MAX_CAPTIONS).map((c, i) => ({ ...c, id: `c${i + 1}`, end: Math.max(c.end, Math.min(c.at + LEAST, out[i + 1]?.at ?? total)) }));
 }
 
-type Bridge = NonNullable<Window['mobius']['video']>;
+/** Video's calls, or Recorder's: whoever keeps the clip. */
+type Bridge = Pick<NonNullable<Window['mobius']['video']>, 'spoken' | 'writeDown' | 'doneListening'>;
 /** `setup`: nobody listens yet, so Settings is where to go. */
 export class CannotListen extends Error { constructor(message: string, readonly setup: boolean) { super(message); } }
 

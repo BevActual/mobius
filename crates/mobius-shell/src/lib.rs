@@ -25,6 +25,9 @@ mod default_browser;
 mod front;
 mod launcher;
 mod live_float;
+mod recorder;
+#[cfg(windows)]
+mod recorder_watch;
 mod menu;
 mod profiles;
 mod updater;
@@ -362,6 +365,8 @@ fn card_to_work_screen(app: &tauri::AppHandle, card: &tauri::Window) {
 
 fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool) -> Result<Value, Value> {
     let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
+    // Closing it goes back to the program the person was in last.
+    front::follow(app);
     if let Some(mini) = app.get_window(MINI) {
         let _ = mini.unminimize();
         if quiet {
@@ -406,7 +411,12 @@ fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quie
     }
     // Its place is kept as it is moved or resized.
     let (placed, file) = (mini.clone(), place_file.to_path_buf());
+    let handle = app.clone();
     mini.on_window_event(move |event| {
+        // However it is closed (Escape, its X, back to the Live bar): the program the person was in has the keyboard again.
+        if let tauri::WindowEvent::CloseRequested { .. } = event {
+            front::back_from(&[MINI, live_float::LABEL].iter().filter_map(|label| handle.get_window(label)).collect::<Vec<_>>());
+        }
         if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
             return;
         }
@@ -619,6 +629,15 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     if namespace == "liveBar" {
         return live_float::call(&app, &method, &args);
     }
+    // Recorder: the screen's side of it. What is recorded is kept by the host (`recorder` calls not named here).
+    if namespace == "recording" {
+        // Only the main window records; the bar's own window may only read what it shows and say what was pressed.
+        let bar = label == recorder::LABEL;
+        if bar != matches!(method.as_str(), "last" | "act") || !(bar || label == "main") {
+            return Err(serde_json::json!({ "kind": "not_available", "message": "Not a call for this window." }));
+        }
+        return tauri::async_runtime::spawn_blocking(move || recorder::call(&app, &method, &args)).await.unwrap_or_else(|e| Err(serde_json::json!({ "kind": "failed", "message": e.to_string() })));
+    }
     if namespace == "clipboard" {
         return clipboard::call(&app, &method, &args);
     }
@@ -725,6 +744,26 @@ fn emit_for(handle: &tauri::AppHandle) -> mobius_browser::tabs::Notify {
     Arc::new(move |name, payload| {
         let _ = handle.emit(name, payload);
     })
+}
+
+/// Has the Browser's idle pages rest while Mobius runs, looking every few minutes, unless Settings turned that off.
+/// `after` is a shorter time out of sight, for tests.
+fn rest_tabs(browser: &Arc<Browser>, bridge: &Arc<mobius_host::Bridge>, after: Option<std::time::Duration>) {
+    let idle = after.unwrap_or(mobius_browser::rest::REST_AFTER);
+    let every = after.map_or(std::time::Duration::from_secs(300), |a| a / 2);
+    let (browser, bridge) = (Arc::downgrade(browser), Arc::downgrade(bridge));
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(every);
+            let (Some(browser), Some(bridge)) = (browser.upgrade(), bridge.upgrade()) else { return };
+            if bridge.browser_settings().rest_tabs {
+                let rested = browser.rest_idle(idle);
+                if rested > 0 {
+                    eprintln!("[mobius] browser: {rested} idle page(s) now rest");
+                }
+            }
+        }
+    });
 }
 
 /// Passes browser updates on, and when `file` is given keeps the open tabs in it whenever they change.
@@ -1013,6 +1052,7 @@ pub fn run() {
             if reopened == 0 {
                 browser.open_url(start.as_deref());
             }
+            rest_tabs(&browser, &bridge, std::env::var("MOBIUS_REST_TABS_MS").ok().filter(|_| test_mode).and_then(|v| v.parse().ok()).map(std::time::Duration::from_millis));
             // The interface follows the window's size.
             let (resized, resize_window) = (interface.clone(), window.clone());
             let focus_bridge = bridge.clone();
@@ -1049,6 +1089,10 @@ pub fn run() {
                 // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
                 if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_window(launcher::LABEL) {
                     let _ = launcher.close();
+                }
+                // And Recorder's bar, with its listening to the mouse.
+                if let WindowEvent::Destroyed = event {
+                    recorder::over(&mini_handle);
                 }
                 // And the Live bar's window.
                 if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_window(live_float::LABEL) {

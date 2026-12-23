@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, PageMenu, SitePermissionAsk, TabsElsewhere } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, PageMenu, SitePermissionAsk, TabsElsewhere, AdBlocking } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
@@ -54,6 +54,7 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       aria-current={tab.active && !reading ? 'page' : undefined}
       data-pinned={tab.pinned ? 'true' : undefined}
       data-private={tab.private || undefined}
+      data-resting={tab.resting || undefined}
       data-sound={sound || undefined}
       data-split={splitNow !== null && (splitNow.first === tab.id || splitNow.second === tab.id) ? 'true' : undefined}
       data-drop={drag.over?.id === tab.id ? (drag.over.after ? 'after' : 'before') : undefined}
@@ -66,9 +67,10 @@ function TabRow({ tab, onMenu, drag, onShow, reading = false }: { tab: BrowserTa
       onContextMenu={(e) => { e.preventDefault(); onMenu(tab, e.clientX, e.clientY); }}
       onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); window.mobius.browser.close(tab.id); } }}
     >
-      <button type="button" className="tab-main" title={tab.url ? `${tab.title}\n${tab.url}` : tab.title} onClick={() => { window.mobius.browser.activate(tab.id); onShow?.(); }}>
+      <button type="button" className="tab-main" title={[tab.title, tab.url, tab.resting && 'Resting to save memory. Opens again when you click it.'].filter(Boolean).join('\n')} onClick={() => { window.mobius.browser.activate(tab.id); onShow?.(); }}>
         <SiteChip url={tab.url} icon={tab.icon} />
         <span className="tab-title">{tab.title}</span>
+        {tab.resting && <span className="sr-only">Resting</span>}
         {tab.private && (
           // Private tabs keep a mark of their own in the list, so one is never taken for an ordinary tab.
           <span className="tab-private" title="Private tab: nothing it visits is remembered">
@@ -1048,6 +1050,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         {pageAsk ? <PageAskPrompt key={pageAsk.id} ask={pageAsk} onMenu={onSuggesting} /> : asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
           star={<>
             {one && reader}
+            <AdsButton active={active} say={setNotice} />
             {/* The star inside the address's end, as Chrome and Arc keep it. */}
             <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url) || active.private === true} onClick={() => void window.mobius.bookmarks.toggle()}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.4 4.9.6-3.6 3.4.9 4.8L10 13.8 5.7 16.2l.9-4.8L3 8l4.9-.6z" /></svg>
@@ -1071,6 +1074,51 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
       </div>
   </ToolbarControls>
   </>
+  );
+}
+
+/** How often the shield counts again while its page is in front: a page goes on loading adverts for as long as it is open. */
+const ADS_LOOK = 3000;
+
+/**
+ * The shield beside the address, while ads and trackers are blocked (Settings › Browser › Privacy). One press lets
+ * them load on this site and loads the page again; the next press blocks them again.
+ */
+function AdsButton({ active, say }: { active: BrowserChromeProps['active']; say: (notice: string) => void }) {
+  const api = window.mobius.browserSettings;
+  const [on, setOn] = useState(false);
+  const [here, setHere] = useState<AdBlocking | null>(null);
+  const tab = active?.id, url = active?.url, loading = active?.loading;
+  useEffect(() => {
+    if (!api?.blocking) return undefined;
+    let live = true;
+    void api.get().then((s) => { if (live) setOn(s.blockAds); }).catch(() => {});
+    const off = api.onChange((s) => setOn(s.blockAds));
+    return () => { live = false; off(); };
+  }, [api]);
+  useEffect(() => {
+    if (!on || !tab || !url || !/^https?:/.test(url)) { setHere(null); return undefined; }
+    let live = true;
+    const look = () => { if (!document.hidden) void api!.blocking!(tab).then((s) => { if (live) setHere(s); }).catch(() => {}); };
+    look();
+    const timer = window.setInterval(look, ADS_LOOK);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [api, on, tab, url, loading]);
+  if (!on || !tab || !here?.site) return null;
+  const { site, offHere, blocked } = here;
+  const label = offHere ? `Block ads and trackers on ${site}` : `Allow ads and trackers on ${site}`;
+  const now = offHere ? `Ads and trackers load on ${site}. Press to block them` : !here.ready ? `The lists of what to block are not here yet${here.problem ? ' (they could not be fetched)' : ''}` : `${blocked === 0 ? 'No ads or trackers' : `${blocked} ${blocked === 1 ? 'ad or tracker' : 'ads and trackers'} blocked`} on this page. Press to allow them on ${site}`;
+  const press = () => {
+    void api!.blockHere!(tab, offHere).then((s) => {
+      setHere(s);
+      window.mobius.browser.reload(tab);
+      say(s.offHere ? `Ads load on ${site}` : `Ads are blocked on ${site}`);
+    }).catch(() => say('That could not be changed'));
+  };
+  return (
+    <button type="button" className="strip-btn address-ads" data-off={offHere || undefined} aria-label={label} title={now} onClick={press}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l5.5 2v4.3c0 3.5-2.2 6.2-5.5 7.7-3.3-1.5-5.5-4.2-5.5-7.7V5z" />{offHere ? <path d="M4 4l12 12" /> : <path d="M7.6 9.9l1.7 1.7 3.2-3.4" />}</svg>
+    </button>
   );
 }
 

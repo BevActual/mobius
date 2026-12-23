@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyTitle, findTodayNote, JOURNAL, liveTitle, nearestPage, onPageChanged, retitled, statusText, todayNoteTitle } from './notes-state';
+import { copyTitle, deckTitle, findTodayNote, JOURNAL, liveTitle, nearestPage, onPageChanged, retitled, statusText, todayNoteTitle } from './notes-state';
 
 describe('a page changed on disk', () => {
   it('reloads an assistant change to the open page only when nothing is waiting to be saved', () => {
@@ -69,5 +69,13 @@ describe('a duplicated note', () => {
   it('takes the new title in its first heading, or on top when it has none', () => {
     expect(retitled('# Plan\n\nBody\n', 'Plan copy')).toBe('# Plan copy\n\nBody\n');
     expect(retitled('Body only\n', 'Plan copy')).toBe('# Plan copy\n\nBody only\n');
+  });
+});
+
+describe('deckTitle', () => {
+  it('is the file\'s name, or the first slide\'s title while the deck has no name', () => {
+    expect(deckTitle('<!-- style: dark -->\n### Q4\n## Results\n\n---\n\n## Next\n', 'Presentations/Untitled deck 2.md', 'x')).toBe('Results');
+    expect(deckTitle('<!-- slide -->\n\n---\n\n## Next\n', 'Presentations/Untitled deck.md', 'x')).toBe('Untitled deck');
+    expect(deckTitle('## Results\n', 'Presentations/Board pack.md', 'Board pack')).toBe('Board pack');
   });
 });

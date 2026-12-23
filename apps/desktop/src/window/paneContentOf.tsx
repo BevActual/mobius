@@ -16,7 +16,7 @@ import { MailPage } from '../Mail';
 import { MessagesPage } from '../Messages';
 import { SlidesEditor } from '../Slides';
 import { CodeEditor, CodeGlance } from '../Code';
-import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, RoomsView, NotebookView, PasswordsView, MediaView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
+import { VideoEditor, StudioEditor, PhotoEditor, PaintEditor, DesignEditor, ModelView, SceneView, RoomsView, NotebookView, PasswordsView, MediaView, RecorderView, CardsView, PdfView, TypeView, FormsView, MoneyView, MotionView, PublishView, CanvasBoard } from '../lazy-apps';
 import { ViewPage, PinnedView } from '../Views';
 import { ResearchPage } from '../Research';
 import { researchSteps } from '../research-format';
@@ -47,7 +47,8 @@ import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
 import { spaceOnHome, comingUp } from '../projects-view';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
-import { notebookText } from './parts';
+import { toDeck, toDraft, toNote } from '../recorder-send';
+import { notebookText, WORK_WINDOW } from './parts';
 import type { WithRequests } from './useRequests';
 
 export function paneContentOf(w: WithRequests) {
@@ -58,7 +59,7 @@ export function paneContentOf(w: WithRequests) {
     video, openListening, songs, photos, paint, designs, openDesignInCode, askAboutDesign, files, openChangedFile,
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
-    cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media,
+    cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media, recorder,
     decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
     surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow,
     eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
@@ -84,7 +85,7 @@ export function paneContentOf(w: WithRequests) {
       case 'tasks':
         return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} tasks={tasks} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'docs':
-        return <DocEditor docs={docs} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
+        return <DocEditor docs={docs} canEmail={mail.accounts.length > 0 && !!window.mobius.mail?.attachMade} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
         return <SlidesEditor slides={slides} share={deckShares} listPanels={listFor('slides')} review={slides.page && liveMarks.slides.has(slides.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onSlidesTool} busy={conversation.state.busy} />;
       case 'skills':
@@ -135,7 +136,7 @@ export function paneContentOf(w: WithRequests) {
           />
         );
       case 'cad':
-        return <ModelView cad={cad} listPanels={listFor('cad')} onAsk={(prompt) => {
+        return <ModelView cad={cad} listPanels={listFor('cad')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
@@ -166,6 +167,31 @@ export function paneContentOf(w: WithRequests) {
         }} />;
       case 'passwords':
         return <PasswordsView pw={pw} />;
+      case 'recorder':
+        return <RecorderView recorder={recorder} to={{
+          video: (project) => openTarget({ app: 'video', project }),
+          note: async (name, file, said) => {
+            const made = await toNote(notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name, name, file, said);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'notes', path: made.path, title: made.title });
+            return null;
+          },
+          slide: async (name, file) => {
+            const made = await toDeck(slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name, name, file);
+            if ('problem' in made) return made.problem;
+            openTarget({ app: 'slides', path: made.path, title: made.title });
+            return null;
+          },
+          mail: async (name, file) => {
+            const made = await toDraft(mail.accounts[0]?.id, name, file);
+            if ('problem' in made) return made.problem;
+            openApp('mail');
+            mail.setEditing(made.draft);
+            return null;
+          },
+          paint: (name, picture) => { openApp('canvas'); void paint.createFrom(name, picture, undefined, 'Screenshot'); },
+          settings: () => openSettingsAt('voice'),
+        }} />;
       case 'media':
         return <MediaView media={media} onAsk={(prompt, catalogue) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -309,6 +335,15 @@ export function paneContentOf(w: WithRequests) {
                     onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
+                foresight={{
+                  preferences: preferences.value,
+                  onPreferences: (change) => void preferences.set(change),
+                  onOpenTarget: openTarget,
+                  onOpenDrafts: () => { openApp('mail'); mail.setView({ kind: 'drafts' }); },
+                  onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } },
+                  onChooseModel: () => openSettingsAt('foresight'),
+                  offer: preferences.loaded && !WORK_WINDOW && settings?.configured === true && mail.accounts.length > 0,
+                }}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
                 inbox={{
                   items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
@@ -346,7 +381,7 @@ export function paneContentOf(w: WithRequests) {
                       const job = jobSteps(await window.mobius.agent.history(run.conversation).catch(() => []));
                       const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
                       if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
-                      handoffs.start(result.id, `Ability from ${run.ask}`, undefined, undefined, `${ABILITY_ITEM}${run.conversation}`);
+                      handoffs.start(result.id, `Ability from ${run.ask}`, undefined, `${ABILITY_ITEM}${run.conversation}`);
                       setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),

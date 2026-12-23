@@ -194,7 +194,12 @@ pub struct Video {
 
 impl Video {
     pub fn new(workspace: impl Into<PathBuf>) -> Video {
-        Video { root: workspace.into().join(FOLDER) }
+        Video::in_folder(workspace, FOLDER)
+    }
+
+    /// The same store in another folder of the workspace: Recorder's recordings are films of this kind too.
+    pub fn in_folder(workspace: impl Into<PathBuf>, folder: &str) -> Video {
+        Video { root: workspace.into().join(folder) }
     }
 
     fn project(&self, name: &str) -> Res<PathBuf> {
@@ -379,6 +384,10 @@ impl Video {
         }
         let file = dir.join(&chosen);
         fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        if lower.ends_with(".webm") {
+            // The window's recorder leaves out how long a film is, so players could not show or move along it.
+            let _ = crate::webm::finish_in_place(&file);
+        }
         Ok(json!({ "project": project, "file": format!("{EXPORTS}/{chosen}"), "path": file.display().to_string() }))
     }
 }

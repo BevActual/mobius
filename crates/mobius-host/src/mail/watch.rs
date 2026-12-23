@@ -35,6 +35,15 @@ pub fn rest_after(failed: u32) -> Duration {
     Duration::from_secs((5 << failed.min(6)).min(300))
 }
 
+/// A connection that was held this long was a good one.
+const HELD: Duration = Duration::from_secs(60);
+
+/// How many failures in a row to count once a connection that was held for `held` is gone. A good one starts the count
+/// again, or a server that was away in the morning would be left alone for minutes when its line drops in the evening.
+pub fn failed_after(failed: u32, held: Duration) -> u32 {
+    if held >= HELD { 0 } else { failed }
+}
+
 impl Imap {
     /// Whether the server can say when mail comes.
     pub fn can_wait(&mut self) -> Res<bool> {
@@ -169,5 +178,7 @@ mod tests {
         let mut gone = open(vec![("IDLE", vec!["+ idling\r\n* BYE see you\r\n"])]);
         assert!(gone.wait_for_mail(&mut 0, WAIT, &mut || true).is_err());
         assert_eq!([rest_after(0), rest_after(1), rest_after(20)].map(|d| d.as_secs()), [5, 10, 300]);
+        // Cut off as soon as it is let in: still leave it alone longer each time. Held a while: straight back.
+        assert_eq!([failed_after(6, Duration::from_secs(2)), failed_after(6, HELD)], [6, 0]);
     }
 }

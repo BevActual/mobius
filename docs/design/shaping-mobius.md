@@ -272,7 +272,7 @@ links, then checked against this repo.
 | MCP client and MCP server | Both. Mobius's server already lets Hermes or Claude Code use its tools (`mobius-mcp/src/server.rs`) |
 | Session search (SQLite full-text) | Past-chat search |
 | SKILL.md skills | Abilities in the same open format |
-| Cron with delivery | Schedules, the morning brief and check-ins, each landing in the Inbox |
+| Cron with delivery | Schedules, the morning brief and [Foresight](foresight.md), each landing on Home |
 | Voice: speech to text, text to speech | Dictation, hold to talk, and Kokoro read aloud on this computer |
 | A desktop app showing chat and files | A whole workspace of apps |
 

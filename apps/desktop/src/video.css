@@ -156,6 +156,10 @@
 .video-overlay[data-place='tr'] { top: 5cqh; right: 5cqh; }
 .video-overlay[data-place='bl'] { bottom: 5cqh; left: 5cqh; }
 .video-overlay[data-place='br'] { bottom: 5cqh; right: 5cqh; }
+/* A face in the corner of a screen recording, and the background the picture can stand on, as the export draws them. */
+.video-overlay[data-round] { width: 25cqmin; height: 25cqmin; max-height: none; border: 0.5cqmin solid #fff; border-radius: 50%; object-fit: cover; }
+.video-stand { display: contents; }
+.video-stand[data-on] { position: absolute; inset: 0; display: block; width: min(87cqh * var(--clip), 100cqw - 13cqh); aspect-ratio: var(--clip); margin: auto; border-radius: 1.8cqh; overflow: hidden; box-shadow: 0 1.2cqh 4cqh rgb(0 0 0 / 0.4); }
 .video-overlay[hidden] { display: none; }
 
 /* The inspector's sliders and choices: a label, the slider, the value at the right. */

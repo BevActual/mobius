@@ -12,6 +12,7 @@ import { type LauncherAbout, selectionNow } from '../launcher-ask';
 import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
+import { type EmailFile, EMAIL_FILE_EVENT } from '../email-file';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
 import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
@@ -22,8 +23,8 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     launcherOpen, opener, setLauncherOpen, setSettingsOpen, openApp, browser, panesNow, splitByMobius, setPanes, views,
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
-    setAskingResearch, research, songs, photos, video, calendar, setShowEvent, turnMarks, liveMarks, app, split, panes,
-    following, setFocused, windowForward,
+    setAskingResearch, research, songs, photos, video, recorder, calendar, setShowEvent, turnMarks, liveMarks, app, split, panes,
+    following, setFocused, windowForward, setToast,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
   const [launcherAgain, setLauncherAgain] = useState(0);
@@ -119,6 +120,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
     else if (top === 'photos') openTarget({ app: 'photo', path: inner.replace(/\.edits\.json$/i, '') });
+    else if (top === 'recordings') openTarget({ app: 'recorder', name: rest[0] ?? '' });
     else if (top === 'video') openTarget({ app: 'video', project: rest[0] ?? '' });
     else if (top === 'databases') openTarget({ app: 'database', name: title });
     else if (top === 'code') { openApp('code'); void code.openProject(rest[0] ?? '', rest.slice(1).join('/') || null); }
@@ -164,6 +166,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
+    else if (target.app === 'recorder') { openApp('recorder'); recorder.openRecording(target.name || null); }
     else if (target.app === 'video') { openApp('video'); void video.open(target.project); }
     // Folders open together have one tab, named for the first: it goes back to the one last worked in.
     else if (target.app === 'code') { openApp('code'); if (code.folders.length < 2 || code.folders[0]!.name !== target.project) void code.openProject(code.lastWorkedIn(target.project)); }
@@ -175,7 +178,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
   const launcherSources = (): LauncherSources => ({
     conversations: conversation.list, notebooks: notes.notebooks, tasks: tasks.all, docFolders: docs.notebooks, deckFolders: slides.notebooks, workbooks: sheets.workbooks,
     designFolders: designs.notebooks, boardFolders: boards.notebooks, researchFolders: research.notebooks, readingFolders: reading.notebooks, databases: databases.list.map((d) => ({ name: d.name, modified: d.modified })),
-    songFolders: songs.notebooks, albums: photos.albums, videoProjects: video.projects.map((p) => p.name), codeProjects: code.projects.map((p) => ({ name: p.name, modified: (p as { modified?: number }).modified ?? 0 })),
+    songFolders: songs.notebooks, albums: photos.albums, videoProjects: video.projects.map((p) => p.name), recordings: recorder.all, codeProjects: code.projects.map((p) => ({ name: p.name, modified: (p as { modified?: number }).modified ?? 0 })),
   });
   // An app opened while the last turn's changes in it wait for Keep opens on them (once for each set of changes).
   const openedOnChanges = useRef(new Set<string>());
@@ -199,6 +202,20 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     window.addEventListener(OPEN_PDF_EVENT, on);
     return () => window.removeEventListener(OPEN_PDF_EVENT, on);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Email from Share: the file is on a new message, for the person to write and send.
+  const emailNow = useRef<(what: EmailFile) => Promise<void>>(async () => undefined);
+  emailNow.current = async ({ file, title }) => {
+    if (!file) { later.current.closeSettings(); openApp('mail'); setToast('Add a mail account here, then choose Email in Share again.'); return; }
+    const problem = await mail.composeWith(file, title);
+    later.current.closeSettings();
+    openApp('mail');
+    if (problem) setToast(problem);
+  };
+  useEffect(() => {
+    const on = (e: Event) => void emailNow.current((e as CustomEvent<EmailFile>).detail);
+    window.addEventListener(EMAIL_FILE_EVENT, on);
+    return () => window.removeEventListener(EMAIL_FILE_EVENT, on);
+  }, []);
   useEffect(() => {
     if (conversation.state.busy) return;
     const showing: Partial<Record<AppId, boolean>> = {

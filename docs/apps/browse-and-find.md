@@ -23,6 +23,11 @@ A full web browser, with Mobius able to read and work on pages for you.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
 - **Your main browser**: **Settings › Browser › Default browser** makes links from other programs open in Mobius. **Bring
   over from another browser**, under Bookmarks there, copies bookmarks and history from Chrome, Edge or Brave.
+- **Block ads and trackers** (off until you turn it on, in **Settings › Browser › Privacy**): pages load without adverts and
+  without what follows you from site to site. The shield beside the address says how many were left out; press it to
+  allow them on a site that needs them, and again to block them. What to block comes from EasyList and EasyPrivacy,
+  which Mobius fetches from their makers every few days while this is on; the matching happens on your computer. The
+  empty space an advert leaves can stay, and what a site's background worker loads is not blocked.
 - **Extensions**: add Chrome extensions, such as Bitwarden or 1Password, from the Chrome Web Store. Their buttons sit in
   the toolbar.
 - **Private tabs** (Ctrl+Shift+N, or right-click a tab) keep no history, and forget their cookies when the last one
@@ -38,11 +43,12 @@ A full web browser, with Mobius able to read and work on pages for you.
 - **Folders**: right-click a tab and choose **New folder with tab** to keep pinned tabs together, as in Arc. A folder opens and closes with a click; right-click it to rename or delete it.
 - **Zoom**: Ctrl+= and Ctrl+- zoom the page and Ctrl+0 resets it. Each site keeps its size; the address shows it, and a click resets it.
 - **Sound**: a speaker shows on a tab playing sound. Click it, or choose **Mute tab** from the tab's menu, to mute that tab.
+- **Idle tabs rest** (Windows): a page you have not looked at for two hours gives its memory back and its icon turns gray. Click the tab and it loads again, scrolled to where you were, with Back and Forward as before. Pinned and private tabs never rest, nor do pages that are playing sound, that may use your camera, microphone or notifications, or that you have typed into. Turn it off in **Settings › Browser › Rest idle tabs**.
 - **Air Traffic Control**: right-click a tab and choose **Always open <site> in <space>**, and links to that site open in that space from then on. Tabs options lists them.
 - **Peek**: Shift+click a link, or follow a link off a pinned tab's site, to see it in a card over the page. **Open as tab** keeps it; Escape closes it.
 - **Split view**: right-click a tab and choose **Open in split view** to show it beside the page you are on, or press **Ctrl+Shift+=**. Drag the divider to resize; **End split view** (or Ctrl+Shift+= again) goes back to one page.
 
-Settings: **Settings › Browser** (default browser, page zoom, spelling, cookies and other privacy choices, downloads,
+Settings: **Settings › Browser** (default browser, idle tabs, page zoom, spelling, cookies and other privacy choices, downloads,
 allowed sites, local addresses, bookmarks and history).
 
 ## Mail

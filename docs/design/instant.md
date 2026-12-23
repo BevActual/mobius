@@ -34,7 +34,8 @@ a longer wait feel short.
    outline shows gives up after 1.2 s (was 2 s).
 2. **The window up front. Built (this PR).** Every message sent while Live is on starts with the read
    `computer.front`: the program in front (when it isn't Mobius) with up to 200 of its controls, and the other
-   windows. The model's first call can be the action. Off when computer use is off; nothing when Mobius is in front.
+   windows. It also says what the person's pointer is on and what that belongs to (a picture's product name and price),
+   so "add this to my budget" works. The model's first call can be the action. Off when computer use is off; nothing when Mobius is in front.
 3. **Reflexes. Built (this PR).** A plain command said to Live (click / press / tap / select a named control,
    press Enter / Tab / Esc / arrows / Ctrl+S / Ctrl+Z, scroll up or down, type something, undo) is done on this
    computer with no model call, in roughly 0.2 to 0.4 s, when it is certain: one command (no "and", "then", "until",

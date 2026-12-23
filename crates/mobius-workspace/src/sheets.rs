@@ -385,7 +385,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "kind": { "type": "string", "enum": ["column", "line", "area"] }, "range": { "type": "string", "description": "Such as A1:C7." },
                         "title": { "type": "string" }, "at": { "type": "string", "description": "The cell its top left corner sits on, such as E2." },
                         "remove": { "type": "boolean" } }, "required": ["at"] } },
-                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
+                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number, or a date such as 2026-12-06), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
                     "items": { "type": "object", "properties": {
                         "id": { "type": "string", "description": "Leave out for a new rule." }, "range": { "type": "string", "description": "Such as B2:B20." },
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
@@ -398,6 +398,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "open": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
+}
+
+/// What a rule can compare with: a number, a day or a time.
+fn amount(value: &str) -> bool {
+    value.parse::<f64>().is_ok() || crate::when::read(value).is_some()
 }
 
 pub fn is_sheet_tool(name: &str) -> bool {
@@ -863,11 +868,11 @@ impl Sheets {
             }
             let value = want.get("value").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
             let value2 = want.get("value2").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
-            if matches!(when, "gt" | "lt" | "between") && value.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err(format!("a {when} rule needs value, a number"));
+            if matches!(when, "gt" | "lt" | "between") && value.as_deref().is_none_or(|v| !amount(v)) {
+                return Err(format!("a {when} rule needs value, a number or a date"));
             }
-            if when == "between" && value2.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err("a between rule needs value2, a number".into());
+            if when == "between" && value2.as_deref().is_none_or(|v| !amount(v)) {
+                return Err("a between rule needs value2, a number or a date".into());
             }
             if matches!(when, "eq" | "neq" | "contains") && value.is_none() {
                 return Err(format!("a {when} rule needs value"));
@@ -1021,6 +1026,25 @@ impl Sheets {
         self.store(&chosen, "Sheet 1", &[])?;
         self.set_order(&chosen, &["Sheet 1".to_owned()])?;
         Ok(json!({ "name": chosen, "sheet": "Sheet 1" }))
+    }
+
+    /// Gives a workbook another name. Its folder moves whole, so its sheets, charts, looks and comments go with it.
+    pub fn rename_workbook(&self, workbook: &str, name: &str) -> Res<Value> {
+        let order = self.sheets_of(workbook)?;
+        if name.trim().is_empty() {
+            return Err("a name is needed".into());
+        }
+        let name = file_name_for(name.trim());
+        // Names differing only in case are one folder on Windows, so they are one name here too; a workbook's own name in
+        // another case is not in its way.
+        let taken = |e: fs::DirEntry| e.file_name().to_str().is_some_and(|n| n != workbook && n.eq_ignore_ascii_case(&name));
+        if fs::read_dir(&self.root).map_err(|e| e.to_string())?.flatten().any(taken) {
+            return Err("there is already a workbook with that name".into());
+        }
+        if name != workbook {
+            fs::rename(self.root.join(workbook), self.root.join(&name)).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "name": name, "sheet": order.first() }))
     }
 
     /// An Excel file (base64) as a new workbook named after it, each of its sheets a sheet. Sheets past Sheets' own
@@ -1468,7 +1492,9 @@ impl Sheets {
                         cells.push(cell);
                     }
                 }
-                json!({ "workbook": workbook, "sheet": sheet, "sheets": got["sheets"], "cells": cells })
+                // Where a new row goes, said outright: a total was once put in row 100 of a table of 13.
+                let next = typed.iter().rposition(|row| row.as_array().into_iter().flatten().any(|v| v.as_str().is_some_and(|v| !v.is_empty()))).map_or(1, |r| r + 2);
+                json!({ "workbook": workbook, "sheet": sheet, "sheets": got["sheets"], "cells": cells, "next_empty_row": next })
             }
             "sheets.write" => {
                 let workbook = file_name_for(text("workbook").ok_or("which workbook?")?);
@@ -1521,6 +1547,9 @@ impl Sheets {
                     if let Some(said) = crate::sheet_check::after_change(&before, &self.problems(&workbook, &sheet)) {
                         out["check"] = json!(said);
                     }
+                    if let Some(said) = far_below(&changes, &after["cells"]) {
+                        out["gap"] = json!(said);
+                    }
                     // What the changed cells came to, so the agent can check its formulas.
                     let shown: serde_json::Map<String, Value> = changes.iter().map(|(r, c, _)| (cell_name(*r, *c), after["values"][*r][*c].clone())).collect();
                     out["values"] = Value::Object(shown);
@@ -1543,6 +1572,20 @@ impl Sheets {
     fn checkpoint(&self, why: &str) {
         let _ = self.checkpoints.snapshot(&self.workspace, why);
     }
+}
+
+/// What to say when a change filled a row with more than five empty rows between it and what the sheet already held: a
+/// total meant for the bottom of a table, far below it. Nothing for a sheet that was empty.
+fn far_below(changes: &[(usize, usize, String)], cells: &Value) -> Option<String> {
+    let filled = |ours: bool| {
+        cells.as_array().into_iter().flatten().enumerate().filter(move |(r, row)| {
+            row.as_array().into_iter().flatten().enumerate().any(|(c, v)| v.as_str().is_some_and(|v| !v.is_empty()) && changes.iter().any(|(cr, cc, _)| cr == r && *cc == c) == ours)
+        })
+    };
+    let top = filled(true).map(|(r, _)| r).next()?;
+    let above = filled(false).map(|(r, _)| r).last()?;
+    let empty = top.checked_sub(above + 1)?;
+    (empty > 5).then(|| format!("row {} is {empty} empty rows below the last filled row, {}; if it belongs to that table, write it in row {} and clear it here, now", top + 1, above + 1, above + 2))
 }
 
 #[cfg(test)]
@@ -1934,6 +1977,25 @@ mod tests {
     }
 
     #[test]
+    fn a_workbook_takes_another_name_with_all_that_is_in_it() {
+        let (_d, s) = store();
+        s.create_workbook("Workbook").unwrap();
+        s.create_workbook("Trip").unwrap();
+        s.set_cells("Workbook", "Sheet 1", &[(0, 1, "Cost".into()), (1, 0, "Hotel".into()), (1, 1, "320".into())], None).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Workbook", "sheet": "Sheet 1", "charts": [{ "range": "A1:B2", "at": "D2" }] })).unwrap();
+        assert!(s.rename_workbook("Workbook", "trip").unwrap_err().contains("already"));
+        assert!(s.rename_workbook("Workbook", "  ").is_err());
+        assert!(s.rename_workbook("Nope", "Other").is_err());
+        assert!(s.rename_workbook("../x", "Other").is_err());
+        assert_eq!(s.rename_workbook("Workbook", "Lisbon costs").unwrap(), json!({ "name": "Lisbon costs", "sheet": "Sheet 1" }));
+        let read = s.read("Lisbon costs", "Sheet 1").unwrap();
+        assert_eq!(read["cells"][1][1], "320");
+        assert_eq!(read["charts"].as_array().unwrap().len(), 1);
+        assert!(s.read("Workbook", "Sheet 1").is_err());
+        assert_eq!(s.rename_workbook("Lisbon costs", "Lisbon Costs").unwrap()["name"], "Lisbon Costs");
+    }
+
+    #[test]
     fn the_agent_reads_values_with_their_formulas_and_writes_cells() {
         let (_d, s) = store();
         let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Hotel", "B1": "320", "A2": "Nights", "B2": "2", "B3": "=B1*B2" } })).unwrap()).unwrap();
@@ -1970,6 +2032,19 @@ mod tests {
         s.set_cells("Trip", "Sheet 1", &[cell(2, 0, "=Rate")], None).unwrap();
         s.change_names("Trip", "Sheet 1", &[json!({ "name": "Rate", "range": "A1" })]).unwrap();
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["values"][2][0], "8");
+    }
+
+    #[test]
+    fn a_row_far_below_the_table_is_told_so() {
+        let (_d, s) = store();
+        let run = |tool: &str, args: Value| -> Value { serde_json::from_str(&s.run(tool, &args).unwrap()).unwrap() };
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A1": "Item", "B1": "Cost", "A2": "Pens", "B2": "4" } })).get("gap").is_none());
+        assert_eq!(run("sheets.read", json!({ "workbook": "Costs" }))["next_empty_row"], 3);
+        let far = run("sheets.write", json!({ "workbook": "Costs", "cells": { "A100": "Total", "B100": "=SUM(B2:B2)" } }));
+        assert!(far["gap"].as_str().unwrap().starts_with("row 100 is 97 empty rows below the last filled row, 2"), "{far}");
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A100": "", "B100": "", "A3": "Total", "B3": "=SUM(B2:B2)" } })).get("gap").is_none());
+        // A second table with a little room above it is as it should be.
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A6": "People" } })).get("gap").is_none());
     }
 
     #[test]

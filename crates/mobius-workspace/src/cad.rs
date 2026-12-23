@@ -218,6 +218,72 @@ pub fn read_mesh_file(name: &str, bytes: &[u8]) -> Result<(Vec<f64>, Vec<u64>), 
     Ok((corners, tris))
 }
 
+/// A solid a STEP file holds: its name there, its box in the file's own place, and its triangles as a closed solid (or
+/// why it has none).
+pub struct StepSolid { pub name: String, pub min: [f64; 3], pub max: [f64; 3], pub volume: f64, mesh: Result<Manifold, String> }
+
+/// A STEP file's solids, meshed. The last few files stay read: a part is built again with every change to it, and
+/// reading a machine of a few hundred solids takes seconds.
+pub fn step_solids(bytes: &[u8]) -> Result<std::sync::Arc<Vec<StepSolid>>, String> {
+    use std::hash::{Hash, Hasher};
+    type Read = (u64, usize, std::sync::Arc<Vec<StepSolid>>);
+    static READ: std::sync::Mutex<Vec<Read>> = std::sync::Mutex::new(Vec::new());
+    const KEPT: usize = 6;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    let key = h.finish();
+    let read = || READ.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, _, s)) = read().iter().find(|(k, n, _)| *k == key && *n == bytes.len()) { return Ok(s.clone()) }
+    let k = mobius_occt::kernel()?;
+    let mut out = Vec::new();
+    let mut triangles_so_far = 0;
+    for (s, name) in step_file(k, bytes)? {
+        let (min, max) = s.bounds()?;
+        let size = (0..3).map(|i| max[i] - min[i]).fold(0.0, f64::max);
+        let (positions, triangles, _) = s.mesh((size / 2000.0).clamp(0.004, 0.1))?;
+        triangles_so_far += triangles.len() / 3;
+        if triangles_so_far > MAX_MESH_TRIANGLES { return Err("the file has too much detail (2 million triangles at most)".into()) }
+        let (corners, tris) = welded(&positions, &triangles);
+        let tris: Vec<u64> = tris.chunks(3).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).flatten().copied().collect();
+        let mesh = Manifold::from_mesh_f64(&corners, 3, &tris).map_err(|_| "it is not a closed solid in the file".to_owned());
+        out.push(StepSolid { name, min, max, volume: s.volume()?, mesh });
+    }
+    let out = std::sync::Arc::new(out);
+    let mut all = read();
+    if all.len() >= KEPT { all.remove(0); }
+    all.push((key, bytes.len(), out.clone()));
+    Ok(out)
+}
+
+/// A STEP file's exact solids with their names.
+fn step_file<'k>(k: &'k mobius_occt::Kernel, bytes: &[u8]) -> Result<Vec<(mobius_occt::Solid<'k>, String)>, String> {
+    if bytes.len() > MAX_MESH_BYTES { return Err("the file is too big (64 MB at most)".into()) }
+    if !bytes.windows(12).take(4096).any(|w| w == b"ISO-10303-21") { return Err("the file is not a STEP file".into()) }
+    let solids = k.step_from(bytes)?.solids()?;
+    if solids.is_empty() { return Err("the file has surfaces but no solid in it".into()) }
+    Ok(solids)
+}
+
+/// The `solid` a STEP shape names (counted from 0), or none: every solid in the file.
+fn step_which(v: &Value, count: usize) -> Result<std::ops::Range<usize>, String> {
+    match v.get("solid").and_then(Value::as_u64) {
+        None => Ok(0..count),
+        Some(i) if (i as usize) < count => Ok(i as usize..i as usize + 1),
+        Some(i) => Err(format!("its file has no solid number {i} (it has {count})")),
+    }
+}
+/// A STEP file's solids for the window, before it makes shapes or components of them.
+pub fn step_json(bytes: &[u8]) -> Result<Value, String> {
+    let solids = step_solids(bytes)?;
+    Ok(json!({ "ok": true, "solids": solids.iter().map(|s| json!({ "name": s.name, "min": s.min, "max": s.max, "volume": s.volume, "problem": s.mesh.as_ref().err() })).collect::<Vec<_>>() }))
+}
+fn step_bytes(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    let file = v.get("file").and_then(Value::as_str).ok_or("it names no file")?;
+    load(file).ok_or_else(|| "its file is not in the part’s files".into())
+}
+/// How far to move a brought-in shape so it stands on the floor, centred.
+fn to_floor(lo: [f64; 3], hi: [f64; 3]) -> [f64; 3] { [-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2]] }
+
 /// A gear shape's numbers: `teeth`, `m` (its module), `h`, `slant` in degrees (`double`: a herringbone), `inside` for a
 /// ring gear with its rim's radius in `r`, `pressure` and `play`.
 struct Teeth { gear: crate::cad_gear::Gear, h: f64, slant: f64, double: bool, inside: bool, rim: f64 }
@@ -313,7 +379,17 @@ fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, 
             let k = num(v, "scale").unwrap_or(1.0).clamp(0.001, 1000.0);
             let m = if (k - 1.0).abs() > 1e-9 { m.scale(k, k, k) } else { m };
             let (lo, hi) = m.bounding_box().map_or(([0.0; 3], [0.0; 3]), |b| (b.min(), b.max()));
-            m.translate(-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2])
+            let [x, y, z] = to_floor(lo, hi);
+            m.translate(x, y, z)
+        }
+        "step" => {
+            let all = step_solids(&step_bytes(v, load)?)?;
+            let chosen = &all[step_which(v, all.len())?];
+            let mut solids = Vec::new();
+            for s in chosen { solids.push(s.mesh.clone()?) }
+            let (lo, hi) = chosen.iter().fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), s| ([0, 1, 2].map(|i| lo[i].min(s.min[i])), [0, 1, 2].map(|i| hi[i].max(s.max[i]))));
+            let [x, y, z] = to_floor(lo, hi);
+            Manifold::batch_union(&solids).translate(x, y, z)
         }
         k if is_finish(k) => return Err(mobius_occt::MISSING.into()),
         "" => return Err("it has no kind".into()),
@@ -448,7 +524,7 @@ fn build_value(part: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>, section: Op
         let shapes = &groups[0].1;
         // Rounding, bevelling and hollowing are the exact kernel's: with any of them, the part is made there and meshed.
         if finished(shapes) && let Ok(k) = mobius_occt::kernel() {
-            let whole = built_exact(k, shapes)?;
+            let whole = built_exact(&Exact::new(k, load), shapes)?;
             let Some(s) = section else { return Ok(whole) };
             let (cut, problems) = (as_manifold(&whole).map(|m| s.cut(&m)), whole.problems.clone());
             return match cut { Some(m) => meshed(&m, problems), None => Ok(whole) };
@@ -466,7 +542,7 @@ fn build_value(part: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>, section: Op
             Some(m) => m.clone(),
             None => {
                 let (body, problems) = match finished(shapes).then(mobius_occt::kernel) {
-                    Some(Ok(k)) => { let b = built_exact(k, shapes)?; (as_manifold(&b).unwrap_or_else(Manifold::empty), b.problems) }
+                    Some(Ok(k)) => { let b = built_exact(&Exact::new(k, load), shapes)?; (as_manifold(&b).unwrap_or_else(Manifold::empty), b.problems) }
                     _ => body_of(shapes, load),
                 };
                 all.problems.extend(problems);
@@ -602,8 +678,27 @@ pub fn part_starter(_title: &str) -> String {
 
 // ---- Exact solids: the same part built on Open CASCADE (mobius-occt), for STEP. ----
 
+/// The kernel and the part's files, for one build: each STEP file is read once however many shapes come from it.
+struct Exact<'k, 'a> {
+    k: &'k mobius_occt::Kernel,
+    load: &'a dyn Fn(&str) -> Option<Vec<u8>>,
+    files: std::cell::RefCell<std::collections::HashMap<String, StepRead<'k>>>,
+}
+type StepRead<'k> = std::rc::Rc<Vec<(mobius_occt::Solid<'k>, String)>>;
+impl<'k, 'a> Exact<'k, 'a> {
+    fn new(k: &'k mobius_occt::Kernel, load: &'a dyn Fn(&str) -> Option<Vec<u8>>) -> Self { Exact { k, load, files: Default::default() } }
+    fn file(&self, v: &Value) -> Result<StepRead<'k>, String> {
+        let name = v.get("file").and_then(Value::as_str).unwrap_or("").to_owned();
+        if let Some(f) = self.files.borrow().get(&name) { return Ok(f.clone()) }
+        let read = std::rc::Rc::new(step_file(self.k, &step_bytes(v, self.load)?)?);
+        self.files.borrow_mut().insert(name, read.clone());
+        Ok(read)
+    }
+}
+
 /// One shape as an exact solid, placed and turned as `solid` places it. Brought-in meshes have no exact form.
-fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid<'k>, String> {
+fn exact<'k>(e: &Exact<'k, '_>, v: &Value) -> Result<mobius_occt::Solid<'k>, String> {
+    let k = e.k;
     let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
     let s = match kind {
         "box" => {
@@ -643,6 +738,14 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
             if g.slant != 0.0 { return Err("slanted teeth have no exact form yet, so it is left out of STEP, drawings, rounding, bevels and hollowing".into()) }
             let teeth = k.prism(&g.gear.outline(g.inside), &[], g.h)?;
             if g.inside { k.cylinder(g.rim, g.rim, g.h)?.cut(&teeth)? } else { teeth }
+        }
+        "step" => {
+            let all = e.file(v)?;
+            let chosen: Vec<(&mobius_occt::Solid<'k>, &str)> = all[step_which(v, all.len())?].iter().map(|(s, n)| (s, n.as_str())).collect();
+            let s = k.together(&chosen)?;
+            let (lo, hi) = s.bounds()?;
+            let [x, y, z] = to_floor(lo, hi);
+            s.moved(x, y, z)?
         }
         "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP, rounding, bevels and hollowing".into()),
         "" => return Err("it has no kind".into()),
@@ -728,8 +831,8 @@ fn finish<'k>(body: &mobius_occt::Solid<'k>, v: &Value) -> Result<mobius_occt::S
 }
 
 /// Shapes made on the exact kernel and meshed for the view, printing and export.
-fn built_exact(k: &mobius_occt::Kernel, shapes: &[&Value]) -> Result<Built, String> {
-    let (body, problems) = exact_shapes(k, shapes)?;
+fn built_exact(e: &Exact<'_, '_>, shapes: &[&Value]) -> Result<Built, String> {
+    let (body, problems) = exact_shapes(e, shapes)?;
     let body = body.ok_or_else(|| nothing(&problems))?;
     let (lo, hi) = body.bounds()?;
     let size = (0..3).map(|i| hi[i] - lo[i]).fold(1.0, f64::max);
@@ -743,14 +846,15 @@ fn nothing(problems: &[(String, String)]) -> String {
 }
 
 /// The part as exact solids (true circles, true roundings), and the shapes left out with why. An assembly's components
-/// are made each on its own, then joined into one.
-pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
+/// are made each on its own and stay solids of their own, named as they are in the part.
+pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
-    let mut all: Option<mobius_occt::Solid<'k>> = None;
+    let e = Exact::new(k, load);
+    let mut all: Vec<(mobius_occt::Solid<'k>, String)> = Vec::new();
     let mut problems: Vec<(String, String)> = Vec::new();
     for (c, shapes) in grouped(&part)? {
         if shapes.is_empty() || c.is_some_and(hidden) { continue }
-        let (body, left_out) = exact_shapes(k, &shapes)?;
+        let (body, left_out) = exact_shapes(&e, &shapes)?;
         for p in left_out { if !problems.contains(&p) { problems.push(p) } }
         let Some(mut body) = body else { continue };
         if let Some(c) = c {
@@ -759,15 +863,19 @@ pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_
             if rx != 0.0 || ry != 0.0 || rz != 0.0 { body = body.turned(rx, ry, rz)? }
             if x != 0.0 || y != 0.0 || z != 0.0 { body = body.moved(x, y, z)? }
         }
-        all = Some(match all { Some(a) => a.join(&body)?, None => body });
+        all.push((body, c.and_then(|c| c.get("name")).and_then(Value::as_str).unwrap_or("").to_owned()));
     }
-    let body = all.ok_or_else(|| nothing(&problems))?;
+    let body = match all.len() {
+        0 => return Err(nothing(&problems)),
+        1 if all[0].1.is_empty() => all.remove(0).0,
+        _ => k.together(&all.iter().map(|(s, n)| (s, n.as_str())).collect::<Vec<_>>())?,
+    };
     Ok((body, problems))
 }
 
 /// Shapes as one exact solid (none when nothing adds), and the ones left out with why.
 #[allow(clippy::type_complexity)]
-fn exact_shapes<'k>(k: &'k mobius_occt::Kernel, shapes: &[&Value]) -> Result<(Option<mobius_occt::Solid<'k>>, Vec<(String, String)>), String> {
+fn exact_shapes<'k>(e: &Exact<'k, '_>, shapes: &[&Value]) -> Result<(Option<mobius_occt::Solid<'k>>, Vec<(String, String)>), String> {
     let mut body: Option<mobius_occt::Solid<'k>> = None;
     let mut problems = Vec::new();
     for shape in shapes {
@@ -782,7 +890,7 @@ fn exact_shapes<'k>(k: &'k mobius_occt::Kernel, shapes: &[&Value]) -> Result<(Op
             continue;
         }
         let op = shape.get("op").and_then(Value::as_str).unwrap_or("add");
-        let made = exact(k, shape).and_then(|m| exact_copies(shape, m)).and_then(|m| match (&body, op) {
+        let made = exact(e, shape).and_then(|m| exact_copies(shape, m)).and_then(|m| match (&body, op) {
             (None, "cut" | "keep") => Ok(None),
             (None, _) => Ok(Some(m)),
             (Some(b), "cut") => b.cut(&m).map(Some),
@@ -828,9 +936,9 @@ fn drop_covered(lines: Vec<(bool, Vec<[f64; 2]>)>, near: f64) -> Vec<(bool, Vec<
 
 /// The part drawn from the front, top, right and above a corner, on CAD's exact kernel: each view's lines (seen, or
 /// hidden behind the part) in mm on the page, with its box; the part's size; and the shapes left out.
-pub fn drawing(text: &str) -> Result<Value, String> {
+pub fn drawing(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Value, String> {
     let k = mobius_occt::kernel()?;
-    let (body, problems) = exact_part(k, text)?;
+    let (body, problems) = exact_part(k, text, load)?;
     let (lo, hi) = body.bounds()?;
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
     let tolerance = (size.iter().fold(1.0, |a: f64, &b| a.max(b)) / 2000.0).clamp(0.002, 0.1);
@@ -847,10 +955,62 @@ pub fn drawing(text: &str) -> Result<Value, String> {
     Ok(json!({ "views": views, "size": size.map(r4), "problems": problems.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>() }))
 }
 
+/// The stress check a part's file sets up in `stress`: `material` {`e`, `nu`, `yields`}, `held` and `loads` [{`at`,
+/// `way`, `force`}], and in an assembly `of`, the component checked (one solid at a time; the first when left out).
+fn stressed(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<(mobius_stress::Answer, mobius_stress::Material), String> {
+    use mobius_stress::{BRICKS, Body, Material, Place};
+    let mut part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let setup = part.get("stress").cloned().ok_or("the part has no stress check set up")?;
+    only_one(&mut part, &setup);
+    let built = build_value(&part, load, None)?;
+    let three = |v: &Value, key: &str| -> [f64; 3] { triple(v, key, [0.0; 3], -1e9, 1e9) };
+    let places = |key: &str| -> Vec<Place> { setup.get(key).and_then(Value::as_array).map(|a| a.iter().take(50).map(|v| Place { at: three(v, "at"), way: three(v, "way"), force: three(v, "force") }).collect()).unwrap_or_default() };
+    let number = |key: &str, lo: f64, hi: f64| setup.get("material").and_then(|m| num(m, key)).filter(|v| *v >= lo && *v <= hi).ok_or_else(|| format!("the stress check’s material has no {key} that makes sense"));
+    let m = Material { e: number("e", 0.1, 2e6)?, nu: number("nu", 0.0, 0.49)?, yields: number("yields", 0.01, 1e5)? };
+    let body = Body { positions: &built.positions, triangles: &built.triangles, volume: built.volume, min: built.min, max: built.max };
+    Ok((mobius_stress::check(&body, m, &places("held"), &places("loads"), BRICKS)?, m))
+}
+/// The stress check for the window: the surface with each corner's stress (MPa) and move (mm), and what it comes to.
+pub fn stress_json(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Value, String> {
+    let (a, m) = stressed(text, load)?;
+    let tris: Vec<u8> = a.triangles.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let floats = |v: &[f32]| crate::photos::base64_encode(&le_bytes(v));
+    Ok(json!({ "ok": true, "positions": floats(&a.positions), "triangles": crate::photos::base64_encode(&tris), "stress": floats(&a.stress), "moved": floats(&a.moved),
+        "most": a.most, "mostAt": a.most_at, "furthest": a.furthest, "safety": m.yields / a.most.max(1e-12) }))
+}
+/// The same in a few numbers, for Mobius's own check of a part; nothing when none is set up.
+pub fn stress_words(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option<Value> {
+    serde_json::from_str::<Value>(text).ok()?.get("stress")?;
+    Some(match stressed(text, load) {
+        Ok((a, m)) => json!({ "highest_mpa": (a.most * 100.0).round() / 100.0, "at": a.most_at.map(|v| (v * 10.0).round() / 10.0), "yields_at_mpa": m.yields, "times_to_spare": (m.yields / a.most.max(1e-12) * 100.0).round() / 100.0, "moves_mm": (a.furthest * 1e4).round() / 1e4 }),
+        Err(why) => json!({ "problem": why }),
+    })
+}
+
+/// The one solid a part's shapes make, whole, whatever component is chosen to be worked on having been picked already.
+pub(crate) fn whole(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, String> {
+    let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    as_manifold(&build_value(&part, load, None)?).ok_or_else(|| "the part has gaps in its surface, so it can’t be cut out".into())
+}
+/// In an assembly, only the component `setup` names in `of` (the first when left out) is worked on; the rest is hidden.
+fn only_one(part: &mut Value, setup: &Value) {
+    let Some(components) = part.get_mut("components").and_then(Value::as_array_mut) else { return };
+    let id = |c: &Value| c.get("id").and_then(Value::as_str).map(str::to_owned);
+    let of = setup.get("of").and_then(Value::as_str).map(str::to_owned).filter(|of| components.iter().any(|c| id(c).as_ref() == Some(of))).or_else(|| components.first().and_then(id));
+    for c in components { c["hidden"] = json!(id(c) != of); }
+}
+/// The toolpaths a part's file sets up in `mill` (cad_mill.rs).
+pub fn mill(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<crate::cad_mill::Job, String> {
+    let mut part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let setup = part.get("mill").cloned().ok_or("the part has no toolpaths set up: `mill` in its file")?;
+    only_one(&mut part, &setup);
+    crate::cad_mill::plan(whole(&part.to_string(), load)?, &setup)
+}
+
 /// The part as a STEP file (millimetres), for other CAD programs, on CAD's exact kernel.
-pub fn step(text: &str) -> Result<Vec<u8>, String> {
+pub fn step(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let k = mobius_occt::kernel()?;
-    let (body, _) = exact_part(k, text)?;
+    let (body, _) = exact_part(k, text, load)?;
     body.step()
 }
 
@@ -861,7 +1021,7 @@ mod tests {
     fn exact_parts_match_the_mesh_kernel_and_write_step() {
         let Ok(k) = mobius_occt::kernel() else { return };
         let holed = r#"{"version":1,"shapes":[{"id":"s1","kind":"box","size":[60,40,5]},{"id":"s2","kind":"cylinder","r":3,"h":5,"at":[-22,-12,0],"op":"cut","repeat":{"count":2,"step":[44,0,0]},"mirror":["y"]}]}"#;
-        let (body, problems) = super::exact_part(k, holed).unwrap_or_else(|e| unreachable!("{e}"));
+        let (body, problems) = super::exact_part(k, holed, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
         assert!(problems.is_empty());
         let exact = body.volume().unwrap_or_default();
         assert!((exact - (60.0 * 40.0 * 5.0 - 4.0 * std::f64::consts::PI * 9.0 * 5.0)).abs() < 0.01, "{exact}");
@@ -869,11 +1029,11 @@ mod tests {
         assert!((exact - meshed).abs() / exact < 0.002, "{exact} vs {meshed}");
         // Rounded, turned and placed as the mesh kernel does it.
         let round = r#"{"shapes":[{"kind":"box","size":[20,20,20],"round":3,"at":[5,0,0],"turn":[0,0,45]},{"kind":"sphere","r":4,"at":[5,0,20]},{"kind":"mesh","id":"m","file":"x"}]}"#;
-        let (b, problems) = super::exact_part(k, round).unwrap_or_else(|e| unreachable!("{e}"));
+        let (b, problems) = super::exact_part(k, round, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
         assert_eq!(problems.len(), 1);
         let (lo, hi) = b.bounds().unwrap_or_default();
         assert!((lo[2]).abs() < 1e-3 && (hi[2] - 28.0).abs() < 1e-3, "{lo:?} {hi:?}");
-        let step = super::step(holed).unwrap_or_default();
+        let step = super::step(holed, &|_| None).unwrap_or_default();
         assert!(step.starts_with(b"ISO-10303-21"));
     }
 
@@ -885,8 +1045,8 @@ mod tests {
     #[test]
     fn a_drawing_has_four_views_of_the_part() {
         let plate = r#"{"shapes":[{"kind":"box","size":[40,30,5]},{"kind":"cylinder","r":4,"h":5,"op":"cut"}]}"#;
-        let Ok(_) = mobius_occt::kernel() else { assert_eq!(drawing(plate).err().as_deref(), Some(mobius_occt::MISSING)); return };
-        let d = drawing(plate).unwrap_or_else(|e| unreachable!("{e}"));
+        let Ok(_) = mobius_occt::kernel() else { assert_eq!(drawing(plate, &|_| None).err().as_deref(), Some(mobius_occt::MISSING)); return };
+        let d = drawing(plate, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
         assert_eq!(d["size"], json!([40.0, 30.0, 5.0]));
         assert_eq!(d["views"]["front"]["min"], json!([-20.0, 0.0]));
         assert_eq!(d["views"]["front"]["max"], json!([20.0, 5.0]));
@@ -909,7 +1069,7 @@ mod tests {
             return;
         };
         let walls = 24000.0 - 36.0 * 26.0 * 18.0;
-        let (hollow, problems) = exact_part(k, r#"{"shapes":[{"kind":"box","size":[40,30,20]},{"kind":"shell","t":2}]}"#).unwrap_or_else(|e| unreachable!("{e}"));
+        let (hollow, problems) = exact_part(k, r#"{"shapes":[{"kind":"box","size":[40,30,20]},{"kind":"shell","t":2}]}"#, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
         assert!(problems.is_empty());
         assert!((hollow.volume().unwrap_or_default() - walls).abs() < 1e-6);
         let b = build(tray).unwrap_or_else(|e| unreachable!("{e}"));
@@ -927,7 +1087,7 @@ mod tests {
         // Said plainly when it cannot be done.
         let b = build(r#"{"shapes":[{"id":"r","kind":"fillet","r":1},{"id":"s1","kind":"sphere"},{"id":"f","kind":"fillet","edges":"upright"},{"id":"g","kind":"shell","open":"sideways"}]}"#).unwrap_or_else(|e| unreachable!("{e}"));
         assert_eq!(b.problems.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["r", "f", "g"]);
-        assert!(step(tray).is_ok_and(|s| s.starts_with(b"ISO-10303-21")));
+        assert!(step(tray, &|_| None).is_ok_and(|s| s.starts_with(b"ISO-10303-21")));
     }
 
     /// An outline's arcs, drawn either way round, in both kernels: a square with a half circle out of one side.
@@ -944,10 +1104,10 @@ mod tests {
         assert!((v - 4.0 / 3.0 * PI * 125.0).abs() / v < 0.01, "{v}");
         let Ok(k) = mobius_occt::kernel() else { return };
         for t in [ccw, cw] {
-            let (b, _) = exact_part(k, t).unwrap_or_else(|e| unreachable!("{e}"));
+            let (b, _) = exact_part(k, t, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
             assert!((b.volume().unwrap_or_default() - want).abs() < 1e-6);
         }
-        let (b, _) = exact_part(k, ball).unwrap_or_else(|e| unreachable!("{e}"));
+        let (b, _) = exact_part(k, ball, &|_| None).unwrap_or_else(|e| unreachable!("{e}"));
         assert!((b.volume().unwrap_or_default() - 4.0 / 3.0 * PI * 125.0).abs() < 1e-3);
     }
 
@@ -964,6 +1124,54 @@ mod tests {
         let joined = r#"{"version":1,"shapes":[{"id":"s1","kind":"box","size":[20,20,20]},{"id":"s2","kind":"sphere","r":8,"at":[0,0,14]}]}"#;
         let v = volume(joined);
         assert!(v > 8000.0 && v < 8000.0 + 4.0 / 3.0 * PI * 512.0, "{v}");
+    }
+
+    /// A machine written as STEP comes back as its solids, named and where they were; one of them alone stands on the
+    /// floor, can be cut, and goes out exact again.
+    #[test]
+    fn step_files_come_back_in_as_solids() {
+        let machine = r#"{"components":[{"id":"c1","name":"Plate"},{"id":"c2","name":"Pin","at":[10,0,5]}],"shapes":[{"kind":"box","size":[40,40,5],"in":"c1"},{"kind":"cylinder","r":3,"h":20,"in":"c2"}]}"#;
+        let alone = r#"{"shapes":[{"id":"s1","kind":"step","file":"f"}]}"#;
+        let Ok(k) = mobius_occt::kernel() else {
+            let b = build_with(alone, &|_| Some(b"ISO-10303-21;".to_vec())).unwrap();
+            assert_eq!(b.problems, [("s1".to_owned(), mobius_occt::MISSING.to_owned())]);
+            return;
+        };
+        let file = step(machine, &|_| None).unwrap();
+        let solids = step_solids(&file).unwrap();
+        assert_eq!(solids.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Plate", "Pin"]);
+        assert!((solids[1].min[0] - 7.0).abs() < 1e-3 && (solids[1].max[2] - 25.0).abs() < 1e-3);
+        let load = |f: &str| (f == "f").then(|| file.clone());
+        let whole = build_with(alone, &load).unwrap();
+        assert!(whole.problems.is_empty(), "{:?}", whole.problems);
+        assert!((whole.volume - 8000.0 - PI * 180.0).abs() < 5.0 && whole.max[2] > 24.99, "{}", whole.volume);
+        let cut = r#"{"shapes":[{"kind":"step","file":"f","solid":1,"at":[0,0,2]},{"kind":"box","size":[10,10,5],"at":[0,0,2],"op":"cut"}]}"#;
+        let b = build_with(cut, &load).unwrap();
+        assert!((b.volume - PI * 9.0 * 15.0).abs() < 2.0 && (b.min[2] - 7.0).abs() < 1e-3 && b.max[0] < 3.01, "{} {:?}", b.volume, b.min);
+        let (exact, _) = exact_part(k, cut, &load).unwrap();
+        assert!((exact.volume().unwrap() - PI * 9.0 * 15.0).abs() < 1e-6);
+        for (shape, why) in [(r#""file":"f","solid":2"#, "no solid number 2"), (r#""file":"g""#, "not in the part"), (r#""solid":0"#, "names no file")] {
+            let b = build_with(&format!(r#"{{"shapes":[{{"kind":"step",{shape}}}]}}"#), &load).unwrap();
+            assert!(b.problems[0].1.contains(why), "{:?}", b.problems);
+        }
+        assert!(step_solids(b"solid of another kind").is_err());
+    }
+
+    /// The set-up in the file is what is checked: a plate with a hole pulled gathers about three times the stress beside
+    /// it (Kirsch), in an assembly only the component named.
+    #[test]
+    fn a_stress_check_set_up_in_the_file() {
+        let shapes = r#"{"kind":"box","size":[100,50,4],"in":"a"},{"kind":"cylinder","r":5,"h":4,"op":"cut","sides":64,"in":"a"},{"kind":"box","size":[9,9,9],"at":[0,0,4],"in":"b"}"#;
+        let setup = r#""material":{"e":210000,"nu":0.3,"yields":235},"held":[{"at":[-50,0,2],"way":[-1,0,0]}],"loads":[{"at":[50,0,2],"way":[1,0,0],"force":[2000,0,0]}]"#;
+        let machine = format!(r#"{{"components":[{{"id":"b"}},{{"id":"a"}}],"stress":{{"of":"a",{setup}}},"shapes":[{shapes}]}}"#);
+        let said = stress_words(&machine, &|_| None).unwrap();
+        let most = said["highest_mpa"].as_f64().unwrap_or(0.0);
+        assert!(most > 26.0 && most < 34.0, "{said}");
+        assert!(said["at"][0].as_f64().unwrap().abs() < 2.5 && said["at"][1].as_f64().unwrap().abs() < 6.0, "{said}");
+        let all = stress_json(&machine, &|_| None).unwrap();
+        assert!((all["safety"].as_f64().unwrap() - 235.0 / most).abs() < 0.1);
+        assert_eq!(stress_words(r#"{"shapes":[]}"#, &|_| None), None);
+        assert!(stress_words(r#"{"shapes":[{"kind":"box"}],"stress":{}}"#, &|_| None).unwrap()["problem"].as_str().unwrap().contains("material"));
     }
 
     /// Components are solids of their own: a cut in one takes nothing from another, a copy stands where it is put, and
@@ -1099,7 +1307,7 @@ mod tests {
         let out = build(&part.replace(r#""down":true,"#, "")).expect("built");
         assert!((out.volume - 24000.0).abs() < 1e-6, "{}", out.volume);
         let Ok(k) = mobius_occt::kernel() else { return };
-        let (solid, problems) = exact_part(k, part).expect("exact");
+        let (solid, problems) = exact_part(k, part, &|_| None).expect("exact");
         assert!(problems.is_empty());
         assert!((solid.volume().expect("volume") - 23800.0).abs() < 1e-3);
     }
