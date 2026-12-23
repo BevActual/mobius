@@ -5,6 +5,7 @@
 pub mod batch;
 pub mod cad;
 pub mod cad_gear;
+pub mod cad_mill;
 pub mod calendar;
 pub mod checkpoints;
 pub mod comments;

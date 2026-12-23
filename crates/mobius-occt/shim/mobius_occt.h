@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 /* Bumped when a call changes; Mobius checks it before using any other. */
-#define MOBIUS_OCCT_ABI 1
+#define MOBIUS_OCCT_ABI 2
 
 typedef struct occt_shape occt_shape;
 
@@ -76,6 +76,15 @@ MOBIUS_OCCT_API int occt_counts(const occt_shape *s, int *faces, int *edges);
 /* Bounds: min x y z, then max x y z. */
 MOBIUS_OCCT_API int occt_bounds(const occt_shape *s, double *out6);
 
+/* A shape made of several solids, each kept as it is (not joined), with a name each (UTF-8; null or empty for none). */
+MOBIUS_OCCT_API occt_shape *occt_together(const occt_shape *const *all, const char *const *names, int n);
+/* The solids in a shape: how many, each one by its number from 0, and its name ("" when it has none; kept until the
+   shape is freed). */
+MOBIUS_OCCT_API int occt_solids(const occt_shape *s);
+MOBIUS_OCCT_API occt_shape *occt_solid(const occt_shape *s, int i);
+MOBIUS_OCCT_API const char *occt_solid_name(const occt_shape *s, int i);
+
+/* STEP, in millimetres whatever unit the file is in. The solids keep their names both ways. */
 MOBIUS_OCCT_API int occt_write_step(const occt_shape *s, const char *path);
 MOBIUS_OCCT_API occt_shape *occt_read_step(const char *path);
 

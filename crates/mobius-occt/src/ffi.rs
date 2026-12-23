@@ -6,7 +6,7 @@ use std::ffi::{CStr, CString, c_char, c_double, c_int, c_uint, c_void};
 use std::path::Path;
 
 /// The shim's version of these calls; it must match `MOBIUS_OCCT_ABI`.
-pub const ABI: c_int = 1;
+pub const ABI: c_int = 2;
 
 #[repr(C)]
 pub struct RawMesh {
@@ -48,6 +48,10 @@ pub struct Calls {
     valid: unsafe extern "C" fn(S) -> c_int,
     counts: unsafe extern "C" fn(S, *mut c_int, *mut c_int) -> c_int,
     bounds: unsafe extern "C" fn(S, *mut c_double) -> c_int,
+    together: unsafe extern "C" fn(*const S, *const *const c_char, c_int) -> S,
+    solids: unsafe extern "C" fn(S) -> c_int,
+    solid: unsafe extern "C" fn(S, c_int) -> S,
+    solid_name: unsafe extern "C" fn(S, c_int) -> *const c_char,
     write_step: unsafe extern "C" fn(S, *const c_char) -> c_int,
     read_step: unsafe extern "C" fn(*const c_char) -> S,
     mesh_of: unsafe extern "C" fn(S, c_double, *mut RawMesh) -> c_int,
@@ -89,7 +93,8 @@ impl Calls {
             error: get!("occt_error"), boxed: get!("occt_box"), cylinder: get!("occt_cylinder"), sphere: get!("occt_sphere"),
             torus: get!("occt_torus"), prism: get!("occt_prism"), revolve: get!("occt_revolve"), transformed: get!("occt_transformed"),
             boolean: get!("occt_boolean"), fillet: get!("occt_fillet"), shell: get!("occt_shell"), chamfer: get!("occt_chamfer"), edges: get!("occt_edges"), faces: get!("occt_faces"), volume: get!("occt_volume"),
-            valid: get!("occt_valid"), counts: get!("occt_counts"), bounds: get!("occt_bounds"), write_step: get!("occt_write_step"),
+            valid: get!("occt_valid"), counts: get!("occt_counts"), bounds: get!("occt_bounds"), together: get!("occt_together"),
+            solids: get!("occt_solids"), solid: get!("occt_solid"), solid_name: get!("occt_solid_name"), write_step: get!("occt_write_step"),
             read_step: get!("occt_read_step"), mesh_of: get!("occt_mesh_of"), free_mesh: get!("occt_free_mesh"), drawing: get!("occt_drawing"), free_lines: get!("occt_free_lines"), free: get!("occt_free"),
             _lib: lib,
         })
@@ -188,6 +193,29 @@ impl Calls {
         // SAFETY: a live handle and room for six numbers.
         if unsafe { (self.bounds)(s.ptr, b.as_mut_ptr()) } < 0 { return Err(self.error()) }
         Ok(([b[0], b[1], b[2]], [b[3], b[4], b[5]]))
+    }
+    /// Solids kept side by side, not joined, with a name each.
+    pub fn together(&self, all: &[(&Handle<'_>, &str)]) -> Result<Handle<'_>, String> {
+        let shapes: Vec<S> = all.iter().map(|(h, _)| h.ptr).collect();
+        let names: Vec<CString> = all.iter().map(|(_, n)| CString::new(n.replace('\0', "")).unwrap_or_default()).collect();
+        let pointers: Vec<*const c_char> = names.iter().map(|n| n.as_ptr()).collect();
+        // SAFETY: live handles and nul-ended names, as many of each as the count says, all kept until the call returns.
+        self.made(unsafe { (self.together)(shapes.as_ptr(), pointers.as_ptr(), all.len() as c_int) })
+    }
+    pub fn solids(&self, s: &Handle<'_>) -> Result<usize, String> {
+        // SAFETY: a live handle.
+        let n = unsafe { (self.solids)(s.ptr) };
+        if n < 0 { Err(self.error()) } else { Ok(n as usize) }
+    }
+    /// One solid of a shape, and its name.
+    pub fn solid(&self, s: &Handle<'_>, i: usize) -> Result<(Handle<'_>, String), String> {
+        // SAFETY: a live handle and a number the shim checks.
+        let one = self.made(unsafe { (self.solid)(s.ptr, i as c_int) })?;
+        // SAFETY: as above; the name is the shape's own, copied while it is held.
+        let p = unsafe { (self.solid_name)(s.ptr, i as c_int) };
+        // SAFETY: the shim answers with a nul-ended string.
+        let name = if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() };
+        Ok((one, name))
     }
     pub fn write_step(&self, s: &Handle<'_>, path: &Path) -> Result<(), String> {
         let p = path_c(path)?;

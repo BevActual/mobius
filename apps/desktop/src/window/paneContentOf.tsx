@@ -135,7 +135,7 @@ export function paneContentOf(w: WithRequests) {
           />
         );
       case 'cad':
-        return <ModelView cad={cad} listPanels={listFor('cad')} onAsk={(prompt) => {
+        return <ModelView cad={cad} listPanels={listFor('cad')} onSheet={(start) => { openApp('sheets'); void sheets.startWorkbook(start); }} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }

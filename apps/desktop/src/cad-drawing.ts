@@ -7,6 +7,8 @@
  * Sheet coordinates are millimetres from the sheet's top left, y down.
  */
 import type { CadDrawingData, CadDrawingView } from '@mobius/shared';
+import type { DrawingSetup } from './cad-format';
+import { notesOf, toleranceWords } from './cad-tolerance';
 
 export type SheetSize = 'A4' | 'A3';
 /** Third angle (America): the top view above the front, the right view to its right. First angle (Europe): the other way. */
@@ -51,8 +53,8 @@ export function pickScale(size: [number, number, number], sheet: SheetSize): num
 }
 
 /** The drawing laid out on its sheet. */
-export function layOut(drawing: CadDrawingData, { sheet = 'A4', projection = 'third', hidden = true, scale, title = '', date = '' }: {
-  sheet?: SheetSize; projection?: Projection; hidden?: boolean; scale?: number; title?: string; date?: string;
+export function layOut(drawing: CadDrawingData, { sheet = 'A4', projection = 'third', hidden = true, scale, title = '', date = '', places = true, tolerances }: {
+  sheet?: SheetSize; projection?: Projection; hidden?: boolean; scale?: number; title?: string; date?: string; /** Where round holes are, from the left and the bottom of their view. */ places?: boolean; tolerances?: DrawingSetup;
 } = {}): Sheet {
   const { w: sw, h: sh } = SHEETS[sheet];
   const k = scale ?? pickScale(drawing.size, sheet);
@@ -93,31 +95,104 @@ export function layOut(drawing: CadDrawingData, { sheet = 'A4', projection = 'th
 
   // Overall sizes: width under the front, height to its left, depth to the left of the top (or right) view.
   const [w, d, h] = drawing.size;
+  const marked = (key: string, value: number) => toleranceWords(tolerances?.sizes?.[key], value);
   const f0 = frontPut([front.min[0], front.min[1]]), f1 = frontPut([front.max[0], front.max[1]]);
-  dimension(out, [f0[0], f0[1]], [f1[0], f0[1]], [0, 1], 10, w);
-  dimension(out, [f0[0], f0[1]], [f0[0], f1[1]], [-1, 0], 10, h);
+  dimension(out, [f0[0], f0[1]], [f1[0], f0[1]], [0, 1], 10, w, marked('width', w));
+  dimension(out, [f0[0], f0[1]], [f0[0], f1[1]], [-1, 0], 10, h, marked('height', h));
   const tv = views[1]![1], t0 = tv([top.min[0], top.min[1]]), t1 = tv([top.max[0], top.max[1]]);
-  dimension(out, [t0[0], t0[1]], [t0[0], t1[1]], [-1, 0], 10, d);
+  dimension(out, [t0[0], t0[1]], [t0[0], t1[1]], [-1, 0], 10, d, marked('depth', d));
 
-  // Round holes and bosses seen from the top: their diameter on a leader, as ⌀10.
+  // Round holes and bosses, in each view they are seen round from: one leader for those of a size (4× ⌀6), a cross on
+  // each middle, and where the middles are from the view's left and bottom.
+  // The middles' places go first: the leaders' words keep clear of them.
+  const rounds = views.slice(0, 3).map(([v, put]) => ({ v, put, round: holesOf(v) }));
+  for (const { v, put, round } of rounds) {
+    for (const c of round) {
+      const [x, y] = put(c.centre), half = Math.min(2, c.r * k * 0.4);
+      out.lines.push({ points: [[x - half, y], [x + half, y]], hidden: false, layer: 'size' }, { points: [[x, y - half], [x, y + half]], hidden: false, layer: 'size' });
+    }
+    if (places && round.length) placesOf(out, v, put, round);
+  }
+  const taken = [...out.texts.map(boxOf), ...out.lines.flatMap((l) => l.points.slice(1).map((b, i): Box => { const a = l.points[i]!; return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; }))];
   let called = 0;
-  for (const l of top.lines) {
-    if (l.hidden || l.points.length < 16 || called >= 12) continue;
+  for (const { put, round } of rounds) {
+    const bySize = new Map<number, Hole[]>();
+    for (const c of round) bySize.set(sizeOf(c), [...(bySize.get(sizeOf(c)) ?? []), c]);
+    for (const [across, those] of bySize) {
+      if (called++ >= 12) break;
+      const text = `${those.length > 1 ? `${those.length}× ` : ''}⌀${mm(across)}${marked(`d${mm(across)}`, across)}`;
+      // From the one furthest up and to the right, where there is most room; the shortest leader whose words lie over nothing.
+      const c = those.reduce((a, b) => (b.centre[0] + b.centre[1] > a.centre[0] + a.centre[1] ? b : a));
+      const { edge, elbow, way, at } = leader(put(c.centre), c.r * k, text, taken, out);
+      out.lines.push({ points: [edge, elbow, [elbow[0] + way[0] * at.wide, elbow[1]]], hidden: false, layer: 'size' });
+      out.arrows.push({ at: edge, way: [-way[0] * Math.SQRT1_2, -way[1] * Math.SQRT1_2] });
+      out.texts.push({ at: [elbow[0] + way[0], elbow[1] - 1], text, size: TEXT, anchor: way[0] > 0 ? 'start' : 'end', layer: 'size' });
+      taken.push(at.box);
+    }
+  }
+
+  const notes = notesOf(tolerances);
+  if (notes) out.texts.push({ at: [sw - BORDER - 1.5, sh - BORDER - TITLE_H - 2.5], text: notes, size: 2.8, anchor: 'end', layer: 'frame' });
+  frame(out, title, k, projection, date);
+  return out;
+}
+
+type Box = [number, number, number, number];
+const wideOf = (text: string, size: number) => text.length * size * 0.58;
+function boxOf(t: SheetText): Box {
+  const wide = wideOf(t.text, t.size), [x, y] = t.at;
+  // Turned words run up from their place.
+  if (t.turned) { const y1 = t.anchor === 'middle' ? y + wide / 2 : y; return [x - t.size * 0.8, y1 - wide, x + 0.5, y1]; }
+  const x0 = t.anchor === 'start' ? x : t.anchor === 'end' ? x - wide : x - wide / 2;
+  return [x0, y - t.size * 0.8, x0 + wide, y + 0.5];
+}
+/** A leader off a circle at 45°, with room for its words: the shortest that lies over the least. */
+function leader(centre: [number, number], r: number, text: string, taken: readonly Box[], sheet: Sheet) {
+  const wide = wideOf(text, TEXT) + 2;
+  const over = (b: Box) => taken.filter((o) => o[0] < b[2] && o[2] > b[0] && o[1] < b[3] && o[3] > b[1]).length + (b[0] < BORDER || b[1] < BORDER || b[2] > sheet.w - BORDER || b[3] > sheet.h - BORDER ? 100 : 0);
+  let best: { edge: [number, number]; elbow: [number, number]; way: [number, number]; at: { box: Box; wide: number } } | null = null, least = Infinity;
+  for (let long = 6; long <= 46; long += 2) for (const way of [[1, -1], [-1, -1], [1, 1], [-1, 1]] as [number, number][]) {
+    const edge: [number, number] = [centre[0] + way[0] * r * Math.SQRT1_2, centre[1] + way[1] * r * Math.SQRT1_2], elbow: [number, number] = [edge[0] + way[0] * long, edge[1] + way[1] * long];
+    const x = way[0] > 0 ? elbow[0] : elbow[0] - wide, box: Box = [x, elbow[1] - TEXT - 1, x + wide, elbow[1] + 0.5], score = over(box) + long / 200;
+    if (score < least) { least = score; best = { edge, elbow, way, at: { box, wide } }; }
+  }
+  return best!;
+}
+type Hole = { centre: [number, number]; r: number };
+const sizeOf = (c: Hole): number => Math.round(c.r * 200) / 100;
+/** The whole circles seen in a view, each once (a hole's two rims are one over the other). */
+export function holesOf(v: CadDrawingView): Hole[] {
+  const out: Hole[] = [];
+  for (const l of v.lines) {
+    if (l.hidden || l.points.length < 16 || out.length >= 60) continue;
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < l.points.length; i += 2) pts.push([l.points[i]!, l.points[i + 1]!]);
     const c = circleOf(pts);
-    if (!c) continue;
-    const centre = tv(c.centre), r = c.r * k;
-    const edge: [number, number] = [centre[0] + r * Math.SQRT1_2, centre[1] - r * Math.SQRT1_2];
-    const elbow: [number, number] = [edge[0] + 6, edge[1] - 6];
-    out.lines.push({ points: [edge, elbow, [elbow[0] + 10, elbow[1]]], hidden: false, layer: 'size' });
-    out.arrows.push({ at: edge, way: [-Math.SQRT1_2, Math.SQRT1_2] });
-    out.texts.push({ at: [elbow[0] + 1, elbow[1] - 1], text: `⌀${mm(c.r * 2)}`, size: TEXT, anchor: 'start', layer: 'size' });
-    called += 1;
+    if (c && !out.some((o) => sizeOf(o) === sizeOf(c) && Math.hypot(o.centre[0] - c.centre[0], o.centre[1] - c.centre[1]) < 0.01)) out.push(c);
   }
-
-  frame(out, title, k, projection, date);
   return out;
+}
+/** Each round size on the drawing once, smallest first: what a tolerance is given to. */
+export const roundSizes = (d: CadDrawingData): number[] => [...new Set([d.views.front, d.views.top, d.views.right].flatMap((v) => holesOf(v).map(sizeOf)))].sort((a, b) => a - b);
+
+/** How far the middles are from the view's left edge, over it, and from its bottom, at its right: a line and a number for each, 0 at the edge. */
+function placesOf(out: Sheet, v: CadDrawingView, put: (p: [number, number]) => [number, number], round: readonly Hole[]): void {
+  const once = (all: number[]) => [...new Set(all.map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
+  const line = (points: [number, number][]) => out.lines.push({ points, hidden: false, layer: 'size' });
+  const [x0, y0] = v.min, [right, top] = put(v.max);
+  // Numbers nearer than this on the sheet would lie over one another: the next is moved along, its line bent to it.
+  const APART = 3.4;
+  const spread = (at: number[], way: 1 | -1) => at.reduce<number[]>((all, p) => { const last = all.at(-1); all.push(last === undefined || (p - last) * way >= APART ? p : last + APART * way); return all; }, []);
+  const xs = [0, ...once(round.map((c) => c.centre[0] - x0))].slice(0, 13), ys = [0, ...once(round.map((c) => c.centre[1] - y0))].slice(0, 13);
+  const sx = xs.map((x) => put([x0 + x, y0])[0]), sy = ys.map((y) => put([x0, y0 + y])[1]);
+  spread(sx, 1).forEach((to, i) => {
+    line([[sx[i]!, top - 1.5], [sx[i]!, top - 3], [to, top - 5], [to, top - 6]]);
+    out.texts.push({ at: [to + 1, top - 6.8], text: mm(xs[i]!), size: 2.8, anchor: 'start', turned: true, layer: 'size' });
+  });
+  spread(sy, -1).forEach((to, i) => {
+    line([[right + 1.5, sy[i]!], [right + 3, sy[i]!], [right + 5, to], [right + 6, to]]);
+    out.texts.push({ at: [right + 6.8, to + 1], text: mm(ys[i]!), size: 2.8, anchor: 'start', layer: 'size' });
+  });
 }
 
 /** A closed line that is a whole circle: its centre and radius; or null. */
@@ -134,7 +209,7 @@ export function circleOf(pts: [number, number][]): { centre: [number, number]; r
 }
 
 /** A size between two points on the sheet, set off `away` mm on the side `side`, reading `value` mm. */
-function dimension(out: Sheet, a: [number, number], b: [number, number], side: [number, number], away: number, value: number): void {
+function dimension(out: Sheet, a: [number, number], b: [number, number], side: [number, number], away: number, value: number, tolerance = ''): void {
   const off = (p: [number, number], by: number): [number, number] => [p[0] + side[0] * by, p[1] + side[1] * by];
   // Extension lines from just off the part to a little past the size line.
   out.lines.push({ points: [off(a, 1.5), off(a, away + 2)], hidden: false, layer: 'size' });
@@ -148,7 +223,7 @@ function dimension(out: Sheet, a: [number, number], b: [number, number], side: [
   out.arrows.push(outside ? { at: p, way: [ux, uy] } : { at: p, way: [-ux, -uy] }, outside ? { at: q, way: [-ux, -uy] } : { at: q, way: [ux, uy] });
   const upright = Math.abs(dy) > Math.abs(dx);
   const mid: [number, number] = [(p[0] + q[0]) / 2 + side[0] * 1.6, (p[1] + q[1]) / 2 + (upright ? 0 : side[1] > 0 ? 4.2 : -1.6)];
-  out.texts.push({ at: mid, text: mm(value), size: TEXT, anchor: 'middle', turned: upright, layer: 'size' });
+  out.texts.push({ at: mid, text: mm(value) + tolerance, size: TEXT, anchor: 'middle', turned: upright, layer: 'size' });
 }
 
 /** The border and the title block: name, scale, units, projection, date. */
@@ -188,6 +263,9 @@ export function toSvg(s: Sheet): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${s.w}mm" height="${s.h}mm" viewBox="0 0 ${s.w} ${s.h}">\n<rect width="${s.w}" height="${s.h}" fill="#fff"/>\n${[...lines, ...arrows, ...texts].join('\n')}\n</svg>\n`;
 }
 
+/** Words as an R12 file has them: its own codes for the signs that are not in its letters. */
+const dxfWords = (t: string) => t.replace(/[\r\n]/g, ' ').replace(/⌀/g, '%%c').replace(/±/g, '%%p').replace(/−/g, '-').replace(/×/g, 'x').replace(/µ/g, 'u');
+
 /**
  * The sheet as a DXF file (AutoCAD R12, ASCII), in millimetres with y up as DXF has it: the part's lines on PART,
  * hidden lines dashed on HIDDEN, sizes on SIZES, the border and title block on FRAME.
@@ -222,7 +300,7 @@ export function toDxf(s: Sheet): string {
   }
   for (const t of s.texts) {
     const justify = t.anchor === 'middle' ? 1 : t.anchor === 'end' ? 2 : 0;
-    put(0, 'TEXT', 8, t.layer === 'size' ? 'SIZES' : 'FRAME', 10, t.at[0], 20, y(t.at[1]), 30, 0, 40, t.size, 1, t.text.replace(/[\r\n]/g, ' '));
+    put(0, 'TEXT', 8, t.layer === 'size' ? 'SIZES' : 'FRAME', 10, t.at[0], 20, y(t.at[1]), 30, 0, 40, t.size, 1, dxfWords(t.text));
     if (t.turned) put(50, 90);
     if (justify) put(72, justify, 11, t.at[0], 21, y(t.at[1]), 31, 0);
   }

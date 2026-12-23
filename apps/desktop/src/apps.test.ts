@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_GROUPS, APPS, askAbout, findApp, homeApp, isAvailable, isListed, noteOpened, recentApps, setInstalledApps, withApp, wordsOf, type AppId } from './apps';
+import { APP_GROUPS, APPS, askAbout, findApp, homeApp, isAvailable, isListed, noteOpened, recentApps, setInstalledApps, withApps, wordsOf, type AppId } from './apps';
 
 describe('apps', () => {
   it('the ask box names what is open in each app, not another app’s things', () => {
@@ -15,8 +15,8 @@ describe('apps', () => {
     expect(isAvailable('notes')).toBe(true);
     expect(isAvailable('photo')).toBe(false);
     expect(isAvailable('agent') && isAvailable('skills') && isAvailable('files')).toBe(true);
-    expect(withApp('photo', true)).toEqual(['notes', 'photo']);
-    expect(withApp('notes', false)).toEqual([]);
+    expect(withApps(['photo'], true)).toEqual(['notes', 'photo']);
+    expect(withApps(['notes'], false)).toEqual([]);
     setInstalledApps(null);
     expect(isAvailable('photo')).toBe(true);
   });
@@ -57,7 +57,7 @@ describe('recent items', () => {
     expect(isListed(reader)).toBe(false);
     setInstalledApps(['browser']);
     expect(isAvailable('reader')).toBe(true);
-    expect(withApp('notes', true)).not.toContain('reader');
+    expect(withApps(['notes'], true)).not.toContain('reader');
     setInstalledApps(['notes']);
     expect(isAvailable('reader')).toBe(false);
     setInstalledApps(null);
@@ -82,7 +82,7 @@ describe('recent items', () => {
       setInstalledApps([id]);
       expect(isAvailable(home)).toBe(true);
       expect(isAvailable(id)).toBe(true);
-      expect(withApp('mail', true)).toContain(home);
+      expect(withApps(['mail'], true)).toContain(home);
       expect(wordsOf(findApp(home)!)).toContain(findApp(id)!.name);
     }
     setInstalledApps(null);

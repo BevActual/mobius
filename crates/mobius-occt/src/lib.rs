@@ -100,7 +100,16 @@ impl Kernel {
     pub fn revolve(&self, outline: &[[f64; 2]], bulges: &[f64]) -> Result<Solid<'_>, String> {
         self.solid(self.calls.revolve(&outline.iter().flatten().copied().collect::<Vec<_>>(), bulges))
     }
-    pub fn read_step(&self, path: &Path) -> Result<Solid<'_>, String> { self.solid(self.calls.read_step(path)) }
+    /// Solids kept side by side as they are, not joined, with a name each: a machine's components.
+    pub fn together<'a>(&'a self, all: &[(&Solid<'a>, &str)]) -> Result<Solid<'a>, String> {
+        self.solid(self.calls.together(&all.iter().map(|(s, name)| (&s.h, *name)).collect::<Vec<_>>()))
+    }
+    pub fn read_step(&self, path: &Path) -> Result<Solid<'_>, String> {
+        // OCCT's STEP reader keeps its settings in one place for the whole program: one file is read at a time.
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.solid(self.calls.read_step(path))
+    }
     /// A STEP file's solid, from its bytes.
     pub fn step_from(&self, bytes: &[u8]) -> Result<Solid<'_>, String> {
         let file = scratch("step")?;
@@ -145,6 +154,11 @@ impl<'k> Solid<'k> {
     pub fn edges(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, false)?.into_iter().map(Piece::from).collect()) }
     /// Each face, numbered as `shell` takes them: its middle, the way it faces out (zero when curved), and what it is.
     pub fn faces(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, true)?.into_iter().map(Piece::from).collect()) }
+
+    /// The solids in it, in order, each with its name (empty when it has none): what a STEP file holds.
+    pub fn solids(&self) -> Result<Vec<(Solid<'k>, String)>, String> {
+        (0..self.k.calls.solids(&self.h)?).map(|i| self.k.calls.solid(&self.h, i).map(|(h, name)| (Solid { k: self.k, h }, name))).collect()
+    }
 
     pub fn volume(&self) -> Result<f64, String> { self.k.calls.volume(&self.h) }
     pub fn valid(&self) -> bool { self.k.calls.valid(&self.h) }
@@ -223,6 +237,26 @@ mod tests {
         assert!(k.prism(&[[0.0, 0.0], [1.0, 1.0]], &[], 1.0).is_err());
         assert!(k.prism(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &[0.5], 1.0).is_err());
         assert!(block.fillet(50.0, &[]).is_err());
+    }
+
+    /// Several solids keep their names and places through STEP, and touching ones stay apart.
+    #[test]
+    fn solids_side_by_side_keep_their_names_in_step() {
+        let Ok(k) = kernel() else { return };
+        let plate = k.cuboid(40.0, 40.0, 5.0).unwrap_or_else(|e| unreachable!("{e}"));
+        let pin = k.cylinder(3.0, 3.0, 20.0).and_then(|c| c.moved(10.0, 0.0, 5.0)).unwrap_or_else(|e| unreachable!("{e}"));
+        let both = k.together(&[(&plate, "Base plate"), (&pin, "Pin")]).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!((both.volume().unwrap_or_default() - 8000.0 - std::f64::consts::PI * 180.0).abs() < 1e-6);
+        let file = both.step().unwrap_or_default();
+        // Other programs show the product's name, not the body's inside it.
+        assert!(String::from_utf8_lossy(&file).contains("PRODUCT('Pin'"));
+        let back = k.step_from(&file).unwrap_or_else(|e| unreachable!("{e}"));
+        let solids = back.solids().unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(solids.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>(), ["Base plate", "Pin"]);
+        let (lo, hi) = solids[1].0.bounds().unwrap_or_default();
+        assert!((lo[2] - 5.0).abs() < 1e-3 && (hi[0] - 13.0).abs() < 1e-3, "{lo:?} {hi:?}");
+        assert_eq!(plate.solids().map(|s| s.len()), Ok(1));
+        assert!(k.together(&[]).is_err());
     }
 
     /// Edges and faces are described so a feature can choose them by place; a bevel takes a corner off.

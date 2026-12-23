@@ -222,13 +222,18 @@ impl Bridge {
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
+    /// Reads the files a CAD part brought in (meshes, STEP), only from that part's own files, 64 MB each at most.
+    pub(super) fn cad_files<'a>(&'a self, part: Option<&'a str>) -> impl Fn(&str) -> Option<Vec<u8>> + 'a {
+        move |file| part.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())
+    }
+
     /// A CAD part exported beside itself as `<name> files/<name>.<kind>`: STEP from the exact kernel, STL, OBJ or 3MF from
     /// the mesh. Exported again, the new file takes the old one's place, as a CAD app's export does, so the folder keeps
     /// one copy of each kind (and a link to it stays good). The window's Export and Mobius's `cad.export` both come here.
     pub(super) fn cad_export(&self, path: &str, kind: &str, text: &str) -> Value {
         let bytes = match kind {
-            "step" => mobius_workspace::cad::step(text),
-            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &|file: &str| self.cad.asset_file(path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())).and_then(|built| {
+            "step" => mobius_workspace::cad::step(text, &self.cad_files(Some(path))),
+            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &self.cad_files(Some(path))).and_then(|built| {
                 let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
                 match kind {
                     "stl" => Ok(mobius_workspace::cad::stl(&built, name)),
@@ -249,6 +254,22 @@ impl Bridge {
             }
             Err(e) => cad_failed(e),
         }
+    }
+
+    /// Toolpaths' G-code kept with the part's files, each file in the place of an earlier one with its name.
+    pub(super) fn save_gcode(&self, path: &str, files: &[(String, String)]) -> Value {
+        let title = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+        let mut saved = Vec::new();
+        for (name, text) in files {
+            if !name.ends_with(".nc") || name.contains(['/', '\\']) { return cad_failed("G-code files are named .nc") }
+            if let Some(old) = self.cad.asset_file(path, &format!("{title} files/{name}")) {
+                let _ = std::fs::remove_file(old);
+            }
+            let got = self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(name), json!(mobius_workspace::photos::base64_encode(text.as_bytes()))]);
+            if got.get("ok") == Some(&Value::Bool(false)) { return got }
+            saved.push(got.get("ref").and_then(Value::as_str).unwrap_or(name).replace("%20", " "));
+        }
+        json!({ "ok": true, "saved": saved })
     }
 
     /// Brings an Anki package in as decks of Cards, each with its pictures in its files folder.
