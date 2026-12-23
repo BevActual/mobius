@@ -57,6 +57,8 @@ export interface MailBridge {
     deleteDraft(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Attaches a file (as base64) to a kept draft; answers the draft. At most 25 MB in all. */
     attach?(id: string, name: string, base64: string): Promise<MailDraft | NotesFailure>;
+    /** Moves a file Mobius just made to send (in the workspace's Exports, or the PDF app's Saved) onto a draft, named `title`. */
+    attachMade?(id: string, file: string, title: string): Promise<MailDraft | NotesFailure>;
     detach?(id: string, name: string): Promise<MailDraft | NotesFailure>;
     /** Leaves the list a message came from: done here with a one-click address, else where to go (a page, or a message to send). */
     unsubscribe?(id: string): Promise<{ done: true } | { web: string } | { mail: string; subject: string } | NotesFailure>;

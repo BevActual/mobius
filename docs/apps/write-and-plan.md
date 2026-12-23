@@ -88,6 +88,8 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
+- **Email as Word** and **Email as PDF** in **Share** put the document on a new message in Mail. With no
+  mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
   keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
@@ -235,16 +237,23 @@ Spreadsheets with formulas.
 ![The Sheets app in Mobius](../readme/apps/sheets.png)
 
 - **With no workbooks yet**, Sheets offers a monthly budget with its chart, a project plan and an invoice, their sums
-  already worked out. Right-click a workbook in the list to **Move to Trash**; Undo brings it back.
+  already worked out. A new workbook opens at once with the keyboard in its first cell. Right-click a workbook in the
+  list to **Rename…** it (or do it under the workbook's name) or **Move to Trash**; Undo brings it back.
+- **Typing a table:** Tab goes to the next cell, and Enter after it goes to the next row, under the cell you began in.
 - **Print or save as PDF** (**Share**, or Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
   the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
 - **The bar** has **Add** (rows, columns, a chart, a dropdown), **Style** (marks, colors, borders and tables), **Number
   format**, **Sum** and **Sort and filter**, with **Comments** and **Share** at the right. **Next error** joins them when a formula gives
-  an error. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
+  an error. A chart from **Add** draws the chosen cells, or the table the chosen cell is in without its total. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
   pointer on an icon for its name and keys. What is about the whole sheet is under the workbook's name. The cell's name and the formula bar are one slim row on
   top of the grid.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
+- **Dates and times** you type count in formulas: `=B2+30` is thirty days on, `=C2-B2` is the days between two dates or
+  the hours between two times, and `=SUM(D2:D8)` adds a week's hours past 24. Type them as `2026-12-06`, `12/6/2026`,
+  `17:30` or `5:30 PM`. Drag a date's corner to fill the days after it (two dates keep their step, and the same day of
+  two months goes on by the month), sort and filter by them, and give a rule a date to compare with. Select hours and
+  their total shows, too.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
   the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
   its name at the right, over them.
@@ -273,8 +282,10 @@ Spreadsheets with formulas.
 - **Freeze first column** (under the workbook's name) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
+- **Email as Excel** and **Email as PDF** in **Share** put the workbook on a new message in Mail. With no
+  mail account yet, **Email…** opens Mail to add one. Nothing is sent until you press Send.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
-  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, money and
+  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, times, money and
   percentages you typed go out as numbers Excel can sort and add up.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
@@ -308,6 +319,9 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   that made the table.
 - **SQL** runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
   the result.
+
+With no database open, start from a **Reading list**, a **Home inventory** or **Clients**, each a table with a few
+example rows to type over, make a **New database**, or import a CSV file from a spreadsheet.
 
 **Search** at the top of the Tables panel finds a database or table by name. Right-click a table, press Shift+F10 on it, or
 use its **⋯** button, to open it, copy all of it as CSV, rename it or delete it. Right-click a
@@ -399,9 +413,12 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   **+ Category** adds one.
 - **Goals**: what you are saving up for, how much, and by when, with how far each has got and what a month it still
   needs. A goal tied to a savings account fills as that account grows; otherwise type in what you have put by.
-- **Subscriptions**: charges that repeat at a steady amount, weekly, monthly, every three months or yearly, with what
-  each costs a year, when the next is due, and which **went up** or **look stopped**.
-- **Reports**: money in and spent for the last 12 months, and where it went by group. Pick a year under **Period**
+- **Subscriptions**: charges that repeat at a steady amount, weekly, every two weeks, monthly, every three months or
+  yearly, with what each costs a year, when the next is due, and which **went up** or **look stopped**. **Coming up**
+  looks 30 days, 3 months or 12 months ahead: what your everyday accounts may hold, counting the charges and the pay
+  that repeat and your usual other spending, and the day they are lowest.
+- **Reports**: money in and spent for the last 12 months, what you have at the end of each month (all accounts, less
+  what is owed on cards), and where it went by group. Pick a year under **Period**
   for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what

@@ -134,14 +134,36 @@ test('slides are picked, moved and duplicated from the navigator by key, and Und
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toBe(DECK);
   // Undo puts the pick back on the slide first picked (slide 2); a new slide from a layout comes in after it.
   await runTool(shell(), 'Section');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
-  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- style: dark -->\n### Part 2\n## Section title');
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/---\n\n<!-- style: dark -->\n$/);
   // Delete is one click because Undo brings the slide back.
   await nav().getByRole('button', { name: /^Slide 3: / }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Delete slide' }).click();
   await expect(nav().getByRole('button')).toHaveCount(2);
   await shell().keyboard.press('Control+z');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
+});
+
+test('a new deck says where words go, takes its name from its first slide, and a layout keeps the words', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('New deck');
+  await shell().getByRole('option', { name: /^New deck(?! of)/ }).first().click();
+  const made = () => path.join(userData, 'workspace', 'slides', 'Presentations', 'Untitled deck.md');
+  await expect.poll(() => fs.existsSync(made())).toBe(true);
+  // Nothing made up is in the file, so nothing can be left in and played.
+  expect(fs.readFileSync(made(), 'utf8')).toBe('<!-- slide -->\n');
+  const title = page().getByRole('textbox', { name: 'Title' });
+  await expect(title).toHaveValue('');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: `${process.env.MOBIUS_SCREENS}/slides-new-deck.png` });
+  await title.fill('Q4 results');
+  await page().getByRole('textbox', { name: 'Bullets, one a line' }).fill('Up 12%');
+  await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('## Q4 results\n- Up 12%\n');
+  await expect(shell().getByRole('button', { name: /^Q4 results/ }).first()).toBeVisible();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Section', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('<!-- style: dark -->\n## Q4 results\n- Up 12%\n');
+  await shell().getByRole('button', { name: 'All decks' }).click();
+  await expect(shell().getByRole('button', { name: /^Q4 results.*Edited/ })).toBeVisible();
 });
 
 test('slides Mobius adds are marked in the navigator until kept', async () => {
@@ -162,6 +184,28 @@ test('slides Mobius adds are marked in the navigator until kept', async () => {
   await page().getByRole('status').getByRole('button', { name: 'Keep' }).click();
   await expect(nav().locator('[data-proposed]')).toHaveCount(0);
   expect(fs.readFileSync(file(), 'utf8')).toContain('## Three days');
+});
+
+test('Discard takes out only the slides Mobius added, and what was typed since stays', async () => {
+  await start([
+    callsTool('files-edit', { path: 'slides/Presentations/Offsite kickoff.md', old: '- No laptops on day two\n', new: '- No laptops on day two\n\n---\n\n### Agenda\n## Three days\n- 12: arrive\n' }),
+    says(['I added an agenda slide.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Add an agenda slide');
+  await composer.press('Enter');
+  await shell().getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(nav().locator('[data-proposed]')).toHaveCount(1);
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('I added an agenda slide.');
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await page().getByRole('textbox', { name: 'Title' }).fill('Plan two years');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
+  await expect(nav().locator('[data-proposed]'), 'an edited slide is not counted as Mobius\'s').toHaveCount(1);
+  await page().getByRole('status').getByRole('button', { name: 'Discard' }).click();
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(nav().getByRole('button', { name: /^Slide 2: Plan two years/ })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('### Agenda');
+  expect(fs.readFileSync(file(), 'utf8')).toContain('Plan two years');
 });
 
 test('a picture is kept beside the deck, a skipped slide is left out of Play, and a transition is written down', async () => {
@@ -207,7 +251,7 @@ test('the top bar: a slide of each layout in Add, the Format panel, and style, t
   await runTool(shell(), 'Dark style on every slide');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('style: warm');
   await runTool(shell(), 'Section');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
   await runTool(shell(), 'Play from the start');
   await expect(shell().getByRole('dialog', { name: /^Playing slide 1 of 3/ })).toBeVisible();
   await shell().keyboard.press('Escape');
@@ -311,9 +355,10 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
   const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx'));
   expect(pptx.subarray(0, 2).toString()).toBe('PK');
-  // The chart went as a picture, and the first slide's notes as its notes page.
+  // The chart went as a chart with its workbook, and the first slide's notes as its notes page.
   const names = pptx.toString('latin1');
-  expect(names).toContain('ppt/media/image1.png');
+  expect(names).toContain('ppt/charts/chart1.xml');
+  expect(names).toContain('ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx');
   expect(names).toContain('ppt/notesSlides/notesSlide1.xml');
 
   const chooser = shell().waitForEvent('filechooser');
@@ -329,8 +374,8 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   // The look came back with it: the deck's palette and heading font, the second slide dark and pushed in.
   expect(md.startsWith('<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n')).toBe(true);
   expect(md).toContain('<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why');
-  // The chart came back as a picture in the deck's files folder.
-  expect(md).toContain('![](Kickoff%20from%20PowerPoint%20files/slide%20picture%201.png)');
+  // The chart came back as a chart, in its place.
+  expect(md).toContain('"chart":{"labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12.0,18.0]}],"type":"column"}');
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();
   await expect(nav().getByRole('button')).toHaveCount(2);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-opened.png') }); }
@@ -577,6 +622,69 @@ test('Print or save as PDF: every slide not skipped, one to a landscape page', a
     await shell().locator('.slides-print-page').first().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-print.png') });
     await shell().emulateMedia({ media: 'screen' });
   }
+});
+
+test('a picture on a slide is cropped by hand and from the keyboard, and shown whole again', async () => {
+  // Twice as wide as it is tall, on a box of the same shape (the slide is 16:9): it fills the box.
+  const files = path.join(path.dirname(file()), 'Offsite kickoff files');
+  fs.mkdirSync(files, { recursive: true });
+  fs.writeFileSync(path.join(files, 'hall.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="400" height="400" fill="#0a84ff"/><rect x="400" width="400" height="400" fill="#ffcc00"/></svg>');
+  fs.writeFileSync(file(), DECK.replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"picture","x":20,"y":30,"w":45,"h":40,"src":"Offsite%20kickoff%20files/hall.svg"} -->\n'));
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  const box = () => /<!-- box: (.*"kind":"picture".*) -->/.exec(fs.readFileSync(file(), 'utf8'))![1]!;
+  const canvas = page().locator('.slides-canvas');
+  await canvas.locator('.slide-box[data-kind="picture"]').dblclick();
+  const crop = canvas.getByRole('group', { name: 'Crop picture' });
+  const left = crop.getByRole('slider', { name: 'Crop from the left side' });
+  // The left side dragged to the middle: only the yellow half stays, where it was.
+  const [grip, all] = [(await left.boundingBox())!, (await crop.boundingBox())!];
+  await shell().mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(grip.x + grip.width / 2 + all.width / 2, grip.y + grip.height / 2, { steps: 5 });
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-cropping.png') });
+  await shell().mouse.up();
+  await expect.poll(() => Math.round(JSON.parse(box()).crop?.[0])).toBe(50);
+  expect(Math.round(JSON.parse(box()).x)).toBe(43);
+  expect(Math.round(JSON.parse(box()).w)).toBe(23);
+  // From the keyboard, and Enter is done.
+  await left.press('Shift+ArrowLeft');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(45);
+  await left.press('Enter');
+  await expect(crop).toHaveCount(0);
+  await expect(canvas.locator('.slide-box[data-kind="picture"] .slide-box-cropped img')).toBeVisible();
+  // Esc puts back the crop there was; Show all of it takes it off, in place.
+  await tool('Crop').click();
+  await left.press('Shift+ArrowRight');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(50);
+  await left.press('Escape');
+  await expect.poll(() => Math.round(JSON.parse(box()).crop[0])).toBe(45);
+  await tool('Show all of it').click();
+  await expect.poll(() => box()).not.toContain('crop');
+  expect([Math.round(JSON.parse(box()).x), Math.round(JSON.parse(box()).w)]).toEqual([20, 45]);
+});
+
+test("PowerPoint's charts open as charts whose numbers can be changed", async () => {
+  await start();
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open a PowerPoint file…');
+  await (await chooser).setFiles(path.resolve(import.meta.dirname, 'fixtures', 'visits-charts.pptx'));
+  const canvas = page().locator('.slides-canvas');
+  await expect(canvas.getByRole('img', { name: 'Column chart of Lisbon, Faro' })).toBeVisible();
+  const over = canvas.locator('.slide-box').filter({ hasText: 'Visits by month' });
+  await expect(over).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-pptx-charts.png') });
+  // The slide's title stands clear above both.
+  await expect.poll(async () => { const [title, box] = [await canvas.locator('.slide-title').first().boundingBox(), await over.boundingBox()]; return title!.y + title!.height <= box!.y; }).toBe(true);
+  await canvas.locator('.slide-box[data-kind="chart"]').click();
+  await runTool(shell(), 'Edit data…');
+  await expect(shell().getByRole('textbox', { name: 'Chart data table' })).toHaveValue('\tLisbon\tFaro\nJanuary\t120\t40\nFebruary\t135.5\t\nMarch\t180\t75');
+  await shell().keyboard.press('Escape');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.pptx/ })).toBeVisible({ timeout: 15_000 });
+  const out = path.join(userData, 'workspace', 'Exports');
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(out, fs.readdirSync(out)[0]!), path.join(process.env.MOBIUS_SCREENS, 'charts.pptx'));
 });
 
 test('Ctrl+B and Ctrl+I mark words bold and italic on the slide, and the marks go to PowerPoint and come back', async () => {

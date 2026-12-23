@@ -55,6 +55,8 @@ export interface SheetsBridge {
     set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part: true): Promise<SheetData | SheetReached | NotesFailure>;
     shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean): Promise<SheetData | NotesFailure>;
     createWorkbook(name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
+    /** Refused when another workbook has that name. `sheet` is its first sheet. */
+    renameWorkbook?(workbook: string, name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;

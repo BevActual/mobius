@@ -5,7 +5,7 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 
 | Piece | In from Excel | Out to Excel |
 | --- | --- | --- |
-| Cells, formulas, sheet names, dates | Built | Built: a typed date, money (`$1,200`, `€40`) or percentage is a number in Excel, shown as it was typed; a code such as `01234` or a 16-digit number stays text |
+| Cells, formulas, sheet names, dates, times | Built: a time as `17:30`, or `5:30 PM` where Excel shows it so; hours past 24 as `42:30` | Built: a typed date, time, money (`$1,200`, `€40`) or percentage is a number in Excel, shown as it was typed; a code such as `01234` or a 16-digit number stays text |
 | Tables | Built: as cells. A formula that names a table's column (`SUM(Costs[Total])`) names its cells, and the header row takes the table's color; the stripes and the table itself are not kept | As cells |
 | Cell looks: bold, italic, underline, fill, text colour, alignment, borders | Built: colors to the tone of their hue, also the theme's colors with their tints and older files' numbered ones | Built |
 | Dropdowns | Built: a list in the rule, or in cells on this or another sheet, or a name for them; those choices are copied as they are when the file opens | Built: choices with a comma, or more than 255 characters of them, are kept on a hidden sheet, Mobius lists |
@@ -18,6 +18,14 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 | Merged cells | Built: kept in the sheet's view (`"merges": ["A1:C1"]`); a block that overlaps one before it is left out | Built (`<mergeCells>`) |
 | Row heights | Built: rows Excel gives a height of their own (`customHeight`), in the view as `"heights": {"0": 40}` (pixels) | Built (`ht` in points) |
 | Fonts and sizes, pivot tables | Later | Later |
+
+## Dates and times in formulas
+
+A date typed in a cell stays as typed in the file and counts as Excel's day number in formulas (`when.rs`; the window's
+reader is `sheets-when.ts`, keep them in step). A date plus or minus a number is a date, a date less a date is a number
+of days, and times add up to a time. What a formula comes to shows as a date in an Automatic column. Different from
+Excel: days before March 1900 are words, `12/6/2026` is month first unless it cannot be, a time less a later one is
+a negative time instead of `####`, and SUBTOTAL leaves out other subtotals but does not yet leave out filtered rows.
 
 ## How a sheet is shown is kept with the workbook
 

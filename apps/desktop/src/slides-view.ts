@@ -24,21 +24,24 @@ export function dropIndex(over: number, pointerY: number, top: number, height: n
 export const movedTo = (from: number, to: number): number => (to > from ? to - 1 : to);
 
 export type LayoutId = 'title' | 'bullets' | 'section' | 'statement' | 'blank';
-export interface Layout { id: LayoutId; name: string; make: () => Slide }
+export interface Layout { id: LayoutId; name: string; /** The new slide: no words, only a style that suits the part. */ make: () => Slide; /** The layout's picture, with words in it. */ show: () => Slide }
 
-/** What a new slide starts as, as Keynote's master slides do: words to replace, and a style that suits the part. */
+const layout = (id: LayoutId, name: string, style: Slide['style'], words: Partial<Slide> = {}): Layout => ({
+  id, name, make: () => ({ ...blankSlide(), style }), show: () => ({ ...blankSlide(), style, ...words }),
+});
+/** What a new slide starts as, as Keynote's master slides do. Its fields say what goes in them, so none of it can be left in and played. */
 export const LAYOUTS: readonly Layout[] = [
-  { id: 'title', name: 'Title', make: () => ({ ...blankSlide(), style: 'accent', kicker: 'Kicker', title: 'Presentation title' }) },
-  { id: 'bullets', name: 'Title and bullets', make: () => ({ ...blankSlide(), title: 'Slide title', bullets: ['First point', 'Second point', 'Third point'] }) },
-  { id: 'section', name: 'Section', make: () => ({ ...blankSlide(), style: 'dark', kicker: 'Part 2', title: 'Section title' }) },
-  { id: 'statement', name: 'Statement', make: () => ({ ...blankSlide(), style: 'warm', title: 'One big idea, said plainly.' }) },
-  { id: 'blank', name: 'Blank', make: () => blankSlide() },
+  layout('title', 'Title', 'accent', { kicker: 'June 2027', title: 'Presentation title' }),
+  layout('bullets', 'Title and bullets', 'light', { title: 'Slide title', bullets: ['First point', 'Second point', 'Third point'] }),
+  layout('section', 'Section', 'dark', { kicker: 'Part 2', title: 'Section title' }),
+  layout('statement', 'Statement', 'warm', { title: 'One big idea, said plainly.' }),
+  layout('blank', 'Blank', 'light'),
 ];
 
 /**
  * Which layout a slide reads as, for marking it in the inspector. A deck keeps no layout, so this goes by shape:
  * bullets make Title and bullets, a kicker over a title is a Section on dark and a Title otherwise, a title alone is a
- * Statement, and nothing at all is Blank. A slide with body text only matches none.
+ * Statement, and nothing at all is Blank, or the layout whose style it has. A slide with body text only matches none.
  */
 export function layoutOf(slide: Slide): LayoutId | null {
   const has = (s: string) => s.trim().length > 0;
@@ -47,8 +50,14 @@ export function layoutOf(slide: Slide): LayoutId | null {
   if (has(slide.text)) return null;
   if (has(slide.kicker) && has(slide.title)) return slide.style === 'dark' ? 'section' : 'title';
   if (has(slide.title)) return 'statement';
-  if (!has(slide.kicker)) return 'blank';
+  if (!has(slide.kicker)) return slide.style === 'light' ? 'blank' : LAYOUTS.find((l) => l.make().style === slide.style)!.id;
   return null;
+}
+
+/** A slide given another layout: its style, with everything already on the slide kept. Blank takes the words off. */
+export function laidOut(slide: Slide, to: Layout): Slide {
+  const { style } = to.make();
+  return to.id === 'blank' ? { ...slide, style, kicker: '', title: '', bullets: [], text: '' } : { ...slide, style };
 }
 
 /** Elapsed time as the presenter's clock shows it: 4:05, or 1:02:09 past an hour. */

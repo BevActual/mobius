@@ -1,22 +1,22 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
 import { picturesForOffice } from './drawn-picture';
 import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
-import { readBefore } from './readBefore';
+import { listBack } from './put-back';
+import { readAfter, readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { type Start } from './StartChoices';
 import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
-import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
-import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, titleAtTop, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
+import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
@@ -27,6 +27,7 @@ import { countOnSlide, replaceInSlides } from './slides-find';
 import { onFindKey } from './ui/find-box';
 import { CHART_ORDER, chartTicks } from './ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
+import { SlideCrop, uncropped } from './SlideCrop';
 import './slides.css';
 import { saveToPdfs } from './save-pdf';
 import { toggleMark, wordRuns } from './slides-marks';
@@ -169,7 +170,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   // A background picture covers the slide's style colour; until it is read, the colour shows.
   const look = backdrop ? { ...theme, backgroundImage: `url("${backdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : theme;
   return (
-    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-backdrop={slide.background ? true : undefined} style={look}>
+    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-top={titleAtTop(slide) || undefined} data-backdrop={slide.background ? true : undefined} style={look}>
       {slide.picture && (src ? <SlidePicture src={src} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
@@ -248,7 +249,7 @@ function EditBoxes({ boxes, picked, group, onPick, onToggle, editing, onEdit, co
     const moving = group.includes(i) ? group : [i];
     if (e.key in nudge) { e.preventDefault(); const [dx, dy] = nudge[e.key]!; commit(boxes.map((b, j) => (moving.includes(j) ? { ...b, x: b.x + dx, y: b.y + dy } : b)), `nudge:${moving.join(',')}`); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onPick(null); commit(boxes.filter((_, j) => !moving.includes(j))); return; }
-    if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart') { e.preventDefault(); onEdit(i); return; }
+    if (e.key === 'Enter' && boxes[i]!.kind !== 'line' && boxes[i]!.kind !== 'chart' && boxes[i]!.kind !== 'video') { e.preventDefault(); onEdit(i); return; }
     if (e.key === 'Escape') { e.preventDefault(); onPick(null); (e.currentTarget as HTMLElement).blur(); }
   };
   return (
@@ -258,11 +259,12 @@ function EditBoxes({ boxes, picked, group, onPick, onToggle, editing, onEdit, co
       {boxes.map((_, i) => {
         const b = shown(i);
         const words = b.text ? `: ${b.text.split('\n')[0]}` : '';
+        if (editing === i && b.kind === 'picture' && b.src) return <CropBox key={i} box={b} link={b.src} onChange={(box, tag) => put(i, box, tag && `${tag}:${i}`)} onDone={() => onEdit(null)} />;
         return (
           <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={group.includes(i)}
             data-picked={group.includes(i) || undefined} data-moving={drag?.i === i || drag?.with.includes(i) || undefined}
             onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
-            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'picture') onEdit(i); }}>
+            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'video') onEdit(i); }}>
             {editing === i && b.kind === 'table' && b.table ? (
               <SlideTable table={b.table} fill={b.fill} edit={{
                 onCell: (r, c) => onCell?.({ r, c }),
@@ -310,6 +312,12 @@ function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: strin
   const r = toggleMark(el.value, el.selectionStart, el.selectionEnd, k === 'b' ? '**' : '*');
   put(r.value);
   requestAnimationFrame(() => el.setSelectionRange(r.start, r.end));
+}
+
+/** Cropping a picture box, once its picture is read. */
+function CropBox({ link, ...rest }: { box: Box; link: string; onChange: (box: Box, tag?: string) => void; onDone: () => void }) {
+  const src = usePicture(link);
+  return src ? <SlideCrop src={src} {...rest} /> : null;
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
@@ -491,48 +499,27 @@ function SlideChart({ chart, w, h }: { chart: ChartData; w: number; h: number })
   );
 }
 
-/** A chart drawn as a picture (PNG, base64) `w` by `h` slide units, its words in `ink`: how it goes to PowerPoint. */
-function chartPicture(chart: ChartData, w: number, h: number, ink: string): Promise<string | null> {
+/** The chart colors as they are on screen, in the order a chart takes them: how a chart goes to PowerPoint. */
+function chartColours(): string[] {
   const css = getComputedStyle(document.documentElement);
-  let svg = renderToStaticMarkup(<SlideChart chart={chart} w={w} h={h} />)
-    .replace(/var\((--chart-[\w-]+)\)/g, (_, name: string) => css.getPropertyValue(name).trim() || '#2a78d6');
-  const style = `<style>text{fill:${ink};font-family:Arial,sans-serif}.slide-chart-grid{stroke:${ink};stroke-opacity:.15;stroke-width:1.5}</style>`;
-  svg = svg.replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(40, w)}" height="${Math.max(40, h)}"`).replace(/(<svg[^>]*>)/, `$1${style}`);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width * 2; c.height = img.height * 2;
-      const g = c.getContext('2d');
-      if (!g) { resolve(null); return; }
-      g.drawImage(img, 0, 0, c.width, c.height);
-      const url = c.toDataURL('image/png');
-      resolve(url.slice(url.indexOf(',') + 1));
-    };
-    img.onerror = () => resolve(null);
-    img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
-  });
+  return CHART_ORDER.map((name) => css.getPropertyValue(`--chart-${name}`).trim() || '#2a78d6');
 }
 
-/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn, charts as pictures. */
+/** A deck (its Markdown) as Export as PowerPoint sends it to the host: each slide as drawn. */
 export async function deckForPowerPoint(markdown: string, title: string, deck?: string): Promise<string> {
   const slides = parseDeck(markdown);
   const theme = parseTheme(markdown);
-  const charts = new Map<string, string>();
+  const posters = new Map<string, string>();
   for (const [i, s] of slides.entries()) {
     for (const [j, b] of s.boxes.entries()) {
       // A clip goes with the frame it starts on, PowerPoint's poster.
-      if (b.kind === 'video' && b.src && deck) { charts.set(`${i}:${j}`, await videoPoster(deck, b.src, b.w * 16, b.h * 9)); continue; }
-      if (b.kind !== 'chart' || !b.chart) continue;
-      const look = PALETTE_LOOKS[theme.palette][s.style];
-      const png = await chartPicture(b.chart, b.w * 16, b.h * 9, b.color ?? look.ink);
-      if (png) charts.set(`${i}:${j}`, png);
+      if (b.kind === 'video' && b.src && deck) posters.set(`${i}:${j}`, await videoPoster(deck, b.src, b.w * 16, b.h * 9));
     }
   }
   // Drawings and other pictures PowerPoint can't be counted on to show go drawn.
   const refs = slides.flatMap((s) => [s.picture, s.background ?? '', ...s.boxes.flatMap((b) => (b.kind === 'picture' && b.src ? [b.src] : []))]).filter(Boolean);
   const pictures = deck ? await picturesForOffice(refs, (ref) => slidePicture(deck, ref)) : {};
-  return JSON.stringify({ ...pptxDeck(slides, theme, title, charts), pictures });
+  return JSON.stringify({ ...pptxDeck(slides, theme, title, posters), chartColours: chartColours(), pictures });
 }
 
 /** A table's cells, typed or pasted (from Sheets or Excel, or comma-separated), replacing the ones it has. */
@@ -786,8 +773,8 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
             <div className="slides-section-title">Layout</div>
             <div className="slides-layout-grid">
               {LAYOUTS.map((l) => (
-                <button key={l.id} type="button" className="slides-layout-pick" aria-pressed={layoutOf(current) === l.id} title={`Start slide ${at + 1} again as ${l.name}`} onClick={() => change({ ...l.make(), skip: current.skip, transition: current.transition, picture: current.picture })}>
-                  <span className="slides-layout-face"><SlideFace slide={l.make()} /></span>
+                <button key={l.id} type="button" className="slides-layout-pick" aria-pressed={layoutOf(current) === l.id} title={l.id === 'blank' ? `Take the words off slide ${at + 1}` : `Give slide ${at + 1} the ${l.name} look, with its words kept`} onClick={() => change(laidOut(current, l))}>
+                  <span className="slides-layout-face" aria-hidden="true"><SlideFace slide={l.show()} /></span>
                   <span>{l.name}</span>
                 </button>
               ))}
@@ -937,9 +924,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   useEffect(() => onCommand('redo', () => redoRef.current()), []);
   // Print or save as PDF (File menu, Ctrl+P): every slide not skipped, one to a landscape page, as Play shows it.
   // Save to PDFs (File menu) lays the same pages out and keeps them in the PDF app instead of printing them.
-  const [printing, setPrinting] = useState<false | 'print' | 'pdf'>(false);
+  const [printing, setPrinting] = useState<false | 'print' | 'pdf' | 'email'>(false);
   useEffect(() => onCommand('print', () => setPrinting('print')), []);
   useEffect(() => onCommand('save-pdf', () => setPrinting('pdf')), []);
+  useEffect(() => onCommand('email-pdf', () => setPrinting('email')), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && document.querySelector('.slides-page')) { e.preventDefault(); setPrinting('print'); } };
     window.addEventListener('keydown', onKey);
@@ -949,7 +937,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     if (!printing) return undefined;
     // Pictures are read from the deck's folder: a moment for them to come in before the print dialog.
     const t = window.setTimeout(() => {
-      if (printing === 'pdf') { void saveToPdfs(deck.page?.title ?? 'Deck').finally(() => setPrinting(false)); return; }
+      if (printing !== 'print') { void saveToPdfs(deck.page?.title ?? 'Deck', undefined, printing === 'email').finally(() => setPrinting(false)); return; }
       window.print(); setPrinting(false);
     }, 600);
     return () => window.clearTimeout(t);
@@ -989,6 +977,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const [tablePasting, setTablePasting] = useState<number | null>(null);
   const [tableCell, setTableCell] = useState<{ r: number; c: number } | null>(null);
   const changeBox = (patch: Partial<Box>) => { if (pickedBox === null) return; setBoxes(current.boxes.map((b, j) => (j === pickedBox ? { ...b, ...patch } : b))); };
+  const changeBoxTo = (box: Box) => setBoxes(current.boxes.map((b, j) => (j === pickedBox ? box : b)));
   const orderBox = (by: 1 | -1) => {
     if (pickedBox === null) return;
     const to = pickedBox + by;
@@ -1077,13 +1066,16 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return files.find((f) => f.type.startsWith('image/'));
   };
   const toggleSkip = (i = at) => { if (i === at) change({ skip: !current.skip }); else save(slides.map((s, j) => (j === i ? { ...s, skip: !s.skip } : s))); };
-  const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.select(), 0); };
+  // A deck with nothing on its one slide yet takes the title straight away.
+  const nothingYet = slides.length === 1 && layoutOf(current) === 'blank' && !current.picture && current.boxes.length === 0;
+  useEffect(() => { if (path && deck.page && nothingYet) titleRef.current?.focus(); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.focus(), 0); };
   const themeEntries: MenuEntry[] = [
     ...PALETTES.map((p) => ({ label: PALETTE_NAMES[p], checked: deckTheme.palette === p, run: () => setTheme({ palette: p }) })),
     ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} headings`, checked: deckTheme.heading === f, separated: i === 0, run: () => setTheme({ heading: f }) })),
     ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} body`, checked: deckTheme.body === f, separated: i === 0, run: () => setTheme({ body: f }) })),
   ];
-  const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.make()} /></span>, run: () => pickLayout(l) }));
+  const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.show()} /></span>, run: () => pickLayout(l) }));
 
   // What the agent's last turn changed, dashed in the navigator until kept or discarded.
   const [changed, setChanged] = useState<Set<number>>(new Set());
@@ -1103,7 +1095,17 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   }, [review?.conversation, path, deck.page?.base]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!review || kept || !path) { setChanged(new Set()); return; }
-    return readBefore(review.conversation, `slides/${path}`, (text) => setChanged(changedSlides(text === null ? [] : parseDeck(text), slides)));
+    let live = true;
+    const stop = readBefore(review.conversation, `slides/${path}`, (text) => {
+      void readAfter(review.conversation, `slides/${path}`).then((after) => {
+        if (!live) return;
+        const now = changedSlides(text === null ? [] : parseDeck(text), slides);
+        // Slides edited since the turn ended are the person's own.
+        const own = after === null ? new Set<number>() : changedSlides(parseDeck(after), slides);
+        setChanged(new Set([...now].filter((i) => !own.has(i))));
+      });
+    });
+    return () => { live = false; stop(); };
   }, [review?.conversation, kept, path, deck.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepAll = async () => {
     if (!review) return;
@@ -1114,7 +1116,21 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const discardAll = async () => {
     if (!review || !path) return;
-    await window.mobius.changes.undoFile(review.conversation, `slides/${path}`).catch(() => null);
+    const file = `slides/${path}`;
+    const after = await readAfter(review.conversation, file);
+    if (after !== null && after !== deck.text) {
+      // Edited since: only Mobius's slides go back.
+      const was = await window.mobius.changes.before(review.conversation, file).catch(() => null);
+      if (!was || !was.ok) { setPictureProblem('This deck could not be put back. Try once more.'); return; }
+      if (was.text === null) { setPictureProblem('You changed this deck after Mobius made it, so it stays.'); return; }
+      const { items, stays } = listBack(parseDeck(was.text), parseDeck(after), slides, writeSlide);
+      const same = JSON.stringify(parseTheme(after)) === JSON.stringify(deckTheme);
+      save(items.length ? items : [blankSlide()], '', same ? parseTheme(was.text) : deckTheme);
+      if (stays) setPictureProblem(stays === 1 ? 'One slide Mobius changed stays, because you edited it since.' : `${stays} slides Mobius changed stay, because you edited them since.`);
+      return;
+    }
+    const result = await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    if (!result || !result.ok) { setPictureProblem(result ? result.error : 'This deck could not be put back. Try once more.'); return; }
     setChanged(new Set());
   };
 
@@ -1249,6 +1265,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         { label: 'Start on its own', checked: !!b.autoplay, run: () => changeBox(b.autoplay ? { autoplay: undefined } : { autoplay: true }) },
         { label: 'Loop', checked: !!b.loop, run: () => changeBox(b.loop ? { loop: undefined } : { loop: true }) },
         { label: 'Replace video…', separated: true, disabled: addingVideo, run: () => { videoFor.current = pickedBox; videoPicker.current?.click(); } },
+      ];
+      if (b.kind === 'picture') return [
+        { label: 'Crop', keys: 'Enter', checked: editingBox === pickedBox, run: () => editBox(editingBox === pickedBox ? null : pickedBox) },
+        ...(b.crop ? [{ label: 'Show all of it', run: () => { editBox(null); changeBoxTo(uncropped(b)); } }] : []),
       ];
       return b.kind === 'line' ? [{ label: 'Turn the other way', run: () => changeBox({ flip: !b.flip }) }] : [];
     };
@@ -1481,7 +1501,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
               </ToolbarControls>
             )}
-            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && b.kind !== 'video' && (
+            {b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'table' && b.kind !== 'video' && b.kind !== 'picture' && (
               <ToolbarControls label="Words" tab={boxTab(b.kind)}>
                 {barText('Smaller', 'Make the words smaller', () => changeBox({ size: Math.max(0.3, Math.round(((b.size ?? 1) / 1.25) * 100) / 100) }), { disabled: (b.size ?? 1) <= 0.3 })}
                 {barText('Bigger', 'Make the words bigger', () => changeBox({ size: Math.min(12, Math.round((b.size ?? 1) * 1.25 * 100) / 100) }), { disabled: (b.size ?? 1) >= 12 })}
@@ -1521,7 +1541,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <main className="slides-main">
           {one && notices}
           <div className="slides-stage">
-            <div className="slides-canvas" data-proposed={proposing && changed.has(at) ? true : undefined}
+            <div className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
@@ -1530,7 +1550,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
-                <input className="slide-kicker" aria-label="Kicker" placeholder="Kicker" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
+                <input className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
                 <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>

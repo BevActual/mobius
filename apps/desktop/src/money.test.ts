@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByDay, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, lookAhead, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByDay, spendingByGroup, subscriptions, unfiledPart, upcoming, worthByMonth } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -213,6 +213,37 @@ describe('Carrying budgets over, and what comes up', () => {
       { payee: 'Gym', date: '2026-05-20', amount: -4000, balance: 4500 },
     ]);
     expect(upcoming(subs, '2026-04-20', 70, 0).map((u) => u.date)).toEqual(['2026-05-03', '2026-05-20', '2026-06-03', '2026-06-20']);
+  });
+});
+
+describe('looking ahead and back', () => {
+  const cats = starterBook().categories;
+  const pay = ['2026-02-06', '2026-02-20', '2026-03-06', '2026-03-20', '2026-04-03', '2026-04-17'].map((d) => tx(d, 'ACME PAYROLL', 100000, { category: 'salary' }));
+  const rent = ['2026-02-01', '2026-03-01', '2026-04-01'].map((d) => tx(d, 'Harbour Homes', -120000, { category: 'rent' }));
+  const food = ['2026-02-10', '2026-02-27', '2026-03-13', '2026-04-08'].map((d, i) => tx(d, 'Corner shop', -[9000, 30000, 14000, 25000][i]!, { category: 'groceries' }));
+  const moved = tx('2026-04-10', 'Savings pot', -50000, { category: 'transfer' });
+  const all = [...rent, ...pay, ...food, moved];
+
+  it('counts pay every two weeks, rent and the usual other spending, and finds the lowest day', () => {
+    const a = lookAhead({ categories: cats }, all, '2026-04-20', 30, 100000);
+    expect(a.coming.map((c) => [c.date, c.payee, c.amount])).toEqual([['2026-05-01', 'ACME PAYROLL', 100000], ['2026-05-01', 'Harbour Homes', -120000], ['2026-05-15', 'ACME PAYROLL', 100000]]);
+    // $780 of food over the 78 days since the first transaction: $10 a day; what moved to savings is not spending.
+    expect(a.usual).toBe(30417);
+    expect(a.coming[2]!.balance).toBe(100000 + 80000 - 25 * 1000);
+    expect(a.low).toEqual({ date: '2026-05-14', balance: 80000 - 24 * 1000 });
+    expect(a.line.map((p) => p.date)).toEqual(['2026-04-20', '2026-04-27', '2026-05-04', '2026-05-11', '2026-05-18', '2026-05-20']);
+  });
+  it('looks a year on by the month, and guesses no usual spending from a few days', () => {
+    const y = lookAhead({ categories: cats }, all, '2026-04-20', 365, 0);
+    expect(y.line).toHaveLength(14);
+    expect(y.line[1]!.date).toBe('2026-04-30');
+    expect(lookAhead({ categories: cats }, [tx('2026-04-18', 'Corner shop', -9000)], '2026-04-20', 30, 500)).toEqual({ coming: [], usual: 0, line: expect.anything(), low: { date: '2026-04-20', balance: 500 } });
+  });
+  it('adds up what all accounts held at the end of each month', () => {
+    const accounts = [{ id: 'a1', name: 'Checking', kind: 'checking' as const, opening: 100000 }, { id: 'a2', name: 'Card', kind: 'credit' as const, opening: -20000 }];
+    const t = [tx('2026-02-10', 'Shop', -5000), tx('2026-02-20', 'Shop', -1000, { account: 'a2' }), tx('2026-04-01', 'Pay', 30000), tx('2026-04-02', 'Gone', -999, { account: 'closed' })];
+    expect(worthByMonth({ accounts }, t, monthsTo('2026-05', 6))).toEqual([{ month: '2026-02', worth: 74000 }, { month: '2026-03', worth: 74000 }, { month: '2026-04', worth: 104000 }]);
+    expect(worthByMonth({ accounts }, [], ['2026-05'])).toEqual([]);
   });
 });
 

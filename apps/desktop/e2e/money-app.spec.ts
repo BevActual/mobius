@@ -347,10 +347,25 @@ test('budgets carry what is left into the next month, and repeating charges comi
 
   // Coming up: the next StreamCo charge after the newest transaction, and what the account holds after it.
   await shell().getByRole('radio', { name: 'Subscriptions', exact: true }).click();
-  const soon = view().getByRole('table', { name: 'Charges coming up' });
+  const soon = view().getByRole('table', { name: 'Charges and pay coming up' });
   await expect(soon.getByRole('row')).toHaveCount(1);
-  await expect(soon.getByRole('row').first()).toHaveText(/May 3.*STREAMCO.*−\$15\.00.*\$135\.00/);
+  await expect(soon.getByRole('row').first()).toHaveText(/May 3.*STREAMCO.*−\$15\.00.*\$101\.78/);
+  // The shop is not a repeating charge, but what usually goes there is counted: $230 over the last 90 days.
+  const coming = view().getByRole('region', { name: 'Coming up' });
+  await expect(coming).toContainText('your usual $78 a month of other spending');
+  await expect(coming).toContainText('Lowest: $58 about Wed, May 20.');
   await shot('21-coming-up.png');
+  await coming.getByRole('combobox', { name: 'Look ahead' }).selectOption({ label: 'The next 12 months' });
+  await expect(coming.locator('[data-low]').first()).toHaveText('Lowest: −$963 in April 2027.');
+  await shot('22-look-ahead-year.png');
+
+  // Reports: what the accounts held at the end of each month.
+  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+  const have = view().getByRole('region', { name: 'What you have' });
+  // The month looked at is still March, so the months end there.
+  await expect(have).toContainText('$195, $230 less than at the end of January 2026');
+  await have.scrollIntoViewIfNeeded();
+  await shot('23-what-you-have.png');
 });
 
 test('a QIF file from Quicken comes in, its dates read month first and a split payment as one', async () => {

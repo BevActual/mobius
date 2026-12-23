@@ -407,9 +407,24 @@ export function useMail() {
     setEditing({ id: '', account: accounts[0]?.id ?? '', to: '', cc: '', subject: '', body: withSignature('', signatureOf(accounts[0]?.id ?? '')), replyTo: null, by: 'you', why: '', updatedMs: 0 });
   }, [accounts, signatureOf]);
 
+  /** A new message with a file on it that was made to go with it (Share › Email in Docs, Sheets and Slides). Answers what went wrong, or null. */
+  const composeWith = useCallback(async (file: string, title: string): Promise<string | null> => {
+    const account = accounts[0]?.id ?? '';
+    const made = await api?.saveDraft({ account, to: '', cc: '', subject: title, body: withSignature('', signatureOf(account)), replyTo: null });
+    if (!made) return 'Mail is not available.';
+    if (isNotesFailure(made)) return made.message;
+    const got = await api?.attachMade?.(made.id, file, title) ?? { ok: false as const, message: 'The file could not be attached.' };
+    // Without its file the message is not what was asked for: no empty draft stays behind.
+    if (isNotesFailure(got)) { await api?.deleteDraft(made.id); return got.message; }
+    setDrafts((cur) => [got, ...cur.filter((d) => d.id !== got.id)]);
+    setOpen(null);
+    setEditing(got);
+    return null;
+  }, [api, accounts, signatureOf]);
+
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, composeWith, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;
