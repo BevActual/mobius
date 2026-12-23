@@ -183,7 +183,7 @@ export function keepThrough(before: Part, after: Part): void {
     for (const cut of after.shapes.slice(i + 1)) {
       const same = was.get(cut.id);
       const key = cut.kind === 'box' ? 'size.2' : 'h';
-      if (!same || cut.op !== 'cut' || !['box', 'cylinder', 'prism'].includes(cut.kind) || !upright(cut) || cut.down || cut.repeat?.step[2] || cut.exprs?.[key] || cut.exprs?.['at.2']) continue;
+      if (!same || cut.in !== s.in || cut.op !== 'cut' || !['box', 'cylinder', 'prism'].includes(cut.kind) || !upright(cut) || cut.down || cut.repeat?.step[2] || cut.exprs?.[key] || cut.exprs?.['at.2']) continue;
       // A cone would lean another way if it were longer.
       if (cut.kind === 'cylinder' && cut.r2 !== undefined && cut.r2 !== cut.r) continue;
       const c = boundsOf(same), now = boundsOf(cut);

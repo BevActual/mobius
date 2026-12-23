@@ -929,11 +929,22 @@ format is described in `apps/desktop/src/motion-format.ts`.
   left has the same pictures.
 - **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
   (measure, check for printing, go back through how it was built) and **Drawing**.
-- **Shapes** from the bar or **Add a shape**: box, cylinder, cone, sphere and ring. A new shape stands on top of what is
+- **Shapes** from the bar or **Add a shape**: box, cylinder, cone, sphere, ring and gear. A new shape stands on top of what is
   there. **Hole** cuts a round one down through the part, in the middle of the chosen shape.
   Shapes are listed **in order** at the left, each with what it does (**Add**, **Cut**, or **Keep**: only where it
   overlaps): a cut takes away from the shapes before it. Drag a row to change the order; right-click it to hide,
   duplicate, move or delete it.
+- **Machines:** a part can be made of **components**, each a solid of its own with its own color and **finish** (plastic,
+  steel, polished steel, cast aluminum, black oxide, brass, rubber or paint). **New component** in the bar's Add starts one, and
+  new shapes go into the chosen one. The list at the left shows the components; the chosen one's shapes stand under it.
+  In the view, click a component to choose it and again for the shape under the pointer. Its inspector has its finish,
+  size and weight. **Duplicate** makes another of the same: change the shapes of one and both change.
+- **See how it works**, at the foot of the view: **Cut away** takes the right, the front or the top off to see inside
+  (a component can be set to stay whole, as shafts and bolts are); **Take apart** moves every component clear of the
+  next, as far as the slider says; **Run** turns each component by its **Turns** and **Orbits**. Only the view
+  changes: exports have the machine whole and together.
+- **Gears** have real involute teeth: give the number of teeth, the module and the slant, or turn on teeth on the inside for a ring.
+  Gears of the same module mesh when their middles are half their two sizes apart; the inspector says how large each is.
 - **The chosen shape** is blue in the view, with its sizes beside it: click one and type over it.
 - **Pull a face to size it:** each face of the chosen shape turned to you has a round handle. Drag it and the shape grows
   that way, in whole millimeters (Alt for tenths), while the face across from it stays put; a round side grows all round.
@@ -997,7 +1008,7 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Bring in** (in Add, or under the part's name) an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
-- **Save a picture** (in Drawing) keeps the view as a PNG with the part's files, to put in Docs or
+- **Save a picture** (in Drawing) keeps the part as it is seen, 3840 pixels wide and without the floor, as a PNG with the part's files, to put in Docs or
   Slides.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles

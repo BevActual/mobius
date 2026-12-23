@@ -8,7 +8,7 @@ import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
 import { LEAST_WALL, thinWalls } from './cad-walls';
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh' | FinishKind;
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
 export type FinishKind = 'fillet' | 'chamfer' | 'shell';
 /** Which edges a finish takes, by where they are: every edge, those round the top or the bottom, or the upright ones. */
@@ -71,16 +71,57 @@ export interface Shape {
   open?: 'top' | 'bottom';
   /** Sizes made from parameters: the sum each was made from, by key (`size.0`, `h`, `at.2`…). The number stays in its field. */
   exprs?: Record<string, string>;
+  /** The component it belongs to (its id); left out in a part made of one piece. */
+  in?: string;
+  /** Gear: how many teeth, their size (the pitch circle is `m` mm across for each tooth), the teeth's slant in degrees,
+   * slanted both ways to a middle ridge (`double`), and `inside`: a ring gear, `r` its rim's radius. */
+  teeth?: number;
+  m?: number;
+  slant?: number;
+  double?: boolean;
+  inside?: boolean;
 }
 
-export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[] }
+/** What a component is finished in: how it takes the light (cad-view.ts). */
+export type Finish = 'plastic' | 'steel' | 'polished' | 'cast' | 'black' | 'brass' | 'rubber' | 'paint';
+export const FINISH_LOOKS: Record<Finish, { name: string; metal: number; rough: number; colour: string }> = {
+  plastic: { name: 'Plastic', metal: 0, rough: 0.45, colour: '#8a94ff' }, steel: { name: 'Steel', metal: 1, rough: 0.34, colour: '#c3c7cd' },
+  polished: { name: 'Polished steel', metal: 1, rough: 0.14, colour: '#d9dce1' }, cast: { name: 'Cast aluminum', metal: 0.75, rough: 0.62, colour: '#a7abb1' },
+  black: { name: 'Black oxide', metal: 0.6, rough: 0.42, colour: '#2f3237' }, brass: { name: 'Brass', metal: 1, rough: 0.28, colour: '#c79a4b' },
+  rubber: { name: 'Rubber', metal: 0, rough: 0.85, colour: '#26272a' }, paint: { name: 'Paint', metal: 0, rough: 0.28, colour: '#2f62c9' },
+};
+/** A piece of an assembly: a solid of its own, with its own color and finish. Its shapes say so with `in`. */
+export interface Component {
+  id: string;
+  name: string;
+  colour?: string;
+  finish?: Finish;
+  hidden?: boolean;
+  /** Another component's shapes again, put somewhere else. */
+  like?: string;
+  /** Where it is put, moved and turned from where its shapes are. */
+  at?: Vec3;
+  turn?: Vec3;
+  /** Left whole when the part is seen in section, as shafts, gears and bolts are. */
+  whole?: boolean;
+  /** How far it moves when the assembly is taken apart, in mm; worked out when left out. */
+  apart?: Vec3;
+  /** How it runs: turns round its own axis (upright, through `about`) for each turn of the machine, and turns round the
+   * middle of the part. */
+  runs?: { turns: number; about?: [number, number]; orbits?: number };
+}
+/** The corner taken away to look inside: right of `x`, in front of `y` and above `z`, as many as are given. */
+export interface Section { x?: number; y?: number; z?: number }
 
-export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh', ...FINISHES];
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section }
+export const MAX_COMPONENTS = 200;
+
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', ...FINISHES];
 export const MAX_SHAPES = 300;
 const MAX_LEN = 1000;
 export const PART_COLOUR = '#8a94ff';
 
-const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', mesh: 'Mesh', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', gear: 'Gear', mesh: 'Mesh', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
@@ -92,6 +133,34 @@ const triple = (v: unknown, fallback: Vec3, lo: number, hi: number): Vec3 => {
   return [0, 1, 2].map((i) => num(a[i], fallback[i]!, lo, hi)) as Vec3;
 };
 const round = (x: number) => Math.round(x * 1000) / 1000;
+
+/** A gear's outermost teeth: a module past its pitch circle (a ring gear's spaces, a little further). */
+export const gearRadius = (s: Pick<Shape, 'teeth' | 'm' | 'inside'>): number => ((s.teeth ?? 20) / 2 + (s.inside ? 1.25 : 1)) * (s.m ?? 1);
+
+function readComponent(raw: unknown, i: number): Component | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const c: Component = { id: typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `c${i + 1}`, name: typeof o.name === 'string' && o.name.trim() ? o.name.slice(0, 80) : `Component ${i + 1}` };
+  if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/i.test(o.colour)) c.colour = o.colour.toLowerCase();
+  if (typeof o.finish === 'string' && o.finish in FINISH_LOOKS) c.finish = o.finish as Finish;
+  if (o.hidden === true) c.hidden = true;
+  if (typeof o.like === 'string' && o.like && o.like !== c.id) c.like = o.like.slice(0, 40);
+  for (const key of ['at', 'turn', 'apart'] as const) if (Array.isArray(o[key])) { const v = triple(o[key], [0, 0, 0], -3600, 3600); if (key === 'apart' || v.some(Boolean)) c[key] = v; }
+  if (o.whole === true) c.whole = true;
+  const runs = o.runs as { turns?: unknown; about?: unknown; orbits?: unknown } | undefined;
+  if (runs && typeof runs === 'object') {
+    const about = Array.isArray(runs.about) ? ([num(runs.about[0], 0, -MAX_LEN), num(runs.about[1], 0, -MAX_LEN)] as [number, number]) : null;
+    const orbits = num(runs.orbits, 0, -1000, 1000), turns = num(runs.turns, 0, -1000, 1000);
+    if (turns || orbits) c.runs = { turns, ...(about ? { about } : {}), ...(orbits ? { orbits } : {}) };
+  }
+  return c;
+}
+function readSection(raw: unknown): Section | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const out: Section = {};
+  for (const k of ['x', 'y', 'z'] as const) { const v = (raw as Record<string, unknown>)[k]; if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.max(-2 * MAX_LEN, Math.min(2 * MAX_LEN, v)); }
+  return Object.keys(out).length ? out : null;
+}
 
 function readShape(raw: unknown, i: number): Shape | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -112,6 +181,14 @@ function readShape(raw: unknown, i: number): Shape | null {
     if (typeof o.scale === 'number' && Number.isFinite(o.scale) && o.scale !== 1) s.scale = Math.min(1000, Math.max(0.001, o.scale));
   }
   if (kind === 'cylinder' || kind === 'sphere' || kind === 'torus') s.r = num(o.r, kind === 'torus' ? 15 : 10);
+  if (kind === 'gear') {
+    s.teeth = Math.round(num(o.teeth, 20, 5, 300));
+    s.m = num(o.m, 1, 0.1, 50);
+    s.h = num(o.h, 10);
+    if (typeof o.slant === 'number' && Number.isFinite(o.slant) && o.slant !== 0) s.slant = Math.min(45, Math.max(-45, o.slant));
+    if (o.double === true) s.double = true;
+    if (o.inside === true) { s.inside = true; s.r = num(o.r, gearRadius(s) + 2 * s.m); }
+  }
   if (kind === 'fillet') s.r = num(o.r, 1);
   if (kind === 'chamfer') s.d = num(o.d, 1);
   if (kind === 'fillet' || kind === 'chamfer') { if (o.edges === 'top' || o.edges === 'bottom' || o.edges === 'upright') s.edges = o.edges; }
@@ -131,6 +208,7 @@ function readShape(raw: unknown, i: number): Shape | null {
     const t = triple(o.turn, [0, 0, 0], -3600, 3600);
     if (t.some((x) => x !== 0)) s.turn = t;
   }
+  if (typeof o.in === 'string' && o.in) s.in = o.in.slice(0, 40);
   if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/i.test(o.colour)) s.colour = o.colour.toLowerCase();
   if (o.hidden === true) s.hidden = true;
   if (typeof o.sides === 'number' && Number.isFinite(o.sides)) s.sides = Math.round(Math.min(512, Math.max(3, o.sides)));
@@ -167,6 +245,15 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   const part: Part = { version: 1, shapes };
   const params = readParams((raw as { params?: unknown }).params);
   if (params.length) part.params = params;
+  const pieces = (raw as { components?: unknown }).components;
+  const components = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_COMPONENTS).map(readComponent).filter((c): c is Component => !!c);
+  const ids = new Set<string>();
+  for (const c of components) { while (ids.has(c.id)) c.id = `${c.id}x`; ids.add(c.id); }
+  if (components.length) part.components = components;
+  for (const s of shapes) if (s.in && !ids.has(s.in)) delete s.in;
+  for (const c of components) if (c.like && (!ids.has(c.like) || components.find((x) => x.id === c.like)?.like)) delete c.like;
+  const section = readSection((raw as { section?: unknown }).section);
+  if (section) part.section = section;
   return { part };
 }
 
@@ -188,7 +275,13 @@ function readParams(v: unknown): Param[] {
 export function writePart(part: Part): string {
   const lines = part.shapes.map((s) => {
     const o: Record<string, unknown> = { id: s.id, name: s.name, kind: s.kind };
+    if (s.in) o.in = s.in;
     if (s.file) o.file = s.file;
+    if (s.teeth !== undefined) o.teeth = s.teeth;
+    if (s.m !== undefined) o.m = round(s.m);
+    if (s.slant) o.slant = round(s.slant);
+    if (s.double) o.double = true;
+    if (s.inside) o.inside = true;
     if (s.size) o.size = s.size.map(round);
     if (s.scale !== undefined && s.scale !== 1) o.scale = round(s.scale);
     if (s.r !== undefined) o.r = round(s.r);
@@ -218,7 +311,16 @@ export function writePart(part: Part): string {
     return `    ${JSON.stringify(o)}`;
   });
   const params = part.params?.length ? `  "params": [\n${part.params.map((p) => `    ${JSON.stringify({ name: p.name, expr: p.expr })}`).join(',\n')}\n  ],\n` : '';
-  return `{\n  "version": 1,\n${params}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  const components = part.components?.length ? `  "components": [\n${part.components.map((c) => `    ${JSON.stringify(componentOut(c))}`).join(',\n')}\n  ],\n` : '';
+  const section = part.section ? `  "section": ${JSON.stringify(part.section)},\n` : '';
+  return `{\n  "version": 1,\n${params}${components}${section}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+}
+
+function componentOut(c: Component): Record<string, unknown> {
+  return {
+    id: c.id, name: c.name, ...(c.colour ? { colour: c.colour } : {}), ...(c.finish ? { finish: c.finish } : {}), ...(c.like ? { like: c.like } : {}), ...(c.at ? { at: c.at.map(round) } : {}), ...(c.turn ? { turn: c.turn.map(round) } : {}),
+    ...(c.whole ? { whole: true } : {}), ...(c.apart ? { apart: c.apart.map(round) } : {}), ...(c.runs ? { runs: { ...c.runs, turns: Math.round(c.runs.turns * 1e6) / 1e6, ...(c.runs.orbits ? { orbits: Math.round(c.runs.orbits * 1e6) / 1e6 } : {}) } } : {}), ...(c.hidden ? { hidden: true } : {}),
+  };
 }
 
 export function freshId(part: Part): string {
@@ -240,6 +342,7 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'torus': return { ...base, name: 'Ring', kind, r: 15, tube: 4 };
     case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
     case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
+    case 'gear': return { ...base, name: 'Gear', kind, teeth: 20, m: 2, h: 10 };
     case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
     case 'fillet': return { id, at: [0, 0, 0], op: 'add', name: 'Round edges', kind, r: 1 };
     case 'chamfer': return { id, at: [0, 0, 0], op: 'add', name: 'Bevel edges', kind, d: 1 };
@@ -256,6 +359,7 @@ export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
     case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
     case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }
+    case 'gear': { const r = s.inside ? Math.max(s.r ?? 0, gearRadius(s) + 0.5) : gearRadius(s); return { min: [-r, -r, 0], max: [r, r, s.h ?? 10] }; }
     case 'torus': { const t = Math.min(s.tube ?? 4, s.r ?? 15); const r = (s.r ?? 15) + t; return { min: [-r, -r, 0], max: [r, r, 2 * t] }; }
     case 'prism': {
       const p = s.points?.length ? expandOutline(s.points, s.bulges) : [[0, 0] as [number, number]];
@@ -409,7 +513,9 @@ export function partColour(part: Part): string {
 }
 
 /** What the host sends back for a built part. */
-export interface PartMesh { positions: Float32Array; triangles: Uint32Array; volume: number; min: Vec3; max: Vec3; problems: { id: string; problem: string }[]; pieces: number; overhang: number; base: number }
+/** A component of a built assembly: its triangles, by the first one's number and how many. */
+export interface BuiltComponent { id: string; first: number; count: number; volume: number; min: Vec3; max: Vec3 }
+export interface PartMesh { /** An assembly's components; none in a part of one piece. */ components?: BuiltComponent[]; positions: Float32Array; triangles: Uint32Array; volume: number; min: Vec3; max: Vec3; problems: { id: string; problem: string }[]; pieces: number; overhang: number; base: number }
 
 function fromBase64(b64: string): ArrayBuffer {
   const bin = atob(b64);
@@ -417,7 +523,7 @@ function fromBase64(b64: string): ArrayBuffer {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
-export function readMesh(raw: { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems?: { id: string; problem: string }[]; pieces?: number; overhang?: number; base?: number }): PartMesh {
+export function readMesh(raw: { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems?: { id: string; problem: string }[]; pieces?: number; overhang?: number; base?: number; components?: { id: string; first: number; count: number; volume: number; min: number[]; max: number[] }[] }): PartMesh {
   return {
     positions: new Float32Array(fromBase64(raw.positions)),
     triangles: new Uint32Array(fromBase64(raw.triangles)),
@@ -428,6 +534,7 @@ export function readMesh(raw: { positions: string; triangles: string; volume: nu
     pieces: raw.pieces ?? 1,
     overhang: raw.overhang ?? 0,
     base: raw.base ?? 0,
+    ...(raw.components?.length ? { components: raw.components.map((c) => ({ ...c, min: c.min as Vec3, max: c.max as Vec3 })) } : {}),
   };
 }
 
@@ -528,11 +635,12 @@ export function printChecks(mesh: PartMesh, bed: Vec3): PrintCheck[] {
 
 /** What Mobius is asked: the words, the part's shapes and size, and the chosen shape. */
 export function modelPrompt(words: string, part: Part, chosen: Shape | null, mesh: PartMesh | null): string {
-  const names = part.shapes.map((s) => `${s.name} (${s.op === 'add' ? '' : `${s.op}, `}${kindName(s).toLowerCase()}, id ${s.id})`).join(', ') || 'none yet';
+  const names = part.shapes.map((s) => `${s.name} (${s.op === 'add' ? '' : `${s.op}, `}${kindName(s).toLowerCase()}, id ${s.id}${s.in ? `, in ${s.in}` : ''})`).join(', ') || 'none yet';
   const size = mesh && mesh.triangles.length ? [0, 1, 2].map((i) => Math.round((mesh.max[i]! - mesh.min[i]!) * 10) / 10).join(' × ') + ' mm' : 'empty';
   return [
     `Model this part: "${words.trim()}".`,
     `It is ${size}; its shapes, in order: ${names}.`,
+    part.components?.length ? `It is an assembly of components: ${part.components.map((c) => `${c.name} (id ${c.id})`).join(', ')}.` : '',
     chosen ? `The chosen shape is ${chosen.name} (id ${chosen.id}).` : '',
     'Read skills.read app:cad for the file format, then change the shapes in the file. Sizes are millimeters; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
   ].filter(Boolean).join(' ');
