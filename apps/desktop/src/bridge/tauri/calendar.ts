@@ -37,6 +37,7 @@ export function calendarCalls(): CalendarBridge {
       move: (book, id, to, version) => call('contacts', 'move', [book, id, to, version ?? null], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       importCards: (book, text) => call('contacts', 'importCards', [book, text], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       exportCards: (name, which) => call('contacts', 'exportCards', [name, which], () => ({ ok: false as const, message: 'Contacts are not available.' })),
+      call: (number) => call('contacts', 'call', [number], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       accounts: () => call('contacts', 'accounts', [], () => []),
       connect: (account) => call('contacts', 'connect', [account], () => ({ ok: false as const, message: 'Contacts are not available.' })),
       removeAccount: (id) => call('contacts', 'removeAccount', [id], () => ({ ok: false as const, message: 'Contacts are not available.' })),

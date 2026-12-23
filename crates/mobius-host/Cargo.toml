@@ -37,6 +37,8 @@ url = "2"
 keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
 zeroize = "1"
 uuid = "1"
+# Which names belong to one owner (the public suffix list), for the sign-in codes that come by email. MIT or Apache-2.0.
+psl = "2"
 # Code's project search: patterns the person types (already in the build through other crates).
 regex = "1"
 ureq.workspace = true

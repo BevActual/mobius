@@ -50,9 +50,9 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
+async function start(env: Record<string, string> = {}): Promise<void> {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
@@ -254,4 +254,26 @@ test('pressing and holding a name shows who it is, gone on letting go, and slidi
   await expect(card.locator('[data-act="meet"]')).toHaveAttribute('data-on', 'true');
   await shell().mouse.up();
   await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue('Priya Raman <priya@northway.example>');
+});
+
+test('Call hands the number to the computer’s own app for calls, from a card and from a held name', async () => {
+  const opened = path.join(userData, 'opened.txt');
+  const called = () => { try { return fs.readFileSync(opened, 'utf8'); } catch { return ''; } };
+  await start({ MOBIUS_TEST_OPENED: opened });
+  await people().getByRole('option', { name: /Sam Okafor/ }).click();
+  await app().getByRole('button', { name: 'Call Sam Okafor' }).click();
+  await expect.poll(called).toBe('tel:+447700900456');
+
+  const box = (await people().getByRole('option', { name: /Priya Raman/ }).getByText('Priya Raman', { exact: true }).boundingBox())!;
+  await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+  await shell().mouse.down();
+  const act = shell().getByRole('dialog', { name: 'Priya Raman' }).locator('[data-act="call"]');
+  await expect(act).toBeVisible();
+  // Its place settles as it comes in.
+  await shell().waitForTimeout(500);
+  const there = (await act.boundingBox())!;
+  await shell().mouse.move(there.x + there.width / 2, there.y + 20, { steps: 6 });
+  await expect(act).toHaveAttribute('data-on', 'true');
+  await shell().mouse.up();
+  await expect.poll(called).toBe('tel:+447700900123');
 });
