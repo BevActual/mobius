@@ -14,7 +14,7 @@ import { NoteMarks, NotesBar } from './NotesBar';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { settleGone, settleIn, settleKept } from './settle';
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { FindMarks } from './doc-find';
 import { onPrintKey } from './ui/find-box';
 import { DocFind, findKeyOf } from './DocFind';
@@ -41,6 +41,7 @@ import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '.
 import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock } from './note-insert';
 import { markdownOf } from './editor-markdown';
+import { redrawMarks, useSteadyEditor } from './editor-steady';
 import { useWhenPaused } from './use-when-paused';
 import { useMeeting } from './useMeeting';
 import { useDictation } from './composer/useDictation';
@@ -434,7 +435,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const lastSaid = useRef(0);
   const sayTimer = useRef<number | null>(null);
   const sayWhere = useRef<() => void>(() => undefined);
-  const editor = useEditor({
+  const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
@@ -576,7 +577,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       const now = present(heard, sharedPath);
       if (now.length === 0 && peopleNow.current.length === 0) return;
       peopleNow.current = now;
-      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(presenceKey, true));
+      redrawMarks(editor, presenceKey);
     };
     const off = api.onPresence((p) => { heard = [...heard.filter((h) => Date.now() - h.at < 60_000), p]; redraw(); });
     sayWhere.current();
@@ -674,7 +675,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     if (!at.length) return;
     editor.view.dispatch(editor.state.tr.setMeta(citeKey, at));
     afterPaint(() => { if (!editor.isDestroyed) (editor.view.nodeDOM(at[0]!) as HTMLElement | null)?.scrollIntoView?.({ block: 'center' }); });
-    const t = window.setTimeout(() => { if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(citeKey, null)); }, 2000);
+    const t = window.setTimeout(() => { redrawMarks(editor, citeKey, null); }, 2000);
     return () => window.clearTimeout(t);
   }, [editor, notes.text, path, source]);
   // A page opened from the list takes the cursor, at its end (a new page: under its title).
@@ -696,7 +697,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [path, editor]);
   useEffect(() => setSelection(null), [path, source]);
   const quoteKey = quotesNow.current.join('\u0000');
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, true)); }, [editor, quoteKey]);
+  useEffect(() => { redrawMarks(editor, commentKey); }, [editor, quoteKey]);
   // Writing a comment on the chosen words, where they are.
   const [composing, setComposing] = useState<{ quote: string; top: number; left: number } | null>(null);
   useEffect(() => setComposing(null), [path]);
@@ -1071,7 +1072,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   ];
   metaNow.current = notes.page && !source ? { parts: metaParts, tags, onTag: showTag } : null;
   const metaText = metaNow.current ? `${metaParts.join('|')}|${tags.join(' ')}` : '';
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(metaKey, true)); }, [editor, metaText]);
+  useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
 
   // The page's headings, for the Outline panel beside it (the same panel as Docs'), read once the page is in the editor.
   useEffect(() => {
