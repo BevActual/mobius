@@ -1042,7 +1042,7 @@ pub fn run() {
                 if let WindowEvent::Destroyed = event {
                     for (label, work) in mini_handle.windows() {
                         if work_window::is_work(&label) {
-                            let _ = work.close();
+                            let _ = work.destroy();
                         }
                     }
                 }

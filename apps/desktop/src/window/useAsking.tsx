@@ -25,6 +25,7 @@ import { appOfTurn } from '../activity';
 import { usePauseOnTyping } from '../pauseOnTyping';
 import type { SearchHit } from '../settings/manifest';
 import { setupOpens } from '../setup-steps';
+import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
 
 export function useAsking(w: WithSidePanels) {
@@ -135,7 +136,7 @@ export function useAsking(w: WithSidePanels) {
   useEffect(() => setAssignAgents(bots.bots), [bots.bots]);
   useEffect(() => window.mobius.bots.onStarted?.((run) => handoffs.start(run.conversation, run.title)) ?? (() => undefined), [handoffs.start]);
   // The morning brief: once each morning, asked in its own chat in Ask mode, so it only reads; it lands in the Inbox.
-  useMorningBrief(preferences.value.morningBrief, preferences.loaded, async (text) => {
+  useMorningBrief(preferences.value.morningBrief, preferences.loaded && !WORK_WINDOW, async (text) => {
     const result = await conversation.assign(text, [], 'home', { ask: true, tools: BRIEF_TOOLS });
     if ('error' in result) return false;
     handoffs.start(result.id, BRIEF_TITLE, 'brief');

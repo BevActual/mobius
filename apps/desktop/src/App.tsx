@@ -37,6 +37,7 @@ import { agoLabel } from './desk-view';
 import { APP_ICONS } from './Rail';
 import { PREVIEW_APPS as workPreviewApps, projectOf as workProjectOf, pageOf as workPageOf, moved as workMoved, pinned as workPinned } from './work-tabs';
 import { Confirm } from './ui/Dialog';
+import type { MenuEntry } from './ui/Menu';
 import { quitWords } from './quit-ask';
 import { PanelsListed, ShellPanelsContext } from './ui/PanelLayout';
 import { meetingKey } from './meeting-start';
@@ -60,7 +61,7 @@ import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './Review
 import { ShortcutSheet } from './ShortcutSheet';
 import { shortcutSheet } from './shortcut-sheet';
 
-import { moreEntries, WORK_WINDOW, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
+import { moreEntries, WORK_WINDOW, ALONE, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
 import { useAppData } from './window/useAppData';
 import { usePanes } from './window/usePanes';
 import { useOpenApp } from './window/useOpenApp';
@@ -231,6 +232,11 @@ export function App() {
     return null;
   };
 
+  // Under the open document's name: out into a window of its own, or from there back to the main window.
+  const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
+    : ALONE ? { label: 'Move to Main Window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
+      : WORK_WINDOW ? undefined : { label: 'Open in New Window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
+
   return (
     <TryAnotherContext.Provider value={tryAnother}>
     <ClaimSources.Provider value={claimSource}>
@@ -252,6 +258,7 @@ export function App() {
               setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
             // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
             name: homeMenu && !settingsOpen ? moreEntries(homeMenu.items) : [],
+            window: windowRow,
             more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New Space…', run: () => setSpaceSheet('new') }] }] : [])],
             panels: shellPanels,
           },
@@ -266,8 +273,9 @@ export function App() {
             <span>Mobius · {activity.needsYou ? `needs you in ${appName(workingElsewhere)}` : `${activity.label.charAt(0).toLowerCase()}${activity.label.slice(1)} in ${appName(workingElsewhere)}`}</span>
           </button>
         ) : undefined,
-        work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+        // A window that holds one document lists no open work.
+        work: ALONE ? undefined : {
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(t.away ? { away: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,

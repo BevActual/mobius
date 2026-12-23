@@ -5,6 +5,7 @@ import { NOTE_ADDED_EVENT } from './pieces';
 import { saveBeforeQuit, saveTypedOnHandBack } from './saveBeforeQuit';
 import { LiveText, parsesAsJson } from './live-text';
 import { isLockedNote, makeKey, rememberPassword, seal, sessionPassword, unseal, type NoteKey } from './note-lock';
+import { workWindow } from './work-window';
 
 const SAVE_DELAY_MS = 500;
 /** Said when another page is asked for while the open one waits on Keep mine or Use their version. */
@@ -37,12 +38,16 @@ export const PAGES_MOVED = 'mobius-pages-moved';
 export interface PagesMoved { kind: NotesKind; from: string; to: string }
 const sayMoved = (detail: PagesMoved) => window.dispatchEvent(new CustomEvent<PagesMoved>(PAGES_MOVED, { detail }));
 
+/** This window holds one document: it opens that one, and what was open last is the main window's to remember. */
+const ALONE_HERE = workWindow()?.open?.alone === true;
+
 export function useNotes(kind: NotesKind = 'notes', active = true) {
   const api = window.mobius[kind];
   // What one page is called in the Undo pill: a note in Notes, a document in Docs.
   const itemWord = kind === 'docs' ? 'document' : 'note';
   const remembered = useCallback((): string | null => { try { return window.localStorage.getItem(lastKey(kind)); } catch { return null; } }, [kind]);
   const remember = useCallback((path: string | null) => {
+    if (ALONE_HERE) return;
     try { if (path) window.localStorage.setItem(lastKey(kind), path); else window.localStorage.removeItem(lastKey(kind)); } catch { /* Not kept. */ }
   }, [kind]);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
@@ -459,6 +464,9 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     await readTrash();
   }, [api, readTrash]);
 
+  /** The page at `path` put away here, its typing written: it is in a window of its own now. */
+  const putAway = useCallback((path: string) => closeIf((open) => open === path), [closeIf]);
+
   const search = useCallback(async (query: string): Promise<NoteHit[]> => {
     const hits = await api?.search(query);
     return hits && !isNotesFailure(hits) ? hits : [];
@@ -472,10 +480,12 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     // (as Apple Notes and Bear open on the latest note).
     void readTrash();
     void refresh().then(async (list) => {
+      if (ALONE_HERE) return;
       const last = remembered();
       const pages = list?.flatMap((nb) => nb.pages) ?? [];
       const found = (last ? pages.find((pg) => pg.path === last) : undefined) ?? (OPENS_NEWEST.has(kind) ? newestPage(pages) : undefined);
-      if (found && !live.current.page) await load(found.path, found.title);
+      // One on its way counts as opened: it is not to be replaced by the last one a moment later.
+      if (found && !live.current.page && loading.current === 0) await load(found.path, found.title);
     }).finally(() => setArrived(true));
     return api?.onChanged((change) => {
       const before = shown.current;
@@ -568,7 +578,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, follow, openIfIdle, flush, available: api !== undefined, loaded, arrived, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

@@ -163,6 +163,9 @@
 .work-tile[data-dragging] { z-index: 1; opacity: 0.75; transform: scale(1.08); }
 .work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
 .work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
+.work-tile-away { position: absolute; right: -1px; bottom: -1px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--side); color: var(--ink); }
+:is(.work-tile-away, .work-names-away) > svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.work-names-away { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }
 .work-tile-add { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .work-tiles .work-head { padding-right: 2px; }
 .work-head-name { flex: 1 1 auto; padding: 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 30px; }

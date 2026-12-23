@@ -126,6 +126,8 @@ opened later is under its project without being put there again.
 
 ## Work windows
 
+What follows is for every app but Docs and Notes, whose documents open alone (the next section).
+
 Open in New Window, on a tab's menu, takes the tab out into a Mobius window of its own (`window.mobius.windows.open`,
 `crates/mobius-shell/src/work_window.rs`). The tab goes from the row it came from. The new window is the same
 interface, told before its page runs which window it is (`__MOBIUS_WORK_WINDOW__`, `work-<n>`) and what to open, and
@@ -141,7 +143,28 @@ there and it opens in its own window, as Open in New Window does. Brought back t
 stays, and sideways it still only changes place. In the list at the left it is the other way round: up and down
 changes place, and sideways clear of the list pulls it out. The window opens where the shell puts it, not under the pointer.
 
-Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
+Not yet: the Browser's pages in a work window.
+
+### A document in its own window
+
+A document from Docs or a page from Notes opens alone (`ALONE_APPS` in `work-window.ts`): the window has the document,
+its bar and nothing else, with no left side and no open work. The ways out are Open in New Window on its tab's menu and under the
+document's name (after Duplicate, with the icon the mark repeats), and pulling its tab out.
+
+- **One place at a time.** Its icon stays in the main window with a small mark, and its list says Own window
+  (`WorkItem.away` holds the window's name), and the document is put away there. Its icon, its row in the app's list, and anything else that opens it
+  bring its window forward. The app shows its next open document, or the window goes to the next tab, or Home.
+- **It follows.** The window tells the main one what it shows (`windows.shows`), so a new name or another document
+  opened in its place is on the icon too.
+- **Back.** Closing the window puts the document's tab back as an ordinary one. Move to Main Window, under its name,
+  does that and shows it. The window writes what is still being typed before it goes; the shell waits at most 1.5
+  seconds for that (`look_after` in `work_window.rs`).
+- **Nothing else opens there.** Another app, or a thing from another app, opens in the main window, which comes forward.
+- **Size and place** are kept for each app (`window-docs.json`, `window-notes.json`); a second window of the same app
+  opens a little further down and right.
+- **Said once.** Reminders, a meeting's start, the morning brief and the tray are the main window's alone.
+
+Closing the document's tab closes its window too. After a restart the document is an ordinary tab.
 
 ## One space at a time
 

@@ -26,6 +26,9 @@ Quick pages, saved as you type.
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
+- **In a window of its own**: **Open in New Window**, under the note's name, opens the note with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to Main Window**, and the note is back in the main one.
 
 **Kept in:** `workspace/notes/<notebook>/`, each page a Markdown file that opens in any editor.
 
@@ -85,6 +88,9 @@ Longer documents, with an outline and comments.
   editing the text.
 - **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
+- **In a window of its own**: **Open in New Window**, under the document's name, opens the document with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to Main Window**, and the document is back in the main one.
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
