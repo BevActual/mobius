@@ -11,7 +11,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, keepLeft, loadIntoEditor } from './editor-load';
+import { KeptStates, keepLeft, loadIntoEditor, replaceAsEdit, replacedText } from './editor-load';
 import { useLiveLink } from './live-editor';
 
 /** Each document's editor state, kept while Mobius is open (KeptStates): across documents and across leaving Docs. */
@@ -981,7 +981,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     },
     onUpdate: ({ editor: e, transaction }) => {
       if (transaction.getMeta('mobius-load') || !transaction.docChanged) return; // only the editor's own additions: not an edit
-      const md = markdownOf(e);
+      const md = replacedText(e) ?? markdownOf(e);
       known.current = md;
       docs.edit(md);
     },
@@ -1310,11 +1310,19 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  /** Another whole text for this page, as one step Ctrl+Z takes back. */
+  const putWhole = (text: string) => {
+    if (editor && !editor.isDestroyed) { replaceAsEdit(editor, docs.text, text); known.current = text; }
+    docs.edit(text);
+  };
+  // Taken back with Ctrl+Z: there is nothing left for the message's Undo to do.
+  useEffect(() => { if (restored && docs.text === restored.was) setRestored(null); }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const restore = (content: string, whenMs: number) => {
     const at = timeLabel(whenMs);
     setRestored({ was: docs.text, label: `${dayOf(whenMs, Date.now())}, ${at}` });
-    docs.edit(content);
+    putWhole(content);
     setHistory(false);
+    window.setTimeout(() => { if (editor && !editor.isDestroyed) editor.commands.focus(undefined, { scrollIntoView: false }); });
   };
 
   // Ctrl+P prints the document (or saves it as PDF from the print dialog), as in Word.
@@ -1625,7 +1633,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       {composing && !oneBar && <CommentComposer quote={composing.quote} top={composing.top} left={composing.left} add={commentState.add} onDone={() => setComposing(null)}
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
-      {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { docs.edit(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
+      {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
       {note && <div className="doc-toast" role="status"><span>{note}</span><button type="button" className="review-btn" onClick={() => setNote(null)}>OK</button></div>}
       {/* On the frame there is no status bar: the count is under the title and whether it is saved is in the toolbar.
           It shows only while files are being added. */}

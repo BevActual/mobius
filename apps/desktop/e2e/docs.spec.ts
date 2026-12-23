@@ -1222,4 +1222,19 @@ test('a document slides back through time in its own page: what changed is marke
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+
+  // Ctrl+Z does the same, exactly, straight after going back; Ctrl+Y goes back again.
+  await expect(slider).toHaveCount(0);
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(page()).toBeFocused();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+  await shell().keyboard.press('Control+z');
+  await expect(page()).toContainText('Lunch is paid for.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+  await expect(shell().getByRole('status').filter({ hasText: 'Restored the version from' })).toHaveCount(0);
+  await shell().keyboard.press('Control+y');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
 });
