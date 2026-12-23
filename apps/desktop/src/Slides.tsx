@@ -134,7 +134,7 @@ function SlideGlow({ slide }: { slide: Slide }) {
 }
 
 /** A deck's first slide as its cover, read once it is on the page. */
-function DeckCover({ path, modified }: { path: string; modified: number }) {
+export function DeckCover({ path, modified }: { path: string; modified: number }) {
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let live = true;

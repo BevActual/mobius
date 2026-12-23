@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { barTools, runTool, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startWebDav, type WebDavFixture } from './webdav-fixture';
@@ -1015,4 +1016,41 @@ test('the pictures view says what it is sorted by, and its menu changes it', asy
   await page.getByRole('button', { name: 'Sort: Size' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Smallest first' }).click();
   await expect.poll(names).toEqual(['Plan.md', 'Budget.md']);
+});
+
+test('the pictures view shows what is inside each file, in a folder and in Recents', async () => {
+  const at = (...parts: string[]) => { const file = path.join(userData, 'workspace', ...parts); fs.mkdirSync(path.dirname(file), { recursive: true }); return file; };
+  fs.writeFileSync(at('Trip', 'Packing.csv'), 'Item,Count\nBoots,2\n');
+  fs.writeFileSync(at('Trip', 'Tune.wav'), 'x');
+  fs.writeFileSync(at('slides', 'Decks', 'Trail.md'), '# The High Trail\n\nForty miles above the tree line\n');
+  const pdf = await PDFDocument.create();
+  pdf.addPage([300, 400]).drawRectangle({ x: 0, y: 0, width: 300, height: 400, color: rgb(0.1, 0.4, 0.3) });
+  fs.writeFileSync(at('Trip', 'Guide.pdf'), await pdf.save());
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Trip', exact: true }).dblclick();
+  await shell().getByRole('radio', { name: 'Grid', exact: true }).click();
+  const tile = (where: Locator, name: string) => where.getByRole('row', { name, exact: true }).locator('.files-tile');
+  await expect(tile(page, 'Guide.pdf').locator('img')).toHaveAttribute('src', /^data:image\/webp/);
+  await expect(tile(page, 'Packing.csv')).toContainText('Boots');
+  await expect(tile(page, 'Tune.wav').locator('.files-icon')).toBeVisible();
+  // Space shows a PDF's first page.
+  await page.getByRole('row', { name: 'Guide.pdf', exact: true }).click();
+  await shell().keyboard.press('Space');
+  await expect(shell().getByRole('dialog', { name: 'Preview of Guide.pdf' }).getByRole('img', { name: 'The first page of Guide.pdf' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+
+  // Recents keeps the same view, with work from every app; the arrows go along the row.
+  await shell().getByRole('complementary', { name: 'Places' }).getByRole('button', { name: 'Recents' }).click();
+  const recents = shell().getByRole('region', { name: 'Recents' });
+  await expect(tile(recents, 'Trail').locator('.slide-title')).toHaveText('The High Trail');
+  await expect(tile(recents, 'Plan')).toContainText('Plan');
+  await expect(shell().getByRole('radio', { name: 'Columns' })).toHaveCount(0);
+  const rows = recents.locator('[role="row"][data-path]');
+  await rows.first().click();
+  await shell().keyboard.press('ArrowRight');
+  await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await shell().getByRole('radio', { name: 'List', exact: true }).click();
+  await expect(recents.getByRole('columnheader', { name: 'Where' })).toBeVisible();
 });

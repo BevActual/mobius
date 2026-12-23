@@ -44,6 +44,8 @@ export function shownName(e: Pick<FoundEntry, 'name' | 'path' | 'title' | 'type'
   if (e.title) return e.title;
   const own = e.name.replace(OWN_WORK, '');
   const [, workbook, ...rest] = e.path.split('/');
+  // A film's cut is the film: its project's name.
+  if (app === 'video' && rest.length === 1 && e.name === 'cut.json') return workbook!;
   if (app !== 'sheets' || rest.length !== 1) return own;
   return own === 'Sheet 1' || own === workbook ? workbook! : `${workbook} · ${own}`;
 }

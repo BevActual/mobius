@@ -174,6 +174,7 @@ test('a nickname, an anniversary and related people are kept, and people you wri
       { email: 'lena.ortiz@studio.example', name: '', count: 3, lastMs: Date.now() - 3 * 86_400_000 },
       { email: 'once@x.example', name: 'Once', count: 1, lastMs: Date.now() },
     ];
+    mail.onChanged = (listener) => { (window as unknown as { mailChanged: () => void }).mailChanged = () => listener({ by: 'you' }); return () => undefined; };
   });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
@@ -209,6 +210,13 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await expect(list).toContainText('dev.raman@mail.example · written to 6 times');
   await expect(list).toContainText('once@x.example · written to once');
+  // Someone written to while Contacts is open is offered too, once Mail says it changed.
+  await shell().evaluate(() => {
+    const mail = window.mobius.mail!, before = mail.correspondents!;
+    mail.correspondents = async () => [...((await before()) as { email: string; name: string; count: number; lastMs: number }[]), { email: 'new@y.example', name: 'Newly Met', count: 1, lastMs: Date.now() }];
+    (window as unknown as { mailChanged: () => void }).mailChanged();
+  });
+  await list.getByRole('button', { name: 'Not now: Newly Met' }).click({ timeout: 10_000 });
   await list.getByRole('button', { name: 'Not now: Once' }).click();
   await shot('contacts-from-mail.png');
   await list.getByRole('button', { name: 'Not now: Lena Ortiz' }).click();

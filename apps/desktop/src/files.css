@@ -167,8 +167,12 @@
 .files-table[data-view="grid"] .files-row { position: relative; }
 /* Tiles sit on the panel with no card edge: a picture keeps its rounded box, an icon stands on its own. */
 .files-tile { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: var(--radius-control); overflow: hidden; }
-.files-tile:has(img) { background: var(--soft); }
-.files-tile img { width: 100%; height: 100%; object-fit: cover; }
+/* A file's tile fills with what is inside it, whole for a page and cut to fit for a picture; one with nothing to draw is its icon alone. */
+.files-tile > .files-recent-look { width: 100%; height: 100%; margin: 0; }
+.files-tile > .files-recent-look:has(> .files-icon) { background: none; }
+.files-tile > .files-recent-look { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.files-tile > .files-recent-look:is([data-kind="designs"], [data-kind="cad"], [data-kind="boards"]):has(> img) > img { box-sizing: border-box; padding: var(--sp-2); object-fit: contain; }
+.files-tile > .files-recent-look[data-kind="boards"]:has(> img) { background: #fff; }
 .files-tile svg, .files-table[data-view="grid"] .files-tile .files-icon { width: 64px; height: 64px; }
 /* The glyph drawn about 32px across, its lines kept at the weight of every other icon. */
 .files-tile .files-icon * { vector-effect: non-scaling-stroke; stroke-width: 1.5; }
@@ -255,7 +259,8 @@
 .app[data-one] .files-page { padding-top: calc(var(--bar-h) + 16px); background: none; }
 .files-over { flex: none; display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; width: var(--files-col); margin-inline: auto; }
 .files-over .files-crumbs { flex: 1; width: auto; min-width: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
-.files-over .files-view { border-radius: 10px; }
+.files-over .files-view { border-radius: 10px; margin-left: auto; }
+.files-over .files-sort + .files-view { margin-left: 0; }
 .files-steps { display: inline-flex; }
 .files-steps button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink); }
 .files-steps button:hover:not(:disabled) { background: var(--hover); }
@@ -274,8 +279,11 @@
 .files-recent-look { position: relative; display: grid; place-items: center; height: 116px; margin-bottom: 9px; overflow: hidden; background: linear-gradient(145deg, color-mix(in srgb, var(--app-tile, #8b93a5) 26%, var(--raised)), color-mix(in srgb, var(--app-tile, #8b93a5) 12%, var(--raised))); }
 .files-recent-look > img { width: 100%; height: 100%; object-fit: cover; }
 .files-recent-look .files-icon { width: 44px; height: 44px; color: color-mix(in srgb, var(--app-tile, #8b93a5) 80%, var(--ink)); stroke-width: 1; }
+/* A deck by its first slide, a PDF by its first page from the top. */
+.files-recent-look > .wall-cover { width: 100%; margin: 0; border-radius: 0; box-shadow: none; }
+.files-recent-look[data-kind="pdf"] > img { align-self: start; box-sizing: border-box; width: 78%; height: auto; margin: 14px auto 0; border-radius: 4px 4px 0 0; box-shadow: 0 8px 24px -6px rgba(20, 24, 40, 0.4); }
 /* The first lines, as on a sheet of paper that runs off the card's foot. */
-.files-recent-page { position: absolute; left: 50%; top: 16px; width: 260px; height: 220px; margin-left: -65px; box-sizing: border-box; padding: 20px; overflow: hidden; border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px rgba(20, 24, 40, 0.4); font-size: 13px; line-height: 1.45; white-space: pre-line; transform: scale(0.5); transform-origin: 0 0; }
+.files-recent-page { position: absolute; left: 50%; top: 16px; width: 260px; height: 220px; margin-left: -65px; box-sizing: border-box; padding: 20px; overflow: hidden; border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px -6px rgba(20, 24, 40, 0.4); font-size: 13px; line-height: 1.45; white-space: pre-line; text-align: left; transform: scale(0.5); transform-origin: 0 0; }
 .files-recent-page[data-cells] { display: grid; align-content: start; padding: 0; }
 .files-recent-page[data-cells] > span { min-width: 0; height: 26px; padding: 3px 8px; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .files-recent-page :is(h1, h2, h3) { margin: 0 0 6px; font-size: 17px; }
