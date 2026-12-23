@@ -9,6 +9,7 @@ mod browser;
 mod code;
 mod conversations;
 mod documents;
+mod follow;
 mod media;
 mod models;
 mod people;
@@ -1842,6 +1843,7 @@ impl Bridge {
             ("video", _) => Ok(self.video_call(method, args)),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
+            ("follow", _) => Ok(self.follow_call(method, args)),
             ("contacts", _) => Ok(self.contacts_call(method, args)),
             ("calendar", _) => Ok(self.calendar_call(method, args)),
             ("messages", _) => Ok(self.messages_call(method, args)),

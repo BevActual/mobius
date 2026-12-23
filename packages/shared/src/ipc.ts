@@ -14,6 +14,7 @@ import type { SheetsBridge } from './ipc/sheets';
 import type { MediaBridge } from './ipc/media';
 import type { CodeBridge } from './ipc/code';
 import type { ProjectsBridge } from './ipc/projects';
+import type { FollowBridge } from './ipc/follow';
 
 /** Everything that crosses the renderer -> main boundary is validated here, one file for each area in `ipc/`. The renderer is untrusted input. */
 export { isModelName, parsePatch } from './ipc/checks';
@@ -33,5 +34,6 @@ export * from './ipc/sheets';
 export * from './ipc/media';
 export * from './ipc/code';
 export * from './ipc/projects';
+export * from './ipc/follow';
 
-export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, MediaBridge, CodeBridge, ProjectsBridge {}
+export interface MobiusBridge extends ShellBridge, BrowserBridge, VoiceBridge, ModelsBridge, SettingsBridge, AgentBridge, AccountsBridge, MailBridge, MessagesBridge, CalendarBridge, FilesBridge, NotesBridge, SheetsBridge, MediaBridge, CodeBridge, ProjectsBridge, FollowBridge {}

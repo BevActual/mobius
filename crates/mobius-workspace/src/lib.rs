@@ -15,6 +15,7 @@ pub mod code;
 pub mod code_links;
 pub mod files;
 pub mod facts;
+pub mod follow;
 pub mod formula;
 pub mod look;
 pub mod index;

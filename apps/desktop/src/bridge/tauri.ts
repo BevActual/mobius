@@ -16,6 +16,7 @@ import { sheetsCalls } from './tauri/sheets';
 import { mediaCalls } from './tauri/media';
 import { codeCalls } from './tauri/code';
 import { projectsCalls } from './tauri/projects';
+import { followCalls } from './tauri/follow';
 
 /**
  * The interface's side of the Tauri shell. Every call goes through the one Rust command, `bridge`, which decides what
@@ -41,6 +42,7 @@ export function createTauriBridge(): MobiusBridge {
     ...mediaCalls(),
     ...codeCalls(),
     ...projectsCalls(),
+    ...followCalls(),
   };
 }
 

@@ -1,3 +1,4 @@
+import { changeOnceOn, setChangeOnceOn } from '../change-once';
 import { useEffect, useState } from 'react';
 import type { ScheduleDraft, ScheduleInfo } from '@mobius/shared';
 import { Row } from './primitives';
@@ -60,7 +61,9 @@ export function SchedulesSection(props: SectionProps) {
 function CheckIns({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const description = 'Each morning after 5, Mobius writes what the day holds on Home: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.';
   const appsDescription = 'The first time each day you open Mail, Tasks, Calendar or Notes, Mobius looks there and leaves up to three suggestions on Home. It only reads and suggests; it never acts on them alone.';
+  const onceDescription = 'When you change a date, a price or a name in Docs, Notes or Slides, Mobius offers the other places that still have the old one. It looks on this computer, without a model, and changes nothing until you keep it.';
   const [asked, setAsked] = useState(false);
+  const [once, setOnce] = useState(changeOnceOn);
   return (
     <>
     <Row path={settingPath('schedules', subpage, 'morning-brief')} title="Morning brief" description={description} highlight={highlight === 'morning-brief'}>
@@ -70,6 +73,9 @@ function CheckIns({ subpage, highlight, preferences, onPreferences }: SectionPro
     </Row>
     <Row path={settingPath('schedules', subpage, 'app-check-ins')} title="When I open an app" description={appsDescription} highlight={highlight === 'app-check-ins'}>
       <Toggle label="When I open an app" checked={preferences.checkInApps} onChange={(checkInApps) => void onPreferences({ checkInApps })} />
+    </Row>
+    <Row path={settingPath('schedules', subpage, 'change-once')} title="Change it once" description={onceDescription} highlight={highlight === 'change-once'}>
+      <Toggle label="Change it once" checked={once} onChange={(on) => { setChangeOnceOn(on); setOnce(on); }} />
     </Row>
     </>
   );
