@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { FADE_MS, GROW_MS } from '../motion';
-import { arriveGap, calm } from '../arrive';
+import { arriveGap } from '../arrive';
 import type { ContentColor } from './Bits';
 
 /**
@@ -176,15 +176,16 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
     played.current = news;
     const svg = box.current?.querySelector('svg');
     if (!svg || typeof svg.animate !== 'function' || (document.visibilityState === 'hidden' && !document.documentElement.hasAttribute('data-motion-always'))) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
     const gap = arriveGap(n);
-    const timing = (i: number) => ({ duration: GROW_MS * 1.6, delay: i * gap, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' as const });
+    const timing = (i: number) => ({ duration: GROW_MS, delay: i * gap, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' as const });
     for (const bar of svg.querySelectorAll<SVGPathElement>('.ui-chart-bar')) {
       const [si, i] = bar.dataset.at!.split(':').map(Number) as [number, number];
       const id = `${series[si]!.name}\n${categories[i]}`;
       const to = now.get(id) ?? 0;
       const from = before.get(id);
       if (from === to || to === 0) continue;
-      if (calm()) { if (from === undefined) bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' }); continue; }
+      if (calm) { if (from === undefined) bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' }); continue; }
       // One that crossed the axis starts from it, as a new one does.
       const part = from !== undefined && from * to > 0 ? from / to : 0;
       bar.style.transformOrigin = `0px ${base}px`;
@@ -192,7 +193,7 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
     }
     if (kind !== 'column' && before.size === 0) {
       for (const g of svg.querySelectorAll('.ui-chart-series')) {
-        if (calm()) g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' });
+        if (calm) g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' });
         else g.animate([{ clipPath: 'inset(-8px 100% -8px 0)' }, { clipPath: 'inset(-8px -8px -8px 0)' }], { duration: 700, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' });
       }
     }
