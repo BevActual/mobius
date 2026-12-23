@@ -12,6 +12,8 @@ import { deckForPowerPoint } from '../Slides';
 import { newView } from '../Views';
 import { ownTab } from '../Browser';
 import { requestNewSkill } from '../Extensions';
+import type { Guest } from '../guest-pages';
+import { CARDS_WORDS, FORMS_WORDS, PDF_WORDS, PUBLISH_WORDS } from '../guest-words';
 import { readFallbacks, searchUrl } from '../launcher-fallbacks';
 import { readQuicklinks } from '../launcher-commands';
 import { SHOW_TOOLS, type MenuEntry } from '../ui';
@@ -19,7 +21,7 @@ import { loadBar } from '../ui/toolbarTabs';
 import type { HubAction } from '../AppHub';
 import { findTodayNote, JOURNAL, todayNoteTitle } from '../notes-state';
 import { dailyTemplate, templateBody } from '../note-templates';
-import { NOTICES } from './parts';
+import { NOTICES, sideIcon } from './parts';
 import type { WithOpening } from './useOpening';
 
 export function useShortcuts(w: WithOpening) {
@@ -29,7 +31,7 @@ export function useShortcuts(w: WithOpening) {
     preferences, appearance, openApp, workKeys, bindings, app, setEventToken, conversation, draft, inReader, settings,
     setNotice, setDraft, sheets, setToast, slides, notes, tasks, setTaskFocus, docs, mail, designs, views, boards,
     publish, motion, cad, scenes, homes, nbooks, faces, decks, formsList, books, setTerminalFocus, setAskingResearch,
-    songs, setExtPlace, skills,
+    songs, setExtPlace, skills, cardsDue, pdfs,
   } = w;
  // eslint-disable-line react-hooks/exhaustive-deps
   // However Settings closes, the next opening starts at its first page again.
@@ -231,9 +233,14 @@ export function useShortcuts(w: WithOpening) {
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
   const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
+  const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
+  const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];
+  const formsGuest = guest('forms', formsList, FORMS_WORDS);
+  const inDocsList = [guest('pdf', pdfs, PDF_WORDS), guest('publish', publish, PUBLISH_WORDS)];
   return {
     closeSettings, toAddress, newTab, toggleSplit, toggleMini, keysReady, submit, exportWorkbook, sheetShares,
-    exportDeck, deckShares, createActions, createFor, createInList,
+    exportDeck, deckShares, createActions, createFor, createInList, inNotesList, formsGuest, inDocsList,
   };
 }
 

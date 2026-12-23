@@ -1,7 +1,7 @@
 /*
  * Knowledge: How I work, Suggested changes, the sidebar's sections and a page's versions.
  * The base line styles are shared with Projects (a project's memory page), so they stay plain; what is only the
- * Knowledge app's look is scoped to .wiki-page and .wiki-side.
+ * Knowledge app's look is scoped to .wiki-page.
  */
 .wiki-private { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .wiki-lines { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
@@ -86,8 +86,6 @@
 .kn-versions-list .kn-loading-bar { margin-block: calc((var(--row-side) - var(--sp-3)) / 2); }
 
 /* The sidebar: each folder of pages under its own small heading. */
-.wiki-side .wiki-pages { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-3); }
-.kn-side-section { margin-top: var(--sp-3); }
 .kn-side-heading { margin: 0 var(--sp-2) var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); letter-spacing: 0.02em; }
 
 /* A page is a reading page: the shared editor's words straight on the paper in one column of --reading-w, the body at
@@ -143,14 +141,9 @@
 .kn-group-actions { display: inline-flex; gap: var(--sp-1); margin-left: auto; font-weight: var(--fw-regular, 400); }
 
 /* The Trash in the Knowledge panel: its heading carries Empty Trash; each row says how long it waits. */
-.kn-trash-head { display: flex; align-items: center; justify-content: space-between; }
-.kn-trashed .list-name { color: var(--muted); }
 
 /* Search: pages that match in their text, the found line under the title with the words marked. */
-.wiki-side .kn-hit { height: auto; min-height: var(--row-list); flex-direction: column; align-items: stretch; justify-content: center; gap: 0; padding-block: var(--sp-1); }
-.wiki-side .kn-hit .list-name { line-height: var(--lh-tight); }
-.kn-hit-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-tight); }
-.kn-hit-line mark, .kn-mentions mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; }
+.kn-mentions mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; }
 
 /* New page: what it starts from, small chips under the title. */
 .kn-templates { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-1); }
@@ -184,8 +177,8 @@
 .kn-graph-node[data-near] circle { fill: var(--accent); }
 .kn-graph-node[data-near] text { fill: var(--ink); }
 .kn-graph-node:focus-visible circle { stroke: var(--ink); }
-.wiki-side .notes-name { flex-direction: column; gap: 0; }
-.wiki-side .notes-name input { flex: none; }
+.notes-name:has(.kn-templates) { flex-direction: column; gap: 0; }
+.notes-name:has(.kn-templates) input { flex: none; }
 .kn-mentions .kn-mention-link { height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
 .kn-mentions .kn-mention-link:hover { background: var(--soft); }
 .kn-graph-node text { font-size: 15px; }
@@ -223,7 +216,6 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
 .kn-infobox-acts { display: flex; gap: var(--sp-2); align-items: center; }
 .kn-infobox-acts .spacer { flex: 1; }
 .kn-infobox-remove { align-self: flex-start; color: var(--muted); font-size: var(--fs-xs); }
-.kn-kinds { margin-top: var(--sp-2); }
 @container (max-width: 760px) {
   .wiki-doc .doc-sheet { flex-direction: column; align-items: center; }
   .kn-infobox, .kn-infobox[data-editing] { flex: none; width: 100%; max-width: var(--reading-w); margin-top: var(--sp-3); }
@@ -269,3 +261,5 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
 .kn-contents button { display: flex; gap: var(--sp-2); width: 100%; text-align: left; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; padding: 2px var(--sp-1); border-radius: var(--radius-control); cursor: pointer; }
 .kn-contents button:hover { background: var(--soft); text-decoration: underline; }
 .kn-contents-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* A project's page kept by Mobius, in the notebook of the project: its mark where the kind's icon stands. */
+.side-kind-mobius { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--muted); }

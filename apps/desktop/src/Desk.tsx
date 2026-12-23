@@ -6,8 +6,8 @@ import { describeAction } from './actions';
 import { appName, type AppId, type RecentItem } from './apps';
 import type { DeskRow } from './desk-apps';
 import type { HubTarget } from './search-hub';
-import type { SpaceOnHome } from './projects-view';
-import { agoLabel, deskGreeting, deskQuiet, eventWhen, partOfDay, upcoming, whenLabel } from './desk-view';
+import type { ComingUp, SpaceOnHome } from './projects-view';
+import { agoLabel, aheadLabel, deskGreeting, deskQuiet, eventWhen, partOfDay, upcoming, whenLabel } from './desk-view';
 import { longDateLabel } from './dates';
 import { APP_ICONS } from './Rail';
 import { useFollowUps, waitingOn } from './mail-follow-ups';
@@ -57,7 +57,7 @@ interface Props {
    * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
    * else on Home, with the way back to Everything. Left out, Home is Everything.
    */
-  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onLeave: () => void; /** The space's own page under the things it holds: its threads, links, memory, rules. */ more?: ReactNode; /** At the end of its heading: its Tasks list and its ⋯. */ tools?: ReactNode };
+  space?: { info: SpaceOnHome; /** What it holds, as cards (SpaceCards.tsx). */ cards: ReactNode; /** What is ahead in it. */ coming: readonly ComingUp[]; onLeave: () => void; /** Under all that: its links, threads and memory. */ more?: ReactNode; /** At the end of its heading: how far its Tasks list is, and its menu. */ tools?: ReactNode };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
@@ -178,20 +178,25 @@ function Group({ label, rows, short = SHORT, onKeyDown }: { label: string; rows:
  * those, and then what was open. Each thing is said once.
  */
 export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
-  const waiting = conversations.filter((c) => c.waiting > 0);
-  const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0);
+  // On a space's front page only what is the space's: its threads, and what its Tasks list asks. The rest is counted,
+  // so nothing that waits is hidden without a word.
+  const ours = (id: string) => !space || space.info.threads.some((t) => t.id === id);
+  const waiting = conversations.filter((c) => c.waiting > 0 && ours(c.id));
+  const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0 && ours(c.id));
   const approvals = useFirstApprovals(waiting);
-  const next = upcoming(useSchedules(), now);
+  const planned = upcoming(useSchedules(), now), next = space ? [] : planned;
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   // Sent mail whose reminder came with no answer: it waits on the person to nudge or let go.
   const follow = useFollowUps();
-  const noReply: MailFollowUp[] = follow.due;
-  const drafted = suggested && suggested.count > 0 ? suggested : null;
+  const noReply: MailFollowUp[] = space ? [] : follow.due;
+  const drafted = !space && suggested && suggested.count > 0 ? suggested : null;
   const kept = useInboxKept();
   // Jobs that ran on the person's server and wait on them: done, or stopped on a question.
   const serverJobs = useServerJobs();
-  const jobsWaiting = serverJobs.jobs.filter(jobWaits);
-  const { shown: more, later: setAside } = sortInbox(inbox?.items ?? [], kept.kept, kept.now);
+  const jobsWaiting = space ? [] : serverJobs.jobs.filter(jobWaits);
+  const inSpace = (i: InboxItem) => !space || (i.task ? i.task.list === space.info.list : i.project === space.info.id);
+  const { shown: more, later: setAside } = sortInbox((inbox?.items ?? []).filter(inSpace), kept.kept, kept.now);
+  const elsewhere = space ? conversations.filter((c) => c.waiting > 0 && !ours(c.id)).length + sortInbox((inbox?.items ?? []).filter((i) => !inSpace(i)), kept.kept, kept.now).shown.length : 0;
   const [showLater, setShowLater] = useState(false);
   // Said to screen readers once Done or Later has acted, since the row itself goes.
   const [said, setSaid] = useState('');
@@ -257,7 +262,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
   // What is due today or late is under Today, with the day's events; the rest that waits is under Needs you.
   const due = more.filter((i) => i.kind === 'task');
   const asks = more.filter((i) => i.kind !== 'task');
-  const handedOff = background?.items ?? [];
+  const handedOff = (background?.items ?? []).filter((run) => ours(run.conversation));
   // An invitation still to answer is under Needs you, so not under Today as well.
   const invited = new Set(asks.filter((i) => i.kind === 'invite').map((i) => i.key));
   const events = space ? [] : today.filter((e) => !invited.has(`invite:${e.id}:${e.start}`));
@@ -344,7 +349,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
         <button type="button" className="desk-act" data-primary disabled={busy.has(`job:${job.id}`)} aria-label={`Keep ${job.ask}`} title="Keep what it changed" onClick={() => hold(`job:${job.id}`, () => serverJobs.keep(job))}>Keep</button>
       </li>
     )),
-    ...[...changed].map((app) => (
+    ...(space ? [] : [...changed]).map((app) => (
       <li key={`changed:${app}`}>
         <button type="button" className="desk-row" data-changed aria-label={`${appName(app)}: changed by Mobius while you were away`} onClick={() => onOpenApp(app)}>
           <Icon app={app} />
@@ -396,41 +401,46 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
     <section className="desk" aria-label="Desk" data-part={partOfDay(now.getHours())}>
       {/* Said whether or not the Inbox is still shown: clearing its last row takes the Inbox away. */}
       <span className="sr-only" role="status">{said}</span>
+      {space ? (
+        <div className="desk-space" role="group" aria-label={space.info.name}>
+          <header className="desk-hello">
+            <h2 className="greeting">{space.info.name}</h2>
+            <div className="space-line">
+              {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
+              {space.tools}
+              <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>{elsewhere > 0 ? `Show everything, ${elsewhere} more waiting` : 'Show everything'}</button>
+            </div>
+            {starters}
+          </header>
+          {space.cards}
+        </div>
+      ) : (
       <header className="desk-hello">
         <h2 className="greeting">{deskGreeting(now)}</h2>
         <p className="desk-title">{longDateLabel(now, { year: false })}{quiet && <span><span aria-hidden="true"> · </span>{deskQuiet(rows)}</span>}</p>
         {starters}
       </header>
-      {space && (
-        <div className="desk-group desk-space" role="group" aria-label={space.info.name}>
-          <h3 className="desk-head">
-            <span className="desk-space-name">{space.info.name}</span>
-            {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
-            <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>Show everything</button>
-            {space.tools}
-          </h3>
-          {space.info.things.length === 0
-            ? space.info.threads.length > 0 ? null : <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
-            : (
-              <ul className="desk-rows">
-                {space.info.things.map((t) => (
-                  <li key={t.id}>
-                    <button type="button" className="desk-row" aria-label={`${t.label}, ${appName(t.app as AppId)}`} onClick={() => space.onOpenThing(t.id)}>
-                      <Icon app={t.app as AppId} />
-                      <span className="desk-name">{t.label}</span>
-                      <span className="desk-text">{appName(t.app as AppId)}</span>
-                      {go('Open')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-        </div>
       )}
-      {space?.more}
-      {pinned}
-      {needs.length > 0 && <Group label="Needs you" rows={needs} onKeyDown={(e) => inboxKeys(e, act)} />}
-      {day.length > 0 && <Group label="Today" rows={day} onKeyDown={(e) => inboxKeys(e, act)} />}
+      {!space && pinned}
+      {space ? (
+        <div className="space-pair" data-one={(needs.length + day.length === 0) !== (space.coming.length === 0) || undefined}>
+          {needs.length + day.length > 0 && <Group label="Needs you" rows={[...needs, ...day]} onKeyDown={(e) => inboxKeys(e, act)} />}
+          {space.coming.length > 0 && <Group label="Coming up" rows={space.coming.map((c) => (
+            <li key={c.key}>
+              <button type="button" className="desk-row" onClick={() => onOpenTarget?.(c.target)}>
+                <Icon app={c.app} />
+                <span className="desk-name">{c.name}</span>
+                <span className="desk-text">{c.text}</span>
+                <span className="desk-when">{aheadLabel(c.at, c.timed, now)}</span>
+                {go('Open')}
+              </button>
+            </li>
+          ))} />}
+        </div>
+      ) : <>
+        {needs.length > 0 && <Group label="Needs you" rows={needs} onKeyDown={(e) => inboxKeys(e, act)} />}
+        {day.length > 0 && <Group label="Today" rows={day} onKeyDown={(e) => inboxKeys(e, act)} />}
+      </>}
       {setAside.length > 0 && (
         <div className="desk-group desk-aside" role="group" aria-label="Set aside">
           <button type="button" className="btn link desk-later-toggle" aria-expanded={showLater} aria-controls={showLater ? 'desk-set-aside' : undefined} onClick={() => setShowLater((v) => !v)}>
@@ -471,6 +481,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
           </ul>
         </div>
       )}
+      {space?.more}
       {!space && connect && (connect.mail || connect.calendar) && (
         <div className="desk-group" role="group" aria-label="Get started">
           <h3 className="desk-head">Get started</h3>

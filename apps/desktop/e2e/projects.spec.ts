@@ -121,7 +121,7 @@ test('a space is a place: its rules in Space settings, its memory page in Knowle
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   expect(fs.existsSync(path.join(userData, 'workspace', 'projects', 'Kestrel'))).toBe(true);
   expect(fs.existsSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'))).toBe(true);
-  await more('Kestrel', 'Open memory in Knowledge');
+  await more('Kestrel', 'Open its memory in Notes');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toBeVisible();
   await home();
   await more('Kestrel', 'Show the folder in Files');
@@ -152,7 +152,8 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   await setRule('Kestrel', 'Browser', 'act');
   await expect.poll(() => saved()[0]?.rules).toEqual({ browser: 'act', docs: 'act' });
   await newThread();
-  await expect(log().getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+  // A space's front page is headed by its name.
+  await expect(log().getByRole('heading', { name: 'Kestrel', exact: true })).toBeVisible();
   // In the project, Act: the same change, and opening a page, go ahead without asking.
   await say('write the plan here');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Wrote it in the project.');

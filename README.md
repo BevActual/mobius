@@ -127,7 +127,7 @@ Mobius's own apps, always there.
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/database-dark.png"><img src="docs/readme/apps/database.png" alt="The Database app in Mobius"></picture><br><b>Database</b> · SQLite tables to browse, sort and filter, or query with SQL.<br><sub>Ask questions of your data in words; Mobius writes the query, read-only.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/knowledge-dark.png"><img src="docs/readme/apps/knowledge.png" alt="The Knowledge app in Mobius"></picture><br><b>Knowledge</b> · What Mobius knows, on pages you can read and edit.<br><sub>No hidden memory: your How I work page and each space's memory, in plain sight.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/knowledge-dark.png"><img src="docs/readme/apps/knowledge.png" alt="The Knowledge app in Mobius"></picture><br><b>Knowledge</b> · What Mobius knows, on pages you can read and edit, in Notes.<br><sub>No hidden memory: what it remembers about you is listed in Settings, and each space's memory is a page.</sub></td>
 </tr>
 </table>
 

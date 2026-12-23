@@ -812,7 +812,8 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 ## Publish
 
-Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter.
+Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
+list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
   the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
@@ -1069,10 +1070,10 @@ with a door and a window.
 - **Plan and 3D**: the plan shows walls, door swings, window panes, rooms with names and areas, and wall lengths.
   **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
   to turn round it, Shift or right-drag to move, the wheel to zoom.
-- **Save** (the Make tab): **Plan (SVG)** at 1:50 for printing or other apps, a **Picture** of the home in 3D, a
+- **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the home in 3D, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in Scene** makes a Scene of
   the home to furnish, light and render.
-- **Rooms with Mobius…** (**With Mobius…** in the toolbar): say what to draw or change ("a two-bedroom flat with an
+- **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom flat with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
@@ -1103,14 +1104,14 @@ H, O, n and o to build on.
   š… about 180) from their letter and accent, each accent centred over the letter (a cedilla under it, an ogonek at
   its foot); move one under Parts. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
   use dotless ı.
-- **Export** writes `<family>.ttf` beside the typeface (TrueType, with kerning as GPOS and a kern table). **Export
-  font (.otf)** in the Type menu writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.
-  **Install** puts the font in your fonts on Windows (for you, no administrator needed) so every app can use it at
+- **Share**, at the end of the bar, holds what takes the font out. **Export font (.ttf)** writes `<family>.ttf` beside the
+  typeface (TrueType, with kerning as GPOS and a kern table). **Export font (.otf)** writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.
+  **Install font** puts it in your fonts on Windows (for you, no administrator needed) so every app can use it at
   once; installing again replaces the version before. On macOS and Linux, open the exported file to install it.
-- **Export UFO** (the Type menu) writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, with parts as
+- **Export UFO** writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, with parts as
   components, and **Bring in a UFO…** reads one (components that only move a glyph stay parts; scaled ones are drawn
   in; kerning groups spread to pairs).
-- **Type with Mobius…** (**With Mobius…** in the toolbar): "draw the rest of the lower case in this style", "add
+- **Type with Mobius…** (under the typeface's name): "draw the rest of the lower case in this style", "add
   kerning for the common pairs"; what Mobius draws waits for you to keep.
 - Typefaces are `type/<folder>/<family>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/type.md](../agent/type.md)). Later: variable fonts, and an icon font from Design's icons ([new-apps.md](../design/new-apps.md)).

@@ -14,6 +14,8 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
 import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
+import { GuestList } from './GuestList';
+import { makeGuest, type Guest } from './guest-pages';
 import './database.css';
 import { afterPaint } from './ui/frame';
 
@@ -53,8 +55,9 @@ type Asking = { db: string; table?: string };
 /** Dashboards (the `views` mode, folded into Database): dashboards of live tiles, listed under the databases. */
 export interface SidebarViews { pages: readonly { path: string; title: string }[]; current: string | null; changed?: ReadonlySet<string>; onOpen: (path: string, title: string) => void; onNew: () => void }
 
-export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
+export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: { /** Forms, kept here with the answers they gather (guest-pages.ts). */ forms?: Guest; db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
   const choose = (name: string, table?: string) => { onDatabase?.(); return db.choose(name, table); };
+  const [formFolder, setFormFolder] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [asList, setAsList] = useState(false);
@@ -137,8 +140,12 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   return (
     <aside className="side db-side" aria-label="Tables">
       {/* In Views, and with the one-row bar, the list holds its own New row (else the frame gives Database's); then the search every app's list has. */}
-      {views && onDatabase ? <SideNew item="view" onNew={views.onNew} /> : one && <SideNew item="database" onNew={() => setNaming(true)} />}
-      <SidebarSearch label={views ? 'Search databases, tables and views' : 'Search databases and tables'} value={query} onChange={setQuery} />
+      {(one || onDatabase) && <SideNew item="database" onNew={() => { onDatabase?.(); setNaming(true); }} others={[
+        ...(forms ? [{ label: 'New form', icon: forms.icon, run: () => void makeGuest(forms, forms.showing ? forms.state.page?.path.split('/')[0] : null) }] : []),
+        ...(views ? [{ label: 'New dashboard', icon: <ViewIcon />, run: views.onNew }] : []),
+        ...(forms ? [{ label: 'New folder for forms…', icon: BAR_ICONS.newFolder, separated: true, run: () => setFormFolder(true) }] : []),
+      ]} />}
+      <SidebarSearch label={views ? 'Search databases, forms and dashboards' : 'Search databases and tables'} value={query} onChange={setQuery} />
       <div className="side-head">
         <span className="side-title">Databases</span>
         <span className="side-actions">
@@ -179,7 +186,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
         {shownDbs.map((d) => (
           <li key={d.name} className="db-item">
             <div className="db-line">
-              <button type="button" className="note-row db-row" aria-current={db.open === d.name && !db.table ? 'page' : undefined} data-open={db.open === d.name || undefined} data-changed={changed?.has(d.name) || undefined}
+              <button type="button" className="note-row db-row" aria-current={!onDatabase && db.open === d.name && !db.table ? 'page' : undefined} data-open={db.open === d.name || undefined} data-changed={changed?.has(d.name) || undefined}
                 onClick={() => void choose(d.name)} onContextMenu={(e) => openMenu(e, { db: d.name })} onKeyDown={(e) => menuKey(e, { db: d.name })}>
                 {d.list ? <ListIcon /> : <DbIcon />}
                 <span className="db-name">{databaseLabel(d.name)}</span>{d.list && <span className="db-kind">List</span>}
@@ -208,7 +215,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
                       </form>
                     ) : (
                       <div className="db-line">
-                        <button type="button" className="db-table" aria-current={db.table === t.name ? 'page' : undefined} title={t.columns.map((c) => `${c.name} ${c.type}`.trim()).join(', ')}
+                        <button type="button" className="db-table" aria-current={!onDatabase && db.table === t.name ? 'page' : undefined} title={t.columns.map((c) => `${c.name} ${c.type}`.trim()).join(', ')}
                           onClick={() => void choose(d.name, t.name)} onContextMenu={(e) => openMenu(e, { db: d.name, table: t.name })} onKeyDown={(e) => menuKey(e, { db: d.name, table: t.name })}>
                           <TableIcon />
                           <span className="db-name">{t.name}</span><span className="db-count">{t.rows < 0 ? '' : t.rows.toLocaleString()}</span>
@@ -227,6 +234,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
           </li>
         ))}
       </ul>
+      {forms && <GuestList guest={forms} title="Forms" query={query} naming={formFolder} onNamed={() => setFormFolder(false)} />}
       {views && (
         <>
           <div className="side-head">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Notebook } from '@mobius/shared';
-import { firstMention, linkMention, pageGraph, recentChanges, templateText } from './knowledge-view';
+import { firstMention, linkMention, pageGraph, recentChanges, templateText, wikiFolders } from './knowledge-view';
 
 describe('knowledge', () => {
   it('finds a page mentioned without a link, and links it in place', () => {
@@ -45,5 +45,20 @@ describe('knowledge', () => {
     expect(text.startsWith('# Kickoff\n\n**When:** 2026-12-06\n')).toBe(true);
     expect(templateText('blank', 'x', new Date())).toBe('');
     expect(templateText('nope', 'x', new Date())).toBe('');
+  });
+});
+
+describe('Knowledge in the Notes list', () => {
+  const pg = (path: string) => ({ path, title: path.split('/')[1]!.replace('.md', ''), modified: 1 });
+  it('lists Pages first, leaves drafts and empty sections out, and puts a project’s page in the notebook of its name', () => {
+    const sections = [
+      { name: 'Team', pages: [pg('Team/Rota.md')] }, { name: 'From Mobius', pages: [pg('From Mobius/Veltro.md')] }, { name: 'Empty', pages: [] },
+      { name: 'Projects', pages: [pg('Projects/Kestrel.md'), pg('Projects/Lisbon.md')] }, { name: 'Pages', pages: [pg('Pages/Garden.md')] },
+    ];
+    expect(wikiFolders(sections, ['kestrel', 'Home']).map((f) => [f.name, f.pages.map((p) => p.as ?? p.title)])).toEqual([
+      ['Pages', ['Garden']], ['kestrel', ['Memory']], ['Projects', ['Lisbon']], ['Team', ['Rota']],
+    ]);
+    // With no notebook of that name it stays under Projects, under its own name.
+    expect(wikiFolders(sections, []).find((f) => f.name === 'Projects')?.pages.map((p) => p.as ?? p.title)).toEqual(['Kestrel', 'Lisbon']);
   });
 });

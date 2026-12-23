@@ -237,6 +237,8 @@ export function useAsking(w: WithSidePanels) {
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
   const openSettingsAt = (section: 'connections' | 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  // What Mobius remembers about the person: the facts to keep, change or forget.
+  const openRemembered = () => openSettingHit({ section: 'memory', subpage: 'memory', row: 'remembered', label: 'What Mobius remembers', description: '', where: 'What Mobius remembers' });
   // Where who listens is chosen: a page of its own under Voice.
   const openListening = () => openSettingHit({ section: 'voice', subpage: 'listening', row: 'listen-with', label: 'Listen with', description: '', where: 'Voice › Listening' });
   // Ctrl+Shift+O, or the bookmarks bar's Edit: the bookmarks manager, in Settings › Browser › Bookmarks.
@@ -276,8 +278,8 @@ export function useAsking(w: WithSidePanels) {
     settingsChanged, setSettingsChanged, askHere, setAskHere, askHereNow, closeAskHere, savingAbility, handBack,
     incoming, setIncoming, startWithMobius, debugTest, askAboutDesign, triageMail, startsFor, pagePinned, togglePin,
     openFavourite, currentFavourite, edit, setup, setSetup, finishSetup, openLearn, closeLearn, settingHit,
-    setSettingHit, openSettingHit, openSettingsAt, openListening, homeView, viewApps, openViewTarget, fixTerminal,
-    askAboutTerminal,
+    setSettingHit, openSettingHit, openSettingsAt, openRemembered, openListening, homeView, viewApps, openViewTarget,
+    fixTerminal, askAboutTerminal,
   };
 }
 

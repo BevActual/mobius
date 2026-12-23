@@ -103,14 +103,26 @@ button.desk-row:is(:hover, :focus-visible):not(:disabled) > .desk-go, .desk-open
 .desk-brief-text { flex-basis: 100%; margin: 0; padding: 0 8px 0 36px; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .desk-brief-text li { margin: 0; }
 .desk-brief-problem { flex-basis: 100%; padding-left: 36px; }
-/* The space the window is in, first on Home: its name, where its goal stands, and the way back to everything. */
-.desk-space .desk-head { display: flex; align-items: baseline; gap: var(--sp-2); }
-.desk-space-name { color: var(--ink); }
-.desk-space-line { font-weight: var(--fw-regular); }
+/* A space's front page (docs/design/spaces.md): its name and how far it is, what it holds as cards, then what needs you
+   beside what is coming up. Wider than the hello, as it is a place to look over and not a page to read. */
+.chat.full:has(.desk-space) { --reading-w: 860px; }
+.space-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-4); margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-md); }
 .desk-space-line[data-late] { color: var(--danger); }
-.desk-space .desk-space-leave { margin-left: auto; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--muted); cursor: default; }
-.desk-space .desk-space-leave:hover { color: var(--ink); text-decoration: underline; }
-.desk-space .desk-head .proj-head-actions { margin-left: 0; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
+.space-line .proj-head-actions { display: contents; }
+.space-line .link-btn { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: inherit; cursor: default; }
+.space-line .link-btn:hover { color: var(--ink); text-decoration: none; }
+.space-line .desk-space-leave { order: 2; margin-left: auto; }
+.space-line .proj-more { order: 3; margin-left: calc(-1 * var(--sp-2)); }
+.space-bar { width: 120px; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.space-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
+.space-cards .files-recent { width: auto; margin: 0; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.space-cards .files-recent-card { max-width: none; }
+.space-cards .desk-head { display: flex; align-items: baseline; }
+.space-all { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); cursor: default; }
+.space-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); margin-top: var(--sp-6); }
+.space-pair:empty { display: none; }
+.space-pair > .desk-group.desk-group:not(.desk-aside) { margin: 0; }
+@container (min-width: 720px) { .space-pair:not([data-one]) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; } }
 .desk-space-empty { margin: 0; padding: var(--sp-1) 0; white-space: normal; }
 /* The space's own page under the things it holds: in the desk's column, flowing with it, not a page over the stage. */
 .chat.full[data-empty] .desk .project-page { position: static; inset: auto; z-index: auto; overflow: visible; margin: var(--sp-6) 0 var(--sp-5); padding: 0; background: none; }
@@ -123,6 +135,7 @@ button.desk-row:is(:hover, :focus-visible):not(:disabled) > .desk-go, .desk-open
 .app[data-one] .desk-head { font-size: 17px; letter-spacing: -0.01em; color: var(--ink); }
 .app[data-one] .desk-rows { border-radius: 14px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 12%, transparent), 0 10px 30px -20px rgba(80, 50, 20, 0.35); }
 .app[data-one] .desk-row { min-height: 56px; }
+.app[data-one] .desk .proj-group-title { font-size: 17px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
 .app[data-one] .desk-row[data-changed] { position: relative; outline: 0; border-radius: 0; background: var(--changed); }
 .app[data-one] .desk-row[data-changed]::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--changed-edge); }
 .app[data-one] .chat.full .composer { border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 14px 36px -20px rgba(80, 50, 20, 0.45); }

@@ -32,12 +32,14 @@ test.afterEach(async () => {
 });
 
 const shell = () => mobius!.shell;
-async function open(app: string, item: string): Promise<void> {
+async function open(app: string, item: string, look: 'new' | 'tabs' = 'new'): Promise<void> {
   if (!mobius) {
     model = await startModel([]);
     mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   }
+  // The row with tabs, as an app has it with View's new look off.
+  if (look === 'tabs') await shell().evaluate(() => { localStorage.setItem('mobius.look.new', '0'); window.dispatchEvent(new Event('mobius:new-look')); });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
   await shell().keyboard.press('Enter');
@@ -46,7 +48,7 @@ async function open(app: string, item: string): Promise<void> {
 const left = async (name: string, role: 'button' | 'radio' | 'menuitem' = 'button') => (await shell().locator('.context-strip').getByRole(role, { name, exact: true }).first().boundingBox())!.x;
 
 test('tools start at the left after Undo; With Mobius… and the view switch sit at the right end', async () => {
-  await open('Rooms', 'Flat');
+  await open('Rooms', 'Flat', 'tabs');
   const row = (await shell().locator('.context-strip').boundingBox())!;
   const undo = await left('Undo');
   const select = await left('Select');
@@ -79,7 +81,7 @@ test('Docs’ one row has Ask, then Share, at the right end, and what Mobius off
 });
 
 test('at a 1317 px window the View tab keeps Tabs Top, Left and Off clear of the ⋯ at the end; what does not fit is in the ⋯', async () => {
-  await open('Rooms', 'Flat');
+  await open('Rooms', 'Flat', 'tabs');
   await resizeWindow(mobius!.app, 1317, 777);
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
   const off = shell().getByRole('button', { name: 'No Tabs' });

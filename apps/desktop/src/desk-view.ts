@@ -53,6 +53,12 @@ export function whenLabel(at: Date, now: Date): string {
   return `${near === 'Today' || near === 'Tomorrow' ? near : weekdayLabel(at, 'long')} at ${timeLabel(at)}`;
 }
 
+/** When something ahead is, short enough for a row's end: "Tomorrow", "Wed 10:00 AM", or "Jan 1" past a week. */
+export function aheadLabel(at: Date, timed: boolean, now: Date): string {
+  const day = nearDayLabel(at, now) ?? (daysFrom(at, now) < 7 ? weekdayLabel(at, 'short') : dayLabel(at, { now }));
+  return timed ? `${day} ${timeLabel(at)}` : day;
+}
+
 /** The schedules that run next, soonest first, at most `limit`. */
 export function upcoming(schedules: readonly ScheduleInfo[], now: Date, limit = 3): Array<{ schedule: ScheduleInfo; at: Date }> {
   return schedules

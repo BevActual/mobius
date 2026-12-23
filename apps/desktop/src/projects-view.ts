@@ -1,5 +1,7 @@
-import type { ConversationInfo, ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus, ProjectUpdate } from '@mobius/shared';
+import type { CalendarEvent, ConversationInfo, ProjectHealth, ProjectInfo, ProjectPriority, ProjectStatus, ProjectUpdate, TaskItem } from '@mobius/shared';
 import { relativeTime } from './relative-time';
+import { localDate } from './calendar-view';
+import type { HubTarget } from './search-hub';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -111,7 +113,7 @@ export const milestoneLine = (m: { target?: string; done: boolean }, now: Date) 
 
 
 /** What Home shows of the space the window is in: its name, one line on its goal when it has one, and what it holds. */
-export interface SpaceOnHome { id: string; name: string; line: string; late: boolean; things: { id: string; app: string; ref: string; label: string }[]; threads: { id: string; title: string; line: string }[]; links: { id: string; title: string; url: string; host: string }[] }
+export interface SpaceOnHome { id: string; name: string; /** Its Tasks list, where it has one. */ list?: string; line: string; late: boolean; things: { id: string; app: string; ref: string; label: string }[]; threads: { id: string; title: string; line: string }[]; links: { id: string; title: string; url: string; host: string }[] }
 /**
  * A space for Home (docs/design/spaces.md): the things it holds in the order they were added, its threads newest
  * first, and its links. The line says where its goal stands ("In progress · due Jan 12 · late") and is empty for a
@@ -122,9 +124,58 @@ export function spaceOnHome(project: ProjectInfo, conversations: readonly Conver
   const line = [project.status ? statusName(project.status) : '', due ? `due ${due.text === 'Today' || due.text === 'Tomorrow' ? due.text.toLowerCase() : due.text}` : '', due?.late ? 'late' : ''].filter(Boolean).join(' · ');
   const host = (url: string) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return ''; } };
   return {
-    id: project.id, name: project.name, line, late: due?.late ?? false,
+    id: project.id, name: project.name, ...(project.list ? { list: project.list } : {}), line, late: due?.late ?? false,
     things: (project.items ?? []).map((i) => ({ ...i })),
     threads: projectThreads(project, conversations).map((t) => ({ id: t.id, title: t.info?.title.trim() || 'New chat', line: threadLine(t.info, now.getTime()) })),
     links: (project.links ?? []).map((l) => ({ ...l, host: host(l.url) })),
   };
+}
+
+/** Where a thing kept in a space is in the workspace, from the reference that opens it: null for what is no file there. */
+export function pathOfRef(ref: string): string | null {
+  try {
+    const r = JSON.parse(ref) as { app?: string; path?: string; workbook?: string; sheet?: string };
+    if (r.app === 'sheets' && r.workbook) return `sheets/${r.workbook}/${r.sheet ?? 'Sheet 1'}.csv`;
+    const folder = r.app ? FOLDERS[r.app] : undefined;
+    return folder && r.path ? `${folder}/${r.path}` : null;
+  } catch { return null; }
+}
+const FOLDERS: Partial<Record<string, string>> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish', motion: 'motion', research: 'research', reader: 'reading', studio: 'studio' };
+
+/**
+ * Whether a calendar is a space's: they have the same name, or one name begins with the other ("Kestrel P2" and
+ * "Kestrel P2 build"). One word alone is too little to go by ("Home" is not "Home renovation").
+ */
+export function calendarOf(calendar: string, space: string): boolean {
+  const [a, b] = [calendar, space].map((n) => n.trim().toLowerCase().split(/\s+/).filter(Boolean)).sort((x, y) => x.length - y.length) as [string[], string[]];
+  return a.length > 0 && a.every((word, i) => word === b[i]) && (a.length === b.length || a.length > 1);
+}
+
+/** Something ahead in a space: an event, a task's day, a milestone's, or the day the whole of it is due. */
+export interface ComingUp { key: string; app: 'calendar' | 'tasks'; name: string; text: string; at: Date; /** Its hour counts, not its day alone. */ timed: boolean; target: HubTarget }
+
+/** What is coming up in a space, soonest first: only what is its own, and not what is due today (that needs you). */
+export function comingUp(project: ProjectInfo, tasks: readonly TaskItem[], events: readonly CalendarEvent[], now: Date): ComingUp[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const out: ComingUp[] = [];
+  const seen = new Set<string>();
+  for (const e of [...events].sort((a, b) => localDate(a.start).getTime() - localDate(b.start).getTime())) {
+    const at = localDate(e.start);
+    // A repeating event is one thing ahead: its next time.
+    if (!calendarOf(e.calendar, project.name) || seen.has(e.id) || (e.allDay ? at < today : at < now)) continue;
+    seen.add(e.id);
+    out.push({ key: `event:${e.id}`, app: 'calendar', name: e.title || 'Event', text: e.location || 'Calendar', at, timed: !e.allDay, target: { app: 'calendar', date: e.start.slice(0, 10), event: e.id } });
+  }
+  const list = project.list;
+  if (list) {
+    for (const t of tasks) {
+      const at = t.done ? null : dayOf(t.due ?? undefined);
+      if (at && at > today) out.push({ key: `task:${t.line}`, app: 'tasks', name: t.text, text: list, at, timed: false, target: { app: 'tasks', list, task: t.text } });
+    }
+    for (const m of project.milestones ?? []) {
+      const at = m.done ? null : dayOf(m.target);
+      if (at && at >= today) out.push({ key: `milestone:${m.id}`, app: 'tasks', name: m.name, text: 'Milestone', at, timed: false, target: { app: 'tasks', list } });
+    }
+  }
+  return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }

@@ -65,7 +65,7 @@ test('a view shows live tiles from the apps, and tiles are added, resized, moved
   await shell().keyboard.press('Enter');
 
   // Add tile adds one at the end.
-  await page().getByRole('button', { name: 'Add tile' }).click();
+  await shell().getByRole('button', { name: 'Add tile', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Mail' }).click();
   await expect.poll(() => saved().tiles.map((t) => t.kind)).toEqual(['tasks', 'notes', 'mail']);
   await expect(tile(/^Mail/)).toContainText('Add a mail account in Mail.');
@@ -81,12 +81,12 @@ test('a view shows live tiles from the apps, and tiles are added, resized, moved
   await expect.poll(() => saved().tiles.map((t) => t.id)).toEqual(['t2', 't1', 't3']);
 
   // Edit shows a remove button on each tile; Undo puts a removed tile back where it was.
-  await page().getByRole('button', { name: 'Edit' }).click();
+  await shell().getByRole('button', { name: 'Edit', exact: true }).click();
   await page().getByRole('button', { name: 'Remove Notes' }).click();
   await expect.poll(() => saved().tiles.map((t) => t.id)).toEqual(['t1', 't3']);
   await page().getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => saved().tiles.map((t) => t.id)).toEqual(['t2', 't1', 't3']);
-  await page().getByRole('button', { name: 'Done' }).click();
+  await shell().getByRole('button', { name: 'Done', exact: true }).click();
   // The keyboard: Delete on a focused tile removes it, and Undo puts it back.
   await tile(/^Mail/).focus();
   await shell().keyboard.press('Delete');
@@ -135,8 +135,8 @@ test('views are listed in Database, and one pinned to Home shows its live tiles 
   // Views is a page of Database now: its views are listed under the databases, beside them.
   const side = shell().getByRole('complementary', { name: 'Tables' });
   await expect(side.getByRole('list', { name: 'Dashboards' }).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-  await shell().getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Pin to Home' }).click();
-  await expect(shell().getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Pinned to Home' })).toHaveAttribute('aria-pressed', 'true');
+  await shell().getByRole('button', { name: 'Pin to Home' }).click();
+  await expect(shell().getByRole('button', { name: 'Pinned to Home' })).toHaveAttribute('aria-pressed', 'true');
 
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Home');

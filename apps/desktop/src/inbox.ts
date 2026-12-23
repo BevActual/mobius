@@ -75,14 +75,14 @@ export function inboxItems(s: InboxSources, now: Date): InboxItem[] {
   }
   if (s.suggested.length > 0) {
     const n = s.suggested.length;
-    out.push({ key: `suggested:${s.suggested.map((c) => c.id).sort().join(',')}`, kind: 'suggested', app: 'wiki', name: n === 1 ? '1 suggested change' : `${n} suggested changes`, text: 'Waiting to be kept in Knowledge', go: 'Look', at: Math.max(...s.suggested.map((c) => c.whenMs)) });
+    out.push({ key: `suggested:${s.suggested.map((c) => c.id).sort().join(',')}`, kind: 'suggested', app: 'wiki', name: n === 1 ? '1 suggested change' : `${n} suggested changes`, text: 'Waiting to be kept in Notes', go: 'Look', at: Math.max(...s.suggested.map((c) => c.whenMs)) });
   }
   const learned = s.learned ?? [];
   if (learned.length > 0) {
     // One row for all of them, as for suggested changes: a new line learned is a new round (a new key), so Later and Done
     // on the last round do not hide it. "Remember this?" is asked here, not in the middle of the conversation.
     const n = learned.length;
-    out.push({ key: `learned:${learned.map((m) => m.text).sort().join('\n')}`, kind: 'learned', app: 'wiki', name: n === 1 ? 'Mobius learned 1 thing about you' : `Mobius learned ${n} things about you`, text: n === 1 ? `“${learned[0]!.text}” · Keep it or say Not true` : 'Keep them or say Not true in How I work', go: 'Look', at: 0 });
+    out.push({ key: `learned:${learned.map((m) => m.text).sort().join('\n')}`, kind: 'learned', app: 'wiki', name: n === 1 ? 'Mobius learned 1 thing about you' : `Mobius learned ${n} things about you`, text: n === 1 ? `“${learned[0]!.text}” · Keep it or say Not true` : 'Keep them or say Not true in What Mobius remembers', go: 'Look', at: 0 });
   }
   return out;
 }

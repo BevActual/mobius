@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ConversationInfo, ProjectInfo } from '@mobius/shared';
-import { spaceOnHome, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue, UPDATE_EVERY_MS, priorityName, milestoneLine, dayOf } from './projects-view';
+import type { ConversationInfo, ProjectInfo, TaskItem } from '@mobius/shared';
+import { calendarOf, comingUp, pathOfRef, spaceOnHome, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue, UPDATE_EVERY_MS, priorityName, milestoneLine, dayOf } from './projects-view';
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0);
 const MIN = 60_000;
@@ -88,5 +88,30 @@ describe('a space on Home', () => {
     const plain = spaceOnHome({ id: 'p2', name: 'Personal', rules: {}, threads: [] }, [], now);
     expect([plain.line, plain.things.length, plain.threads.length, plain.links.length]).toEqual(['', 0, 0, 0]);
     expect(spaceOnHome({ ...p, status: 'planned', target: '2026-11-13' }, [], now).line).toBe('Planned · due tomorrow');
+  });
+  it('knows its own calendar by name, and never by one common word', () => {
+    expect(calendarOf('Kestrel P2', 'Kestrel P2 build')).toBe(true);
+    expect(calendarOf('Lisbon offsite', 'lisbon offsite')).toBe(true);
+    expect(calendarOf('Home', 'Home renovation')).toBe(false);
+    expect(calendarOf('Work', 'Kestrel P2 build')).toBe(false);
+    expect(calendarOf('', 'Kestrel')).toBe(false);
+  });
+  it('lists what is ahead in it, soonest first: its events, its open tasks after today and its milestones', () => {
+    const now = new Date(2026, 10, 12, 12);
+    const p: ProjectInfo = { id: 'p1', name: 'Kestrel P2 build', rules: {}, threads: [], list: 'P2', milestones: [{ id: 'm', name: 'Crash test', target: '2026-11-20', done: false }, { id: 'n', name: 'Design', target: '2026-11-19', done: true }] };
+    const event = (id: string, calendar: string, start: string, allDay = false) => ({ id, calendar, title: id, start, end: start, allDay, location: '', notes: '', repeats: false });
+    const task = (line: number, text: string, due: string | null, done = false) => ({ line, text, done, due }) as TaskItem;
+    const got = comingUp(p, [task(1, 'Today', '2026-11-12'), task(2, 'Book the sled', '2026-11-14'), task(3, 'Ticked', '2026-11-14', true), task(4, 'Some day', null)],
+      [event('Call', 'Kestrel P2', '2026-11-13T10:00'), event('Call', 'Kestrel P2', '2026-11-20T10:00'), event('Over', 'Kestrel P2', '2026-11-12T09:00'), event('Dentist', 'Home', '2026-11-13T09:00')], now);
+    expect(got.map((c) => c.name)).toEqual(['Call', 'Book the sled', 'Crash test']);
+    expect(got[0]!.timed).toBe(true);
+    // Without a Tasks list there is nothing of Tasks to show.
+    expect(comingUp({ id: 'p2', name: 'Personal', rules: {}, threads: [] }, [task(1, 'x', '2026-11-14')], [], now)).toEqual([]);
+  });
+  it('finds a kept thing in the workspace, to show what is inside', () => {
+    expect(pathOfRef('{"app":"docs","path":"Work/Offsite plan.md"}')).toBe('docs/Work/Offsite plan.md');
+    expect(pathOfRef('{"app":"sheets","workbook":"Budget"}')).toBe('sheets/Budget/Sheet 1.csv');
+    expect(pathOfRef('{"app":"browser","url":"https://x.example"}')).toBeNull();
+    expect(pathOfRef('not json')).toBeNull();
   });
 });

@@ -26,8 +26,8 @@ describe("apps' own options", () => {
     expect(format.get()).toBe('jpg');
   });
 
-  it('gives Photo, Music, Sheets, PDF, Publish and CAD options whose kept value is one of their choices', () => {
-    for (const app of ['photo', 'studio', 'sheets', 'pdf', 'publish', 'cad'] as const) {
+  it('gives Photo, Music, Sheets, Docs (with its PDFs and page layouts) and CAD options whose kept value is one of their choices', () => {
+    for (const app of ['photo', 'studio', 'sheets', 'docs', 'cad'] as const) {
       const options = APP_SETTINGS[app]!.options;
       expect(options.length).toBeGreaterThan(0);
       expect(new Set(options.map((o) => o.id)).size).toBe(options.length);

@@ -132,6 +132,8 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       pick('mobius.docs.font', [{ id: 'sans', label: 'Sans serif' }, { id: 'serif', label: 'Serif' }], 'sans', 'font', { label: 'Typeface', description: 'The typeface documents are written in.', keywords: ['font', 'serif', 'sans'] }),
       flag('mobius.docs.outline', true, 'outline', { label: 'Outline beside the page', description: 'The headings of the document, to jump between them.', keywords: ['headings', 'contents', 'navigation'] }),
       pick('mobius.docs.count', [{ id: 'words', label: 'Words' }, { id: 'characters', label: 'Characters' }, { id: 'minutes', label: 'Reading time' }], 'words', 'count', { label: 'Count under the title', description: 'What the line under the title counts. Clicking it there shows the next.', keywords: ['word count', 'characters', 'reading time'] }),
+      flag('mobius.pdf.marks', false, 'marks', { label: 'Open with the comments list', description: 'The list of comments and marks in the file, beside the page.', group: 'PDF', keywords: ['pdf', 'annotations', 'comments', 'marks'] }),
+      flag('mobius.publish.grid', false, 'grid', { label: 'Baseline grid', description: 'Lines a body-text line apart over the page, to line things up by.', group: 'Page layouts', keywords: ['publish', 'grid', 'guides', 'baseline'] }),
     ],
   },
   notes: {
@@ -201,16 +203,6 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   sheets: {
     options: [
       pick('mobius.sheets.stat', [{ id: 'sum', label: 'Sum' }, { id: 'average', label: 'Average' }, { id: 'count', label: 'Count' }, { id: 'min', label: 'Min' }, { id: 'max', label: 'Max' }], 'sum', 'stat', { label: 'Figure for the selection', description: 'What the figure beside the sheet tabs shows for the chosen cells.', keywords: ['status bar', 'sum', 'average', 'count'] }),
-    ],
-  },
-  pdf: {
-    options: [
-      flag('mobius.pdf.marks', false, 'marks', { label: 'Open with the comments list', description: 'The list of comments and marks in the file, beside the page.', keywords: ['annotations', 'comments', 'marks'] }),
-    ],
-  },
-  publish: {
-    options: [
-      flag('mobius.publish.grid', false, 'grid', { label: 'Baseline grid', description: 'Lines a body-text line apart over the page, to line things up by.', keywords: ['grid', 'guides', 'baseline'] }),
     ],
   },
   cad: {
