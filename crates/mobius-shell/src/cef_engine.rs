@@ -1225,6 +1225,13 @@ mod chromium {
         }
     }
 
+    /// What a page from the web is made with: white behind one that says no colour of its own, as in every browser. Left
+    /// out, Chromium puts Windows' own dark grey there, and such a page's black text cannot be read. A page drawn dark
+    /// (its `color-scheme`, or a plain text file while Mobius is dark) still gets Chromium's dark behind it.
+    fn web_page() -> BrowserSettings {
+        BrowserSettings { background_color: 0xFFFF_FFFF, ..Default::default() }
+    }
+
     /// Makes the page of a tab that is waiting for one (see `open`), starting Chromium first if it is not running yet.
     pub fn make_page(shared: &Arc<Shared>, tab: &str) {
         let Some((url, private)) = lock(&shared.tabs).get_mut(tab).and_then(|s| s.pending.take().map(|u| (u, s.private))) else { return };
@@ -1244,7 +1251,7 @@ mod chromium {
                 eprintln!("mobius: the private request context could not be made");
                 return;
             }
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, context.as_mut());
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&web_page()), None::<&mut DictionaryValue>, context.as_mut());
         });
     }
 
@@ -1402,7 +1409,7 @@ mod chromium {
                 ..info
             };
             let mut client = PopupClient::new(shared.clone(), extension);
-            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&web_page()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
     }
 
