@@ -607,6 +607,12 @@ moves.
   fade in 150ms, as System Settings turns a page (`pageIn`).
 - The launcher grows in, and fades out in 120ms as it closes (`popOut`). The focus is back in the app at once, so the
   next keys never wait for it, and it takes no clicks on its way out.
+- **What Mobius has just made is seen arriving** (`arrive.ts`), in every app the same way. It grows from where it belongs:
+  a row opens its height, an event or a clip opens from its start, a card or a slide settles from 96%, a page's blocks
+  come down into place, the words in a table's cells fade in, a chart's bars rise from the axis. Several come one after another, 60ms
+  apart or closer, all within 700ms, and a light tint fades after them. Only while Mobius works or has just finished,
+  and only what is new: opening an app, scrolling and typing never play it. The thing is real from its first frame, so
+  nothing waits, and a number never counts up to its value. With Reduce Motion it is a fade.
 - Keep settles a proposal solid in place; Discard fades it out and the space closes.
 - Only one thing loops at a time: Mobius working, or the playhead.
 - **The logo keeps still.** It never turns, sways or swells: light and color move in it, and only while Mobius listens or
@@ -682,6 +688,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | What Mobius has just made is seen arriving, one way in every app | It was simply there, or pulsed, or rose, each app its own way | You see what was made and where, without looking for it |
 | 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
