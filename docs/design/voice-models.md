@@ -232,7 +232,10 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
   | Reuse and never give back | 0.62 | 1.03 | 1.96 | 4.72 | 709 MB | 793 MB |
   | 0.8.1: reuse, give back after | 0.66 | 1.11 | 2.03 | 4.84 | 540 MB | 284 MB |
 
-  That machine lost about a third of its speed and the PC about half, so its eight threads may matter too.
+  On Andrew's PC, 0.8.1 in the app (2026-12-23): 0.9 s for 44 characters, 1.9 s for 92 and 4.3 s for 208 (11.3 s of
+  sound), 566 MB at its highest, 754 MB with listening back. That is within about 15% of 0.7.0 with about 130 MB less.
+  One slip in the 208 characters meant a second take, 8.6 s in all, still quicker than it plays. Six threads were
+  6% quicker than eight, one run each, which is within the noise, so it stays at eight; sixteen are much slower.
   `scripts/voice-pace.mjs` times any program with any number of threads. **Time Windows as well as Linux before calling a
   change free.**
 - **Handing over a line's sound as it is made: looked at, not built.** The decoder is most of the time (two cloud threads:
