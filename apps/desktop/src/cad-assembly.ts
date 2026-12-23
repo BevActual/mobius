@@ -34,6 +34,9 @@ export function apartOf(part: Part, built: readonly BuiltComponent[]): Map<strin
   const up = order.map((b) => { const at = Math.max(b.min[2], top + gap); top = at + b.max[2] - b.min[2]; return at - b.min[2]; });
   const middle = up[Math.floor(up.length / 2)] ?? 0;
   order.forEach((b, i) => out.set(b.id, [0, 0, up[i]! - middle]));
+  // Lifted so that the lowest stands where the assembly stood.
+  const solid = built.filter((b) => b.count > 0), floor = Math.min(...solid.map((b) => b.min[2])), lowest = Math.min(...solid.map((b) => b.min[2] + (out.get(b.id)?.[2] ?? 0)));
+  if (solid.length && lowest !== floor) for (const [id, v] of out) out.set(id, [v[0], v[1], v[2] + floor - lowest]);
   return out;
 }
 

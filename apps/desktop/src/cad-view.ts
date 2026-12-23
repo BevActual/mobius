@@ -61,6 +61,26 @@ export function framing(min: Vec3, max: Vec3, view: { yaw: number; pitch: number
   return { ...view, target, dist: (r / Math.sin(half)) * 1.08 };
 }
 
+/** As `framing`, but close round the box as it is seen from there, with room left above and below for what floats over the view. */
+export function snug(min: Vec3, max: Vec3, view: { yaw: number; pitch: number }, aspect = 1.5): Camera {
+  let cam = framing(min, max, view, aspect);
+  const { yaw, pitch } = view, t = Math.tan(FOV / 2);
+  const side: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0], up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+  for (let turn = 0; turn < 5; turn++) {
+    const eye = eyeOf(cam), look = sub(cam.target, eye).map((v) => v / cam.dist) as Vec3;
+    let [l, r, b, a] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < 8; i++) {
+      const p = sub([i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]], eye);
+      const deep = Math.max(cam.dist * 0.05, p[0] * look[0] + p[1] * look[1] + p[2] * look[2]);
+      const x = (p[0] * side[0] + p[1] * side[1] + p[2] * side[2]) / (deep * t * aspect), y = (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) / (deep * t);
+      l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); a = Math.max(a, y);
+    }
+    const mx = ((l + r) / 2) * cam.dist * t * aspect, my = ((b + a) / 2) * cam.dist * t;
+    cam = { ...cam, target: cam.target.map((v, i) => v + side[i]! * mx + up[i]! * my) as Vec3, dist: Math.max(6, cam.dist * Math.max((r - l) / 2 / 0.8, (a - b) / 2 / 0.76)) };
+  }
+  return cam;
+}
+
 /** Two matrices one after the other (`b` first), column by column. */
 function times(a: Float32Array, b: Float32Array): Float32Array {
   const out = new Float32Array(16);
@@ -150,8 +170,25 @@ void main() {
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 q = uv + vec2(x, y) / size; float k = max(0.0, 1.0 - abs(far(textureLod(depth, q, 0.0).r) - z) / (z * 0.012)) + 1e-4; sum += textureLod(from, q, 0.0).r * k; w += k; }
   o = vec4(vec3(sum / w), 1.0);
 }`;
-const LINE_VS = `attribute vec3 p; uniform mat4 m; uniform float size; void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = size; }`;
-const LINE_FS = `precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }`;
+const LINE_VS = `attribute vec3 p; uniform mat4 m; uniform float size; varying vec2 on; void main() { on = p.xy; gl_Position = m * vec4(p, 1.0); gl_PointSize = size; }`;
+/** Lines; the floor's fade out by `fade` from the middle, so it has no edge. */
+const LINE_FS = `precision highp float; uniform vec4 c; uniform float fade; varying vec2 on; void main() { gl_FragColor = vec4(c.rgb, c.a * (fade > 0.0 ? 1.0 - smoothstep(fade * 0.35, fade, length(on)) : 1.0)); }`;
+/** What stands on the floor, seen from under it, near things white; then spread over the floor as a soft shadow. */
+const UNDER_FS = `#version 300 es
+precision highp float; in float high; out vec4 o; void main() { o = vec4(vec3(clamp(1.0 - high, 0.0, 1.0)), 1.0); }`;
+const UNDER_VS = `#version 300 es
+in vec3 p; uniform mat4 pose; uniform vec3 mid; uniform float reach; uniform float tall; out float high;
+void main() { vec4 w = pose * vec4(p, 1.0); high = (w.z - mid.z) / tall; gl_Position = vec4((w.xy - mid.xy) / reach, clamp(high, 0.0, 1.0) * 1.9 - 0.95, 1.0); }`;
+const GROUND_VS = `#version 300 es
+uniform mat4 m; uniform vec3 mid; uniform float reach; out vec2 uv;
+void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; uv = q * 0.5 + 0.5; gl_Position = m * vec4(mid.xy + q * reach, mid.z, 1.0); }`;
+const GROUND_FS = `#version 300 es
+precision highp float; uniform sampler2D under; uniform float dark; in vec2 uv; out vec4 o;
+void main() {
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, near = 0.0, wide = 0.0;
+  for (int i = 0; i < 40; i++) { float a = turn + float(i) * 2.3999632; vec2 d = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 40.0); near += texture(under, uv + d * 0.025).r; wide += texture(under, uv + d * 0.13).r; }
+  o = vec4(0.0, 0.0, 0.0, dark * (near * 0.45 + wide * 0.55) / 40.0);
+}`;
 
 export function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram {
   const prog = gl.createProgram()!;
@@ -220,6 +257,14 @@ export function meshBuffers(mesh: Pick<PartMesh, 'positions' | 'triangles'>): { 
   return { tris, edges: new Float32Array(edges) };
 }
 
+/** A number that changes when any of the triangles' corners do. */
+function sumOf(mesh: Pick<PartMesh, 'positions' | 'triangles'>): number {
+  const P = mesh.positions, bits = new Int32Array(P.buffer, P.byteOffset, P.length);
+  let h = 0x811c9dc5;
+  for (const i of mesh.triangles) for (let k = 0; k < 3; k++) h = Math.imul(h ^ bits[i * 3 + k]!, 0x01000193);
+  return h;
+}
+
 /** Floor lines every 10 mm out to `reach`, heavier every 50; and the two axes. */
 function gridLines(reach: number): { minor: Float32Array; major: Float32Array; x: Float32Array; y: Float32Array } {
   const minor: number[] = [], major: number[] = [];
@@ -249,20 +294,24 @@ export class PartView {
   private gl2: WebGL2RenderingContext | null;
   private lit: WebGLProgram;
   private line: WebGLProgram;
-  private shading: { deep: WebGLProgram; ao: WebGLProgram; soft: WebGLProgram; none: WebGLVertexArrayObject } | null = null;
+  private shading: { deep: WebGLProgram; ao: WebGLProgram; soft: WebGLProgram; under: WebGLProgram; ground: WebGLProgram; none: WebGLVertexArrayObject } | null = null;
   private layers: { w: number; h: number; deep: Layer; ao: Layer; soft: Layer } | null = null;
   private buf = new Map<string, { b: WebGLBuffer; n: number }>();
   private where = new Map<string, WebGLUniformLocation | null>();
   private reach = 0;
   private ranges: Range[] = [];
+  private made = new Map<string, { tris: Float32Array; edges: Float32Array; sum: number; count: number }>();
   private size = 1;
+  private under: { fb: WebGLFramebuffer; tex: WebGLTexture; deep: WebGLRenderbuffer } | null = null;
+  /** What is shown, as it is held, for the shadow on the floor; none draws none. */
+  box: { min: Vec3; max: Vec3 } | null = null;
   colour: Vec3 = PLAIN.colour;
   /** How each component looks and where it is held; a part of one piece is the component with no name. */
   looks: (id: string) => PartLook = () => ({ ...PLAIN, colour: this.colour });
   pose: (id: string) => Float32Array = () => STILL;
   /** The planes a section cut along, and the color of what it cut through. */
   section: { x?: number; y?: number; z?: number } | null = null;
-  cutColour: Vec3 = hex('#c4452d');
+  cutColour: Vec3 = hex('#d9512c');
   /** The chosen component: its edges are drawn in the accent. */
   picked: string | null = null;
   /** The chosen shape's boxes, one a copy. */
@@ -279,7 +328,7 @@ export class PartView {
     gl.getExtension('OES_element_index_uint');
     this.lit = program(this.gl, LIT_VS, LIT_FS);
     this.line = program(this.gl, LINE_VS, LINE_FS);
-    if (this.gl2) this.shading = { deep: program(this.gl, DEEP_VS, DEEP_FS), ao: program(this.gl, FULL_VS, AO_FS), soft: program(this.gl, FULL_VS, SOFT_FS), none: this.gl2.createVertexArray()! };
+    if (this.gl2) this.shading = { deep: program(this.gl, DEEP_VS, DEEP_FS), ao: program(this.gl, FULL_VS, AO_FS), soft: program(this.gl, FULL_VS, SOFT_FS), under: program(this.gl, UNDER_VS, UNDER_FS), ground: program(this.gl, GROUND_VS, GROUND_FS), none: this.gl2.createVertexArray()! };
   }
 
   private u(prog: WebGLProgram, tag: string, name: string): WebGLUniformLocation | null {
@@ -309,7 +358,12 @@ export class PartView {
 
   setMesh(mesh: PartMesh | null) {
     const parts = mesh?.components ?? (mesh ? [{ id: '', first: 0, count: mesh.triangles.length / 3 }] : []);
-    const made = parts.map((c) => meshBuffers({ positions: mesh!.positions, triangles: mesh!.triangles.subarray(c.first * 3, (c.first + c.count) * 3) }));
+    // Only the components that changed are worked out again: a machine has many, and a change is to one.
+    const made = parts.map((c) => {
+      const own = { positions: mesh!.positions, triangles: mesh!.triangles.subarray(c.first * 3, (c.first + c.count) * 3) }, sum = sumOf(own), was = this.made.get(c.id);
+      return was && was.sum === sum && was.count === c.count ? was : { ...meshBuffers(own), sum, count: c.count };
+    });
+    this.made = new Map(made.map((m, i) => [parts[i]!.id, m]));
     this.tris = new Float32Array(made.reduce((n, m) => n + m.tris.length, 0));
     const edges = new Float32Array(made.reduce((n, m) => n + m.edges.length, 0));
     let t = 0, e = 0;
@@ -336,6 +390,7 @@ export class PartView {
   }
   setColour(c: string) { this.colour = hex(c); }
 
+  private fade = 0;
   /** Points measured between, on the part's surface. */
   marks: Vec3[] = [];
 
@@ -346,6 +401,7 @@ export class PartView {
     gl.useProgram(this.line);
     gl.uniformMatrix4fv(this.u(this.line, 'line', 'm'), false, m);
     gl.uniform4fv(this.u(this.line, 'line', 'c'), rgba);
+    gl.uniform1f(this.u(this.line, 'line', 'fade'), this.fade);
     gl.uniform1f(this.u(this.line, 'line', 'size'), 9 * (window.devicePixelRatio || 1));
     gl.bindBuffer(gl.ARRAY_BUFFER, got.b);
     const p = gl.getAttribLocation(this.line, 'p');
@@ -434,6 +490,52 @@ export class PartView {
     return true;
   }
 
+  /** The soft shadow of what stands on the floor. */
+  private ground(m: Float32Array, w: number, h: number) {
+    const gl = this.gl2, s = this.shading;
+    if (!gl || !s || !this.box) return;
+    const N = 512, { min, max } = this.box;
+    if (!this.under) {
+      const tex = gl.createTexture()!, fb = gl.createFramebuffer()!, deep = gl.createRenderbuffer()!;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, deep);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, N, N);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, deep);
+      this.under = { fb, tex, deep };
+    }
+    const mid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0], reach = Math.max(max[0] - min[0], max[1] - min[1], 1) * 0.85;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.under.fb);
+    gl.viewport(0, 0, N, N);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(s.under);
+    gl.uniform3fv(this.u(s.under, 'under', 'mid'), mid);
+    gl.uniform1f(this.u(s.under, 'under', 'reach'), reach);
+    gl.uniform1f(this.u(s.under, 'under', 'tall'), reach * 0.7);
+    this.solids(s.under, 'under');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.useProgram(s.ground);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.under.tex);
+    gl.uniform1i(this.u(s.ground, 'ground', 'under'), 0);
+    gl.uniform1f(this.u(s.ground, 'ground', 'dark'), 0.62);
+    gl.uniform3fv(this.u(s.ground, 'ground', 'mid'), mid);
+    gl.uniform1f(this.u(s.ground, 'ground', 'reach'), reach);
+    gl.uniformMatrix4fv(this.u(s.ground, 'ground', 'm'), false, m);
+    gl.bindVertexArray(s.none);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+  }
+
   /** `size` draws at that many pixels instead of the canvas's own, for a picture: the part alone, without its floor. */
   draw(cam: Camera, size?: [number, number]) {
     const gl = this.gl;
@@ -462,11 +564,10 @@ export class PartView {
     const cut = this.section ?? {};
     gl.uniform3f(u('cut'), cut.x ?? 0, cut.y ?? 0, cut.z ?? 0);
     gl.uniform3f(u('cuts'), cut.x === undefined ? 0 : 1, cut.y === undefined ? 0 : 1, cut.z === undefined ? 0 : 1);
-    gl.uniform3fv(u('cutc'), this.cutColour);
     gl.uniform1i(u('ao'), 0);
     gl.uniform2f(u('size'), w, h);
     gl.uniform1f(u('shade'), shaded ? 1 : 0);
-    const look = (l: PartLook, tint = 0) => { gl.uniform3fv(u('c'), l.colour.map((x, i) => this.accent[i]! * tint + x * (1 - tint))); gl.uniform1f(u('metal'), l.metal * (1 - tint)); gl.uniform1f(u('rough'), l.rough); };
+    const look = (l: PartLook, tint = 0) => { gl.uniform3fv(u('c'), l.colour.map((x, i) => this.accent[i]! * tint + x * (1 - tint))); gl.uniform3fv(u('cutc'), l.colour.map((x, i) => this.cutColour[i]! * 0.8 + x * 0.2)); gl.uniform1f(u('metal'), l.metal * (1 - tint)); gl.uniform1f(u('rough'), l.rough); };
     this.solids(this.lit, 'lit', (r) => look(this.looks(r.id)));
     const picked = this.buf.get('picked');
     if (picked?.n) {
@@ -491,10 +592,13 @@ export class PartView {
     // The floor: seen through from below, never hiding the part.
     gl.depthMask(false);
     const [r, g, b] = this.ink;
+    this.ground(m, w, h);
+    this.fade = this.reach;
     this.lines('minor', m, [r, g, b, 0.16]);
     this.lines('major', m, [r, g, b, 0.32]);
     this.lines('ax', m, [0.9, 0.3, 0.3, 0.8]);
     this.lines('ay', m, [0.3, 0.75, 0.4, 0.8]);
+    this.fade = 0;
     gl.depthMask(true);
     // The chosen shape: its box, always in front.
     if (this.chosen) {
@@ -515,11 +619,12 @@ export class PartView {
 
   dispose() {
     this.dropLayers();
+    if (this.under) { this.gl.deleteFramebuffer(this.under.fb); this.gl.deleteTexture(this.under.tex); this.gl.deleteRenderbuffer(this.under.deep); }
     for (const { b } of this.buf.values()) this.gl.deleteBuffer(b);
     this.buf.clear();
     this.where.clear();
     this.gl.deleteProgram(this.lit);
     this.gl.deleteProgram(this.line);
-    if (this.shading) { this.gl.deleteProgram(this.shading.deep); this.gl.deleteProgram(this.shading.ao); this.gl.deleteProgram(this.shading.soft); this.gl2!.deleteVertexArray(this.shading.none); }
+    if (this.shading) { for (const p of [this.shading.deep, this.shading.under, this.shading.ground]) this.gl.deleteProgram(p); this.gl.deleteProgram(this.shading.ao); this.gl.deleteProgram(this.shading.soft); this.gl2!.deleteVertexArray(this.shading.none); }
   }
 }
