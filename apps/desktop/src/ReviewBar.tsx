@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Message } from '@mobius/shared';
+import { plainAnswer } from './AskHere';
 import { linkedFrom } from './conversation';
 import { MobiusMark } from './MobiusMark';
 import { noteDiscard } from './review-learn';
@@ -28,8 +30,29 @@ export function useTurnAsk(conversation: string | null | undefined, file?: strin
   return ask;
 }
 
-/** The ask as a Why line says it: "You asked “…”", cut to one line. */
-export const whyLine = (ask: string) => `You asked “${ask.length > 140 ? `${ask.slice(0, 139)}…` : ask}”`;
+/** What Mobius said at the end of the last turn of a conversation, in plain words on one line; null when it said nothing. */
+export function useTurnSaid(conversation: string | null | undefined): string | null {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    setSaid(null);
+    if (!conversation) return undefined;
+    let live = true;
+    void window.mobius.agent.history(conversation).then((h) => { if (live) setSaid(lastSaid(h)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [conversation]);
+  return said;
+}
+
+/** The words Mobius ended its last turn with: nothing it said before a step, which was about what it was going to do. */
+export function lastSaid(history: readonly Message[]): string | null {
+  const last = history.at(-1);
+  return last?.role === 'assistant' && last.tool_calls.length === 0 ? plainAnswer(last.text).replace(/\s+/g, ' ') || null : null;
+}
+
+const cut = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
+
+/** Why a change is there: what was asked, and what Mobius said about it when it was done. Each cut to one line. */
+export const whyLine = (ask: string, said?: string | null) => `You asked “${cut(ask, 140)}”${said ? `. Mobius: “${cut(said, 200)}”` : ''}`;
 
 /**
  * "Why this": what was asked in the turn that made a proposal, so the change can be judged against it. Nothing is shown

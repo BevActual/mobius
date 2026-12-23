@@ -17,7 +17,7 @@ import { useCheckIns, checkInTitle } from '../checkins';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
 import { START_BRANCH_EVENT } from '../code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../AskHere';
-import { useItemChats, itemChatFor } from '../itemChats';
+import { freeChat, useItemChats, itemChatFor } from '../itemChats';
 import { pressIs } from '../ui/PanelLayout';
 import { stopReading } from '../useSpeech';
 import { OPEN_SPEAKING_SETTINGS } from '../ui';
@@ -46,6 +46,15 @@ export function useAsking(w: WithSidePanels) {
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
   useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
+  // A chat begun from Home with nothing open beside it is about no item, though it may have been made for the last one:
+  // it was empty here, and its first message has just gone. One begun in a page and only looked at from Home keeps it.
+  const said = conversation.state;
+  const atHome = app === 'agent' && !other;
+  const emptyAtHome = useRef<string | null>(null);
+  useEffect(() => {
+    if (atHome && said.busy && !said.adopted && said.items.length > 0 && emptyAtHome.current === said.conversation) freeChat(said.conversation);
+    emptyAtHome.current = atHome && said.items.length === 0 ? said.conversation : null;
+  }, [atHome, said.busy, said.adopted, said.items.length, said.conversation]);
   // Ask from anywhere: Ctrl+Shift+J with something chosen in the open app asks about it there, in a card by it.
   const [askHere, setAskHere] = useState<{ picked: Picked; back: Element | null; range: Range | null; chat: string } | null>(null);
   // The card asks in the item's own chat (so opening the item later shows it), unless that chat is busy right now.

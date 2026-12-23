@@ -18,7 +18,7 @@ import { useLiveLink } from './live-editor';
 const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import { liveTitle } from './notes-state';
@@ -31,7 +31,7 @@ import { DOC_STARTS } from './starts';
 import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
+import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { tidyMarkdown } from './note-insert';
@@ -1405,6 +1405,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     // changes shown, not from comparing texts again, which a save's small tidying could make differ.
     if (lastChange(diff) || !rest.some((line) => line.kind !== 'same')) void keepAll(); else setDiff(rest);
   };
+  // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
+  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null);
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   // Keeping one change takes it into "before", so it stops showing; the last one kept keeps the whole turn.
   const keepOne = (group: number) => {
@@ -1421,7 +1423,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   usePublishSuggestions(review ? 'docs' : null, review && !kept && diff ? (before === null ? 1 : new Set(changeGroups(diff).filter((g) => g !== null)).size) : 0);
   // What was asked, for each change bar's Why.
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `docs/${path}` : undefined);
-  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}` : '';
+  const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
+  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
 
   if (!docs.page) {
@@ -1448,7 +1451,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
-  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask) : null };
+  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null };
   const saving = docs.status === 'saving' || docs.status === 'unsaved' ? 'Saving…' : docs.status === 'error' ? 'Not saved' : 'Saved';
   // Under the document's name in the one-row bar: what is done to the whole of it.
   const folderNow = path?.split('/')[0];

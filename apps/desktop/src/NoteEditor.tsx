@@ -5,7 +5,7 @@ import { NOTE_STARTS } from './starts';
 import { notePlace, placeOf } from './doc-places';
 import { openWebLink } from './web-link';
 import { newItemIn, startPage } from './NotesSidebar';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -42,7 +42,7 @@ import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock, tidyMarkdown } from './note-insert';
 import { useMeeting } from './useMeeting';
 import { useDictation } from './composer/useDictation';
-import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
+import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { isTemplate, acceptGroup } from './docs-view';
@@ -981,6 +981,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     const d = diffLines(was, notes.text);
     setChanges(d.some((l) => l.kind !== 'same') ? d : null);
   }, [notes.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
+  useDiscardTurn(review?.conversation, path ? `notes/${path}` : null, changes && was !== null && !kept ? async () => { notes.edit(was); await keepChanges(); } : null);
   // One change kept takes it into "before", so it stops showing; one discarded is put back. The last one settles the turn.
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   const keepOne = (group: number) => {
@@ -1002,14 +1004,15 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   usePublishSuggestions(review ? 'notes' : null, showingChanges && changes ? new Set(changeGroups(changes).filter((g) => g !== null)).size : review && !kept && diff ? 1 : 0);
   // What was asked, for each change bar's Why.
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `notes/${path}` : undefined);
-  const changesKey = showingChanges && changes && was !== null ? `${path}:${was.length}:${changes.length}:${changes.map((l) => l.kind[0]).join('')}:${working ? 'w' : ''}:${ask ? 'y' : ''}` : '';
+  const said = useTurnSaid(review && !kept && !working ? review.conversation : null);
+  const changesKey = showingChanges && changes && was !== null ? `${path}:${was.length}:${changes.length}:${changes.map((l) => l.kind[0]).join('')}:${working ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
   // Markdown as this editor would draw it, for the words a change took out.
   const renderMarkdown = (markdown: string): string | null => {
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
-  changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask) : null } : null;
+  changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null } : null;
   // The Notes menu's "Show what the agent changed".
   const showLatest = useRef(showChanges);
   showLatest.current = showChanges;

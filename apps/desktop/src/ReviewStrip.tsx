@@ -204,7 +204,7 @@ async function calendarChangesInTurn(conversation: string, path: string): Promis
   return { names: [...changed.map((e) => e.title), ...removed], date: changed[0]?.start.slice(0, 10) ?? null };
 }
 
-async function suggestedInTurn(conversation: string): Promise<CalendarSuggestion[]> {
+export async function suggestedInTurn(conversation: string): Promise<CalendarSuggestion[]> {
   const [was, now] = await Promise.all([window.mobius.changes.before(conversation, SUGGESTIONS_FILE).catch(() => null), window.mobius.calendar?.suggestions().catch(() => null)]);
   if (!Array.isArray(now)) return [];
   const before = was && was.ok ? suggestionIds(was.text) : new Set<string>();
@@ -445,6 +445,38 @@ export async function undoAt(conversation: string, paths: readonly string[]): Pr
     if (!result.ok) return { ok: false, error: result.error };
   }
   return { ok: true };
+}
+
+/**
+ * Asked before a turn's files are put back from outside the page: an open page with that turn's change in it takes its
+ * own file and discards the change there, as its own Discard does, rather than having the file put back under it.
+ */
+const DISCARD_EVENT = 'mobius:discard-turn';
+interface DiscardAsk { conversation: string; take: (file: string, discard: () => Promise<void>) => void }
+
+/** Discards what a turn changed in these files: in the open pages first, then the rest from the turn's checkpoint. */
+export async function discardTurn(conversation: string, files: readonly string[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const taken = new Map<string, () => Promise<void>>();
+  window.dispatchEvent(new CustomEvent<DiscardAsk>(DISCARD_EVENT, { detail: { conversation, take: (file, discard) => { if (files.includes(file)) taken.set(file, discard); } } }));
+  const rest = files.filter((f) => !taken.has(f));
+  const result = rest.length > 0 ? await undoAt(conversation, rest) : { ok: true as const };
+  if (result.ok) for (const discard of taken.values()) await discard();
+  return result;
+}
+
+/** An open page's part in `discardTurn`: `discard` puts its changes back, or is null while it shows none of them. */
+export function useDiscardTurn(conversation: string | null | undefined, file: string | null, discard: (() => Promise<void>) | null): void {
+  const now = useRef(discard);
+  now.current = discard;
+  useEffect(() => {
+    if (!conversation || !file) return undefined;
+    const on = (event: Event) => {
+      const ask = (event as CustomEvent<DiscardAsk>).detail;
+      if (ask.conversation === conversation && now.current) ask.take(file, now.current);
+    };
+    window.addEventListener(DISCARD_EVENT, on);
+    return () => window.removeEventListener(DISCARD_EVENT, on);
+  }, [conversation, file]);
 }
 
 /** The turn's moves whose two paths are both still waiting, as new path to old, so each is listed and counted once. */

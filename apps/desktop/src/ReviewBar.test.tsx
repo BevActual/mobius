@@ -35,6 +35,7 @@ describe('the floating change bar', () => {
 describe('the Why line in a page\'s change bar', () => {
   it('quotes the ask, cut to one line', () => {
     expect(whyLine('Tighten the intro')).toBe('You asked “Tighten the intro”');
+    expect(whyLine('Tighten the intro', 'Cut it to two sentences.')).toBe('You asked “Tighten the intro”. Mobius: “Cut it to two sentences.”');
     const long = whyLine('word '.repeat(60).trim());
     expect(long.length).toBeLessThanOrEqual(152);
     expect(long.endsWith('…”')).toBe(true);

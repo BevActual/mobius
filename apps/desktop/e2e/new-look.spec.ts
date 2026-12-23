@@ -134,6 +134,7 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
     says(['Nobody has booked the lodge.']),
     callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: 'We have been talking about getting out of the office together.', new: 'We are leaving the office together.' }),
     says(['Shorter now.']),
+    says(['Yes, by email.']),
   ], true);
   const ask = shell().locator('.one-ask');
   await expect(ask).toBeVisible();
@@ -144,19 +145,64 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
   await expect(box).toContainText('Nobody has booked the lodge.');
   // The side panel stays closed for a short question.
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toHaveCount(0);
+  // Closed and opened again, what it said is still there.
+  await shell().keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await ask.click();
+  await expect(box).toContainText('Nobody has booked the lodge.');
   await shell().keyboard.press('Escape');
 
+  // Words chosen now are what the next question is about.
   await choose('We have been talking');
   await ask.click();
   await expect(box.getByRole('group', { name: 'With the words you selected' })).toBeVisible();
   await box.getByRole('button', { name: 'Make it shorter' }).click();
   await expect(page().locator('.doc-change-new')).toContainText('We are leaving the office together.', { timeout: 20_000 });
   expect(JSON.stringify(model!.requests.at(-1))).toContain('Offsite brief (selection)');
+  // What it said about the change is in the box, and a follow-up is typed right under it.
+  await expect(box).toContainText('Shorter now.');
+  const review = box.getByRole('group', { name: 'Mobius’s changes' });
+  await expect(review).toContainText('1 change in Docs');
+  await box.getByRole('textbox', { name: 'Ask Mobius' }).fill('Does everyone know?');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Yes, by email.');
+  await shell().keyboard.press('Escape');
   await expect(box).toHaveCount(0);
   // The cursor waits where it was, so the tools are still for writing.
   await named(['Add', 'Style', 'Review']);
   await page().locator('.doc-change').getByRole('button', { name: 'Keep this change' }).click();
   await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
+});
+
+test('what Mobius changed is kept or discarded in the Ask box, which then goes', async () => {
+  const from = 'Plan on the 13th', to = 'Plan on the 14th';
+  await start([
+    callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: from, new: to }), says(['Moved it.']),
+    callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: from, new: to }), says(['Moved it again.']),
+  ], true);
+  const box = shell().getByRole('dialog', { name: 'Ask Mobius' });
+  const review = box.getByRole('group', { name: 'Mobius’s changes' });
+  const field = box.getByRole('textbox', { name: 'Ask Mobius' });
+  await shell().locator('.one-ask').click();
+  await field.fill('Move the plan to the 14th');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Moved it.');
+  await review.getByRole('button', { name: /^Discard/ }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page().locator('.doc-change')).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain(from);
+
+  await shell().locator('.one-ask').click();
+  await expect(box).toContainText('Moved it.');
+  await expect(review).toHaveCount(0);
+  await field.fill('Do it after all');
+  await shell().keyboard.press('Enter');
+  await expect(box).toContainText('Moved it again.');
+  await review.getByRole('button', { name: /^Keep/ }).click();
+  await expect(box).toHaveCount(0);
+  await expect(page().locator('.doc-change')).toHaveCount(0);
+  await expect(page()).toContainText(to);
+  expect(fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain(to);
 });
 
 test('a document Mobius made opens without taking the keyboard from the message being written', async () => {

@@ -1945,6 +1945,10 @@ path.canvas-sketch { fill: none; }
 /* In a narrow panel the ring keeps its own room and drops its number (the tooltip still says it), so nothing draws over the model beside it. */
 .context-ring { flex: none; }
 @container (max-width: 440px) { .context-ring-text { display: none; } }
+/* While Mobius works a narrow row has Take over and Stop: what can't be changed until it is done, and what the plus menu has too, make room. */
+@container (max-width: 440px) {
+  .composer:has(.take-over) :is(.context-ring, .composer-speaker, [data-put="mode"]), .composer:has(.take-over) .composer-tools > .popmenu:has(> .pill-model) { display: none; }
+}
 .context-ring-track { fill: none; stroke: currentColor; stroke-opacity: 0.25; stroke-width: var(--icon-stroke); }
 .context-ring-fill { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 
