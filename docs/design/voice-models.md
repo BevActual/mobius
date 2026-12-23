@@ -211,13 +211,30 @@ regular one; more tags; a voice box to tune it or make one from a prompt.
     starts at its text. Parakeet wrote down 59 of 64 short lines word for word, and 49 before (some of that is luck).
   - Memory: the embeddings are read from the disk a few rows at a time, the weights are mapped from one file, and
     nothing is kept from one line for the next. Between lines about 200 MB is its own and the rest can be taken back.
+    (That last part made it slower on Windows: see 0.8.1.)
   - Tried and left out: one move instead of two (a quarter less time in the decoder, but a little less like the voice: CAM++
     0.858 against 0.885, and no better on words), a shorter voice prompt (less like the voice), an 8-bit decoder and
     two-dimensional convolutions (no quicker).
 
 - **On Andrew's PC, 0.7.0 in the app** (2026-12-22, eight threads, silent): 0.5 s for a word or two, 1.0 s for 50
   characters, 1.7 s for 98, 3.8 s for 214, and 3.1 s for the first line after the program starts. 510 MB loaded, about
-  695 MB while speaking, all given back after two quiet minutes. 0.8.0 is still to be timed there.
+  695 MB while speaking, all given back after two quiet minutes.
+- **0.8.0 there was slower on longer lines, and 0.8.1 is the fix** (2026-12-22). On that PC: 1.3 s for 44 characters, 2.7 s
+  for 92 and 7.2 s for 208, against 1.0, 1.7 and 3.8 s before. To use less memory, 0.8.0 asked the system for memory at
+  every step and gave it straight back. Linux does that for nearly nothing; Windows does not. 0.8.1 reuses the memory
+  while a graph of the decoder runs and gives it back after. On a GitHub Windows machine (2 threads, seconds for each
+  line, the better of two runs; the sound is the same, byte for byte):
+
+  | | 1 word | 44 characters | 92 | 208 | Highest | Held between lines |
+  |---|---|---|---|---|---|---|
+  | 0.7.0's way (program 0.5.1) | 0.76 | 1.31 | 2.42 | 5.45 | 759 MB | 849 MB |
+  | 0.8.0 | 0.84 | 1.42 | 2.73 | 7.06 | 482 MB | 209 MB |
+  | Reuse and never give back | 0.62 | 1.03 | 1.96 | 4.72 | 709 MB | 793 MB |
+  | 0.8.1: reuse, give back after | 0.66 | 1.11 | 2.03 | 4.84 | 540 MB | 284 MB |
+
+  That machine lost about a third of its speed and the PC about half, so its eight threads may matter too.
+  `scripts/voice-pace.mjs` times any program with any number of threads. **Time Windows as well as Linux before calling a
+  change free.**
 - **Handing over a line's sound as it is made: looked at, not built.** The decoder is most of the time (two cloud threads:
   1.1 s for a word, 1.8 s for a 2.6 s line, 3.3 s for a 6.6 s one), and the voice's own five seconds are about 1 s of each
   run. Every piece would pay that again, so sound would start sooner but the computer would work more, and the pieces
