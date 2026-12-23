@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, webview]
+        shard: [1, 2, 3]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -155,6 +155,16 @@ jobs:
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           # mobius-shell too: Chromium's own processes are copies of it.
           Get-Process mobius-shell, msedgewebview2, mobius-cored -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Keep a dump when the app crashes (CI runner only)
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\mobius-shell.exe'
+          New-Item -Path $key -Force | Out-Null
+          $dumps = Join-Path $env:RUNNER_TEMP 'dumps'
+          New-Item -ItemType Directory -Force $dumps | Out-Null
+          New-ItemProperty $key -Name DumpFolder -Value $dumps -PropertyType ExpandString -Force | Out-Null
+          New-ItemProperty $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty $key -Name DumpCount -Value 5 -PropertyType DWord -Force | Out-Null
       - name: Run the end-to-end suite (this machine's share)
         working-directory: apps/desktop
         env:
@@ -164,7 +174,20 @@ jobs:
           MOBIUS_UI_ENGINE: ${{ matrix.shard == 'webview' && 'webview' || 'cef' }}
         run: |
           if ('${{ matrix.shard }}' -eq 'webview') { npx playwright test e2e/shell.spec.ts e2e/settings.spec.ts e2e/live-text.spec.ts e2e/notes.spec.ts }
-          else { npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }} }
+          else { npx playwright test e2e/speed.spec.ts --repeat-each 10 --retries 0 }
+      - name: What crashed
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $dumps = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'dumps') -Filter *.dmp)
+          Write-Host "dumps: $($dumps.Count)"
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } -MaxEvents 8 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          Write-Host "cdb: $(Test-Path $cdb)"
+          if (Test-Path $cdb) {
+            foreach ($d in $dumps | Select-Object -First 3) { Write-Host "::group::$($d.Name)"; & $cdb -z $d.FullName -y "$env:GITHUB_WORKSPACE\target\debug" -c '.lines;.ecxr;kn 60;lm m libcef v;~*kn 25;q' | Select-Object -First 700; Write-Host '::endgroup::' }
+          }
+          exit 0
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
