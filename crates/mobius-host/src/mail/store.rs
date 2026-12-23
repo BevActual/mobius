@@ -893,6 +893,16 @@ fn preview_of(text: &str) -> String {
     out
 }
 
+/// A message's words: its plain part, or its HTML read as text. (The parser's own reading of HTML runs a heading into
+/// what follows it: "You are bookedConfirmation HX4K2P".)
+fn words_of(m: &mail_parser::Message) -> String {
+    let plain = m.text_body.first().and_then(|i| m.parts.get(*i as usize)).and_then(|p| match &p.body {
+        mail_parser::PartType::Text(t) if !t.trim().is_empty() => Some(t.to_string()),
+        _ => None,
+    });
+    plain.or_else(|| m.body_html(0).map(|h| html_text(&h))).unwrap_or_default()
+}
+
 /// Plain text of an HTML part, for previews and the agent: tags out, entities read, lines kept.
 pub fn html_text(html: &str) -> String {
     let mut out = String::new();
@@ -911,16 +921,18 @@ pub fn html_text(html: &str) -> String {
         }
         let Some(end) = rest.find('>') else { break };
         let tag = rest[1..end].trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("").to_ascii_lowercase();
-        if ["br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table"].contains(&tag.as_str()) {
+        if ["br", "p", "div", "tr", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "table", "hr", "blockquote", "section", "article", "header", "footer"].contains(&tag.as_str()) {
             out.push('\n');
+        } else if tag == "td" || tag == "th" {
+            out.push(' ');
         }
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
-    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
     let mut lines: Vec<String> = Vec::new();
     for line in out.lines() {
-        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        // Its entities read (&rsquo;, &#8212;), now that no tags are left.
+        let line = mail_parser::decoders::html::html_to_text(line).split_whitespace().collect::<Vec<_>>().join(" ");
         if !(line.is_empty() && lines.last().is_some_and(String::is_empty)) {
             lines.push(line);
         }
@@ -962,7 +974,7 @@ pub fn read_message(raw: &[u8]) -> Value {
     // Only a real HTML part: for a plain message the parser makes HTML out of the text, which adds nothing.
     let has_html = m.parts.iter().any(|p| p.is_content_type("text", "html"));
     let html = if has_html { m.body_html(0).map(|h| h.into_owned()) } else { None };
-    let text = m.body_text(0).map(|t| t.into_owned()).filter(|t| !t.trim().is_empty()).or_else(|| html.as_deref().map(html_text)).unwrap_or_default();
+    let text = words_of(&m);
     json!({
         "from": person(m.from().and_then(|a| a.first())), "to": people(m.to()), "cc": people(m.cc()),
         "subject": m.subject().unwrap_or(""), "dateMs": m.date().map_or(0, |d| d.to_timestamp() * 1000),
@@ -1431,7 +1443,7 @@ impl Mail {
         let parsed = MessageParser::default().parse(raw);
         let (from, to, cc, subject, date_ms, text, attachments, message_id, references, list) = match &parsed {
             Some(m) => {
-                let text = m.body_text(0).map(|t| t.into_owned()).filter(|t| !t.trim().is_empty()).or_else(|| m.body_html(0).map(|h| html_text(&h))).unwrap_or_default();
+                let text = words_of(m);
                 let ids = |v: &mail_parser::HeaderValue| -> Vec<String> {
                     match v {
                         mail_parser::HeaderValue::Text(t) => vec![t.to_string()],
@@ -3131,6 +3143,9 @@ mod tests {
         assert_eq!(categorize("Issue 212", "hello@design.example", true, ""), "updates");
         assert_eq!(categorize("Terrace", "rui@example.com", false, "Hi"), "primary");
         assert_eq!(html_text("<html><head><style>x</style></head><body><p>Hello&nbsp;there</p><p>Two</p></body></html>"), "Hello there\n\nTwo");
+        assert_eq!(html_text("<h2>You are booked</h2><table><tr><td>Seat</td><td>14C&mdash;it&#8217;s a window</td></tr></table>"), "You are booked\n\nSeat 14C—it’s a window");
+        let entry = Mail::index_entry("acc", "inbox", 1, &[], b"From: a@example.com\r\nSubject: Trip\r\nContent-Type: text/html\r\n\r\n<h2>You are booked</h2><p>Confirmation HX4K2P</p>\r\n");
+        assert_eq!(entry.preview, "You are booked Confirmation HX4K2P");
     }
 
     #[test]

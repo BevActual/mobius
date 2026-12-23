@@ -43,6 +43,12 @@ export function shownHtml(html: string, pictures: boolean): string {
   return pictures ? withoutPixels(out) : out;
 }
 
+/**
+ * Whether an email brings colors or pictures of its own. One that does is drawn on white, as its sender designed it;
+ * plain words (most mail between people) take the app's own page and ink, so they read right in a dark theme.
+ */
+export const hasOwnLook = (html: string): boolean => /<(?:img|style|picture|svg|v:\w+)\b|\bbgcolor\s*=|<font\b[^>]*\bcolor\s*=|<[^>]*\bstyle\s*=\s*(?:"[^"]*|'[^']*)(?:\bcolor|\bbackground)[^:;"']*:/i.test(html);
+
 const SIZE = (tag: string, side: 'width' | 'height') => {
   const attr = new RegExp(`\\b${side}\\s*=\\s*["']?\\s*(\\d+(?:\\.\\d+)?)`, 'i').exec(tag);
   const style = new RegExp(`[;"'\\s]${side}\\s*:\\s*(\\d+(?:\\.\\d+)?)px`, 'i').exec(tag);

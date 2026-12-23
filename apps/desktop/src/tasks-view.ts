@@ -186,12 +186,14 @@ const WEEKDAY: Record<string, number> = { sun: 0, sunday: 0, mon: 1, monday: 1, 
 const MONTH: Record<string, number> = { jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11 };
 const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 };
 const plus = (now: Date, days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+const DAY_NAME = Object.keys(WEEKDAY).join('|');
+// "Friday, January 8, 2027": the day's name before the date, and the year after it, are part of it.
 const PHRASE = new RegExp(
   `(?:^|\\s)(?:(?:due|by|on|for)\\s+)?(today|tonight|tomorrow|tmrw|tmr|next week|this weekend|the weekend|weekend`
   + `|in\\s+(?:\\d{1,3}|a|an|one|two|three|four|five|six|seven|ten)\\s+(?:days?|weeks?|months?)`
-  + `|(?:next\\s+|this\\s+)?(?:${Object.keys(WEEKDAY).join('|')})`
-  + `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${Object.keys(MONTH).join('|')})`
-  + `|(?:${Object.keys(MONTH).join('|')})\\s+\\d{1,2}(?:st|nd|rd|th)?)\\s*$`,
+  + `|(?:next\\s+|this\\s+)?(?:${DAY_NAME})`
+  + `|(?:(?:${DAY_NAME}),?\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${Object.keys(MONTH).join('|')})`
+  + `|(?:${Object.keys(MONTH).join('|')})\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+20\\d{2})?)\\s*$`,
   'i',
 );
 
@@ -219,10 +221,11 @@ export function parseWhen(text: string, now: Date): { text: string; due: string;
     if (word in WEEKDAY) date = plus(now, ((WEEKDAY[word]! - now.getDay() + 7) % 7) || 7);
     else {
       const num = Number(/\d+/.exec(said)![0]);
-      const month = MONTH[said.split(' ').find((w) => w in MONTH)!]!;
-      date = new Date(now.getFullYear(), month, num);
+      const month = MONTH[said.split(/[ ,]+/).find((w) => w in MONTH)!]!;
+      const year = / (20\d{2})$/.exec(said)?.[1];
+      date = new Date(Number(year ?? now.getFullYear()), month, num);
       if (date.getMonth() !== month) return null;
-      if (isoDay(date) < isoDay(now)) date = new Date(now.getFullYear() + 1, month, num);
+      if (!year && isoDay(date) < isoDay(now)) date = new Date(now.getFullYear() + 1, month, num);
     }
   }
   return { text: rest, due: isoDay(date), phrase: m[0].trim() };

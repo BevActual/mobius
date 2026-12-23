@@ -133,6 +133,15 @@ fn read_entry(zip: &mut zip::ZipArchive<fs::File>, name: &str, max: u64) -> Res<
     Ok(bytes)
 }
 
+fn small_picture(zip: &mut zip::ZipArchive<fs::File>) -> Res<Vec<u8>> {
+    read_entry(zip, "Thumbnails/thumbnail.png", 4 * 1024 * 1024).or_else(|_| read_entry(zip, "mergedimage.png", MAX_FILE))
+}
+
+/// The small picture (a PNG) an OpenRaster file carries of itself, for Files.
+pub fn look_of(path: &Path) -> Option<Vec<u8>> {
+    small_picture(&mut zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?).ok()
+}
+
 /// A picture's stack, as `Paint::stack` reads it.
 pub struct Stack {
     pub name: String,
@@ -352,7 +361,7 @@ impl Paint {
     /// The picture's thumbnail (`Thumbnails/thumbnail.png`), as base64.
     pub fn thumbnail(&self, name: &str) -> Res<Value> {
         let (_, mut zip) = self.open(name)?;
-        let data = read_entry(&mut zip, "Thumbnails/thumbnail.png", 4 * 1024 * 1024).or_else(|_| read_entry(&mut zip, "mergedimage.png", MAX_FILE))?;
+        let data = small_picture(&mut zip)?;
         Ok(json!({ "ok": true, "data": base64_encode(&data) }))
     }
 
