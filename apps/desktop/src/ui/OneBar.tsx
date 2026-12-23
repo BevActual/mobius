@@ -3,7 +3,7 @@ import { ToolbarControls, ToolbarMode, useOneBarShell } from './AppFrame';
 import { Menu, type MenuEntry } from './Menu';
 import { usePanelEntries } from './PanelLayout';
 import { Popover } from './Popover';
-import { dropBar, foldFrom, onceEach, setBar, type ToolList } from './one-bar';
+import { dropBar, foldFrom, onceEach, setBar, withWindowRow, type ToolList } from './one-bar';
 
 /**
  * The one-row top bar (docs/design/guide.md, The top bar): what is open at the start, then Undo and the tools for the
@@ -157,7 +157,7 @@ function Tools({ app, bare = false, add = NO_ADD, first, note, modes, fixed = NO
     // Open a Word file…), without its New rows: those are Add's (New from a template stays).
     const named = new Set(name.map((e) => e.label));
     const rest = name.length ? shell.name.filter((e) => !named.has(e.label) && !omit.includes(e.label) && !/^New (?!from )/.test(e.label)) : [];
-    const file = name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name;
+    const file = withWindowRow(name.length ? [...name, ...rest.map((e, i) => ({ ...e, separated: i === 0 || e.separated === true }))] : shell.name, shell.window);
     const own: ToolList[] = [...(add.length ? [{ label: 'Add', entries: add }] : []), ...(file.length ? [{ label: 'File', entries: file }] : []), ...tools];
     const listed = new Set(file.map((e) => e.label));
     // In Settings the panels are those of the app underneath, out of sight until it closes.

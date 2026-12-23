@@ -51,6 +51,8 @@ export const BAR_ICONS = {
   rename: barIcon('m5 15 .8-3L13 4.800a1.500 1.500 0 0 1 2.200 2.200L8 14.200zM11 16h5.500'),
   cut: barIcon('M7.300 12.200 14.500 4M12.700 12.200 5.500 4', <><circle cx="6" cy="14" r="2" /><circle cx="14" cy="14" r="2" /></>),
   duplicate: barIcon('M12.500 7V4.500h-8v8H7M11.300 9.500v3.500M9.500 11.300H13', <rect x="7" y="7" width="8.500" height="8.500" rx="1.200" />),
+  /** One window over another: a document in a window of its own (the mark on its icon in the open work too). */
+  ownWindow: barIcon('M7 5.500V4.500a1.500 1.500 0 0 1 1.500-1.500h7A1.500 1.500 0 0 1 17 4.500v7a1.500 1.500 0 0 1-1.500 1.500h-1', <rect x="3" y="6.500" width="10.500" height="10.500" rx="1.500" />),
   copy: barIcon('M12.500 7V4.500h-8v8H7', <rect x="7" y="7" width="8.500" height="8.500" rx="1.200" />),
   putBack: barIcon('M7.500 4.500 4 8l3.500 3.500M4 8h7.500a4 4 0 0 1 0 8H8'),
   find: barIcon('M9 4a5 5 0 1 1 0 10A5 5 0 0 1 9 4zM13 13l3.500 3.500'),
