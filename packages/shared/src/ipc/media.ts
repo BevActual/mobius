@@ -403,11 +403,11 @@ export interface MediaBridge {
     /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
     nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
   };
-  /** The Canvas app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
+  /** The Whiteboard app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
   boards?: NonNullable<MobiusBridge['notes']>;
   /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
   motion?: NonNullable<MobiusBridge['notes']>;
-  /** The Scene app: 3D scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
+  /** The 3D app: scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
   scene?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;

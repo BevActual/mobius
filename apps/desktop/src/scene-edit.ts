@@ -1,5 +1,5 @@
 /**
- * Scene's Edit Mode (Tab, as Blender's): the corners and faces of one mesh, changed one by one. A shape made from a few
+ * 3D's Edit Mode (Tab, as Blender's): the corners and faces of one mesh, changed one by one. A shape made from a few
  * numbers (a cube, a sphere) becomes a mesh when it is first edited. Faces are the flat pieces a person sees: the
  * triangles that meet edge to edge in one plane count as one face, so a cube has six.
  */

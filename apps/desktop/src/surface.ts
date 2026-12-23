@@ -58,7 +58,7 @@ export interface SurfaceState {
   tasks?: { title: string; text: string } | null;
   /** The sheet open in Sheets, as values with their formulas, if Sheets is open. */
   sheet?: { title: string; source: string; text: string } | null;
-  /** The picture open in Canvas (the painting app): its size and layers, for canvas.read and canvas.add_layers. */
+  /** The picture open in Paint: its size and layers, for canvas.read and canvas.add_layers. */
   picture?: { title: string; source: string; text: string } | null;
   /** The Video project open: its clips with their lengths, and its cut. */
   cut?: { title: string; source: string; text: string } | null;
@@ -317,7 +317,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'Summarize the board', prompt: 'Summarize this board in a few short paragraphs: the main themes, what was decided and what is still open. Change nothing on the board.', attach: 'note' },
             { label: 'Add ideas', prompt: 'Add six more stickies with new ideas to this board, near the others and in the same style. Keep everything already there as it is.', attach: 'note' },
           ]
-        : [{ label: 'Start a board', prompt: 'Make a board in Board, with stickies laid out in columns, for ' }];
+        : [{ label: 'Start a board', prompt: 'Make a board in Whiteboard, with stickies laid out in columns, for ' }];
     case 'views':
       return state.note
         ? [
@@ -442,7 +442,7 @@ export function withSelection(item: ContextItem, selection: string | null): Cont
   return { ...item, text: `${line}\n\n${item.text}`.slice(0, MAX_CONTEXT_ITEM_CHARS) };
 }
 
-const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Board', views: 'Dashboards', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
+const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Whiteboard', views: 'Dashboards', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
 const WORD_KIND: Record<string, string> = { notes: 'Note', docs: 'Doc', slides: 'Deck', designs: 'Design', studio: 'Song', boards: 'Board', views: 'View', research: 'Report', reading: 'Article', databases: 'Database', terminal: 'Terminal', sheets: 'Sheet', photos: 'Photo', video: 'Cut', code: 'File' };
 
 /**

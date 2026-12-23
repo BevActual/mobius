@@ -2553,7 +2553,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .bar-text-btn { width: auto; padding: 0 var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; }
 .bar-text-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 /* A main tool with its name beside its icon (Rooms' Select, Wall, Door, Window): for a tab's few main tools; a row of
-   many (Design's, Canvas's) keeps icons alone, with names in their tooltips. */
+   many (Design's, Paint's) keeps icons alone, with names in their tooltips. */
 .bar-tool-btn { width: auto; padding: 0 var(--sp-2) 0 6px; font-size: var(--fs-sm); white-space: nowrap; }
 .bar-tool-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .bar-zoom { width: auto; min-width: 46px; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }

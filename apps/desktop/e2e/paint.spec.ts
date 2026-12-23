@@ -74,7 +74,7 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Paint');
   await shell().keyboard.press('Enter');
 }
 
@@ -165,7 +165,7 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   // Export: the picture flattened, kept in Photo's Paint album.
   await layers.getByRole('button', { name: 'Show Layer 1' }).click();
   await runTool(shell(), 'Export as PNG to Photo');
-  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
 
@@ -261,7 +261,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().keyboard.press('Escape');
   await expect(bar).toBeHidden();
 
-  // A quarter turn from the Canvas menu: the tall block lies down.
+  // A quarter turn from the Paint menu: the tall block lies down.
   expect(await at(-80, 0)).toBe('white');
   await runTool(shell(), 'Rotate 90° clockwise');
   await expect.poll(() => at(-80, 0)).toBe('red');
@@ -1080,7 +1080,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
 
   // Export: one animated PNG of both frames in Photo's Paint album.
   await runTool(shell(), 'Export animation to Photo');
-  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Bounce.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const bytes = fs.readFileSync(exported);
   const actl = bytes.indexOf('acTL', 0, 'latin1');

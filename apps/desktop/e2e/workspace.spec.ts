@@ -131,7 +131,7 @@ test('the app hub shows every app with what is happening in it, starts new thing
   // A group of one joins the group beside it, so no app sits alone: Agent leads Every day. Review is gone (it is
   // Home's Changes now).
   await expect(apps.getByRole('group', { name: 'Every day' }).getByRole('button', { name: /^Agent/ })).toBeVisible();
-  await expect(apps.getByRole('group', { name: 'Studio' }).getByRole('button', { name: /^Canvas/ })).toBeEnabled();
+  await expect(apps.getByRole('group', { name: 'Studio' }).getByRole('button', { name: /^Paint/ })).toBeEnabled();
   await expect(apps.getByRole('button', { name: /^Review/ })).toHaveCount(0);
   for (const group of await apps.getByRole('group').all()) expect(await group.getByRole('button').count()).toBeGreaterThan(1);
   // Nothing runs past the hub's right edge, and the Start actions show their whole words.

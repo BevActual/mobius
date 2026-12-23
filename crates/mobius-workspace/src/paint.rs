@@ -224,7 +224,7 @@ impl Paint {
         let stack = String::from_utf8_lossy(&read_entry(&mut zip, "stack.xml", MAX_STACK)?).into_owned();
         let (w, h) = size_of(&stack).ok_or("this picture has no size")?;
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Canvas opens pictures up to 8192 pixels a side".into());
+            return Err("Paint opens pictures up to 8192 pixels a side".into());
         }
         let mut layers = Vec::new();
         let groups = layer_groups(&stack);
@@ -371,7 +371,7 @@ impl Paint {
         }
         let (Some(w), Some(h)) = (doc["width"].as_u64(), doc["height"].as_u64()) else { return Err("a picture needs its size".into()) };
         if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
-            return Err("Canvas keeps pictures up to 8192 pixels a side".into());
+            return Err("Paint keeps pictures up to 8192 pixels a side".into());
         }
         let layers = doc["layers"].as_array().ok_or("a picture needs its layers")?;
         if layers.is_empty() || layers.len() > MAX_LAYERS {

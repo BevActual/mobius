@@ -1644,7 +1644,7 @@ mod tests {
         let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
         let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
         let (name, sheet) = (made["name"].as_str().unwrap(), "Sheet 1");
-        assert_eq!(s.load(name, sheet).unwrap().0, s.load("Trip", sheet).unwrap().0);
+        assert_eq!(s.load(name, sheet).unwrap(), s.load("Trip", sheet).unwrap());
     }
 
     #[test]
