@@ -828,12 +828,29 @@ impl Workspace {
         if *dir { json!({ "path": path, "name": name, "type": "folder", "modified": modified }) } else { json!({ "path": path, "name": name, "type": "file", "bytes": bytes, "modified": modified }) }
     }
 
+    /// The same, a document or a note with its title, which is what its app calls it: many are saved as Untitled.md.
+    fn titled_json(&self, found: &(String, bool, u64, u64)) -> Value {
+        use std::io::Read;
+        let mut item = Self::walked_json(found);
+        let path = &found.0;
+        if (path.starts_with("docs/") || path.starts_with("notes/")) && path.ends_with(".md") && let Ok(file) = self.inside(path) {
+            let mut start = Vec::new();
+            if fs::File::open(file).and_then(|f| f.take(4096).read_to_end(&mut start)).is_ok() {
+                let title = crate::notes::title_of(&String::from_utf8_lossy(&start), "");
+                if !title.is_empty() {
+                    item["title"] = json!(title);
+                }
+            }
+        }
+        item
+    }
+
     /// Files changed most lately anywhere in the workspace, newest first, as Finder's Recents and Explorer's Recent.
     pub fn recent(&self, most: usize) -> Res<Value> {
         let (mut all, _) = self.walk(MAX_WALK)?;
         all.retain(|e| !e.1);
         all.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0)));
-        Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(Self::walked_json).collect::<Vec<_>>() }))
+        Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(|e| self.titled_json(e)).collect::<Vec<_>>() }))
     }
 
     /// Files and folders anywhere in the workspace whose name holds every word of `query` (any case), folders first.
@@ -1731,6 +1748,12 @@ mod tests {
         assert_eq!(found["entries"].as_array().unwrap().len(), 1);
         let folders = ws.find_named("trip", 10).unwrap();
         assert_eq!(folders["entries"][0]["type"], "folder");
+        // A document in Recents comes with its title: its app names the file once, before there is one.
+        fs::create_dir_all(work.join("docs/Documents")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(work.join("docs/Documents/Untitled.md"), "# Q4 board update\n\nRevenue is up.").unwrap();
+        let first = ws.recent(10).unwrap()["entries"][0].clone();
+        assert_eq!((first["name"].as_str(), first["title"].as_str()), (Some("Untitled.md"), Some("Q4 board update")));
         assert_eq!(ws.find_named("  ", 10).unwrap()["entries"].as_array().unwrap().len(), 0);
     }
 

@@ -31,7 +31,7 @@ const TIME = new RegExp(
   + `(?:\\s*(?:-|–|—|to|until|and)\\s*(?<h2>\\d{1,2})(?::(?<m2>[0-5]\\d))?(?![\\d:/%]|[.,]\\d)\\s?(?<p2>${HALF})?)?)(?:\\s*\\(?(?<zone>UTC|GMT|E[SD]?T|C[SD]?T|M[SD]?T|P[SD]?T|BST|CEST|CET)\\b\\)?)?`, 'gi');
 
 interface Day { from: number; to: number; at: Date | null }
-interface Clock { from: number; to: number; start: number; end: number | null; zone: string | null; /** Reads as a time wherever it stands (10:00, 3pm), not only right beside a day (at 10). */ clear: boolean }
+interface Clock { from: number; to: number; start: number; end: number | null; endZone?: string | null; zone: string | null; /** Reads as a time wherever it stands (10:00, 3pm), not only right beside a day (at 10). */ clear: boolean }
 
 const plus = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const valid = (y: number, m: number, d: number) => { const at = new Date(y, m, d); return at.getMonth() === m && at.getDate() === d ? at : null; };
@@ -119,8 +119,17 @@ export function saidTimes(text: string, said: Date, now: Date = new Date()): Sai
   const quoted = [...text.matchAll(/^(?:>.*|.*\bwrote:\s*|(?:Sent|Date):.*)$/gm)].map((q) => [q.index, q.index + q[0].length] as const);
   const inQuote = (at: number) => quoted.some(([a, b]) => at >= a && at < b);
   const out: SaidTime[] = [];
-  for (const c of clocksIn(text, days)) {
-    if (inQuote(c.from)) continue;
+  const clocks = clocksIn(text, days);
+  const ends = new Set<Clock>();
+  for (const [i, c] of clocks.entries()) {
+    if (inQuote(c.from) || ends.has(c)) continue;
+    // "Departs Seattle 7:05 AM, arrives San Francisco 9:20 AM": the second is when it is over.
+    const over = clocks[i + 1];
+    if (c.end === null && over && over.end === null && over.clear && over.start > c.start && over.from - c.to <= 80 && /^[^.\n]*\b(?:arriv(?:es?|ing|al)|land(?:s|ing)|ends?|ending|until|finish(?:es)?)\b[^.\n]*$/i.test(text.slice(c.to, over.from))) {
+      c.end = over.start;
+      c.endZone = over.zone;
+      ends.add(over);
+    }
     const next = days.find((d) => d.from >= c.to && /^\s*(?:,|on)?\s*$/i.test(text.slice(c.to, d.from)));
     const last = days.filter((d) => d.to <= c.from).at(-1);
     const gap = last ? text.slice(last.to, c.from) : '';
@@ -130,7 +139,7 @@ export function saidTimes(text: string, said: Date, now: Date = new Date()): Sai
     if (!day?.at || (!c.clear && !(beside || day === next) ) || (!c.clear && !/^(?:at|@|from|between)/i.test(text.slice(c.from, c.to)))) continue;
     const start = moment(day.at, c.start, c.zone);
     if (start < now) continue;
-    const end = c.end === null ? new Date(start.getTime() + calendarPrefs().length * 60_000) : moment(day.at, c.end, c.zone);
+    const end = c.end === null ? new Date(start.getTime() + calendarPrefs().length * 60_000) : moment(day.at, c.end, c.endZone ?? c.zone);
     const from = beside || day === next ? Math.min(day.from, c.from) : c.from;
     const to = beside || day === next ? Math.max(day.to, c.to) : c.to;
     if (out.some((s) => from < s.to && to > s.from)) { out.push({ from: c.from, to: c.to, start: isoTime(start), end: isoTime(end) }); continue; }
@@ -139,9 +148,14 @@ export function saidTimes(text: string, said: Date, now: Date = new Date()): Sai
   return out.filter((s, i) => !out.some((o, k) => k < i && s.from < o.to && s.to > o.from)).sort((a, b) => a.from - b.from);
 }
 
-/** A name for the event an email's time makes: its subject without Re: and Fwd:, with who it is from. */
+/** A day said at the end of a subject: the event's own day says it. */
+const WHEN_AT_END = new RegExp(`(?:[\\s,(–-]+(?:on\\s+|this\\s+|next\\s+)?(?:today|tonight|tomorrow|${WEEKDAY}|(?:${WEEKDAY},?\\s+)?(?:${MONTH}\\s+\\d{1,2}|\\d{1,2}\\s+${MONTH})(?:st|nd|rd|th)?(?:,?\\s+20\\d\\d)?)\\)?)?\\s*\\?*$`, 'i');
+
+/** A name for the event an email's time makes: its subject without Re: and Fwd: or the day, with who it is from. */
 export function eventNameFrom(subject: string, person: string): string {
-  const name = subject.replace(/^(?:\s*(?:re|fwd?|aw|sv)\s*:)+\s*/i, '').trim();
+  const whole = subject.replace(/^(?:\s*(?:re|fwd?|aw|sv)\s*:)+\s*/i, '').trim();
+  // "Lunch tomorrow?" is a lunch once it is on its day, and "Your trip confirmation: SEA to SFO, Jan 12" that trip.
+  const name = whole.replace(/^(?:your\s+)?(?:[\w-]+\s+){0,2}(?:confirm(?:ed|ation)|reminder)\s*:\s*(?=\S)/i, '').replace(WHEN_AT_END, '').trim() || whole;
   const first = person.trim().split(/\s+/)[0] ?? '';
   if (!name) return first ? `Meeting with ${first}` : 'Meeting';
   return first && !/@/.test(first) && name.length <= 32 && !name.toLowerCase().includes(first.toLowerCase()) ? `${name} with ${first}` : name;

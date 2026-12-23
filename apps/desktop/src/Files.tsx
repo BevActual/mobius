@@ -12,7 +12,7 @@ import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName, type AppId } from './apps';
 import { FilesBar, type FilesBarParts } from './FilesBar';
-import { SORT_ENDS, SORTS, fileKind, sortEntries, type FilesSort } from './files-view';
+import { SORT_ENDS, SORTS, fileKind, shownName, sortEntries, unusedFolder, type FilesSort } from './files-view';
 import { folderTyped, GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from './relative-time';
@@ -70,13 +70,14 @@ export function useFiles(conversation: string, busy: boolean) {
     setLoading(false);
     if (!result) { setEntries([]); setProblem(window.mobius.files ? 'That folder could not be read.' : null); return; }
     if ('error' in result) { setEntries([]); setProblem(result.error); return; }
-    setEntries(result.entries); setListedFor(folder); setProblem(null);
-    if (folder === '') setRoots(result.entries.filter((e) => e.type === 'folder'));
+    const shown = folder === '' ? result.entries.filter((e) => !unusedFolder(e)) : result.entries;
+    setEntries(shown); setListedFor(folder); setProblem(null);
+    if (folder === '') setRoots(shown.filter((e) => e.type === 'folder'));
   }, [folder]);
   // The sidebar's folders are the workspace's top level, wherever Files is looking.
   const listRoots = useCallback(async () => {
     const result = await window.mobius.files?.list('').catch(() => null);
-    if (result && 'entries' in result) setRoots(result.entries.filter((e) => e.type === 'folder'));
+    if (result && 'entries' in result) setRoots(result.entries.filter((e) => e.type === 'folder' && !unusedFolder(e)));
   }, []);
   const loadMade = useCallback(async () => {
     const result = await window.mobius.changes?.lastTurn(conversation).catch(() => null);
@@ -463,7 +464,7 @@ export function FilesCrumbs({ files }: { files: FilesState }): ReactNode {
 export function filesSub(files: FilesState): ReactNode {
   if (!files.available || (files.place.kind === 'folder' && files.problem) || files.place.kind === 'add-drive') return undefined;
   if (files.place.kind === 'drive') { if (files.drives.problem || files.drives.loading) return undefined; const n = files.drives.entries.length; return n === 0 ? 'Empty' : n === 1 ? '1 item' : `${n} items`; }
-  const n = files.place.kind === 'made' ? files.made.files.length : files.place.kind === 'trash' ? files.trashItems.length : files.place.kind === 'tag' ? (files.found?.length ?? 0) : files.entries.length;
+  const n = files.place.kind === 'made' ? files.made.files.length : files.place.kind === 'trash' ? files.trashItems.length : files.place.kind === 'tag' || files.place.kind === 'recent' ? (files.found?.length ?? 0) : files.entries.length;
   const count = n === 0 ? 'Empty' : n === 1 ? '1 item' : `${n} items`;
   // A synced folder adds its sync line: the one most urgent state, with its fix one click away.
   const pair = files.place.kind === 'folder' ? pairFor(files.sync.pairs, files.place.path) : null;
@@ -1078,7 +1079,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   if (files.place.kind === 'recent' || files.place.kind === 'tag' || files.searching) {
     const listing = files.place.kind === 'recent' || files.place.kind === 'tag';
     const q = listing ? files.query.trim().toLowerCase() : '';
-    const list = (files.found ?? []).filter((e) => !q || e.name.toLowerCase().includes(q));
+    // Recents calls work as its app does; what was searched for or tagged is shown by the name it was found by.
+    const called = (e: FoundEntry) => (files.place.kind === 'recent' ? shownName(e) : e.name);
+    const list = (files.found ?? []).filter((e) => !q || `${called(e)}\n${e.name}`.toLowerCase().includes(q));
     const label = files.place.kind === 'recent' ? 'Recents' : files.place.kind === 'tag' ? `Tagged ${tagOf(files.place.colour).name}` : 'Found everywhere';
     const foundMenu = (e: FoundEntry): MenuEntry[] => [
       { label: 'Open', keys: 'Enter', run: () => open(e.path, e.type) },
@@ -1117,10 +1120,10 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
             }}>
               {list.map((e, i) => (
-                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={e.name}
+                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={called(e)}
                   title={e.path} onClick={() => setSelected(e.path)} onDoubleClick={() => open(e.path, e.type)}
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
-                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{e.name}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1130,7 +1133,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             </div>
           </div>
         )}
-        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={foundAt.entry.name} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
+        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
       </section>
     );
   }

@@ -47,5 +47,12 @@ describe('the event an email makes', () => {
     expect(eventNameFrom('Catch up with Sam', 'Sam Okafor')).toBe('Catch up with Sam');
     expect(eventNameFrom('', 'Sam Okafor')).toBe('Meeting with Sam');
     expect(eventNameFrom('Quote', 'sales@veltro.example')).toBe('Quote');
+    expect(eventNameFrom('Lunch tomorrow?', 'Elena Costa')).toBe('Lunch with Elena');
+    expect(eventNameFrom('Tomorrow?', 'Elena Costa')).toBe('Tomorrow with Elena');
+    expect(eventNameFrom('Your trip confirmation: SEA to SFO, Jan 12', '')).toBe('SEA to SFO');
+    expect(eventNameFrom('Sales plan for March', '')).toBe('Sales plan for March');
+  });
+  it('a flight lasts until it arrives', () => {
+    expect(found('Flight UA 1187, Tuesday, January 12, 2027. Departs Seattle 7:05 AM, arrives San Francisco 9:20 AM. Seat 14C.')).toEqual([['7:05 AM', '2027-01-12T07:05', '09:20']]);
   });
 });

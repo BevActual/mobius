@@ -23,6 +23,8 @@ const MAX_FETCH: usize = 50;
 const MAX_PREVIEW: usize = 220;
 const MAX_ACCOUNTS: usize = 10;
 const MAX_DRAFTS: usize = 200;
+/// Servers that put what is sent through them in Sent by themselves: a copy from here would be a second one.
+const KEEP_THEIR_OWN: [&str; 4] = ["imap.gmail.com", "imap.googlemail.com", "outlook.office365.com", "imap-mail.outlook.com"];
 pub const SYNC_EVERY_MS: u64 = 5 * 60 * 1000;
 
 /// Where the common services keep mail, for signing in with just an address and an app password.
@@ -891,6 +893,16 @@ fn preview_of(text: &str) -> String {
     out
 }
 
+/// A message's words: its plain part, or its HTML read as text. (The parser's own reading of HTML runs a heading into
+/// what follows it: "You are bookedConfirmation HX4K2P".)
+fn words_of(m: &mail_parser::Message) -> String {
+    let plain = m.text_body.first().and_then(|i| m.parts.get(*i as usize)).and_then(|p| match &p.body {
+        mail_parser::PartType::Text(t) if !t.trim().is_empty() => Some(t.to_string()),
+        _ => None,
+    });
+    plain.or_else(|| m.body_html(0).map(|h| html_text(&h))).unwrap_or_default()
+}
+
 /// Plain text of an HTML part, for previews and the agent: tags out, entities read, lines kept.
 pub fn html_text(html: &str) -> String {
     let mut out = String::new();
@@ -909,16 +921,18 @@ pub fn html_text(html: &str) -> String {
         }
         let Some(end) = rest.find('>') else { break };
         let tag = rest[1..end].trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("").to_ascii_lowercase();
-        if ["br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table"].contains(&tag.as_str()) {
+        if ["br", "p", "div", "tr", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "table", "hr", "blockquote", "section", "article", "header", "footer"].contains(&tag.as_str()) {
             out.push('\n');
+        } else if tag == "td" || tag == "th" {
+            out.push(' ');
         }
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
-    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'");
     let mut lines: Vec<String> = Vec::new();
     for line in out.lines() {
-        let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        // Its entities read (&rsquo;, &#8212;), now that no tags are left.
+        let line = mail_parser::decoders::html::html_to_text(line).split_whitespace().collect::<Vec<_>>().join(" ");
         if !(line.is_empty() && lines.last().is_some_and(String::is_empty)) {
             lines.push(line);
         }
@@ -960,7 +974,7 @@ pub fn read_message(raw: &[u8]) -> Value {
     // Only a real HTML part: for a plain message the parser makes HTML out of the text, which adds nothing.
     let has_html = m.parts.iter().any(|p| p.is_content_type("text", "html"));
     let html = if has_html { m.body_html(0).map(|h| h.into_owned()) } else { None };
-    let text = m.body_text(0).map(|t| t.into_owned()).filter(|t| !t.trim().is_empty()).or_else(|| html.as_deref().map(html_text)).unwrap_or_default();
+    let text = words_of(&m);
     json!({
         "from": person(m.from().and_then(|a| a.first())), "to": people(m.to()), "cc": people(m.cc()),
         "subject": m.subject().unwrap_or(""), "dateMs": m.date().map_or(0, |d| d.to_timestamp() * 1000),
@@ -1014,7 +1028,7 @@ fn file_name(name: &str) -> String {
 
 impl Mail {
     pub fn new(data_dir: &Path, secrets: Arc<dyn Secrets>) -> Mail {
-        Mail::with_connector(data_dir, secrets, Box::new(|host, port| if test_server(host) { TcpStream::connect((host, port)).map_err(|e| e.to_string()).and_then(|s| Imap::over(Box::new(s))) } else { Imap::connect(host, port) }))
+        Mail::with_connector(data_dir, secrets, Box::new(|host, port| if test_server(host) { Mail::plain_connector()(host, port) } else { Imap::connect(host, port) }))
     }
 
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
@@ -1120,7 +1134,11 @@ impl Mail {
 
     /// Plain TCP, for a test server only.
     pub fn plain_connector() -> Connector {
-        Box::new(|host, port| TcpStream::connect((host, port)).map_err(|e| e.to_string()).and_then(|s| Imap::over(Box::new(s))))
+        Box::new(|host, port| {
+            let stream = TcpStream::connect((host, port)).map_err(|e| e.to_string())?;
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(60)));
+            Imap::over(Box::new(stream))
+        })
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Saved> {
@@ -1230,6 +1248,27 @@ impl Mail {
         changed
     }
 
+    /// The accounts whose server can be listened to for new mail: not the ones kept only here, nor one that has a
+    /// problem, which the usual look finds mended first.
+    pub fn watchable(&self) -> Vec<String> {
+        self.lock().accounts.iter().filter(|a| !a.is_local() && a.problem.is_none()).map(|a| a.id.clone()).collect()
+    }
+
+    /// A connection that waits for an account's new mail (watch.rs), signed in with the inbox open, and how many
+    /// messages the inbox holds. None when the server cannot tell when mail comes, or the account is gone.
+    pub fn listen(&self, id: &str) -> Res<Option<(Imap, u32)>> {
+        let Some(account) = self.lock().accounts.iter().find(|a| a.id == id).cloned() else { return Ok(None) };
+        let password = self.secrets.get(&secret_name(id)).ok_or("The password for this account is missing.")?;
+        let mut client = (self.connector)(&account.imap_host, account.imap_port)?;
+        client.login(&account.email, &password)?;
+        if !client.can_wait()? {
+            client.logout();
+            return Ok(None);
+        }
+        let count = client.count_in("INBOX")?;
+        Ok(Some((client, count)))
+    }
+
     /// Reads the servers again now if the last time is `older_ms` ago: a page is waiting for a code. True when anything
     /// changed. Nothing is read while another reading is going on.
     pub fn sync_soon(&self, older_ms: u64) -> bool {
@@ -1277,6 +1316,10 @@ impl Mail {
         let mut ruled = Vec::new();
         for which in ["inbox", "sent"] {
             let Some(mailbox) = pick(which) else { continue };
+            if which == "sent" {
+                // A server that will not take one now gets it at the next reading; the rest is read either way.
+                let _ = self.put_copies(&mut client, &account.id, &mailbox.name);
+            }
             let validity = client.examine(&mailbox.name)?;
             let mut uids = client.search_since(&since)?;
             uids.sort_unstable();
@@ -1425,7 +1468,7 @@ impl Mail {
         let parsed = MessageParser::default().parse(raw);
         let (from, to, cc, subject, date_ms, text, attachments, message_id, references, list) = match &parsed {
             Some(m) => {
-                let text = m.body_text(0).map(|t| t.into_owned()).filter(|t| !t.trim().is_empty()).or_else(|| m.body_html(0).map(|h| html_text(&h))).unwrap_or_default();
+                let text = words_of(m);
                 let ids = |v: &mail_parser::HeaderValue| -> Vec<String> {
                     match v {
                         mail_parser::HeaderValue::Text(t) => vec![t.to_string()],
@@ -1770,6 +1813,7 @@ impl Mail {
         .timeout(Some(std::time::Duration::from_secs(30)))
         .build();
         lettre::Transport::send(&transport, message).map_err(|e| format!("The answer could not be sent: {e}"))?;
+        self.keep_copy(account, &message.formatted());
         Ok(())
     }
 
@@ -2368,13 +2412,52 @@ impl Mail {
         .timeout(Some(std::time::Duration::from_secs(30)))
         .build();
         lettre::Transport::send(&transport, &message).map_err(|e| format!("The mail could not be sent: {e}"))?;
+        self.keep_copy(&account, &message.formatted());
         let mut saved = self.lock();
         saved.drafts.retain(|d| d.id != id);
         Self::track(&mut saved, &draft, &account.id, &message_id);
         self.save(&saved);
         drop(saved);
         self.drop_draft_files(id);
-        Ok(json!({ "ok": true }))
+        Ok(json!({ "ok": true, "account": account.id }))
+    }
+
+    /// Where copies of sent mail wait until the account's Sent mailbox has them.
+    fn copies(&self, account: &str) -> PathBuf {
+        self.dir.join(account).join("to-sent")
+    }
+
+    /// Sending (SMTP) puts nothing in Sent: that is the mail app's to do, but for the few servers that do it themselves.
+    /// The copy waits here first, so one that cannot be put there now goes with a later reading of the mail.
+    fn keep_copy(&self, account: &Account, raw: &[u8]) {
+        if KEEP_THEIR_OWN.contains(&account.imap_host.to_ascii_lowercase().as_str()) {
+            return;
+        }
+        let folder = self.copies(&account.id);
+        let _ = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(format!("{}.eml", new_id())), raw));
+    }
+
+    /// Puts the waiting copies in the account's Sent mailbox, each only if it is not there already.
+    fn put_copies(&self, client: &mut Imap, account: &str, sent: &str) -> Res<()> {
+        let Ok(waiting) = std::fs::read_dir(self.copies(account)) else { return Ok(()) };
+        let waiting: Vec<PathBuf> = waiting.filter_map(|f| Some(f.ok()?.path())).filter(|p| p.extension().is_some_and(|e| e == "eml")).collect();
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        client.select(sent)?;
+        for file in waiting {
+            let raw = std::fs::read(&file).map_err(|e| e.to_string())?;
+            let id = MessageParser::default().parse(&raw).and_then(|m| m.message_id().map(str::to_owned));
+            let there = match &id {
+                Some(id) => !client.search_message_id(id)?.is_empty(),
+                None => false,
+            };
+            if !there {
+                client.append(sent, "\\Seen", &raw)?;
+            }
+            std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// A draft sent with Remind if no reply: kept as a follow-up.
@@ -2793,6 +2876,35 @@ mod tests {
     }
 
     #[test]
+    fn what_is_sent_is_put_in_sent_on_the_server_once_and_not_where_the_server_does_it_itself() {
+        let raw = b"From: ana@example.com\r\nTo: rui@example.com\r\nSubject: Re: Terrace\r\nMessage-ID: <s1@example.com>\r\n\r\nYes.\r\n";
+        let sent_with = |held: Vec<(u32, &'static str, Vec<u8>)>| {
+            let (addr, log) = fake_server(held);
+            let dir = tempfile::tempdir().unwrap();
+            let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Mail::plain_connector());
+            let host = addr.ip().to_string();
+            mail.connect("other", "ana@example.com", "app-pass", Some((&host, addr.port())), Some((&host, 1))).unwrap();
+            let account = mail.lock().accounts[0].clone();
+            mail.keep_copy(&account, raw);
+            assert_eq!(std::fs::read_dir(mail.copies(&account.id)).unwrap().count(), 1);
+            mail.sync(None);
+            mail.sync(None);
+            assert_eq!(std::fs::read_dir(mail.copies(&account.id)).unwrap().count(), 0);
+            let gmail = Account { id: "0a0a0a0a".into(), imap_host: "imap.gmail.com".into(), ..account };
+            mail.keep_copy(&gmail, raw);
+            assert!(!mail.copies(&gmail.id).exists());
+            let log = log.lock().unwrap().clone();
+            log
+        };
+        let log = sent_with(vec![]);
+        assert_eq!(log.iter().filter(|l| l.starts_with("APPENDED") && l.contains("<s1@example.com>")).count(), 1, "{log:?}");
+        assert!(log.iter().any(|l| l.starts_with("APPEND \"Sent Messages\" (\\Seen)")), "{log:?}");
+        // Already there (this server finds it): no second copy.
+        let log = sent_with(vec![(7, "", raw.to_vec())]);
+        assert!(!log.iter().any(|l| l.starts_with("APPEND")), "{log:?}");
+    }
+
+    #[test]
     fn a_reply_names_what_it_answers_from_in_reply_to_when_references_leave_it_out() {
         let raw = b"From: Rui <rui@example.com>\r\nSubject: Re: x\r\nIn-Reply-To: <a1@example.com>\r\nReferences: <a0@example.com>\r\n\r\nok\r\n";
         let m = Mail::index_entry("acc", "inbox", 1, &[], raw);
@@ -3056,6 +3168,9 @@ mod tests {
         assert_eq!(categorize("Issue 212", "hello@design.example", true, ""), "updates");
         assert_eq!(categorize("Terrace", "rui@example.com", false, "Hi"), "primary");
         assert_eq!(html_text("<html><head><style>x</style></head><body><p>Hello&nbsp;there</p><p>Two</p></body></html>"), "Hello there\n\nTwo");
+        assert_eq!(html_text("<h2>You are booked</h2><table><tr><td>Seat</td><td>14C&mdash;it&#8217;s a window</td></tr></table>"), "You are booked\n\nSeat 14C—it’s a window");
+        let entry = Mail::index_entry("acc", "inbox", 1, &[], b"From: a@example.com\r\nSubject: Trip\r\nContent-Type: text/html\r\n\r\n<h2>You are booked</h2><p>Confirmation HX4K2P</p>\r\n");
+        assert_eq!(entry.preview, "You are booked Confirmation HX4K2P");
     }
 
     #[test]

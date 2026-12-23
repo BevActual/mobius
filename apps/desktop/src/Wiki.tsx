@@ -19,7 +19,7 @@ import { CONTENTS_FROM, DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, jo
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
-import { PAGE_TEMPLATES, firstMention, linkMention, pageGraph, recentChanges, templateText } from './knowledge-view';
+import { PAGE_TEMPLATES, firstMention, linkMention, pageGraph, GRAPH, dotSize, recentChanges, templateText } from './knowledge-view';
 import './knowledge.css';
 
 /** Where the Wiki is: the changes waiting for it, a list or graph across its pages, or one of its pages. */
@@ -550,8 +550,8 @@ export function PageGraph({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: s
   const order = useMemo(() => graph.nodes.map((_, i) => i).sort((a, b) => graph.nodes[a]!.title.localeCompare(graph.nodes[b]!.title)), [graph]);
   const svg = useRef<SVGSVGElement>(null);
   const focusNode = (i: number) => svg.current?.querySelector<SVGGElement>(`g[data-node="${i}"]`)?.focus();
-  const W = 1000, H = 700;
-  const r = (deg: number) => 5 + Math.min(10, Math.sqrt(deg) * 3);
+  const { width: W, height: H } = GRAPH;
+  const r = dotSize;
   return (
     <section className="skills-page wiki-page kn-graph-page" aria-label="Graph">
       <header className="kn-head">
@@ -566,7 +566,7 @@ export function PageGraph({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: s
             return <line key={`${a}:${b}`} className="kn-graph-edge" data-near={(hot !== null && (a === hot || b === hot)) || undefined} x1={A.x * W} y1={A.y * H} x2={B.x * W} y2={B.y * H} />;
           })}
           {graph.nodes.map((n, i) => (
-            <g key={n.path} data-node={i} className="kn-graph-node" data-near={near.has(i) || undefined} data-current={wiki.page?.path === n.path || undefined}
+            <g key={n.path} data-node={i} className="kn-graph-node" data-group={n.group === undefined ? undefined : n.group % 8} data-near={near.has(i) || undefined} data-current={wiki.page?.path === n.path || undefined}
               role="button" tabIndex={order[0] === i ? 0 : -1} aria-label={`${n.title}, ${n.degree} ${n.degree === 1 ? 'link' : 'links'}`}
               transform={`translate(${n.x * W} ${n.y * H})`}
               onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(i)} onBlur={() => setHot(null)}

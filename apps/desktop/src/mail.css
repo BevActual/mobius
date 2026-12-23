@@ -62,8 +62,12 @@
 .mail-reader-who b { color: var(--ink); font-weight: var(--fw-semibold); }
 .mail-to { color: var(--muted); }
 .mail-reader-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
-/* An email's own HTML is drawn on white, as its sender designed it, in every theme. */
+/* An email with colors or pictures of its own is drawn on white, as its sender designed it, in every theme, with room
+   around its words where the white shows as a sheet. Plain words are on the page itself, in its ink (the frame's
+   page is a light one, so the frame says light too, or it would be filled with white). */
 .mail-html { width: 100%; border: 0; border-radius: var(--radius-panel); background: white; }
+.mail-html[data-plain] { border-radius: 0; background: none; color: var(--body); color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .mail-html:not([data-plain]) { box-sizing: content-box; width: calc(100% - 2 * var(--sp-4)); padding: var(--sp-4); } }
 .mail-text { margin: 0; white-space: pre-wrap; word-wrap: break-word; font: inherit; font-size: var(--fs-reading); line-height: 1.6; color: var(--body); }
 /* A conversation's count after its sender, as Gmail shows it. */
 .mail-row-count { margin-left: var(--sp-1); font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }

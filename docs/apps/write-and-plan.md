@@ -542,7 +542,8 @@ the notebook with the project's name. What Mobius remembers about you is in Sett
 **New page** is in the arrow beside **New note**. The **⋯** beside a section holds what looks across every page: **Recent
 changes**, **Graph of the pages**, **Open a page at random**, **Wanted pages**, and the pages by kind (People,
 Organizations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
-list.
+list. In the
+graph, pages that lead to one another share a color; rest on one to light up what it links to.
 
 Right-click a page in the list (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
 follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in Notes'

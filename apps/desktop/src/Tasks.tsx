@@ -703,11 +703,13 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
     const words = (said ? said.text : text).trim();
     if (!words) return;
     const date = due || said?.due || null;
+    // "Buy potatoes tomorrow" typed in Today is for tomorrow, not today; "Pay rent by Friday" is still for today.
+    const elsewhere = !due && !!said && said.due !== defaultWhen && !/^(by|due)\b/i.test(said.phrase);
     // Cleared at once, so the next task can be typed while this one is written; put back only if it was refused and nothing new was typed.
     const typed = { text, due, literal };
     setText(''); setDue(''); setLiteral(false);
     input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
+    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen && !elsewhere ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
     const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
     if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
   };

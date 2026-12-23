@@ -163,25 +163,30 @@
 .wiki-page .kn-recent:hover { background: var(--soft); }
 .kn-recent-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--radius-control); }
 
-/* Graph: quiet grey dots and lines; the page under the pointer and its neighbours come forward, the rest step back. */
-.kn-graph-page.skills-page > .kn-graph { max-width: none; }
+/* Graph: pages that lead to one another share a color, the rest are grey, and the lines are quiet; the page under the pointer and its neighbours come forward, the rest step back. */
+.kn-graph-page.skills-page > :is(.kn-graph, .kn-head) { max-width: none; }
 .kn-graph-sum { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
-.kn-graph { width: 100%; height: auto; max-height: calc(100vh - 220px); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); }
+.kn-graph { width: 100%; height: auto; max-height: calc(100vh - 150px); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); }
 .kn-graph-edge { stroke: color-mix(in srgb, var(--muted) 45%, transparent); stroke-width: 1.2; transition: opacity var(--dur-fast) var(--ease), stroke var(--dur-fast) var(--ease); }
 .kn-graph-node { cursor: pointer; outline: none; transition: opacity var(--dur-fast) var(--ease); }
 .kn-graph-node circle { fill: var(--muted); stroke: var(--field); stroke-width: 2; transition: fill var(--dur-fast) var(--ease); }
-.kn-graph-node text { fill: var(--muted); font-size: 13px; text-anchor: middle; pointer-events: none; }
+.kn-graph-node text { fill: var(--ink); font-size: 15px; text-anchor: middle; pointer-events: none; stroke: var(--field); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; }
+.kn-graph-node[data-group="0"] circle { fill: var(--c-blue); }
+.kn-graph-node[data-group="1"] circle { fill: var(--c-amber); }
+.kn-graph-node[data-group="2"] circle { fill: var(--c-green); }
+.kn-graph-node[data-group="3"] circle { fill: var(--c-violet); }
+.kn-graph-node[data-group="4"] circle { fill: var(--c-teal); }
+.kn-graph-node[data-group="5"] circle { fill: var(--c-pink); }
+.kn-graph-node[data-group="6"] circle { fill: var(--c-coral); }
+.kn-graph-node[data-group="7"] circle { fill: var(--c-yellow); }
 .kn-graph-node[data-current] circle { fill: var(--accent); }
 .kn-graph[data-hot] .kn-graph-node:not([data-near]), .kn-graph[data-hot] .kn-graph-edge:not([data-near]) { opacity: 0.25; }
 .kn-graph .kn-graph-edge[data-near] { stroke: var(--accent); }
-.kn-graph-node[data-near] circle { fill: var(--accent); }
-.kn-graph-node[data-near] text { fill: var(--ink); }
 .kn-graph-node:focus-visible circle { stroke: var(--ink); }
 .notes-name:has(.kn-templates) { flex-direction: column; gap: 0; }
 .notes-name:has(.kn-templates) input { flex: none; }
 .kn-mentions .kn-mention-link { height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
 .kn-mentions .kn-mention-link:hover { background: var(--soft); }
-.kn-graph-node text { font-size: 15px; }
 
 /* A page's info box, as Wikipedia's infobox: beside the text at its top right, a quiet card of the facts at a glance. */
 .wiki-doc .doc-sheet { flex-direction: row; align-items: flex-start; justify-content: center; }
