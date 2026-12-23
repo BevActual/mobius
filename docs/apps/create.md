@@ -56,7 +56,7 @@ Frames on a canvas, as in Sketch and Figma.
   `<design> files/`.
 - **SVG** comes in as layers you can change: paste SVG text (an icon site's Copy SVG), or drop or pick an `.svg` file.
   Each shape becomes a path with its fill and border, a shape with holes becomes an Exclude group so the holes stay,
-  and the whole picture one group named after its title or file. Gradients, text and filters are left out; an SVG
+  and the whole picture one group named after its title or file. Gradients come with it; text and filters are left out; an SVG
   with no shapes Design can read is placed as a picture instead.
 - The **Inspector** is a panel on the right, beside Mobius. Hide or show it from the View menu or with Ctrl+Alt+I.
 - Pick with a click, Shift-click or a box. Move with smart guides, size from any edge, line layers up from the
@@ -94,8 +94,9 @@ Frames on a canvas, as in Sketch and Figma.
   the other common ones are on nearly every computer), size, weight, **Line height** (in %), **Letter** spacing,
   underline or strikethrough, and case. **+** beside **Style** makes a **text style** from it; other text can use the
   style from the inspector or Assets, and changing a layer's own type takes it off the style.
-- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** (from, to and
-  angle) on frames and shapes. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
+- **Rotation** (in Position) turns a layer about its middle. **Fill** can be **Solid** or a **Gradient** on frames
+  and shapes: **Straight** at an angle, or **Round** from a middle you place. Click its strip to add a color, drag one
+  along, press Delete to take it away; the arrows beside it turn the colors round. **Effects** adds a **drop shadow** (offset, blur, spread, color) to a frame or layer, and
   **Layer blur** softens a layer. PNG export draws all of them.
 - **More effects**: **Add another shadow** stacks shadows, and each can be a **Drop shadow** or an **Inner shadow**
   (inside the edge). **Blend** mixes a layer with what is under it (Multiply, Screen, Overlay and the rest), and

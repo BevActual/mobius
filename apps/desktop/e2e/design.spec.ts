@@ -379,6 +379,34 @@ test('a layer is turned, filled with a gradient, given a drop shadow and blurred
   expect(saved().frames[0]!.children[1]).not.toHaveProperty('gradient');
 });
 
+test('a gradient takes more colors on its strip, and runs round from a middle', async () => {
+  await start();
+  await shell().getByRole('tree', { name: 'Frames and layers' }).getByRole('button', { name: 'Card', exact: true }).click();
+  await inspector().getByRole('radio', { name: 'Gradient' }).click();
+  const gradient = () => (saved().frames[0]!.children[1] as { gradient?: { from: string; mid?: { color: string; at: number }[]; radial?: boolean; cx?: number } }).gradient;
+  // A click on the strip adds the color that is there; the arrow keys move it, Delete takes it away.
+  const strip = inspector().locator('.design-gradient-strip'), box = (await strip.boundingBox())!;
+  await strip.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await expect.poll(() => gradient()?.mid).toEqual([{ color: '#a5a4e7', at: 0.5 }]);
+  const stop = inspector().getByRole('slider', { name: 'Color 2 place' });
+  await stop.focus();
+  await stop.press('Shift+ArrowLeft');
+  await expect.poll(() => gradient()?.mid?.[0]?.at).toBe(0.4);
+  await inspector().getByRole('radio', { name: 'Round' }).click();
+  const middle = inspector().getByRole('textbox', { name: 'Middle X %', exact: true });
+  await middle.fill('20');
+  await middle.press('Enter');
+  await expect.poll(gradient).toMatchObject({ radial: true, cx: 0.2 });
+  await expect(canvas().getByLabel('Rectangle Card')).toHaveCSS('background-image', /^radial-gradient\(.*20% 50%.*40%/);
+  await inspector().getByRole('button', { name: 'Reverse gradient' }).click();
+  await expect.poll(gradient).toMatchObject({ from: '#5856d6', mid: [{ color: '#a5a4e7', at: 0.6 }] });
+  await stop.focus();
+  await stop.press('Delete');
+  await expect.poll(() => gradient()?.mid).toBeUndefined();
+  await inspector().getByRole('radio', { name: 'Straight' }).click();
+  await expect.poll(() => gradient()?.radial).toBeUndefined();
+});
+
 test('the pen draws a path, closed on its first point, whose points move; two shapes become a boolean group', async () => {
   await start();
   await resizeWindow(mobius!.app, 1440, 900);

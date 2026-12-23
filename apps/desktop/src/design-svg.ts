@@ -1,6 +1,6 @@
 import { linePieces, pieces, placeLines } from './design-text';
 import { insetRadii } from './design-shapes';
-import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientLine, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { shadowsOf, inMode, isMask, masksOf, componentOf, DEFAULT_FONT, fontStack, gradientCircle, gradientLine, gradientStops, lineEnds, resolveColor, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { boundsOf, outlined, placedSegs, segsD, shapeSegs, type BoolOp } from './design-path';
 import { wrapText } from './design-export';
 
@@ -28,8 +28,14 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
   };
   const gradient = (g: Gradient, box: { x: number; y: number; w: number; h: number }): string => {
     const id = uid('g');
+    const stops = gradientStops(g).map((s) => `<stop offset="${r3(s.at)}" ${paint(s.color, 'stop')}/>`).join('');
+    if (g.radial) {
+      const c = gradientCircle(g, box.w, box.h);
+      defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${r2(box.x + c.x)}" cy="${r2(box.y + c.y)}" r="${r2(c.r)}">${stops}</radialGradient>`);
+      return `fill="url(#${id})"`;
+    }
     const l = gradientLine(g.angle, box.w, box.h);
-    defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${r2(box.x + l.x0)}" y1="${r2(box.y + l.y0)}" x2="${r2(box.x + l.x1)}" y2="${r2(box.y + l.y1)}"><stop offset="0" ${paint(g.from, 'stop')}/><stop offset="1" ${paint(g.to, 'stop')}/></linearGradient>`);
+    defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${r2(box.x + l.x0)}" y1="${r2(box.y + l.y0)}" x2="${r2(box.x + l.x1)}" y2="${r2(box.y + l.y1)}">${stops}</linearGradient>`);
     return `fill="url(#${id})"`;
   };
   /** A layer's drop shadow and blur as a filter, and its turn, around what it draws. */

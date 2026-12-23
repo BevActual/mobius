@@ -1,4 +1,4 @@
-import { addPage, pagesOf, type DesignDoc, type DesignFrame, type DesignNode, type DesignStyle, type TextStyle } from './design-format';
+import { addPage, pagesOf, type DesignDoc, type DesignFrame, type DesignNode, type DesignStyle, type TextStyle, gradientStops, type Gradient, type Paint } from './design-format';
 
 /**
  * Libraries: a design marked `"library": true` shares its components and styles with every other design, from their
@@ -17,9 +17,10 @@ export function shared(lib: DesignDoc): { components: DesignFrame[]; styles: Des
 function stylesUsed(f: DesignFrame): { colours: Set<string>; texts: Set<string> } {
   const colours = new Set<string>(), texts = new Set<string>();
   const see = (c: string | undefined) => { if (c?.startsWith('style:')) colours.add(c.slice(6)); };
-  for (const c of [f.fill, f.stroke, f.gradient?.from, f.gradient?.to]) see(c);
+  const painted = (x: { gradient?: Gradient; fills?: readonly Paint[] }) => [...(x.gradient ? gradientStops(x.gradient) : []), ...(x.fills ?? []).flatMap((p) => ('gradient' in p ? gradientStops(p.gradient) : [p]))].map((s) => s.color);
+  for (const c of [f.fill, f.stroke, ...painted(f)]) see(c);
   for (const n of f.children) {
-    for (const c of [n.fill, n.color, n.stroke, n.gradient?.from, n.gradient?.to, ...Object.values(n.overrides ?? {}).flatMap((o) => [o.fill, o.color])]) see(c);
+    for (const c of [n.fill, n.color, n.stroke, ...painted(n), ...Object.values(n.overrides ?? {}).flatMap((o) => [o.fill, o.color])]) see(c);
     if (n.textStyle) texts.add(n.textStyle);
   }
   return { colours, texts };

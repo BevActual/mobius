@@ -1,4 +1,4 @@
-import { shadowsOf, componentOf, fontStack, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
+import { shadowsOf, componentOf, fontStack, gradientWith, inMode, isMask, lineEnds, masksOf, typeOf, withOverride, type DesignDoc, type DesignFrame, type DesignGroup, type DesignNode, type Gradient } from './design-format';
 import { cornersCss } from './design-shapes';
 import { placedSegs, segsD, shapeSegs } from './design-path';
 import { pieces } from './design-text';
@@ -39,7 +39,7 @@ export function frameReact(source: DesignDoc, frame: DesignFrame, onStyle?: (id:
     styles.set(varName(s.name), s.color);
     return `var(${varName(s.name)})`;
   };
-  const gradient = (g: Gradient) => `linear-gradient(${g.angle}deg, ${colour(g.from)}, ${colour(g.to)})`;
+  const gradient = (g: Gradient) => gradientWith(g, colour);
   const components = new Map<string, { name: string; body: string }>();
   const taken = new Set<string>();
   const nameFor = (base: string) => { let n = base, k = 2; while (taken.has(n)) n = `${base}${k++}`; taken.add(n); return n; };

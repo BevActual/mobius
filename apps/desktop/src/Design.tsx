@@ -12,8 +12,10 @@ import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { bringAllStyles, bringIn, outOfDate, shared, takeUpdates } from './design-library';
+import { GradientEditor } from './DesignGradient';
+import { fading } from './design-gradient';
 import { addMode, colourIn, inMode, isMask, masksOf, removeMode, renameMode, FITS, type Fit, type LayoutGrid, type Paint, type Transition } from './design-format';
-import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCss, gradientLine, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
+import { bindProp, freshPropName, propsOf, renameProp, type PropKind, addVariant, pickVariant, pinned, swapVariant, variantProps, variantsOf, type Pin, type PinX, type PinY, addPage, deletePage, moveToPage, pageOf, pagesOf, changedIds, componentOf, contrast, copyOf, detach, fontStack, gradientCircle, gradientCss, gradientLine, gradientStops, type Gradient, type Shadow, FONTS, freshId, setType, typeOf, type TextStyle, groupLayers, groupChain, layoutFrame, membersOf, orderByPlace, placedBy, stackLayers, tidyGroups, ungroup, withGroup, type DesignGroup, type Stretch, lineEnds, lineFrom, makeComponent, moveLayer, nextFramePlace, withOverride, parseDesign, resolveColor, writeDesign, type Align, type DesignDoc, type DesignFrame, type DesignNode, type Layout, type LineEnds, type NodeType, type TextRun, type Decoration, type Limits, type Blend, BLENDS, shadowsOf } from './design-format';
 import type { Guest } from './guest-pages';
 import type { NotesState } from './useNotes';
 import { onCommand } from './commands';
@@ -2280,11 +2282,15 @@ function NodeArt({ node, doc, pictures, hit }: { node: DesignNode; doc: DesignDo
 
 /** A gradient for an SVG fill, running across the box at its angle as CSS draws it. */
 function SvgGradient({ id, g, box, doc }: { id: string; g: Gradient; box: { x: number; y: number; w: number; h: number }; doc: DesignDoc }) {
+  const stops = gradientStops(g).map((s, i) => <stop key={i} offset={s.at} stopColor={resolveColor(s.color, doc.styles)} />);
+  if (g.radial) {
+    const c = gradientCircle(g, box.w, box.h);
+    return <radialGradient id={id} gradientUnits="userSpaceOnUse" cx={box.x + c.x} cy={box.y + c.y} r={c.r}>{stops}</radialGradient>;
+  }
   const l = gradientLine(g.angle, box.w, box.h);
   return (
     <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={box.x + l.x0} y1={box.y + l.y0} x2={box.x + l.x1} y2={box.y + l.y1}>
-      <stop offset="0" stopColor={resolveColor(g.from, doc.styles)} />
-      <stop offset="1" stopColor={resolveColor(g.to, doc.styles)} />
+      {stops}
     </linearGradient>
   );
 }
@@ -2553,28 +2559,32 @@ function TypeFields({ node, doc, onType, onNode, onStyle, onNewStyle }: { node: 
   );
 }
 
-/** A shape's or frame's fill: one colour, or a gradient between two at an angle. */
+/** A shape's or frame's fill: one colour, or a gradient. */
 function FillSection({ fill, gradient, doc, onFill, onGradient, fills, onFills }: { fill: string; gradient: Gradient | undefined; doc: DesignDoc; onFill: (c: string) => void; onGradient: (g: Gradient | null) => void; /** More fills over it, for shapes. */ fills?: readonly Paint[]; onFills?: (list: Paint[]) => void }) {
   return (
     <Section title="Fill" add={fills && onFills && fills.length < 8 ? { label: 'Add fill', title: 'another over this one, such as a see-through color to tint it', run: () => onFills([...fills, { color: '#00000040' }]) } : undefined}>
-      <div className="design-segment" role="radiogroup" aria-label="Fill kind">
+      <div className="design-segment" data-pair role="radiogroup" aria-label="Fill kind">
         <button type="button" role="radio" aria-checked={!gradient} onClick={() => onGradient(null)}>Solid</button>
         <button type="button" role="radio" aria-checked={!!gradient} onClick={() => { if (!gradient) onGradient({ angle: 180, from: fill === 'transparent' ? '#ffffff' : fill, to: '#5856d6' }); }}>Gradient</button>
       </div>
       {gradient ? (
-        <>
-          <ColorField label="From" value={gradient.from} doc={doc} onChange={(c) => onGradient({ ...gradient, from: c })} />
-          <ColorField label="To" value={gradient.to} doc={doc} onChange={(c) => onGradient({ ...gradient, to: c })} />
-          <div className="design-grid"><Field label="Angle" value={gradient.angle} onChange={(v) => onGradient({ ...gradient, angle: Math.max(-360, Math.min(360, v)) })} /></div>
-        </>
+        <GradientEditor gradient={gradient} css={(c) => resolveColor(c, doc.styles)} onChange={onGradient}
+          color={(label, value, set) => <ColorField label={label} value={value} doc={doc} onChange={set} />}
+          field={(label, value, set) => <Field label={label} value={value} onChange={set} />} />
       ) : <ColorField label="Fill" bare value={fill} doc={doc} onChange={onFill} />}
       {fills && onFills && (
         <>
           {fills.map((p, i) => (
             <div key={i} className="design-row design-fill-more">
               {'gradient' in p
-                ? <ColorField label={`Fill ${i + 2} from`} value={p.gradient.from} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { gradient: { ...p.gradient, from: c } } : x)))} />
+                ? <div className="design-fill-gradient" role="group" aria-label={`Fill ${i + 2}`}>
+                    <GradientEditor gradient={p.gradient} css={(c) => resolveColor(c, doc.styles)} onChange={(g) => onFills(fills.map((x, j) => (j === i ? { gradient: g } : x)))}
+                      color={(label, value, set) => <ColorField label={label} value={value} doc={doc} onChange={set} />}
+                      field={(label, value, set) => <Field label={label} value={value} onChange={set} />} />
+                  </div>
                 : <ColorField label={`Fill ${i + 2}`} value={p.color} doc={doc} onChange={(c) => onFills(fills.map((x, j) => (j === i ? { color: c } : x)))} />}
+              {'color' in p && <button type="button" className="strip-btn" aria-label={`Make fill ${i + 2} a gradient`} title="Make this fill a gradient, fading out"
+                onClick={() => onFills(fills.map((x, j) => (j === i ? { gradient: fading(resolveColor(p.color, doc.styles)) } : x)))}><Icon d="M4 4h12v12H4zM4 16 16 4" /></button>}
               <button type="button" className="strip-btn" aria-label={`Remove fill ${i + 2}`} title="Remove this fill" onClick={() => onFills(fills.filter((_, j) => j !== i))}><Icon d="M5 10h10" /></button>
             </div>
           ))}
@@ -2768,7 +2778,7 @@ function LayerMark({ node, doc, pictures }: { node: DesignNode; doc: DesignDoc; 
   const flat = resolveColor(node.fill, doc.styles);
   const line = node.strokeWidth > 0 ? resolveColor(node.stroke, doc.styles) : undefined;
   if ((node.type === 'rect' || node.type === 'ellipse') && (paint || flat !== 'transparent' || line)) {
-    const background = paint ? `linear-gradient(${paint.angle}deg, ${resolveColor(paint.from, doc.styles)}, ${resolveColor(paint.to, doc.styles)})` : flat;
+    const background = paint ? gradientCss(paint, doc.styles) : flat;
     // Its own proportions, in the room a row has.
     const wide = node.w / Math.max(1, node.h), w = wide >= 1 ? 16 : Math.max(6, 16 * wide), h = wide >= 1 ? Math.max(6, 16 / wide) : 16;
     return <span className="design-layer-kind" aria-hidden="true"><span className="design-layer-swatch" style={{ width: w, height: h, background, borderRadius: node.type === 'ellipse' ? '50%' : Math.min(5, Math.max(1, (node.radius / Math.max(1, node.w)) * w)), ...(line ? { borderColor: line } : {}) }} /></span>;
