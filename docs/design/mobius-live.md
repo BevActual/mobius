@@ -59,6 +59,20 @@ The bar is one body that changes shape, never one bar replaced by another (`live
   (`ui/trefoilFluid.ts`).
 - In a window of its own the bar keeps its size and only the words change. With Reduce Motion there is one short fade.
 
+## Checking its own work
+
+Agents often say "done" when it isn't (in one study of computer use, most of the tasks that failed ended with the agent
+claiming success, arXiv 2604.21375). Every step's result already says what changed in the window. So:
+
+- **A doubtful end is looked at.** When Mobius's last step in another program changed nothing that showed, or was not
+  done, and it has not looked since, its "Done" is a guess. It is asked once, in the same turn, to look and compare
+  with what you asked for, then to put it right or say what isn't done (`mobius-agent/src/proof.rs`).
+- **It costs nothing when the program answered**, when Mobius looked after, when its answer already says it did not
+  work, or when you said no to the step.
+- **Never twice by guess.** Before it presses something that sends, pays or deletes again, it must be sure the first
+  time did not work. The person is asked as before.
+- **A job on many things ends with a count**: how many were done, and which were not or are uncertain.
+
 ## Built and next
 
 1. Built: the Live bar, the shared Live state (live-state.ts), and the panel staying while Live is on.

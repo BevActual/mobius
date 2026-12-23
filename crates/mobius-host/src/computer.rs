@@ -376,7 +376,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "description": format!("Scroll in another program's window, over a control or a point. {aim} Name nothing to scroll the window's main list or page."),
             "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
         json!({ "name": STEPS, "capability": "computer.act", "resource_arg": "app",
-            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
+            "description": format!("Do up to {MAX_STEPS} steps in one window of another program, one after another, in one call: clicks, typing, keys and scrolls, each written as computer.click, computer.click_at, computer.type, computer.keys or computer.scroll would take it, with \"do\" naming which. Use it whenever you already know the next few steps (fill several fields, open a menu then pick an item) instead of calling one tool per step: it is much faster. Each step is checked before it runs (its control must be there) and waits for the window to settle; the run stops at the first step that fails, and says what each step changed. After a job on several things, look once at the result against what was asked, then say how many were done and name any that were not or that you are not sure of. Steps that send, pay, delete or confirm are refused here as in computer.click: use computer.commit for those."),
             "input_schema": { "type": "object", "properties": { "app": app, "window": window, "steps": { "type": "array", "maxItems": MAX_STEPS, "items": { "type": "object",
                 "properties": { "do": { "type": "string", "enum": ["click", "click_at", "type", "keys", "scroll"] }, "control": { "type": "string" }, "role": { "type": "string" }, "index": { "type": "integer" }, "x": { "type": "integer" }, "y": { "type": "integer" },
                     "text": { "type": "string" }, "keys": { "type": "string" }, "lines": { "type": "integer" }, "sideways": { "type": "boolean" }, "button": { "type": "string", "enum": ["left", "right"] }, "double": { "type": "boolean" } },
@@ -864,7 +864,7 @@ pub fn steps(computer: &dyn Computer, args: &Value, keep_going: &dyn Fn() -> boo
             Ok(text) => said.push(format!("{}. {text}", i + 1)),
             Err(e) if i == 0 => return Err(format!("Step 1: {e}")),
             Err(e) => {
-                said.push(format!("{}. Not done: {e}", i + 1));
+                said.push(format!("{}. {}{e}", i + 1, mobius_agent::proof::NOT_DONE));
                 if i + 1 < list.len() {
                     said.push(format!("Steps {} to {} were not done.", i + 2, list.len()));
                 }
@@ -1157,7 +1157,7 @@ fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String
 }
 
 /// How a step's result begins its last part when the window did not change, so a reflex can tell.
-const NOTHING_CHANGED: &str = "Nothing in the window changed";
+const NOTHING_CHANGED: &str = mobius_agent::proof::UNCHANGED;
 /// The line that says a drawn window's picture changed, after which the new picture is attached.
 const PICTURE_CHANGED: &str = "The picture in the window changed";
 
