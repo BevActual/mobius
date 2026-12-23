@@ -157,9 +157,24 @@ export class PartView {
     this.buf.set(name, { b, n: data.length / stride });
   }
 
+  private tris: Float32Array = new Float32Array();
+  /** The triangles drawn in the accent: the chosen shape's. */
+  setFaces(faces: ReadonlySet<number>) {
+    const count = this.tris.length / 18;
+    const own = new Float32Array(faces.size * 18), rest = new Float32Array((count - faces.size) * 18);
+    let i = 0, j = 0;
+    for (let t = 0; t < count; t++) {
+      const tri = this.tris.subarray(t * 18, t * 18 + 18);
+      if (faces.has(t)) own.set(tri, 18 * i++); else rest.set(tri, 18 * j++);
+    }
+    this.put('tris', rest, 6);
+    this.put('picked', own, 6);
+  }
+
   setMesh(mesh: PartMesh | null) {
     const { tris, edges } = mesh ? meshBuffers(mesh) : { tris: new Float32Array(), edges: new Float32Array() };
-    this.put('tris', tris, 6);
+    this.tris = tris;
+    this.setFaces(new Set());
     this.put('edges', edges, 3);
     const span = mesh ? Math.max(...mesh.min.map(Math.abs), ...mesh.max.map(Math.abs)) : 0;
     const reach = Math.max(100, Math.ceil((span * 1.6) / 50) * 50);
@@ -206,13 +221,14 @@ export class PartView {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     // The part, pushed back a little so its edges draw on top.
-    const tris = this.buf.get('tris');
-    if (tris?.n) {
+    for (const [name, c] of [['tris', this.colour], ['picked', this.accent.map((x, i) => x * 0.72 + this.colour[i]! * 0.28)]] as const) {
+      const tris = this.buf.get(name);
+      if (!tris?.n) continue;
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1, 1);
       gl.useProgram(this.lit);
       gl.uniformMatrix4fv(gl.getUniformLocation(this.lit, 'm'), false, m);
-      gl.uniform3fv(gl.getUniformLocation(this.lit, 'c'), this.colour);
+      gl.uniform3fv(gl.getUniformLocation(this.lit, 'c'), c);
       gl.uniform3fv(gl.getUniformLocation(this.lit, 'eye'), sub(eyeOf(cam), cam.target));
       gl.bindBuffer(gl.ARRAY_BUFFER, tris.b);
       const p = gl.getAttribLocation(this.lit, 'p'), n = gl.getAttribLocation(this.lit, 'n');

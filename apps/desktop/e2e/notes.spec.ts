@@ -199,8 +199,47 @@ test("a step's Undo of Mobius's change to the open note takes its review away wi
   await text().locator('p', { hasText: 'One thing.' }).click();
   await shell().keyboard.press('End');
   await shell().keyboard.type(' Mine.');
-  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne thing. Mine.\n');
+  // Seen to fail about once in 100 runs, the last letters missing: say then what the page itself shows.
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne thing. Mine.\n').catch(async (e: unknown) => {
+    console.log(`[notes] on screen: ${JSON.stringify(await text().innerText())}; asks: ${await shell().locator('.note-conflict').count()}; page: ${JSON.stringify(await shell().locator('.note-editor').innerText())}`);
+    throw e;
+  });
   await expect(added).toHaveCount(0);
+});
+
+test('typing on through a slow look at the page on disk keeps saving, and asks nothing', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nOne thing.\n');
+  await start([]);
+  await side().getByRole('button', { name: 'Plan', exact: true }).click();
+  await text().locator('p', { hasText: 'One thing.' }).click();
+  await shell().keyboard.press('End');
+  // Each save has the page looked at again. The first look's answer waits here until told to come.
+  await shell().evaluate(() => {
+    const notes = window.mobius.notes!;
+    const read = notes.read.bind(notes);
+    notes.read = async (path) => {
+      notes.read = read;
+      const got = await read(path);
+      document.body.dataset.look = 'read';
+      await new Promise((go) => document.body.addEventListener('look-answers', go, { once: true }));
+      document.body.dataset.look = 'answered';
+      return got;
+    };
+  });
+  await shell().keyboard.type(' Mine.');
+  await expect(shell().locator('body[data-look="read"]')).toBeAttached();
+  await shell().keyboard.type(' More.');
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne thing. Mine. More.\n');
+  // The old answer comes with keys typed and not yet saved. The question would show only until their save.
+  await shell().evaluate(() => {
+    new MutationObserver(() => { if (document.querySelector('.note-conflict')) document.body.dataset.asked = 'yes'; }).observe(document.body, { childList: true, subtree: true });
+  });
+  await shell().keyboard.type(' Last.');
+  await shell().evaluate(() => { document.body.dispatchEvent(new Event('look-answers')); });
+  await expect(shell().locator('body[data-look="answered"]')).toBeAttached();
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne thing. Mine. More. Last.\n');
+  await expect(shell().locator('body[data-asked]')).toHaveCount(0);
 });
 
 test("a step's Undo after the person has typed in its note says why it cannot put it back", async () => {
