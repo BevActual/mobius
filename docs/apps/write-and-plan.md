@@ -226,7 +226,8 @@ Spreadsheets with formulas.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
-  the rows above reads as the total, in bold with a rule above it.
+  the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
+  its name at the right, over them.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
 - **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
@@ -267,6 +268,11 @@ count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **
 chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+- **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
+  a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
+  **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
+  drawing changes: the database keeps the values as they are. To choose the names and colors yourself, right-click the
+  column's heading and choose **Make a pick list**.
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
   type in **Filter rows** over the table to keep the rows where any column holds those words.

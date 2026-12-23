@@ -45,14 +45,19 @@ export function usePinnedView(): string | null {
 /** What the change bar says about Mobius's change to a view. */
 export function viewReviewText(changed: number, removed: number): string {
   const n = (k: number) => (k === 1 ? 'one tile' : `${k} tiles`);
-  if (!removed) return `Mobius changed ${n(changed)} here, dashed.`;
+  if (!removed) return `Mobius changed ${n(changed)} here, marked at the left edge.`;
   if (!changed) return `Mobius took away ${n(removed)} here.`;
-  return `Mobius changed ${n(changed)} here, dashed, and took away ${removed === 1 ? 'one' : removed}.`;
+  return `Mobius changed ${n(changed)} here, marked at the left edge, and took away ${removed === 1 ? 'one' : removed}.`;
 }
 
 const AppIcon = ({ app }: { app: string }) => (
-  <svg viewBox="0 0 20 20" aria-hidden="true" className="view-tile-icon">{APP_ICONS[app]}</svg>
+  <svg viewBox="0 0 20 20" aria-hidden="true" className="view-tile-icon" data-mark={app === 'agent' || undefined}>{APP_ICONS[app]}</svg>
 );
+
+/** What a kind of tile is called where one is added. */
+const kindName = (k: { name: string }) => (k.name === 'Next' ? 'Next on a schedule' : k.name);
+/** A tile wears the color of the app it reads; Mobius's own have the one in views.css. */
+const tileTint = (app: string) => (app === 'agent' ? undefined : { ['--tile' as string]: `var(--app-${app})` });
 
 /** Grey bars the shape of the tiles that are coming, while the views are read (Instrument: no spinners in content). */
 function Placeholder() {
@@ -205,7 +210,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
     return items;
   };
 
-  const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: k.name === 'Next' ? 'Next on a schedule' : k.name, run: () => add(k.kind) }));
+  const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: kindName(k), icon: <AppIcon app={k.app} />, run: () => add(k.kind) }));
   const onHome = pinned === views.page.path;
   const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
   const anyChange = proposed.size > 0 || gone.length > 0;
@@ -224,7 +229,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
               x={Math.max(8, (addButton.current?.getBoundingClientRect().right ?? 0) - 200)}
               y={(addButton.current?.getBoundingClientRect().bottom ?? 0) + 4}
               label="Add tile"
-              items={TILE_KINDS.map((k) => ({ label: k.name === 'Next' ? 'Next on a schedule' : k.name, run: () => add(k.kind) }))}
+              items={TILE_KINDS.map((k) => ({ label: kindName(k), run: () => add(k.kind) }))}
               onClose={() => setAdding(false)}
             />
           )}
@@ -233,6 +238,10 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
       </div>)}
       {views.message && <p className="views-message" role="alert">{views.message}</p>}
       <div className="views-scroll">
+      <header className="views-head">
+        <h2 className="views-title">{views.page.title}</h2>
+        <p className="views-date">{now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      </header>
       {view.tiles.length === 0 ? (
         <div className="views-empty">
           <EmptyState app="views" title="This view is empty" action={{ label: 'Add the usual tiles', run: () => save(starterView()) }} />
@@ -248,6 +257,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
                 className="view-tile"
                 data-size={tile.size}
                 data-kind={tile.kind}
+                style={tileTint(content.app)}
                 data-proposed={proposed.has(tile.id) || undefined}
                 data-dragging={dragging === tile.id || undefined}
                 aria-label={tileSummary(title, content)}
@@ -357,7 +367,7 @@ export function PinnedView({ path, apps, onOpen, onOpenView, now: fixedNow }: { 
           const content = tileContent(tile, sources, now);
           const name = tileTitle(tile);
           return (
-            <li key={tile.id} className="view-tile" data-size={tile.size} data-kind={tile.kind} aria-label={tileSummary(name, content)}>
+            <li key={tile.id} className="view-tile" data-size={tile.size} data-kind={tile.kind} style={tileTint(content.app)} aria-label={tileSummary(name, content)}>
               <header className="view-tile-head">
                 <button type="button" className="view-tile-name" onClick={() => onOpen(content.target)}><AppIcon app={content.app} /><span>{name}</span></button>
               </header>

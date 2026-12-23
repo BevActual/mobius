@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradePixel, hueOffset, zoneWeights, lookText as lookTextOf, averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels, lensToPhoto, photoToLens, type Adjustment } from './photo-edit';
+import { channelHistogram, gradePixel, hueOffset, zoneWeights, lookText as lookTextOf, averageAround, clipping, neutralBalance, GRID_SIDE, gridMask, skyMask, toGrid, mergeFaces, namesIn, readPeople, withMarks as marked, freshLookName, lookOf, lookText, parseLook, withLook, FILTER_ID, grainAt, hazeColour, boxBlur, curveAt, curvePixel, parseCurve, withCurve, straightCurve, bandWeights, mixPixel, parseMix, withBand, adjusts, fillMasks, keepMasked, fillLayer, fillFileName, FILL_MAX, copyEdits, pasteEdits, copiedWords, readKeywords, typedKeywords, MAX_KEYWORDS, withMarks, newPlaced, placedSize, placeableFile, brushMask, fromSource, heal, pickSource, toSource, unedited, adjustPixel, applyEdits, autoAmounts, blankAdjustment, coverScale, filterOf, histogram, parseEdits, plainGeometry, turnedSize, weightAt, withFilter, writeEdits, describePixels, lensToPhoto, photoToLens, type Adjustment } from './photo-edit';
 
 describe('photo edits', () => {
   it('read and write adjustments, with defaults and limits', () => {
@@ -148,6 +148,13 @@ describe('photo geometry, filters and Auto', () => {
     expect(filterOf(mono)).toBe('mono');
     expect(withFilter(withFilter(mono, 'noir'), null).adjustments.map((a) => a.id)).toEqual(['a1']);
   });
+  it('counts red, green and blue apart, against the fullest of the three', () => {
+    // Two red pixels and one blue, each at half strength.
+    const px = new Uint8ClampedArray([128, 0, 0, 255, 128, 0, 0, 255, 0, 0, 128, 255]);
+    const [r, g, b] = channelHistogram(px, 8);
+    expect([r[4], g[4], b[4]]).toEqual([1, 0, 0.5]);
+  });
+
   it('Auto brightens a dark picture and reads a histogram', () => {
     const dark = new Uint8ClampedArray(100 * 4).map((_, i) => (i % 4 === 3 ? 255 : 30 + (i % 7)));
     expect(autoAmounts(dark).exposure).toBeGreaterThan(30);

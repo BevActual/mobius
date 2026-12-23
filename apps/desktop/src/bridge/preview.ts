@@ -15,6 +15,7 @@ import { PREVIEW_CODE } from './preview-code';
 import { PREVIEW_DESIGNS } from './preview-designs';
 import { PREVIEW_RESEARCH } from './preview-research';
 import { PREVIEW_VIEWS } from './preview-views';
+import { PREVIEW_TERMINAL } from './preview-terminal';
 import { PREVIEW_SLIDES } from './preview-slides';
 import { PREVIEW_PHOTOS } from './preview-photos';
 import { PREVIEW_PAINT } from './preview-paint';
@@ -135,6 +136,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_DESIGNS,
   ...PREVIEW_RESEARCH,
   ...PREVIEW_VIEWS,
+  ...PREVIEW_TERMINAL,
   ...PREVIEW_SLIDES,
   ...PREVIEW_PHOTOS,
   ...PREVIEW_PAINT,

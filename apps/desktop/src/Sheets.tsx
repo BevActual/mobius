@@ -184,6 +184,11 @@ function looksLikeHeader(values: readonly (readonly string[])[]): boolean {
   const labels = first.filter((v) => v !== '');
   return labels.length >= 2 && labels.every((v) => v.length <= 24) && rest.length >= 2;
 }
+/** Whether what stands under a column's name is numbers, a gap or a word among them aside. */
+function numbersUnder(values: readonly (readonly string[])[], c: number): boolean {
+  const under = values.slice(1, 200).map((row) => row[c] ?? '').filter(Boolean);
+  return under.length > 0 && under.filter(isNumeric).length > under.length / 2;
+}
 /** Each column's width to fit what is in it, between the usual width and a wide one; worked out once per sheet as read. */
 const fits = new WeakMap<object, { header: boolean; shape: string; widths: number[] }>();
 function fittedWidths(values: readonly (readonly string[])[], header: boolean, formats: Readonly<Record<number, NumberFormat>> = {}): number[] {
@@ -603,7 +608,6 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   }
 
   const used = { rows: data.cells.length, cols: Math.max(0, ...data.cells.map((r) => r.length)) };
-  const width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
   const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
   const headerOn = header ?? looksLikeHeader(data.values);
   // A last row that adds up the rows above reads as the table's total, set apart as in Numbers.
@@ -619,6 +623,12 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const gridNeeds = 44 + Array.from({ length: used.cols }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0) + 16;
   const chartW = Math.min(320, bodyW - gridNeeds);
   const chartsBeside = bodyW > 0 && chartW >= 220;
+  // The columns run to the page's edge, whatever its width, so the sheet never stops short of a blank strip.
+  const roomForCells = bodyW - 44 - (chartsBeside && (data.charts?.length ?? 0) > 0 ? chartW : 0);
+  let width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
+  for (let filled = Array.from({ length: width }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0); width < 52 && filled < roomForCells; width++) filled += colWidth(width);
+  // A column of numbers has its name over them, at the right.
+  const numberHead = headerOn ? Array.from({ length: used.cols }, (_, c) => numbersUnder(data.values, c)) : [];
   const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
@@ -1505,10 +1515,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                   const value = shown(r, c);
                   const key = `${r}:${c}`;
                   const shadows: string[] = [];
-                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--ink)', 2, r2, c2));
-                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--ink)', 2, r2, c2));
+                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--sheet-mark)', 2, r2, c2));
+                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--sheet-mark)', 2, r2, c2));
                   refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2, r2, c2)); });
-                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5, r2, c2));
+                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--sheet-mark) 55%, transparent)', 1.5, r2, c2));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
                   const ownStyle = data.styles?.[cellName(r, c)];
@@ -1530,7 +1540,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                       data-in={(inSel && multi && !isFocus && !edit) || undefined}
                       data-ref={refAt >= 0 ? refAt % REF_COLORS.length : undefined}
                       data-cell={key}
-                      data-num={isNumeric(value) || undefined}
+                      data-num={isNumeric(value) || (r === 0 && numberHead[c]) || undefined}
+                      data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
                       data-formula={raw(r, c).startsWith('=') || undefined}
                       data-changed={showReview && changed.has(key) ? true : undefined}

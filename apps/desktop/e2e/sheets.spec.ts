@@ -953,3 +953,14 @@ test('Leave open: those cells are still filled in on a protected sheet, Tab goes
   await grid().press('Control+z');
   await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).not.toContain(',222,');
 });
+
+test('the sheet runs to the page\'s edge, and a column of numbers has its name over them', async () => {
+  await start();
+  await expect.poll(async () => shell().locator('.sheet-table').evaluate((t) => t.getBoundingClientRect().right - t.closest('.sheet-scroll')!.getBoundingClientRect().right)).toBeGreaterThanOrEqual(-1);
+  await expect(cell('A1')).toHaveCSS('text-align', /left|start/);
+  await expect(cell('B1')).toHaveCSS('text-align', 'right');
+  await expect(cell('D1')).toHaveCSS('text-align', 'right');
+  // The table's name row is tinted only as far as the table goes.
+  const tint = (name: string) => cell(name).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await tint('D1')).not.toBe(await tint('E1'));
+});

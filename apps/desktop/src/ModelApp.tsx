@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
@@ -7,7 +7,7 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import {
-  MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
+  MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
   type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
@@ -16,6 +16,7 @@ import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
 import { CadBar, type CadPart } from './CadBar';
 import { dimsOf, drawDims, type DimId } from './cad-dims';
+import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
 import { facesOf } from './cad-picked';
 import { CadShapes, CadSizes } from './CadShapes';
 import { applyExprs, evaluate, fieldOf, isPlainNumber, resolveParams, setField, type ExprKey } from './cad-params';
@@ -61,6 +62,7 @@ const tellsOf = (s: Shape): string => (isFinish(s) ? `${Math.round((s.r ?? s.d ?
 
 type Gesture =
   | { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean }
+  | { kind: 'pull'; id: string; x0: number; y0: number; pull: Pull; from: number; levels: { name: string; at: number }[]; value: number; level: string | null; moved: boolean }
   | { kind: 'move'; id: string; x0: number; y0: number; z: number; from: Vec3; start: Vec3; delta: Vec3; moved: boolean };
 
 export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
@@ -108,6 +110,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     if (!part) return;
     const next = structuredClone(part);
     fn(next);
+    keepThrough(part, next);
     dropStaleSums(next);
     const text = writePart(next);
     history.record(cad.text, text);
@@ -128,8 +131,9 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   const rolled = part && rollAt !== null && rollAt < part.shapes.length ? rollAt : null;
   const shown = useMemo(() => {
     const upTo = (p: NonNullable<typeof part>) => (rolled === null ? p : { ...p, shapes: p.shapes.slice(0, rolled) });
-    if (!part || gesture?.kind !== 'move' || !gesture.moved) return part && upTo(part);
+    if (!part || (gesture?.kind !== 'move' && gesture?.kind !== 'pull') || !gesture.moved) return part && upTo(part);
     const next = structuredClone(part);
+    if (gesture.kind === 'pull') { pullTo(next, gesture.id, gesture.pull, gesture.value); keepThrough(part, next); return upTo(next); }
     const s = next.shapes.find((x) => x.id === gesture.id);
     if (s) s.at = [gesture.start[0] + gesture.delta[0], gesture.start[1] + gesture.delta[1], gesture.start[2]];
     return upTo(next);
@@ -256,6 +260,24 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
     if (!hit) setSelected(null);
   };
+  /** One size changed by its handle, in one step to undo; a named size it is made of changes instead. */
+  const sizeBy = useCallback((id: string, p: Pull, value: number) => {
+    if (value === p.value) return;
+    let named: string | null = null;
+    change((q) => { named = pullTo(q, id, p, value); });
+    if (named) setNote(`${named} is now ${mm(value)}, and every size made from it follows`);
+  }, [change]);
+  const hold = (e: ReactPointerEvent, p: DrawnPull) => {
+    if (e.button !== 0 || !part || !selected) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    const { o, d } = rayFor(e.clientX, e.clientY);
+    const from = alongLine(p.at, p.out, o, d);
+    if (from === null) return;
+    // The view stays still under the hand, and after.
+    following.current = false;
+    setGesture({ kind: 'pull', id: selected, x0: e.clientX, y0: e.clientY, pull: p, from, levels: levelsFor(part, selected, p.out), value: p.value, level: null, moved: false });
+  };
   const gestureNow = useRef(gesture);
   gestureNow.current = gesture;
   useEffect(() => {
@@ -266,6 +288,15 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
       const moved = g.moved || Math.hypot(dx, dy) > 3;
       if (!moved) return;
+      if (g.kind === 'pull') {
+        const { o, d } = rayFor(e.clientX, e.clientY, camNow.current);
+        const at = alongLine(g.pull.at, g.pull.out, o, d);
+        if (at === null) return;
+        const c = camNow.current;
+        const pixel = (2 * c.dist * Math.tan((35 * Math.PI) / 360)) / (canvas.current?.clientHeight || 1);
+        setGesture({ ...g, moved, ...pulledTo(g.pull, at - g.from, e.altKey ? 0.1 : 1, g.levels, e.altKey ? 0 : pixel * 5) });
+        return;
+      }
       if (g.kind !== 'move') following.current = false;
       if (g.kind === 'orbit') {
         const pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, g.cam.pitch + dy * 0.008));
@@ -293,16 +324,20 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     const up = () => {
       const g = gestureNow.current;
       setGesture(null);
+      if (g?.kind === 'pull' && g.moved) sizeBy(g.id, g.pull, g.value);
       if (g?.kind === 'move' && g.moved && (g.delta[0] || g.delta[1])) {
         change((p) => { const s = p.shapes.find((x) => x.id === g.id); if (s) s.at = [g.start[0] + g.delta[0], g.start[1] + g.delta[1], g.start[2]]; });
       }
     };
+    // Escape lets go of a pull, and the size is as it was.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && gestureNow.current?.kind === 'pull') { e.preventDefault(); e.stopPropagation(); setGesture(null); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('keydown', esc, true);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', esc, true); };
     // Started once per gesture; its moves are read from the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gesture?.kind, change]);
+  }, [gesture?.kind, change, sizeBy]);
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     following.current = false;
@@ -557,7 +592,18 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     </CadShapes>
   );
   const shapesPanel: PanelSpec = { id: 'shapes', name: 'Shapes', dock: 'left', group: 'side', shown: true, render: () => shapes };
-  const dims = chosenShape && !chosenShape.hidden && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing) : [];
+  const dims = chosenShape && !chosenShape.hidden && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing ?? (gesture?.kind === 'pull' ? gesture.pull.dim : null)) : [];
+  const held = gesture?.kind === 'pull' ? gesture : null;
+  const pulls = chosenShape && !chosenShape.hidden && !measuring && !onFace && gesture?.kind !== 'pan' && gesture?.kind !== 'orbit' && !(gesture?.kind === 'move' && gesture.moved)
+    ? drawPulls(chosenShape, cam, stage.w, stage.h, held?.pull.id ?? null).filter((p) => !held || p.id === held.pull.id) : [];
+  const nudge = (e: ReactKeyboardEvent, p: DrawnPull) => {
+    const by = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 } as Record<string, number>)[e.key];
+    if (!by || !selected || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.altKey ? 0.1 : 1;
+    sizeBy(selected, p, pulledTo({ ...p, rate: 1 }, by * (e.shiftKey ? 10 : 1) * step, step, [], 0).value);
+  };
   const sums = sel ? { values: paramValues, exprs: sel.exprs, setSum: (key: ExprKey, expr: string | null, v: number) => edit(sel.id, (x) => {
     setField(x, key, v);
     if (expr) x.exprs = { ...x.exprs, [key]: expr };
@@ -635,11 +681,20 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
           {dims.length > 0 && sel && <>
             <svg className="cad-dims" aria-hidden="true">{dims.map((d) => <path key={d.id} d={`M${d.a} L${d.b} M${d.from} L${d.a} M${d.to} L${d.b}`} />)}</svg>
             {dims.map((d) => (
-              <div key={d.id} className="cad-dim glass-over" data-run={d.id} style={{ left: d.at[0], top: d.at[1] }} onFocus={() => setTyping(d.id)} onBlur={() => setTyping(null)}>
+              <div key={d.id} className="cad-dim glass-over" data-run={d.id} data-held={held?.pull.dim === d.id || undefined} style={{ left: d.at[0], top: d.at[1] }} onFocus={() => setTyping(d.id)} onBlur={() => setTyping(null)}>
                 <NumberField label={`${d.label} on the part`} short={d.mark ?? ''} value={d.value} min={0.01} max={1000} sum={d.sum} onChange={(v) => edit(sel.id, (x) => d.set(x, v))} />
                 <span aria-hidden="true">mm</span>
               </div>
             ))}
+          </>}
+          {pulls.length > 0 && sel && <>
+            <svg className="cad-dims cad-pull-lines" aria-hidden="true">{pulls.map((p) => <path key={p.id} d={`M${p.from} L${[p.x, p.y]}`} />)}</svg>
+            {pulls.map((p) => (
+              <button key={p.id} type="button" role="slider" className="cad-pull" data-held={held?.pull.id === p.id || undefined} style={{ left: p.x, top: p.y, '--turn': `${p.turn}deg` } as CSSProperties}
+                aria-label={`Pull the ${p.label}`} aria-valuenow={p.value} aria-valuemin={0.1} aria-valuemax={1000} aria-valuetext={`${mm(p.value)}`} title={held ? undefined : `Pull the ${p.label} (Alt for tenths)`}
+                onPointerDown={(e) => hold(e, p)} onKeyDown={(e) => nudge(e, p)} />
+            ))}
+            {held?.level && pulls[0] && <span className="cad-level" role="status" style={{ left: pulls[0].x, top: pulls[0].y }}>Level with {held.level}</span>}
           </>}
           {one && <div className="cad-views glass-over" role="group" aria-label="Views">
             {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" aria-pressed={cam.yaw === VIEWS[v.id].yaw && cam.pitch === VIEWS[v.id].pitch} title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}
