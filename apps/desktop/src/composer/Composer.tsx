@@ -37,7 +37,7 @@ import { speakWords, speakWordsDone } from '../speak-when';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, BEST_FIT_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;

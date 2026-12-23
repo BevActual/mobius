@@ -165,7 +165,7 @@ Mobius's own apps, always there.
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/terminal-dark.png"><img src="docs/readme/apps/terminal.png" alt="The Terminal in Mobius"></picture><br><b>Terminal</b> · Code's Terminal panel, or opened alone from Ctrl+K: run commands in a folder of your workspace.<br><sub>For the jobs that need a command line. Mobius always asks before running one.</sub></td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/canvas-dark.png"><img src="docs/readme/apps/canvas.png" alt="The Board app in Mobius"></picture><br><b>Board</b> · A whiteboard of stickies, shapes, arrows and pen lines.<br><sub>Think out loud on a board. Send a sticky to Mobius to turn it into a plan.</sub></td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/canvas-dark.png"><img src="docs/readme/apps/canvas.png" alt="The Whiteboard app in Mobius"></picture><br><b>Whiteboard</b> · A board of stickies, shapes, arrows and pen lines.<br><sub>Think out loud on a board. Send a sticky to Mobius to turn it into a plan.</sub></td>
 </tr>
 </table>
 
@@ -184,11 +184,11 @@ These have no picture here yet.
 | [**Money**](docs/apps/write-and-plan.md#money) | Accounts, spending, budgets and subscriptions, from the files your bank gives you |
 | [**Forms**](docs/apps/write-and-plan.md#forms) | Surveys, sign-ups, quizzes and checklists |
 | [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |
-| [**Canvas**](docs/apps/create.md#canvas) | Painting and drawing in layers |
-| [**Publish**](docs/apps/create.md#publish) | Flyers, brochures and newsletters laid out for print and PDF |
+| [**Paint**](docs/apps/create.md#paint) | Painting and drawing in layers |
+| [**Page layout**](docs/apps/create.md#page-layout) | Flyers, brochures and newsletters laid out for print and PDF |
 | [**Motion**](docs/apps/create.md#motion) | Titles and short animations on a keyframe timeline |
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
-| [**Scene**](docs/apps/create.md#scene) | 3D scenes with materials, lights and cameras |
+| [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |
 | [**Rooms**](docs/apps/create.md#rooms) | A home drawn as a plan and seen in 3D |
 | [**Type**](docs/apps/create.md#type) | Draw a typeface and export a font that installs |
 

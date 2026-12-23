@@ -6,7 +6,7 @@
  * the pairs; Info is the vertical metrics. The test line under every view is set in the font itself, compiled as you
  * draw, so what it shows is what the exported font will do.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { newItemIn } from './NotesSidebar';
 import { TYPE_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';

@@ -68,6 +68,16 @@ export function itemChatFor(here: { key: string; label: string }): string {
   return next.id;
 }
 
+/**
+ * The chat is about no item any more: a new one made for a page the person opened, then used from Home for something
+ * else, is not listed as that page's. The page gets a chat of its own when it is next opened.
+ */
+export function freeChat(id: string): void {
+  const chats = readItemChats();
+  const items = Object.fromEntries(Object.entries(chats.items).filter(([, c]) => c.id !== id));
+  if (Object.keys(items).length !== Object.keys(chats.items).length) writeItemChats({ ...chats, items });
+}
+
 /** How long the person stays on a place before its chat is shown: flicking through apps moves no chat, and the app's
  * own loading comes first (each move reads a chat's history and what its last turn changed from the core). */
 export const SETTLE_MS = 300;

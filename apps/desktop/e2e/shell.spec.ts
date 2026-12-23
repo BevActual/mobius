@@ -142,7 +142,7 @@ test('the launcher hides the native page while open and returns focus on Escape'
   await expect.poll(async () => (await views(mobius.app)).filter((v) => v.visible).length).toBe(0);
   await expect(mobius.shell.getByRole('combobox', { name: /Find apps/ })).toBeFocused();
   await mobius.shell.keyboard.type('canvas');
-  await expect(mobius.shell.getByRole('option', { name: /^Canvas/ }).first()).toBeVisible();
+  await expect(mobius.shell.getByRole('option', { name: /^Paint/ }).first()).toBeVisible();
   await mobius.shell.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await views(mobius.app)).filter((v) => v.visible).length).toBe(1);

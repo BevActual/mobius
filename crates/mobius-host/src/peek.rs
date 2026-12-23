@@ -42,6 +42,10 @@ pub fn peek(path: &Path) -> Value {
             Err(e) => json!({ "kind": "none", "reason": e.to_string() }),
         };
     }
+    // A Canvas picture carries a small one of itself.
+    if ext == "ora" && let Some(bytes) = mobius_workspace::paint::look_of(path) {
+        return json!({ "kind": "image", "src": format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)) });
+    }
     if TEXT.contains(&ext.as_str()) {
         let mut bytes = Vec::new();
         if let Err(e) = fs::File::open(path).and_then(|f| f.take(TEXT_BYTES).read_to_end(&mut bytes)) {

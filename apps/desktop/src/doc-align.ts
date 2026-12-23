@@ -71,7 +71,9 @@ export const DocAlignment = Extension.create({
   markdownTokenName: 'docAligned',
   parseMarkdown: (token, helpers) => {
     const nodes = helpers.parseChildren((token.tokens ?? []) as MarkdownToken[]);
-    return nodes.map((n) => (n.type === 'paragraph' || n.type === 'heading' ? { ...n, attrs: { ...n.attrs, align: token.align } } : n));
+    // A picture on its own has its place in its look (doc-picture.ts); Word files once came in with this line above it.
+    return nodes.map((n) => (n.type === 'paragraph' || n.type === 'heading' ? { ...n, attrs: { ...n.attrs, align: token.align } }
+      : n.type === 'image' && token.align !== 'justify' ? { ...n, attrs: { ...n.attrs, look: token.align } } : n));
   },
   markdownTokenizer: {
     name: 'docAligned',

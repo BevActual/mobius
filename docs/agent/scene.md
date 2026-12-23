@@ -1,4 +1,4 @@
-# Scene: a scene's file
+# 3D: a scene's file
 
 A scene is `scene/<folder>/<name>.json`: objects, lights and cameras, in metres, z up, the floor at z = 0 (as Blender).
 Write the whole file back with `files.write`; keep the `id` of every object you leave alone.

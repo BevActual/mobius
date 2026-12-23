@@ -14,7 +14,7 @@ export const FORMS_WORDS: SidebarWords = {
   about: 'A form is its questions; the answers are kept beside it as a CSV, a row an answer, so they open in Sheets. A form can also send each answer to a sheet or a database table.',
 };
 export const PUBLISH_WORDS: SidebarWords = {
-  app: 'Publish', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
+  app: 'Page layout', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
   about: 'Publications are kept as JSON files in your workspace: the pages, the frames on them and the words as Markdown, so Mobius can read and change them too.',
 };
 export const NOTEBOOK_WORDS: SidebarWords = {

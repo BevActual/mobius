@@ -177,7 +177,8 @@ export interface CalendarBridge {
     remove(calendar: string, id: string, occurrence?: string, scope?: RepeatScope): Promise<{ calendar: string; removed: string } | NotesFailure>;
     sources(): Promise<CalendarSource[] | NotesFailure>;
     suggestions(): Promise<CalendarSuggestion[] | NotesFailure>;
-    accept(id: string): Promise<CalendarEvent | NotesFailure>;
+    /** Adds a suggestion, with what the person changed in it first. */
+    accept(id: string, edited?: Pick<CalendarDraft, 'title' | 'start' | 'end' | 'location' | 'notes'>): Promise<CalendarEvent | NotesFailure>;
     decline(id: string): Promise<{ declined: string } | NotesFailure>;
     accounts(): Promise<CalendarAccount[] | NotesFailure>;
     subscribe(name: string, link: string): Promise<{ id: string; name: string } | NotesFailure>;

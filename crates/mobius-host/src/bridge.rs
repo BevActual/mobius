@@ -660,13 +660,13 @@ pub struct Bridge {
     slides: mobius_workspace::notes::Notes,
     designs: mobius_workspace::notes::Notes,
     boards: mobius_workspace::notes::Notes,
-    /// Publish's publications: JSON files of pages and frames in `publish/<folder>/<name>.json`, pictures beside them.
+    /// Page layout's publications: JSON files of pages and frames in `publish/<folder>/<name>.json`, pictures beside them.
     publish: mobius_workspace::notes::Notes,
     /// Motion's compositions: JSON files of layers and keyframes in `motion/<folder>/<name>.json`, pictures beside them.
     motion: mobius_workspace::notes::Notes,
     /// Model's parts: JSON files of shapes in `cad/<folder>/<name>.json` (cad.rs builds them with Manifold), exports beside them.
     cad: mobius_workspace::notes::Notes,
-    /// Scene's 3D scenes: JSON files of objects, lights and cameras in `scene/<folder>/<name>.json`, pictures beside them.
+    /// 3D's 3D scenes: JSON files of objects, lights and cameras in `scene/<folder>/<name>.json`, pictures beside them.
     scene: mobius_workspace::notes::Notes,
     /// Rooms' homes: JSON files of walls, doors, windows and room names in `rooms/<folder>/<home>.json`, exports beside them.
     rooms: mobius_workspace::notes::Notes,
@@ -1171,7 +1171,7 @@ impl Bridge {
         // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
         let gathered = bridge.notes.gather_loose().len();
         if gathered > 0 {
-            eprintln!("[notes] {gathered} pages beside the notebooks moved into Notes");
+            eprintln!("[notes] {gathered} {} beside the notebooks moved into Notes", if gathered == 1 { "page" } else { "pages" });
         }
         bridge.watch_code();
         // The first checkpoint of a session is slow (every file is looked at); done now, while the window loads, the
@@ -1797,7 +1797,7 @@ impl Bridge {
                 Some(text) => {
                     let path = args.get(1).and_then(Value::as_str);
                     let load = |file: &str| path.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
-                    mobius_workspace::cad::build_with(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
+                    mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
                 None => cad_failed("a part is needed"),
             }),

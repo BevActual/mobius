@@ -379,12 +379,12 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   fs.writeFileSync(ideas, JSON.stringify({ version: 1, items: [sticky('s1', 'Walkable', 0), sticky('s2', 'Under $6k', 220)] }));
   fs.writeFileSync(venues, JSON.stringify({ version: 1, items: [sticky('v1', 'Casa Amora', 0), sticky('v2', 'Quinta', 220)] }));
   const ids = (file: string) => (JSON.parse(fs.readFileSync(file, 'utf8')) as { items: { id: string }[] }).items.map((i) => i.id);
-  const board = () => shell().getByRole('application', { name: 'Board' });
+  const board = () => shell().getByRole('application', { name: 'Whiteboard' });
   model = await startModel([]);
   await start();
 
   // A sticky deleted on Ideas, then Venues and a note shown, then back by Ideas's tab: Ctrl+Z still brings it back.
-  await go('Board');
+  await go('Whiteboard');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   await board().getByLabel('Sticky: Under $6k').click();
   await shell().keyboard.press('Delete');
@@ -394,15 +394,15 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await go('Notes');
   await shell().getByRole('button', { name: /^Garden/ }).first().click();
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
-  await go('Board');
-  await openNow('Board', 'Ideas');
+  await go('Whiteboard');
+  await openNow('Whiteboard', 'Ideas');
   await board().getByLabel('Sticky: Walkable').click();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
 
   // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else (another window, Mobius):
   // opened again, Ctrl+Z takes back only the delete made here, and the other change stays.
-  await openNow('Board', 'Venues');
+  await openNow('Whiteboard', 'Venues');
   await board().getByLabel('Sticky: Quinta').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => ids(venues)).toEqual(['v1']);
@@ -503,7 +503,8 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   // And in Sheets: the cell chosen and how far down the sheet was.
   await go('Sheets');
   const grid = shell().getByRole('grid').first();
-  await expect(grid).toContainText('Row 150');
+  await expect(grid).toHaveAttribute('aria-rowcount', '171'); // a long sheet draws only the rows in view
+  await expect(grid).toContainText('Row 1');
   await grid.evaluate((el) => el.scrollTo({ top: 1200 }));
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(1200);
   await grid.getByRole('gridcell', { name: 'A61', exact: true }).click();
@@ -511,7 +512,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await work().getByRole('tab', { name: 'Journal' }).click();
   await expect(note).toContainText('Entry 80');
   await work().getByRole('tab', { name: /^Sheets/ }).click();
-  await expect(grid).toContainText('Row 150');
+  await expect(grid).toContainText('Row 60');
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
   await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
 });

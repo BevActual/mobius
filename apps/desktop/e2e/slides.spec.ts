@@ -519,6 +519,24 @@ test('a video is put on a slide from a file, kept beside the deck, set to start 
   expect(pptx).toMatch(/ppt\/media\/media\d+\.mp4/);
 });
 
+test('a PowerPoint slide with a cropped picture and a group opens as it was, and goes back so', async () => {
+  await start();
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open a PowerPoint file…');
+  await (await chooser).setFiles(path.resolve(import.meta.dirname, 'fixtures', 'hall-group.pptx'));
+  const box = page().locator('.slides-canvas .slide-box[data-kind="picture"]');
+  await expect(box).toBeVisible();
+  await expect(page().locator('.slides-canvas .slide-box').filter({ hasText: 'in a group' })).toBeVisible();
+  // Its left half is cut off: the picture is drawn twice as wide as its box, and begins outside it.
+  await expect.poll(() => box.locator('img').evaluate((img) => { const [i, b] = [img.getBoundingClientRect(), img.closest('.slide-box')!.getBoundingClientRect()]; return [Math.round((i.width / b.width) * 10) / 10, Math.round(((b.left - i.left) / b.width) * 10) / 10]; })).toEqual([2, 1]);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-crop.png') });
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as PowerPoint' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.pptx/ })).toBeVisible({ timeout: 15_000 });
+  const out = path.join(userData, 'workspace', 'Exports');
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(out, fs.readdirSync(out)[0]!), path.join(process.env.MOBIUS_SCREENS, 'group.pptx'));
+});
+
 test('a film this window has no decoder for plays in the computer’s own player from Play', async () => {
   const opened = path.join(userData, 'opened.txt');
   const clip = fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'clip.mp4'));

@@ -173,7 +173,7 @@ export async function showMobius(shell: Page): Promise<void> {
   if (!(await ask.isVisible())) return;
   await ask.click();
   // What its last row says depends on the turn it shows.
-  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking)$/ }).click();
+  await shell.locator('.ask-box').getByRole('button', { name: /^(Open the side panel|See what it needs|Keep talking|Open in chat|Choose an AI)$/ }).click();
 }
 
 export interface ViewInfo { id: string; visible: boolean; bounds: { x: number; y: number; width: number; height: number }; url: string }
@@ -542,8 +542,23 @@ export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
 };
 
+/** Lets go of the launcher's hidden window, as happens when it has gone unused for a while. */
+export const letLauncherGo = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['launcherUnused']);
+};
+
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */
 export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visible: boolean; front: boolean }>> => testHook(app, 'probe', ['windows']);
+
+/** Where the main window's inside begins on the screen, in pixels, as Windows says it. */
+export const windowAt = (app: AppHandle): Promise<{ x: number; y: number }> => testHook(app, 'probe', ['windowAt']);
+
+/** Moves the main window there, to within a few pixels. */
+export const moveWindow = async (app: AppHandle, x: number, y: number): Promise<void> => {
+  await testHook(app, 'probe', ['moveWindow', { x, y }]);
+  // Windows counts the window's unseen edge too, so its inside begins a few pixels further on.
+  await expect.poll(async () => { const at = await windowAt(app); return Math.max(Math.abs(at.x - x), Math.abs(at.y - y)); }).toBeLessThan(20);
+};
 
 /** The quick-entry shortcut: whether it is registered, and pressing it. */
 export const quickEntry = (app: AppHandle): { press(): Promise<void>; active(): Promise<boolean> } => ({

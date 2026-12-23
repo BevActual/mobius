@@ -1,7 +1,7 @@
 /**
  * Rooms (docs/design/new-apps.md): a house or flat drawn as walls on a plan, with doors and windows set into them and
  * the rooms they close round named, measured and floored; the same home seen in 3D, saved as a plan, a picture or
- * glTF, or opened in Scene to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
+ * glTF, or opened in 3D to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
  */
 import { APP_SETTING_EVENT } from './settings/app-settings';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -561,7 +561,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     { label: 'Save the plan (SVG)', run: savePlan },
     { label: 'Save a picture', run: savePicture },
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
-    { label: 'Open in Scene', disabled: !window.mobius.scene, run: () => void openInScene() },
+    { label: 'Open in 3D', disabled: !window.mobius.scene, run: () => void openInScene() },
   ];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
@@ -621,7 +621,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
         <button type="button" className="strip-btn bar-text-btn" title="The plan at 1:50, with rooms, areas and wall lengths" onClick={savePlan}>Plan (SVG)</button>
         <button type="button" className="strip-btn bar-text-btn" title="A picture of the home in 3D" onClick={savePicture}>Picture</button>
         <button type="button" className="strip-btn bar-text-btn" title="The home in 3D as a glTF file, for Blender, SketchUp and others" onClick={saveGltf}>glTF</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Make a Scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in Scene</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Make a 3D scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in 3D</button>
       </ToolbarControls>
       <AppMenu label="Rooms" entries={menu} />
       </>}
@@ -900,7 +900,7 @@ function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel }: {
           {rooms.map((r, i) => <div key={i}><dt>{r.label?.name ?? 'Room'}</dt><dd>{areaWords(r.area)}</dd></div>)}
         </dl>
       )}
-      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. Share saves a plan, a picture or glTF, or opens the home in Scene.</p>
+      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. Share saves a plan, a picture or glTF, or opens the home in 3D.</p>
     </div>
   );
 }

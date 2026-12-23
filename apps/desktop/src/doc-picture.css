@@ -1,0 +1,47 @@
+/* Pictures in a document (doc-picture.ts): their width, crop and place, the grips that size them, and cropping. */
+.doc-editor .doc-page .doc-picture { position: relative; }
+.doc-editor .doc-page .doc-picture-frame { position: relative; width: fit-content; max-width: 100%; }
+.doc-editor .doc-page .doc-picture[data-sized] .doc-picture-clip { position: absolute; inset: 0; overflow: clip; border-radius: var(--radius-panel); }
+.doc-editor .doc-page .doc-picture[data-sized] img { max-height: none; border-radius: 0; }
+.doc-editor .doc-page .doc-picture[data-place="center"] .doc-picture-frame { margin-inline: auto; }
+.doc-editor .doc-page .doc-picture[data-place="right"] .doc-picture-frame { margin-left: auto; }
+.doc-editor .doc-page .doc-picture[data-place^="beside"] { max-width: 100%; margin-block: var(--sp-1) var(--sp-3); }
+.doc-editor .doc-page .doc-picture[data-place^="beside"][data-sized] .doc-picture-frame { width: 100%; }
+.doc-editor .doc-page .doc-picture[data-place="beside left"] { float: left; margin-right: var(--sp-5); }
+.doc-editor .doc-page .doc-picture[data-place="beside right"] { float: right; margin-left: var(--sp-5); }
+/* A title, a table, a line across or a new page starts under a picture, not beside it. */
+.doc-editor .doc-page > :is(h1, .tableWrapper, hr, .doc-page-break) { clear: both; }
+.doc-editor .doc-page::after { content: ''; display: block; clear: both; }
+
+/* Chosen: a line round the part that shows, and a grip at each corner. */
+.doc-editor .doc-page .doc-picture.ProseMirror-selectednode img { outline: none; }
+.doc-editor .doc-page .doc-picture.ProseMirror-selectednode .doc-picture-frame { box-shadow: 0 0 0 2px var(--ink); }
+.doc-editor .doc-page .doc-picture.ProseMirror-selectednode :is(.doc-picture-clip, img) { border-radius: 0; }
+.doc-picture-grips { display: none; position: absolute; inset: 0; pointer-events: none; }
+.doc-page[contenteditable="true"] .doc-picture.ProseMirror-selectednode .doc-picture-grips { display: block; }
+.doc-picture-keep { position: absolute; inset: 0; }
+.doc-picture-grips span { position: absolute; width: 20px; height: 20px; translate: -50% -50%; touch-action: none; pointer-events: auto; }
+.doc-picture-grips span::after { content: ''; position: absolute; inset: 5px; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); }
+.doc-picture-grips :is([data-grip="nw"], [data-grip="w"], [data-grip="sw"]) { left: 0; }
+.doc-picture-grips :is([data-grip="n"], [data-grip="s"]) { left: 50%; }
+.doc-picture-grips :is([data-grip="ne"], [data-grip="e"], [data-grip="se"]) { left: 100%; }
+.doc-picture-grips :is([data-grip="nw"], [data-grip="n"], [data-grip="ne"]) { top: 0; }
+.doc-picture-grips :is([data-grip="w"], [data-grip="e"]) { top: 50%; }
+.doc-picture-grips :is([data-grip="sw"], [data-grip="s"], [data-grip="se"]) { top: 100%; }
+.doc-picture-grips :is([data-grip="nw"], [data-grip="se"]) { cursor: nwse-resize; }
+.doc-picture-grips :is([data-grip="ne"], [data-grip="sw"]) { cursor: nesw-resize; }
+.doc-picture-grips :is([data-grip="n"], [data-grip="s"]) { cursor: ns-resize; }
+.doc-picture-grips :is([data-grip="w"], [data-grip="e"]) { cursor: ew-resize; }
+
+/* While it is dragged, how wide it is of the page. */
+.doc-picture[data-size]::after { content: attr(data-size); position: absolute; left: var(--sp-2); top: var(--sp-2); padding: 2px var(--sp-2); border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
+/* Cropping: all of the picture, faint where it is cut away, and the part kept in its frame. */
+.doc-editor .doc-page .doc-picture[data-cropping].ProseMirror-selectednode .doc-picture-frame { box-shadow: none; }
+.doc-picture[data-cropping] .doc-picture-grips { overflow: clip; overflow-clip-margin: 12px; }
+.doc-picture[data-cropping] .doc-picture-keep { pointer-events: auto; cursor: move; touch-action: none; outline: 1.5px solid var(--paper); box-shadow: 0 0 0 3px var(--ink), 0 0 0 9999px color-mix(in srgb, var(--paper) 62%, transparent); }
+.doc-picture[data-cropping] .doc-picture-grips span::after { border-radius: 2px; }
+.doc-picture[data-cropping] .doc-picture-grips span:focus-visible { outline: none; }
+.doc-picture[data-cropping] .doc-picture-grips span:focus-visible::after { background: var(--ink); outline: 2px solid var(--ink); outline-offset: 1px; }
+@media (forced-colors: active) { .doc-picture[data-cropping] .doc-picture-keep { outline: 3px solid Highlight; } }
+@media print { .doc-picture-grips, .doc-picture[data-size]::after { display: none !important; } .doc-editor .doc-page .doc-picture.ProseMirror-selectednode .doc-picture-frame { box-shadow: none; } }

@@ -4,7 +4,7 @@ import { boundsOf, freshItemId, isBoxed, thinPoints, type Board, type BoardColor
  * A sketch on the board turned into what it was meant to be: hold the pen still at the end of a stroke and a rough box,
  * oval or diamond becomes the real one, a loop around some notes a section that holds them, and a line from one thing to
  * another an arrow that stays joined to both. Worked out here, at once, with no model. Kept apart from the screen so it
- * can be tested. (Canvas has its own, paint-quickshape.ts, for brush strokes.)
+ * can be tested. (Paint has its own, paint-quickshape.ts, for brush strokes.)
  */
 export type Sketch =
   | { kind: 'shape'; shape: 'rect' | 'ellipse' | 'diamond'; box: Rect }

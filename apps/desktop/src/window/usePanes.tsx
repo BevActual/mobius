@@ -162,7 +162,6 @@ export function usePanes(w: WithAppData) {
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';
-  const inPdf = app === 'pdf';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';

@@ -11,7 +11,7 @@ import { Menu, PointMenu, SidebarSearch, type MenuEntry } from './ui';
 
 const PLUS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>;
 
-export function CadShapes({ shapes, at, selected, search, add, does, tells, menuFor, onSelect, onRoll, onHide, onMove, children }: {
+export function CadShapes({ shapes, at, selected, search, add, does, tells, menuFor, onSelect, onRoll, onHide, onMove, tree, children }: {
   shapes: readonly Shape[];
   /** How many are built: the marker sits after that many (all of them when it equals the count). */
   at: number;
@@ -26,6 +26,8 @@ export function CadShapes({ shapes, at, selected, search, add, does, tells, menu
   onRoll: (at: number) => void;
   onHide: (id: string) => void;
   onMove: (id: string, to: number) => void;
+  /** An assembly's components, in place of the one list, given what is searched for. */
+  tree?: (asked: string) => ReactNode;
   children?: ReactNode;
 }) {
   const [query, setQuery] = useState('');
@@ -86,7 +88,7 @@ export function CadShapes({ shapes, at, selected, search, add, does, tells, menu
     <nav className="cad-shapes" aria-label="In this part">
       <div className="side-new"><Menu label="Add a shape" entries={add} trigger={<button type="button" className="side-new-row">{PLUS}<span>Add a shape</span></button>} /></div>
       {search && <SidebarSearch label="Find a shape" placeholder="Find a shape" value={query} onChange={setQuery} />}
-      {n > 0 && (
+      {tree ? tree(asked) : n > 0 && (
         <section>
           <div className="cad-shapes-head"><h3>In order</h3>{at < n && <button type="button" className="cad-build-all" title="Build every shape again" onClick={() => roll(n)}>Build all</button>}</div>
           <ol ref={list} aria-label="Shapes">

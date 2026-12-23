@@ -64,3 +64,57 @@ export function undoGroup(lines: readonly DiffLine[], group: number): string {
     .map((line) => line.text)
     .join('\n');
 }
+
+/**
+ * The changes again after the person typed in the page: `lines` is what Mobius changed as it stood, `now` the page's
+ * text since. What they typed inside a change is theirs to keep or discard with it; what they typed anywhere else is
+ * taken as if it had always been there, so it is never drawn as Mobius's and Discard never takes it away.
+ */
+export function carryEdits(lines: readonly DiffLine[], now: string): DiffLine[] {
+  // Where each line of the page before the typing is in `lines`; the words Mobius took out are in between.
+  const shown = lines.flatMap((l, i) => (l.kind === 'removed' ? [] : [i]));
+  const before = shown.map((i) => lines[i]!.text);
+  const after = now.split(/\r?\n/);
+  // Only what differs is compared: a key pressed touches one line of a long page.
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+  if (head === before.length && head === after.length) return [...lines];
+  const typed = diffBody(before.slice(head, before.length - tail), after.slice(head, after.length - tail));
+
+  const out: DiffLine[] = [];
+  let at = 0; // the next of `lines` to put out
+  const upTo = (end: number) => { while (at < end) out.push(lines[at++]!); };
+  upTo(head < shown.length ? shown[head]! : lines.length);
+  let line = head; // the next line of the page before the typing
+  for (let i = 0; i < typed.length;) {
+    if (typed[i]!.kind === 'same') { upTo(shown[line]! + 1); line++; i++; continue; }
+    const gone: number[] = [];
+    const put: string[] = [];
+    for (; i < typed.length && typed[i]!.kind !== 'same'; i++) if (typed[i]!.kind === 'removed') gone.push(shown[line++]!); else put.push(typed[i]!.text);
+    // Between two lines of one change with nothing taken away, it is inside that change too.
+    const last = at - 1;
+    const next = gone.length ? gone[0]! : shown[line] ?? lines.length;
+    const inside = gone.some((g) => lines[g]!.kind === 'added') || (gone.length === 0 && lines[last]?.kind === 'added' && lines[next]?.kind === 'added' && lines.slice(last, next).every((l) => l.kind !== 'same'));
+    if (gone.length === 0) { out.push(...put.map((text) => ({ kind: inside ? 'added' as const : 'same' as const, text }))); continue; }
+    upTo(gone[0]!);
+    // The lines of the page they replaced: Mobius's own go, the person's are taken out by them, or with the change.
+    const end = gone[gone.length - 1]! + 1;
+    for (; at < end; at++) if (lines[at]!.kind === 'removed' || (inside && lines[at]!.kind === 'same')) out.push({ kind: 'removed', text: lines[at]!.text });
+    out.push(...put.map((text) => ({ kind: inside ? 'added' as const : 'same' as const, text })));
+  }
+  upTo(lines.length);
+  // A change typed back to the words it replaced is no change.
+  const groups = changeGroups(out);
+  const settled = new Set<number>();
+  for (const g of new Set(groups)) {
+    if (g === null) continue;
+    const words = (kind: DiffLine['kind']) => out.filter((l, i) => groups[i] === g && l.kind === kind).map((l) => l.text).join('\n');
+    if (out.some((l, i) => groups[i] === g && l.kind === 'removed') && words('removed') === words('added')) settled.add(g);
+  }
+  return settled.size === 0 ? out : out.flatMap((l, i) => (groups[i] !== null && settled.has(groups[i]!) ? (l.kind === 'removed' ? [] : [{ kind: 'same' as const, text: l.text }]) : [l]));
+}
+
+/** The page before Mobius's change, as a comparison says it was. */
+export const beforeOf = (lines: readonly DiffLine[]): string => lines.filter((l) => l.kind !== 'added').map((l) => l.text).join('\n');

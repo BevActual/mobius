@@ -186,6 +186,20 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await expect(page()).toContainText('We need a few days away, together, to plan next year.');
 });
 
+test('a table row Mobius filled in is marked in its table, with no empty row struck out', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Rota.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Rota.md'), '# Rota\n\n| Day | Who |\n| --- | --- |\n| Monday | Dana |\n|  |  |\n');
+  await start([callsTool('files-edit', { path: 'docs/Work/Rota.md', old: '|  |  |', new: '| Tuesday | Sam |' }), says(['Filled it in.'])]);
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Rota', exact: true }).click();
+  await expect(page()).toContainText('Monday');
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Sam has Tuesday');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(page().locator('.doc-change-new')).toContainText('Tuesday');
+  await expect(page().locator('.doc-change-old')).toHaveCount(0);
+  await expect(page().locator('.doc-change').getByRole('button', { name: 'Edit this change' })).toBeVisible();
+});
+
 test('a change Mobius makes to the open document is marked as it lands, and its Keep comes when the turn ends', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
@@ -809,6 +823,37 @@ test("words take a font, a size and a color from the toolbar, kept in the file a
   await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
 });
 
+for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as const) { // Docs counts the title's word too
+  test(`choosing words in ${app} keeps every step when the page is drawn again in between`, async () => {
+    fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
+    model = await startModel([]);
+    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+    await shell().getByRole('button', { name: 'Steps', exact: true }).first().click();
+    const text = shell().locator('.ProseMirror[contenteditable="true"]').first();
+    await text.getByText('We go.').click();
+    await shell().keyboard.press('End');
+    await expect(text).toContainText(`${words - 1} words`);
+    // The browser tells of a new selection a moment after making it, on a busy computer a long moment: held back here
+    // until the count of what was typed has come in and the page was drawn again.
+    await shell().evaluate(() => {
+      const hold = (e: Event) => e.stopImmediatePropagation();
+      window.addEventListener('selectionchange', hold, true);
+      (window as unknown as { letGo: () => void }).letGo = () => window.removeEventListener('selectionchange', hold, true);
+    });
+    await shell().keyboard.type(' arrive');
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect(text).toContainText(`${words} words`);
+    await shell().evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect.poll(() => shell().evaluate(() => window.getSelection()?.toString())).toBe('ve');
+  });
+}
+
 test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
   for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
@@ -1061,6 +1106,70 @@ test('a drawing (SVG) shows when its document is opened, and goes to Word as a p
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx')).toString('latin1')).toContain('word/media/image1.png');
 });
 
+/** A picture 400 by 200: blue at the left half, orange at the right. */
+const TWO_HALVES = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="200" height="200" fill="#3a7bd5"/><rect x="200" width="200" height="200" fill="#f0a13a"/></svg>';
+const MEETING = Array.from({ length: 12 }, (_, i) => `The team meets on day ${i + 1} to look at the sled and to plan the next run on the track.`).join(' ');
+
+test('a picture is cropped, sized and put beside the words, kept in the file, and goes to Word that way', async () => {
+  fs.mkdirSync(file('Work/Offsite brief files'), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief files/halves.svg'), TWO_HALVES);
+  fs.writeFileSync(file('Work/Offsite brief.md'), `# Offsite brief\n\n![Two halves](Offsite%20brief%20files/halves.svg)\n\n${MEETING}\n`);
+  const kept = () => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8');
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: /^Offsite brief/ }).click();
+  const picture = page().getByRole('img', { name: 'Two halves' });
+  await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(400);
+  // A double-click opens the crop: the whole picture, with a grip on every side. The left half is dragged away.
+  await picture.dblclick();
+  const tools = shell().getByRole('toolbar', { name: 'Picture' });
+  await expect(tools.getByRole('button', { name: 'Done' })).toBeVisible();
+  const left = page().getByRole('slider', { name: 'Crop from the left side' });
+  const grip = (await left.boundingBox())!, whole = (await picture.boundingBox())!;
+  await shell().mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(whole.x + whole.width / 2, grip.y + 4, { steps: 5 });
+  await shell().mouse.up();
+  await expect(left).toHaveAttribute('aria-valuenow', '50');
+  // The sides are moved with the arrows too.
+  await page().getByRole('slider', { name: 'Crop from the top' }).focus();
+  await shell().keyboard.press('Shift+ArrowDown');
+  await shell().keyboard.press('Shift+ArrowDown');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-picture-crop.png') });
+  await shell().keyboard.press('Enter');
+  await expect(page().getByRole('slider')).toHaveCount(0);
+  await expect.poll(kept).toContain('<!-- picture: crop 50 10 0 0 -->\n![Two halves](Offsite%20brief%20files/halves.svg)');
+  // Only the orange half is on the page now: 200 by 180 of it.
+  const frame = page().locator('.doc-picture-frame');
+  const box = (await frame.boundingBox())!;
+  expect(Math.round((box.width / box.height) * 100)).toBe(Math.round((200 / 180) * 100));
+  // Beside the words, and as wide as its corner is dragged to.
+  await tools.getByRole('button', { name: 'Picture place' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Right, words beside it' }).or(shell().getByRole('menuitem', { name: 'Right, words beside it' })).or(shell().getByRole('menuitemradio', { name: 'Right, words beside it' })).click();
+  await expect.poll(kept).toContain('<!-- picture: width 40; crop 50 10 0 0; beside right -->');
+  const words = (await page().locator('p').first().boundingBox())!, stands = (await frame.boundingBox())!;
+  expect(stands.x).toBeGreaterThan(words.x + words.width / 2);
+  expect(Math.abs(stands.y - words.y)).toBeLessThan(40);
+  await shell().mouse.move(stands.x, stands.y + stands.height);
+  await shell().mouse.down();
+  await shell().mouse.move(stands.x + stands.width / 4, stands.y + stands.height, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(kept).toMatch(/<!-- picture: width (29|30|31)[.\d]*; crop 50 10 0 0; beside right -->/);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-picture-beside.png') });
+  // Each is a step to undo.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(kept).toContain('width 40; crop 50 10 0 0; beside right');
+  // Esc puts back the crop it had.
+  await frame.dblclick();
+  await tools.getByRole('button', { name: 'Whole picture' }).click();
+  await expect.poll(kept).toContain('<!-- picture: width 40; beside right -->');
+  await shell().keyboard.press('Escape');
+  await expect.poll(kept).toContain('width 40; crop 50 10 0 0; beside right');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'), path.join(process.env.MOBIUS_SCREENS, 'docs-picture.docx'));
+});
+
 test('a document slides back through time in its own page: what changed is marked, and going back can be undone', async () => {
   const was = '# Offsite plan\n\nWe meet on Friday.\n';
   const then = '# Offsite plan\n\nWe meet on Friday at noon.\n\nBring a coat.\n';
@@ -1113,4 +1222,19 @@ test('a document slides back through time in its own page: what changed is marke
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+
+  // Ctrl+Z does the same, exactly, straight after going back; Ctrl+Y goes back again.
+  await expect(slider).toHaveCount(0);
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(page()).toBeFocused();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+  await shell().keyboard.press('Control+z');
+  await expect(page()).toContainText('Lunch is paid for.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+  await expect(shell().getByRole('status').filter({ hasText: 'Restored the version from' })).toHaveCount(0);
+  await shell().keyboard.press('Control+y');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
 });

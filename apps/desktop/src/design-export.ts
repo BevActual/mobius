@@ -389,8 +389,6 @@ export function frameImage(doc: DesignDoc, frame: DesignFrame, scale: number, fo
   }
   return canvas.toDataURL(`image/${format}`, format === 'png' ? undefined : 0.92).replace(/^data:image\/[a-z]+;base64,/, '');
 }
-/** The frame as a PNG (base64, without the data: prefix). */
-export const framePng = (doc: DesignDoc, frame: DesignFrame, scale: number, font: string, pictures: Pictures = new Map()): string => frameImage(doc, frame, scale, font, pictures);
 
 /**
  * Saves a frame as a PNG into Photo's "Design exports" album (made the first time), and says where it went. The

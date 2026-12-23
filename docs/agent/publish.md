@@ -1,4 +1,4 @@
-# Publish: a publication's file
+# Page layout: a publication's file
 
 A publication is `publish/<folder>/<name>.json`: pages of frames, sizes in millimetres, and its words as Markdown
 stories. Pictures sit in a `<name> files` folder beside it.

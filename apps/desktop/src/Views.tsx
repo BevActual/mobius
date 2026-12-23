@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { BAR_ICONS, OneBarTools, useOneBar, type BarTool, type MenuEntry, UndoToast } from './ui';
 import { EmptyState } from './EmptyState';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { APP_ICONS } from './Rail';
 import type { NotesState } from './useNotes';
@@ -16,11 +16,6 @@ import {
 import './views.css';
 
 export const VIEWS_WORDS: SidebarWords = { app: 'Dashboards', group: 'folder', groups: 'Folders', item: 'dashboard', items: 'dashboards', about: 'Dashboards are live tiles from your other apps, kept as JSON files in your workspace, so Mobius can make and change them too.', defaultGroup: 'Dashboards' };
-
-export function ViewsSidebar(props: { views: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
-  const { views, ...rest } = props;
-  return <NotesSidebar notes={views} words={VIEWS_WORDS} {...rest} />;
-}
 
 /** A new view in the open view's folder, or the first, or a folder made for it. */
 export const newView = (views: NotesState) => newItemIn(views, views.page?.path.split('/')[0], VIEWS_WORDS.defaultGroup);

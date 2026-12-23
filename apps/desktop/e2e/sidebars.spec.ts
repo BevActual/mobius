@@ -192,7 +192,7 @@ test('the Mobius panel starts closed, and Ask opens it beside the work', async (
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await expect(shell().locator('.dock.right > .chat')).toHaveCount(0);
   await ask.click();
-  await shell().getByRole('button', { name: 'Open the side panel' }).click();
+  await shell().locator('.ask-box').getByRole('button', { name: 'Choose an AI' }).click();
   // These tests set up no model, so the panel opens on the model choice rather than the message box.
   await expect(shell().locator('.dock.right > .chat')).toBeVisible();
   await expect(shell().getByRole('button', { name: 'Close Mobius', exact: true })).toHaveAttribute('aria-pressed', 'true');

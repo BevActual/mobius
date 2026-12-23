@@ -150,7 +150,7 @@ td.money-num[data-in] { color: var(--success); }
 .money-year-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }
 .money-year-table td { padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }
 .money-year-table th:nth-child(n+3), .money-year-table td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
-.money-group h3 .ui-btn, .money-group h3 button { margin-left: var(--sp-2); font-weight: 400; }
+.money-group h3 button { margin-left: var(--sp-2); font-weight: 400; }
 .money-tax summary { display: grid; grid-template-columns: 1fr auto 110px; gap: var(--sp-2); padding: 4px 0; cursor: pointer; font-size: var(--fs-sm); }
 .money-tax-total { text-align: right; font-variant-numeric: tabular-nums; }
 .money-tax ul { list-style: none; margin: 0 0 var(--sp-2); padding: 0 0 0 var(--sp-4); }

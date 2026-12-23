@@ -2,7 +2,7 @@
 //! on Excel and an Excel file opens in Sheets. Cells, formulas, sheet names, cell looks, dropdowns, number formats
 //! (Number, Currency, Percentage, Date), column widths, a frozen top row or first column, conditional formatting and
 //! column, line and area charts travel, and comments on cells as Excel's notes; dates come in as 2026-12-06. Anything
-//! else in an Excel file (merged cells, other charts, pivot tables) is left behind on the way in.
+//! else in an Excel file (other charts, pictures, pivot tables) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -11,6 +11,7 @@ use quick_xml::reader::Reader;
 
 use crate::docx::{attr, esc, local, part};
 use crate::formula::{cell_name, parse_cell};
+use crate::xlsx_in::{list_rules, read_table, without_tables, ListRule, Palette, Table};
 
 /// The most an Excel file may be, and the most its unpacked parts may add up to (so a small file cannot unpack huge).
 pub const MAX_XLSX: usize = 50 * 1024 * 1024;
@@ -285,7 +286,7 @@ const CHART_SPAN: (usize, usize) = (8, 16);
 const CHART_NS: &str = "xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
 
 /// A sheet's name as a formula writes it before `!`: in quotes, with a quote in it doubled.
-fn sheet_ref(name: &str) -> String {
+pub(crate) fn sheet_ref(name: &str) -> String {
     format!("'{}'", name.replace('\'', "''"))
 }
 
@@ -415,7 +416,7 @@ fn rules_xml(rules: &[Rule], first: usize) -> (String, Vec<(Option<String>, Opti
 const MAX_RULES: usize = 50;
 
 /// The styles part's differential formats (what conditional formatting colours with): each one's fill and text colour.
-fn dxf_looks(xml: &[u8]) -> Vec<(Option<String>, Option<String>)> {
+fn dxf_looks(xml: &[u8], palette: &Palette) -> Vec<(Option<String>, Option<String>)> {
     let mut out: Vec<(Option<String>, Option<String>)> = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -430,13 +431,13 @@ fn dxf_looks(xml: &[u8]) -> Vec<(Option<String>, Option<String>)> {
                 "font" if in_dxfs => in_font = opened,
                 "fill" if in_dxfs => in_fill = opened,
                 "color" if in_font => {
-                    if let (Some(d), Some(rgb)) = (out.last_mut(), attr(&e, "rgb")) {
+                    if let (Some(d), Some(rgb)) = (out.last_mut(), palette.of(&e)) {
                         d.1 = nearest_tone(&rgb, false);
                     }
                 }
                 // Excel writes a conditional fill as the pattern's background; others use the foreground.
                 "bgColor" | "fgColor" if in_fill => {
-                    if let (Some(d), Some(rgb)) = (out.last_mut(), attr(&e, "rgb")) {
+                    if let (Some(d), Some(rgb)) = (out.last_mut(), palette.of(&e)) {
                         if d.0.is_none() {
                             d.0 = nearest_tone(&rgb, true);
                         }
@@ -460,7 +461,7 @@ fn dxf_looks(xml: &[u8]) -> Vec<(Option<String>, Option<String>)> {
 
 /// A sheet's conditional formatting as Sheets' rules, in Sheets' order (Excel's highest priority number first). Rules
 /// of kinds Sheets has no match for (icon sets, data bars, formulas of their own) are left behind.
-fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rule> {
+fn sheet_rules(xml: &[u8], palette: &Palette, dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rule> {
     let mut out: Vec<(i64, Rule)> = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -471,7 +472,7 @@ fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rul
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
-                "conditionalFormatting" => range = attr(&e, "sqref").and_then(|s| s.split_whitespace().next().map(str::to_uppercase)).unwrap_or_default(),
+                "conditionalFormatting" => range = attr(&e, "sqref").map(|s| s.to_uppercase()).unwrap_or_default(),
                 "cfRule" => {
                     let text = |k: &str| attr(&e, k).unwrap_or_default();
                     now = Some((text("type"), text("operator"), text("text"), attr(&e, "dxfId").and_then(|v| v.parse().ok()), attr(&e, "priority").and_then(|v| v.parse().ok()).unwrap_or(0), Vec::new(), None));
@@ -485,7 +486,7 @@ fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rul
                 _ => {}
             },
             Ok(XmlEvent::Empty(e)) if local(e.name()) == "color" => {
-                if let (Some(n), Some(rgb)) = (now.as_mut(), attr(&e, "rgb")) {
+                if let (Some(n), Some(rgb)) = (now.as_mut(), palette.of(&e)) {
                     n.6 = Some(rgb);
                 }
             }
@@ -503,9 +504,8 @@ fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rul
                 "formula" => in_formula = false,
                 "cfRule" => {
                     let Some((kind, op, text, dxf, priority, formulas, last_colour)) = now.take() else { continue };
-                    if range.is_empty() || !range.chars().all(|c| c.is_ascii_alphanumeric() || c == ':') || out.len() >= MAX_RULES {
-                        continue;
-                    }
+                    // Excel can have one rule on several blocks; Sheets has a rule for each.
+                    let blocks: Vec<&str> = range.split_whitespace().filter(|r| r.chars().all(|c| c.is_ascii_alphanumeric() || c == ':')).collect();
                     let (fill, ink) = dxf.and_then(|i| dxfs.get(i)).cloned().unwrap_or_default();
                     let value = |i: usize| formulas.get(i).and_then(|f| rule_value(f));
                     let (when, v, v2) = match (kind.as_str(), op.as_str()) {
@@ -525,7 +525,11 @@ fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rul
                         continue;
                     }
                     let fill = if when == "scale" { last_colour.as_deref().and_then(|c| nearest_tone(c, false)) } else { fill };
-                    out.push((priority, Rule { range: range.clone(), when: when.to_owned(), value: v, value2: v2, fill, ink }));
+                    for block in blocks {
+                        if out.len() < MAX_RULES {
+                            out.push((priority, Rule { range: block.to_owned(), when: when.to_owned(), value: v.clone(), value2: v2.clone(), fill: fill.clone(), ink: ink.clone() }));
+                        }
+                    }
                 }
                 _ => {}
             },
@@ -629,16 +633,69 @@ const MAX_WIDTHS: usize = 200;
 const MAX_LISTED: usize = 20_000;
 const MAX_LIST_TEXT: usize = 255;
 
+/// The hidden sheet that holds the choices a rule has no room for; it is not a sheet of the workbook when it comes back.
+const LISTS_SHEET: &str = "Mobius lists";
+
+/// Dropdowns' choices kept in cells, a column each.
+struct ListsAside {
+    name: String,
+    lists: Vec<Vec<String>>,
+}
+
+impl ListsAside {
+    fn new(name: String) -> ListsAside {
+        ListsAside { name, lists: Vec::new() }
+    }
+
+    /// Where these choices are, as a rule points at them.
+    fn at(&mut self, choices: &[String]) -> String {
+        let c = self.lists.iter().position(|l| l == choices).unwrap_or_else(|| {
+            self.lists.push(choices.to_vec());
+            self.lists.len() - 1
+        });
+        format!("{}!{}", sheet_ref(&self.name), fixed_range(0, c, choices.len().saturating_sub(1), c))
+    }
+
+    /// The sheet itself, when it holds anything.
+    fn sheet(self) -> Option<(String, String)> {
+        let rows = self.lists.iter().map(Vec::len).max()?;
+        let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        for r in 0..rows {
+            xml.push_str(&format!("<row r=\"{}\">", r + 1));
+            for (c, list) in self.lists.iter().enumerate() {
+                if let Some(said) = list.get(r) {
+                    xml.push_str(&format!("<c r=\"{}\" t=\"inlineStr\"><is><t>{}</t></is></c>", cell_name(r, c), esc(said)));
+                }
+            }
+            xml.push_str("</row>");
+        }
+        xml.push_str("</sheetData></worksheet>");
+        Some((self.name, xml))
+    }
+}
+
+/// A sheet's cells' looks, with a format of its own for each cell that is typed as a date, money or a percentage.
+fn with_typed(sheet: &Sheet) -> Vec<((usize, usize), Look)> {
+    let mut looks = sheet.looks.clone();
+    let have: HashMap<(usize, usize), usize> = looks.iter().enumerate().map(|(i, (at, _))| (*at, i)).collect();
+    for (r, row) in sheet.cells.iter().enumerate() {
+        for (c, typed) in row.iter().enumerate() {
+            let Some((_, shown)) = typed_number(typed) else { continue };
+            match have.get(&(r, c)) {
+                Some(i) => { looks[*i].1.num.get_or_insert_with(|| shown.to_owned()); }
+                None => looks.push(((r, c), Look { num: Some(shown.to_owned()), ..Look::default() })),
+            }
+        }
+    }
+    looks
+}
+
 /// A sheet's dropdowns as Excel's `<dataValidations>`: cells with the same choices in one rule, an inline list
 /// (`"a,b,c"`). Choices with a comma or a quote, or a list longer than Excel's 255 characters, cannot be written inline
-/// and are left out (the cells keep their values).
-fn validations_xml(lists: &[((usize, usize), Vec<String>)]) -> String {
+/// and are set aside in cells the rule points at.
+fn validations_xml(lists: &[((usize, usize), Vec<String>)], aside: &mut ListsAside) -> String {
     let mut groups: Vec<(&Vec<String>, Vec<String>)> = Vec::new();
-    for ((r, c), choices) in lists.iter().take(MAX_LISTED) {
-        let text = choices.join(",");
-        if choices.is_empty() || text.chars().count() > MAX_LIST_TEXT || choices.iter().any(|x| x.contains([',', '"'])) {
-            continue;
-        }
+    for ((r, c), choices) in lists.iter().take(MAX_LISTED).filter(|(_, choices)| !choices.is_empty()) {
         match groups.iter_mut().find(|(c, _)| *c == choices) {
             Some((_, cells)) => cells.push(cell_name(*r, *c)),
             None => groups.push((choices, vec![cell_name(*r, *c)])),
@@ -647,60 +704,71 @@ fn validations_xml(lists: &[((usize, usize), Vec<String>)]) -> String {
     if groups.is_empty() {
         return String::new();
     }
-    let rules: String = groups.iter().map(|(choices, cells)| format!("<dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" sqref=\"{}\"><formula1>{}</formula1></dataValidation>", cells.join(" "), esc(&format!("\"{}\"", choices.join(","))))).collect();
+    let rules: String = groups
+        .iter()
+        .map(|(choices, cells)| {
+            let text = choices.join(",");
+            let inline = text.chars().count() <= MAX_LIST_TEXT && !choices.iter().any(|x| x.contains([',', '"']));
+            let list = if inline { format!("\"{text}\"") } else { aside.at(choices) };
+            format!("<dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" sqref=\"{}\"><formula1>{}</formula1></dataValidation>", cells.join(" "), esc(&list))
+        })
+        .collect();
     format!("<dataValidations count=\"{}\">{rules}</dataValidations>", groups.len())
 }
 
-/// A sheet's list validations with inline lists, each cell with its choices; lists that point at a range are left out.
-fn list_validations(xml: &[u8]) -> Vec<((usize, usize), Vec<String>)> {
+/// A sheet's name and its cells as typed.
+type Cells = (String, Vec<Vec<String>>);
+
+/// Each dropdown cell of `sheet` with its choices: those written in the rule, or those in the cells it points at (a
+/// block, on this sheet or another, or a name for one). A list worked out by a formula is left behind.
+fn list_choices(rules: &[ListRule], sheet: &str, sheets: &[Cells], names: &[DefinedName]) -> Vec<((usize, usize), Vec<String>)> {
     let mut out = Vec::new();
-    let mut reader = Reader::from_reader(xml);
-    let mut buf = Vec::new();
-    let (mut rule, mut in_formula, mut text): (Option<String>, bool, String) = (None, false, String::new());
-    loop {
-        match reader.read_event_into(&mut buf) {
-            Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
-                "dataValidation" => rule = (attr(&e, "type").as_deref() == Some("list")).then(|| attr(&e, "sqref").unwrap_or_default()),
-                "formula1" if rule.is_some() => { in_formula = true; text.clear(); }
-                _ => {}
-            },
-            Ok(XmlEvent::Text(t)) if in_formula => text.push_str(&t.decode().unwrap_or_default()),
-            Ok(XmlEvent::GeneralRef(r)) if in_formula => text.push_str(&entity(&r)),
-            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
-                "formula1" => in_formula = false,
-                "dataValidation" => {
-                    if let Some(sqref) = rule.take() {
-                        let inner = text.trim().strip_prefix('"').and_then(|t| t.strip_suffix('"'));
-                        if let Some(inner) = inner {
-                            let mut choices: Vec<String> = Vec::new();
-                            for c in inner.split(',').map(str::trim).filter(|c| !c.is_empty()) {
-                                if !choices.iter().any(|x| x == c) {
-                                    choices.push(c.to_owned());
-                                }
-                            }
-                            for range in sqref.split_whitespace() {
-                                let (from, to) = range.split_once(':').unwrap_or((range, range));
-                                let (Some((r1, c1)), Some((r2, c2))) = (parse_cell(from), parse_cell(to)) else { continue };
-                                for r in r1.min(r2)..=r1.max(r2) {
-                                    for c in c1.min(c2)..=c1.max(c2) {
-                                        if out.len() >= MAX_LISTED || choices.is_empty() {
-                                            break;
-                                        }
-                                        out.push(((r, c), choices.clone()));
-                                    }
-                                }
-                            }
-                        }
-                    }
+    for rule in rules {
+        let list = rule.list.trim();
+        let said: Vec<String> = match list.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+            Some(inner) => inner.split(',').map(str::to_owned).collect(),
+            None => match names.iter().find(|n| n.name.eq_ignore_ascii_case(list)) {
+                Some(n) => cells_in(sheets, &n.sheet, &n.range),
+                None => {
+                    let named = if list.contains('!') { list.to_owned() } else { format!("{}!{list}", sheet_ref(sheet)) };
+                    defined_reference(&named).map(|(on, range)| cells_in(sheets, &on, &range)).unwrap_or_default()
                 }
-                _ => {}
             },
-            Ok(XmlEvent::Eof) | Err(_) => break,
-            _ => {}
+        };
+        let mut choices: Vec<String> = Vec::new();
+        for c in said.iter().map(|c| c.trim()).filter(|c| !c.is_empty()) {
+            if !choices.iter().any(|x| x == c) {
+                choices.push(c.to_owned());
+            }
         }
-        buf.clear();
+        if choices.is_empty() {
+            continue;
+        }
+        for range in rule.cells.split_whitespace() {
+            let (from, to) = range.split_once(':').unwrap_or((range, range));
+            let (Some((r1, c1)), Some((r2, c2))) = (parse_cell(from), parse_cell(to)) else { continue };
+            for r in r1.min(r2)..=r1.max(r2) {
+                for c in c1.min(c2)..=c1.max(c2) {
+                    if out.len() >= MAX_LISTED {
+                        return out;
+                    }
+                    out.push(((r, c), choices.clone()));
+                }
+            }
+        }
     }
     out
+}
+
+/// The most cells looked through for one dropdown's choices.
+const MAX_LIST_CELLS: usize = 2_000;
+
+/// What is typed in a block of a sheet (cells with formulas are passed over: they are not worked out here).
+fn cells_in(sheets: &[Cells], sheet: &str, range: &str) -> Vec<String> {
+    let (from, to) = range.split_once(':').unwrap_or((range, range));
+    let (Some(from), Some(to), Some((_, rows))) = (parse_cell(from), parse_cell(to), sheets.iter().find(|(n, _)| n.eq_ignore_ascii_case(sheet))) else { return Vec::new() };
+    let block = rows.iter().skip(from.0).take((to.0 + 1).saturating_sub(from.0));
+    block.flat_map(|row| row.iter().skip(from.1).take((to.1 + 1).saturating_sub(from.1))).filter(|c| !c.is_empty() && !c.starts_with('=')).take(MAX_LIST_CELLS).cloned().collect()
 }
 
 /// A cell's look as Sheets keeps it (bold, italic, underline, a fill and a text colour by tone name, alignment).
@@ -722,7 +790,31 @@ pub struct Look {
 
 /// Excel's built-in number format for each of Sheets' (4 is 1,234.50; 7 the region's currency; 10 is 12.50%; 14 a date).
 fn num_fmt_id(num: Option<&str>) -> u32 {
-    match num { Some("number") => 4, Some("currency") => 7, Some("percent") => 10, Some("date") => 14, _ => 0 }
+    match num {
+        Some("number") => 4,
+        Some("currency") => 7,
+        Some("percent") => 10,
+        Some("date") => 14,
+        Some(own) => OWN_FORMATS.iter().position(|(n, _)| *n == own).map_or(0, |i| 164 + i as u32),
+        None => 0,
+    }
+}
+
+/// How a value shows that says so itself where it is typed (see `typed_number`), in Excel's patterns.
+const OWN_FORMATS: [(&str, &str); 7] = [("day", "yyyy\\-mm\\-dd"), ("moment", "yyyy\\-mm\\-dd\\ hh:mm"), ("month first", "m/d/yyyy"), ("day first", "d/m/yyyy"), ("euro", "\"€\"#,##0.00"), ("pound", "\"£\"#,##0.00"), ("yen", "\"¥\"#,##0")];
+
+/// A number typed with its sign (`€1,200.50`, `12%`), for a cell that shows it in a way its column in Sheets does not.
+pub fn typed_as(number: &str, num: &str) -> Option<String> {
+    let n: f64 = number.trim().parse().ok().filter(|n: &f64| n.is_finite())?;
+    if num == "percent" {
+        return Some(format!("{}%", crate::formula::show_number(n * 100.0)));
+    }
+    let sign = match num { "currency" => '$', "euro" => '€', "pound" => '£', "yen" => '¥', _ => return None };
+    let shown = crate::formula::show_number(n.abs());
+    let (whole, part) = shown.split_once('.').unwrap_or((&shown, ""));
+    let grouped: String = whole.chars().enumerate().flat_map(|(i, c)| (i > 0 && (whole.len() - i) % 3 == 0).then_some(',').into_iter().chain([c])).collect();
+    let part = match part.len() { 0 => String::new(), 1 => format!(".{part}0"), _ => format!(".{part}") };
+    Some(format!("{}{sign}{grouped}{part}", if n < 0.0 { "-" } else { "" }))
 }
 
 /// Which of Sheets' number formats an Excel format is: by its built-in id, else by what its pattern holds.
@@ -734,7 +826,10 @@ fn num_kind(id: u32, code: Option<&str>) -> Option<String> {
         (_, Some(code)) => {
             if code.contains('%') {
                 "percent"
-            } else if code.replace("[$-", "[").contains(['$', '€', '£', '¥']) {
+            } else if let Some((_, named)) = [('€', "euro"), ('£', "pound"), ('¥', "yen")].iter().find(|(sign, _)| code.contains(*sign)) {
+                // Money of one country stays that country's; Sheets' own Currency is the region's.
+                named
+            } else if code.replace("[$-", "[").contains('$') {
                 // `[$-409]` alone names a region (dates carry it); `[$€-407]` or a bare sign is money.
                 "currency"
             } else if code.contains("#,##") || code.contains("0.0") {
@@ -761,25 +856,40 @@ fn tone_rgb(name: &str, fill: bool) -> Option<u32> {
     TONES.iter().find(|(n, _)| *n == name).map(|(_, rgb)| if fill { wash(*rgb) } else { *rgb })
 }
 
-/// The Sheets tone nearest an Excel colour (`FFRRGGBB` or `RRGGBB`): a fill is matched against the washes and the
-/// full colours. White fills and black text are Sheets' plain look, so they give none.
+/// The Sheets tone nearest an Excel colour (`FFRRGGBB` or `RRGGBB`): the one of its hue, however light or dark it is, or
+/// a grey. White fills and black text are Sheets' plain look, so they give none; nor does white text, which Excel has
+/// on a dark fill, since Sheets' fills are light.
 fn nearest_tone(argb: &str, fill: bool) -> Option<String> {
     let hex = argb.trim();
-    let hex = if hex.len() == 8 { &hex[2..] } else { hex };
+    let hex = if hex.len() == 8 { hex.get(2..)? } else { hex };
     if hex.len() != 6 {
         return None;
     }
     let rgb = u32::from_str_radix(hex, 16).ok()?;
-    let part = |v: u32, s: u32| i64::from((v >> s) & 0xFF);
-    let dist = |a: u32, b: u32| (0..3).map(|i| (part(a, i * 8) - part(b, i * 8)).pow(2)).sum::<i64>();
-    if (fill && dist(rgb, 0xFF_FFFF) < 300) || (!fill && dist(rgb, 0) < 3000) {
+    let [r, g, b] = [16, 8, 0].map(|s| i64::from((rgb >> s) & 0xFF));
+    let from = |v: i64| (r - v).pow(2) + (g - v).pow(2) + (b - v).pow(2);
+    if from(255) < 300 || (!fill && from(0) < 3000) {
         return None;
     }
-    TONES
-        .iter()
-        .flat_map(|(n, c)| [(*n, *c), (*n, if fill { wash(*c) } else { *c })])
-        .min_by_key(|(_, c)| dist(rgb, *c))
-        .map(|(n, _)| n.to_owned())
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let spread = max - min;
+    // Greys: hardly any colour in it, for how light it is.
+    if spread < 10 || spread * 8 < max.min(255 - min) {
+        return Some(if fill && max < 70 || !fill && max < 60 { "ink" } else { "stone" }.to_owned());
+    }
+    let sixth = |a: i64, c: i64| (a - c) as f64 / spread as f64;
+    let hue = 60.0 * if max == r { sixth(g, b).rem_euclid(6.0) } else if max == g { sixth(b, r) + 2.0 } else { sixth(r, g) + 4.0 };
+    let tone = match hue as u32 {
+        0..=13 | 350.. => "red",
+        14..=38 => "amber",
+        39..=69 => "yellow",
+        70..=160 => "green",
+        161..=194 => "teal",
+        195..=240 => "blue",
+        241..=290 => "violet",
+        _ => "pink",
+    };
+    Some(tone.to_owned())
 }
 
 /// The styles part of a workbook with these looks: one cellXfs entry for each, after the plain one (index 0).
@@ -867,8 +977,10 @@ fn styles_xml(looks: &[Look], dxfs: &[(Option<String>, Option<String>)]) -> Stri
             format!("<border>{}{}{}{}<diagonal/></border>", side("left", 'l'), side("right", 'r'), side("top", 't'), side("bottom", 'b'))
         })
         .collect();
+    let own: Vec<(u32, &str)> = OWN_FORMATS.iter().filter(|(n, _)| looks.iter().any(|l| l.num.as_deref() == Some(*n))).map(|(n, code)| (num_fmt_id(Some(n)), *code)).collect();
+    let num_xml = if own.is_empty() { String::new() } else { format!("<numFmts count=\"{}\">{}</numFmts>", own.len(), own.iter().map(|(id, code)| format!("<numFmt numFmtId=\"{id}\" formatCode=\"{}\"/>", esc(code))).collect::<String>()) };
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"{}\">{border_xml}</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>{dxf_xml}</styleSheet>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">{num_xml}<fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"{}\">{border_xml}</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>{dxf_xml}</styleSheet>",
         fonts.len(),
         fills.len(),
         borders.len(),
@@ -878,7 +990,7 @@ fn styles_xml(looks: &[Look], dxfs: &[(Option<String>, Option<String>)]) -> Stri
 
 /// Each cellXfs entry's look, from an Excel file's styles part: its font (bold, italic, underline, colour), its solid
 /// fill and its horizontal alignment, colours mapped to Sheets' nearest tone. None for an entry that looks plain.
-fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
+fn xf_looks(xml: &[u8], palette: &Palette) -> Vec<Option<Look>> {
     let mut fonts: Vec<Look> = Vec::new();
     let mut fills: Vec<Option<String>> = Vec::new();
     let mut borders: Vec<String> = Vec::new();
@@ -924,13 +1036,13 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                         }
                     }
                     "color" if in_fonts => {
-                        if let (Some(f), Some(rgb)) = (fonts.last_mut(), attr(&e, "rgb")) {
+                        if let (Some(f), Some(rgb)) = (fonts.last_mut(), palette.of(&e)) {
                             f.ink = nearest_tone(&rgb, false);
                         }
                     }
                     "fill" if in_fills => fills.push(None),
                     "fgColor" if in_fills => {
-                        if let (Some(f), Some(rgb)) = (fills.last_mut(), attr(&e, "rgb")) {
+                        if let (Some(f), Some(rgb)) = (fills.last_mut(), palette.of(&e)) {
                             *f = nearest_tone(&rgb, true);
                         }
                     }
@@ -975,6 +1087,61 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
 fn plain_number(text: &str) -> bool {
     let t = text.trim();
     t == text && !t.is_empty() && t.parse::<f64>().is_ok_and(f64::is_finite) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E'))
+}
+
+/// What a cell typed as people type a date, money or a percentage goes to Excel as: the number, and how it shows.
+/// Text like that would neither sort nor add up there. None for anything else, which stays as it is.
+fn typed_number(typed: &str) -> Option<(String, &'static str)> {
+    if let Some(found) = typed_day(typed) {
+        return Some(found);
+    }
+    if typed.trim() != typed || !typed.contains(['$', '€', '£', '¥', '%', ',']) {
+        return None;
+    }
+    let bare = typed.trim_start_matches('-').trim_start_matches(['$', '€', '£', '¥']).trim_end_matches('%');
+    // Commas only where thousands part, so `1,2` or a list of numbers is left alone.
+    let whole = bare.split('.').next().unwrap_or("");
+    let grouped = !bare.contains(',') || whole.split(',').enumerate().all(|(i, g)| g.chars().all(|c| c.is_ascii_digit()) && if i == 0 { (1..=3).contains(&g.len()) } else { g.len() == 3 });
+    if !grouped || bare.is_empty() || !bare.chars().all(|c| c.is_ascii_digit() || matches!(c, ',' | '.')) {
+        return None;
+    }
+    let n = crate::formula::number(typed)?;
+    let shown = if typed.ends_with('%') { "percent" } else if typed.contains('€') { "euro" } else if typed.contains('£') { "pound" } else if typed.contains('¥') { "yen" } else if typed.contains('$') { "currency" } else { "number" };
+    Some((crate::formula::show_number(n), shown))
+}
+
+/// `2026-12-06`, with a time after it or not, `12/6/2026` or `31/12/2026`, as Excel's day count.
+fn typed_day(typed: &str) -> Option<(String, &'static str)> {
+    let digits = |s: &str, most: usize| -> Option<i64> { (!s.is_empty() && s.len() <= most && s.chars().all(|c| c.is_ascii_digit())).then(|| s.parse().ok()).flatten() };
+    let (day, time) = typed.split_once(' ').map_or((typed, None), |(d, t)| (d, Some(t)));
+    let (y, m, d, shown) = if day.contains('-') {
+        let mut p = day.split('-');
+        let (y, m, d) = (p.next()?, p.next()?, p.next()?);
+        if y.len() != 4 || p.next().is_some() { return None; }
+        (digits(y, 4)?, digits(m, 2)?, digits(d, 2)?, if time.is_some() { "moment" } else { "day" })
+    } else {
+        let mut p = day.split('/');
+        let (a, b, y) = (p.next()?, p.next()?, p.next()?);
+        if y.len() != 4 || p.next().is_some() || time.is_some() { return None; }
+        let (a, b, y) = (digits(a, 2)?, digits(b, 2)?, digits(y, 4)?);
+        // Month first, unless it cannot be, as Sheets' own date functions read it.
+        if a > 12 { (y, b, a, "day first") } else { (y, a, b, "month first") }
+    };
+    let serial = crate::formula::date_serial(y, m, d);
+    // Not a day there is (31 February), or one before Excel's calendar, which starts to agree with ours in March 1900.
+    if !(1..=12).contains(&m) || crate::formula::civil_from_serial(serial as i64) != (y, m, d) || serial < 61.0 {
+        return None;
+    }
+    let Some(time) = time else { return Some((format!("{serial:.0}"), shown)) };
+    let (h, min) = time.split_once(':')?;
+    let (h, min) = (digits(h, 2)?, digits(min, 2)?);
+    (h < 24 && min < 60).then(|| (format!("{}", serial + (h * 60 + min) as f64 / 1440.0), shown))
+}
+
+/// A number that must stay as it is written: a code that starts with 0, or more digits than Excel keeps.
+fn code_like(text: &str) -> bool {
+    let digits = text.trim_start_matches(['-', '+']);
+    (digits.len() > 1 && digits.starts_with('0') && digits.as_bytes()[1].is_ascii_digit()) || (digits.len() > 15 && digits.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Function names outside quoted text, each with where it starts, as `(start, name)`.
@@ -1196,8 +1363,11 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
     let mut parts: Vec<(String, String)> = Vec::new();
     // Every look in the workbook once, in first-seen order; a cell's style index is its place here plus one.
     let mut unique: Vec<Look> = Vec::new();
-    for sheet in sheets {
-        for (_, l) in &sheet.looks {
+    // A date or money typed as such shows that way in its cell, unless its column says otherwise.
+    let looks: Vec<Vec<((usize, usize), Look)>> = sheets.iter().map(|sheet| if literal { sheet.looks.clone() } else { with_typed(sheet) }).collect();
+    let mut set_aside = ListsAside::new(excel_name(LISTS_SHEET, &mut taken));
+    for sheet in &looks {
+        for (_, l) in sheet {
             if *l != Look::default() && !unique.contains(l) {
                 unique.push(l.clone());
             }
@@ -1208,8 +1378,8 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
     let mut more_types = String::new();
     let mut has_notes = false;
     for (i, sheet) in sheets.iter().enumerate() {
-        let styled: HashMap<(usize, usize), usize> = sheet.looks.iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
-        let look_rows = sheet.looks.iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
+        let styled: HashMap<(usize, usize), usize> = looks[i].iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
+        let look_rows = looks[i].iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
         let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
         let width = sheet.cells.iter().map(Vec::len).max().unwrap_or(0);
         if width > 0 && !sheet.cells.is_empty() {
@@ -1257,9 +1427,13 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
                     } else {
                         xml.push_str(&format!("<c r=\"{at}\" t=\"str\"><f>{f}</f><v>{}</v></c>", esc(value)));
                     }
-                } else if plain_number(typed) {
+                } else if plain_number(typed) && !code_like(typed) {
                     xml.push_str(&format!("<c r=\"{at}\"><v>{typed}</v></c>"));
+                } else if let Some((n, _)) = (!literal).then(|| typed_number(typed)).flatten() {
+                    xml.push_str(&format!("<c r=\"{at}\"><v>{n}</v></c>"));
                 } else {
+                    // The mark that keeps `=` from being a formula here is not needed there.
+                    let typed = typed.strip_prefix('\'').filter(|t| !literal && t.starts_with('=')).unwrap_or(typed);
                     let keep = if typed.starts_with(' ') || typed.ends_with(' ') { " xml:space=\"preserve\"" } else { "" };
                     xml.push_str(&format!("<c r=\"{at}\" t=\"inlineStr\"><is><t{keep}>{}</t></is></c>", esc(typed)));
                 }
@@ -1273,10 +1447,10 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
         }
         // Merged cells come before conditional formatting, which comes before list validation.
         xml.push_str(&merges_xml(&apart(sheet.merges.iter().copied())));
-        let (rules, looks) = rules_xml(&sheet.rules, dxfs.len());
+        let (rules, colors) = rules_xml(&sheet.rules, dxfs.len());
         xml.push_str(&rules);
-        dxfs.extend(looks);
-        xml.push_str(&validations_xml(&sheet.lists));
+        dxfs.extend(colors);
+        xml.push_str(&validations_xml(&sheet.lists, &mut set_aside));
         // Charts: a drawing part for the sheet, with a chart part for each (numbered through the workbook).
         let mut placed = Vec::new();
         let mut drawing_rels = String::new();
@@ -1313,12 +1487,18 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
         xml.push_str("</worksheet>");
         parts.push((format!("xl/worksheets/sheet{}.xml", i + 1), xml));
     }
+    let mut names = names;
+    let shown = names.len();
+    if let Some((name, xml)) = set_aside.sheet() {
+        names.push(name);
+        parts.push((format!("xl/worksheets/sheet{}.xml", names.len()), xml));
+    }
     let mut workbook = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
     let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
     let mut types = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
     for (i, name) in names.iter().enumerate() {
         let n = i + 1;
-        workbook.push_str(&format!("<sheet name=\"{}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>", esc(name)));
+        workbook.push_str(&format!("<sheet name=\"{}\" sheetId=\"{n}\"{} r:id=\"rId{n}\"/>", esc(name), if i < shown { "" } else { " state=\"hidden\"" }));
         rels.push_str(&format!("<Relationship Id=\"rId{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>"));
         types.push_str(&format!("<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"));
     }
@@ -1447,7 +1627,10 @@ fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
                 "tx" if title_depth == 0 => slot = "tx",
                 "cat" => slot = "cat",
                 "val" => slot = "val",
-                "f" => in_f = true,
+                "f" => {
+                    in_f = true;
+                    match slot { "tx" => names.push(String::new()), "cat" => cats.push(String::new()), "val" => vals.push(String::new()), _ => {} }
+                }
                 "t" if title_depth > 0 => in_t = true,
                 _ => {}
             },
@@ -1459,20 +1642,14 @@ fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
                 "t" => in_t = false,
                 _ => {}
             },
-            Ok(XmlEvent::Text(t)) => {
-                let text = t.decode().map(|c| c.into_owned()).unwrap_or_default();
-                if in_f {
-                    match slot {
-                        "tx" => names.push(text),
-                        "cat" => cats.push(text),
-                        "val" => vals.push(text),
-                        _ => {}
-                    }
-                } else if in_t {
-                    title.push_str(&text);
+            Ok(ref now @ (XmlEvent::Text(_) | XmlEvent::GeneralRef(_))) if in_f || in_t => {
+                // A sheet's name with a `&` in it comes in pieces.
+                let text = match now { XmlEvent::Text(t) => t.decode().map(|c| c.into_owned()).unwrap_or_default(), XmlEvent::GeneralRef(r) => entity(r), _ => String::new() };
+                let into = match (in_f, slot) { (true, "tx") => names.last_mut(), (true, "cat") => cats.last_mut(), (true, "val") => vals.last_mut(), (true, _) => None, _ => Some(&mut title) };
+                if let Some(into) = into {
+                    into.push_str(&text);
                 }
             }
-            Ok(XmlEvent::GeneralRef(r)) if in_t => title.push_str(&entity(&r)),
             Ok(XmlEvent::Eof) | Err(_) => break,
             _ => {}
         }
@@ -1617,7 +1794,7 @@ fn shared_strings(xml: &[u8]) -> Vec<String> {
     out
 }
 
-fn entity(r: &quick_xml::events::BytesRef<'_>) -> String {
+pub(crate) fn entity(r: &quick_xml::events::BytesRef<'_>) -> String {
     match r.resolve_char_ref() {
         Ok(Some(c)) => c.to_string(),
         _ => match r.decode().unwrap_or_default().as_ref() {
@@ -1692,8 +1869,10 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let strings = part(&mut archive, "xl/sharedStrings.xml", &mut budget).map(|x| shared_strings(&x)).unwrap_or_default();
     let style_part = part(&mut archive, "xl/styles.xml", &mut budget).unwrap_or_default();
     let dates = date_styles(&style_part);
-    let xfs = xf_looks(&style_part);
-    let dxfs = dxf_looks(&style_part);
+    let theme = part(&mut archive, "xl/theme/theme1.xml", &mut budget).unwrap_or_default();
+    let palette = Palette::new(&crate::pptx::theme_colours(&theme));
+    let xfs = xf_looks(&style_part, &palette);
+    let dxfs = dxf_looks(&style_part, &palette);
 
     let mut targets: HashMap<String, String> = HashMap::new();
     let mut reader = Reader::from_reader(rels.as_slice());
@@ -1714,7 +1893,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         }
         buf.clear();
     }
-    let mut listed: Vec<(String, String)> = Vec::new();
+    let mut listed: Vec<(String, String, bool)> = Vec::new();
     let mut names: Vec<DefinedName> = Vec::new();
     let mut naming: Option<(String, String)> = None;
     let mut reader = Reader::from_reader(workbook.as_slice());
@@ -1745,7 +1924,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
             Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "sheet" => {
                 if let (Some(name), Some(id)) = (attr(&e, "name"), attr(&e, "r:id")) {
                     if let Some(path) = targets.get(&id) {
-                        listed.push((name, path.clone()));
+                        listed.push((name, path.clone(), attr(&e, "state").is_some_and(|s| s != "visible")));
                     }
                 }
             }
@@ -1760,7 +1939,8 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut cut_short = listed.len() > MAX_SHEETS;
     let mut sheets = Vec::new();
     let mut looks = Vec::new();
-    let mut lists = Vec::new();
+    let mut rules_for_lists = Vec::new();
+    let mut set_aside: Vec<Cells> = Vec::new();
     let mut widths = Vec::new();
     let mut frozen = Vec::new();
     let mut rules = Vec::new();
@@ -1770,21 +1950,43 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut heights = Vec::new();
     let mut protected = Vec::new();
     let mut cells_left = MAX_CELLS;
-    for (name, path) in listed.into_iter().take(MAX_SHEETS) {
+    // Its tables first: a formula on any sheet can name one.
+    let mut tables: Vec<Table> = Vec::new();
+    for (name, path, _) in listed.iter().take(MAX_SHEETS) {
+        for at in part_rels(&mut archive, path, &mut budget).into_values().filter(|t| t.contains("/tables/")) {
+            tables.extend(part(&mut archive, &at, &mut budget).and_then(|x| read_table(&x, name)));
+        }
+    }
+    for (name, path, hidden) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
         let Some(xml) = part(&mut archive, &path, &mut budget) else { continue };
         if !path.contains("worksheets/") {
             continue;
         }
-        let (rows, short, styled) = read_sheet(&xml, &strings, &dates, &mut cells_left);
+        let (mut rows, short, styled) = read_sheet(&xml, &strings, &dates, &mut cells_left);
+        if !tables.is_empty() {
+            for (r, row) in rows.iter_mut().enumerate() {
+                for (c, cell) in row.iter_mut().enumerate().filter(|(_, cell)| cell.starts_with('=')) {
+                    *cell = without_tables(cell, &tables, &name, (r, c));
+                }
+            }
+        }
         cut_short |= short;
+        let mut looked: Vec<((usize, usize), Look)> = styled.into_iter().filter_map(|(at, s)| xfs.get(s).cloned().flatten().map(|l| (at, l))).take(MAX_LOOKS).collect();
+        for t in tables.iter().filter(|t| t.sheet == name) {
+            table_header(t, &palette, &mut looked);
+        }
+        if name == LISTS_SHEET && hidden {
+            set_aside.push((name, rows));
+            continue;
+        }
         sheets.push((name, rows));
-        looks.push(styled.into_iter().filter_map(|(at, s)| xfs.get(s).cloned().flatten().map(|l| (at, l))).take(MAX_LOOKS).collect());
-        lists.push(list_validations(&xml));
+        looks.push(looked);
+        rules_for_lists.push(list_rules(&xml));
         let (w, f) = sheet_view(&xml);
         widths.push(w);
         frozen.push(f);
-        rules.push(sheet_rules(&xml, &dxfs));
+        rules.push(sheet_rules(&xml, &palette, &dxfs));
         merges.push(sheet_merges(&xml));
         heights.push(sheet_heights(&xml));
         protected.push(sheet_protected(&xml));
@@ -1794,7 +1996,30 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
+    let count = sheets.len();
+    sheets.append(&mut set_aside);
+    let lists = rules_for_lists.iter().zip(&sheets).map(|(rules, (name, _))| list_choices(rules, name, &sheets, &names)).collect();
+    sheets.truncate(count);
     Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, protected, names, cut_short })
+}
+
+/// The header row of a table as its style shows it: Excel keeps that with the table, not with the cells. A cell keeps
+/// what it says itself.
+fn table_header(table: &Table, palette: &Palette, looks: &mut Vec<((usize, usize), Look)>) {
+    if table.header == 0 || table.style.is_empty() {
+        return;
+    }
+    let fill = palette.table_header(&table.style).and_then(|c| nearest_tone(&c, true));
+    for c in table.from.1..=table.to.1 {
+        let at = (table.from.0, c);
+        match looks.iter_mut().find(|(have, _)| *have == at) {
+            Some((_, look)) => {
+                look.b = true;
+                look.fill = look.fill.take().or_else(|| fill.clone());
+            }
+            None => looks.push((at, Look { b: true, fill: fill.clone(), ..Look::default() })),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1975,18 +2200,67 @@ mod tests {
     }
 
     #[test]
+    fn dates_money_and_codes_go_to_excel_as_what_they_are() {
+        for (typed, want) in [
+            ("2026-12-06", Some(("46362", "day"))),
+            ("2026-12-06 09:30", Some(("46362.395833333336", "moment"))),
+            ("12/6/2026", Some(("46362", "month first"))),
+            ("31/12/2026", Some(("46387", "day first"))),
+            ("2026-02-31", None),
+            ("2026-12", None),
+            ("$1,200.50", Some(("1200.5", "currency"))),
+            ("-€40", Some(("-40", "euro"))),
+            ("12%", Some(("0.12", "percent"))),
+            ("1,200", Some(("1200", "number"))),
+            ("1,2", None),
+            ("$", None),
+            ("call 555, ask", None),
+        ] {
+            assert_eq!(typed_number(typed), want.map(|(n, f)| (n.to_owned(), f)), "{typed}");
+        }
+        let cells = rows(&[&["When", "Cost", "Code", "Note"], &["2026-12-06", "€40", "01234", "'=not a sum"], &["2026-12-07 09:30", "$5", "4111111111111111", "5"]]);
+        let sheet = Sheet { name: "Trip".into(), cells: cells.clone(), values: cells, looks: vec![((1, 0), Look { b: true, ..Look::default() })], ..Sheet::default() };
+        let back = xlsx_to_sheets(&sheets_to_xlsx(&[sheet], "Trip").unwrap()).unwrap();
+        assert_eq!(back.sheets[0].1, rows(&[&["When", "Cost", "Code", "Note"], &["2026-12-06", "40", "01234", "'=not a sum"], &["2026-12-07 09:30", "5", "4111111111111111", "5"]]));
+        let num = |at: (usize, usize)| back.looks[0].iter().find(|(a, _)| *a == at).and_then(|(_, l)| l.num.clone());
+        assert_eq!((num((1, 1)).as_deref(), num((2, 1)).as_deref()), (Some("euro"), Some("currency")));
+        assert_eq!((typed_as("-1234567.5", "euro").as_deref(), typed_as("0.125", "percent").as_deref(), typed_as("40", "currency").as_deref(), typed_as("40", "number")), (Some("-€1,234,567.50"), Some("12.5%"), Some("$40"), None));
+        assert!(back.looks[0].iter().any(|(at, l)| *at == (1, 0) && l.b));
+    }
+
+    /// A workbook as Excel keeps one, with a table, theme colors, a dropdown and a rule on two blocks (made by
+    /// openpyxl: `trip-table.xlsx` among the desktop app's test files).
+    #[test]
+    fn a_workbook_with_a_table_opens_with_its_sums_colors_and_dropdowns() {
+        let book = xlsx_to_sheets(include_bytes!("../../../apps/desktop/e2e/fixtures/trip-table.xlsx")).unwrap();
+        let (trip, people) = (&book.sheets[0].1, &book.sheets[1].1);
+        assert_eq!((trip[1][3].as_str(), trip[0][7].as_str(), people[0][2].as_str()), ("=B2*C2", "=SUM(D2:D4)", "=SUM('R&D trip'!C2:C4)"));
+        let look = |at: (usize, usize)| book.looks[0].iter().find(|(a, _)| *a == at).map(|(_, l)| (l.b, l.fill.as_deref(), l.ink.as_deref()));
+        // The table's header row, a light orange, white on blue, and dark red words.
+        assert_eq!(look((0, 1)), Some((true, Some("blue"), None)));
+        assert_eq!((look((0, 6)), look((0, 7)), look((1, 6))), (Some((false, Some("amber"), None)), Some((true, Some("blue"), None)), Some((false, None, Some("red")))));
+        assert_eq!(look((2, 1)), None);
+        assert_eq!(book.lists[0].iter().map(|(at, _)| *at).collect::<Vec<_>>(), vec![(1, 4), (2, 4), (3, 4)]);
+        assert_eq!(book.lists[0][0].1, vec!["Ada", "Ben", "Cy, the third"]);
+        assert_eq!(book.rules[0].iter().map(|r| (r.range.as_str(), r.fill.as_deref())).collect::<Vec<_>>(), vec![("B2:B4", Some("red")), ("D2:D4", Some("red"))]);
+        assert_eq!(book.charts[0].iter().map(|c| (c.range.as_str(), c.title.as_deref())).collect::<Vec<_>>(), vec![("A1:B4", Some("Costs & more"))]);
+    }
+
+    #[test]
     fn dropdowns_go_to_excel_as_list_validation_and_back() {
         let cells = vec![vec!["Status".to_owned()], vec!["Booked".to_owned()], vec![String::new()]];
         let yes = vec!["Booked".to_owned(), "Waiting".to_owned()];
         let odd = vec!["A, B".to_owned()];
-        let sheet = Sheet { name: "Plan".into(), cells: cells.clone(), values: cells, looks: Vec::new(), lists: vec![((1, 0), yes.clone()), ((2, 0), yes.clone()), ((1, 1), odd)], ..Sheet::default() };
+        let sheet = Sheet { name: "Plan".into(), cells: cells.clone(), values: cells, looks: Vec::new(), lists: vec![((1, 0), yes.clone()), ((2, 0), yes.clone()), ((1, 1), odd.clone())], ..Sheet::default() };
         let bytes = sheets_to_xlsx(&[sheet], "Plan").unwrap();
         let back = xlsx_to_sheets(&bytes).unwrap();
-        // One rule for the two cells with the same choices; the choice with a comma cannot go inline, so it is left out.
-        assert_eq!(back.lists[0], vec![((1, 0), yes.clone()), ((2, 0), yes)]);
+        // One rule for the two cells with the same choices; the choice with a comma cannot go inline, so it goes on a
+        // hidden sheet, which is not one of the workbook's when it comes back.
+        assert_eq!(back.lists[0], vec![((1, 0), yes.clone()), ((2, 0), yes), ((1, 1), odd)]);
+        assert_eq!(back.sheets.len(), 1);
         let xml = br#"<worksheet><sheetData/><dataValidations count="2"><dataValidation type="list" sqref="B2:B3 D1"><formula1>"Low,High, Low"</formula1></dataValidation><dataValidation type="list" sqref="C1"><formula1>$F$1:$F$4</formula1></dataValidation></dataValidations></worksheet>"#;
         let low = vec!["Low".to_owned(), "High".to_owned()];
-        assert_eq!(list_validations(xml), vec![((1, 1), low.clone()), ((2, 1), low.clone()), ((0, 3), low)]);
+        assert_eq!(list_choices(&list_rules(xml), "S", &[], &[]), vec![((1, 1), low.clone()), ((2, 1), low.clone()), ((0, 3), low)]);
     }
 
     #[test]
@@ -2023,7 +2297,7 @@ mod tests {
         assert_eq!((back.widths[0].clone(), back.frozen[0]), (vec![(0, 180), (2, 61)], (true, true)));
         // Excel's own patterns: money by its sign or a currency in brackets, a region alone is not money, dates are not numbers.
         assert_eq!(num_kind(164, Some("\"$\"#,##0.00")).as_deref(), Some("currency"));
-        assert_eq!(num_kind(165, Some("[$€-407]#,##0.00")).as_deref(), Some("currency"));
+        assert_eq!(num_kind(165, Some("[$€-407]#,##0.00")).as_deref(), Some("euro"));
         assert_eq!(num_kind(166, Some("[$-409]d-mmm-yy")), None);
         assert_eq!(num_kind(167, Some("0.0%")).as_deref(), Some("percent"));
         assert_eq!(num_kind(168, Some("#,##0")).as_deref(), Some("number"));
@@ -2063,7 +2337,7 @@ mod tests {
         assert_eq!(back.rules[0], rules);
         // Excel's own: a rule against another cell, an icon set and a data bar are left behind; no priorities keeps the order.
         let theirs = b"<worksheet><sheetData/><conditionalFormatting sqref=\"a1:a9 C1:C9\"><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"2\" operator=\"greaterThan\"><formula>$B$1</formula></cfRule><cfRule type=\"iconSet\" priority=\"3\"><iconSet><cfvo type=\"percent\" val=\"0\"/></iconSet></cfRule><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"1\" operator=\"lessThan\"><formula>5</formula></cfRule></conditionalFormatting></worksheet>";
-        assert_eq!(sheet_rules(theirs, &[(Some("red".into()), None)]), vec![rule("A1:A9", "lt", Some("5"), None, "red", None)]);
+        assert_eq!(sheet_rules(theirs, &Palette::new(&HashMap::new()), &[(Some("red".into()), None)]), vec![rule("A1:A9", "lt", Some("5"), None, "red", None), rule("C1:C9", "lt", Some("5"), None, "red", None)]);
     }
 
     #[test]
@@ -2111,7 +2385,7 @@ mod tests {
         assert_eq!(nearest_tone("FF4472C4", false).as_deref(), Some("blue"));
         assert_eq!(nearest_tone("theme", true), None);
         // A plain style part gives no looks; xf 0 is plain.
-        assert_eq!(xf_looks(styles_xml(&[], &[]).as_bytes()), vec![None]);
+        assert_eq!(xf_looks(styles_xml(&[], &[]).as_bytes(), &Palette::new(&HashMap::new())), vec![None]);
     }
 
     #[test]
@@ -2144,7 +2418,11 @@ mod tests {
         assert_eq!(back.sheets[0].0, "Budget sheet");
         // Empty cells at a row's end are not written, so compare without them.
         let trimmed = |r: &[Vec<String>]| r.iter().map(|row| { let mut row = row.clone(); while row.last().is_some_and(String::is_empty) { row.pop(); } row }).collect::<Vec<_>>();
-        assert_eq!(trimmed(&back.sheets[0].1), trimmed(&budget));
+        // Money typed as `$40` is a number there, shown as money.
+        let mut kept = budget.clone();
+        kept[2][1] = "40".into();
+        assert_eq!(trimmed(&back.sheets[0].1), trimmed(&kept));
+        assert!(back.looks[0].iter().any(|(at, l)| *at == (2, 1) && l.num.as_deref() == Some("currency")));
         assert_eq!(back.sheets[1].1, people);
     }
 

@@ -76,9 +76,6 @@ export function useWindowWidth(): number {
   return width;
 }
 
-/** A button's tooltip with its shortcut after it, when it has one. */
-export const withKeys = (text: string, binding: string) => (binding ? `${text} (${describeCombo(binding, window.mobius.platform)})` : text);
-
 /** Who is using a tab while a task runs, as the tab says it. */
 
 /** An album's photos as one numbered picture, for Make these match to look at (the first twenty, as shot). */
