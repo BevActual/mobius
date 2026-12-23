@@ -102,7 +102,7 @@ export function unfit(body: string, given: string): string | null {
 
 // ---- The person's own pages ------------------------------------------------------------------------------------
 
-interface Source { label: string; text: string }
+export interface Source { label: string; text: string }
 const PLAIN = new Set('the a an and or of to for in on at with by from about meeting call review weekly monthly sync catch up re fwd'.split(' '));
 const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !PLAIN.has(w));
 /** The part of a page around the first of the words, so a long page gives what matters. */
@@ -153,7 +153,7 @@ async function mailWith(api: ForesightApi, people: readonly string[], now: numbe
 
 const joined = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`);
 
-function writePrompt(f: Found, sources: readonly Source[], name: string, rewrites: readonly Rewrite[], now: Date): string {
+export function writePrompt(f: Found, sources: readonly Source[], name: string, rewrites: readonly Rewrite[], now: Date): string {
   const parts = [`Today is ${formatWith(now, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.${name ? ` The person’s name is ${name}.` : ''}`, `To write: ${f.title}.`, `What it is about:\n"""\n${f.material}\n"""`];
   sources.forEach((s, i) => parts.push(`Source ${i + 1}, ${s.label}:\n"""\n${s.text}\n"""`));
   if (sources.length === 0) parts.push('There are no other sources.');
