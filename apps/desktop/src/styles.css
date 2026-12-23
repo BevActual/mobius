@@ -2585,7 +2585,7 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
    disc) and for an app's tile where apps are chosen or listed (app-tiles.css). These win over each app's own sheet. */
 :is(.launcher-icon svg:not([data-app]), .launcher-icon svg[data-app="agent"], .hub-icon:not([data-app]), .hub-icon[data-app="agent"], .search-scope-icon, .search-icon, .files-icon[data-app],
   .sidebar-app-show svg, .rail-pin-open svg, .review-filter svg, .review-file > svg,
-  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .view-tile-icon, .desk svg[style],
+  .empty-state-icon, .ability-icon, .act-row-icon[data-tile], .act-tile, .proj-tile, .desk svg[style],
   .settings-hero-icon) {
   background: none !important;
   box-shadow: none !important;

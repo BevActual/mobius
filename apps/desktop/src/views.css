@@ -1,7 +1,7 @@
 /*
- * Views, in the Instrument style: a dashboard of tiles, each a flat card (a dashboard tile is an object in its own right)
- * with its app's line icon and name, a big tabular number where there is one, and a few rows. Colour only comes from
- * the content (an event's calendar, as a dot), Mobius's colour only from Mobius, red only for overdue and for removing. Edit
+ * Views: a dashboard of tiles, as the widgets of a phone's home screen are. Each is one soft shape in a wash of its
+ * app's color, with the app's icon and name, a big number where there is one, and a few rows with no lines between
+ * them. Red is only for overdue and for removing. Edit
  * shows a remove button on each tile and lets them be dragged into a new order. Mobius's changes come dashed.
  */
 
@@ -12,20 +12,31 @@
 .views-message { margin: 0 var(--sp-5) var(--sp-2); font-size: var(--fs-sm); color: var(--danger); }
 .views-empty { flex: 1; display: grid; place-items: center; }
 
-.views-grid { list-style: none; margin: 0; padding: var(--sp-2) var(--sp-5) var(--sp-8); display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); grid-auto-flow: row dense; gap: var(--sp-4); align-items: start; }
+.views-grid { list-style: none; margin: 0; padding: var(--sp-5) var(--sp-8) var(--sp-8); display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); grid-auto-flow: row dense; gap: var(--sp-4); align-items: stretch; align-content: start; }
 @container (max-width: 560px) { .views-grid { grid-template-columns: 1fr; } .view-tile[data-size="wide"] { grid-column: auto; } }
+
+.views-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-3); padding: var(--sp-4) var(--sp-8) 0; }
+.views-title { margin: 0; font-size: var(--fs-display); font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
+.views-date { margin: 0; color: var(--muted); font-size: var(--fs-md); }
+
+.view-tile { --tile: #5b6cf0; /* Mobius's own, as over its conversations (new-look.css) */ position: relative; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; min-height: 168px; padding: var(--sp-4); border-radius: 20px; background: color-mix(in srgb, var(--tile) 7%, var(--bg)); transition: opacity var(--dur-fade) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.view-tile:focus-visible { outline: 2px solid var(--tile); outline-offset: 2px; }
+.view-tile[data-size="wide"] { grid-column: auto; }
 
 .view-tile { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; min-height: 168px; padding: 12px 12px 10px; border-radius: var(--radius-panel); background: var(--panel); box-shadow: inset 0 0 0 var(--hairline-w, 1px) var(--line); transition: opacity var(--dur-fade) var(--ease); }
 .view-tile[data-size="wide"] { grid-column: span 2; }
-.view-tile[data-proposed] { box-shadow: none; outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; }
+.view-tile[data-proposed] { outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; }
+.app[data-one] .view-tile[data-proposed] { outline: 0; box-shadow: inset 4px 0 0 #7480ff; }
 .view-tile[data-dragging] { opacity: 0.4; }
 .views-page[data-editing] .view-tile { cursor: grab; }
 
 .view-tile-head { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
 .view-tile-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 6px 0 2px; border-radius: var(--radius-control); color: var(--ink); text-align: left; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .view-tile-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.view-tile-name:hover { background: var(--sel); }
-.view-tile-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.view-tile-name:hover { background: color-mix(in srgb, var(--tile) 12%, transparent); }
+.view-tile-icon { flex: none; box-sizing: border-box; width: 24px; height: 24px; padding: 4px; border-radius: 7px; background: var(--tile, var(--muted)); color: #fff; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.view-tile-icon[data-mark] { padding: 0; background: none; color: var(--ink); }
+:is([role="menu"]) .view-tile-icon { width: 18px; height: 18px; padding: 0; background: none; color: inherit; }
 .view-tile-more, .view-tile-remove { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; color: var(--muted); }
 .view-tile-more svg { width: 18px; height: 18px; fill: currentColor; }
 .view-tile-more { opacity: 0; transition: opacity var(--dur-fade) var(--ease); }
@@ -35,12 +46,11 @@
 .view-tile-remove svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 
 .view-tile-count { margin: 0 2px; display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: var(--fs-sm); }
-.view-tile-number { color: var(--ink); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: 1; font-variant-numeric: tabular-nums; }
+.view-tile-number { color: var(--ink); font-size: var(--fs-display); font-weight: var(--fw-semibold); line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
 .view-tile-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.view-tile-rows > li + li { box-shadow: inset 0 0.5px 0 var(--hairline); }
-.view-tile-row { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 5px 4px; border-radius: var(--radius-small); color: var(--ink); text-align: left; font-size: var(--fs-md); }
-.view-tile-row:hover:not(:disabled) { background: var(--sel); }
+.view-tile-row { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: 30px; padding: 5px 6px; margin: 0 -4px; width: calc(100% + 8px); border-radius: var(--radius-control); color: var(--ink); text-align: left; font-size: var(--fs-md); }
+.view-tile-row:hover:not(:disabled) { background: color-mix(in srgb, var(--tile) 12%, transparent); }
 .view-tile-row:disabled { opacity: 1; cursor: inherit; }
 .view-tile-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-tile-detail { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -52,11 +62,11 @@
 
 .views-review { z-index: 30; }
 .view-tile-count, .view-tile-detail, .view-tile-number { font-variant-numeric: tabular-nums; }
-/* An event's calendar, as a small dot of its content colour. */
-.view-tile-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; }
+/* An event's calendar, as a short bar of its content colour. */
+.view-tile-dot { flex: none; align-self: center; width: 4px; height: 18px; border-radius: 2px; }
 
 /* While the views are read: grey bars the shape of the tiles, still (motion is only for live state). */
-.view-tile[data-placeholder] { gap: var(--sp-3); }
+.view-tile[data-placeholder] { --tile: var(--muted); gap: var(--sp-3); }
 .view-bar { display: block; height: 10px; border-radius: var(--radius-small); background: var(--sel); }
 .view-bar[data-tall] { height: 24px; }
 .view-bar[data-w="20"] { width: 20%; } .view-bar[data-w="40"] { width: 40%; } .view-bar[data-w="70"] { width: 70%; } .view-bar[data-w="90"] { width: 90%; }
@@ -69,3 +79,4 @@
 .home-view-unpin:hover { color: var(--ink); }
 .home-view .views-grid { margin-top: var(--sp-2); padding: 0; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .home-view .view-tile { min-height: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .view-tile { background: color-mix(in srgb, var(--tile) 15%, var(--bg)); } }
