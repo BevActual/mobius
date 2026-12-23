@@ -36,6 +36,7 @@ export class ChangeOnce {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<Listener>();
   private asked = 0;
+  private looking = false;
 
   /** The page was read from its file. */
   read(path: string, text: string): void {
@@ -70,8 +71,12 @@ export class ChangeOnce {
   private async look(path: string, text: string): Promise<void> {
     const before = this.before.get(path) ?? '';
     if (!worthAsking(before, text)) return;
+    // One search at a time, however large the workspace: the newest text waits for the one under way.
+    if (this.looking) { clearTimeout(this.timer); this.timer = setTimeout(() => void this.look(path, text), SETTLE_MS); return; }
     const mine = ++this.asked;
+    this.looking = true;
     const found = await window.mobius.follow?.find(path, before, text).catch(() => null);
+    this.looking = false;
     // Typed on since: the next save looks again.
     if (!found || !found.ok || mine !== this.asked || this.latest.get(path) !== text) return;
     const seen = this.offered.get(path) ?? new Set<string>();

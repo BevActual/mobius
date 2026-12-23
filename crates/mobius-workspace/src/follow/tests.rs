@@ -193,3 +193,31 @@ fn a_day_inside_a_longer_number_is_another_day() {
     let t = json!({ "expect": "13 March, then 3 March", "changed": "13 March, then 10 March" });
     assert_eq!(with_words(&t, "3 March", "9 March").unwrap()["changed"], "13 March, then 9 March");
 }
+
+/// How long the search takes on a large workspace: `CARGO_PROFILE_RELEASE_LTO=off cargo test --release -p mobius-workspace large_workspace -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn large_workspace() {
+    let d = Desk::new();
+    let words = ["The supplier confirmed the packs", "Sam asked about the camera", "Review held on March 3, 2026", "Budget is $4,200 for paint", "Nothing new on the motor bench", "Met on Tuesday about the harness"];
+    for n in 0..5_000usize {
+        let folder = ["docs", "notes", "slides"][n % 3];
+        let lines = if n % 50 == 0 { 3_000 } else { 40 };
+        let body: String = (0..lines).map(|l| format!("{} for item {n}-{l}, with a few more words to read.\n\n", words[(n + l) % words.len()])).collect();
+        d.put(&format!("{folder}/Bulk {}/Page {n}.md", n % 40), &format!("# Page {n}\n\n{body}"));
+    }
+    for s in 0..4 {
+        let rows: String = (0..8_000).map(|r| format!("Row {r},Jan {},$1{r},=A{r},{r},Some words here,2026-03-0{},x,y,z\n", r % 28 + 1, r % 9 + 1)).collect();
+        d.put(&format!("sheets/Big {s}/Data.csv"), &format!("Step,When,Cost,F,N,Words,Day,A,B,C\n{rows}"));
+    }
+    let sent: Vec<Letter> = (0..80).map(|n| Letter { id: n.to_string(), subject: "News".into(), to: vec!["a@x.example".into()], body: "A line of a letter about Tuesday\n".repeat(60), day: Some(today()) }).collect();
+    let brief = format!("{BRIEF}\nThe paint costs $4,200, shared with Northfield.\n");
+    for (what, old, new) in [("date", "Thursday, January 14", "Friday, January 15"), ("price", "$4,200", "$4,350"), ("name", "with Northfield", "with Westfield")] {
+        let start = std::time::Instant::now();
+        let found = d.find("docs/Kestrel/Build brief.md", &brief, &brief.replace(old, new), &[], &sent);
+        eprintln!("{what}: {:?}, {} places", start.elapsed(), found[0]["places"].as_array().map_or(0, Vec::len));
+    }
+    let start = std::time::Instant::now();
+    d.find("docs/Kestrel/Build brief.md", BRIEF, &BRIEF.replace("camera", "small camera"), &[], &sent);
+    eprintln!("nothing to follow: {:?}", start.elapsed());
+}

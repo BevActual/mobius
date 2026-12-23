@@ -238,6 +238,13 @@ fn whole(text: &str, words: &str) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+/// Whether `word` (plain letters) is in `text`, in capitals or not.
+fn has_word(text: &str, word: &str) -> bool {
+    let (Some(first), word) = (word.bytes().next(), word.as_bytes()) else { return true };
+    let text = text.as_bytes();
+    (0..text.len()).any(|i| text[i].eq_ignore_ascii_case(&first) && text.get(i..i + word.len()).is_some_and(|t| t.eq_ignore_ascii_case(word)))
+}
+
 /// How a line stands to what changed.
 enum Fit {
     /// The line with the new value in it, and the words it had and has now.
@@ -259,9 +266,27 @@ impl Changed {
         own.intersection(here).next().is_some() || self.near.intersection(here).count() >= if own.is_empty() { 1 } else { 2 }
     }
 
+    /// Whether the old value could be in `text` at all: a quick look, so a large workspace is read in well under a
+    /// second. Never says no to text that `fit` would take.
+    fn may_be_in(&self, text: &str) -> bool {
+        match &self.change {
+            Change::Date { old, .. } => {
+                let has = |word: &str| has_word(text, word);
+                let month = &old.format("%b").to_string();
+                has(&old.format("%a").to_string()) || (text.contains(&old.day().to_string()) && (has(month) || (text.contains(['-', '/', '.']) && text.contains(&old.month().to_string()))))
+            }
+            // "$1.2k" and "1,200" both start with the value's first digit.
+            Change::Price { old, .. } => format!("{old}").trim_start_matches(['-', '0', '.']).chars().next().is_none_or(|d| text.contains(d)),
+            Change::Name { .. } => text.contains(&self.old),
+        }
+    }
+
     /// `text` read for the old value. `around` are the other words that say what it is about; `fresh` that it was
     /// touched lately enough for a lone weekday to be this one; `written` the day it was written, when that is known.
-    fn fit(&self, text: &str, around: &str, fresh: bool, written: Option<NaiveDate>, today: NaiveDate) -> Option<Fit> {
+    fn fit(&self, text: &str, around: impl Fn() -> String, fresh: bool, written: Option<NaiveDate>, today: NaiveDate) -> Option<Fit> {
+        if !self.may_be_in(text) {
+            return None;
+        }
         let mut swaps: Vec<(std::ops::Range<usize>, String)> = Vec::new();
         let mut lone = false;
         match &self.change {
@@ -296,7 +321,7 @@ impl Changed {
             changed.replace_range(r.clone(), n);
         }
         let mut here = subject(text);
-        here.extend(subject(around));
+        here.extend(subject(&around()));
         for w in subject(&self.old) {
             here.remove(&w);
         }
@@ -411,7 +436,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
         let root = all.workspace.join(folder);
         for (file, when) in files(&root, "md") {
             let (Some(path), Ok(content)) = (below(&root, &file), fs::read_to_string(&file)) else { continue };
-            if out.full() || crate::notes::is_locked(&content) {
+            if out.full() || !c.may_be_in(&content) || crate::notes::is_locked(&content) {
                 continue;
             }
             let lines: Vec<&str> = content.lines().collect();
@@ -429,8 +454,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
                 if fenced || line.trim().is_empty() || (own && n == c.line) {
                     continue;
                 }
-                let around = format!("{title} {}", heading_above(&lines, n));
-                if let Some(fit) = c.fit(line, &around, fresh(when), None, all.today) {
+                if let Some(fit) = c.fit(line, || format!("{title} {}", heading_above(&lines, n)), fresh(when), None, all.today) {
                     let name = if folder == "slides" { format!("{title}, slide {slide}") } else { title.clone() };
                     out.add(fit, |changed| json!({ "in": "page", "folder": folder, "path": path, "line": n, "expect": line, "changed": changed }), app, &name, line);
                 }
@@ -442,7 +466,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
     for (file, when) in files(&root, "csv") {
         let (Some(path), Ok(content)) = (below(&root, &file), fs::read_to_string(&file)) else { continue };
         let Some((workbook, sheet)) = path.trim_end_matches(".csv").rsplit_once('/') else { continue };
-        if out.full() || all.sheets.is_protected(workbook, sheet) {
+        if out.full() || !c.may_be_in(&content) || all.sheets.is_protected(workbook, sheet) {
             continue;
         }
         let rows = parse_csv(&content);
@@ -452,11 +476,11 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
                     continue;
                 }
                 let words = |cells: &[String]| cells.iter().filter(|x| !x.starts_with('=')).cloned().collect::<Vec<_>>().join(" ");
-                let around = format!("{} {} {workbook} {sheet}", words(row), rows.first().and_then(|h| h.get(col)).cloned().unwrap_or_default());
+                let around = || format!("{} {} {workbook} {sheet}", words(row), rows.first().and_then(|h| h.get(col)).cloned().unwrap_or_default());
                 // A cell holds an amount as a bare number: read with the sign the page gave it.
                 let bare = matches!(&c.change, Change::Price { .. }) && cell.starts_with(|ch: char| ch.is_ascii_digit());
                 let read = match (&c.change, bare) { (Change::Price { symbol, .. }, true) => format!("{symbol}{cell}"), _ => cell.clone() };
-                let Some(fit) = c.fit(&read, &around, fresh(when), None, all.today) else { continue };
+                let Some(fit) = c.fit(&read, around, fresh(when), None, all.today) else { continue };
                 let strip = |t: String| if bare { t.trim_start_matches(|ch: char| !ch.is_ascii_digit()).to_owned() } else { t };
                 let fit = match fit {
                     Fit::Same { changed, old, new } => Fit::Same { changed: strip(changed), old: strip(old), new: strip(new) },
@@ -473,7 +497,7 @@ fn places(all: &Everything<'_>, from: &str, c: &Changed) -> Found {
     in_calendar(all, c, &mut out);
     for d in all.drafts {
         for (n, line) in d.body.lines().enumerate().filter(|(_, l)| !l.starts_with('>')) {
-            if let Some(fit) = c.fit(line, &d.subject, true, None, all.today) {
+            if let Some(fit) = c.fit(line, || d.subject.clone(), true, None, all.today) {
                 let title = if d.subject.is_empty() { "Draft".to_owned() } else { format!("Draft: {}", d.subject) };
                 out.add(fit, |changed| json!({ "in": "draft", "id": d.id, "line": n, "expect": line, "changed": changed }), "mail", &title, line);
             }
@@ -497,7 +521,7 @@ fn in_tasks(all: &Everything<'_>, c: &Changed, out: &mut Found) {
             let mut to = json!({ "text": words, "due": due, "when": start });
             let mut found: Option<(bool, String, String)> = None;
             let mut take = |key: &str, text: &str| {
-                if let Some(fit) = c.fit(text, &around, true, None, all.today) {
+                if let Some(fit) = c.fit(text, || around.clone(), true, None, all.today) {
                     let (same, (changed, old, new)) = match fit { Fit::Same { changed, old, new } => (true, (changed, old, new)), Fit::Other { changed, old, new } => (false, (changed, old, new)) };
                     to[key] = json!(changed);
                     found.get_or_insert((same, old, new));
@@ -561,7 +585,7 @@ fn told(all: &Everything<'_>, c: &Changed) -> Vec<Value> {
                 knows.extend(m.to.iter().map(String::as_str));
             }
             if said.is_none()
-                && let Some(Fit::Same { old, .. }) = c.fit(line, &m.subject, false, m.day, all.today)
+                && let Some(Fit::Same { old, .. }) = c.fit(line, || m.subject.clone(), false, m.day, all.today)
             {
                 said = Some(old);
             }

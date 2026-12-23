@@ -17,6 +17,22 @@ describe('watching what is typed', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   const watch = () => { const c = new ChangeOnce(); const got: Offer[] = []; c.onOffer((o) => got.push(o)); return { c, got }; };
 
+  it('searches one at a time, the newest text last', async () => {
+    const { c, got } = watch();
+    let done: (v: unknown) => void = () => undefined;
+    find.mockReturnValueOnce(new Promise((r) => { done = r; }));
+    c.read('docs/a/Brief.md', 'on Thursday');
+    c.saved('docs/a/Brief.md', 'on Friday');
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    c.saved('docs/a/Brief.md', 'on Friday at 9');
+    await vi.advanceTimersByTimeAsync(SETTLE_MS * 2);
+    expect(find).toHaveBeenCalledTimes(1);
+    done({ ok: true, changes: [change()] });
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(find.mock.lastCall?.[2]).toBe('on Friday at 9');
+    expect(got).toHaveLength(1);
+  });
   it('looks once typing has settled, from what the page said when it was read', async () => {
     const { c, got } = watch();
     c.read('docs/a/Brief.md', 'on Thursday');
