@@ -14,8 +14,8 @@ export interface WorkKept { id: string; app: string; ref: string; label: string 
 export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
 
 export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
-/** More than a bar can show; the oldest tab not showing goes when another is added. */
-export const MAX_WORK_TABS = 24;
+/** Far more than anyone keeps open: only so that what is kept cannot grow without end. The oldest tab not showing goes past it. */
+export const MAX_WORK_TABS = 200;
 
 const activeOf = (s: WorkState) => s.tabs.find((t) => t.id === s.active) ?? null;
 const pinnedCount = (s: WorkState) => s.tabs.filter((t) => t.pinned).length;
@@ -101,6 +101,13 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // An app come on screen showing a thing of its own, with no tab for it: the app chose it, not the person.
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && thing(ref) ? passed(made, made.active!, true) : made;
+}
+/** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
+/** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
+export function withoutLookedAt(s: WorkState): WorkState {
+  const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);
+  return tabs.length === s.tabs.length ? s : { ...s, tabs };
 }
 /** Marks a tab as the app's own choice (`passing`), or as the person's. */
 function passed(s: WorkState, id: string, on: boolean): WorkState {
