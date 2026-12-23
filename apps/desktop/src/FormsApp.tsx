@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
+import { FORMS_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { FormPreview } from './StartChoices';
 import type { NotesState } from './useNotes';
@@ -20,11 +21,6 @@ import {
 } from './forms-format';
 import { formPage } from './forms-html';
 import './forms-app.css';
-
-export const FORMS_WORDS: SidebarWords = {
-  app: 'Forms', group: 'folder', groups: 'Folders', item: 'form', items: 'forms', defaultGroup: 'Forms',
-  about: 'A form is its questions; the answers are kept beside it as a CSV, a row an answer, so they open in Sheets. A form can also send each answer to a sheet or a database table.',
-};
 
 export function FormsSidebar(props: { forms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { forms, ...rest } = props;

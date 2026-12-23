@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isNotesFailure } from '@mobius/shared';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn } from './NotesSidebar';
+import { PUBLISH_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
@@ -20,11 +21,6 @@ import { checkPublication, type Issue } from './publish-check';
 import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
 import { TEMPLATES, type TemplateId } from './publish-templates';
 import './publish.css';
-
-export const PUBLISH_WORDS: SidebarWords = {
-  app: 'Publish', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
-  about: 'Publications are kept as JSON files in your workspace: the pages, the frames on them and the words as Markdown, so Mobius can read and change them too.',
-};
 
 export function PublishSidebar(props: { publish: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { publish, ...rest } = props;
