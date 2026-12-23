@@ -992,6 +992,9 @@ format is described in `apps/desktop/src/motion-format.ts`.
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
   FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
+  Holes of one size are marked once, with how many there are, and **Hole places** gives the middle of each from the
+  part's corner. Under **Tolerances**, beside the sheet, say how exact a size must be: a fit such as H7 (Mobius works out
+  its limits), ±0.1, or +0.2/-0. Choose one for everything not marked, and how smooth the faces are.
 - **Parts list** (in Drawing), for a machine: each different component once, with how many there are, its material, size
   and weight. Components with the same name, finish and volume are counted together, and so are duplicates. Click a name to choose it
   in the view. **Open in Sheets** makes a workbook of it with columns for prices: weights, costs and totals are sums, so

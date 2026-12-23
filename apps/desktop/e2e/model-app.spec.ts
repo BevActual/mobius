@@ -524,6 +524,18 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   // The hole is hidden from the front and the side: dashed lines.
   await expect(sheet.locator('path[data-layer="hidden"]')).not.toHaveCount(0);
   await shot('model-drawing.png');
+  // A size's tolerance is typed beside the sheet, marked on it and kept in the part's file; the hole's place is given from the corner.
+  const asks = dialog.getByRole('group', { name: 'Tolerances' });
+  await asks.getByLabel('Tolerance of ⌀10').fill('H7');
+  await asks.getByLabel('Tolerance of Width 60').fill('close');
+  await expect(asks.getByText('Not a fit or a tolerance')).toBeVisible();
+  await asks.getByLabel('Tolerance of Width 60').fill('±0.1');
+  await asks.getByRole('combobox', { name: 'Everything not marked' }).click();
+  await shell().getByRole('option', { name: 'Medium (ISO 2768-m)' }).click();
+  for (const words of ['⌀10 H7 (+0.015/0)', '60 ±0.1', '30', '20', 'Tolerances not shown: ISO 2768-m']) await expect(sheet.getByText(words, { exact: true }).first()).toBeVisible();
+  await expect(asks.getByLabel('Tolerance of Height 8')).toHaveAttribute('placeholder', '±0.2');
+  await expect.poll(() => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { drawing?: unknown }).drawing).toEqual({ sizes: { d10: 'H7', width: '±0.1' }, general: 'm' });
+  await shot('model-drawing-tolerances.png');
   await dialog.getByRole('switch', { name: 'Hidden lines' }).click();
   await expect(sheet.locator('path[data-layer="hidden"]')).toHaveCount(0);
   await dialog.getByRole('radio', { name: 'First angle' }).click();

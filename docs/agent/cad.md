@@ -34,6 +34,11 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - **round** (box and cylinder): rounds every edge by that many mm.
 - **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
   sizes, saved beside the part as `<name> drawing.dxf` or `.svg`. Change the part, not the drawing file.
+  `drawing` beside `shapes` holds its tolerances: `{"sizes":{"d20":"H7","width":"±0.1","height":"+0.2/-0"},"general":"m",
+  "surface":"3.2"}`. Size keys are `width` (x), `depth` (y), `height` (z) and `d` with a round hole's diameter in mm.
+  A tolerance is an ISO 286 fit (H for holes; d, f, g, h, k, m, n, p for shafts; grades 6 to 11, to 500 mm), ± a number, or
+  over/under. `general` is ISO 2768-1 for sizes not marked (f, m, c or v), `surface` the roughness Ra in micrometers. Mark
+  only the sizes that must fit something: every tight tolerance costs money.
 - **Parameters**: `params` [{`name`, `expr`}] beside `shapes` holds named sizes and sums (`{"name":"wall","expr":"2"}`,
   `{"name":"width","expr":"depth * 1.5"}`; + − * / ^, brackets, sqrt/min/max/round, sin/cos/tan in degrees, 2in/3cm).
   A shape's `exprs` {"size.0":"width","h":"wall * 2","at.2":…} keeps the sum each size was made from (keys size.0-2, r,

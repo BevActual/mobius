@@ -120,7 +120,10 @@ export interface StressPlace { at: Vec3; way: Vec3; force?: Vec3 }
 /** A stress check as it is set up: what the part is made of (MPa), where it is held and pushed, and in an assembly the component checked. */
 export interface StressSetup { of?: string; material: { name: string; e: number; nu: number; yields: number }; held: StressPlace[]; loads: StressPlace[] }
 
-export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup }
+/** What a drawing asks for: each size's tolerance as typed (`H7`, `±0.1`, `+0.2/0`) by its key (`width`, `depth`, `height`, or `d10` for the round holes of 10 mm), the general one (ISO 2768-1's f, m, c or v) and the surface (Ra, µm). */
+export interface DrawingSetup { sizes?: Record<string, string>; general?: string; surface?: string }
+
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section; stress?: StressSetup; drawing?: DrawingSetup }
 export const MAX_COMPONENTS = 200;
 
 export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', 'step', ...FINISHES];
@@ -178,6 +181,18 @@ function readStress(raw: unknown, ids: ReadonlySet<string>): StressSetup | null 
     material: { name: typeof m.name === 'string' && m.name.trim() ? m.name.slice(0, 60) : 'Own material', e: num(m.e, 210000, 0.1, 2e6), nu: num(m.nu, 0.3, 0, 0.49), yields: num(m.yields, 235, 0.01, 1e5) },
     held: places(o.held, false), loads: places(o.loads, true),
   };
+}
+
+function readDrawing(raw: unknown): DrawingSetup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>, out: DrawingSetup = {};
+  if (o.sizes && typeof o.sizes === 'object') {
+    const sizes = Object.entries(o.sizes).filter((e): e is [string, string] => /^(width|depth|height|d\d+(\.\d+)?)$/.test(e[0]) && typeof e[1] === 'string' && !!e[1].trim() && e[1].length <= 24).slice(0, 60);
+    if (sizes.length) out.sizes = Object.fromEntries(sizes);
+  }
+  if (typeof o.general === 'string' && /^[fmcv]$/.test(o.general)) out.general = o.general;
+  if (typeof o.surface === 'string' && /^\d{1,3}(\.\d{1,2})?$/.test(o.surface)) out.surface = o.surface;
+  return Object.keys(out).length ? out : null;
 }
 
 function readShape(raw: unknown, i: number): Shape | null {
@@ -279,6 +294,8 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   if (section) part.section = section;
   const stress = readStress((raw as { stress?: unknown }).stress, ids);
   if (stress) part.stress = stress;
+  const drawing = readDrawing((raw as { drawing?: unknown }).drawing);
+  if (drawing) part.drawing = drawing;
   return { part };
 }
 
@@ -342,7 +359,8 @@ export function writePart(part: Part): string {
   // A face's way to six places: it is a direction, not a size.
   const place = (p: StressPlace) => ({ at: p.at.map(round), way: p.way.map((v) => Math.round(v * 1e6) / 1e6), ...(p.force ? { force: p.force.map(round) } : {}) });
   const stress = part.stress ? `  "stress": ${JSON.stringify({ ...part.stress, held: part.stress.held.map(place), loads: part.stress.loads.map(place) })},\n` : '';
-  return `{\n  "version": 1,\n${params}${components}${section}${stress}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  const drawing = part.drawing && Object.keys(part.drawing).length ? `  "drawing": ${JSON.stringify(part.drawing)},\n` : '';
+  return `{\n  "version": 1,\n${params}${components}${section}${stress}${drawing}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
 }
 
 function componentOut(c: Component): Record<string, unknown> {

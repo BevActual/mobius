@@ -968,7 +968,8 @@ function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** 
       </PanelTab>
       <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
       {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
-      {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart(part)} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
+      {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart({ ...part, stress: undefined, drawing: undefined })} tolerances={part.drawing}
+        onTolerances={({ sizes, general, surface }) => change((p) => { p.drawing = { ...(sizes && Object.keys(sizes).length ? { sizes } : {}), ...(general ? { general } : {}), ...(surface ? { surface } : {}) }; if (!Object.keys(p.drawing).length) delete p.drawing; })} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);

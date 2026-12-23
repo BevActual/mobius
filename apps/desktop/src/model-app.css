@@ -267,3 +267,9 @@
 .cad-stress-load .cad-field > span { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 /* What to click next is said whole, on two lines where the views stand beside it. */
 .cad-body[data-one] .cad-status > .cad-measure { white-space: normal; border-radius: 12px; }
+/* The drawing's tolerances, beside the sheet. */
+.cad-drawing-work { display: flex; align-items: flex-start; gap: 16px; }
+.cad-drawing-work > .cad-drawing-page { flex: 1; min-width: 0; }
+.cad-tolerances { display: grid; flex: none; gap: 10px; width: 200px; max-height: 62vh; overflow: auto; padding: 2px; font-size: var(--fs-sm); }
+.cad-tolerances p { margin: 0; }
+@media (max-width: 760px) { .cad-drawing-work { flex-direction: column; align-items: stretch; } .cad-tolerances { width: auto; } }
