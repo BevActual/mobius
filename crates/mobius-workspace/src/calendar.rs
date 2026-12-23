@@ -1081,7 +1081,7 @@ fn tool_list() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar: Calendar, unless the person names another (calendar.list shows each event's)." },
                 "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
-                "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
+                "end": { "type": "string", "description": format!("{when} Give it whenever the words say when it ends or how long it lasts (2:00-2:30pm, for 20 minutes). Only when they don't, leave it out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start", "weekday"] } }),
         json!({ "name": "calendar.suggest", "capability": "calendar.suggest",
@@ -1089,7 +1089,7 @@ fn tool_list() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar it would go in: Calendar unless the person uses another for this." },
                 "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
-                "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
+                "end": { "type": "string", "description": format!("{when} Give it whenever the words say when it ends or how long it lasts (2:00-2:30pm, for 20 minutes). Only when they don't, leave it out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" },
                 "why": { "type": "string", "description": "One short sentence the person reads: why this, and why then." } }, "required": ["title", "start", "weekday", "why"] } }),
         json!({ "name": "calendar.free", "capability": "calendar.read",
