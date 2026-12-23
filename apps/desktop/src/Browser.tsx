@@ -991,7 +991,7 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
         e.preventDefault();
         if (active && /^https?:/.test(active.url) && !active.private) void window.mobius.bookmarks.toggle();
       } else if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Tab' || ((e.key === 'PageDown' || e.key === 'PageUp') && !e.shiftKey))) {
-        // With the work tabs on, Ctrl+Tab goes along that row, where each page has its tab (App.tsx).
+        // With the work tabs on, Ctrl+Tab goes along that row, where each page has its tab (window/useShortcuts.tsx).
         if (e.key === 'Tab' && loadBar().work) return;
         e.preventDefault();
         const step = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;

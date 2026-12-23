@@ -83,7 +83,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   files: 'Your workspace and this computer’s folders, with what Mobius made.',
 };
 
-/** Small signals between the shell and Abilities' own parts, which App.tsx does not hold. */
+/** Small signals between the shell and Abilities' own parts, which the window's own state (window/) does not hold. */
 function signal<T>(initial: T) {
   let value = initial;
   const listeners = new Set<() => void>();

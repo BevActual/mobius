@@ -36,8 +36,12 @@ pub fn keeps_failing(data: &Path, version: &str) -> bool {
 /// The window's page is up: this start does not count as a failure.
 pub fn ready() {
     if let Some(file) = COUNTED.get() {
-        let _ = std::fs::remove_file(file);
+        forget(file);
     }
+}
+
+fn forget(file: &Path) {
+    let _ = std::fs::remove_file(file);
 }
 
 /// What the message says, and what its buttons do.
@@ -123,9 +127,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         for _ in 0..TRIES * 2 {
             assert!(!keeps_failing(dir.path(), "0.1.45"));
-            ready();
-            // `ready` knows the first folder only, as a run of Mobius does.
-            let _ = std::fs::remove_file(dir.path().join(FILE));
+            // What `ready` does, on this test's own folder: the one `ready` knows may be another test's.
+            forget(&dir.path().join(FILE));
         }
     }
 

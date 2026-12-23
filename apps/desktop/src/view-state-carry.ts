@@ -94,7 +94,7 @@ export function keepViewStateCopy(): () => void {
   const timer = window.setInterval(save, EVERY_MS);
   document.addEventListener('visibilitychange', onHide);
   window.addEventListener('pagehide', save);
-  // Quitting itself awaits saveViewStateNow beside the documents' saves (App.tsx), so Mobius waits for it.
+  // Quitting itself awaits saveViewStateNow beside the documents' saves (window/useMobiusState.tsx), so Mobius waits for it.
   return () => {
     window.clearInterval(timer);
     document.removeEventListener('visibilitychange', onHide);
