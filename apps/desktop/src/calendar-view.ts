@@ -1,5 +1,8 @@
 import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
 import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, RepeatScope } from '@mobius/shared';
+import { readRepeat } from './task-repeat';
+import { isRule, ruleWords, writeRule } from './calendar-rule';
+import type { WhenSaid } from './when-said';
 
 /** What the Calendar app shows: one day, a week (Monday first), or a month as whole weeks. */
 /** `agenda`: the coming weeks as a list, day by day, as Google's Schedule and Fantastical's list. */
@@ -373,6 +376,9 @@ export const REPEAT_OPTIONS: readonly { id: string; name: string }[] = [
   { id: 'yearly', name: 'Every year' },
 ];
 
+/** A repeat in words: one of REPEAT_OPTIONS, or a rule ("Every week on Mon, Wed"). */
+export const repeatLabel = (repeat: string): string => (isRule(repeat) ? ruleWords(repeat) : REPEAT_OPTIONS.find((o) => o.id !== '' && o.id === repeat)?.name ?? 'Repeats');
+
 /** Minutes from midnight, rounded to the nearest `snap` and kept inside the day. */
 export const snapMinutes = (minutes: number, snap = 15) => Math.max(0, Math.min(24 * 60, Math.round(minutes / snap) * snap));
 /** A local time `minutes` after the start of `day`. */
@@ -396,6 +402,24 @@ export function dragged(event: { start: string; end: string }, byDays: number, b
 
 const TIME = /(?:^|\s)(?:at\s+|@\s*)?(noon|midday|midnight|(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?)(?:\s*(?:-|–|to|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\s*$/i;
 const LENGTH = /\s+for\s+(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\s*$/i;
+const DAYS_LONG = /\s+for\s+(\d{1,2}|two|three|four|five|six|seven)\s+(days|weeks)\s*$/i;
+const SMALL: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };
+
+/** Reads a day said at the end of some words (parseWhen in when-said.ts). */
+export type DaySaid = (text: string, now: Date) => Pick<WhenSaid, 'text' | 'due' | 'to' | 'repeat'> | null;
+/** An event said in words. An all-day event's `end` is its last day; `repeat` is as the editor and the host name it. */
+export interface EventSaid { title: string; start: string; end: string; allDay: boolean; repeat?: string }
+
+/** A task's way of repeating as an event's: "mon, wed" is `FREQ=WEEKLY;BYDAY=MO,WE`. The event's own day says a weekly one's. */
+export function eventRepeat(said: string): string {
+  const p = readRepeat(said);
+  if (!p) return '';
+  if (said === 'weekday') return 'weekdays';
+  if (p.unit === 'days') return p.days.length === 1 ? 'weekly' : writeRule({ freq: 'WEEKLY', interval: 1, days: p.days, until: null, count: null });
+  if (p.unit === 'week' && p.n === 2) return 'biweekly';
+  const [name, freq] = ({ day: ['daily', 'DAILY'], week: ['weekly', 'WEEKLY'], month: ['monthly', 'MONTHLY'], year: ['yearly', 'YEARLY'] } as const)[p.unit];
+  return p.n === 1 ? name : writeRule({ freq, interval: p.n, days: [], until: null, count: null });
+}
 
 /** "1pm", "13:30", "9", "noon" in minutes from midnight; a bare number needs am/pm or a colon unless `bare`. */
 function minutesOf(h: string | undefined, m: string | undefined, ampm: string | undefined, word: string, bare: boolean): number | null {
@@ -418,12 +442,12 @@ function minutesOf(h: string | undefined, m: string | undefined, ampm: string | 
  * As parseEventWords, and a place said last after "at" or "in" ("Lunch with Priya fri 1pm at Dock 2"). The place is
  * taken only when the words before it still say a day or a time, so "Dentist at 3pm" stays a time.
  */
-export function parseEventWithPlace(text: string, now: Date, parseDay: (text: string, now: Date) => { text: string; due: string } | null): { title: string; start: string; end: string; allDay: boolean; location?: string } | null {
-  const whole = parseEventWords(text, now, parseDay);
+export function parseEventWithPlace(text: string, now: Date, parseDay: DaySaid, on?: string): (EventSaid & { location?: string }) | null {
+  const whole = parseEventWords(text, now, parseDay, on);
   const at = /^(.*\S)\s+(?:at|in|@)\s+(\p{L}[^@]*)$/iu.exec(text.trim());
   if (at) {
     const place = at[2]!.trim();
-    const before = parseEventWords(at[1]!, now, parseDay);
+    const before = parseEventWords(at[1]!, now, parseDay, on);
     // Not a time or a day itself ("at noon", "in 2 days"), and the rest still has its when.
     if (before && !parseEventWords(`x ${place}`, now, parseDay) && !parseDay(`x ${place}`, now)) return { ...before, location: place };
   }
@@ -431,20 +455,28 @@ export function parseEventWithPlace(text: string, now: Date, parseDay: (text: st
 }
 
 /**
- * A new event said in words, as in "Lunch with Sam fri 1pm", "Standup tomorrow 9:30 for 15m", "Dentist 12 dec at 3pm",
- * "Offsite next week": its title, and when. A time without a day is today (tomorrow if it has passed); a day without
- * a time is all day; neither is the next hour. `parseDay` reads a day said at the end of the words.
+ * A new event said in words, as in "Lunch with Sam fri 1pm", "Standup every weekday 9:30 for 15m", "Dentist 12 dec at
+ * 3pm", "Trip Jan 5 to Jan 9": its title, when, and how it repeats. A time without a day is on `on` when that is given
+ * (the day of an event being made), else today (tomorrow if it has passed); a day without a time is all day.
+ * `parseDay` reads a day said at the end of the words.
  */
-export function parseEventWords(text: string, now: Date, parseDay: (text: string, now: Date) => { text: string; due: string } | null): { title: string; start: string; end: string; allDay: boolean } | null {
+export function parseEventWords(text: string, now: Date, parseDay: DaySaid, on?: string): EventSaid | null {
   let rest = text.trim().replace(/\s+/g, ' ');
   if (!rest) return null;
   let length: number | null = null;
+  let days = 1;
   const len = LENGTH.exec(rest);
+  const long = len ? null : DAYS_LONG.exec(rest);
   if (len) { length = Number(len[1]) * (/^m/i.test(len[2]!) ? 1 : 60); rest = rest.slice(0, len.index).trim(); }
-  let day: string | null = null;
+  // "for 4 days" is a length only after the day it starts: "Trip Jan 5 for 4 days".
+  if (long && parseDay(rest.slice(0, long.index), now)) { days = (SMALL[long[1]!.toLowerCase()] ?? Number(long[1])) * (/^w/i.test(long[2]!) ? 7 : 1); rest = rest.slice(0, long.index).trim(); }
+  let day: ReturnType<DaySaid> = null;
+  let beforeDay = rest;
   let start: number | null = null;
   let end: number | null = null;
-  // The day and the time can come in either order at the end.
+  const readDay = () => { const d = parseDay(rest, now); if (d) { beforeDay = rest; day = d; rest = d.text; } return d !== null; };
+  // The day and the time can come in either order at the end. A span of days goes first: "Jan 5-9" is not five to nine.
+  if (parseDay(rest, now)?.to) readDay();
   for (let i = 0; i < 2; i += 1) {
     if (start === null) {
       const t = TIME.exec(rest);
@@ -460,21 +492,23 @@ export function parseEventWords(text: string, now: Date, parseDay: (text: string
         continue;
       }
     }
-    if (day === null) {
-      const d = parseDay(rest, now);
-      if (d) { day = d.due; rest = d.text; continue; }
-    }
+    if (day === null) readDay();
   }
   rest = rest.replace(/\s+(?:on|at|by)$/i, '').trim();
   // Nothing left but a day ("fri 1pm"): there is no title.
   if (!rest || parseDay(`x ${rest}`, now)?.text === 'x') return null;
-  if (start === null && day === null) return null;
-  if (start === null) return { title: rest, start: day!, end: day!, allDay: true };
-  let date = day ?? isoDay(now);
-  if (day === null && start < now.getHours() * 60 + now.getMinutes()) date = isoDay(addDays(now, 1));
+  const said = day as ReturnType<DaySaid>;
+  if (start === null && said === null) return null;
+  const repeat = said?.repeat ? { repeat: eventRepeat(said.repeat) } : {};
+  const lastOf = (from: string) => said?.to ?? (days > 1 ? isoDay(addDays(localDate(from), days - 1)) : from);
+  if (start === null) return { title: rest, start: said!.due, end: lastOf(said!.due), allDay: true, ...repeat };
+  const passed = start < now.getHours() * 60 + now.getMinutes();
+  let date = said?.due ?? on ?? isoDay(passed ? addDays(now, 1) : now);
+  // A repeat whose time today has passed starts the next time it comes.
+  if (said?.repeat && passed && date === isoDay(now)) date = parseDay(beforeDay, addDays(now, 1))?.due ?? date;
   const base = localDate(date);
   const finish = end !== null && end > start ? end : start + (length ?? calendarPrefs().length);
-  return { title: rest, start: atMinutes(base, start), end: atMinutes(base, finish), allDay: false };
+  return { title: rest, start: atMinutes(base, start), end: atMinutes(localDate(lastOf(date)), finish), allDay: false, ...repeat };
 }
 
 /** An event as the editor sends it back: an all-day event's end is its last day, not the day after. */

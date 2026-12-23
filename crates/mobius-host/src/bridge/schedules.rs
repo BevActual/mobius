@@ -199,6 +199,11 @@ impl Bridge {
         // hold up a scheduled request.
         let accounts = Arc::downgrade(self);
         std::thread::spawn(move || {
+            if let Some(bridge) = accounts.upgrade()
+                && bridge.mail.previews_again()
+            {
+                (bridge.emit)("mobius:mail-changed", json!({ "by": "another app" }));
+            }
             while let Some(bridge) = accounts.upgrade() {
                 if bridge.calendar_accounts.sync_due() {
                     bridge.refresh_mirrors();
