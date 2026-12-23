@@ -642,6 +642,36 @@ mod chromium {
         }
     }
 
+    /// What a request is for, as the lists of what to block name it.
+    fn kind_of(resource: ResourceType, navigation: bool) -> mobius_host::ad_block::Kind {
+        use mobius_host::ad_block::Kind;
+        use sys::cef_resource_type_t as Type;
+        match *resource.as_ref() {
+            Type::RT_SUB_FRAME | Type::RT_NAVIGATION_PRELOAD_SUB_FRAME => Kind::Frame,
+            Type::RT_MAIN_FRAME | Type::RT_NAVIGATION_PRELOAD_MAIN_FRAME => Kind::Page,
+            _ if navigation => Kind::Page,
+            Type::RT_STYLESHEET => Kind::Style,
+            Type::RT_SCRIPT => Kind::Script,
+            Type::RT_IMAGE | Type::RT_FAVICON => Kind::Image,
+            Type::RT_FONT_RESOURCE => Kind::Font,
+            Type::RT_MEDIA => Kind::Media,
+            Type::RT_OBJECT | Type::RT_PLUGIN_RESOURCE => Kind::Object,
+            Type::RT_XHR => Kind::Fetch,
+            Type::RT_PING | Type::RT_CSP_REPORT => Kind::Ping,
+            _ => Kind::Other,
+        }
+    }
+
+    // Cancels the one request it was made for: an advert or a tracker.
+    wrap_resource_request_handler! {
+        struct Blocked;
+        impl ResourceRequestHandler {
+            fn on_before_resource_load(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>, _callback: Option<&mut Callback>) -> ReturnValue {
+                ReturnValue::CANCEL
+            }
+        }
+    }
+
     wrap_request_handler! {
         struct TabRequest {
             shared: Arc<Shared>,
@@ -670,6 +700,17 @@ mod chromium {
                 }
                 let allowed = self.shared.links.tabs().is_none_or(|b| b.allows_navigation(&url));
                 i32::from(!allowed)
+            }
+
+            // Asked on the IO thread before each request the tab makes. Only a request that is to be blocked gets a
+            // handler, which cancels it; every other one goes on as if this were not here (mobius_host::ad_block).
+            fn resource_request_handler(&self, browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, request: Option<&mut Request>, is_navigation: i32, _is_download: i32, _request_initiator: Option<&CefString>, _disable_default_handling: Option<&mut i32>) -> Option<ResourceRequestHandler> {
+                let bridge = self.shared.links.bridge().filter(|b| b.blocks_ads())?;
+                let request = request?;
+                let kind = kind_of(request.resource_type(), is_navigation != 0);
+                let url = CefString::from(&request.url()).to_string();
+                let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                bridge.blocks_request(&self.tab, &page, &url, kind).then(|| Blocked::new())
             }
 
             // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.
