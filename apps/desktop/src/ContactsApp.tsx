@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEv
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
 import {
-  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
+  callThem,  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
   type Correspondent,
 } from './contacts-logic';
 import { useMeetingsWith } from './ContactPanel';
@@ -260,7 +260,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
                   <Button onClick={() => setAsking(picked)}>Delete</Button></div>}
               </div>
             ) : chosen ? (
-              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
+              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onCall={(phone) => void callThem(phone).then((said) => { if (said) c.setMessage(said); })} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
             ) : null}
           </div>
         </div>
@@ -274,10 +274,10 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   );
 }
 
-function CardView({ p, now, people, onPick, onEdit, onEmail, onMeet, onOpenMail, onOpenEvent, more, onGroup, tools }: {
+function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup, tools }: {
   /** Email, Edit and the rest beside the name; in the one-row bar otherwise. */ tools: boolean;
   onMeet: ((invite: string) => void) | undefined;
-  p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
+  p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onCall: (phone: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
 }) {
   const email = p.emails[0]?.value ?? '';
   const meetings = useMeetingsWith(email);
@@ -322,7 +322,7 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onMeet, onOpenMail,
         {there && <p className="ct-there" title="From the country of their phone number">{there} for them</p>}
         <div className="ct-acts">
           {email && <button type="button" className="ct-act" aria-label={`Email ${p.name}`} onClick={() => onEmail(email)}><i>{svg(ICON.mail)}</i>Email</button>}
-          {phone && <a className="ct-act" aria-label={`Call ${p.name}`} href={`tel:${phone.replace(/[^\d+]/g, '')}`}><i>{svg(ICON.phone)}</i>Call</a>}
+          {phone && <button type="button" className="ct-act" aria-label={`Call ${p.name}`} title={phone} onClick={() => onCall(phone)}><i>{svg(ICON.phone)}</i>Call</button>}
           {email && onMeet && <button type="button" className="ct-act" aria-label={`Meet with ${p.name}`} title="A new event with them invited" onClick={() => onMeet(`${p.name} <${email}>`)}><i>{svg(ICON.meet)}</i>Meet</button>}
           {p.urls[0] && <a className="ct-act" aria-label={`${p.name}’s website`} href={p.urls[0].value} target="_blank" rel="noreferrer noopener"><i>{svg(ICON.web)}</i>Website</a>}
         </div>
@@ -336,7 +336,7 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onMeet, onOpenMail,
       {(meetings.length > 0 || mail.length > 0) && <div className="ct-lately">{lately}</div>}
       <dl className="ct-fields">
         {p.emails.map((e) => <div key={`e:${e.value}`}><dt>{labelWords(e.label, 'Email')}</dt><dd><button type="button" className="ct-link" onClick={() => onEmail(e.value)}>{e.value}</button></dd></div>)}
-        {p.phones.map((t) => <div key={`p:${t.value}`}><dt>{labelWords(t.label, 'Phone')}</dt><dd><a className="ct-link" href={`tel:${t.value.replace(/[^\d+]/g, '')}`}>{t.value}</a></dd></div>)}
+        {p.phones.map((t) => <div key={`p:${t.value}`}><dt>{labelWords(t.label, 'Phone')}</dt><dd><button type="button" className="ct-link" title="Call" onClick={() => onCall(t.value)}>{t.value}</button></dd></div>)}
         {p.addresses.map((a) => <div key={`a:${a.value}`}><dt>{labelWords(a.label, 'Address')}</dt><dd className="ct-address">{a.value}</dd></div>)}
         {p.urls.map((u) => <div key={`u:${u.value}`}><dt>{labelWords(u.label, 'Website')}</dt><dd><a className="ct-link" href={u.value} target="_blank" rel="noreferrer noopener">{u.value.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></dd></div>)}
         {p.birthday && <div><dt>Birthday</dt><dd>{birthdayWords(p.birthday)}{days !== null && days <= 30 && <span className="ct-soon">{days === 0 ? ' · today' : ` · in ${days} day${days === 1 ? '' : 's'}`}{age ? `, turning ${age}` : ''}</span>}</dd></div>}

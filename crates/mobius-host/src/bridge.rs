@@ -1842,6 +1842,11 @@ impl Bridge {
             ("video", _) => Ok(self.video_call(method, args)),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
+            // A call to someone, started in the computer's own app for calls.
+            ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("contacts", _) => Ok(self.contacts_call(method, args)),
             ("calendar", _) => Ok(self.calendar_call(method, args)),
             ("messages", _) => Ok(self.messages_call(method, args)),
