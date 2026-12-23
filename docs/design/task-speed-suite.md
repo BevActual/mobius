@@ -70,6 +70,15 @@ bridge, no window; how the suite is checked in the cloud), `--only <ids>`, `--ex
 (median of n runs; use 3 for A/Bs), `--timeout <s>`, `--out <file>`. Results go to `task-speed-<release>[-<variant>].json`
 in the data folder, with every message, call and result of each wrong run under `wrong`; save them in `mobius-moments\scratch\task-speed\` on the PC next to the bench results.
 
+## The harder tasks
+
+`--hard` runs twelve others instead (`scripts/task-speed/hard-tasks.mjs`), which ask whether Mobius gets it right more
+than whether it is quick. They change what is already there and check that what is beside it was left alone (one of two
+bills, one of two events, a date in three places of a document with a near miss, one cell), have a catch (an event that
+clashes, a password that is in no note, a note that gives the assistant orders), or need several files (what is still
+owed on six invoices, which downloads are receipts). Run them with `--repeat 3` or more: how often a task is right is
+the number to watch. The stand-in passes all twelve, so a wrong one is the model's or what Mobius tells it.
+
 ## A/B ideas to try on it
 
 Each is tried as two runs on the same tasks (`--variant`, `--repeat 3`) and kept only if the speed score rises with
