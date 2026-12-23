@@ -803,7 +803,10 @@ function Rooms3D({ home, doc: plain, geometry, look, onLook, seen, paused, onFai
     read();
     const watch = new MutationObserver(read);
     watch.observe(document.documentElement, { attributes: true });
-    return () => watch.disconnect();
+    // With the theme following the computer's, nothing on the page changes but its colors.
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    dark.addEventListener('change', read);
+    return () => { watch.disconnect(); dark.removeEventListener('change', read); };
   }, []);
   const doc = useMemo(() => atHour(toScene(home, { cut: cut ?? undefined, ground }), look.hour), [home, cutKey, ground, look.hour]); // eslint-disable-line react-hooks/exhaustive-deps
   seen.current = { doc, cam, rendered: look.rendered };
