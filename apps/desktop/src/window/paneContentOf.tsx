@@ -45,7 +45,7 @@ import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
 import { spaceOnHome, comingUp } from '../projects-view';
 import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
-import { notebookText } from './parts';
+import { notebookText, WORK_WINDOW } from './parts';
 import type { WithRequests } from './useRequests';
 
 export function paneContentOf(w: WithRequests) {
@@ -306,6 +306,15 @@ export function paneContentOf(w: WithRequests) {
                     onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
+                foresight={{
+                  preferences: preferences.value,
+                  onPreferences: (change) => void preferences.set(change),
+                  onOpenTarget: openTarget,
+                  onOpenDrafts: () => { openApp('mail'); mail.setView({ kind: 'drafts' }); },
+                  onMoved: (to) => { if (to === 'mail') void mail.refresh(); else if (to === 'doc') { void docs.refresh(); void calendar.refresh(); } },
+                  onChooseModel: () => openSettingsAt('foresight'),
+                  offer: preferences.loaded && !WORK_WINDOW && settings?.configured === true && mail.accounts.length > 0,
+                }}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
                 inbox={{
                   items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
@@ -343,7 +352,7 @@ export function paneContentOf(w: WithRequests) {
                       const job = jobSteps(await window.mobius.agent.history(run.conversation).catch(() => []));
                       const result = await conversation.assign(abilityAsk(run.ask, job), [], 'skills', { tools: ['skills', 'files'] });
                       if ('error' in result) { setToast(`Mobius could not save it: ${result.error}`); return; }
-                      handoffs.start(result.id, `Ability from ${run.ask}`, undefined, undefined, `${ABILITY_ITEM}${run.conversation}`);
+                      handoffs.start(result.id, `Ability from ${run.ask}`, undefined, `${ABILITY_ITEM}${run.conversation}`);
                       setToast('Mobius is writing it as an Ability. It will be on Home to keep.');
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),

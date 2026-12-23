@@ -52,26 +52,20 @@ function Editor({ start, onSave, onCancel }: { start: ScheduleDraft; onSave: (dr
  * Agent app, so what it did can be read and its changes reviewed.
  */
 export function SchedulesSection(props: SectionProps) {
-  if (props.subpage === 'check-ins') return <CheckIns {...props} />;
+  if (props.subpage === 'brief') return <MorningBrief {...props} />;
   return <Scheduled {...props} />;
 }
 
-/** Mobius's own check-ins: the morning brief, written into Home's Inbox. */
-function CheckIns({ subpage, highlight, preferences, onPreferences }: SectionProps) {
+/** Mobius's own: the morning brief, written into Home. */
+function MorningBrief({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const description = 'Each morning after 5, Mobius writes what the day holds on Home: tasks due, events and mail waiting. It only reads to do it. Play reads it aloud.';
-  const appsDescription = 'The first time each day you open Mail, Tasks, Calendar or Notes, Mobius looks there and leaves up to three suggestions on Home. It only reads and suggests; it never acts on them alone.';
   const [asked, setAsked] = useState(false);
   return (
-    <>
     <Row path={settingPath('schedules', subpage, 'morning-brief')} title="Morning brief" description={description} highlight={highlight === 'morning-brief'}>
       <Toggle label="Morning brief" checked={preferences.morningBrief} onChange={(morningBrief) => void onPreferences({ morningBrief })} />
       <button type="button" className="btn" onClick={() => { window.dispatchEvent(new Event(BRIEF_NOW_EVENT)); setAsked(true); }}>Write one now</button>
       {asked && <p className="srow-text" role="status">Asked. It will be on Home when it is written.</p>}
     </Row>
-    <Row path={settingPath('schedules', subpage, 'app-check-ins')} title="When I open an app" description={appsDescription} highlight={highlight === 'app-check-ins'}>
-      <Toggle label="When I open an app" checked={preferences.checkInApps} onChange={(checkInApps) => void onPreferences({ checkInApps })} />
-    </Row>
-    </>
   );
 }
 

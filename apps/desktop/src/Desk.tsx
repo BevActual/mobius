@@ -14,9 +14,10 @@ import { useFollowUps, waitingOn } from './mail-follow-ups';
 import { doneText, type BackgroundDone } from './background';
 import { ABILITY_MIN_STEPS } from './ability-offer';
 import { BRIEF_TITLE, briefLines } from './brief';
-import { checkInLines } from './checkins';
 import { useSpeech } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS } from './ui/Listen';
+import { Foresight, type ForesightOnHome } from './Foresight';
+import { useForesightState } from './foresight';
 import { LATER, laterUntil, sortInbox, trimKept, type InboxItem, type InboxKept } from './inbox';
 import { Menu } from './ui';
 import { foldAway, unfold } from './app-motion';
@@ -72,6 +73,8 @@ interface Props {
   inbox?: { items: readonly InboxItem[]; onOpen: (item: InboxItem) => void; onDone: (item: InboxItem) => Promise<boolean> };
   /** Work handed to Mobius in the background that has finished: Open goes to its chat, Keep all keeps what it changed. */
   background?: { items: readonly BackgroundDone[]; /** The agent that did a run, when it is one of the person's own rather than Mobius. */ by?: (run: BackgroundDone) => string | undefined; /** Save a job that took several steps as an Ability (ability-offer.ts). */ onSaveAbility?: (run: BackgroundDone) => void; onOpen: (run: BackgroundDone) => void; onKeep: (run: BackgroundDone) => void; onDone: (run: BackgroundDone) => void; /** A run with a review of its own (a code task: Commit, Open a PR, Fix CI): its words and buttons, in place of Keep all and Done. */ review?: (run: BackgroundDone) => { text: string; acts: ReactNode } | null };
+  /** What Mobius got ready before being asked (Foresight.tsx), right under the greeting. */
+  foresight?: ForesightOnHome;
   now?: Date;
 }
 
@@ -177,7 +180,7 @@ function Group({ label, rows, short = SHORT, onKeyDown }: { label: string; rows:
  * then what is left of today, then what Mobius is doing; each row can be answered where it is. Notices come under
  * those, and then what was open. Each thing is said once.
  */
-export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
+export function Desk({ space, moved, rows, today = [], changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, foresight, now = new Date() }: Props) {
   // On a space's front page only what is the space's: its threads, and what its Tasks list asks. The rest is counted,
   // so nothing that waits is hidden without a word.
   const ours = (id: string) => !space || space.info.threads.some((t) => t.id === id);
@@ -191,11 +194,14 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
   const noReply: MailFollowUp[] = space ? [] : follow.due;
   const drafted = !space && suggested && suggested.count > 0 ? suggested : null;
   const kept = useInboxKept();
+  // An email Foresight has an answer ready for is said there, not again as one to reply to.
+  const { ready } = useForesightState();
+  const answeredThere = new Set(!space && foresight?.preferences.foresight === 'on' ? ready.flatMap((r) => (r.ref.mail ? [`reply:${r.ref.mail}`] : [])) : []);
   // Jobs that ran on the person's server and wait on them: done, or stopped on a question.
   const serverJobs = useServerJobs();
   const jobsWaiting = space ? [] : serverJobs.jobs.filter(jobWaits);
   const inSpace = (i: InboxItem) => !space || (i.task ? i.task.list === space.info.list : i.project === space.info.id);
-  const { shown: more, later: setAside } = sortInbox((inbox?.items ?? []).filter(inSpace), kept.kept, kept.now);
+  const { shown: more, later: setAside } = sortInbox((inbox?.items ?? []).filter((i) => inSpace(i) && !answeredThere.has(i.key)), kept.kept, kept.now);
   const elsewhere = space ? conversations.filter((c) => c.waiting > 0 && !ours(c.id)).length + sortInbox((inbox?.items ?? []).filter((i) => !inSpace(i)), kept.kept, kept.now).shown.length : 0;
   const [showLater, setShowLater] = useState(false);
   // Said to screen readers once Done or Later has acted, since the row itself goes.
@@ -309,17 +315,17 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
       );
     }),
     ...handedOff.map((run) => run.kind && run.text && !run.stopped && !run.failed ? (
-      // The morning brief, or an app's check-in: what it wrote, as a few lines under its name.
+      // The morning brief: what it wrote, as a few lines under its name.
       <li key={`background:${run.conversation}:${run.at}`} data-key={`background:${run.conversation}`} className="desk-row desk-brief" data-background>
         <button type="button" className="desk-open" aria-label={`Open ${run.ask}`} onClick={() => background?.onOpen(run)}>
-          <Icon app={run.kind === 'check-in' && run.app && run.app in APP_ICONS ? run.app as AppId : 'agent'} />
+          <Icon app="agent" />
           <span className="desk-name">{run.ask}</span>
           {go('Open')}
         </button>
-        {run.kind === 'brief' && <BriefPlay id={`brief:${run.conversation}`} text={run.text} />}
+        <BriefPlay id={`brief:${run.conversation}`} text={run.text} />
         <button type="button" className="desk-act" aria-label={`Done with ${run.ask}`} title="Clear it from Home" onClick={() => finishRun(run, false)}>Done</button>
         <ul className="desk-brief-text" aria-label={`${run.ask}, as written`}>
-          {(run.kind === 'check-in' ? checkInLines(run.text) : briefLines(run.text)).map((line, i) => <li key={i}>{line}</li>)}
+          {briefLines(run.text).map((line, i) => <li key={i}>{line}</li>)}
         </ul>
       </li>
     ) : ((review) => (
@@ -421,6 +427,7 @@ export function Desk({ space, moved, rows, today = [], changed, activity, progre
         {starters}
       </header>
       )}
+      {!space && foresight && <Foresight {...foresight} />}
       {!space && pinned}
       {space ? (
         <div className="space-pair" data-one={(needs.length + day.length === 0) !== (space.coming.length === 0) || undefined}>

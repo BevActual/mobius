@@ -41,6 +41,7 @@ request, or move it to the archive with a line saying what replaced it.
 | [Work tabs](work-tabs.md) | Open work as tabs, across every app | In |
 | [Live documents](live-documents.md) | One live copy of an open file in every tab and window | Partly |
 | [Home](home.md) | One Inbox for what needs you | In |
+| [Foresight](foresight.md) | Things ready before you ask, on Home | In |
 | [Launcher](launcher.md) | Ctrl+K: go, open, do and ask | In |
 | [Settings and launcher round](settings-launcher-round.md) | December's changes to both | Partly |
 | [Settings: Accounts](settings-accounts.md) | The Accounts page, and Back and Forward | In |

@@ -175,8 +175,17 @@ export interface PreferencesSettings {
   speakReplies: SpeakReplies;
   /** Each morning, a brief of the day written into Home's Inbox (Mobius only reads to make it). */
   morningBrief: boolean;
-  /** When an app is opened (once a day each), a few suggestions for it in Home's Inbox (Mobius only reads to make them). */
-  checkInApps: boolean;
+  /** Mobius Foresight gets a few things ready before you ask: empty until Home's offer is answered, then on or off. */
+  foresight: '' | 'on' | 'off';
+  /** The most it gets ready in a day, 1 to 3. */
+  foresightMost: number;
+  /** Where it may look. */
+  foresightLooks: ForesightLooks;
+  /** It stops for the month once its calls come to this many dollars. */
+  foresightStop: number;
+  /** The model that looks (`gateway|model`), and the one that writes; an empty writer is the same as the first. */
+  foresightModel: string;
+  foresightWriter: string;
   /** How much the agent may do in each app without asking: off, ask (the usual), read, or act. Risky actions still ask. */
   appAccess: AppAccess;
   /** The model for quick jobs (the Act mode's reviewer): `gateway|model`, or empty for the chat model. */
@@ -194,6 +203,9 @@ export interface PreferencesSettings {
   /** Mail: the inbox's own split tabs, each a name and a search (at most 8). */
   mailSplits: { name: string; query: string }[];
 }
+export type ForesightLook = 'mail' | 'calendar' | 'money' | 'messages' | 'pages';
+export type ForesightLooks = Record<ForesightLook, boolean>;
+export const FORESIGHT_LOOKS: readonly ForesightLook[] = ['mail', 'calendar', 'money', 'messages', 'pages'];
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
@@ -217,7 +229,7 @@ export type ClockChoice = 'auto' | '12' | '24';
 /** When Mobius stops the computer sleeping while it works: while it is plugged in, always, or never. */
 export type StayAwake = 'plugged' | 'always' | 'never';
 
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', stayAwake: 'plugged', liveStartWord: false, setupDone: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'moonshine', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], myVoices: [], speakTune: {}, speakCheck: true, soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, speakReplies: 'auto', morningBrief: true, foresight: '', foresightMost: 3, foresightLooks: { mail: true, calendar: true, money: true, messages: false, pages: true }, foresightStop: 5, foresightModel: '', foresightWriter: '', appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
@@ -252,7 +264,12 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   autoUpdate: (v): v is boolean => typeof v === 'boolean',
   speakReplies: (v): v is SpeakReplies => v === 'auto' || v === 'always' || v === 'never',
   morningBrief: (v): v is boolean => typeof v === 'boolean',
-  checkInApps: (v): v is boolean => typeof v === 'boolean',
+  foresight: oneOf<'' | 'on' | 'off'>('', 'on', 'off'),
+  foresightMost: (v): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3,
+  foresightLooks: (v): v is ForesightLooks => typeof v === 'object' && v !== null && Object.keys(v).length === FORESIGHT_LOOKS.length && FORESIGHT_LOOKS.every((k) => typeof (v as Record<string, unknown>)[k] === 'boolean'),
+  foresightStop: (v): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 100,
+  foresightModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
+  foresightWriter: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   speakSpeed: (v): v is number => typeof v === 'number' && v >= 0.5 && v <= 2,
   speakSayAs: (v): v is { word: string; say: string }[] => Array.isArray(v) && v.length <= 100 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['word', 40], ['say', 80]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   speakTune: isSpeakTune,

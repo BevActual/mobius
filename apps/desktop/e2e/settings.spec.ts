@@ -872,7 +872,7 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
   // the front just after opens that request's chat (the person most likely came for it). Here the Inbox is the point.
   await shell().evaluate(() => window.mobius.preferences.set({ notifyFinished: false }));
   await openSettings();
-  await go('Schedules', 'Check-ins');
+  await go('Schedules', 'Morning brief');
   const brief = page().getByRole('switch', { name: 'Morning brief' });
   // The tests start with it off, so nothing is asked on its own.
   await expect(brief).not.toBeChecked();
@@ -907,37 +907,27 @@ test('the morning brief: Write one now asks in Ask mode, and it lands in the Inb
   await expect(inbox.getByRole('button', { name: 'Open Morning brief' })).toHaveCount(0);
 });
 
-test('check-ins: staying in an app looks there once a day and leaves suggestions in the Inbox, only reading', async () => {
-  await start([says(['- Reply to Sam about the lease\n- Plan the harbour walk'])]);
-  await shell().evaluate(() => window.mobius.preferences.set({ notifyFinished: false }));
+test('Foresight: turned on in Settings it reads what is there, asks no model for nothing, and turns off as easily', async () => {
+  await start([says(['x'])]);
   await openSettings();
-  await go('Schedules', 'Check-ins');
-  const apps = page().getByRole('switch', { name: 'When I open an app' });
-  // The tests start with check-ins off; here they are turned on, and Tasks was last looked at yesterday.
-  await expect(apps).not.toBeChecked();
-  await apps.click();
-  await expect(apps).toBeChecked();
-  await shell().evaluate(() => window.localStorage.setItem('mobius.check-ins', JSON.stringify({ tasks: '2000-01-01' })));
-  await shell().keyboard.press('Escape');
-  await expect(page()).toHaveCount(0);
-  await goTo(shell(), 'Tasks');
-  // A moment in Tasks, then Mobius looks: Ask mode, with Tasks' reading tools only.
-  await expect.poll(() => model!.requests.length, { timeout: 15_000 }).toBe(1);
-  const request = model!.requests[0]!;
-  expect(JSON.stringify(request.messages)).toContain('suggest up to three things I could do next there');
-  const tools = ((request.tools ?? []) as Array<{ function?: { name?: string }; name?: string }>).map((t) => t.function?.name ?? t.name ?? '').filter((t) => !['todo-write', 'ask-person'].includes(t));
-  expect(tools.length).toBeGreaterThan(0);
-  expect(tools.every((t) => t.startsWith('tasks-') && !/add|delete|update|write|schedule/.test(t))).toBe(true);
-  await goToPlace(shell(), 'Home');
-  const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
-  await expect(inbox.getByRole('button', { name: 'Open Suggestions for Tasks' })).toBeVisible({ timeout: 15_000 });
-  await expect(inbox.getByRole('list', { name: 'Suggestions for Tasks, as written' }).getByRole('listitem')).toHaveText(['Reply to Sam about the lease', 'Plan the harbour walk']);
-  // Suggestions are not read aloud: no Play on them.
-  await expect(inbox.getByRole('button', { name: /^Play Suggestions/ })).toHaveCount(0);
-  // Once a day: back in Tasks, nothing more is asked.
-  await goTo(shell(), 'Tasks');
-  await shell().waitForTimeout(5000);
-  expect(model!.requests.length).toBe(1);
+  await go('Foresight');
+  const on = page().getByRole('switch', { name: 'Get things ready' });
+  // The tests start with it off, so nothing is asked on its own.
+  await expect(on).not.toBeChecked();
+  await expect(page().getByRole('switch', { name: 'Messages' })).not.toBeChecked();
+  await expect(page().getByRole('button', { name: 'Look now' })).toBeDisabled();
+  // Off, the host asks no model, whatever the window sends.
+  const ask = () => shell().evaluate(() => window.mobius.foresight!.ask({ step: 'look', system: 'Answer.', schema: { type: 'object' }, items: [{ id: 'a', prompt: 'Is it worth it?' }] }));
+  expect(await ask()).toMatchObject({ ok: false, why: 'off' });
+  await on.click();
+  await expect(on).toBeChecked();
+  // With no mail, events or bills there is nothing to ask a model about: it says so, and nothing is spent.
+  await expect(page().locator('[data-setting$=".foresight-last"]')).toContainText('Nothing new to read', { timeout: 15_000 });
+  expect(model!.requests.length).toBe(0);
+  // It takes off again as easily, and stays off.
+  await on.click();
+  await expect(on).not.toBeChecked();
+  expect(await shell().evaluate(async () => (await window.mobius.preferences.get()).foresight)).toBe('off');
 });
 
 test('Browser › Privacy and Downloads keep their choices, choose a folder and clear browsing data', async () => {

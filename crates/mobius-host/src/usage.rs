@@ -122,6 +122,25 @@ impl UsageBook {
         Value::Array(out)
     }
 
+    /// What one app's calls came to from `from` to `to`, both days included. Calls whose price is not known are counted
+    /// at `UNKNOWN_PRICE`, dearer than most, so a limit in dollars still holds; `guessed` says there were some. A plan's
+    /// calls and this computer's own cost nothing more.
+    pub fn spent(&self, app: &str, from: &str, to: &str, prices: &Prices) -> Spent {
+        let rows = lock(&self.rows);
+        let mut out = Spent::default();
+        for ((_, gateway, model, _, _), t) in rows.iter().filter(|(k, _)| k.3 == app && k.0.as_str() >= from && k.0.as_str() <= to) {
+            out.requests += t.requests;
+            if is_plan(gateway) {
+                continue;
+            }
+            out.usd += prices.cost(gateway, model, t).as_f64().unwrap_or_else(|| {
+                out.guessed = true;
+                (t.input as f64 * UNKNOWN_PRICE.input + t.output as f64 * UNKNOWN_PRICE.output) / 1_000_000.0
+            });
+        }
+        out
+    }
+
     pub fn clear(&self) {
         let mut rows = lock(&self.rows);
         rows.clear();
@@ -194,6 +213,17 @@ fn is_local_gateway(gateway: &str) -> bool {
 fn is_plan(gateway: &str) -> bool {
     providers::find_subscription(gateway).is_some()
 }
+
+/// What calls came to (`UsageBook::spent`).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Spent {
+    pub usd: f64,
+    pub requests: u64,
+    pub guessed: bool,
+}
+
+/// What a model with no known price is counted at.
+const UNKNOWN_PRICE: Price = Price { input: 10.0, output: 50.0, cached: None };
 
 /// US dollars per million tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -378,6 +408,20 @@ mod tests {
         assert_eq!(prices.cost("openrouter", "openai/gpt-5", &t), json!(1.55));
         assert_eq!(prices.cost("openai", "unknown-model", &t), Value::Null);
         assert_eq!(prices.cost("openai", "broken", &t), Value::Null);
+    }
+
+    #[test]
+    fn what_an_app_spent_counts_unknown_prices_dear_and_a_plan_as_nothing() {
+        let (_dir, book) = book();
+        let prices = Prices::from_openrouter(&json!({ "data": [{ "id": "openai/gpt-5", "pricing": { "prompt": "0.000001", "completion": "0.00001" } }] }));
+        let mine = |c: Call| Call { app: "foresight".into(), ..c };
+        book.record(&mine(call("2026-12-02", "openai", "gpt-5", 1_000_000, 100_000, 0)));
+        book.record(&mine(call("2026-12-02", "claude-code", "haiku", 9_000_000, 0, 0)));
+        book.record(&call("2026-12-02", "openai", "gpt-5", 1_000_000, 0, 0));
+        book.record(&mine(call("2026-11-30", "openai", "gpt-5", 1_000_000, 0, 0)));
+        assert_eq!(book.spent("foresight", "2026-12-01", "2026-12-31", &prices), Spent { usd: 2.0, requests: 2, guessed: false });
+        book.record(&mine(call("2026-12-03", "openai", "new-model", 100_000, 0, 0)));
+        assert_eq!(book.spent("foresight", "2026-12-01", "2026-12-31", &prices), Spent { usd: 3.0, requests: 3, guessed: true });
     }
 
     #[test]

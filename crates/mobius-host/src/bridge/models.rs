@@ -207,26 +207,31 @@ impl Bridge {
         }
     }
 
+    /// A model kept in the preferences as `gateway|model`, with its gateway's address and key. None when there is none,
+    /// its key has gone, or it is a model on this computer that is not running.
+    pub(super) fn model_chosen(&self, choice: &str) -> Option<QuickModel> {
+        let (id, model) = choice.split_once('|')?;
+        if id == "local" {
+            return quick_from(&self.models.get()?.status()["runtime"], model);
+        }
+        let elsewhere = |base_url: String, key| QuickModel { base_url, model: model.to_owned(), key, here: false };
+        // A plan's sign-in is the plan's own (its app, or a token the agent asks for when it calls).
+        if let Some(plan) = crate::providers::find_subscription(id) {
+            return Some(elsewhere(plan.address.to_owned(), None));
+        }
+        let provider = crate::providers::find(id)?;
+        let key = self.providers.key(id);
+        if provider.needs_key && key.is_none() {
+            return None;
+        }
+        Some(elsewhere(self.providers.address(id)?, key))
+    }
+
     /// Hand the agent the quick model kept in the preferences, with its gateway's address and key. A gateway whose
     /// key has gone leaves the chat model to do the quick jobs.
     pub fn restore_quick(&self) -> Value {
         let choice = lock(&self.preferences).get()["quickModel"].as_str().unwrap_or("").to_owned();
-        let quick = choice.split_once('|').and_then(|(id, model)| {
-            if id == "local" {
-                return quick_from(&self.models.get()?.status()["runtime"], model);
-            }
-            let elsewhere = |base_url: String, key| QuickModel { base_url, model: model.to_owned(), key, here: false };
-            // A plan's sign-in is the plan's own (its app, or a token the agent asks for when it calls).
-            if let Some(plan) = crate::providers::find_subscription(id) {
-                return Some(elsewhere(plan.address.to_owned(), None));
-            }
-            let provider = crate::providers::find(id)?;
-            let key = self.providers.key(id);
-            if provider.needs_key && key.is_none() {
-                return None;
-            }
-            Some(elsewhere(self.providers.address(id)?, key))
-        });
+        let quick = self.model_chosen(&choice);
         let newly_here = quick.as_ref().is_some_and(|q| q.here) && self.agent.quick() != quick;
         let result = self.agent.set_quick(quick);
         if newly_here {
