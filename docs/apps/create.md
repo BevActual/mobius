@@ -788,7 +788,10 @@ Run commands in a folder of your workspace.
 
 ![The Terminal app in Mobius](../readme/apps/terminal.png)
 
-- `cd` never goes past the workspace.
+- **Shell** and **Commands**, in the bar, are the two ways to work. Shell has real terminals, one to a tab; **+** opens
+  another, or lets you pick which shell when the computer has several. In Commands each command and what it printed is a
+  block of its own, red when it failed, with Copy, Run again and Ask Mobius on it.
+- In Commands, `cd` never goes past the workspace.
 - Long-running commands are listed in the Sessions panel so you can come back to them.
 - What a command prints shows as it comes. **Stop**, or Ctrl+C on the prompt, stops it.
 - In Code, the terminal is a bottom panel: **Ctrl+`** shows and hides it, it starts in the open project's folder, and a
