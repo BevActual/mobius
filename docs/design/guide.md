@@ -508,6 +508,8 @@ moved on to [the new look](#the-new-look).
   changed marked, on a slider. A list of versions is the second way in, not the first.
 - **Something dropped goes to where it belongs** (`ReceiptCard.tsx`): Mobius does it, shows where it went and why, and
   offers Undo. When it is not sure it asks; it never guesses.
+- **What a page waits for comes to it** (`CodeButton` in `Browser.tsx`): one button beside the address that says exactly what it
+  will put in, only where it is sure it belongs. The person presses it, and presses the page's own button after.
 - **What goes together says so** (`GoesWith.tsx`): each thing by its app's tile, its name and one gray line, opening it.
 - Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").

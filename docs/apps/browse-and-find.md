@@ -94,7 +94,7 @@ Everyone you know in one address book: the same one Mail offers names from and C
 
 - **People**: everyone, A to Z with a letter for each, and the chosen person's card beside the list: emails, phones,
   addresses, websites, birthday, groups and a note, with their photo. At the top are **Email**, **Call**, **Meet** (a new
-  event with them already invited) and **Website**, the time where they are when their phone number says, their coming
+  event with them already invited) and **Website** (Call opens the app your computer uses for calls, such as Phone Link), the time where they are when their phone number says, their coming
   **Meetings** and latest **Mail**. Someone with no photo has their initials on a color that is theirs in every app.
 - **Add** (Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
   save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
@@ -318,6 +318,11 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   and password into the page's form; with several sign-ins for the site, it asks which. It never presses Sign in for
   you, never fills a tab Mobius is using, and the password goes from the vault to the page without passing through
   Mobius's window. On a sign-in that asks for the email first, it fills that; click the key again on the password page.
+- **A code from your mail**: when a site emails you a code to sign in, **Fill 482 913** shows beside the address on the
+  page that asks for it. A click puts it in; you press Continue. While a page asks, Mobius reads your mail every 10
+  seconds or so instead of every 5 minutes. A code is only offered on the site that sent it, over https, for 10 minutes, so a page
+  pretending to be your bank never gets your bank's code. It is found on this computer, without an AI model, in the accounts
+  you have in Mail.
 - **Security check** (under **Keep safe** in the sidebar) lists the entries whose password is weak or used for more
   than one entry, the most serious first, and each entry's card says what was found. **Check for breaches** looks the
   passwords up in Have I Been Pwned's list of leaked passwords, only when you press it: Mobius sends just the first 5
