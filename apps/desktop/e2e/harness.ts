@@ -553,10 +553,11 @@ export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visibl
 /** Where the main window's inside begins on the screen, in pixels, as Windows says it. */
 export const windowAt = (app: AppHandle): Promise<{ x: number; y: number }> => testHook(app, 'probe', ['windowAt']);
 
-/** Moves the main window there, as a drag would. */
+/** Moves the main window there, to within a few pixels. */
 export const moveWindow = async (app: AppHandle, x: number, y: number): Promise<void> => {
   await testHook(app, 'probe', ['moveWindow', { x, y }]);
-  await expect.poll(() => windowAt(app)).toEqual({ x, y });
+  // Windows counts the window's unseen edge too, so its inside begins a few pixels further on.
+  await expect.poll(async () => { const at = await windowAt(app); return Math.max(Math.abs(at.x - x), Math.abs(at.y - y)); }).toBeLessThan(20);
 };
 
 /** The quick-entry shortcut: whether it is registered, and pressing it. */
