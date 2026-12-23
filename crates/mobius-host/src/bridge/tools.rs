@@ -785,8 +785,7 @@ impl Bridge {
         let path = crate::cad_tools::part_path(args)?;
         let text = self.cad.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
         if tool == crate::cad_tools::CHECK {
-            let load = |file: &str| self.cad.asset_file(&path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
-            let built = mobius_workspace::cad::build_with(&text, &load)?;
+            let built = mobius_workspace::cad::build_with(&text, &self.cad_files(Some(&path)))?;
             return Ok(Value::String(crate::cad_tools::report(&built).to_string()));
         }
         let kind = args.get("kind").and_then(Value::as_str).unwrap_or("stl");

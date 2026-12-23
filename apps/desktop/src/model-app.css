@@ -237,3 +237,13 @@
 .cad-shapes .cad-component > ol { margin: 0 0 4px 20px; }
 .cad-shapes-head > .cad-tells { padding-right: 8px; }
 .cad-inspector .cad-lines > .ui-field { margin-bottom: 6px; }
+/* The parts list: numbers line up at the right, names and materials at the left. */
+.cad-parts { max-height: 60vh; overflow: auto; }
+.cad-parts table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.cad-parts :is(th, td) { padding: 7px 10px; border-bottom: 0.5px solid var(--hairline); text-align: right; white-space: nowrap; }
+.cad-parts :is(th, td):is(:first-child, :nth-child(3)) { text-align: left; }
+.cad-parts th { color: var(--muted); font-weight: 500; }
+.cad-parts thead th { position: sticky; top: 0; background: var(--bg); }
+.cad-parts tfoot :is(th, td) { border-bottom: 0; color: inherit; font-weight: 600; }
+.cad-parts button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cad-parts button:hover { text-decoration: underline; }

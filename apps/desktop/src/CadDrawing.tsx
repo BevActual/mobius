@@ -41,9 +41,9 @@ export function DrawingDialog({ open, onOpenChange, text, path, title, onSaved }
     setFailed(null);
     const api = window.mobius.cad;
     if (!api?.drawing) { setFailed('Drawings need the desktop app.'); return undefined; }
-    void api.drawing(text).then((got) => { if (!live) return; if (isNotesFailure(got)) setFailed(got.message); else setData(got.drawing); });
+    void api.drawing(text, path ?? undefined).then((got) => { if (!live) return; if (isNotesFailure(got)) setFailed(got.message); else setData(got.drawing); });
     return () => { live = false; };
-  }, [open, text]);
+  }, [open, text, path]);
   const date = useMemo(() => new Date().toISOString().slice(0, 10), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const sheet = useMemo(() => (data ? layOut(data, { sheet: sheetSize, projection, hidden, scale: scale === 'auto' ? undefined : scale, title, date }) : null), [data, sheetSize, projection, hidden, scale, title, date]);
   const fits = data ? pickScale(data.size, sheetSize) : 1;

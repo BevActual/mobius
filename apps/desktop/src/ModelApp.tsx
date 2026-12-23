@@ -15,6 +15,9 @@ import { OutlineDialog } from './ModelOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
 import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
+import { stepPieces } from './cad-step';
+import { PartsDialog } from './CadParts';
+import type { SheetStart } from './starts';
 import { CadBar, type CadPart } from './CadBar';
 import { dimsOf, drawDims, type DimId } from './cad-dims';
 import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
@@ -69,7 +72,7 @@ type Gesture =
   | { kind: 'pull'; id: string; x0: number; y0: number; pull: Pull; from: number; levels: { name: string; at: number }[]; value: number; level: string | null; moved: boolean }
   | { kind: 'move'; id: string; x0: number; y0: number; z: number; from: Vec3; start: Vec3; delta: Vec3; moved: boolean };
 
-type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void; /** Makes a workbook in Sheets and opens it. */ onSheet?: (start: SheetStart) => void };
 
 export function ModelView(props: PartProps) {
   const { cad } = props;
@@ -86,7 +89,7 @@ export function ModelView(props: PartProps) {
   );
 }
 
-function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every part there is, on the wall. */ onAll: () => void }) {
+function OpenPart({ cad, listPanels, onAsk, onSheet, onAll }: PartProps & { /** Every part there is, on the wall. */ onAll: () => void }) {
   /** On the one-row bar: the view runs the window's height, and the part's shapes are in the left panel. */
   const one = useOneBar();
   const aside = useListAside(listPanels);
@@ -120,6 +123,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
   const [marks, setMarks] = useState<Vec3[]>([]);
   const [checking, setChecking] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  const [listing, setListing] = useState(false);
   const [asking, setAsking] = useState(false);
   /** The timeline's marker: how many shapes are built (null: all of them). New shapes go in at it. */
   const [rollAt, setRollAt] = useState<number | null>(null);
@@ -440,9 +444,8 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
 
   const add = (kind: ShapeKind | 'cone') => {
     if (!part) return;
-    const onTop = mesh && mesh.triangles.length ? ([Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] as Vec3) : ([0, 0, 0] as Vec3);
     let id = '';
-    change((p) => { const s = newShape(p, kind, onTop); if (!p.shapes.length && !s.colour) s.colour = PART_COLOUR; put(p, s); id = s.id; });
+    change((p) => { const s = newShape(p, kind, onTop()); if (!p.shapes.length && !s.colour) s.colour = PART_COLOUR; put(p, s); id = s.id; });
     setSelected(id);
     if (kind === 'prism' || kind === 'turned') setOutlining(id);
   };
@@ -559,7 +562,39 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     if (from < 0 || to === from || to === from + 1) return;
     change((p) => { const [s] = p.shapes.splice(from, 1); p.shapes.splice(to > from ? to - 1 : to, 0, s!); });
   };
-  /** An STL or 3MF file from this computer, kept in the part's files and added as a shape standing on what is there. */
+  /**
+   * A STEP file from another CAD program or a supplier: one solid comes in as a shape, a machine as its components,
+   * named and placed as the file has them. True curves are kept, for STEP out and drawings.
+   */
+  const bringInStep = async (file: File, ref: string) => {
+    const api = window.mobius.cad;
+    if (!api?.stepSolids || !path || !part) return;
+    const got = await api.stepSolids(path, ref);
+    if (isNotesFailure(got)) { setNote(`${file.name}: ${got.message}`); return; }
+    const name = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'STEP solid';
+    const { shapes, components, left, joined } = stepPieces(part, ref, name, got.solids, onTop());
+    const out = left.length ? ` Left out, as the file does not close ${left.length === 1 ? 'it' : 'them'}: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}.` : '';
+    if (!shapes.length) { setNote(`${file.name} has nothing CAD can bring in.${out}`); return; }
+    change((p) => {
+      if (components.length) {
+        if (!p.components?.length && p.shapes.length) { p.components = [{ id: 'c1', name: (cad.page?.title ?? 'Component').slice(0, 80), colour: partColour(p) }]; for (const s of p.shapes) s.in = 'c1'; }
+        // Its own ids are worked out again beside what is there now.
+        const made = stepPieces(p, ref, name, got.solids, onTop());
+        p.components = [...(p.components ?? []), ...made.components];
+        p.shapes.push(...made.shapes);
+      } else {
+        if (!p.shapes.length) shapes[0]!.colour = PART_COLOUR;
+        put(p, shapes[0]!);
+      }
+    });
+    setComp(null);
+    setSelected(components.length ? null : shapes[0]!.id);
+    if (components.length) setNote(`Brought in ${components.length} components from ${file.name}.${out}`);
+    else if (joined) setNote(`${file.name} came in as one shape: ${joined === 'many' ? `it has more solids than a part can have components (${MAX_COMPONENTS})` : 'it is more than two meters across'}.`);
+    else if (out) setNote(out.trim());
+  };
+  const onTop = (): Vec3 => (mesh?.triangles.length ? [Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] : [0, 0, 0]);
+  /** An STL, 3MF or STEP file from this computer, kept in the part's files and added as a shape standing on what is there. */
   const bringIn = async (file: File) => {
     if (/\.dxf$/i.test(file.name)) { await bringInDrawing(file); return; }
     const api = window.mobius.cad;
@@ -569,15 +604,15 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     if (!url) return;
     const got = await api.attach(path, file.name || 'Mesh.stl', url.slice(url.indexOf(',') + 1));
     if (isNotesFailure(got)) { setNote(got.message); return; }
+    if (/\.(step|stp)$/i.test(file.name)) { await bringInStep(file, got.ref); return; }
     // Built alone first, to learn its size and whether it is a closed solid.
     const alone = await api.mesh(writePart({ version: 1, shapes: [{ id: 'm', name: 'Mesh', kind: 'mesh', file: got.ref, at: [0, 0, 0], op: 'add' }] }), path);
     if (isNotesFailure(alone)) { setNote(alone.message); return; }
     if (alone.problems?.length) { setNote(`${file.name}: ${alone.problems[0]!.problem}`); return; }
     const size = [0, 1, 2].map((i) => Math.round(((alone.max[i] ?? 0) - (alone.min[i] ?? 0)) * 1000) / 1000) as Vec3;
-    const onTop = mesh && mesh.triangles.length ? ([Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] as Vec3) : ([0, 0, 0] as Vec3);
     let id = '';
     change((p) => {
-      const s = newShape(p, 'mesh', onTop);
+      const s = newShape(p, 'mesh', onTop());
       s.name = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Mesh';
       s.file = got.ref;
       s.size = size;
@@ -597,13 +632,13 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     const text = await file.text().catch(() => '');
     const drawing = readDxf(text);
     const name = file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Drawing';
-    const onTop: Vec3 = mesh && mesh.triangles.length ? [Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] : [0, 0, 0];
-    const { shapes, dropped } = shapesFromDxf(drawing, part, name, 10, onTop[2]);
+    const on = onTop();
+    const { shapes, dropped } = shapesFromDxf(drawing, part, name, 10, on[2]);
     const left = [skippedWords(drawing.skipped), drawing.open ? `${drawing.open} open ${drawing.open === 1 ? 'line' : 'lines'}` : '', dropped ? `${dropped} with too many arcs` : ''].filter(Boolean).join(', ');
     if (!shapes.length) { setNote(`${file.name} has no closed outlines to make a shape from${left ? ` (left out: ${left})` : ''}.`); return; }
     if (part.shapes.length + shapes.length > MAX_SHAPES) { setNote(`${file.name} has ${shapes.length} outlines: too many for this part (${MAX_SHAPES} shapes at most).`); return; }
     change((p) => {
-      const placed = shapes.map((s): Shape => ({ ...structuredClone(s), at: [s.at[0] + onTop[0], s.at[1] + onTop[1], s.at[2]] }));
+      const placed = shapes.map((s): Shape => ({ ...structuredClone(s), at: [s.at[0] + on[0], s.at[1] + on[1], s.at[2]] }));
       if (!p.shapes.length && placed[0]?.op === 'add') placed[0].colour = PART_COLOUR;
       put(p, ...placed);
     });
@@ -682,13 +717,14 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Check for printing…', run: () => setChecking(true) },
     { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
-    { label: 'Bring in STL, 3MF or DXF…', run: () => picker.current?.click() },
+    { label: 'Bring in STEP, STL, 3MF or DXF…', run: () => picker.current?.click() },
     { label: 'Save a picture of the view', run: () => void savePicture() },
     { label: 'Export for printing (STL)…', run: () => void exportAs('stl') },
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
     { label: 'Export for other apps (OBJ)…', run: () => void exportAs('obj') },
     { label: 'Export for other CAD apps (STEP)…', run: () => void exportAs('step') },
     { label: 'Make a drawing…', run: () => setDrawing(true) },
+    { label: 'Parts list…', disabled: !part.components?.length, run: () => setListing(true) },
     { label: 'Duplicate the shape', disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
     { label: 'Back one step', separated: true, disabled: !part.shapes.length || rolled === 0, run: () => setRollAt((rolled ?? part.shapes.length) - 1) },
     { label: 'Build all steps', disabled: rolled === null, run: () => setRollAt(null) },
@@ -709,7 +745,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     ...ADDS.map((a) => ({ label: a.label, icon: <Icon>{a.icon}</Icon>, run: () => add(a.kind) })),
     ...FINISH_ADDS.map((f, i) => ({ label: f.label, icon: <Icon>{f.icon}</Icon>, separated: i === 0, run: () => add(f.kind) })),
     { label: 'New component', separated: true, run: addComponent },
-    { label: 'Bring in STL, 3MF or DXF…', run: bring },
+    { label: 'Bring in STEP, STL, 3MF or DXF…', run: bring },
   ];
   const shapeMenu = (s: Shape): MenuEntry[] => {
     const i = part.shapes.findIndex((x) => x.id === s.id);
@@ -755,7 +791,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
     else if (x.exprs) { delete x.exprs[key]; if (!Object.keys(x.exprs).length) delete x.exprs; }
   }) } : null;
   /** Rows of the CAD menu that the bar, Add, Export or a shape's own menu already hold. */
-  const placed = new Set(['CAD with Mobius…', 'Check for printing…', 'Measure', 'Bring in STL, 3MF or DXF…', 'Save a picture of the view', 'Make a drawing…', 'Back one step']);
+  const placed = new Set(['CAD with Mobius…', 'Check for printing…', 'Measure', 'Bring in STEP, STL, 3MF or DXF…', 'Save a picture of the view', 'Make a drawing…', 'Parts list…', 'Back one step']);
   return (
     <PanelLayout app="cad" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, shapesPanel] : listPanels}>
     <section className="cad-view" aria-label={`Part: ${cad.page.title}`}>
@@ -765,14 +801,14 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
           box: { run: () => add('box') }, cylinder: { run: () => add('cylinder') }, prism: { run: () => add('prism') }, face: { run: draw, on: onFace, off: !mesh?.triangles.length },
           hole: { run: addHole, off: !mesh?.triangles.length }, fillet: { run: () => add('fillet'), off: !steps }, chamfer: { run: () => add('chamfer'), off: !steps }, shell: { run: () => add('shell'), off: !steps },
           measure: { run: measure, on: measuring }, print: { run: () => setChecking(true) }, back: { run: () => toStep((rolled ?? steps) - 1), off: !steps || rolled === 0 }, on: { run: () => toStep((rolled ?? steps) + 1), off: rolled === null },
-          sheet: { run: () => setDrawing(true) }, picture: { run: () => void savePicture() },
+          sheet: { run: () => setDrawing(true) }, parts: { run: () => setListing(true), off: !part.components?.length }, picture: { run: () => void savePicture() },
         }}
         add={addEntries} share={exports}
-        name={[{ label: 'All parts', run: onAll }, { label: 'Bring in STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
+        name={[{ label: 'All parts', run: onAll }, { label: 'Bring in STEP, STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
         more={menu.filter((e) => !placed.has(e.label) && !e.label.startsWith('Export')).map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <CadTabs />
       <ToolbarControls label="Shapes">
-        <button type="button" className="strip-btn bar-text-btn" title="Bring in an STL or 3MF file as a shape, or a DXF drawing as drawn shapes" onClick={() => picker.current?.click()}>Bring in…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Bring in a STEP file as solids, an STL or 3MF file as a shape, or a DXF drawing as drawn shapes" onClick={() => picker.current?.click()}>Bring in…</button>
         {ADDS.map((a) => (
           <button key={a.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${a.label.toLowerCase()}`} title={`Add a ${a.label.toLowerCase()}`} onClick={() => add(a.kind)}><Icon>{a.icon}</Icon></button>
         ))}
@@ -853,7 +889,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
         </div>
       </div>
       </SumsOf.Provider>
-      <input ref={picker} type="file" accept=".stl,.3mf,.dxf,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
+      <input ref={picker} type="file" accept=".step,.stp,.stl,.3mf,.dxf,model/step,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STEP, STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
         <SumsOf.Provider value={sums}>
@@ -864,6 +900,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
         </SumsOf.Provider>
       </PanelTab>
       <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
+      {listing && <PartsDialog onOpenChange={setListing} part={part} path={path} title={cad.page.title} onSheet={onSheet} onChoose={(id) => { setListing(false); setSelected(null); setComp(id); }} onCopied={() => setNote('Copied the parts list.')} />}
       {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart(part)} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
@@ -952,6 +989,7 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
             <NumberField label="Height" value={s.h ?? 20} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />
           </>
         )}
+        {s.kind === 'step' && <p className="muted">{(s.size ?? [0, 0, 0]).map((x) => Math.round(x * 100) / 100).join(' × ')} mm, brought in from {decodeURIComponent((s.file ?? '').split('/').pop() ?? '')}</p>}
         {s.kind === 'mesh' && (
           <>
             <p className="muted">{(s.size ?? [0, 0, 0]).map((x) => Math.round(x * (s.scale ?? 1) * 100) / 100).join(' × ')} mm, brought in from {decodeURIComponent((s.file ?? '').split('/').pop() ?? '')}</p>

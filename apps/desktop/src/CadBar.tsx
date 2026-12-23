@@ -16,9 +16,10 @@ const ICONS = {
   print: barIcon('M4 4.500h12M4 15.500h12M10 4.500V8M7.500 8h5l-1 2.500h-3zM6 15.500v-2.500h8v2.500'),
   back: barIcon('M12 5 7 10l5 5M4.500 5v10'),
   on: barIcon('M8 5l5 5-5 5M15.500 5v10'),
+  parts: barIcon('M7.500 5.500h9M7.500 10h9M7.500 14.500h9M3.500 5.500h1M3.500 10h1M3.500 14.500h1'),
   sheet: barIcon('M3.500 4.500h13v11h-13zM6 7h3.500v3.500H6zM12 7h2v3.500h-2zM11 13h3'),
 };
-export type CadAct = 'box' | 'cylinder' | 'prism' | 'face' | 'hole' | 'fillet' | 'chamfer' | 'shell' | 'measure' | 'print' | 'back' | 'on' | 'sheet' | 'picture';
+export type CadAct = 'box' | 'cylinder' | 'prism' | 'face' | 'hole' | 'fillet' | 'chamfer' | 'shell' | 'measure' | 'print' | 'back' | 'on' | 'sheet' | 'parts' | 'picture';
 export interface CadDo { run: () => void; off?: boolean; on?: boolean }
 
 export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
@@ -42,7 +43,7 @@ export function CadBar({ part, onPart, act, icons, add, name, share, more }: {
       [measure],
     ],
     check: [[measure, does('print', 'Check for printing', 'Check for printing: what would go wrong', ICONS.print)], [does('back', 'Back one step', 'Back one step: the part before its last shape', ICONS.back), does('on', 'Forward one step', 'Forward one step: the next shape built again', ICONS.on)]],
-    drawing: [[does('sheet', 'Make a drawing', 'Make a drawing: the front, top and side with their sizes, to print or save as DXF', ICONS.sheet), does('picture', 'Save a picture', 'Save a picture: the view as it is now, with the part’s files', I.picture)]],
+    drawing: [[does('sheet', 'Make a drawing', 'Make a drawing: the front, top and side with their sizes, to print or save as DXF', ICONS.sheet), does('parts', 'Parts list', 'Parts list: each component, how many, its material and weight', ICONS.parts), does('picture', 'Save a picture', 'Save a picture: the view as it is now, with the part’s files', I.picture)]],
   };
   const all = (p: CadPart): MenuEntry[] => groups[p].flat().map((t) => ({ label: t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }));
   return <>

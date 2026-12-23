@@ -1767,15 +1767,22 @@ impl Bridge {
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) => {
-                    let path = args.get(1).and_then(Value::as_str);
-                    let load = |file: &str| path.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+                    let load = self.cad_files(args.get(1).and_then(Value::as_str));
                     mobius_workspace::cad::build_view(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
                 }
                 None => cad_failed("a part is needed"),
             }),
+            // What a STEP file in the part's files holds (its solids, their names and places), before they are brought in.
+            ("cad", "stepSolids") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(file)) => match self.cad_files(Some(path))(file) {
+                    Some(bytes) => mobius_workspace::cad::step_json(&bytes).unwrap_or_else(cad_failed),
+                    None => cad_failed("that file is not in the part’s files, or is too big (64 MB at most)"),
+                },
+                _ => cad_failed("a part and one of its files are needed"),
+            }),
             // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
             ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::drawing(text).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
+                Some(text) => mobius_workspace::cad::drawing(text, &self.cad_files(args.get(1).and_then(Value::as_str))).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
                 None => cad_failed("a part is needed"),
             }),
             // A drawing laid out on its sheet, saved beside the part as `<name> drawing.dxf` or `.svg` (the new one

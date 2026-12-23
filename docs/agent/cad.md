@@ -60,6 +60,11 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - A DXF drawing the person brought in becomes `prism` shapes: one per closed outline, named after the file, arcs as `bulges`; outlines inside others are `cut` prisms (`<name> hole N`) 2 mm taller, starting 1 mm lower. Change `h` on all of them together to change the thickness.
 - `mesh` shapes are STL or 3MF files the person brought in (`file`, its link in the part's files; `size` as it came;
   `scale`, 1 as it came). Place, turn, scale, cut with or delete them, but never make one up.
+- `step` shapes are solids from a STEP file the person brought in (`file`, `size`; `solid` its number in the file from 0,
+  left out: all of them), exact as the file has them. Treat them as `mesh` shapes; to scale one is not possible. A file
+  of several solids comes in as one component each, named as in the file. They need CAD's exact kernel.
+- **Parts list** (CAD > Parts list…) counts components that are `like` one another, or share a name (a number or "copy"
+  at its end left aside), a finish and a volume: give the same thing the same name and the right finish.
 - Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the
   part), `sides` (flat sides on curves; normally chosen from the size).
 - A hole through a plate is a cylinder exactly as tall as the plate, at the same height; no need to make it longer.

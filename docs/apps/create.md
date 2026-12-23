@@ -986,6 +986,10 @@ format is described in `apps/desktop/src/motion-format.ts`.
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
   FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
+- **Parts list** (in Drawing), for a machine: each different component once, with how many there are, its material, size
+  and weight. Components with the same name, finish and volume are counted together, and so are duplicates. Click a name to choose it
+  in the view. **Open in Sheets** makes a workbook of it with columns for prices: weights, costs and totals are sums, so
+  they follow what you type.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
@@ -999,14 +1003,19 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
-- **Bring in** (in Add, or under the part's name) an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
+- **Bring in a STEP file** (in Add, or under the part's name) from a supplier or another CAD program (SolidWorks, Fusion,
+  Inventor, FreeCAD): one solid comes in as a shape; a machine comes in as its components, with the names and places
+  the file gives them, up to 200. They start as steel; choose each one's finish. Their curves stay true, so they go into
+  drawings and out as STEP again exactly. A file over two meters across, or with more solids, comes in as one shape.
+- **Bring in** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
 - **Save a picture** (in Drawing) keeps the part as it is seen, 3840 pixels wide and without the floor, as a PNG with the part's files, to put in Docs or
   Slides.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
-  and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
+  and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their
+  names. A brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 

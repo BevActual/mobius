@@ -8,7 +8,7 @@ import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
 import { LEAST_WALL, thinWalls } from './cad-walls';
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | FinishKind;
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'gear' | 'mesh' | 'step' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
 export type FinishKind = 'fillet' | 'chamfer' | 'shell';
 /** Which edges a finish takes, by where they are: every edge, those round the top or the bottom, or the upright ones. */
@@ -59,6 +59,8 @@ export interface Shape {
   file?: string;
   /** A mesh: how much bigger it is made (1 as brought in). */
   scale?: number;
+  /** From a STEP file: which of its solids, counted from 0; all of them when left out. */
+  solid?: number;
   /** Mirrored copies across x = 0, y = 0 or both. */
   mirror?: ('x' | 'y')[];
   /** Round or bevel edges: which (all when left out). The radius of a rounding is `r`. */
@@ -116,12 +118,12 @@ export interface Section { x?: number; y?: number; z?: number }
 export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[]; /** The pieces an assembly is made of; left out in a part of one piece. */ components?: Component[]; section?: Section }
 export const MAX_COMPONENTS = 200;
 
-export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', ...FINISHES];
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'gear', 'mesh', 'step', ...FINISHES];
 export const MAX_SHAPES = 300;
 const MAX_LEN = 1000;
 export const PART_COLOUR = '#8a94ff';
 
-const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', gear: 'Gear', mesh: 'Mesh', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', gear: 'Gear', mesh: 'Mesh', step: 'STEP solid', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
@@ -175,6 +177,11 @@ function readShape(raw: unknown, i: number): Shape | null {
     op: o.op === 'cut' || o.op === 'keep' ? o.op : 'add',
   };
   if (kind === 'box') s.size = triple(o.size, [20, 20, 20], 0.01, MAX_LEN);
+  if (kind === 'step') {
+    if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
+    s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
+    if (typeof o.solid === 'number' && Number.isInteger(o.solid) && o.solid >= 0) s.solid = o.solid;
+  }
   if (kind === 'mesh') {
     if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
     s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
@@ -277,6 +284,7 @@ export function writePart(part: Part): string {
     const o: Record<string, unknown> = { id: s.id, name: s.name, kind: s.kind };
     if (s.in) o.in = s.in;
     if (s.file) o.file = s.file;
+    if (s.solid !== undefined) o.solid = s.solid;
     if (s.teeth !== undefined) o.teeth = s.teeth;
     if (s.m !== undefined) o.m = round(s.m);
     if (s.slant) o.slant = round(s.slant);
@@ -343,6 +351,7 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
     case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
     case 'gear': return { ...base, name: 'Gear', kind, teeth: 20, m: 2, h: 10 };
+    case 'step': return { ...base, name: 'STEP solid', kind, size: [20, 20, 20] };
     case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
     case 'fillet': return { id, at: [0, 0, 0], op: 'add', name: 'Round edges', kind, r: 1 };
     case 'chamfer': return { id, at: [0, 0, 0], op: 'add', name: 'Bevel edges', kind, d: 1 };
@@ -356,6 +365,7 @@ export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
     // A finish has no body of its own to pick or frame.
     case 'fillet': case 'chamfer': case 'shell': return { min: [0, 0, 0], max: [0, 0, 0] };
     case 'box': { const [w, d, h] = s.size ?? [20, 20, 20]; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
+    case 'step':
     case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
     case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }
