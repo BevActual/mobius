@@ -310,11 +310,24 @@ library and for adjusting photos.
   goes to its place by itself; hold Space to move the picture about (or **H** for the hand).
 - Over the picture stand the settings of the tool in hand: the brush, the color, and sliders for **Size** (or **[** and
   **]**) and **Opacity**. The zoom is at their right.
-- **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk, Spatter and Pixel, each with a
-  sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
-  **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
-  steady a shaky hand. With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
+- **Brush** opens the brushes, each with a sample stroke. **Brushes and pens**: Round, Pencil, Ink pen, Marker, Soft round,
+  Airbrush, Chalk, Spatter and Pixel. **Paint**: Oil, Palette knife, Dry brush, Gouache and Watercolor. **Charcoal and
+  pastel**: Charcoal, Pastel and Colored pencil.
+- Under them are the chosen brush's settings. **Flow** is each touch's strength and **Smoothing** lets the line trail the
+  pen to steady a shaky hand. A plain brush has **Hardness**, **Spacing**, **Size jitter**, **Scatter** and **Grain** (a
+  dry, papery edge). With a pen, pressure can set the size, the opacity or both. **Reset brush** puts the preset back.
   Your brush and color are remembered next time.
+- The paints behave as paint does. Oil is laid in streaks by the brush's hairs, runs out along the stroke, and stands up
+  off the canvas in ridges lit from the top left. **Bristles** sets how far the hairs stand apart, **Mixing** how much of
+  the color already on the layer it picks up and drags along, **Thickness** how high it stands, and **Canvas** how much
+  of the weave shows. Watercolor pools and gathers at its edge as it dries: **Spread** is how far the edge wanders, and
+  **Paper** how rough the paper is. Charcoal, pastel and colored pencil catch on the paper's tops and leave its hollows
+  bare.
+- **Turn into a painting…** (**Adjust** > **Filters**) paints the picture again with real strokes, in oil, watercolor or
+  pastel: a loose ground first, then smaller strokes where the picture asks for them, each following the shapes under it.
+  **Detail** sets how fine it gets. Watch it, press **Stop here** when you like it as it is, or let it finish: the
+  painting is a layer of its own, with your picture untouched under it. With something selected, only that part is
+  painted. A large picture takes a few minutes.
 - **Color** opens the color picker: drag in the square for saturation and brightness and along the strip for hue (the
   arrow keys work on both), or type a hex color. Under them are the colors you painted with most recently, then
   swatches.

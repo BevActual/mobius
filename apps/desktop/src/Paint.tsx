@@ -10,7 +10,7 @@ import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
-import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
+import { beginMedia, loadBrush, runMedia, stampDabs, widthAt, type LoadedBrush, type MediaRun } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
 import { PaintBar, type PaintPart } from './PaintBar';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
@@ -24,6 +24,7 @@ import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape }
 import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
 import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
+import { PAINTING_STYLES, startPainting, type PaintingStyle } from './paint-by-hand';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
 import { canvasLayers, readPsdFile } from './paint-psd';
@@ -458,7 +459,11 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The whole picture drawn together, kept between frames; and the stroke being drawn, before it joins its layer.
   const flat = useRef<HTMLCanvasElement | null>(null);
-  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
+  const stroke = useRef<{ layer: PaintLayer; canvas: HTMLCanvasElement; last: Dab; carry: number; bounds: { x0: number; y0: number; x1: number; y1: number }; erase: boolean; brush: LoadedBrush; alpha: number; pen: boolean; size: number; raw: Dab; onMask: boolean; clone?: { from: HTMLCanvasElement; dx: number; dy: number }; heal?: boolean; media?: MediaRun; sym?: Symmetry; persp?: { from: { x: number; y: number }; guides: Guide[]; guide: Guide | null }; smudge?: { data: ImageData; before: Uint8ClampedArray; carried: Carried | null; R: number; hardness: number; strength: number; inside: Uint8ClampedArray | null; liquify?: { mode: LiquifyMode; from: { x: number; y: number } | null; reverse: boolean; timer: number } }; path?: { x: number; y: number }[]; shape?: QuickShape } | null>(null);
+  /** The painting being made of the picture, and what stops it. */
+  const painting = useRef<{ canvas: HTMLCanvasElement; stop: () => void } | null>(null);
+  // Each stroke's hairs are its own.
+  const strokeSeed = useRef(0);
   // QuickShape's wait: the timer, and where the pen was when it began waiting (screen pixels).
   const holding = useRef<{ timer: number; sx: number; sy: number } | null>(null);
   const stopHolding = () => { if (holding.current) window.clearTimeout(holding.current.timer); holding.current = null; };
@@ -636,6 +641,8 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     g.imageSmoothingEnabled = v.zoom < 2;
     g.imageSmoothingQuality = 'high';
     g.drawImage(flat.current, v.x, v.y, w, h);
+    // The painting being made, over the picture it is made from.
+    if (painting.current) g.drawImage(painting.current.canvas, v.x, v.y, w, h);
     // The pixel grid, close up (pixel art).
     if (grid && v.zoom >= GRID_ZOOM) {
       g.beginPath();
@@ -784,6 +791,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const drawShape = (s: NonNullable<typeof stroke.current>) => {
     if (!s.shape) return;
     s.canvas.getContext('2d')!.clearRect(0, 0, open.width, open.height);
+    s.media?.stroke.clear();
     s.bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     const width = s.raw.width, pressure = s.raw.pressure;
     const pts = shapePath(s.shape, 2);
@@ -828,7 +836,13 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       return;
     }
     const sg = s.canvas.getContext('2d')!;
-    const b = stampDabs(sg, s.brush, s.sym ? symmetric(dabs, s.sym, open.width, open.height) : dabs);
+    const all = s.sym ? symmetric(dabs, s.sym, open.width, open.height) : dabs;
+    const b = s.media ? runMedia(sg, s.media, s.brush.settings, all, dabs.length ? all.length / dabs.length : 1) : stampDabs(sg, s.brush, all);
+    if (b) painted(s, b);
+  };
+  /** What a stroke has just laid: kept inside the selection, and counted in its bounds. */
+  const painted = (s: NonNullable<typeof stroke.current>, b: { x0: number; y0: number; x1: number; y1: number }) => {
+    const sg = s.canvas.getContext('2d')!;
     // Painting keeps inside the selection.
     if (selRef.current && b.x1 > b.x0) clipTo(sg, selRef.current, { x: Math.floor(b.x0), y: Math.floor(b.y0), w: Math.ceil(b.x1 - b.x0) + 2, h: Math.ceil(b.y1 - b.y0) + 2 });
     s.bounds.x0 = Math.min(s.bounds.x0, b.x0); s.bounds.y0 = Math.min(s.bounds.y0, b.y0);
@@ -1027,7 +1041,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   };
 
   const onDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (filt) return;
+    if (filt || repaint) return;
     if (e.button === 1 || (e.button === 0 && shownTool === 'hand')) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1140,6 +1154,12 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     if ((shownTool === 'brush' || shownTool === 'eraser') && symmetry !== 'off') Object.assign(s, { sym: symmetry });
     if ((shownTool === 'brush' || shownTool === 'eraser') && quick && !(persp.kind !== 'off' && persp.snap)) Object.assign(s, { path: [{ x: p.x, y: p.y }] });
     if ((shownTool === 'brush' || shownTool === 'eraser') && persp.kind !== 'off' && persp.snap) Object.assign(s, { persp: { from: { x: p.x, y: p.y }, guides: guidesOf(persp, open.width, open.height), guide: null } });
+    if (!smudging && !clone && !heal) {
+      // Real paint picks up the layer's own colors as it goes; on a mask there are none.
+      const under = settings.media?.medium === 'oil' && settings.media.mix > 0 && !onMask ? layer.canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data : null;
+      const media = beginMedia(settings, onMask ? '#000000' : brush.color, open.width, open.height, under, ++strokeSeed.current);
+      if (media) Object.assign(s, { media });
+    }
     stroke.current = s;
     const along0 = dabsAlong(first, first, 0, smudging ? Math.min(settings.spacing, SMUDGE_SPACING) : settings.spacing);
     stamp(s, along0.dabs);
@@ -1244,6 +1264,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     if (s.smudge?.liquify) window.clearInterval(s.smudge.liquify.timer);
     // The stabilised line catches up with the pen where it was lifted (a QuickShape is already where it should be).
     if (s.brush.settings.stabiliser > 0 && !s.shape) lineTo(s, s.raw, true);
+    if (s.media) { const b = runMedia(s.canvas.getContext('2d')!, s.media, s.brush.settings, null); if (b) painted(s, b); }
     stroke.current = null;
     if (s.clone) { commitOver(s.layer, cloned(s.canvas, s.clone), s.alpha, false, s.bounds, 'Clone'); return; }
     if (s.smudge) {
@@ -1343,6 +1364,38 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     const t = window.setTimeout(() => { filt.layer.canvas.getContext('2d')!.putImageData(filtered(filt), 0, 0); redraw(); }, 40);
     return () => window.clearTimeout(t);
   }, [filt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Turn into a painting: the picture as it shows, painted again stroke by stroke over it, and kept as a layer of its own.
+  const [repaint, setRepaint] = useState<{ style: PaintingStyle; detail: number; progress: number | null } | null>(null);
+  const endRepaint = (keep: boolean) => {
+    const P = painting.current;
+    P?.stop();
+    painting.current = null;
+    if (keep && P && !paint.addLayerFrom(P.canvas, 'Painting', 'Turn into a painting', undefined, true, true)) paint.setMessage(`A picture has at most ${MAX_LAYERS} layers.`);
+    setRepaint(null);
+    redraw();
+  };
+  const endRepaintNow = useRef(endRepaint);
+  endRepaintNow.current = endRepaint;
+  const startRepaint = () => {
+    if (!repaint || !flat.current) return;
+    const canvas = blankCanvas(open.width, open.height), g = canvas.getContext('2d')!;
+    const picture = flat.current.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, open.width, open.height).data;
+    const stop = startPainting(picture, open.width, open.height, { style: repaint.style, detail: repaint.detail }, {
+      onPart: (at, pixels, progress) => {
+        g.putImageData(new ImageData(pixels, at.w, at.h), at.x, at.y);
+        if (selRef.current) clipTo(g, selRef.current, at);
+        setRepaint((was) => (was ? { ...was, progress } : was));
+        redraw();
+      },
+      onDone: () => endRepaintNow.current(true),
+      onFail: (why) => { paint.setMessage(why.message); endRepaintNow.current(false); },
+    });
+    painting.current = { canvas, stop };
+    setRepaint({ ...repaint, progress: 0 });
+  };
+  // Another picture opened, or Paint left: the painting stops with it.
+  useEffect(() => () => { painting.current?.stop(); painting.current = null; }, [open.name]);
+  const paintingRow: MenuEntry = { label: 'Turn into a painting…', disabled: !!filt || !!repaint || paint.layers.length >= MAX_LAYERS, run: () => setRepaint({ style: 'oil', detail: 0.6, progress: null }) };
   const filterCmd = {
     cancel: () => { if (!filt) return; filt.layer.canvas.getContext('2d')!.putImageData(filt.before, 0, 0); setFilt(null); redraw(); },
     apply: () => {
@@ -1570,7 +1623,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
           name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
             ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, separated: true, run: () => void paint.exportAnimation() }] : [])]}
           has={!!sel} clipped={!!layer?.clip} lifting={!!lifting} grid={grid} animated={!!anim} onExport={() => setExporting(true)} view={zoomRows}
-          filters={FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) }))}
+          filters={[...FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })), { ...paintingRow, separated: true }]}
           act={{ all: { run: selectCmd.all }, none: { run: selectCmd.none, off: !sel }, again: { run: selectCmd.again, off: !!sel || !lastSel.current }, invert: { run: selectCmd.invert },
             fill: { run: selectCmd.fill }, clear: { run: selectCmd.clear, off: !sel }, describe: { run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, off: !sel || fillBusy }, copy: { run: selectCmd.copyToLayer }, crop: { run: selectCmd.crop, off: !sel },
             adjust: { run: selectCmd.adjust, off: paint.layers.length >= MAX_LAYERS }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
@@ -1650,6 +1703,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         { label: 'New adjustment layer', disabled: paint.layers.length >= MAX_LAYERS, run: selectCmd.adjust },
         { label: layer?.clip ? 'Release clipping mask' : 'Clip to layer below', keys: 'Ctrl+Alt+G', disabled: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1, run: selectCmd.clip },
         ...FILTERS.map((f, i): MenuEntry => ({ label: `${f.name}…`, separated: i === 0, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) })),
+        paintingRow,
         { label: 'Crop to selection', separated: true, disabled: !sel, run: selectCmd.crop },
         { label: 'Canvas size…', run: () => setSizing('canvas') },
         { label: 'Image size…', run: () => setSizing('image') },
@@ -1714,6 +1768,22 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
             </div>
           );
         })()}
+        {repaint && (
+          <div className="paint-transform-bar paint-filter-bar" role="toolbar" aria-label="Turn into a painting"
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endRepaint(false); } }}>
+            {repaint.progress === null ? <>
+              <Segmented<PaintingStyle> label="Paint with" value={repaint.style} onChange={(style) => setRepaint({ ...repaint, style })} choices={PAINTING_STYLES} />
+              <Slider label="Detail" min={0} max={1} step={0.05} value={repaint.detail} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setRepaint({ ...repaint, detail: v })} reset={0.6} />
+              <Button kind="quiet" onClick={() => endRepaint(false)}>Cancel</Button>
+              <Button kind="primary" onClick={startRepaint}>Paint</Button>
+            </> : <>
+              <progress className="paint-progress" aria-label="Painting" max={1} value={repaint.progress} />
+              <span className="paint-transform-read">{Math.round(repaint.progress * 100)}%</span>
+              <Button kind="quiet" onClick={() => endRepaint(false)}>Cancel</Button>
+              <Button onClick={() => endRepaint(true)}>Stop here</Button>
+            </>}
+          </div>
+        )}
         {lifting && lift.current && (
           <div className="paint-transform-bar" role="toolbar" aria-label="Transform">
             <span className="paint-transform-read">
