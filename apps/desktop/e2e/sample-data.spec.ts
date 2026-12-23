@@ -15,11 +15,11 @@ const APPS: Array<[string, string, string, string]> = [
   ['Cards', 'cards', 'Spanish basics', 'Show answer'],
   ['Type', 'type', 'Harbour Sans', 'Glyphs 13'],
   ['Notebook', 'notebook', 'Spending by month', 'What stands out'],
-  ['Publish', 'publish', 'Riverside news', 'This publication'],
-  ['Board', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
+  ['Page layout', 'publish', 'Riverside news', 'This publication'],
+  ['Whiteboard', 'board', 'Offsite retro', 'Lisbon offsite: retro'],
   ['Rooms', 'rooms', 'Garden flat', '5 rooms'],
   ['Motion', 'motion', 'Launch sting', 'Accent bar'],
-  ['Scene', 'scene', 'Product shot', 'Key light'],
+  ['3D', 'scene', 'Product shot', 'Key light'],
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 

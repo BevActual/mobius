@@ -1233,7 +1233,7 @@ test('Merge to panorama joins overlapping shots of a wide view into one wider ph
   expect(size[1]).toBeLessThanOrEqual(166);
 });
 
-test('Edit in Canvas opens the photo as a Canvas picture, and Save back keeps it beside the photo', async () => {
+test('Edit in Paint opens the photo as a Paint picture, and Save back keeps it beside the photo', async () => {
   await start();
   await shell().getByRole('img', { name: 'The photo with edits' }).click();
   await shell().keyboard.press('Control+e');
@@ -1380,7 +1380,7 @@ test('Ctrl+F goes to the search box, bringing the albums back when they are put 
 /** A red ball on a plain wall, 480 × 320, which the model built into Mobius finds. */
 const ball = () => greyPng(480, 320, (x, y) => (Math.hypot(x - 240, y - 160) < 90 ? [Math.round(230 - Math.hypot(x - 210, y - 130) * 0.6), 40, 40] : [206, 214, 222]));
 
-test('holding on a photo lifts its subject: saved on nothing, and opened in Canvas', async () => {
+test('holding on a photo lifts its subject: saved on nothing, and opened in Paint', async () => {
   fs.writeFileSync(path.join(album(), 'coastline.png'), ball());
   await start();
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
@@ -1426,7 +1426,7 @@ test('holding on a photo lifts its subject: saved on nothing, and opened in Canv
   await expect(lifted).toHaveCount(0);
   await photo.click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
-  await menu.getByRole('menuitem', { name: 'Open in Canvas' }).click();
+  await menu.getByRole('menuitem', { name: 'Open in Paint' }).click();
   await expect(shell().locator('.paint-page')).toBeVisible();
 });
 

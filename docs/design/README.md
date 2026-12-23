@@ -85,9 +85,9 @@ request, or move it to the archive with a line saying what replaced it.
 | [Lists](lists.md) | A database a team changes at once | In |
 | [Knowledge as a wiki](knowledge-wiki.md) | Pages with kinds, facts, links and sources | Partly |
 | [Messages](messages.md) | The look of Messages | In |
-| [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Publish](publish.md), [Motion](motion.md) | The plan each app was built from | In |
+| [Contacts](contacts-app.md), [PDF](pdf-app.md), [Paint](paint.md), [Page layout (Publish before)](publish.md), [Motion](motion.md) | The plan each app was built from | In |
 | [CAD: first plan](model.md) | CAD's first round, when it was called Model | In |
-| [CAD and Scene](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
+| [CAD and 3D (Scene before)](cad-and-3d.md) | The deeper CAD app, and the 3D scene app | Partly |
 | [New apps](new-apps.md) | Rooms, Notebook, Money, Forms, Cards, Media, Passwords, Type | In: each app's first round |
 | [Ideas for each app](creative-apps.md) | What to build into the apps there are | Partly; its new apps are built |
 | [MP4 export](mp4-export.md) | Films through the system's own codecs | In, on Windows |

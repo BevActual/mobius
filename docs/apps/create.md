@@ -193,7 +193,7 @@ Your pictures, with edits you can always take back.
 
 - **Lift the subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
   Let go to **Copy subject** (then paste it in a slide, a board or a document), **Save as a picture** with nothing behind
-  it, or **Open in Canvas**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
+  it, or **Open in Paint**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
   computer, in about a second; nothing is sent anywhere, and the photo itself stays as it is.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
@@ -281,7 +281,7 @@ Your pictures, with edits you can always take back.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
   © Your name) with its place, size and opacity; leave the watermark empty for none.
-- **Edit in Canvas**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Canvas for
+- **Edit in Paint**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Paint for
   layers, painting and retouching. There, **Save back to Photo** (**Ctrl+S**), under the picture's name, keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
@@ -294,9 +294,9 @@ Your pictures, with edits you can always take back.
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
 
-## Canvas
+## Paint
 
-Canvas (called Paint before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
+Paint (called Canvas before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
 library and for adjusting photos.
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
@@ -355,7 +355,7 @@ library and for adjusting photos.
   remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
-- **Mobius in Canvas**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
   picture up. It reads what the picture is made of and adds new layers on top: shapes of flat color to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
   picture; nothing else in the picture changes.
@@ -397,13 +397,13 @@ library and for adjusting photos.
   Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
-  a group becomes part of the outer one, as Canvas's groups are one level deep. Text, adjustment and smart-object
+  a group becomes part of the outer one, as Paint's groups are one level deep. Text, adjustment and smart-object
   layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens as a picture with one layer.
 - **Save as Photoshop (.psd)**, under the picture's name, saves the picture with the same layers, groups, masks, blends and styles in
   the workspace's **Exports** folder, for Photoshop, Krita, GIMP or Affinity. Adjustment layers are left out; their
   look is in the flattened picture the file opens with.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Export**, at the end of the bar, takes it out as a
-  picture; **Export as PNG** (or JPEG) **to Photo**, under its name, flattens the picture and puts it in Photo's **Canvas** album.
+  picture; **Export as PNG** (or JPEG) **to Photo**, under its name, flattens the picture and puts it in Photo's **Paint** album (**Canvas**, if you have that one from before).
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
   (**Ctrl+S**) keeps it beside that photo.
 
@@ -805,11 +805,11 @@ Run commands in a folder of your workspace.
   place it prints (`src/app.ts:12:5`) opens that line in the editor.
 - When Mobius wants to run a command, it asks every time.
 
-## Board
+## Whiteboard
 
-A whiteboard for thinking out loud. (It was called Canvas before.)
+A board for thinking out loud. (It was called Board before.)
 
-![The Board app in Mobius](../readme/apps/canvas.png)
+![The Whiteboard app in Mobius](../readme/apps/canvas.png)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
@@ -839,14 +839,14 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
 
-## Publish
+## Page layout
 
-Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
+(It was called Publish before.) Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
 list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
   the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
-  page strip or the Publish menu.
+  page strip or the Page layout menu.
 - **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
   arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
   edges and the middle of the page. Sizes are in millimetres.
@@ -866,16 +866,16 @@ list, among the documents.
 - **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
   story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
   line apart, to line frames up by.
-- **Start from a template** (a flyer, newsletter or CV on the empty page, **All templates…** there, or **New from a template…** in the Publish menu): a flyer, a tri-fold
+- **Start from a template** (a flyer, newsletter or CV on the empty page, **All templates…** there, or **New from a template…** in the Page layout menu): a flyer, a tri-fold
   brochure, a zine, a newsletter or a CV, with frames placed, text styles to suit and words to write over.
-- **Lay out a doc…** (in the Publish menu, or from the templates) makes a new publication from a doc: its title across
+- **Lay out a doc…** (in the Page layout menu, or from the templates) makes a new publication from a doc: its title across
   the first page, its words in columns, each picture on a page of its own with the words carrying on under it, pages
   added until the words fit, and a master with page numbers.
 - **Fit the copy with Mobius**, beside words that don't fit, asks Mobius to rewrite the story shorter, keeping its
   headings and facts; the change comes back for you to keep or discard.
 - **Print or PDF…** first checks the pages: words that don't fit, picture frames with no picture or a picture too
   coarse for its size (under 150 dots an inch), text past the margins, and things at the page's edge that stop short
-  of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Publish menu
+  of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Page layout menu
   runs the check alone. Then every page prints at its size; choose Save as PDF in the print window for a PDF. With
   **Crop marks when printing** on (in Page setup), each page prints on a bigger sheet with its bleed and marks where to
   cut, as a print shop wants.
@@ -1016,9 +1016,9 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 
-## Scene
+## 3D
 
-3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
+(It was called Scene before.) 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
 - **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
@@ -1096,7 +1096,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 ## Rooms
 
 Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in
-3D, a plan to print, and a Scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
+3D, a plan to print, and a 3D scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
 with a door and a window.
 
 - **Starting**: with no home yet, start from a furnished studio flat, one-bedroom flat or garden office.
@@ -1111,7 +1111,7 @@ with a door and a window.
   and bathroom pieces), then click where it goes. Near a wall it stands back against it, facing into the room; Alt
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
-  plan, the picture, glTF and Scene.
+  plan, the picture, glTF and 3D.
 - **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
@@ -1121,7 +1121,7 @@ with a door and a window.
   **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
   to turn round it, Shift or right-drag to move, the wheel to zoom.
 - **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the home in 3D, a
-  **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in Scene** makes a Scene of
+  **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom flat with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.

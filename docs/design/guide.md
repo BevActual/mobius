@@ -84,7 +84,7 @@ The top bar is changing from two rows to one, an app at a time: most apps have
   Solid/Lit, zoom) and tools about the whole item (Docs' Find and Share). `ToolbarControls` puts a group there with
   `place` (`mobius`, `view`, `end`); groups named Mobius, Show, Look or Zoom go there by themselves. A tab's few main
   tools (four or so, as Rooms' Select, Wall, Door, Window) show their name beside the icon; a row of many (Design's,
-  Canvas's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
+  Paint's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
   in the Inspector. When the row is short, tools fold into the ⋯ menu last first and less used first; Undo, the ⋯
   commands and the view switches never fold.
   At the trailing end one group, always last: the app's mode where it has one (Docs' "Suggesting", only while it is
@@ -140,8 +140,8 @@ People move between pieces of work, not between apps, so what is open is one lis
 ## The suite
 
 Wherever apps are listed they are in three families, in this order: **Every day** (Mail, Calendar, Messages, Contacts,
-Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Board, Money) and **Studio**
-(Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
+Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Whiteboard, Money) and **Studio**
+(Photo, Paint, Design, Video, Music, 3D, CAD, Code). The smaller apps stand in the family of the app they are to
 become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
 
 ### Nothing open
@@ -149,11 +149,11 @@ become part of. An app that becomes part of another keeps its name in search (`m
 With nothing made yet, an app shows `EmptyState`: its icon, one line, one button, things to start from. With pages made
 and none open, Docs and Notes show **Carry on** (`CarryOn.tsx`): the latest six as small pictures with their names and when
 they changed, then what to start from, on one left edge. A locked note shows no words. An app whose files are looked at
-rather than read (Board, Design, CAD, Scene) shows them all as a wall of pictures (`WorkWall.tsx`), New first.
+rather than read (Whiteboard, Design, CAD, 3D) shows them all as a wall of pictures (`WorkWall.tsx`), New first.
 
 ### Apps that live in another
 
-Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in
+Knowledge and Cards live in Notes, PDF and Page layout in Docs, Forms and Dashboards in Database, notebooks in
 Code, typefaces in Design and animations in Video. The rule is one sentence:
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
@@ -175,7 +175,7 @@ A family changes where things are, never how they work.
 | --- | --- | --- |
 | Documents | Docs, Notes, Sheets, Slides, Notebook, Knowledge, Database, Forms, PDF | The page in the middle, its list aside once one is open, tools above |
 | Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short tool row |
-| Studio | Music, Photo, Canvas, Design, Video, Motion, Scene, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
+| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
 
 - The most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - Show what most people need first, and put the rest one step away: under ⋯, a closed section, or a tab. The main
@@ -184,7 +184,7 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board and the
+good"). **Every app has it, on from the start, but Code with Terminal, 3D, CAD, Motion, Whiteboard and the
 Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
 tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
 it off the list above in the same change.
@@ -220,11 +220,11 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **As few as the work needs.** Files has Add. Docs has Add, Style and Review. Mail has Write, Reply, Done, Later and
   Delete. Don't fill the row because there is room.
 - **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill;
-  Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Canvas' Draw, Select, Adjust and Image; Design's Draw,
-  Prototype and Hand off; Code's Write, Changes and Run; Scene's Build, Look, Animate and Render; CAD's Shape, Check and Drawing. They are words, because they are places to work, not tools. Tools needed in every group stay
+  Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Paint's Draw, Select, Adjust and Image; Design's Draw,
+  Prototype and Hand off; Code's Write, Changes and Run; 3D's Build, Look, Animate and Render; CAD's Shape, Check and Drawing. They are words, because they are places to work, not tools. Tools needed in every group stay
   put (`fixed`). A tool's key goes to its group by itself.
 - **The words fit at 1317 wide.** Ten icons beside three or four groups are the most that do, so a group with more puts
-  the kin behind one icon (Design's Shape, Canvas' Selection). How the tool in hand works (a brush's size and color, a
+  the kin behind one icon (Design's Shape, Paint's Selection). How the tool in hand works (a brush's size and color, a
   song's tempo) stands over the work, not in the bar.
 - **When the window is small**, groups become one menu and the last tools stand behind a » at the end, which is only
   there while something didn't fit. Add, Undo and Ask never go.
@@ -336,8 +336,8 @@ Names in use (a panel not here is in the app's spec):
 
 | Where | Names |
 | --- | --- |
-| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Canvas), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
-| Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Canvas) |
+| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
+| Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Paint) |
 | Bottom | Timeline, Filmstrip, Mixer, Presenter notes, Query, Tests, Console |
 
 Daily apps are comfortable. The apps in `COMPACT_APPS` (`apps.ts`) start compact.
@@ -681,6 +681,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 23 Dec 2026 | Every command is in sentence case | Title Case in menus, sentence case on buttons | The same tool stood in both, so its name was written two ways; nine labels in ten already had this one |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
+| 23 Dec 2026 | Canvas is called Paint, Board Whiteboard, Scene 3D, and Publish Page layout (Andrew: "Rename all four"). Ids, folders and file formats keep the old words, and search finds both | The old names | Canvas and Board sounded alike, Scene did not say 3D, Publish sounded like putting something online |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
 | 23 Dec 2026 | Typefaces are in Design and animations in Video (Andrew: "We will go with your recommendation") | An app each | A typeface is drawn for a design, an animation for a cut. Rooms stays its own app: CAD is parts, Rooms is a home |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |

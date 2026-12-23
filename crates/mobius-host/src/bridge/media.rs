@@ -157,11 +157,14 @@ impl Bridge {
             },
             "delete" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.delete(n)),
             "recover" => text(0).ok_or_else(|| "a picture is needed".to_owned()).and_then(|n| p.recover(n)),
-            // Export: the picture flattened, kept in Photo's "Canvas" album, where it can be edited and shared further.
+            // Export: the picture flattened, kept in Photo's "Paint" album, where it can be edited and shared further.
             "export" => match (text(0), text(1)) {
                 (Some(file), Some(data)) => {
-                    let known = self.photos.albums().ok().and_then(|a| a.as_array().map(|a| a.iter().any(|x| x["name"] == "Canvas"))).unwrap_or(false);
-                    (if known { Ok(Value::Null) } else { self.photos.create_album("Canvas") }).and_then(|_| self.photos.add("Canvas", file, data)).inspect(|v| {
+                    // The album was called Canvas when the app was: one kept from then is still the one used.
+                    let albums = self.photos.albums().unwrap_or(Value::Null);
+                    let has = |name: &str| albums.as_array().is_some_and(|a| a.iter().any(|x| x["name"] == name));
+                    let album = if has("Canvas") { "Canvas" } else { "Paint" };
+                    (if has(album) { Ok(Value::Null) } else { self.photos.create_album(album) }).and_then(|_| self.photos.add(album, file, data)).inspect(|v| {
                         (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
                     })
                 }

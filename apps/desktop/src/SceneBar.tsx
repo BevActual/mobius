@@ -1,7 +1,7 @@
 import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
 
 /**
- * Scene's tools in the one-row bar (docs/design/guide.md, The top bar): what is held in the hand, then building, how it
+ * 3D's tools in the one-row bar (docs/design/guide.md, The top bar): what is held in the hand, then building, how it
  * looks, moving it and taking pictures as words to switch between, each with its own tools. Where the view looks from
  * stands at the view's corner.
  */

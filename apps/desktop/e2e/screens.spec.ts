@@ -15,10 +15,10 @@ const APPS: Array<[string, string]> = [
   ['Browser', 'browser'], ['Agent', 'agent'], ['Mail', 'mail'], ['Notes', 'notes'], ['Docs', 'docs'],
   ['Knowledge', 'wiki'], ['Sheets', 'sheets'], ['Slides', 'slides'], ['Tasks', 'tasks'], ['Database', 'database'], ['Calendar', 'calendar'],
   ['Reader', 'reader'], ['Design', 'design'], ['Photo', 'photo'], ['Music', 'studio'],
-  ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Board', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
+  ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Whiteboard', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
   // The newer apps, opened on the dev preview's sample content (e2e/samples.ts).
   ['Contacts', 'contacts'], ['Money', 'money'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
-  ['Notebook', 'notebook'], ['Publish', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['Scene', 'scene'], ['CAD', 'cad'],
+  ['Notebook', 'notebook'], ['Page layout', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['3D', 'scene'], ['CAD', 'cad'],
 ];
 
 /** Kept in a bigger app's list, under its icon. */
