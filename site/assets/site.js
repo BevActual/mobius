@@ -178,6 +178,26 @@ if (reel) {
 const tabs = $$('.dock [role=tab]');
 const view = $('.app-view');
 let asked = 0;
+
+/* An app whose example is heard: the sound loads only when it is asked for, and stops when another app is shown. */
+let sound = null;
+function listenTo(id) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const say = (on) => { b.textContent = on ? 'Pause' : 'Listen'; b.classList.toggle('on', on); };
+  say(false);
+  b.className = 'listen';
+  b.addEventListener('click', () => {
+    if (!sound) {
+      sound = new Audio(`/assets/shots/${id}.mp3`);
+      sound.volume = .8;
+      sound.addEventListener('play', () => say(true));
+      ['pause', 'ended', 'error'].forEach((e) => sound?.addEventListener(e, () => say(false)));
+    }
+    if (sound.paused) sound.play().catch(() => say(false)); else sound.pause();
+  });
+  return b;
+}
 async function show(tab) {
   const name = tab.getAttribute('aria-label'), id = tab.id.slice(4), mine = ++asked;
   tabs.forEach((t) => { t.setAttribute('aria-selected', String(t === tab)); t.tabIndex = t === tab ? 0 : -1; });
@@ -186,6 +206,9 @@ async function show(tab) {
   $('.app-name', line).textContent = name;
   $('h3', line).textContent = tab.dataset.say;
   $('.app-more', line).textContent = tab.dataset.line;
+  sound?.pause();
+  sound = null;
+  if ('listen' in tab.dataset) $('.app-more', line).append(listenTo(id));
   line.classList.remove('in');
   void line.offsetWidth;
   line.classList.add('in');
