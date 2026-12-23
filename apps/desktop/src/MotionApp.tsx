@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { newItemIn } from './NotesSidebar';
+import { MOTION_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type MenuEntry } from './ui';
 import {
   EASES, MAX_LAYERS, NUM_PROPS, PRESETS, PROP_NAMES, SIZES, applyPreset, boxOf, frameAt, isAnimated, keyTimes, kindName, moveKey, newLayer, parseComposition,
   setEase, setValue, toFrame, toggleAnimated, toggleKey, valueAt, writeComposition, type Composition, type Drawn, type Ease, type Layer, type LayerKind,
@@ -17,16 +18,6 @@ import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
 import { cutWithClip, loadPictures, recordMotion } from './motion-render';
 import { parseDeck, parseTheme } from './slides-format';
 
-export const MOTION_WORDS: SidebarWords = {
-  app: 'Motion', group: 'folder', groups: 'Folders', item: 'animation', items: 'animations', defaultGroup: 'Animations',
-  about: 'Animations are kept as JSON files in your workspace: the layers, and the keyframes that move them, so Mobius can read and change them too.',
-};
-
-export function MotionSidebar(props: { motion: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
-  const { motion, ...rest } = props;
-  return <NotesSidebar notes={motion} words={MOTION_WORDS} {...rest} />;
-}
-
 type Tool = 'select' | 'rect' | 'ellipse' | 'text';
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
@@ -35,6 +26,8 @@ const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'ellipse', label: 'Ellipse', key: 'e', icon: <ellipse cx="10" cy="10" rx="6.5" ry="5" /> },
   { id: 'text', label: 'Text', key: 't', icon: <path d="M5 5h10M10 5v11" /> },
 ];
+/** A shape with its trail: a ready-made move. */
+const MOVE = <><path d="M13 5.500 17.500 10 13 14.500 8.500 10z" /><path d="M2.500 8h3.500M3.500 12H6" /></>;
 const FONTS = { sans: 'var(--font, Inter), system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
 
 /** The time as m:ss.ff (frames). */
@@ -109,6 +102,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   const path = motion.page?.path ?? null;
   const parsed = useMemo(() => (motion.page ? parseComposition(motion.text) : null), [motion.page, motion.text]);
   const comp = parsed && 'comp' in parsed ? parsed.comp : null;
+  const one = useOneBar();
   const [tool, setTool] = useState<Tool>('select');
   const [selected, setSelected] = useState<string | null>(null);
   const [keySel, setKeySel] = useState<{ layer: string; prop: PropName; t: number } | null>(null);
@@ -457,31 +451,47 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     { label: 'Send backward', disabled: !sel, run: () => { if (!sel) return; change((c) => { const i = c.layers.findIndex((x) => x.id === sel.id); if (i > 0) c.layers.splice(i - 1, 0, ...c.layers.splice(i, 1)); }); } },
     { label: 'Delete the layer', disabled: !sel, danger: true, run: () => { if (!sel) return; change((c) => { c.layers = c.layers.filter((l) => l.id !== sel.id); }); setSelected(null); } },
   ];
+  const shareEntries: MenuEntry[] = [
+    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true) },
+    { label: 'Export as Lottie…', run: () => void exportLottie() },
+  ];
+  const transport = <>
+    <button type="button" className="strip-btn doc-bar-btn" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5 4v12M15 4l-8 6 8 6z" /></Icon></button>
+    <button type="button" className="strip-btn doc-bar-btn" aria-label={playing ? 'Stop' : 'Play'} title={`${playing ? 'Stop' : 'Play'} (Space)`} aria-pressed={playing} onClick={() => setPlaying((p) => !p)}><Icon>{playing ? <path d="M6 4h3v12H6zM11 4h3v12h-3z" /> : <path d="M6 4l10 6-10 6z" />}</Icon></button>
+    <span className="mo-clock" aria-label="Time">{timeText(comp.stage, time)} <span className="muted">/ {timeText(comp.stage, comp.stage.duration)}</span></span>
+  </>;
   const draw = gesture?.kind === 'draw' ? gesture : null;
 
   return (
     <section className="mo-view" aria-label={`Animation: ${motion.page.title}`} data-tool={tool}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
-      <ToolbarControls label="Tools">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><Icon>{t.icon}</Icon></button>
-        ))}
-        <button type="button" className="strip-btn bar-text-btn" title="A picture from this computer, as a layer" onClick={() => picker.current?.click()}>Picture…</button>
-      </ToolbarControls>
-      <ToolbarControls label="Play">
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Go to the start" title="Go to the start (Home)" onClick={() => { setTime(0); }}><Icon><path d="M5 4v12M15 4l-8 6 8 6z" /></Icon></button>
-        <button type="button" className="strip-btn doc-bar-btn" aria-label={playing ? 'Stop' : 'Play'} title={`${playing ? 'Stop' : 'Play'} (Space)`} aria-pressed={playing} onClick={() => setPlaying((p) => !p)}><Icon>{playing ? <path d="M6 4h3v12H6zM11 4h3v12h-3z" /> : <path d="M6 4l10 6-10 6z" />}</Icon></button>
-        <span className="mo-clock" aria-label="Time">{timeText(comp.stage, time)} <span className="muted">/ {timeText(comp.stage, comp.stage.duration)}</span></span>
-      </ToolbarControls>
-      <ToolbarControls label="Animate">
-        <Menu label="Animate" entries={presetEntries} trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!sel} title="A ready-made move for the chosen layer, at the playhead">Animate ▾</button>} />
-        <button type="button" className="strip-btn bar-text-btn" title="Size, frames a second, length and background" onClick={() => setSettingUp(true)}>Settings…</button>
-        <button type="button" className="strip-btn bar-text-btn" title="Record it as a film and add it to the end of a Video project's cut" disabled={!comp.layers.length || !!recording} onClick={() => setToVideo(true)}>To Video…</button>
-      </ToolbarControls>
-      {onAsk && <ToolbarControls label="Mobius">
-        <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>
-      </ToolbarControls>}
+      {one ? <>
+        <OneBarTools app="motion" name={fileEntries} add={[{ label: 'Picture…', run: () => picker.current?.click() }, { label: 'From a slide…', run: () => setFromSlides(true) }]}
+          groups={[
+            TOOLS.map((t) => ({ label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => setTool(t.id) })),
+            [{ label: 'Animate', title: sel ? 'A ready-made move for the chosen layer, at the playhead' : 'A ready-made move: choose a layer first', icon: <Icon>{MOVE}</Icon>, disabled: !sel && !onAsk, menu: [...presetEntries, ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : [])] }],
+          ]} />
+        <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: send it to Video, or save it for other apps', icon: BAR_ICONS.share, menu: shareEntries }} /></OneBarEnd>
+      </> : <>
+        <ToolbarControls label="Tools">
+          {TOOLS.map((t) => (
+            <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><Icon>{t.icon}</Icon></button>
+          ))}
+          <button type="button" className="strip-btn bar-text-btn" title="A picture from this computer, as a layer" onClick={() => picker.current?.click()}>Picture…</button>
+        </ToolbarControls>
+        <ToolbarControls label="Play">
+          {transport}
+        </ToolbarControls>
+        <ToolbarControls label="Animate">
+          <Menu label="Animate" entries={presetEntries} trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!sel} title="A ready-made move for the chosen layer, at the playhead">Animate ▾</button>} />
+          <button type="button" className="strip-btn bar-text-btn" title="Size, frames a second, length and background" onClick={() => setSettingUp(true)}>Settings…</button>
+          <button type="button" className="strip-btn bar-text-btn" title="Record it as a film and add it to the end of a Video project's cut" disabled={!comp.layers.length || !!recording} onClick={() => setToVideo(true)}>To Video…</button>
+        </ToolbarControls>
+        {onAsk && <ToolbarControls label="Mobius">
+          <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>
+        </ToolbarControls>}
       <AppMenu label="Motion" entries={fileEntries} />
+      </>}
 
       <div className="mo-stage-wrap" ref={wrap} tabIndex={-1}>
         <svg ref={stageEl} className="mo-stage" role="application" aria-label="Stage" viewBox={`0 0 ${comp.stage.w} ${comp.stage.h}`} style={{ width: comp.stage.w * zoom, height: comp.stage.h * zoom }} onPointerDown={pressStage}>
@@ -501,6 +511,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
           {draw && <rect className="mo-drawing" x={Math.min(draw.x0, draw.x1)} y={Math.min(draw.y0, draw.y1)} width={Math.abs(draw.x1 - draw.x0)} height={Math.abs(draw.y1 - draw.y0)} strokeWidth={1.5 / zoom} />}
         </svg>
       </div>
+      {one && <div className="mo-transport glass-over" role="group" aria-label="Play">{transport}</div>}
 
       <Timeline comp={comp} time={time} setTime={(t) => { setPlaying(false); setTime(t); }} selected={selected} keySel={keySel} opened={opened}
         onSelect={(id) => { setSelected(id); setKeySel(null); }} onOpen={(id) => setOpened((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; })}

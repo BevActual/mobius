@@ -880,7 +880,8 @@ Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
 
 ## Motion
 
-Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers.
+Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers. Animations are listed
+in [Video](#video), under its projects: New animation is beside New project, and **Share** sends one to a project.
 
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
@@ -1116,7 +1117,8 @@ with a door and a window.
 
 Your own typeface: draw its letters as outlines, space and kern them, and export a font that installs on Windows,
 macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface starts with a space and the letters
-H, O, n and o to build on.
+H, O, n and o to build on. Typefaces are listed in [Design](#design), beside your designs: New typeface is beside New
+design.
 
 - **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
   one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.

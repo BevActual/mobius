@@ -263,7 +263,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     const notesRow = words === NOTES_WORDS;
     const second = [where, pg.from ? cap(pg.from.words.item) : pg.preview].filter(Boolean).join(' · ');
     return (
-      <SidebarRow key={pg.from ? `${pg.from.app}:${key}` : key} label={pg.as ?? pg.title} icon={pg.mark ?? pg.from?.icon ?? (guests.length ? icon : picture?.(pg))} sub={notesRow ? (second || '\u00a0') : (pg.from ? where : second) || undefined}
+      <SidebarRow key={pg.from ? `${pg.from.app}:${key}` : key} label={pg.as ?? pg.title} icon={pg.mark ?? pg.from?.icon ?? picture?.(pg) ?? (guests.length ? icon : undefined)} sub={notesRow ? (second || '\u00a0') : (pg.from ? where : second) || undefined}
         title={when ? `${made ? 'Created' : 'Edited'} ${when}` : undefined}
         tipAt={notesRow && date > 0 ? 'end' : undefined}
         current={isOpen(pg.path, pg.from)} proposed={(pg.from ? pg.from.changed : changed)?.has(pg.path) === true}
@@ -339,7 +339,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
         <SidebarSection title="Results" action={saveButton(parseSmart(query))}>
           {hits.length === 0 && <li className="side-empty">No {words.items} match.</li>}
           {hits.map((hit) => (
-            <SidebarRow key={`${hit.from?.app ?? ''}:${hit.path}`} label={hit.title} icon={hit.from?.icon ?? (guests.length ? icon : pictureAt(hit.path))} sub={`${hit.notebook}${hit.line ? ` — ${hit.line}` : ''}`} current={isOpen(hit.path, hit.from)} onSelect={() => openPage({ path: hit.path, title: hit.title, modified: 0, ...(hit.from ? { from: hit.from } : {}) })} />
+            <SidebarRow key={`${hit.from?.app ?? ''}:${hit.path}`} label={hit.title} icon={hit.from?.icon ?? pictureAt(hit.path) ?? (guests.length ? icon : undefined)} sub={`${hit.notebook}${hit.line ? ` — ${hit.line}` : ''}`} current={isOpen(hit.path, hit.from)} onSelect={() => openPage({ path: hit.path, title: hit.title, modified: 0, ...(hit.from ? { from: hit.from } : {}) })} />
           ))}
         </SidebarSection>
       ) : smartFolder ? (

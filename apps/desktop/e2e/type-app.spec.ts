@@ -184,3 +184,23 @@ test('accented letters are built from a letter and its accent, follow them, and 
   const loads = await shell().evaluate(async (bytes) => { try { await new FontFace('check', new Uint8Array(bytes).buffer).load(); return 'ok'; } catch (e) { return String(e); } }, [...otf]);
   expect(loads).toBe('ok');
 });
+
+test('typefaces are listed in Design beside the designs: one opens in place, and a design brings Design back', async () => {
+  const designs = path.join(userData, 'workspace', 'designs', 'Fonts');
+  fs.mkdirSync(designs, { recursive: true });
+  fs.writeFileSync(path.join(designs, 'Poster.json'), '{"version":1,"frames":[]}');
+  await start();
+  const side = shell().getByRole('complementary', { name: 'Designs' });
+  const row = (name: string) => side.getByRole('button', { name, exact: true });
+  await expect(row('Harbour')).toHaveAttribute('aria-current', 'page');
+  await side.getByRole('button', { name: 'New, something else' }).click();
+  await shell().getByRole('menuitem', { name: 'New typeface' }).click();
+  await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'type', 'Fonts')).filter((f) => f.endsWith('.json')).length).toBe(2);
+  await row('Harbour').click();
+  await expect(view()).toBeVisible();
+  // A design opens on its canvas, with its layers in the list's place.
+  await row('Poster').click();
+  await expect(view()).toHaveCount(0);
+  await expect(shell().getByRole('application', { name: 'Canvas' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Layers', exact: true })).toBeVisible();
+});

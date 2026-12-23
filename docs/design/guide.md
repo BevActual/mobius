@@ -148,15 +148,17 @@ become part of. An app that becomes part of another keeps its name in search (`m
 
 With nothing made yet, an app shows `EmptyState`: its icon, one line, one button, things to start from. With pages made
 and none open, Docs and Notes show **Carry on** (`CarryOn.tsx`): the latest six as small pictures with their names and when
-they changed, then what to start from, on one left edge. A locked note shows no words.
+they changed, then what to start from, on one left edge. A locked note shows no words. An app whose files are looked at
+rather than read (Board, Design, CAD, Scene) shows them all as a wall of pictures (`WorkWall.tsx`), New first.
 
 ### Apps that live in another
 
-Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in Code. The rule is one sentence:
+Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in
+Code, typefaces in Design and animations in Video. The rule is one sentence:
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
 - **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
-  deck are together. Each row has its kind's gray icon and says what it is. Search, New (the arrow beside it) and the
+  deck are together. Each row has its kind's gray icon, or its picture, and says what it is. Search, New (the arrow beside it) and the
   Trash cover every kind (`guest-pages.ts`).
 - **One app.** Its icon, color and name at the left are the bigger app's. The line under the name says the folder and
   the kind ("Spanish · Study cards").
@@ -666,6 +668,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
+| 23 Dec 2026 | Typefaces are in Design and animations in Video (Andrew: "We will go with your recommendation") | An app each | A typeface is drawn for a design, an animation for a cut. Rooms stays its own app: CAD is parts, Rooms is a home |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |

@@ -70,6 +70,12 @@ async function scrubTo(t: number, duration = 4): Promise<void> {
   await ruler.click({ position: { x: (box.width * t) / duration, y: box.height / 2 } });
 }
 
+/** One of the bar's Share rows. */
+const share = async (row: string) => {
+  await shell().getByRole('button', { name: 'Share', exact: true }).click();
+  await shell().getByRole('menuitem', { name: row }).click();
+};
+
 test('an animation is layers on a stage: draw a shape, key its place over time with an ease, add a ready-made move and words, play it, and it keeps as JSON', async () => {
   await start();
   await expect(shell().getByLabel('This animation', { exact: true })).toContainText('1920 × 1080');
@@ -111,7 +117,7 @@ test('an animation is layers on a stage: draw a shape, key its place over time w
 
   // A ready-made move: fade in from the playhead.
   await scrubTo(0);
-  await shell().getByRole('button', { name: 'Animate ▾' }).click();
+  await shell().getByRole('button', { name: 'Animate', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Fade in' }).click();
   await expect.poll(() => { const o = saved().layers[0]?.props.opacity; return Array.isArray(o) ? o.map((k) => k.v) : o; }).toEqual([0, 1]);
 
@@ -160,8 +166,7 @@ test('an animation goes out as a Lottie file, and a Lottie file comes in as laye
   ] };
   fs.writeFileSync(file(), JSON.stringify(comp));
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Motion', exact: true }).click();
-  await shell().getByRole('menu', { name: 'Motion' }).getByRole('menuitem', { name: 'Export as Lottie…' }).click();
+  await share('Export as Lottie…');
   const out = path.join(userData, 'workspace', 'motion', 'Club', 'Intro files', 'Intro Lottie.json');
   await expect.poll(() => fs.existsSync(out)).toBe(true);
   await expect(view().getByRole('status')).toContainText('Saved as Lottie');
@@ -221,7 +226,8 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
 
   // In words: Mobius is asked, with the layers and the playhead.
   await timeline().getByRole('button', { name: 'Title', exact: true }).click();
-  await shell().getByRole('button', { name: 'With Mobius…' }).click();
+  await shell().getByRole('button', { name: 'Animate', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Animate with Mobius…' }).click();
   const ask = shell().getByRole('dialog', { name: 'Animate with Mobius' });
   await expect(ask).toContainText('Mobius starts from Title');
   await ask.getByRole('button', { name: 'Fade it all out over the last half second' }).click();
@@ -243,7 +249,7 @@ test('an animation goes to Video: recorded as a film and added to the end of a p
   const project = path.join(userData, 'workspace', 'video', 'Recap');
   fs.mkdirSync(project, { recursive: true });
   await start();
-  await shell().getByRole('button', { name: 'To Video…' }).click();
+  await share('Send to Video…');
   const dialog = shell().getByRole('dialog', { name: 'Send to Video' });
   await expect(dialog.getByRole('option', { name: 'Recap' })).toHaveAttribute('aria-selected', 'true');
   await shot('motion-to-video.png');
@@ -283,7 +289,7 @@ test('on Windows, where the window cannot make MP4, the animation goes to Video 
       cancel: async () => undefined,
     };
   });
-  await shell().getByRole('button', { name: 'To Video…' }).click();
+  await share('Send to Video…');
   await shell().getByRole('dialog', { name: 'Send to Video' }).getByRole('button', { name: 'Record and add' }).click();
   await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 20_000 });
   const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string }[] };
@@ -345,7 +351,7 @@ test('where the window encodes H.264 on the graphics card, the animation goes to
       cancel: async () => undefined,
     };
   });
-  await shell().getByRole('button', { name: 'To Video…' }).click();
+  await share('Send to Video…');
   await shell().getByRole('dialog', { name: 'Send to Video' }).getByRole('button', { name: 'Record and add' }).click();
   await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 30_000 });
   const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string }[] };
@@ -360,4 +366,19 @@ test('where the window encodes H.264 on the graphics card, the animation goes to
   expect(await shell().evaluate(() => (window as unknown as { cardAsked?: VideoEncoderConfig }).cardAsked?.avc?.format)).toBe('annexb');
   const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => f.endsWith('Intro.mp4'));
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(500);
+});
+
+test('animations are listed in Video under its projects: one opens in place, a project brings Video back, and New makes one', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'video', 'Recap'), { recursive: true });
+  await start();
+  const side = shell().getByRole('complementary', { name: 'Videos' });
+  await expect(side.getByRole('button', { name: 'Intro', exact: true })).toHaveAttribute('aria-current', 'page');
+  await side.getByRole('button', { name: 'Recap', exact: true }).click();
+  await expect(stage()).toHaveCount(0);
+  await expect(side.getByRole('button', { name: 'Recap', exact: true })).toBeVisible();
+  await side.getByRole('button', { name: 'Intro', exact: true }).click();
+  await expect(stage()).toBeVisible();
+  await side.getByRole('button', { name: 'New, something else' }).click();
+  await shell().getByRole('menuitem', { name: 'New animation' }).click();
+  await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'motion', 'Club')).filter((f) => f.endsWith('.json')).length).toBe(2);
 });
