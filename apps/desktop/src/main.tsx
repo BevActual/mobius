@@ -60,7 +60,7 @@ if (mainWindow) keepViewStateCopy();
 // Glass is drawn solid when Chromium has no GPU: blurring in software slowed scrolling to about 22 frames a second.
 void window.mobius?.uiEngine?.get().then((state) => {
   noteEngine(state);
-  if (state?.running === 'chromium' && state.gpu === false) document.documentElement.dataset.drawing = 'software';
+  if (state?.gpu === false) document.documentElement.dataset.drawing = 'software';
 }, () => undefined);
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
