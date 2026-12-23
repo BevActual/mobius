@@ -30,7 +30,7 @@ describe('warp markers pin the file to the clip’s beats', () => {
     expect(frameAt({ ...a, markers }, 3, rate, 120)).toBeCloseTo(frameAt(a, 3, rate, 120));
   });
 
-  it('a moved marker stays a sixty-fourth note clear of its neighbours', () => {
+  it('a moved marker stays a sixty-fourth note clear of its neighbors', () => {
     const list = [{ beat: 0, sample: 0 }, { beat: 2, sample: 48000 }, { beat: 4, sample: 96000 }];
     expect(moveMarker(list, 1, 10)[1]!.beat).toBeCloseTo(4 - 1 / 16);
     expect(moveMarker(list, 1, -3)[1]!.beat).toBeCloseTo(1 / 16);

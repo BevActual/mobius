@@ -112,7 +112,7 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
 
   // A stroke across the middle in red.
   // The colour picker: a hex typed in, then a recent colour remembered once painted with.
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   const hex = shell().getByRole('textbox', { name: 'Hex' });
   await hex.fill('#e01010');
   await hex.press('Enter');
@@ -136,8 +136,8 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const was = fs.statSync(file).mtimeMs;
   await expect.poll(() => fs.statSync(file).mtimeMs, { timeout: 8000 }).toBeGreaterThan(was);
   await expect(shell().getByText('Saved', { exact: true })).toBeVisible();
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
-  await expect(shell().getByRole('group', { name: 'Recent colours' }).getByRole('button', { name: '#e01010' })).toBeVisible();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
+  await expect(shell().getByRole('group', { name: 'Recent colors' }).getByRole('button', { name: '#e01010' })).toBeVisible();
   await shell().keyboard.press('Escape');
 
   // Brush presets: the picker names the brush; choosing Chalk keeps it.
@@ -207,7 +207,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
     for (let i = 1; i <= 8; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 8, cy + from[1] + ((to[1] - from[1]) * i) / 8);
     await shell().mouse.up();
   };
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -223,7 +223,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
 
   // Inverted, a blue stroke from outside into the block paints only outside it.
   await shell().keyboard.press('Control+Shift+i');
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#1010e0');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -285,7 +285,7 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
     const [red, green] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
     return red! > 200 && green! < 60 ? 'red' : red! > 240 && green! > 240 ? 'white' : `${red},${green}`;
   }, { x: cx + dx, y: cy + dy });
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -394,7 +394,7 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
 
   // Clone stamp: Alt-click a red block, then paint a copy of it on white.
   await layers.getByRole('option', { name: /Layer 1/ }).click();
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -443,7 +443,7 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   }, { x: cx + dx, y: cy + dy });
   const layers = shell().getByRole('listbox', { name: 'Layers' });
   const colour = async (hex: string) => {
-    await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+    await shell().getByRole('button', { name: 'Color', exact: true }).click();
     await shell().getByRole('textbox', { name: 'Hex' }).fill(hex);
     await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
     await shell().keyboard.press('Escape');
@@ -661,7 +661,7 @@ test('liquify pushes the picture along with the brush, and bloat swells it while
     await shell().mouse.up();
   };
   // A red band across the middle, 20 px tall, on white.
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -705,7 +705,7 @@ test('liquify pushes the picture along with the brush, and bloat swells it while
   await expect.poll(() => at(-100, 14)).toEqual([255, 255, 255]);
 });
 
-test('smudge drags colour along the stroke; blur, sharpen and noise change the layer once applied', async () => {
+test('smudge drags color along the stroke; blur, sharpen and noise change the layer once applied', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
@@ -730,7 +730,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   };
   const menu = (name: string) => runTool(shell(), name);
   // The left half of Layer 1 red, the right half left white.
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
@@ -926,7 +926,7 @@ test('a layer gets an outline and a drop shadow round what it has, kept in the f
     return [...c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data.slice(0, 3)];
   }, { x: cx + dx, y: cy + dy });
   // A blue block in the middle of Layer 1.
-  await shell().getByRole('button', { name: 'Colour', exact: true }).click();
+  await shell().getByRole('button', { name: 'Color', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#1040e0');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');

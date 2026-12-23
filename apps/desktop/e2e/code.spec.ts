@@ -662,7 +662,7 @@ test('the preview shows at a phone\'s width or dark from Screen, and back as it 
   await bar().getByRole('button', { name: 'Phone · Dark' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Full width' }).click();
   await bar().getByRole('button', { name: 'Dark' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: "The page's own colours" }).click();
+  await shell().getByRole('menuitemcheckbox', { name: "The page's own colors" }).click();
   await expect(bar().getByRole('button', { name: 'Screen' })).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(emulation).toEqual([]);
 });
@@ -1774,7 +1774,7 @@ test('Language tools: a language server the person adds for a file ending brings
   expect(JSON.parse(fs.readFileSync(path.join(userData, 'code-tools.json'), 'utf8'))).toEqual([]);
 });
 
-test('Extensions: snippets and colours from an Open VSX extension, for a language Code does not know, gone when it is removed', async () => {
+test('Extensions: snippets and colors from an Open VSX extension, for a language Code does not know, gone when it is removed', async () => {
   fs.writeFileSync(path.join(project, 'deploy.lua'), 'print(1)\n');
   const registry = await startOpenVsx();
   try {
@@ -1792,7 +1792,7 @@ test('Extensions: snippets and colours from an Open VSX extension, for a languag
     await found.getByRole('button', { name: 'Install Lua Pieces' }).click();
     await expect(found).toContainText('Installed');
     // What it brings now, and what waits for a later round.
-    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; colours for lua');
+    await expect(tools.getByRole('list', { name: 'Installed extensions' })).toContainText('1 snippet for lua; colors for lua');
     await shell().keyboard.press('Control+p');
     await shell().getByRole('combobox', { name: 'File to open' }).fill('deploy.lua');
     await shell().keyboard.press('Enter');
@@ -2226,7 +2226,7 @@ test('inlay hints show types and parameter names in the line, and clicks and the
   // Off from Options.
   await option('Type and parameter hints');
   await expect(hints).toHaveCount(0);
-  await option('Colours from the language server');
+  await option('Colors from the language server');
   await expect(shell().locator('.ed .tok-param')).toHaveCount(0);
 });
 
@@ -2746,7 +2746,7 @@ test('up to four editors sit side by side: Split adds one, a tab dragged onto an
   await expect(inputs).toHaveCount(1);
 });
 
-test('Zen mode shows the open file alone, centred, and Esc leaves it', async () => {
+test('Zen mode shows the open file alone, centered, and Esc leaves it', async () => {
   await start();
   await codeTab('Home');
   await bar().getByRole('button', { name: 'Split' }).click();
@@ -2903,18 +2903,18 @@ test('a project\'s own tool servers (.mcp.json) are asked about once, then start
   await expect(bar).toContainText('This project lists a tool server');
 });
 
-test('a colour in a style sheet shows under it, and picking another writes it back as hex, keeping its alpha', async () => {
+test('a color in a style sheet shows under it, and picking another writes it back as hex, keeping its alpha', async () => {
   fs.writeFileSync(path.join(project, 'site.css'), 'h1 { color: #F80; }\n.card { background: rgba(0, 128, 255, 0.5); }\n');
   await start();
   await files().getByRole('treeitem', { name: 'site.css' }).click();
   const editor = shell().getByRole('textbox', { name: 'Contents of site.css' });
   await expect(editor).toHaveValue(/#F80/);
-  const swatch = shell().getByRole('button', { name: 'Colour #F80, line 1: change it' });
+  const swatch = shell().getByRole('button', { name: 'Color #F80, line 1: change it' });
   await expect(swatch).toHaveCSS('background-color', 'rgb(255, 136, 0)');
-  await expect(shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ })).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^Color rgba\(0, 128, 255, 0\.5\), line 2/ })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-colours.png') });
-  await shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ }).dispatchEvent('mousedown');
-  await shell().getByLabel('Pick a colour').fill('#112233');
+  await shell().getByRole('button', { name: /^Color rgba\(0, 128, 255, 0\.5\), line 2/ }).dispatchEvent('mousedown');
+  await shell().getByLabel('Pick a color').fill('#112233');
   await expect(editor).toHaveValue('h1 { color: #F80; }\n.card { background: #11223380; }\n');
 });
 

@@ -48,7 +48,7 @@ describe('waveform view', () => {
     expect(warpBeatLabel(6, 3)).toBe('3.1.1');
   });
 
-  it('draws warp markers as sliders in their own strip, each held between its neighbours', () => {
+  it('draws warp markers as sliders in their own strip, each held between its neighbors', () => {
     const html = renderToStaticMarkup(
       <WaveformView label="Sample" peaks={[0.5]} duration={4} value={{ start: 0, end: 4, loop: null }} onChange={noop}
         warp={[{ sample: 0, beat: 0 }, { sample: 1.5, beat: 4 }, { sample: 3, beat: 8 }]} />,

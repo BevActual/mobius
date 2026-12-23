@@ -1609,7 +1609,7 @@ test('Recording into Session slots: a Clip Record button, its Launch button loop
   await expect.poll(() => slots()[1]!.notes.map((n) => n.pitch)).toEqual([60]);
 });
 
-test('a String track is a modelled string: plucked, struck or bowed, with its decay, damping, position and tone kept in the song', async () => {
+test('a String track is a modeled string: plucked, struck or bowed, with its decay, damping, position and tone kept in the song', async () => {
   await start();
   await tracks().getByRole('button', { name: 'Add track' }).click();
   await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'String' }).click();
@@ -1702,7 +1702,7 @@ test('locators mark places in the song: set at the playhead or in the ruler, nam
   await expect.poll(locs).toEqual([{ beat: 0, name: '' }, { beat: 12, name: 'Chorus' }]);
 });
 
-test('an Electric track is a modelled electric piano: tine or reed, its decay, hardness, bell and drive kept in the song', async () => {
+test('an Electric track is a modeled electric piano: tine or reed, its decay, hardness, bell and drive kept in the song', async () => {
   await start();
   await tracks().getByRole('button', { name: 'Add track' }).click();
   await shell().getByRole('menu', { name: 'Add track' }).getByRole('menuitem', { name: 'Electric' }).click();
@@ -1982,7 +1982,7 @@ test('the Transform menu arpeggiates a chord and strums it, each undone', async 
   await expect.poll(() => saved().tracks[0]!.notes.map((n) => [n.pitch, n.start > 0, n.start + n.length])).toEqual([[57, false, 4], [60, true, 4]]);
 });
 
-test('Transform settings change the notes as they move: Chop in parts is cancelled, a flam is kept', async () => {
+test('Transform settings change the notes as they move: Chop in parts is canceled, a flam is kept', async () => {
   await start();
   const notes = () => saved().tracks[0]!.notes.map((n) => `${n.pitch}@${n.start}+${n.length}`).sort();
   await shell().getByRole('toolbar', { name: 'Notes' }).getByRole('button', { name: 'Transform' }).click();

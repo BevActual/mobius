@@ -106,7 +106,7 @@ impl Callback {
                         continue;
                     }
                     if let Some(error) = query.get("error") {
-                        respond(&mut stream, "200 OK", &page("Sign-in cancelled", "You can close this tab and go back to Mobius."));
+                        respond(&mut stream, "200 OK", &page("Sign-in canceled", "You can close this tab and go back to Mobius."));
                         return Err(if error == "access_denied" { format!("The sign-in was declined on {service}.") } else { format!("{service} stopped the sign-in ({}).", error.chars().take(60).collect::<String>()) });
                     }
                     let result = finish(&query);

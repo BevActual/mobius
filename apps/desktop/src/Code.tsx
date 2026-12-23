@@ -1619,7 +1619,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {tasks && <RunTaskPicker code={code} onRun={runTask} onClose={() => setTasks(false)} />}
-      {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colours", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
+      {screenMenu && preview.tab && createPortal(<ContextMenu x={screenMenu.x} y={screenMenu.y} label="Preview screen" onClose={() => setScreenMenu(null)} items={[...SCREENS.map((sc) => ({ label: sc.width ? `${sc.name} · ${sc.width}` : sc.name, checked: (preview.tab?.emulation?.width ?? null) === sc.width, run: () => preview.screen({ width: sc.width }) })), { label: "The page's own colors", separated: true, checked: !preview.tab.emulation?.colorScheme, run: () => preview.screen({ colorScheme: null }) }, { label: 'Light', checked: preview.tab.emulation?.colorScheme === 'light', run: () => preview.screen({ colorScheme: 'light' }) }, { label: 'Dark', checked: preview.tab.emulation?.colorScheme === 'dark', run: () => preview.screen({ colorScheme: 'dark' }) }]} />, document.body)}
       {sideQuick && side.chooser && <QuickOpen code={side.chooser} onClose={() => { setSideQuick(false); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })); }} />}
     </section>
     </PanelLayout>
@@ -2042,7 +2042,7 @@ function ExtensionsSection({ installed, onChanged }: { installed: CodeExtension[
   return (
     <>
       <h3 className="code-debug-title">Extensions</h3>
-      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets, its colours for languages and the file types it names; none of its code runs. Code keeps Mobius&apos;s own themes.</p>
+      <p className="code-debug-note">From Open VSX. Code takes an extension&apos;s snippets, its colors for languages and the file types it names; none of its code runs. Code keeps Mobius&apos;s own themes.</p>
       {installed.length > 0 && (
         <ul className="code-debug-list" aria-label="Installed extensions">
           {installed.map((x) => (

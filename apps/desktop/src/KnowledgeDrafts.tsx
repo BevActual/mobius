@@ -43,7 +43,7 @@ export function FromMobius({ wiki, busy, onAsk, onOpen }: { wiki: NotesState; bu
   return (
     <section className="skills-page wiki-page kn-drafts" aria-label="From Mobius">
       <header className="kn-head"><h1>From Mobius</h1></header>
-      <p className="kn-lede">Pages Mobius drafted from your mail, calendar, notes and docs, about the people, organisations and projects that keep coming up, or from Wikipedia when you ask. Each waits here until you keep it.</p>
+      <p className="kn-lede">Pages Mobius drafted from your mail, calendar, notes and docs, about the people, organizations and projects that keep coming up, or from Wikipedia when you ask. Each waits here until you keep it.</p>
       <div className="kn-drafts-acts">
         {onAsk && <button type="button" className="btn primary" disabled={busy} onClick={() => onAsk(draftPrompt(isoDay(new Date()), pageTitles(wiki)))}>Suggest pages</button>}
         {api && (

@@ -198,22 +198,22 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
   await page().getByRole('button', { name: 'Paint the door', exact: true }).hover();
   await page().getByRole('button', { name: 'Details for Paint the door' }).click();
   const details = shell().getByRole('complementary', { name: 'Details' });
-  await details.getByRole('textbox', { name: 'Notes' }).fill('White, not grey.');
+  await details.getByRole('textbox', { name: 'Notes' }).fill('White, not gray.');
   await bar().getByRole('button', { name: 'Flag' }).click();
   await expect(bar().getByRole('button', { name: 'Flag' })).toHaveAttribute('aria-pressed', 'true');
   await details.getByRole('textbox', { name: 'New subtask' }).fill('Buy brushes');
   await details.getByRole('textbox', { name: 'New subtask' }).press('Enter');
   await expect(details.getByRole('checkbox', { name: 'Buy brushes' })).toBeVisible();
-  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] Paint the door (flagged)\n  White, not grey.\n  - [ ] Buy brushes\n- [ ] Fix the tap\n');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] Paint the door (flagged)\n  White, not gray.\n  - [ ] Buy brushes\n- [ ] Fix the tap\n');
   // The row shows the note, the flag and how many subtasks are done; Flagged gathers it.
   const row = todo().locator('.task', { hasText: 'Paint the door' }).first();
-  await expect(row.locator('.task-note')).toHaveText('White, not grey.');
+  await expect(row.locator('.task-note')).toHaveText('White, not gray.');
   // Open in the details, the row shows its tools where the flag and date were: Unflag says it is flagged.
   await expect(row.getByRole('button', { name: 'Unflag Paint the door' })).toHaveAttribute('aria-pressed', 'true');
   await expect(row.locator('.task-subcount')).toHaveText('0/1');
   await bar().getByRole('button', { name: 'Move to a list' }).click();
   await shell().getByRole('menuitem', { name: 'Garden', exact: true }).click();
-  await expect.poll(() => fs.readFileSync(file('Garden'), 'utf8')).toBe('# Garden\n\n- [ ] Paint the door (flagged)\n  White, not grey.\n  - [ ] Buy brushes\n');
+  await expect.poll(() => fs.readFileSync(file('Garden'), 'utf8')).toBe('# Garden\n\n- [ ] Paint the door (flagged)\n  White, not gray.\n  - [ ] Buy brushes\n');
   // The move writes the new list, then takes the task out of the old one: two writes, so wait for the second.
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toBe('# Home\n\n- [ ] Fix the tap\n');
   await lists().getByRole('button', { name: /^Flagged/ }).click();
@@ -223,7 +223,7 @@ test('details beside the list: notes, a flag, subtasks and another list, all pla
 
 test('a date said in words becomes the due date, and a deleted task or list comes back with Undo', async () => {
   fs.mkdirSync(path.dirname(file('Home')), { recursive: true });
-  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Paint the door\n  White, not grey.\n- [ ] Fix the tap\n');
+  fs.writeFileSync(file('Home'), '# Home\n\n- [ ] Paint the door\n  White, not gray.\n- [ ] Fix the tap\n');
   await start();
   await lists().getByRole('button', { name: /^Home/ }).click();
   const field = page().getByRole('textbox', { name: 'New task', exact: true });
@@ -244,7 +244,7 @@ test('a date said in words becomes the due date, and a deleted task or list come
   await bar().getByRole('button', { name: 'Delete the task' }).click();
   await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).not.toContain('Paint the door');
   await page().getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Paint the door\n  White, not grey.\n- [ ] Fix the tap\n');
+  await expect.poll(() => fs.readFileSync(file('Home'), 'utf8')).toContain('- [ ] Paint the door\n  White, not gray.\n- [ ] Fix the tap\n');
 
   await lists().getByRole('button', { name: 'More for Home' }).click({ force: true });
   await shell().getByRole('menuitem', { name: 'Rename…' }).click();

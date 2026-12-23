@@ -7,14 +7,14 @@ A full web browser, with Mobius able to read and work on pages for you.
 ![The Browser app in Mobius](../readme/apps/browser.png)
 
 - **The toolbar** has back (Alt+Left), forward (Alt+Right) and reload (Ctrl+R), the address (Ctrl+L; the site in full
-  ink, the rest of the address in grey) and the star. Everything else about the page (Save to Read later, selected text,
+  ink, the rest of the address in gray) and the star. Everything else about the page (Save to Read later, selected text,
   pin to the Tabs panel) is in **⋯**. The address suggests open tabs, bookmarks and history as you type.
 - **The Tabs panel** holds New tab (Ctrl+T), a search for your tabs and bookmarks, then **Tabs**, **Pinned**, **Read
   later** and **From Mobius**. Tabs live in this panel, as in Safari and Arc: each is a plain row whose buttons (pin, duplicate, close)
   show when the pointer is on it, and right-clicking a tab gives the rest. Drag a tab to reorder it or across the line
   to pin it. The Mobius mark shows only on tabs Mobius opened or is using; **From Mobius › Opened for research** shows
   just those.
-- **A new tab** opens Mobius's start page: your favourites, other sites you visit most, and your reading list. It is drawn
+- **A new tab** opens Mobius's start page: your favorites, other sites you visit most, and your reading list. It is drawn
   by Mobius, so none of it is shown to a web page.
 - **Bookmarks** with the star beside the address, **Find** (Ctrl+F), downloads and history. To pin a page, right-click
   its tab and choose **Pin tab**. **Reopen closed tab** is in the same menu (Ctrl+Shift+T).
@@ -169,8 +169,8 @@ back to the page. Reader in Ctrl+K opens the same thing.
 - **The article** is set in a serif at reading width. Above its title, a quiet line says when you saved it and how many
   minutes are left; it opens where you stopped. The toolbar shows its title and the site it came from (click the site
   to open the original in the Browser).
-- **In the toolbar:** Save a link, **Aa** (text size, sans serif or serif, and the page colour: Match Mobius, Sepia,
-  Grey or Night) and **Done reading** (E), which moves it to Archive, opens the next article and offers Undo.
+- **In the toolbar:** Save a link, **Aa** (text size, sans serif or serif, and the page color: Match Mobius, Sepia,
+  Gray or Night) and **Done reading** (E), which moves it to Archive, opens the next article and offers Undo.
 - **Highlights:** select a passage and press Highlight (or H). They collect in the **Highlights** panel of the
   [inspector](../getting-started/tour.md#the-inspector), where each can be asked about and all copied to Notes. **Ask Mobius** on a
   selected passage starts a message with it quoted, the article attached.

@@ -45,7 +45,7 @@ quote becomes a row in a sheet.
 
 Beside every app sits the **Mobius panel**: a glance at what you have open (what's due today, the free time left, the
 sum of the cells you picked), a short list of what Mobius can do with it, and the conversation. Some apps add a mode of
-their own, such as **Triage** in Mail or **Analyse** in Sheets.
+their own, such as **Triage** in Mail or **Analyze** in Sheets.
 
 It suggests and you decide. As it comes, nothing is sent, paid for, deleted or run without your OK.
 
@@ -73,7 +73,7 @@ own models, and are happy to try something unfinished and tell us what breaks.
 - **Start small, add what you need.** A new install has six everyday apps. The rest wait in the Store, and each one is
   worked on until it can stand beside the app people use for that job today.
 - **Designed with care.** One set of [interface guidelines](docs/design/guide.md) for every screen:
-  calm, precise and labelled, with one window layout and one way of reviewing changes in every app.
+  calm, precise and labeled, with one window layout and one way of reviewing changes in every app.
 - **You stay in charge.** Mobius proposes and you approve. Keep, Discard and Rewind make its work undoable.
 - **Your AI, your choice.** Use your ChatGPT, Claude or GitHub Copilot plan, an API key, OpenRouter, or a model on your
   own computer, and pick a different model for each job.

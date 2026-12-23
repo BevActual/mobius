@@ -9,7 +9,7 @@ describe('paint adjustment layers', () => {
     expect(isPlainAdjust(readAdjust('{}')!)).toBe(true);
   });
 
-  it('changes the colour of pixels that are there and leaves see-through ones alone', () => {
+  it('changes the color of pixels that are there and leaves see-through ones alone', () => {
     const px = new Uint8ClampedArray([100, 100, 100, 255, 100, 100, 100, 0]);
     adjustPixels(px, { ...plainAdjust(), exposure: 50 });
     expect(px[0]).toBe(200);

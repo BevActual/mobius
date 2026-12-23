@@ -3184,7 +3184,7 @@ export function App() {
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
     if (!shows('agent')) setChatOpen(true);
     if (action === 'ask' || !ready) { setIncoming({ token: Date.now(), item }); return; }
-    void conversation.send(action === 'summarise' ? 'Summarise the attached text from this page in a few lines.' : 'Explain the attached text from this page in plain words.', [item]);
+    void conversation.send(action === 'summarise' ? 'Summarize the attached text from this page in a few lines.' : 'Explain the attached text from this page in plain words.', [item]);
   };
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
   /** A new thread kept in a space, and open. */
@@ -3221,7 +3221,7 @@ export function App() {
       proofread: `Proofread ${what}: fix spelling, grammar and punctuation only. ${inPlace}`,
       friendlier: `Rewrite ${what} so it reads friendlier and warmer, keeping its meaning and my voice. ${inPlace}`,
       shorter: `Make ${what} about half as long, with the same meaning, by cutting what it can do without: keep my own words and phrases where they stay, and do not reword what you keep. ${inPlace}`,
-      summarise: `Summarise ${what} in a few short lines. Do not change the document.`,
+      summarise: `Summarize ${what} in a few short lines. Do not change the document.`,
       comment: `Answer this comment on "${title}" with comments.reply (page ${where}; its id is in brackets, or find it with comments.list):\n${selection ?? ''}\nIf it asks for a change, make it with files.edit and say in the reply what you changed.`,
     }[tool];
     const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -3375,7 +3375,7 @@ export function App() {
     if (action === 'ask' || !ready) { setIncoming({ token: Date.now(), item }); return; }
     const prompt = action === 'rewrite'
       ? `Rewrite the attached passage from my note "${title}" so it reads more clearly, keeping its meaning. Make the change in the note itself (${page.path}) and change nothing else.`
-      : `Summarise the attached passage from my note "${title}" in a few lines.`;
+      : `Summarize the attached passage from my note "${title}" in a few lines.`;
     void conversation.send(prompt, [item]);
   };
 

@@ -551,7 +551,7 @@ test('Fill: a painted part is filled by the image model as a layer over the phot
   }
 });
 
-test('the colour mixer changes one colour of the photo and leaves the others, kept with the adjustment', async () => {
+test('the color mixer changes one color of the photo and leaves the others, kept with the adjustment', async () => {
   await start();
   await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
@@ -626,7 +626,7 @@ test('Detail: Texture sharpens the edge between sky and hills, and a negative Te
 });
 
 
-test('Dehaze and Grain: Dehaze deepens the colour, Grain roughens a flat sky, and both are saved', async () => {
+test('Dehaze and Grain: Dehaze deepens the color, Grain roughens a flat sky, and both are saved', async () => {
   await start();
   await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
@@ -780,7 +780,7 @@ test('Select sky and Select subject: found in the photo on this computer, kept w
   expect(fs.readFileSync(path.join(album(), 'coastline.png'))).toEqual(PNG);
 });
 
-test('the eyedropper sets Warmth and Tint from a colour that should be grey, and clipping warnings show what is blown out', async () => {
+test('the eyedropper sets Warmth and Tint from a color that should be gray, and clipping warnings show what is blown out', async () => {
   await start();
   await edit('Adjust');
   await panel().getByRole('button', { name: 'Add adjustment' }).click();
@@ -788,7 +788,7 @@ test('the eyedropper sets Warmth and Tint from a colour that should be grey, and
   // much nearer grey (it was 103 apart, blue to red).
   await panel().getByRole('button', { name: 'Pick a neutral' }).click();
   await expect(panel().getByRole('button', { name: 'Pick a neutral' })).toHaveAttribute('aria-pressed', 'true');
-  const pick = shell().getByRole('button', { name: 'Click something that should be grey or white' });
+  const pick = shell().getByRole('button', { name: 'Click something that should be gray or white' });
   await pick.click({ position: { x: 2, y: 0.5 } });
   await expect(pick).toBeHidden();
   await expect.poll(() => (fs.existsSync(editsFile()) ? JSON.parse(fs.readFileSync(editsFile(), 'utf8')).adjustments[0]?.warmth ?? 0 : 0)).toBeGreaterThan(80);
@@ -826,7 +826,7 @@ test('Color grading: a wheel for shadows, midtones and highlights, by keys or by
   const wheels = panel().getByRole('group', { name: 'Color wheels' });
   await expect(panel().getByRole('slider', { name: 'Balance' })).toHaveCount(0);
   // The keys: up makes the shadows' colour stronger, right turns its hue.
-  const shadows = wheels.getByRole('slider', { name: 'Shadows colour' });
+  const shadows = wheels.getByRole('slider', { name: 'Shadows color' });
   await shadows.focus();
   for (let i = 0; i < 5; i++) await shell().keyboard.press('ArrowUp');
   await shell().keyboard.press('Shift+ArrowRight');
@@ -1293,7 +1293,7 @@ test('the bar follows what is open: five ways to edit a photo with their own too
   await expect(grid.getByRole('button', { name: 'coastline.png, 4 stars' })).toBeVisible();
 });
 
-test('colour labels mark photos with keys 6 to 9 and filter the grid; Find duplicates offers look-alikes to let go', async () => {
+test('color labels mark photos with keys 6 to 9 and filter the grid; Find duplicates offers look-alikes to let go', async () => {
   fs.writeFileSync(path.join(album(), 'coastline copy.png'), PNG);
   // A different picture, which is no one's duplicate.
   fs.writeFileSync(path.join(album(), 'field.png'), greyPng(120, 80, (x, y) => (Math.sin(x / 9) * Math.cos(y / 7) + 1) / 2));

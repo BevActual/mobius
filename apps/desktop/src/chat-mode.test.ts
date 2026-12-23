@@ -15,7 +15,7 @@ describe('Mode and Permission', () => {
   it('offers an app its own modes after the shared four, and only there', () => {
     expect(modesFor('mail').map((m) => m.name)).toEqual(['Agent', 'Ask', 'Plan', 'Research', 'Triage']);
     expect(modesFor('notes').map((m) => m.name).at(-1)).toBe('Review');
-    expect(modesFor('database').map((m) => m.name).at(-1)).toBe('Analyse');
+    expect(modesFor('database').map((m) => m.name).at(-1)).toBe('Analyze');
     expect(modesFor('calendar')).toHaveLength(4);
     expect(modesFor()).toHaveLength(4);
     expect(nextChatMode('research', 'mail')).toBe('triage');

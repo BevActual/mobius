@@ -21,7 +21,7 @@ const openPrivacy = async () => {
   await goToSection(shell, 'Privacy');
 };
 
-test('removing data asks first, and cancelling changes nothing', async () => {
+test('removing data asks first, and canceling changes nothing', async () => {
   await openPrivacy();
   const shell = mobius!.shell;
   await shell.getByRole('button', { name: 'Remove my data…' }).click();

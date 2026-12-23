@@ -202,7 +202,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
       setStep('engine');
       const installed = await window.mobius.models.installEngine();
       engine.refresh();
-      if (!installed.ok) return fail(installed.error === 'cancelled' ? 'Cancelled.' : installed.error);
+      if (!installed.ok) return fail(installed.error === 'cancelled' ? 'Canceled.' : installed.error);
     }
     setStep('choosing');
     const listed = await window.mobius.models.local();
@@ -219,7 +219,7 @@ function useQuickSetup(models: ReturnType<typeof useModels>, engine: ReturnType<
       setStep('downloading');
       const { repo, file } = choice.download.candidate;
       const got = await window.mobius.models.download(repo, file);
-      if (!got.ok) return fail(got.error === 'cancelled' ? 'Cancelled. Starting again carries on where it stopped.' : got.error);
+      if (!got.ok) return fail(got.error === 'cancelled' ? 'Canceled. Starting again carries on where it stopped.' : got.error);
       const after = await window.mobius.models.local();
       const entry = (Array.isArray(after) ? after : []).find((e) => e.model.repo === repo && e.model.file === file);
       if (!entry) return fail('The download finished but the model was not found.');
@@ -431,7 +431,7 @@ export function LocalModelsSection({ subpage, highlight }: { subpage: string; hi
               </>
             )}
             {download.error && download.error !== 'cancelled' && <span className="field-error" role="alert">{download.error}</span>}
-            {download.error === 'cancelled' && <span className="slist-sub">Cancelled. Starting it again carries on where it stopped.</span>}
+            {download.error === 'cancelled' && <span className="slist-sub">Canceled. Starting it again carries on where it stopped.</span>}
           </div>
         )}
 

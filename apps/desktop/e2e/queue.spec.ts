@@ -111,7 +111,7 @@ test('Stop ends the running turn but keeps the queue: Send next goes on, Remove 
 
 test('Enter while Mobius works tells it now: it hears the message before its next step and the turn goes on', async () => {
   await start([says(['Summing ', 'up ', 'your ', 'whole ', 'week.'], 500), says(['Three meetings.'])]);
-  await composer().fill('Summarise my week');
+  await composer().fill('Summarize my week');
   await composer().press('Enter');
   await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible();
   await expect(composer()).toHaveAttribute('placeholder', /Tell Mobius while it works/);

@@ -124,7 +124,7 @@ function cv(): Publication {
 }
 
 export const TEMPLATES: readonly Template[] = [
-  { id: 'flyer', name: 'Flyer', line: 'One A4 page: a headline on a band of colour, a picture and the details.', make: flyer },
+  { id: 'flyer', name: 'Flyer', line: 'One A4 page: a headline on a band of color, a picture and the details.', make: flyer },
   { id: 'brochure', name: 'Tri-fold brochure', line: 'A4 landscape, two sides of three panels, folded in three.', make: brochure },
   { id: 'zine', name: 'Zine', line: 'Eight A5 pages in spreads to fill: a cover, then pages numbered on a master.', make: zine },
   { id: 'newsletter', name: 'Newsletter', line: 'Two A4 sides in three columns: a masthead on the front, what’s on at the back.', make: newsletter },

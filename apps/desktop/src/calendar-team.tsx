@@ -81,7 +81,7 @@ export function NewTeamCalendar({ taken, onClose, onMade }: { taken: readonly st
       <form className="cal-team-form" onSubmit={(e) => void make(e)}>
         <TextField label="Name" placeholder="Team" value={name} onChange={setName} autoFocus maxLength={80}
           error={clash ? 'There is a calendar with that name already.' : problem ?? undefined} />
-        <div className="cal-team-colours" role="radiogroup" aria-label="Colour">
+        <div className="cal-team-colours" role="radiogroup" aria-label="Color">
           {PALETTE.map((hex, i) => (
             <button key={hex} type="button" role="radio" aria-checked={color === hex} aria-label={PALETTE_NAMES[i]} title={PALETTE_NAMES[i]} className="cal-team-colour" style={{ ['--swatch' as string]: hex }} onClick={() => setColor(hex)} />
           ))}

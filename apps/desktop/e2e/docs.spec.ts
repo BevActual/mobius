@@ -776,7 +776,7 @@ test('a table of contents lists the headings as links, and a click on one goes t
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-toc.png') }); }
 });
 
-test("words take a font, a size and a colour from the toolbar, kept in the file and through a Word file", async () => {
+test("words take a font, a size and a color from the toolbar, kept in the file and through a Word file", async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
   await start();

@@ -25,7 +25,7 @@ describe('readBefore', () => {
     expect(failed).not.toHaveBeenCalled();
   });
 
-  it('says it failed after the second try, and nothing once cancelled', async () => {
+  it('says it failed after the second try, and nothing once canceled', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     answers({ ok: false, error: 'x' }, { ok: false, error: 'x' });

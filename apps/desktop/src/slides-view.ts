@@ -136,7 +136,7 @@ export function snapBox(box: { x: number; y: number; w: number; h: number }, oth
 type Place = { x: number; y: number; w: number; h: number };
 export type AlignHow = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
 export const ALIGNS: readonly { id: AlignHow; name: string }[] = [
-  { id: 'left', name: 'Align left' }, { id: 'centre', name: 'Align centre' }, { id: 'right', name: 'Align right' },
+  { id: 'left', name: 'Align left' }, { id: 'centre', name: 'Align center' }, { id: 'right', name: 'Align right' },
   { id: 'top', name: 'Align top' }, { id: 'middle', name: 'Align middle' }, { id: 'bottom', name: 'Align bottom' },
 ];
 const tidy = (n: number) => Math.round(n * 10) / 10;

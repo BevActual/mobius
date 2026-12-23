@@ -78,7 +78,7 @@ describe('free boxes', () => {
     expect(written).not.toContain('9 --');
     expect(parseDeck(written)[0]!.boxes).toEqual(slide!.boxes);
   });
-  it('drops boxes it cannot read and keeps numbers and colours sane', () => {
+  it('drops boxes it cannot read and keeps numbers and colors sane', () => {
     const [slide] = parseDeck('## A\n<!-- box: {"kind":"star","x":1} -->\n<!-- box: not json -->\n<!-- box: {"kind":"ellipse","x":"5","y":999,"w":-4,"h":10,"fill":"red","flip":true,"extra":1} -->');
     expect(slide!.boxes).toEqual([{ kind: 'ellipse', x: 10, y: 150, w: 0, h: 10 }]);
   });
@@ -125,7 +125,7 @@ describe('deck theme', () => {
   });
 });
 
-describe('theme colours', () => {
+describe('theme colors', () => {
   it('puts dark words on a light accent and white on a dark one', () => {
     expect(inkOn('#ffcc00')).toBe('#111111');
     expect(inkOn('#5856d6')).toBe('#ffffff');
@@ -161,7 +161,7 @@ describe('videos', () => {
 });
 
 describe('pictures in boxes', () => {
-  it('keeps a picture box to one of the deck’s own files, with no words or colours', async () => {
+  it('keeps a picture box to one of the deck’s own files, with no words or colors', async () => {
     const { readBox, writeBox, parseDeck, writeDeck } = await import('./slides-format');
     const box = readBox('{"kind":"picture","x":30,"y":25,"w":40,"h":50,"src":"Deck%20files/logo.png","fill":"#ff0000","text":"x","size":2}');
     expect(box).toEqual({ kind: 'picture', x: 30, y: 25, w: 40, h: 50, src: 'Deck%20files/logo.png' });

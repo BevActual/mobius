@@ -207,7 +207,7 @@ test('the top bar: a slide of each layout in Add, the Format panel, and style, t
   await shell().keyboard.press('Escape');
 });
 
-test('a text box and a shape are put on a slide, typed in, moved, coloured and kept in the file', async () => {
+test('a text box and a shape are put on a slide, typed in, moved, colored and kept in the file', async () => {
   await start();
   const canvas = page().locator('.slides-canvas');
   // Add, Text box: the box is placed and its words are typed at once.
@@ -270,12 +270,12 @@ test('a chart is put on a slide, its numbers typed as a table, and shown as a pi
   }
 });
 
-test('a deck’s theme sets every slide’s colours and fonts, and a plain deck stays plain', async () => {
+test('a deck’s theme sets every slide’s colors and fonts, and a plain deck stays plain', async () => {
   await start();
   await format().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Deck' }).click();
   await format().getByRole('radiogroup', { name: 'Palette' }).getByRole('radio', { name: 'Ocean' }).click();
   await format().getByRole('combobox', { name: 'Heading font' }).selectOption('serif');
-  await format().getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: 'Orange' }).click();
+  await format().getByRole('radiogroup', { name: 'Accent color' }).getByRole('radio', { name: 'Orange' }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8').split('\n')[0]).toBe('<!-- theme: {"palette":"ocean","heading":"serif","accent":"#f76b15"} -->');
   // The slides are still the same two, and the canvas draws the theme: Ocean's warm style, a serif title.
   await expect(nav().getByRole('button')).toHaveCount(2);
@@ -293,7 +293,7 @@ test('a deck’s theme sets every slide’s colours and fonts, and a plain deck 
   // Back to Classic, Sans and the palette's own accent: the theme line goes, and the deck is as it was.
   await format().getByRole('radiogroup', { name: 'Palette' }).getByRole('radio', { name: 'Classic' }).click();
   await format().getByRole('combobox', { name: 'Heading font' }).selectOption('sans');
-  await format().getByRole('radiogroup', { name: 'Accent colour' }).getByRole('radio', { name: "The palette's own" }).click();
+  await format().getByRole('radiogroup', { name: 'Accent color' }).getByRole('radio', { name: "The palette's own" }).click();
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('theme:');
 });
 
@@ -442,7 +442,7 @@ test('Shift+click picks several boxes: Align lines them up, Distribute spaces th
   await expect(box('One')).toHaveAttribute('aria-pressed', 'true');
   // One box alone lines up on the slide.
   await tool('Arrange').click();
-  await shell().getByRole('menu', { name: 'Arrange' }).getByRole('menuitem', { name: 'Align centre' }).click();
+  await shell().getByRole('menu', { name: 'Arrange' }).getByRole('menuitem', { name: 'Align center' }).click();
   await expect.poll(() => boxesIn()[0]!.x).toBe(45);
 });
 

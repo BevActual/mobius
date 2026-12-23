@@ -32,7 +32,7 @@ describe('sheet rules', () => {
     expect(got.has('0:1')).toBe(false);
   });
 
-  it('shades a colour scale from the smallest to the largest number', () => {
+  it('shades a color scale from the smallest to the largest number', () => {
     const got = paintCells([rule({ when: 'scale', fill: 'green' })], values);
     expect(got.get('3:1')!.strength).toBeCloseTo(0.08);
     expect(got.get('1:1')!.strength).toBeCloseTo(0.58);
@@ -44,6 +44,6 @@ describe('sheet rules', () => {
     expect(ruleText(rule({}))).toBe('B2:B4 greater than 500');
     expect(ruleText(rule({ when: 'contains', value: 'late' }))).toBe('B2:B4 text contains “late”');
     expect(ruleText(rule({ when: 'between', value: '1', value2: '5' }))).toBe('B2:B4 between 1 and 5');
-    expect(ruleText(rule({ when: 'scale' }))).toBe('B2:B4 colour scale');
+    expect(ruleText(rule({ when: 'scale' }))).toBe('B2:B4 color scale');
   });
 });

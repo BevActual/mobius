@@ -82,7 +82,7 @@ impl Matrix {
         };
         if let Some(info) = request.cancel_info() {
             set_flow(c, None);
-            let reason = if info.cancelled_by_us() { "Verification was cancelled." } else { "The other device cancelled the verification." };
+            let reason = if info.cancelled_by_us() { "Verification was canceled." } else { "The other device canceled the verification." };
             return Ok(json!({ "state": "cancelled", "reason": reason }));
         }
         if let Some(sas) = Self::sas(c, &id) {
