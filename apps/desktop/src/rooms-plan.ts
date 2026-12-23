@@ -383,6 +383,7 @@ export function lengthMark(w: Wall, rooms: readonly Pick<Room, 'outline'>[] = []
 // ---- The home in 3D ----
 
 const WALL_MATERIAL: Material = { colour: '#ece8e1', metal: 0, rough: 0.9 };
+const WALL_TOP_MATERIAL: Material = { colour: '#5d564f', metal: 0, rough: 0.9 };
 // Partly a pale pane of its own: seen from above there is only ground behind it, and clear glass would look black.
 const GLASS: Material = { colour: '#d3e6ef', metal: 0, rough: 0.08, glass: 0.62 };
 const DOOR_MATERIAL: Material = { colour: '#b08c62', metal: 0, rough: 0.5, texture: surfaceRef('grain') };
@@ -517,13 +518,18 @@ export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
       objects.push(objectOf(`floor-${room.label?.id ?? objects.length}`, `${name} floor`, m, { ...DEFAULT_MATERIAL, colour: room.label?.floor ?? FLOOR_DEFAULT, rough: surface === 'pile' ? 1 : surface === 'tiles' ? 0.3 : 0.45, ...(surface ? { texture: surfaceRef(surface) } : {}) }));
     }
   }
+  // Seen from above into the rooms, the tops of the walls are drawn dark, as a plan draws what it cuts through.
+  const tops = new MeshOut();
   for (const w of home.walls) {
     const level = levelZ.get(w.level);
     if (!level) continue;
     const f = frameOf(w), h = w.thickness / 2, full = w.height ?? level.height, height = Math.min(full, look.cut?.get(w.id) ?? full);
     const mine = home.openings.filter((o) => o.wall === w.id);
     const m = new MeshOut();
-    for (const p of wallPieces(f.len, reachOf(home, w), height, mine)) m.box(f.o, f.d, p.u, [-h, h], [level.z + p.z[0], level.z + p.z[1]]);
+    for (const p of wallPieces(f.len, reachOf(home, w), height, mine)) {
+      m.box(f.o, f.d, p.u, [-h, h], [level.z + p.z[0], level.z + p.z[1]]);
+      if (look.cut && p.z[1] >= height - 1e-6) tops.box(f.o, f.d, p.u, [-h, h], [level.z + height, level.z + height + 0.004]);
+    }
     if (!m.empty) objects.push(objectOf(`wall-${w.id}`, `Wall ${w.id}`, m, WALL_MATERIAL));
     const trim = new MeshOut(), handles = new MeshOut();
     for (const o of mine) {
@@ -559,6 +565,7 @@ export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
     if (!trim.empty) objects.push(objectOf(`frames-${w.id}`, `Frames in wall ${w.id}`, trim, TRIM_MATERIAL));
     if (!handles.empty) objects.push(objectOf(`handles-${w.id}`, `Handles in wall ${w.id}`, handles, HANDLE_MATERIAL));
   }
+  if (!tops.empty) objects.push(objectOf('wall-tops', 'Tops of the walls', tops, WALL_TOP_MATERIAL));
   // Furniture: one object a piece and look (its colour, cloth, dark parts...).
   const lamps: SceneObject[] = [];
   for (const p of home.furniture) {
