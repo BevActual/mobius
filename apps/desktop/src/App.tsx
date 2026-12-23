@@ -68,7 +68,7 @@ import { CanvasBoard, CanvasSidebar } from './lazy-apps';
 import { PublishSidebar, PublishView } from './lazy-apps';
 import { MotionSidebar, MotionView } from './lazy-apps';
 import { ModelSidebar, ModelView } from './lazy-apps';
-import { CardsSidebar, CardsView, PdfSidebar, PdfView, TypeSidebar, TypeView, MediaSidebar, MediaView, PasswordsSidebar, PasswordsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
+import { CardsSidebar, CardsView, PdfSidebar, PdfView, TypeSidebar, TypeView, MediaSidebar, MediaView, PasswordsSidebar, PasswordsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
 import { notebookOutline, parseNotebook } from './code-notebook';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
@@ -142,7 +142,7 @@ import { useSame } from './use-same';
 import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
 import { type Guest } from './guest-pages';
-import { CARDS_WORDS, FORMS_WORDS, PDF_WORDS, PUBLISH_WORDS } from './guest-words';
+import { CARDS_WORDS, FORMS_WORDS, NOTEBOOK_WORDS, PDF_WORDS, PUBLISH_WORDS } from './guest-words';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
 import { useContacts } from './contacts-state';
@@ -303,7 +303,7 @@ const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 20 20" a
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Explorer', money: 'Books', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** What a thing kept in another app's list is, said after its folder in the bar. */
@@ -2349,8 +2349,6 @@ export function App() {
           return <SceneSidebar scene={scenes} pin={null} starts={startsFor('scene')} onStart={startWithMobius} />
         case 'rooms':
           return <RoomsSidebar rooms={homes} pin={null} starts={startsFor('rooms')} onStart={startWithMobius} />;
-        case 'notebook':
-          return <NotebookSidebar notebooks={nbooks} pin={null} starts={startsFor('notebook')} onStart={startWithMobius} />;
         case 'media':
           return <MediaSidebar media={media} />;
         case 'passwords':
@@ -2362,7 +2360,8 @@ export function App() {
         case 'money':
           return <MoneySidebar books={books} pin={null} starts={startsFor('money')} onStart={startWithMobius} />;
         case 'code':
-          return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
+        case 'notebook':
+          return <CodeSidebar code={code} notebooks={guest('notebook', nbooks, NOTEBOOK_WORDS)} onCode={inNotebook ? () => openApp('code') : undefined} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
           return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={startsFor('sheets')} onStart={startWithMobius} />
         case 'design':

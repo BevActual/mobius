@@ -31,6 +31,8 @@ import { EXTENSIONS_CHANGED } from './code-grammar';
 import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeEntry, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
+import { GuestList } from './GuestList';
+import type { Guest } from './guest-pages';
 import { AppSidebar, Button, KeyCaps, PanelLayout, Select, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { CodeBar, DebugOver } from './CodeBar';
 import { setCodePart, useCodePart, type CodeWay } from './code-part';
@@ -49,7 +51,14 @@ import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
 
 /** Projects, and the open project's files as a tree, with the ones the agent changed in its last turn marked. */
-export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: { code: CodeState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
+export function CodeSidebar({ code: own, notebooks, onCode, pin, changed, starts, onStart, onReview }: { code: CodeState; /** Notebooks, listed under the files (guest-pages.ts). */ notebooks?: Guest; /** Brings Code back on screen, while a notebook is. */ onCode?: () => void; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void; /** Sends Review with Mobius (answered, nothing changed). */ onReview?: (prompt: string, item: ContextItem) => void }) {
+  // With a notebook on screen no file is the open one, and opening or making one brings Code back.
+  const code = useMemo((): CodeState => {
+    if (!onCode) return own;
+    const back = <A extends unknown[], R>(run: (...args: A) => R) => (...args: A): R => { onCode(); return run(...args); };
+    return { ...own, open: null, openIn: back(own.openIn), openFile: back(own.openFile), openProject: back(own.openProject), openFolder: back(own.openFolder), openRemote: back(own.openRemote), createProject: back(own.createProject), createFile: back(own.createFile), cloneRepo: back(own.cloneRepo) };
+  }, [own, onCode]);
+  const [notebookFolder, setNotebookFolder] = useState(false);
   const [naming, setNaming] = useState<'project' | 'file' | null>(null);
   const [name, setName] = useState('');
   useEffect(() => onCommand('new-project', () => { setNaming('project'); setName(''); }), []);
@@ -184,6 +193,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           )}
         </nav>
       )}
+      {notebooks && <GuestList guest={notebooks} title="Notebooks" query={filter} naming={notebookFolder} onNamed={() => setNotebookFolder(false)} onFolder={() => setNotebookFolder(true)} />}
       {menu && (
         <FileMenu x={menu.x} y={menu.y} label={menu.path} onClose={() => setMenu(null)} items={[
           { action: 'open', label: 'Open', run: () => void code.openIn(menu.project, menu.path) },

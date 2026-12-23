@@ -314,7 +314,8 @@ separate tool that asks like any change, and **Keep** or **Discard** applies to 
 ## Notebook
 
 Pages of notes, code and what the code gives back: tables, charts, figures and numbers, kept under each cell. A
-notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here.
+notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here. Notebooks are in Code's Explorer, under the
+files.
 
 - **Starting**: with no notebook yet, start from how savings grow, a list summed up or paying off a loan; **Run all** works
   each out and draws it. They need Python and nothing else.

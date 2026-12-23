@@ -146,7 +146,7 @@ become part of. An app that becomes part of another keeps its name in search (`m
 
 ### Apps that live in another
 
-Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database. The rule is one sentence:
+Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in Code. The rule is one sentence:
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
 - **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
@@ -655,7 +655,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | --- | --- | --- | --- |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
-| 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
+| 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |

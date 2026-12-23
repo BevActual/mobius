@@ -6,7 +6,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
+import { NOTEBOOK_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { BarsPreview } from './StartChoices';
 import { NOTEBOOK_STARTS } from './notebook-starts';
@@ -21,11 +22,6 @@ import { FindReplaceDialog } from './FindReplace';
 import { onFindKey } from './ui/find-box';
 import './code.css';
 import './notebook-app.css';
-
-export const NOTEBOOK_WORDS: SidebarWords = {
-  app: 'Notebook', group: 'folder', groups: 'Folders', item: 'notebook', items: 'notebooks', defaultGroup: 'Notebooks',
-  about: 'Notebooks are Jupyter files (.ipynb) in your workspace, so they open in Jupyter or VS Code as they are. Code runs in your own Python or Node.js, in the notebook\'s folder.',
-};
 
 export function NotebookSidebar(props: { notebooks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { notebooks, ...rest } = props;

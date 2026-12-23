@@ -17,3 +17,7 @@ export const PUBLISH_WORDS: SidebarWords = {
   app: 'Publish', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
   about: 'Publications are kept as JSON files in your workspace: the pages, the frames on them and the words as Markdown, so Mobius can read and change them too.',
 };
+export const NOTEBOOK_WORDS: SidebarWords = {
+  app: 'Notebook', group: 'folder', groups: 'Folders', item: 'notebook', items: 'notebooks', defaultGroup: 'Notebooks',
+  about: 'Notebooks are Jupyter files (.ipynb) in your workspace, so they open in Jupyter or VS Code as they are. Code runs in your own Python or Node.js, in the notebook\'s folder.',
+};
