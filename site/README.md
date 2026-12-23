@@ -54,7 +54,8 @@ from the apps, and the mark in ink until Mobius works. Light and dark follow the
   week are `live-1`, `live-2` and `live-3`. The bar over them is drawn in HTML so it can move: its look is the one
   `.live-bar` block in `style.css`, copied from the app's `live.css` and `LiveBar.tsx`. When the app's bar changes, change that block.
 - **Pictures** are in `assets/shots/`, each with a `-dark` twin: `npm run site-shots` in `apps/desktop` takes them from the
-  app with its sample data. CAD's are taken in the real app, because its solids need the kernel, and Photo's show a photograph edited by hand.
+  app with its sample data. CAD's are taken in the real app, because its solids need the kernel, and Photo's,
+  Sheets' and Slides' show work made in the app that isn't in the repository.
 - **Say only what the published version does.** Take the pictures and check the words again with each release that
   changes them. The email, the four moments and the redrawn apps came with PRs 1805 and 1807.
 - **The mark** is ink and never moves. While Mobius works, a light in the app icon's colors goes round it (`.lit` in

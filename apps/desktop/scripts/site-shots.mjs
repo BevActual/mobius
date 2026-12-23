@@ -1,7 +1,7 @@
 // Takes the website's pictures of Mobius (site/assets/shots/<name>.webp and <name>-dark.webp) from the preview build
 // with its sample data. Run from apps/desktop: `npm run site-shots`. It starts its own dev server.
 // CAD isn't here: its solids come from the kernel in the real app, so cad.webp and cad-dark.webp are taken there.
-// Photo isn't either: it shows a photograph edited by hand, kept outside the repository.
+// Photo, Sheets and Slides aren't either: they show work made in the app, kept outside the repository.
 // `npm run site-shots -- music tasks` retakes only those. Look at every picture before committing it.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -78,7 +78,7 @@ const SHOTS = [
   ['tasks', 'Tasks'], ['notes', 'Notes'], ['files', 'Files'],
   ['browser', 'Browser', async (p) => { await p.getByText('Why battery packs ship by sea').first().click(); }],
   ['passwords', 'Passwords', async (p) => { await p.locator('input[type=password]').first().fill('sample'); await p.keyboard.press('Enter'); await p.getByText('One-time codes').first().click(); await p.getByText('Northway Bank').first().click(); }],
-  ['media', 'Media'], ['docs', 'Docs', backInTime], ['sheets', 'Sheets'], ['slides', 'Slides'],
+  ['media', 'Media'], ['docs', 'Docs', backInTime],
   ['database', 'Database', async (p) => { await p.getByRole('radio', { name: 'Board' }).first().click(); }],
   ['board', 'Board', async (p) => { await p.getByText('Offsite retro').first().click(); }],
   ['money', 'Money', receipt], ['canvas', 'Canvas'], ['design', 'Design'], ['video', 'Video', async (p) => { await p.waitForTimeout(16_000); }], ['music', 'Music'],
