@@ -204,10 +204,14 @@ fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<()> {
     if at(day) == wanted {
         return Ok(());
     }
-    let ahead = (wanted + 7 - at(today)) % 7;
-    let first = today + Duration::days(if ahead == 0 { 7 } else { ahead as i64 });
+    // The one nearest the day it worked out, and not behind the person: two dates to choose from had it pick the later.
+    let after = (wanted + 7 - at(day)) % 7;
+    let mut right = day + Duration::days(if after > 3 { after as i64 - 7 } else { after as i64 });
+    while right < today {
+        right += Duration::days(7);
+    }
     let is = NAMES.get(at(day)).copied().unwrap_or_default();
-    Err(format!("{day} is a {is}, not a {name}: the coming ones are {first} and {}. Try again with the right date; if the person gave the date itself, leave weekday out", first + Duration::days(7)))
+    Err(format!("{day} is a {is}, not a {name}: the {name} there is {right}. Try again with that; if the person gave this date themselves, give its own weekday"))
 }
 
 /// The events of a list whose title holds every one of these words; those holding any of them, when none holds them all.
@@ -1066,7 +1070,7 @@ pub fn tool_descriptions() -> Vec<Value> {
 
 fn tool_list() -> Vec<Value> {
     let when = "A day as YYYY-MM-DD for an all-day event, or a local time as YYYY-MM-DDTHH:MM.";
-    let weekday = json!({ "type": "string", "description": "The weekday of start, such as Tuesday: the one the person said, if they said one. A start on another day is refused, with the right date." });
+    let weekday = json!({ "type": "string", "description": "The weekday of start: the one the person said, if they did." });
     let with = json!({ "type": "array", "description": "What the event goes with, shown on it so the person can open each: the email it came from, a document or task made for it. Only things that exist; they are added to what is there.",
         "items": { "type": "object", "properties": {
             "kind": { "type": "string", "enum": ["mail", "task", "doc", "note"] },
@@ -2678,7 +2682,7 @@ mod tests {
         let friday = (0..7).map(|n| Local::now().date_naive() + Duration::days(20 + n)).find(|d| d.weekday() == chrono::Weekday::Fri).unwrap();
         let call = |day: NaiveDate| c.run("calendar.add", &json!({ "calendar": "Calendar", "title": "Call", "weekday": "next Friday", "start": format!("{day}T09:00") }));
         let why = call(friday + Duration::days(1)).unwrap_err();
-        assert!(why.contains("is a saturday, not a friday"), "{why}");
+        assert!(why.contains(&format!("is a saturday, not a friday: the friday there is {friday}.")), "{why}");
         assert_eq!(run("calendar.list", json!({ "find": "call" })), json!([]));
         let added: Value = serde_json::from_str(&call(friday).unwrap()).unwrap();
         assert!(added["day"].as_str().unwrap().starts_with("Friday "), "{added}");

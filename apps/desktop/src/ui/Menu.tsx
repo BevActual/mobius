@@ -70,14 +70,15 @@ function fadeCopy(node: HTMLElement | null) {
  * Open state for a menu. Escape or a click elsewhere waits for the closing morph before the menu really goes; choosing
  * a row closes it at once (a copy fades in its place), then `onClosed` is called and the row runs.
  */
-function useMorphingOpen(initial: boolean, onClosed?: () => void) {
+function useMorphingOpen(initial: boolean, onClosed?: (elsewhere: boolean) => void) {
   const [open, setOpen] = useState(initial);
   const popup = useRef<HTMLElement | null>(null);
   const closing = useRef(false);
   // When a row was chosen, focus is left where that row puts it (a field to rename, a button to confirm); otherwise
-  // it goes back to what had it before the menu opened.
+  // it goes back to what had it before the menu opened, unless the person went on elsewhere while it was closing.
   const chose = useRef(false);
-  const finalFocus = useCallback(() => !chose.current, []);
+  const elsewhere = useRef(false);
+  const finalFocus = useCallback(() => !chose.current && !elsewhere.current, []);
   const close = useCallback((after?: () => void) => {
     if (after) {
       if (chose.current) return;
@@ -85,7 +86,7 @@ function useMorphingOpen(initial: boolean, onClosed?: () => void) {
       closing.current = true;
       fadeCopy(popup.current);
       setOpen(false);
-      onClosed?.();
+      onClosed?.(false);
       after();
       return;
     }
@@ -94,11 +95,13 @@ function useMorphingOpen(initial: boolean, onClosed?: () => void) {
     if (popup.current) popup.current.style.pointerEvents = 'none';
     void morphOut(popup.current, 'left').then(() => {
       if (chose.current) return;
+      const at = document.activeElement;
+      elsewhere.current = Boolean(at && at !== document.body && !popup.current?.contains(at));
       setOpen(false);
-      onClosed?.();
+      onClosed?.(elsewhere.current);
     });
   }, [onClosed]);
-  const show = useCallback(() => { closing.current = false; chose.current = false; setOpen(true); }, []);
+  const show = useCallback(() => { closing.current = false; chose.current = false; elsewhere.current = false; setOpen(true); }, []);
   // The popup mounts inside a portal a moment after the menu opens, so it grows when it arrives.
   const popupRef = useCallback((node: HTMLElement | null) => {
     popup.current = node;
@@ -165,7 +168,7 @@ function Rows({ entries, pick }: { entries: readonly MenuEntry[]; pick: (run: ()
  * A menu that opens at a point, such as a row's context menu. It is open while mounted; Escape, a click elsewhere or
  * choosing a row closes it, then `onClose` is called and the chosen row runs.
  */
-export function PointMenu({ x, y, label, entries, onClose }: { x: number; y: number; label: string; entries: readonly MenuEntry[]; onClose: () => void }) {
+export function PointMenu({ x, y, label, entries, onClose }: { x: number; y: number; label: string; entries: readonly MenuEntry[]; onClose: (elsewhere: boolean) => void }) {
   const { open, close, popupRef, finalFocus } = useMorphingOpen(true, onClose);
   useCountedOpen(open);
   const anchor = useMemo(() => ({ getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) }), [x, y]);

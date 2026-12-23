@@ -3,7 +3,7 @@ import { notePlace, placeOf } from './doc-places';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from './web-link';
 import { createPortal } from 'react-dom';
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
@@ -11,7 +11,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, keepLeft, loadIntoEditor } from './editor-load';
+import { KeptStates, keepLeft, loadIntoEditor, replaceAsEdit, replacedText } from './editor-load';
 import { useLiveLink } from './live-editor';
 
 /** Each document's editor state, kept while Mobius is open (KeptStates): across documents and across leaving Docs. */
@@ -36,6 +36,7 @@ import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, why
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { headingsOf, markdownOf, type PageHeading } from './editor-markdown';
+import { redrawMarks, useSteadyEditor } from './editor-steady';
 import { useWhenPaused } from './use-when-paused';
 import { fileAddress, fileMarkdown, ownMarked, readFile } from './note-files';
 import { chosenRange, markChosen } from './chosen-words';
@@ -855,7 +856,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     const end = e.view.coordsAtPos(to);
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
-  const editor = useEditor({
+  const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
@@ -985,7 +986,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     },
     onUpdate: ({ editor: e, transaction }) => {
       if (transaction.getMeta('mobius-load') || !transaction.docChanged) return; // only the editor's own additions: not an edit
-      const md = markdownOf(e);
+      const md = replacedText(e) ?? markdownOf(e);
       known.current = md;
       docs.edit(md);
     },
@@ -1057,7 +1058,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
     liveLink.to(path && placed.current === path ? `docs/${path}` : null);
   }, [editor, liveLink, path, docs.text]);
   const quoteKey = quotesNow.current.join('\u0000');
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, true)); }, [editor, quoteKey]);
+  useEffect(() => { redrawMarks(editor, commentKey); }, [editor, quoteKey]);
   const view = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -1114,7 +1115,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const edited = relativeTime(modified, Math.max(now, modified));
   metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
   const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}|${metaNow.current.goal ?? ''}` : '';
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(metaKey, true)); }, [editor, metaText]);
+  useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
   const outlineFrom = outline.length > 0 && outline[0]!.level === 1 && outline[0]!.pos === 0 ? 1 : 0;
   const outlineNow = useRef(outline);
   outlineNow.current = outline;
@@ -1314,11 +1315,19 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
   const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
+  /** Another whole text for this page, as one step Ctrl+Z takes back. */
+  const putWhole = (text: string) => {
+    if (editor && !editor.isDestroyed) { replaceAsEdit(editor, docs.text, text); known.current = text; }
+    docs.edit(text);
+  };
+  // Taken back with Ctrl+Z: there is nothing left for the message's Undo to do.
+  useEffect(() => { if (restored && docs.text === restored.was) setRestored(null); }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const restore = (content: string, whenMs: number) => {
     const at = timeLabel(whenMs);
     setRestored({ was: docs.text, label: `${dayOf(whenMs, Date.now())}, ${at}` });
-    docs.edit(content);
+    putWhole(content);
     setHistory(false);
+    window.setTimeout(() => { if (editor && !editor.isDestroyed) editor.commands.focus(undefined, { scrollIntoView: false }); });
   };
 
   // Ctrl+P prints the document (or saves it as PDF from the print dialog), as in Word.
@@ -1631,7 +1640,7 @@ export function DocEditor({ docs, canEmail = false, autoFocus = true, review, on
       {composing && !oneBar && <CommentComposer quote={composing.quote} top={composing.top} left={composing.left} add={commentState.add} onDone={() => setComposing(null)}
         {...(onTool ? { onAsk: (quote: string, text: string) => onTool('comment', commentLine({ id: '', quote, text, by: 'you', whenMs: 0, resolved: false }, [])) } : {})} />}
       {docs.justTrashed && !restored && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
-      {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { docs.edit(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
+      {restored && <UndoToast text={`Restored the version from ${restored.label}`} onUndo={() => { putWhole(restored.was); setRestored(null); }} onDismiss={() => setRestored(null)} />}
       {note && <div className="doc-toast" role="status"><span>{note}</span><button type="button" className="review-btn" onClick={() => setNote(null)}>OK</button></div>}
       {/* On the frame there is no status bar: the count is under the title and whether it is saved is in the toolbar.
           It shows only while files are being added. */}

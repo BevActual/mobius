@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runTool, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { runTool, goTo, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 // The new look (src/new-look.ts), in Docs: the one-row bar, the Ask box and comments beside their words.
@@ -411,4 +411,23 @@ test('the tools are glass over the page, and solid for anyone who asks for more 
     await page.evaluate((n) => { delete document.documentElement.dataset[n]; }, name);
   }
   expect((await look()).blur).toContain('blur');
+});
+
+test('wherever the bar is empty it moves the window, in every app: no gap that takes a press for nothing', async () => {
+  await start();
+  for (const app of ['Docs', 'Browser', 'Mail', 'Sheets', 'Photo', 'Files']) {
+    await goTo(shell(), app);
+    await expect(shell().locator('.one-bar')).toBeVisible();
+    const dead = () => shell().locator('.one-bar').evaluate((bar) => {
+      const box = bar.getBoundingClientRect(), y = box.top + box.height / 2, found = new Set<string>();
+      for (let x = box.left + 2; x < box.right - 2; x += 3) {
+        const el = document.elementFromPoint(x, y);
+        // A control, the glass a control sits on, or a place that moves the window.
+        if (!el || !bar.contains(el) || el.closest('button, a, input, textarea, select, .one-group, .one-history, .one-modes, .cap-group') || el.hasAttribute('data-tauri-drag-region')) continue;
+        found.add(`${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''}`);
+      }
+      return [...found];
+    });
+    await expect.poll(dead, { message: app }).toEqual([]);
+  }
 });
