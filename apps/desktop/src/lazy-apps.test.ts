@@ -11,7 +11,8 @@ describe('apps that load when they are opened', () => {
   it('are never imported whole by the window', () => {
     const later = new Set([...read('lazy-apps.tsx').matchAll(/import\('(\.\/[^']+)'\)/g)].map((m) => m[1]!));
     expect(later.size).toBeGreaterThan(5);
-    const whole = [...read('App.tsx').matchAll(/^import (?!type )([^;]*?) from '(\.\/[^']+)';/gm)].filter((m) => later.has(m[2]!)).map((m) => m[2]);
+    const files = ['App.tsx', ...fs.readdirSync(path.join(src, 'window')).map((f) => `window/${f}`)];
+    const whole = files.flatMap((f) => [...read(f).matchAll(/^import (?!type )([^;]*?) from '\.{1,2}(\/[^']+)';/gm)].map((m) => `.${m[2]!}`).filter((from) => later.has(from)));
     expect(whole).toEqual([]);
   });
 });
