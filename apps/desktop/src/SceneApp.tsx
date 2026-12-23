@@ -3,6 +3,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { EXAMPLE_LABEL, exampleStart, opensAsExample } from './examples';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -238,13 +239,14 @@ type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?
 export function SceneView(props: SceneProps) {
   const { scene } = props;
   const wall = useWall(scene.page?.path);
+  const example = [exampleStart('scene', scene, SCENE_WORDS.defaultGroup ?? 'Scenes')];
   if (scene.page && !wall.open) return <OpenScene {...props} onAll={wall.show} />;
   return (
     <PanelLayout app="scene" panels={props.listPanels ?? NO_LISTS}>
       <section className="scene-view scene-empty-view empty" data-wall={hasWork(scene) || undefined} aria-label="3D">
         {hasWork(scene)
-          ? <WorkWall notes={scene} app="scene" item="scene" items="scenes" onNew={() => newItemIn(scene, null, SCENE_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void scene.open(f.path, f.title); }} cover="scene" />
-          : <EmptyState waiting={!scene.loaded} app="scene" title="No scenes yet" line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+          ? <WorkWall notes={scene} app="scene" item="scene" items="scenes" onNew={() => newItemIn(scene, null, SCENE_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void scene.open(f.path, f.title); }} cover="scene" starts={example} />
+          : <EmptyState waiting={!scene.loaded} app="scene" title="No scenes yet" line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} starts={example} startsLabel={EXAMPLE_LABEL} />}
       </section>
     </PanelLayout>
   );
@@ -482,6 +484,8 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     framed.current = path;
     frame('3d', true);
     following.current = true;
+    // The example opens as the picture it was made for; a drag turns it from there.
+    if (doc.camera && opensAsExample('camera')) { following.current = false; setThrough(doc.camera); setLook('rendered'); }
   }); // eslint-disable-line react-hooks/exhaustive-deps
   const frameNow = useRef(frame);
   frameNow.current = frame;

@@ -207,7 +207,14 @@ export function parseScene(text: string): SceneDoc {
 }
 
 const round = (v: number) => Math.round(v * 10000) / 10000;
-/** The file's text: one object a line, meshes' numbers rounded to a tenth of a millimetre. */
+/** A mesh's corners to a tenth of a millimetre, or finer where the whole of it is small: a ring on a finger stays round. */
+function corners(positions: readonly number[]): number[] {
+  let most = 0;
+  for (const v of positions) most = Math.max(most, Math.abs(v));
+  const fine = 10 ** Math.min(8, Math.max(4, 5 - Math.floor(Math.log10(most || 1))));
+  return positions.map((v) => Math.round(v * fine) / fine);
+}
+/** The file's text: one object a line. */
 export function writeScene(doc: SceneDoc): string {
   const obj = (o: SceneObject) => {
     const out: Record<string, unknown> = { id: o.id, name: o.name, kind: o.kind, at: o.at.map(round), turn: o.turn.map(round), scale: o.scale.map(round) };
@@ -218,7 +225,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.hidden) out.hidden = true;
     if (o.modifiers?.length) out.modifiers = o.modifiers;
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
-    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}), ...(o.mesh.faces ? { faces: o.mesh.faces } : {}) };
+    if (o.mesh) out.mesh = { positions: corners(o.mesh.positions), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}), ...(o.mesh.faces ? { faces: o.mesh.faces } : {}) };
     return JSON.stringify(out);
   };
   const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;

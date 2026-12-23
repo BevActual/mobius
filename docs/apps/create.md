@@ -206,6 +206,7 @@ Your pictures, with edits you can always take back.
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
 - With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
+  **Above the clouds** opens a photograph with its adjustments, to see how each was done.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
@@ -430,6 +431,8 @@ A studio for writing, recording and mixing songs.
 
 ![The Music app in Mobius](../readme/apps/music.png)
 
+- **First Light**, offered where there are no songs yet, is a finished piece for strings, brass, piano and drums to open,
+  play and change.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
   trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
@@ -959,6 +962,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
+- **Planetary gearbox**, offered where there are no parts yet and under **All parts**, is a finished one to open and take
+  apart; opening it makes a file of your own.
 - **All parts**, in the menu under the part's name, shows every part as it is built, in its own color; the list at the
   left has the same pictures.
 - **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
@@ -1055,6 +1060,8 @@ format is described in `apps/desktop/src/motion-format.ts`.
 (It was called Scene before.) 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
+- **Rangefinder camera**, offered where there are no scenes yet and under **All scenes**, is a finished one to open;
+  switch on **Rendered** in **Look** to see its glass and metal.
 - **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
   has the same pictures.
 - The top bar has **Build**, **Look**, **Animate** and **Render**, each with its own tools, and the view fills the window behind
@@ -1144,7 +1151,7 @@ Homes drawn as a plan: walls, doors and windows, and the rooms they close round,
 English and in metres elsewhere (Settings > Rooms). A new home starts as one 6 × 4 m room
 with a door and a window.
 
-- **Starting**: with no home yet, start from a furnished studio apartment, one-bedroom apartment or garden
+- **Starting**: with no home yet, open **House above the bay**, a finished house, or start from a furnished studio apartment, one-bedroom apartment or garden
   office.
 - **Walls** (W): click where a wall starts, then each corner; walls snap to the 5 cm grid, to other walls' corners
   and sides, and square or at 45°. Type a length and press Enter to place the next corner that far along. Click the

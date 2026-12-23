@@ -3,6 +3,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { EXAMPLE_LABEL, exampleStart } from './examples';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -74,13 +75,14 @@ type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ li
 export function ModelView(props: PartProps) {
   const { cad } = props;
   const wall = useWall(cad.page?.path);
+  const example = [exampleStart('cad', cad, MODEL_WORDS.defaultGroup ?? 'Parts')];
   if (cad.page && !wall.open) return <OpenPart {...props} onAll={wall.show} />;
   return (
     <PanelLayout app="cad" panels={props.listPanels}>
       <section className="cad-view cad-empty-view empty" data-wall={hasWork(cad) || undefined} aria-label="CAD">
         {hasWork(cad)
-          ? <WorkWall notes={cad} app="cad" item="part" items="parts" onNew={() => newItemIn(cad, null, MODEL_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void cad.open(f.path, f.title); }} cover="cad" />
-          : <EmptyState waiting={!cad.loaded} app="cad" title="No parts yet" line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+          ? <WorkWall notes={cad} app="cad" item="part" items="parts" onNew={() => newItemIn(cad, null, MODEL_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void cad.open(f.path, f.title); }} cover="cad" starts={example} />
+          : <EmptyState waiting={!cad.loaded} app="cad" title="No parts yet" line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} starts={example} startsLabel={EXAMPLE_LABEL} />}
       </section>
     </PanelLayout>
   );
@@ -811,7 +813,7 @@ function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every par
           <canvas ref={canvas} className="cad-canvas" role="application" aria-label="3D view" onPointerDown={press} onContextMenu={(e) => e.preventDefault()} />
           {glFailed && <p className="cad-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the part can still be changed and exported.</p>}
           <div className="cad-status" aria-live="polite">
-            {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : <span className="muted">Nothing yet</span>}
+            {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : <span className="muted">{!mesh && !failure && part.shapes.length > 0 ? 'Building…' : 'Nothing yet'}</span>}
             {mesh && mesh.volume > 0 && <span aria-label="Volume">{(mesh.volume / 1000).toFixed(2)} cm³</span>}
             {onFace && <span className="cad-measure" role="status">Click a flat face of the part to draw on it</span>}
             {measuring && <span className="cad-measure" aria-label="Measured">{marks.length < 2 ? (marks.length ? 'Now click a second point' : 'Click two points on the part') : (() => {

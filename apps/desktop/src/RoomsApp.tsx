@@ -9,6 +9,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { exampleStart } from './examples';
 import { SvgPreview } from './StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from './useUndo';
@@ -590,7 +591,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     return (
       <section className="rooms-view rooms-empty-view" aria-label="Rooms">
         <EmptyState waiting={!notes.arrived} app="rooms" label="No home open" title={notes.notebooks.some((n) => n.pages.length) ? 'No home open' : 'No homes yet'} line="Draw a house or flat: walls, doors and windows, rooms with their areas, and see it in 3D." action={{ label: 'New home', run: () => newItemIn(notes, null, ROOMS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
-          starts={HOME_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SvgPreview svg={planSvg(s.home, 'l1')} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeHome(s.home) }, ROOMS_WORDS.defaultGroup ?? 'Homes') }))} />
+          starts={[exampleStart('rooms', notes, ROOMS_WORDS.defaultGroup ?? 'Homes'), ...HOME_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SvgPreview svg={planSvg(s.home, 'l1')} />, run: () => void startPage(notes, { id: s.id, name: s.name, title: s.name, content: writeHome(s.home) }, ROOMS_WORDS.defaultGroup ?? 'Homes') }))]} />
       </section>
     );
   }

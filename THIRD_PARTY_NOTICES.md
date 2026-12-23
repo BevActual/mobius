@@ -76,6 +76,14 @@ Source: https://github.com/sgossner/VSCO-2-CE
 
 Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
 
+## A photograph (Photo's example)
+
+The photograph Photo offers to open where there is none yet (`apps/desktop/src/examples/above-the-clouds.jpg`, and its
+small picture beside it) comes from Wikimedia Commons by way of the PD12M collection
+(https://huggingface.co/datasets/Spawning/PD12M, id c4492c896fddfdfc483ac145c98d214b), made smaller. Dedicated to the
+public domain under CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/. The other examples (a scene, a
+part, a song and a home) were made for Mobius.
+
 ## YuNet (Photo's People)
 
 Photo finds faces with YuNet, a small face detector from OpenCV Zoo, built into Mobius as data

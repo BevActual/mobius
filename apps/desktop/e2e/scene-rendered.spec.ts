@@ -27,14 +27,14 @@ test.beforeEach(async () => {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Scene');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
   await shell().keyboard.press('Enter');
   await expect(view().getByRole('application', { name: '3D view' })).toBeVisible();
 });
 test.afterEach(async () => { await mobius?.close(); mobius = undefined; await model?.close(); model = undefined; await fixture.close(); removeTestData(userData); });
 const shell = () => mobius!.shell;
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
-const view = (): Locator => shell().getByRole('region', { name: 'Scene: Still life' });
+const view = (): Locator => shell().getByRole('region', { name: '3D: Still life' });
 const stage = (): Locator => view().locator('.scene-stage');
 const inspector = (): Locator => shell().locator('.scene-inspector');
 const part = (name: 'Look' | 'Render') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
