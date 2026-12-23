@@ -286,3 +286,21 @@ test('Call hands the number to the computer’s own app for calls, from a card a
   await shell().mouse.up();
   await expect.poll(called).toBe('tel:+447700900123');
 });
+
+test('Mobius can be asked about the person whose card is open, and is told of the card but not the phone number', async () => {
+  await start();
+  await people().getByRole('option', { name: /Priya Raman/ }).click();
+  // The window's buttons are white over the picture, never over Mobius's panel, where they could not be seen.
+  const white = () => shell().getByRole('button', { name: 'Minimize' }).evaluate((b) => getComputedStyle(b).color === 'rgb(255, 255, 255)');
+  expect(await white()).toBe(false);
+  // The panel is open at first: Ask closes it, then opens its own box.
+  await shell().locator('.one-ask').click();
+  await expect(shell().locator('.one-ask')).toHaveAccessibleName('Ask Mobius');
+  await expect.poll(white).toBe(true);
+  await shell().locator('.one-ask').click();
+  await expect(shell().getByRole('button', { name: 'Catch me up on Priya Raman' }).first()).toBeVisible();
+  await shot('contacts-ask.png');
+  await shell().getByRole('button', { name: 'Catch me up on Priya Raman' }).first().click();
+  await expect.poll(() => JSON.stringify(model!.requests)).toContain('priya@northway.example (work)');
+  expect(JSON.stringify(model!.requests)).not.toContain('7700 900123');
+});

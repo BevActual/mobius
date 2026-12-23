@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_CONTEXT_ITEM_CHARS } from '@mobius/shared';
-import { ASK_DATABASE, COMPARE_TABS, isStarter, MAKE_A_DECK, matchAlbum, noteContext, PLAN_MY_DAY, planMyDayReads, suggestionsFor, tasksContext, tidyFolder, WHAT_STANDS_OUT } from './surface';
+import { attachmentLabel, hereOf, ASK_DATABASE, COMPARE_TABS, isStarter, MAKE_A_DECK, matchAlbum, noteContext, PLAN_MY_DAY, planMyDayReads, suggestionsFor, tasksContext, tidyFolder, WHAT_STANDS_OUT } from './surface';
 
 describe('Plan my day reads before the model is asked', () => {
   it('reads the day as worked out in code, and unread mail for the one reply', () => {
@@ -125,6 +125,22 @@ describe('what each app suggests', () => {
     expect(meeting).not.toContain('Show me the change before saving');
     const todo = got.find((s) => s.label === 'Make a to-do list')?.prompt ?? '';
     for (const bit of ['tasks.list first', 'leave out any action a task there already covers', 'no name in front']) expect(todo).toContain(bit);
+  });
+  it('offers a catch-up on the person whose card is open, which goes along by name', () => {
+    const at = { app: 'contacts' as const, hasPage: false, note: null };
+    const person = { key: 'Contacts/priya', name: 'Priya Raman', text: 'Name: Priya Raman' };
+    expect(suggestionsFor({ ...at, person }).map((s) => s.label)).toEqual(['Catch me up on Priya Raman', 'Write an email', 'Prepare me to meet']);
+    expect(suggestionsFor({ ...at, person }).map(isStarter)).toEqual([false, true, false]);
+    expect(suggestionsFor(at)).toHaveLength(1);
+    const here = hereOf({ ...at, person })!;
+    expect(here).toMatchObject({ label: 'Priya Raman', what: 'this person', item: { source: 'contacts/Contacts/priya' } });
+    expect(attachmentLabel(here.item)).toEqual({ kind: 'Person', title: 'Priya Raman' });
+  });
+  it('offers nothing in Media until there is something in it', () => {
+    const at = { app: 'media' as const, hasPage: false, note: null };
+    expect(suggestionsFor(at)).toEqual([]);
+    expect(suggestionsFor({ ...at, library: { text: 'x' } })).toHaveLength(3);
+    expect(attachmentLabel(hereOf({ ...at, library: { text: 'x' } })!.item)).toEqual({ kind: 'Library', title: 'Media library' });
   });
   it('never asks the agent app to attach anything', () => {
     expect(suggestionsFor({ app: 'agent', hasPage: true, note: null }).every((s) => s.attach === undefined)).toBe(true);
