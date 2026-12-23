@@ -158,6 +158,7 @@ mod windows_front {
 
     /// Windows kept the button's release to itself while it moved the window. The page that was pressed is told, or it
     /// goes on believing the button is down and does not hear the next press.
+    #[allow(dead_code)]
     fn let_go_of(window: HWND, pressed: HWND) {
         // SAFETY: only asks Windows about windows and the mouse, and leaves a message for a window inside this one.
         unsafe {
@@ -220,9 +221,8 @@ mod windows_front {
         unsafe {
             if message == WM_NCLBUTTONDOWN {
                 // Windows moves the window inside this call, and answers when the button is let go of.
-                let pressed = GetFocus();
+                let _pressed = GetFocus();
                 let answer = DefSubclassProc(window, message, w, l);
-                let_go_of(window, pressed);
                 let page = AFTER_DRAG.lock().unwrap_or_else(PoisonError::into_inner).take();
                 if let Some(page) = page {
                     give_keyboard(window, page);
