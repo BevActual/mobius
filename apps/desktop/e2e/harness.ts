@@ -535,6 +535,14 @@ export const graphicsCardEncoder = (): void => {
 /** What is on the system clipboard. */
 export const clipboardText = (app: AppHandle): Promise<string> => testHook<string>(app, 'probe', ['clipboard']);
 
+/** The launcher's own window, opened (or put away) as its key does over another program. */
+export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['launcher']);
+};
+
+/** Mobius's windows by name: which are on the screen, and which is the one in front. */
+export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visible: boolean; front: boolean }>> => testHook(app, 'probe', ['windows']);
+
 /** The quick-entry shortcut: whether it is registered, and pressing it. */
 export const quickEntry = (app: AppHandle): { press(): Promise<void>; active(): Promise<boolean> } => ({
   press: async () => {
