@@ -1,12 +1,12 @@
 import { call, on } from './calls';
-import type { DbChange, NotesChange, SheetsBridge, SheetsChanged } from '@mobius/shared';
+import type { CellChange, DbChange, NotesChange, NotesFailure, SheetData, SheetsBridge, SheetsChanged } from '@mobius/shared';
 
 export function sheetsCalls(): SheetsBridge {
   return {
     sheets: {
       list: () => call('sheets', 'list', [], () => []),
       read: (workbook, sheet) => call('sheets', 'read', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
-      set: (workbook, sheet, cells, version) => call('sheets', 'set', [workbook, sheet, cells, version], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      set: (workbook: string, sheet: string, cells: CellChange[], version: string | null, part = false) => call<SheetData | NotesFailure>('sheets', 'set', [workbook, sheet, cells, version, part], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       shift: (workbook, sheet, what, at, insert) => call('sheets', 'shift', [workbook, sheet, what, at, insert], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       createWorkbook: (name) => call('sheets', 'createWorkbook', [name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),

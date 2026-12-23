@@ -39,7 +39,9 @@ import { liveTitle } from './notes-state';
 import { saveToPdfs } from './save-pdf';
 import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import type { NotesState } from './useNotes';
-import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock, tidyMarkdown } from './note-insert';
+import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock } from './note-insert';
+import { markdownOf } from './editor-markdown';
+import { useWhenPaused } from './use-when-paused';
 import { useMeeting } from './useMeeting';
 import { useDictation } from './composer/useDictation';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
@@ -225,9 +227,6 @@ const STYLES = [
 
 /** The styles in the Aa panel, in the order Apple Notes lists them: biggest first. */
 const STYLES_SHOWN = [STYLES[1], STYLES[2], STYLES[3], STYLES[0]];
-
-/** The Markdown the editor holds, written as people write it: one blank line between blocks, a newline at the end. */
-const markdownOf = (e: Editor) => tidyMarkdown(e.getMarkdown());
 
 /**
  * The tool row (the panel look, docs/design/reviews/panel-look/notes.md A1): centred in the window's toolbar, the
@@ -683,14 +682,16 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     if (!path || !focusOnOpen.current || askingMobius()) return;
     if (sourceNow.current) area.current?.focus();
     else afterPaint(() => {
-      if (!editor || editor.isDestroyed) return;
+      if (!editor || editor.isDestroyed || askingMobius()) return;
       // A new page: its title is chosen, so what is typed first names it.
       const at = untitledHeading(editor);
-      if (at) editor.chain().focus().setTextSelection(at).run();
       // A page that was open before: the cursor is where it was left. The page was put back as its text came in; doing it
       // again here would undo a scroll made since.
-      else if (placeOf(`notes:${path}`, editor.state.doc.content.size)) editor.commands.focus(undefined, { scrollIntoView: false });
-      else editor.commands.focus('end');
+      const kept = !at && !!placeOf(`notes:${path}`, editor.state.doc.content.size);
+      if (at) editor.commands.setTextSelection(at);
+      else if (!kept) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+      editor.view.focus();
+      if (!kept) editor.commands.scrollIntoView();
     });
   }, [path, editor]);
   useEffect(() => setSelection(null), [path, source]);
@@ -1056,9 +1057,11 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     setSelection({ text, top, left });
   };
 
-  const tags = useMemo(() => tagsIn(notes.text), [notes.text]);
+  // Read when typing rests, not on every key.
+  const readText = useWhenPaused(notes.text, notes.page?.path);
+  const tags = useMemo(() => tagsIn(readText), [readText]);
   const openComments = commentState.comments.filter((c) => !c.resolved).length;
-  const words = useMemo(() => countWords(notes.text.replace(/^# .*$/m, '').replace(/[#>*_`|[\]()-]/g, ' ')), [notes.text]);
+  const words = useMemo(() => countWords(readText.replace(/^# .*$/m, '').replace(/[#>*_`|[\]()-]/g, ' ')), [readText]);
   // "Edited" counts on from when the page was last saved, so it is read again every half minute.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, []);

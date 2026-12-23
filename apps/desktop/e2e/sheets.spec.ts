@@ -983,3 +983,50 @@ test('the sheet runs to the page\'s edge, and a column of numbers has its name o
   const tint = (name: string) => cell(name).evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await tint('D1')).not.toBe(await tint('E1'));
 });
+
+test('a sheet of thousands of rows draws the ones in view, and every one can be reached, typed in and scrolled past', async () => {
+  const rows = 3000;
+  fs.writeFileSync(file('People'), `Name,Hours,Pay\n${Array.from({ length: rows - 2 }, (_, i) => `Person ${i + 2},${i % 40},=B${i + 2}*10\n`).join('')}Total,=SUM(B2:B${rows - 1}),=SUM(C2:C${rows - 1})\n`);
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.view.json'), JSON.stringify({ People: { merges: ['D1000:D1030'], heights: { 5: 90 } } }));
+  await start();
+  await shell().getByRole('tablist', { name: 'Sheets' }).getByRole('tab', { name: 'People' }).click();
+  await expect(cell('A2')).toHaveText('Person 2');
+  const drawn = () => grid().locator('tbody tr:not(.sheet-gap)').count();
+  expect(await drawn()).toBeLessThan(200);
+
+  // Ctrl+End goes to the last cell, with its rows drawn and the header still there; the total follows a change far above.
+  await cell('B2').click();
+  await shell().keyboard.press('Control+End');
+  await expect(cell(`C${rows}`)).toBeInViewport();
+  await expect(cell(`A${rows - 5}`)).toBeInViewport();
+  await expect(cell('A1')).toBeInViewport();
+  const total = Number((await cell(`B${rows}`).textContent())!.replace(/\D/g, ''));
+  await shell().keyboard.press('Control+Home');
+  await expect(cell('A2')).toBeInViewport();
+  await cell('B2').click();
+  await shell().keyboard.type('1000');
+  // Scrolled far away while typing, the cell and its words stay.
+  await grid().evaluate((el) => { el.scrollTop = 40_000; });
+  await expect(cell('A2')).not.toBeInViewport();
+  await shell().keyboard.type('5');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('People'), 'utf8').split('\n')[1]).toBe('Person 2,10005,=B2*10');
+  await expect(cell('C2')).toHaveText('100,050');
+  await shell().keyboard.press('Control+End');
+  await expect(cell(`B${rows}`)).toHaveText((total + 10_005).toLocaleString('en-US'));
+
+  // Anywhere it is scrolled to, the view is full of rows, a merged block whole among them.
+  const full = () => grid().evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return [0.3, 0.6, 0.95].every((y) => document.elementFromPoint(box.left + 200, box.top + box.height * y)?.closest('[data-cell]'));
+  });
+  for (const y of [8_000, 32_000, 50_000, 1_000]) {
+    await grid().evaluate((el, top) => { el.scrollTop = top; }, y);
+    await expect.poll(full).toBe(true);
+    expect(await drawn()).toBeLessThan(200);
+  }
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  await shell().getByLabel('Name box').fill('D1000');
+  await shell().getByLabel('Name box').press('Enter');
+  await expect(grid().locator('[data-merged="D1000:D1030"]')).toHaveAttribute('rowspan', '31');
+});

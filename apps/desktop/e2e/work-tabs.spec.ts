@@ -503,7 +503,8 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   // And in Sheets: the cell chosen and how far down the sheet was.
   await go('Sheets');
   const grid = shell().getByRole('grid').first();
-  await expect(grid).toContainText('Row 150');
+  await expect(grid).toHaveAttribute('aria-rowcount', '171'); // a long sheet draws only the rows in view
+  await expect(grid).toContainText('Row 1');
   await grid.evaluate((el) => el.scrollTo({ top: 1200 }));
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(1200);
   await grid.getByRole('gridcell', { name: 'A61', exact: true }).click();
@@ -511,7 +512,7 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await work().getByRole('tab', { name: 'Journal' }).click();
   await expect(note).toContainText('Entry 80');
   await work().getByRole('tab', { name: /^Sheets/ }).click();
-  await expect(grid).toContainText('Row 150');
+  await expect(grid).toContainText('Row 60');
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
   await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
