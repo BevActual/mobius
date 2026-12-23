@@ -42,14 +42,14 @@ fn sharing_is_off_until_turned_on_reads_by_default_and_changes_only_when_allowed
     assert_eq!(names, ["files.list", "files.read", "files.search"], "reading only, by default");
     let read = tool(&url, &token, "files.read", json!({ "path": "notes/plan.md" }));
     assert!(read["result"]["content"][0]["text"].as_str().unwrap().contains("# Plan"), "{read}");
-    assert!(tool(&url, &token, "files.write", json!({ "path": "notes/x.md", "content": "x" }))["error"].is_object());
-    assert!(!dir.path().join("workspace/notes/x.md").exists());
+    assert!(tool(&url, &token, "files.write", json!({ "path": "notes/Work/x.md", "content": "x" }))["error"].is_object());
+    assert!(!dir.path().join("workspace/notes/Work/x.md").exists());
 
     server.set(None, Some(true), None);
-    let wrote = tool(&url, &token, "files.write", json!({ "path": "notes/x.md", "content": "from another app" }));
+    let wrote = tool(&url, &token, "files.write", json!({ "path": "notes/Work/x.md", "content": "from another app" }));
     assert_eq!(wrote["result"]["isError"], false, "{wrote}");
-    assert_eq!(std::fs::read_to_string(dir.path().join("workspace/notes/x.md")).unwrap(), "from another app");
-    assert_eq!(changed.lock().unwrap().as_slice(), ["notes/x.md"]);
+    assert_eq!(std::fs::read_to_string(dir.path().join("workspace/notes/Work/x.md")).unwrap(), "from another app");
+    assert_eq!(changed.lock().unwrap().as_slice(), ["notes/Work/x.md"]);
 
     // A new token locks out apps set up with the old one.
     server.renew_token();

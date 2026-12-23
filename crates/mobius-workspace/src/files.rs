@@ -789,7 +789,15 @@ impl Workspace {
             let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
             !wanted.is_empty() && (name == wanted || (!folder && stem(&name) == stem(&wanted)))
         };
-        let mut found: Vec<String> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder && fits(&e.0)).map(|e| e.0).collect();
+        let all: Vec<String> = self.walk(MAX_WALK).map(|(all, _)| all).unwrap_or_default().into_iter().filter(|e| e.1 == folder).map(|e| e.0).collect();
+        let mut found: Vec<String> = all.iter().filter(|p| fits(p)).cloned().collect();
+        // None of that name: one whose name has all its words, as "Offsite" for "Offsite plan.md".
+        let words_of = |name: &str| -> Vec<String> { stem(name).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect() };
+        let words = words_of(&wanted);
+        let near = found.is_empty() && words.iter().any(|w| w.chars().count() >= 3);
+        if near {
+            found = all.into_iter().filter(|p| { let has = words_of(p.rsplit('/').next().unwrap_or(p)); words.iter().all(|w| has.contains(w)) }).collect();
+        }
         // The nearest to the top first: the person's own, not one deep in a project.
         found.sort_by_key(|p| (p.matches('/').count(), p.to_lowercase()));
         found.truncate(3);
@@ -797,7 +805,8 @@ impl Workspace {
         if found.is_empty() {
             return format!("that {kind} is not there");
         }
-        format!("that {kind} is not there; a {kind} of that name is at: {}", found.join(", "))
+        let which = if near { format!("the nearest {kind} by name is at") } else { format!("a {kind} of that name is at") };
+        format!("that {kind} is not there; {which}: {}", found.join(", "))
     }
 
     /// A folder as `files.list` shows it. The first few also say how many things are in them and what the first are
@@ -983,6 +992,33 @@ impl Workspace {
         self.real_root().ok().is_some_and(|root| self.checkpoints.snapshot(&root, reason).is_ok())
     }
 
+    /// Where a new page goes that was given no notebook or folder ("notes/Q3 summary.md"). Notes, Docs and Slides show
+    /// only pages in a folder, so written as given it would be on disk and in no app: it goes in the folder the app
+    /// itself starts with. Any other path, and a page that is already there, stay as they are.
+    ///
+    /// # Errors
+    /// When that folder has a page of that name, which the model has not seen and must not replace unknowingly.
+    pub fn in_a_folder(&self, relative: &str) -> Res<String> {
+        let folder = match relative.split_once('/') {
+            Some((app, page)) if !page.contains('/') && page.len() > 3 && page.to_lowercase().ends_with(".md") => match app {
+                "notes" => "Notes",
+                "docs" => "Documents",
+                "slides" => "Presentations",
+                _ => return Ok(relative.to_owned()),
+            },
+            _ => return Ok(relative.to_owned()),
+        };
+        if self.inside(relative)?.exists() {
+            return Ok(relative.to_owned());
+        }
+        let (app, page) = relative.split_once('/').unwrap_or_default();
+        let placed = format!("{app}/{folder}/{page}");
+        if self.inside(&placed)?.exists() {
+            return Err(format!("there is already a page of that name at {placed}: read it first and write to that path to change it, or give the new one another name"));
+        }
+        Ok(placed)
+    }
+
     fn save(&self, relative: &str, content: &str, reason: &str) -> Res<Value> {
         if content.len() > MAX_WRITE {
             return Err(format!("that is too long to write at once (limit {} KB)", MAX_WRITE / 1024));
@@ -1109,6 +1145,7 @@ impl Workspace {
                 // swapped, everywhere alike; the result says the path it went to.
                 // Only a path already inside the workspace: one that is not is refused as it was given.
                 let relative = &if is_inner_path(relative) { safe_name(relative) } else { relative.to_owned() };
+                let relative = &self.in_a_folder(relative)?;
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
                 if let Some(fix) = crowded_slides(relative, content) {
                     saved["fix"] = Value::String(fix);
@@ -1550,13 +1587,13 @@ mod tests {
         assert!(listed["entries"].as_array().unwrap().iter().any(|e| e["name"] == "site"));
         assert_eq!(call(&ws, "files.read", json!({ "path": "code/site/src/app.ts" })).unwrap()["content"], "let a = 1;\n");
         call(&ws, "files.write", json!({ "path": "code/site/src/app.ts", "content": "let a = 2;\n" })).unwrap();
-        call(&ws, "files.write", json!({ "path": "notes/x.md", "content": "x" })).unwrap();
+        call(&ws, "files.write", json!({ "path": "notes/Work/x.md", "content": "x" })).unwrap();
         assert_eq!(fs::read_to_string(outside.join("src/app.ts")).unwrap(), "let a = 2;\n", "written in place");
         assert!(call(&ws, "files.read", json!({ "path": "code/site/../../secret" })).is_err());
 
         let mut changed = ws.changed_since(&start).unwrap();
         changed.sort();
-        assert_eq!(changed, ["code/site/src/app.ts", "notes/x.md"]);
+        assert_eq!(changed, ["code/site/src/app.ts", "notes/Work/x.md"]);
         let end = ws.mark("end").unwrap().unwrap();
         assert_ne!(end, start, "the linked change gets a checkpoint of its own");
         let diff = ws.turn_diff(&start, Some(&end)).unwrap();
@@ -1565,7 +1602,7 @@ mod tests {
 
         ws.restore_turn(&start, &end, &["code/site/src/app.ts".to_owned()]).unwrap();
         assert_eq!(fs::read_to_string(outside.join("src/app.ts")).unwrap(), "let a = 1;\n", "put back in place");
-        assert!(ws.root().join("notes/x.md").is_file(), "only the file asked for");
+        assert!(ws.root().join("notes/Work/x.md").is_file(), "only the file asked for");
 
         // A change only in the linked folder still makes a new checkpoint.
         let before = ws.mark("again").unwrap().unwrap();
@@ -1654,19 +1691,19 @@ mod tests {
     #[test]
     fn the_person_copies_a_file_or_folder_beside_itself_or_into_another_folder() {
         let (_d, ws) = setup();
-        ws.run("files.write", &json!({ "path": "notes/Plan.md", "content": "plan" })).unwrap();
-        ws.run("files.write", &json!({ "path": "notes/sub/a.md", "content": "a" })).unwrap();
+        ws.run("files.write", &json!({ "path": "papers/Plan.md", "content": "plan" })).unwrap();
+        ws.run("files.write", &json!({ "path": "papers/sub/a.md", "content": "a" })).unwrap();
         ws.new_folder("", "archive").unwrap();
-        assert_eq!(ws.copy_to("notes/Plan.md", "notes").unwrap(), "notes/Plan - Copy.md");
-        assert_eq!(ws.copy_to("notes/Plan.md", "notes").unwrap(), "notes/Plan - Copy (2).md");
-        assert_eq!(fs::read_to_string(ws.inside("notes/Plan - Copy (2).md").unwrap()).unwrap(), "plan");
-        assert_eq!(ws.copy_to("notes/Plan.md", "archive").unwrap(), "archive/Plan.md");
+        assert_eq!(ws.copy_to("papers/Plan.md", "papers").unwrap(), "papers/Plan - Copy.md");
+        assert_eq!(ws.copy_to("papers/Plan.md", "papers").unwrap(), "papers/Plan - Copy (2).md");
+        assert_eq!(fs::read_to_string(ws.inside("papers/Plan - Copy (2).md").unwrap()).unwrap(), "plan");
+        assert_eq!(ws.copy_to("papers/Plan.md", "archive").unwrap(), "archive/Plan.md");
         // A folder comes with everything in it, and its name keeps any dot.
-        assert_eq!(ws.copy_to("notes/sub", "notes").unwrap(), "notes/sub - Copy");
-        assert_eq!(fs::read_to_string(ws.inside("notes/sub - Copy/a.md").unwrap()).unwrap(), "a");
-        assert!(ws.copy_to("notes", "notes/sub").unwrap_err().contains("inside itself"));
-        assert!(ws.copy_to("notes/gone.md", "notes").unwrap_err().contains("not there"));
-        assert!(ws.copy_to("", "notes").is_err());
+        assert_eq!(ws.copy_to("papers/sub", "papers").unwrap(), "papers/sub - Copy");
+        assert_eq!(fs::read_to_string(ws.inside("papers/sub - Copy/a.md").unwrap()).unwrap(), "a");
+        assert!(ws.copy_to("papers", "papers/sub").unwrap_err().contains("inside itself"));
+        assert!(ws.copy_to("papers/gone.md", "papers").unwrap_err().contains("not there"));
+        assert!(ws.copy_to("", "papers").is_err());
     }
 
     #[test]
@@ -1727,20 +1764,20 @@ mod tests {
     #[test]
     fn the_person_moves_files_and_folders_between_folders_but_never_into_themselves_or_over_something() {
         let (_d, ws) = setup();
-        call(&ws, "files.write", json!({ "path": "notes/Work/Plan.md", "content": "the plan" })).unwrap();
-        ws.new_folder("notes", "Archive").unwrap();
-        assert_eq!(ws.move_to("notes/Work/Plan.md", "notes/Archive").unwrap(), "notes/Archive/Plan.md");
-        assert_eq!(fs::read_to_string(ws.locate("notes/Archive/Plan.md").unwrap()).unwrap(), "the plan");
-        assert!(ws.move_to("notes/Archive/Plan.md", "notes/Archive").is_err(), "already there");
-        assert_eq!(ws.move_to("notes/Archive/Plan.md", "").unwrap(), "Plan.md", "to the workspace itself");
-        assert_eq!(ws.move_to("notes/Work", "notes/Archive").unwrap(), "notes/Archive/Work");
-        assert!(ws.move_to("notes/Archive", "notes/Archive/Work").is_err(), "not into itself");
-        assert!(ws.move_to("notes/Archive", "notes/Archive").is_err());
-        call(&ws, "files.write", json!({ "path": "notes/Plan.md", "content": "another" })).unwrap();
-        assert!(ws.move_to("Plan.md", "notes").is_err(), "no clobbering");
+        call(&ws, "files.write", json!({ "path": "papers/Work/Plan.md", "content": "the plan" })).unwrap();
+        ws.new_folder("papers", "Archive").unwrap();
+        assert_eq!(ws.move_to("papers/Work/Plan.md", "papers/Archive").unwrap(), "papers/Archive/Plan.md");
+        assert_eq!(fs::read_to_string(ws.locate("papers/Archive/Plan.md").unwrap()).unwrap(), "the plan");
+        assert!(ws.move_to("papers/Archive/Plan.md", "papers/Archive").is_err(), "already there");
+        assert_eq!(ws.move_to("papers/Archive/Plan.md", "").unwrap(), "Plan.md", "to the workspace itself");
+        assert_eq!(ws.move_to("papers/Work", "papers/Archive").unwrap(), "papers/Archive/Work");
+        assert!(ws.move_to("papers/Archive", "papers/Archive/Work").is_err(), "not into itself");
+        assert!(ws.move_to("papers/Archive", "papers/Archive").is_err());
+        call(&ws, "files.write", json!({ "path": "papers/Plan.md", "content": "another" })).unwrap();
+        assert!(ws.move_to("Plan.md", "papers").is_err(), "no clobbering");
         assert!(ws.move_to("Plan.md", "nowhere").is_err());
         assert!(ws.move_to("Plan.md", "../out").is_err());
-        assert!(ws.move_to("", "notes").is_err());
+        assert!(ws.move_to("", "papers").is_err());
     }
 
     #[test]
@@ -1825,11 +1862,11 @@ mod tests {
     #[test]
     fn writes_then_reads_back_and_lists() {
         let (_d, ws) = setup();
-        call(&ws, "files.write", json!({ "path": "notes/a.md", "content": "hello\nworld" })).unwrap();
-        assert_eq!(call(&ws, "files.read", json!({ "path": "notes/a.md" })).unwrap()["content"], "hello\nworld");
+        call(&ws, "files.write", json!({ "path": "papers/a.md", "content": "hello\nworld" })).unwrap();
+        assert_eq!(call(&ws, "files.read", json!({ "path": "papers/a.md" })).unwrap()["content"], "hello\nworld");
         let listing = call(&ws, "files.list", json!({})).unwrap();
-        assert_eq!(listing["entries"][0], json!({ "name": "notes", "type": "folder", "holds": 1, "first": ["a.md"] }));
-        let inner = call(&ws, "files.list", json!({ "path": "notes" })).unwrap();
+        assert_eq!(listing["entries"][0], json!({ "name": "papers", "type": "folder", "holds": 1, "first": ["a.md"] }));
+        let inner = call(&ws, "files.list", json!({ "path": "papers" })).unwrap();
         assert_eq!(inner["entries"][0]["name"], "a.md");
     }
 
@@ -1867,11 +1904,11 @@ mod tests {
     fn edit_finds_a_paragraph_wrapped_differently_in_the_file() {
         let (_dir, ws) = setup();
         let wrapped = "# Brief\n\nSo basically the build runs\nthe week of the 23rd, and what we\nare trying to do is ship.\n\n## Next\n";
-        call(&ws, "files.write", json!({ "path": "docs/Brief.md", "content": wrapped })).unwrap();
+        call(&ws, "files.write", json!({ "path": "docs/Work/Brief.md", "content": wrapped })).unwrap();
         // Copied as one line, as an editor shows a paragraph: only that paragraph changes, the rest stays as it was.
         let one_line = "So basically the build runs the week of the 23rd, and what we are trying to do is ship.";
-        call(&ws, "files.edit", json!({ "path": "docs/Brief.md", "old": one_line, "new": "The build runs the week of the 23rd." })).unwrap();
-        assert_eq!(std::fs::read_to_string(ws.root().join("docs/Brief.md")).unwrap(), "# Brief\n\nThe build runs the week of the 23rd.\n\n## Next\n");
+        call(&ws, "files.edit", json!({ "path": "docs/Work/Brief.md", "old": one_line, "new": "The build runs the week of the 23rd." })).unwrap();
+        assert_eq!(std::fs::read_to_string(ws.root().join("docs/Work/Brief.md")).unwrap(), "# Brief\n\nThe build runs the week of the 23rd.\n\n## Next\n");
         // Words must still match whole, and twice is still too many.
         call(&ws, "files.write", json!({ "path": "a.txt", "content": "this a test\nis a\ntest and is a test" })).unwrap();
         assert!(call(&ws, "files.edit", json!({ "path": "a.txt", "old": "is a test", "new": "x" })).unwrap_err().contains("2 times"));
@@ -2026,6 +2063,27 @@ mod tests {
     }
 
     #[test]
+    fn a_new_page_given_no_folder_goes_where_its_app_shows_it() {
+        let (_dir, ws) = setup();
+        let write = |path: &str, content: &str| ws.run("files.write", &json!({ "path": path, "content": content }));
+        for (asked, placed) in [("notes/Q3 summary.md", "notes/Notes/Q3 summary.md"), ("docs/Plan.md", "docs/Documents/Plan.md"), ("slides/Pitch.md", "slides/Presentations/Pitch.md"), ("notes/Work/Plan.md", "notes/Work/Plan.md"), ("notes/data.csv", "notes/data.csv"), ("todo.md", "todo.md")] {
+            let said: Value = serde_json::from_str(&write(asked, "# One\n").unwrap()).unwrap();
+            assert_eq!(said["path"], placed);
+            assert!(ws.root().join(placed).is_file(), "{placed}");
+        }
+        let listed = crate::notes::Notes::new(ws.root(), ws.root().join("../store")).list().unwrap().to_string();
+        assert!(listed.contains("Notes/Q3 summary.md"), "Notes shows it: {listed}");
+        // One of that name is there: never replaced unseen, but its own path still writes to it.
+        assert!(write("notes/Q3 summary.md", "# Two\n").unwrap_err().contains("notes/Notes/Q3 summary.md"));
+        assert_eq!(fs::read_to_string(ws.root().join("notes/Notes/Q3 summary.md")).unwrap(), "# One\n");
+        write("notes/Notes/Q3 summary.md", "# Two\n").unwrap();
+        // A page already kept beside the folders is changed where it is.
+        fs::write(ws.root().join("notes/Old.md"), "# Old\n").unwrap();
+        write("notes/Old.md", "# New\n").unwrap();
+        assert_eq!(fs::read_to_string(ws.root().join("notes/Old.md")).unwrap(), "# New\n");
+    }
+
+    #[test]
     fn a_missing_folder_says_where_one_of_that_name_is_and_a_listing_says_what_its_folders_hold() {
         let (_dir, ws) = setup();
         let root = ws.root().join("Lisbon trip");
@@ -2038,6 +2096,9 @@ mod tests {
             assert_eq!(ws.run(tool, &args).unwrap_err(), "that folder is not there; a folder of that name is at: Lisbon trip");
         }
         assert_eq!(ws.run("files.read", &json!({ "path": "docs/img_2" })).unwrap_err(), "that file is not there; a file of that name is at: Lisbon trip/IMG_2.jpg");
+        ws.run("files.write", &json!({ "path": "notes/Work/Offsite plan.md", "content": "x" })).unwrap();
+        assert_eq!(ws.run("files.read", &json!({ "path": "notes/Offsite.md" })).unwrap_err(), "that file is not there; the nearest file by name is at: notes/Work/Offsite plan.md");
+        assert_eq!(ws.run("files.read", &json!({ "path": "notes/Budget plan.md" })).unwrap_err(), "that file is not there");
         assert_eq!(ws.run("files.list", &json!({ "path": "nowhere" })).unwrap_err(), "that folder is not there");
         let got: Value = serde_json::from_str(&ws.run("files.list", &json!({})).unwrap()).unwrap();
         let trip = got["entries"].as_array().unwrap().iter().find(|e| e["name"] == "Lisbon trip").unwrap();
