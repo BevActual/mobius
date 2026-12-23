@@ -213,7 +213,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
       <ToolbarUndoFrom undo={undo} redo={redo} />
       {one && <>
         <OneBarTools app="type" first={{ label: 'Add glyphs', title: 'Add glyphs for the characters you type', icon: BAR_ICONS.add, run: () => setAdding(true) }}
-          modes={{ label: 'Show', now: view, choose: (v) => setView(v as View), items: [{ id: 'glyphs', label: 'Glyphs' }, { id: 'kerning', label: 'Kerning' }, { id: 'info', label: 'Info' }] }}
+          modes={{ label: 'Show', now: view, choose: (v) => setView(v as View), items: [{ id: 'glyphs', label: `Glyphs ${face.glyphs.length}` }, { id: 'kerning', label: `Kerning ${face.kerning.length}` }, { id: 'info', label: 'Info' }] }}
           groups={view === 'glyphs' ? [[
             { label: 'Select', title: 'Choose and move points', icon: SELECT, pressed: tool === 'select', run: () => setTool('select') },
             { label: 'Pen', title: 'Draw an outline, point by point', icon: PEN, pressed: tool === 'pen', run: () => setTool('pen') },
