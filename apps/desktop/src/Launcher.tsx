@@ -127,7 +127,7 @@ interface Props {
   /** Items in every app that match what was typed (notes, threads, events, files), best first. A promise when some
    *  sources answer later: what was found before stays until it comes, with a thin line under the field meanwhile. */
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
-  /** The open app's own tools that fit what was typed (App.tsx, from the one-row bar): known at once, unlike `find`. */
+  /** The open app's own tools that fit what was typed (window/useMenus.tsx, from the one-row bar): known at once, unlike `find`. */
   tools?: (query: string) => readonly FoundItem[];
   /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;

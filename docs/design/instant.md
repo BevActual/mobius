@@ -55,7 +55,7 @@ a longer wait feel short.
    3.22 -> 2.83 s, Menus 4.93 -> 4.12 s per step; a click 912 -> 594 ms; the model's ~2.1 s per call unchanged.
 4. **Reflexes in Mobius's own apps. Built (this PR).** A message, typed or said, that names exactly one of the
    launcher's commands ("New note", "Today") or asks for an app by its own name ("open Calendar", "go to my mail")
-   runs it at once (not by the other words it is found by: "open the form" once opened PDF in an e2e test), as Ctrl+K would (app-reflex.ts; App.tsx keeps the commands current). Not when a page,
+   runs it at once (not by the other words it is found by: "open the form" once opened PDF in an e2e test), as Ctrl+K would (app-reflex.ts; window/useMenus.tsx keeps the commands current). Not when a page,
    file or picture goes with the message, or when the command deletes, sends, signs out, archives or the like, or
    when two commands share the name: those go to the model. What ran goes with the next message as a note.
 5. **Next: say what will happen at once.** As soon as a Live message is heard, the bar shows what Mobius takes it to
