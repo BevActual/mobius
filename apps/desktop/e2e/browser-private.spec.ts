@@ -40,7 +40,6 @@ const state = () => shell().evaluate(() => window.mobius.browser.getState());
 
 test('Ctrl+Shift+N opens a marked private tab whose cookies, history and closed tabs are its own', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's in-memory request context" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view has no private pages');
   await expect(titles()).toHaveText(['cookie none']);
 
   await address().click();

@@ -107,7 +107,7 @@ impl PrefValue {
 /// Writes `QUIET_PREFS` into the Preferences files of the web pages' profile and of Mobius's own window before Chromium
 /// starts, keeping every other setting. A new profile gets a file with only these; a file that is not JSON is left as
 /// it is.
-#[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn quiet_profiles_on_disk(cache: &Path) {
     for profile in ["Default", INTERFACE_PROFILE] {
         quiet_profile(&cache.join(profile));

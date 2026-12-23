@@ -388,7 +388,7 @@
 .app[data-one] .browser-chrome .address-reader:is(:hover, [aria-pressed="true"]) { color: var(--ink); }
 .app[data-one] .browser-chrome .address:has(.address-reader) .address-zoom { right: calc(var(--control-h) * 2 + 4px); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] { background: var(--pick); }
-.app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] .tab-main { color: var(--tint-ink); }
+.app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] .tab-main { color: var(--ink); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab { border-radius: 9px; }
 /* Find takes the address's place while it is open: a page is drawn by the system under the bar, so nothing can hang over it. */
 .app[data-one] .browser-chrome:has(> .findbar) .address { display: none; }

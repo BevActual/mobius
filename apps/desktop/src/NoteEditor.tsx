@@ -61,7 +61,7 @@ import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
 import { KeptLink, keptMarkdown } from './note-kept';
 import { linkTo, linkedFrom, pageOfLink, pagesMatching } from './note-links';
-import { afterPaint } from './ui/frame';
+import { afterPaint, askingMobius } from './ui/frame';
 
 /** How long a recording in a note may run: ten minutes. */
 const NOTE_RECORDING_SECONDS = 600;
@@ -678,7 +678,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [editor, notes.text, path, source]);
   // A page opened from the list takes the cursor, at its end (a new page: under its title).
   useEffect(() => {
-    if (!path || !focusOnOpen.current) return;
+    if (!path || !focusOnOpen.current || askingMobius()) return;
     if (sourceNow.current) area.current?.focus();
     else afterPaint(() => {
       if (!editor || editor.isDestroyed) return;

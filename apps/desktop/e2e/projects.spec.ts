@@ -133,7 +133,7 @@ test('a space is a place: its rules in Space settings, its memory page in Knowle
 });
 
 test('the core counts a space’s rules in its threads only: Act goes ahead there, Ask first asks every time', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  const change = callsTool('files-write', { path: 'docs/Plan.md', content: '# Plan\n' });
+  const change = callsTool('files-write', { path: 'docs/Documents/Plan.md', content: '# Plan\n' });
   await start([
     change, says(['Not written outside.']),
     change, says(['Wrote it in the project.']),
@@ -160,7 +160,7 @@ test('the core counts a space’s rules in its threads only: Act goes ahead ther
   await expect(log().locator('.msg.assistant').last()).toHaveText('Opened it in the project.');
   await expect(log().getByRole('group', { name: /Approval needed/ })).toHaveCount(0);
   expect(fixture.hits).toContain('/second');
-  expect(fs.readFileSync(path.join(userData, 'workspace', 'docs', 'Plan.md'), 'utf8')).toBe('# Plan\n');
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'docs', 'Documents', 'Plan.md'), 'utf8')).toBe('# Plan\n');
 
   // Ask first in the project: the person, every time, and only Allow once answers.
   await home();
@@ -206,7 +206,7 @@ test('what Mobius learns in a space’s thread waits dashed on its memory, Keep 
 });
 
 test('a conversation started outside can be moved into a space, and from then on the space’s rules count in it', async () => {
-  const change = callsTool('files-write', { path: 'docs/Plan.md', content: '# Plan\n' });
+  const change = callsTool('files-write', { path: 'docs/Documents/Plan.md', content: '# Plan\n' });
   await start([says(['Hello.']), change, says(['Wrote it in the project.'])]);
   await say('hello');
   await expect(log().locator('.msg.assistant').last()).toHaveText('Hello.');

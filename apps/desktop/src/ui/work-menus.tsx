@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { WorkTab, WorkTabsSpec } from './AppFrame';
 import { PointMenu, type MenuEntry } from './Menu';
 import { ProfileButton } from './ProfileButton';
@@ -31,11 +31,11 @@ export function tabEntries(work: WorkTabsSpec, t: WorkTab, side: boolean, order?
 }
 
 /** The head of the open work at the left: the space it lists, and the profile when there is more than one. */
-export function WorkHead({ work, quiet = false }: { work: WorkTabsSpec; /** No space switcher until there is a space to switch to. */ quiet?: boolean }) {
+export function WorkHead({ work, quiet = false, children }: { work: WorkTabsSpec; /** Buttons at the row's end. */ children?: ReactNode; /** No space switcher until there is a space to switch to. */ quiet?: boolean }) {
   const [spaces, setSpaces] = useState<{ x: number; y: number } | null>(null);
   const space = spaceOf(work);
   const switcher = work.setSpace && !(quiet && !work.groups?.length);
-  if (!switcher && !work.manageProfiles) return null;
+  if (!switcher && !work.manageProfiles && !children) return null;
   return (
     <div className="work-head">
       {switcher && (
@@ -44,7 +44,9 @@ export function WorkHead({ work, quiet = false }: { work: WorkTabsSpec; /** No s
           <span className="work-space-name">{space?.name ?? 'Everything'}</span><svg className="work-space-open" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       )}
+      {!switcher && children && <span className="work-head-name">Open</span>}
       {work.manageProfiles && <ProfileButton onManage={work.manageProfiles} />}
+      {children}
       {spaces && work.setSpace && (
         <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
           { label: 'Everything', checked: !space, run: () => work.setSpace!('') },

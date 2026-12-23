@@ -50,7 +50,6 @@ const later = async (code: string) => runInPage(mobius!.app, await tab(), `setTi
 
 test('alert, confirm and prompt are asked in the strip and the page gets the answer', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own boxes');
   await expect(titles()).toHaveText(['asks']);
   await later("alert('Saved'); document.title = 'after alert'");
   await expect(ask()).toContainText('127.0.0.1');
@@ -83,7 +82,6 @@ test('alert, confirm and prompt are asked in the strip and the page gets the ans
 
 test('a site that wants a user name and password asks in the strip, and Leave this page asks before going', { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page boxes" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own boxes');
   await expect(titles()).toHaveText(['asks']);
   const address = shell().getByRole('textbox', { name: 'Address or question' });
   await address.fill(`${origin}/private`);

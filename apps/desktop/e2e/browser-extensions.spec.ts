@@ -19,7 +19,6 @@ test.afterEach(async () => {
 });
 
 test('an installed extension has a toolbar button whose popup sees the page in the active tab', { tag: '@shell', annotation: { type: 'needs the shell', description: 'Chromium and its extensions' } }, async () => {
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view runs no Chrome extensions');
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_EXTENSION: PROBE } });
   const extensions = mobius.shell.getByRole('group', { name: 'Extensions' });
   const probe = extensions.getByRole('button', { name: 'Mobius Probe' });
@@ -33,7 +32,6 @@ test('an installed extension has a toolbar button whose popup sees the page in t
 });
 
 test('an extension\'s right-click menu opens Chromium\'s own page for it, where it can be removed', { tag: '@shell', annotation: { type: 'needs the shell', description: 'Chromium and its extensions' } }, async () => {
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view runs no Chrome extensions');
   // Chromium's own debugging port, to see the window it opens: that page is never a tab, so Mobius cannot see it.
   const port = await freePort();
   mobius = await launch(fixture.origin + '/', { env: { MOBIUS_TEST_EXTENSION: PROBE, MOBIUS_REMOTE_DEBUGGING_PORT: String(port) } });
