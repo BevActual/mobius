@@ -1,0 +1,100 @@
+import { BAR_ICONS as I, barIcon, OneBarEnd, OneBarTools, OneTool, type BarTool, type MenuEntry } from './ui';
+
+/**
+ * Scene's tools in the one-row bar (docs/design/guide.md, The top bar): what is held in the hand, then building, how it
+ * looks, moving it and taking pictures as words to switch between, each with its own tools. Where the view looks from
+ * stands at the view's corner.
+ */
+export type ScenePart = 'build' | 'look' | 'animate' | 'render';
+/** What a drag on an object does: chooses it (and turns the view), or moves, turns or sizes it. */
+export type SceneHand = 'select' | 'move' | 'turn' | 'scale';
+const PARTS: readonly { id: ScenePart; label: string; title: string }[] = [
+  { id: 'build', label: 'Build', title: 'Build: the shapes, their corners and faces' }, { id: 'look', label: 'Look', title: 'Look: light and materials' },
+  { id: 'animate', label: 'Animate', title: 'Animate: keys on a timeline' }, { id: 'render', label: 'Render', title: 'Render: pictures and films through the camera' },
+];
+const ICONS = {
+  select: barIcon('M5.500 3.500v12l3.200-2.900 2 4.200 1.900-.9-2-4.100 4.400-.3z'),
+  move: barIcon('M10 3.500v13M3.500 10h13M8 5.500l2-2 2 2M8 14.500l2 2 2-2M5.500 8l-2 2 2 2M14.500 8l2 2-2 2'),
+  turn: barIcon('M15.500 10a5.500 5.500 0 1 1-1.700-4M14 3v3.200h-3.200'),
+  scale: barIcon('M5 9V5h4M15 11v4h-4M5 5l10 10'),
+  edit: barIcon('M10 5 15.500 14.500h-11z', <><circle cx="10" cy="4.500" r="1.500" /><circle cx="4.500" cy="15" r="1.500" /><circle cx="15.500" cy="15" r="1.500" /></>),
+  sculpt: barIcon('M4 16c1-4 4-8 8.500-10.500l2 2C12 12 8 15 4 16zM13.500 4.500l1-1 2 2-1 1'),
+  modifier: barIcon('M10 3.500v13', <><path d="M7.500 6 3.500 14.500h4z" /><path d="M12.500 6l4 8.500h-4z" strokeDasharray="1.800 1.600" /></>),
+  choose: barIcon('M4.500 6.500 10 4l5.500 2.500V13L10 16l-5.500-3zM10 9.500V16M4.500 6.500 10 9.500l5.500-3'),
+  extrude: barIcon('M4 13l6 3 6-3M4 13l6-3 6 3M10 8V3.500M7.500 6 10 3.500 12.500 6'),
+  inset: barIcon('', <><rect x="3.500" y="3.500" width="13" height="13" rx="1" /><rect x="7" y="7" width="6" height="6" rx=".6" /></>),
+  loop: barIcon('M10 3.500v13', <rect x="3.500" y="5" width="13" height="10" rx="1" />),
+  bevel: barIcon('M4 16V8.500a4.500 4.500 0 0 1 4.500-4.500H16'),
+  merge: barIcon('M3.500 5 8 9M3.500 15 8 11M16.500 5 12 9M16.500 15 12 11', <circle cx="10" cy="10" r="2" />),
+  finer: barIcon('M3.500 7.800h13M3.500 12.200h13M7.800 3.500v13M12.200 3.500v13', <rect x="3.500" y="3.500" width="13" height="13" rx="1" />),
+  brush: barIcon('M16.500 3.500 9 11M9 11c-1.500-.5-3 .3-3.300 2-.2 1.200-.8 2-2.200 2.300 2 1.700 6 1.200 6.500-1.800z'),
+  lit: barIcon('M10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M4.700 15.300l1-1M14.300 5.700l1-1', <circle cx="10" cy="10" r="3" />),
+  light: barIcon('M8 14.500h4M8.500 17h3M7.500 12.200a4.500 4.500 0 1 1 5 0v.8h-5z'),
+  smooth: barIcon('M10 3.500a6.500 6.500 0 0 1 0 13c3-2.500 3-10.500 0-13z', <circle cx="10" cy="10" r="6.500" />),
+  key: barIcon('M10 4l6 6-6 6-6-6z'),
+  unkey: barIcon('M10 4l6 6-6 6-6-6zM7.500 10h5'),
+  play: barIcon('M7 4.500 15.500 10 7 15.500z'),
+  pause: barIcon('M7 5v10M13 5v10'),
+  camera: barIcon('m12.500 9 5-2.500v7l-5-2.500', <rect x="2.500" y="6" width="10" height="8" rx="1.500" />),
+  film: barIcon('M7 4.500v11M13 4.500v11M3.500 8H7M3.500 12H7M13 8h3.500M13 12h3.500', <rect x="3.500" y="4.500" width="13" height="11" rx="1.500" />),
+  toVideo: barIcon('M4 5.500h7.500v9H4zM11.500 9l4.500-2.500v7L11.500 11'),
+};
+export { ICONS as SCENE_ICONS };
+
+export interface SceneDo { run: () => void; off?: boolean; on?: boolean }
+const row = (t: BarTool): MenuEntry[] => (t.menu ? [...t.menu] : [{ label: t.name ?? t.label, icon: t.icon, run: t.run!, ...(t.disabled ? { disabled: true } : {}), ...(t.pressed === undefined ? {} : { checked: t.pressed }) }]);
+
+export type SceneAct = 'edit' | 'sculpt' | 'finer' | 'extrude' | 'inset' | 'loop' | 'bevel' | 'merge' | 'lit' | 'smooth' | 'picture' | 'play' | 'key' | 'unkey' | 'through' | 'photo' | 'film' | 'video';
+export function SceneBar({ part, onPart, hand, onHand, mode, act, modifiers, choose, brushes, lights, add, name, share, more }: {
+  part: ScenePart;
+  onPart: (part: ScenePart) => void;
+  /** Null while sculpting: the brush is in the hand. */
+  hand: SceneHand | null;
+  onHand: (hand: SceneHand) => void;
+  /** Editing corners, sculpting, or neither. */
+  mode: 'edit' | 'sculpt' | null;
+  act: Record<SceneAct, SceneDo>;
+  modifiers: readonly MenuEntry[];
+  /** Corners, edges or faces, and the brushes: each a menu with the one in use ticked. */
+  choose: readonly MenuEntry[];
+  brushes: readonly MenuEntry[];
+  lights: readonly MenuEntry[];
+  add: readonly MenuEntry[];
+  name: readonly MenuEntry[];
+  share: readonly MenuEntry[];
+  /** What has no place in the bar, for Ctrl+K. */
+  more: readonly MenuEntry[];
+}) {
+  const does = (id: SceneAct, label: string, title: string, icon: BarTool['icon']): BarTool => { const d = act[id]; return { label, title, icon, run: d.run, ...(d.off ? { disabled: true } : {}), ...(d.on === undefined ? {} : { pressed: d.on }) }; };
+  const held = (id: SceneHand, label: string, title: string): BarTool => ({ label, title, icon: ICONS[id], pressed: hand === id, disabled: hand === null, run: () => onHand(id) });
+  const hands = [
+    held('select', 'Select', 'Select: click to choose, drag to turn the view'), held('move', 'Move', 'Move: drag an object along the floor (G moves it freely)'),
+    held('turn', 'Turn', 'Turn: drag an object round (R)'), held('scale', 'Size', 'Size: drag an object larger or smaller (S)'),
+  ];
+  const edit = does('edit', 'Edit', act.edit.on ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)', ICONS.edit);
+  const sculpt = does('sculpt', 'Sculpt', act.sculpt.on ? 'Stop sculpting (Tab)' : 'Sculpt the chosen shape with brushes, as clay', ICONS.sculpt);
+  const modifier: BarTool = { label: 'Add modifier', title: 'Add a modifier: mirror, array, subdivision, solidify, bevel', icon: ICONS.modifier, menu: modifiers, disabled: modifiers.every((m) => m.disabled) };
+  const mesh = [
+    { label: 'Choose', title: 'Choose corners (1), edges (2) or faces (3)', icon: ICONS.choose, menu: choose },
+    does('extrude', 'Extrude', 'Extrude: pull the chosen faces out (E)', ICONS.extrude), does('inset', 'Inset', 'Inset: draw the chosen faces in, with a ring round them (I)', ICONS.inset),
+    does('loop', 'Loop cut', 'Loop cut: a cut round the shape, across the chosen edge (Ctrl+R)', ICONS.loop), does('bevel', 'Bevel', 'Bevel: cut the chosen edges off, rounder with the wheel (Ctrl+B)', ICONS.bevel),
+    does('merge', 'Merge', 'Merge: the chosen corners made one, at their middle (M)', ICONS.merge),
+  ];
+  const clay = [{ label: 'Brush', title: 'The brush (X, S, G, I or T)', icon: ICONS.brush, menu: brushes }, does('finer', 'More detail', 'More detail: the shape cut four times finer', ICONS.finer)];
+  const groups: Record<ScenePart, BarTool[][]> = {
+    build: mode === 'edit' ? [[edit], mesh] : mode === 'sculpt' ? [[sculpt], clay] : [[edit, sculpt], [modifier]],
+    look: [[does('lit', 'Lit', 'Lit: the scene’s own lights and materials (Z)', ICONS.lit)], [{ label: 'Add a light', title: 'Add a light: point, sun or spot', icon: ICONS.light, menu: lights },
+      does('picture', 'Picture on it', 'A picture over the chosen shape’s surface', I.picture), does('smooth', 'Shade smooth', 'Shade smooth: the chosen shape without its edges showing', ICONS.smooth)]],
+    animate: [[does('play', act.play.on ? 'Pause' : 'Play', act.play.on ? 'Pause (Space)' : 'Play the animation (Space)', act.play.on ? ICONS.pause : ICONS.play)],
+      [does('key', 'Key', 'Key: hold the chosen objects here at this frame (I)', ICONS.key), does('unkey', 'Delete key', 'Delete the key at this frame (Alt+I)', ICONS.unkey)]],
+    render: [[does('through', 'Through the camera', 'Look through the scene’s camera (0)', ICONS.camera)],
+      [does('photo', 'Picture', 'Picture: taken through the camera, lit (F12)', I.picture), does('film', 'Film', 'Film: the animation through the camera, lit (Ctrl+F12)', ICONS.film), does('video', 'Send to Video', 'Send a film to a Video project', ICONS.toVideo)]],
+  };
+  const all = (p: ScenePart) => groups[p].flat().flatMap(row);
+  const drawn = new Set([...all('build'), ...all('look'), ...all('render')].map((e) => e.label));
+  return <>
+    <OneBarTools app="scene" add={add} name={name} fixed={hands} modes={{ label: 'Work on', now: part, items: PARTS, choose: (id) => onPart(id as ScenePart) }} groups={groups[part]}
+      tools={[{ label: 'Build', entries: [...hands.flatMap(row), ...all('build')] }, { label: 'Look', entries: all('look') }, { label: 'Animate', entries: all('animate') }, { label: 'Render', entries: [...all('render'), ...share.filter((e) => !drawn.has(e.label))] }, { label: 'Scene', entries: more }]} />
+    <OneBarEnd last><OneTool align="end" tool={{ label: 'Export', title: 'Export: a picture, a film or a glTF file', icon: I.share, menu: share }} /></OneBarEnd>
+  </>;
+}
