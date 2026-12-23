@@ -20,6 +20,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
+import { useLanded } from './landed';
 import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
@@ -1363,6 +1364,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // Worked out again each time Mobius's change reads the page again, so its changes show as each call lands (and a
   // last one read just after the turn ends is not missed). Kept or put back one by one, they are left as they are.
   const reckoned = useRef(-1);
+  const landed = useLanded(docs);
   // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
   // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
   useEffect(() => {
@@ -1377,8 +1379,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
     return readBefore(review.conversation, `docs/${path}`, (text) => {
-      setBefore(text);
-      const d = compare(text, docs.text);
+      const { was, lines: d } = text === null ? { was: null, lines: compare(null, docs.text) } : landed(text);
+      setBefore(was);
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
     });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps

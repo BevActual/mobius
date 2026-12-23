@@ -7,6 +7,7 @@ import { openWebLink } from './web-link';
 import { newItemIn, startPage } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
+import { useLanded } from './landed';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from './ui';
@@ -961,14 +962,15 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     const rest = compare(before, next);
     setDiff(rest.some((line) => line.kind !== 'same') ? rest : null);
   };
+  const landed = useLanded(notes);
   // While the turn runs they are worked out again each time Mobius's change reloads the page.
   useEffect(() => {
     if (!review || kept || !path || (changes && !working)) return undefined;
     return readBefore(review.conversation, `notes/${path}`, (text) => {
       // A page the turn made has nothing to compare with: it keeps the bar above it.
       if (text === null) return;
-      setWas(text);
-      const d = diffLines(text, notes.text);
+      const { was: before, lines: d } = landed(text);
+      setWas(before);
       if (d.some((l) => l.kind !== 'same')) setChanges(d);
     });
   }, [review?.conversation, kept, path, working ? notes.page?.base : null]); // eslint-disable-line react-hooks/exhaustive-deps

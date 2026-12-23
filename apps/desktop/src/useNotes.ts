@@ -58,6 +58,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   const [arrived, setArrived] = useState(false);
   const [page, setPage] = useState<OpenPage | null>(null);
   const [text, setText] = useState('');
+  /** The open page as it was last read from disk: `text` without what was typed since. */
+  const [asRead, setAsRead] = useState('');
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [message, setMessage] = useState('');
   // The latest values, for the save timer and the change listener (which outlive a render).
@@ -181,6 +183,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     }
     setPage({ path, title, base: got.modified });
     setText(words);
+    setAsRead(words);
     setStatus('saved');
     setMessage('');
     remember(path);
@@ -195,6 +198,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     rememberPassword(password);
     setLock({ path: l.path, state: 'open', key: opened.key });
     setText(opened.markdown);
+    setAsRead(opened.markdown);
     return true;
   }, []);
   /** Lock the open note with this password: it is written sealed at once, and its earlier versions go. */
@@ -340,6 +344,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     remember(made.path);
     setPage({ path: made.path, title, base: modified });
     setText(text);
+    setAsRead(text);
     setStatus('saved');
     return made.path;
   }, [api, refresh, leave, remember]);
@@ -578,7 +583,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, follow, openIfIdle, flush, putAway, available: api !== undefined, loaded, arrived, notebooks, page, text, asRead, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,

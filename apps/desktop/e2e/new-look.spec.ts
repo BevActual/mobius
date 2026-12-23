@@ -187,10 +187,18 @@ test('what Mobius changed is kept or discarded in the Ask box, which then goes',
   await field.fill('Move the plan to the 14th');
   await shell().keyboard.press('Enter');
   await expect(box).toContainText('Moved it.');
+  // Words typed elsewhere on the page since are the person's: Discard leaves them.
+  await shell().keyboard.press('Escape');
+  await page().getByText('We have been talking').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Bring boots.');
+  await expect(page()).toContainText('Bring boots.');
+  await shell().locator('.one-ask').click();
   await review.getByRole('button', { name: /^Discard/ }).click();
   await expect(box).toHaveCount(0);
   await expect(page().locator('.doc-change')).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain(from);
+  expect(fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('Bring boots.');
 
   await shell().locator('.one-ask').click();
   await expect(box).toContainText('Moved it.');
