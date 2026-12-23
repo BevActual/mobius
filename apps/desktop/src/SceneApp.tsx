@@ -457,7 +457,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     const from = name ? VIEWS[name] : { yaw: viewCam.yaw, pitch: viewCam.pitch };
     setThrough(null);
     following.current = false;
-    setCam(framing(box.min, box.max, from, w / h, 0.5));
+    // One thing alone, as in a new scene, gets room round it to work in.
+    const alone = all && pick.length === 1 ? 0.45 * Math.hypot(...box.max.map((v, k) => v - box.min[k]!)) : 0;
+    setCam(framing(box.min.map((v, k) => (k < 2 ? v - alone : v)) as Vec3, box.max.map((v, k) => (k < 2 ? v + alone : v)) as Vec3, from, w / h, 0.5));
   };
   const turnTo = (name: ViewName) => {
     const from = VIEWS[name];

@@ -891,6 +891,14 @@ function useThumbs(read: PhotosState['read'], paths: readonly { path: string; mo
 }
 const forgetThumb = (path: string) => { for (const k of THUMBS.keys()) if (k.startsWith(`${path}@`)) THUMBS.delete(k); };
 
+/** Photos chosen or dropped before there is any album: the first one is made for them. */
+async function addToFirstAlbum(photos: PhotosState, files: readonly File[]): Promise<void> {
+  const made = await photos.createAlbum('Photos');
+  if (!made) return;
+  photos.showAlbum(made);
+  await photos.addFiles(made, files);
+}
+
 /** The album's photos as a grid of square pictures, as Photos shows a library. */
 function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (e: DragEvent) => void; /** Photos Mobius edited, waiting for Keep: dashed. */ changed?: ReadonlySet<string> }) {
   const bin = photos.album === RECENTLY_DELETED;
@@ -1016,7 +1024,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   if (!album && !bin && !everything) {
     return (
       <section className="photo-page empty" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
-        <EmptyState app="photo" title="No albums yet" line="Make an album, then drop pictures on the window to add them." action={{ label: 'New album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }} />
+        <EmptyState app="photo" title="No photos yet" line="Choose pictures, or drop them on the window. They are copied into an album; the ones you chose are never changed." action={{ label: 'Add photos', run: () => picker.current?.click() }} also={{ label: 'New empty album', run: () => void photos.createAlbum('Album').then((made) => { if (made) photos.showAlbum(made); }) }} />
+        <input ref={picker} type="file" accept={PHOTO_ACCEPT} multiple hidden aria-hidden="true" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void addToFirstAlbum(photos, files); }} />
       </section>
     );
   }
@@ -1338,7 +1347,7 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
     const album = photos.album ?? photos.albums[0]?.name;
-    if (files.length && album) void photos.addFiles(album, files);
+    if (files.length) void (album ? photos.addFiles(album, files) : addToFirstAlbum(photos, files));
   };
   const one = useOneBar();
   if (!photos.available) return <PanelLayout app="photo" panels={listPanels}><section className="photo-page empty" aria-label="Photo"><EmptyState app="photo" title="Photo is not available here" /></section></PanelLayout>;

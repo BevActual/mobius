@@ -8,7 +8,7 @@
 
 .stage .photo-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: var(--paper); }
 .photo-page.empty { align-items: center; justify-content: center; padding: var(--sp-6); }
-.photo-page svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.photo-page svg:where(:not(.empty-state-icon *)) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .photo-page .spacer { flex: 1; }
 
 /* Toolbar: where the photo sits (back to the album and "2 of 5"), Adjust · Filters · Crop as a segmented control, then

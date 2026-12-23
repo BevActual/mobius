@@ -205,6 +205,7 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
+- With no photos yet, **Add photos** (or dropping pictures on the window) copies them into a first album, **Photos**.
 - **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
@@ -553,7 +554,9 @@ A studio for writing, recording and mixing songs.
   the workspace's `Exports` folder (Show in folder opens it), never over an earlier export.
 - **Loop**: drag along the top of the ruler to loop some bars. Right-click the ruler (or press its top twice quickly)
   to loop the whole song again; its menu also turns the metronome on (K), adds or removes four bars, and zooms.
-- Mobius writes songs as notes, never audio. A song is a JSON file it can read and write like a score.
+- Mobius writes songs as notes, not finished audio. A song is a JSON file it can read and write like a score, with your
+  recordings beside it.
+- A song just opened has the keyboard, so **Space** plays it straight away.
 - **Ask Mobius** for a part ("a bassline under this") or a sound ("make the pad warmer", "more space on the keys").
   Its change is a proposal: new parts are dashed, and a sound change opens the track's devices, with the bar above
   the tracks naming each setting it moved ("Pad: cutoff 4.2 kHz → 1.8 kHz"). Keep, Discard or Try another. While the
