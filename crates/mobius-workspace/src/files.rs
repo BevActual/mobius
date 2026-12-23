@@ -1174,7 +1174,12 @@ impl Workspace {
                 // Only a path already inside the workspace: one that is not is refused as it was given.
                 let relative = &if is_inner_path(relative) { safe_name(relative) } else { relative.to_owned() };
                 let relative = &self.in_a_folder(relative)?;
+                // What was there, when it can be read as text: a file written again to change one line can lose another.
+                let before = self.inside(relative).ok().filter(|f| f.is_file()).and_then(|f| Self::read_text(&f).ok()).unwrap_or_default();
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
+                if mostly_kept(&before, content) {
+                    say_gone(&mut saved, &before, content);
+                }
                 if let Some(fix) = crowded_slides(relative, content) {
                     saved["fix"] = Value::String(fix);
                 }
@@ -1219,11 +1224,7 @@ impl Workspace {
                     result["left"] = json!(around(&text, &inside));
                     result["why_left"] = json!("the old text was changed everywhere it stands on its own; these are other, longer numbers or words that only hold it, and are right as they are");
                 }
-                let gone = lines_gone(old, new);
-                if !gone.is_empty() {
-                    result["gone"] = json!(gone);
-                    result["why_gone"] = json!("these lines were taken out and nothing like them put in; if the person did not ask for that, put them back now");
-                }
+                say_gone(&mut result, old, new);
                 Ok(result.to_string())
             }
             // The same steps as files.move, with the moves worked out from the pattern.
@@ -1616,6 +1617,23 @@ fn around(text: &str, places: &[(usize, usize)]) -> Vec<String> {
         }
     }
     found
+}
+
+/// Whether `new` is `old` with a few lines changed, not a new text: at least two in three of its lines are still there
+/// word for word. Someone who asked for a rewrite need not hear which lines went.
+fn mostly_kept(old: &str, new: &str) -> bool {
+    let there: std::collections::HashSet<&str> = new.lines().map(str::trim).collect();
+    let lines: Vec<&str> = old.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    !lines.is_empty() && lines.iter().filter(|l| there.contains(*l)).count() * 3 >= lines.len() * 2
+}
+
+/// Adds to a tool's answer the lines this change took out, if any, and what to do about them.
+fn say_gone(answer: &mut Value, old: &str, new: &str) {
+    let gone = lines_gone(old, new);
+    if !gone.is_empty() {
+        answer["gone"] = json!(gone);
+        answer["why_gone"] = json!("these lines were taken out and nothing like them put in; if the person did not ask for that, put them back now");
+    }
 }
 
 /// The lines of `old` that `new` holds nothing of, not one word: "- Bread" when it becomes "- Oat milk", which a model
@@ -2125,6 +2143,13 @@ mod tests {
         // Reworded, or taken out on purpose: nothing to say.
         assert!(edit("- Oat milk", "- Two cartons of oat milk").get("gone").is_none());
         assert!(edit("- Tea\n", "").get("gone").is_none());
+
+        // The whole file written again: the line that went is named, unless it is another text altogether.
+        let write = |content: &str| call(&ws, "files.write", json!({ "path": "b.md", "content": content })).unwrap();
+        assert!(write("# Shop\n- Eggs\n- Bread\n- Apples\n").get("gone").is_none());
+        assert_eq!(write("# Shop\n- Eggs\n- Apples\n- Oat milk\n")["gone"], json!(["- Bread"]));
+        assert!(write("# Shop\n- Eggs\n- Apples\n- Oat milk\n- Tea\n").get("gone").is_none());
+        assert!(write("A letter to the landlord.\n").get("gone").is_none());
     }
 
     #[test]

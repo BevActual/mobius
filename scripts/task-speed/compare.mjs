@@ -20,6 +20,15 @@ const cell = (t) => (t ? `${String(t.score).padStart(3)} ${s(t.ms).padStart(6)} 
 const w = 20;
 console.log('task'.padEnd(16) + runs.map((r) => r.name.slice(0, w - 2).padEnd(w)).join(''));
 for (const id of ids) console.log(id.padEnd(16) + runs.map((r) => cell(r.tasks.find((t) => t.task === id)).padEnd(w)).join(''));
+// Fastest to slowest of the right runs: two builds whose spans overlap are not shown to differ.
+const span = (t) => {
+  const ms = (t?.each ?? []).filter((e) => e.ok).map((e) => e.ms);
+  return ms.length > 1 ? `${s(Math.min(...ms))} to ${s(Math.max(...ms))}` : '-';
+};
+if (runs.some((r) => r.tasks.some((t) => span(t) !== '-'))) {
+  console.log('\nfastest to slowest');
+  for (const id of ids) console.log(id.padEnd(16) + runs.map((r) => span(r.tasks.find((t) => t.task === id)).padEnd(w)).join(''));
+}
 const total = (r, k) => r.tasks.reduce((a, t) => a + (t[k] ?? 0), 0);
 const line = (label, f) => console.log(label.padEnd(16) + runs.map((r) => String(f(r)).padEnd(w)).join(''));
 console.log('');
