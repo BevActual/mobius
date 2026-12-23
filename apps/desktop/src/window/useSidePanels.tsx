@@ -15,7 +15,7 @@ import { MailSidebar, MailThreadPiece } from '../Mail';
 import { MessagesSidebar } from '../Messages';
 import { SlidesSidebar } from '../Slides';
 import { CodeSidebar } from '../Code';
-import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, MotionSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, MediaSidebar, PasswordsSidebar, TypeSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
+import { VideoSidebar, StudioSidebar, PhotoSidebar, PaintSidebar, CanvasSidebar, ModelSidebar, SceneSidebar, RoomsSidebar, MediaSidebar, PasswordsSidebar, MoneySidebar, DesignSidebar } from '../lazy-apps';
 import { newView } from '../Views';
 import { ResearchSidebar } from '../Research';
 import { feeds as readerFeeds, FeedsSection } from '../ReaderFeeds';
@@ -28,7 +28,7 @@ import { ExtensionsSidebar } from '../Extensions';
 import { FilesSidebar, FilePiece } from '../Files';
 import { NotesList } from '../NotesList';
 import { EDGE_W } from '../dock-fit';
-import { NOTEBOOK_WORDS } from '../guest-words';
+import { MOTION_WORDS, NOTEBOOK_WORDS, TYPE_WORDS } from '../guest-words';
 import { ContactsSidebar } from '../ContactsApp';
 import { SidebarHead } from '../SidebarHead';
 import { PieceResults } from '../PieceResult';
@@ -45,7 +45,7 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
     listSpace, syncedIn, notes, notesSort, liveMarks, pinnedNotes, files, mail, chat, inDocsList, docs, calendar,
     createFor, tasks, pinnedLists, extPlace, setExtPlace, skills, video, songs, photos, paint, terminal, databases,
     formsGuest, inViews, inForms, views, viewMarks, research, boards, motion, cad, scenes, homes, media, pw, faces,
-    contacts, books, code, guest, nbooks, inNotebook, shows, setChatOpen, sheets, designs, slides, inAgents,
+    contacts, books, code, guest, nbooks, inNotebook, inMotion, shows, setChatOpen, sheets, designs, slides, inAgents,
     createInList, favourites, appearance, openComments, commentDoc, setCommentFocus, ownListRef, setShowEvent, app,
     split, panes, windowWidth, rightOpen, rightFloating, rightWidth, setSettingsSlot, settingsOpen, ownListPanels,
   } = w;
@@ -108,7 +108,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'skills':
           return <ExtensionsSidebar place={extPlace} onPlace={setExtPlace} skills={skills} pin={null} changed={liveMarks.skills} />
         case 'video':
-          return <VideoSidebar video={video} pin={null} changed={liveMarks.video} />
+        case 'motion':
+          return <VideoSidebar video={video} animations={guest('motion', motion, MOTION_WORDS)} onVideo={inMotion ? () => openApp('video') : undefined} pin={null} changed={liveMarks.video} />
         case 'studio':
           return <StudioSidebar songs={songs} pin={null} changed={liveMarks.songs} starts={later.current.startsFor('studio')} onStart={later.current.startWithMobius} />
         case 'photo':
@@ -130,8 +131,6 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={later.current.startsFor('research')} onStart={later.current.startWithMobius} />
         case 'board':
           return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={later.current.startsFor('board')} onStart={later.current.startWithMobius} />
-        case 'motion':
-          return <MotionSidebar motion={motion} pin={null} starts={later.current.startsFor('motion')} onStart={later.current.startWithMobius} />
         case 'cad':
           return <ModelSidebar cad={cad} pin={null} starts={later.current.startsFor('cad')} onStart={later.current.startWithMobius} />
         case 'scene':
@@ -142,8 +141,6 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
           return <MediaSidebar media={media} />;
         case 'passwords':
           return <PasswordsSidebar pw={pw} />;
-        case 'type':
-          return <TypeSidebar faces={faces} pin={null} starts={later.current.startsFor('type')} onStart={later.current.startWithMobius} />;
         case 'contacts':
           return <ContactsSidebar c={contacts} />;
         case 'money':
@@ -154,7 +151,8 @@ export function useSidePanels(w: WithShortcuts, later: Later) {
         case 'sheets':
           return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={later.current.startsFor('sheets')} onStart={later.current.startWithMobius} />
         case 'design':
-          return <DesignSidebar designs={designs} pin={null} changed={liveMarks.designs} starts={later.current.startsFor('design')} onStart={later.current.startWithMobius} />
+        case 'type':
+          return <DesignSidebar designs={designs} guests={[guest('type', faces, TYPE_WORDS)]} icon={sideIcon('design')} onHost={() => openApp('design')} pin={null} changed={liveMarks.designs} starts={later.current.startsFor('design')} onStart={later.current.startWithMobius} />
         case 'slides':
           return <SlidesSidebar space={listSpace('slides')} slides={slides} pin={null} changed={liveMarks.slides} starts={later.current.startsFor('slides')} onStart={later.current.startWithMobius} />
         case 'browser':

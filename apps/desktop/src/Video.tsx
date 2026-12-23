@@ -24,6 +24,8 @@ import { movedTo } from './film-cuts';
 import { closeUp, filmPlaces } from './film-motion';
 import { usePauseCutter } from './usePauseCutter';
 import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
+import { GuestList } from './GuestList';
+import type { Guest } from './guest-pages';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -144,12 +146,13 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
   <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string> }) {
+export function VideoSidebar({ video, pin, changed, animations, onVideo }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string>; /** Motion's animations, listed under the projects. */ animations?: Guest; /** Given while an animation is on screen: a project brings Video back. */ onVideo?: () => void }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const frame = useFrames(video);
-  const submit = async (e: FormEvent) => { e.preventDefault(); if (await video.createProject(name.trim() || 'Project')) { setNaming(false); setName(''); } };
-  const addShot = (clip: string) => video.change(insertClip(video.cut, clip, video.lengthOf(clip)));
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (await video.createProject(name.trim() || 'Project')) { setNaming(false); setName(''); onVideo?.(); } };
+  const openProject = (project: string) => { onVideo?.(); void video.open(project); };
+  const addShot = (clip: string) => { onVideo?.(); video.change(insertClip(video.cut, clip, video.lengthOf(clip))); };
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const clipMenu = (clip: string) => (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -159,6 +162,7 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
       { action: 'reveal', label: 'Show in folder', run: () => void video.showFolder(), separated: true },
     ] });
   };
+  const [folderNaming, setFolderNaming] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const addFootage = () => files.current?.click();
   // Search matches a project's name or a clip's, as every app's list search does.
@@ -180,11 +184,12 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
         {video.projects.length === 0 && !naming && <li className="side-empty">No projects yet.</li>}
         {q && video.projects.length > 0 && shownProjects.length === 0 && <li className="side-empty">No projects match.</li>}
         {shownProjects.map((p) => (
-          <SidebarRow key={p.name} label={p.name} count={p.clips.length} current={video.project === p.name}
+          <SidebarRow key={p.name} label={p.name} count={p.clips.length} current={!onVideo && video.project === p.name}
             proposed={changed?.has(p.name) === true} title={changed?.has(p.name) ? 'Cut changed by Mobius in its last turn' : undefined}
-            onSelect={() => void video.open(p.name)} />
+            onSelect={() => openProject(p.name)} />
         ))}
       </SidebarSection>
+      {animations && <GuestList guest={animations} title="Animations" query={query} naming={folderNaming} onNamed={() => setFolderNaming(false)} onFolder={() => setFolderNaming(true)} />}
       {video.project && (
         <SidebarSection title="Footage" action={<button type="button" className="strip-btn" aria-label="Add footage" title="Add footage" onClick={addFootage}><Icon d={PLUS} /></button>}>
           {video.clips.length === 0 && (
@@ -214,7 +219,7 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
         </SidebarSection>
       )}
       <input ref={files} type="file" hidden multiple accept="video/*,audio/*" onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (got.length) void video.addFiles(got); }} />
-      <FromMobius items={video.projects.filter((p) => changed?.has(p.name)).map((p) => ({ key: p.name, name: p.name, current: video.project === p.name, onOpen: () => void video.open(p.name) }))} />
+      <FromMobius items={video.projects.filter((p) => changed?.has(p.name)).map((p) => ({ key: p.name, name: p.name, current: !onVideo && video.project === p.name, onOpen: () => openProject(p.name) }))} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
     </AppSidebar>
   );

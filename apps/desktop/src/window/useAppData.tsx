@@ -78,10 +78,10 @@ export function useAppData() {
   const [opened, setOpened] = useState<ReadonlySet<AppId>>(() => new Set(loadPanes().filter((id): id is AppId => id !== null)));
   const used = (id: AppId) => opened.has(id) && isInstalled(id);
   const slides = useNotes('slides', used('slides'));
-  const designs = useNotes('designs', used('design'));
+  const designs = useNotes('designs', used('design') || used('type'));
   const boards = useNotes('boards', used('board'));
   const publish = useNotes('publish', used('publish'));
-  const motion = useNotes('motion', used('motion'));
+  const motion = useNotes('motion', used('motion') || used('video')); // Video's list has the animations too.
   const cad = useNotes('cad', used('cad'));
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
@@ -90,7 +90,7 @@ export function useAppData() {
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
   const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
   const cardsDue = useCardsDue(decks.notebooks, used('cards') || used('notes'));
-  const faces = useNotes('type', used('type'));
+  const faces = useNotes('type', used('type') || used('design')); // Design's list has the typefaces too.
   const pdfs = useNotes('pdf', used('pdf'));
   const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
@@ -121,7 +121,7 @@ export function useAppData() {
   const photos = usePhotos(used('photo'));
   const paint = usePaint(used('canvas'));
   const songs = useNotes('songs', used('studio'));
-  const video = useVideo(used('video'));
+  const video = useVideo(used('video') || used('motion'));
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
   const code = useCode(used('code'));
