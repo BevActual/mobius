@@ -1775,7 +1775,7 @@ impl CefEngine {
         interface::fit(&self.shared, label);
     }
     pub fn window_moved(&self, label: &str) {
-        chromium::moved(&self.shared, label);
+        if std::env::var("MOBIUS_NO").is_ok() { chromium::moved(&self.shared, label); }
     }
     pub fn zoom_window(&self, label: &str, factor: f64) {
         interface::zoom(&self.shared, label, factor);
