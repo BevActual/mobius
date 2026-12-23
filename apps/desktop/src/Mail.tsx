@@ -3,9 +3,10 @@ import { assignEntries, mailAssignment } from './assign';
 import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
+import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from './search-hub';
 import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
@@ -32,7 +33,7 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { Face } from './Face';
 import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
-import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
+import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
@@ -232,8 +233,25 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
 function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?: boolean; /** Its page is in: said once each time it is drawn. */ onPage?: (d: Document, frame: HTMLIFrameElement) => void }) {
   const drawn = useRef(onPage);
   drawn.current = onPage;
-  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
+  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}html[data-plain] a{color:var(--link)}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
   const [height, setHeight] = useState(400);
+  const own = useMemo(() => hasOwnLook(html), [html]);
+  // Plain words wear the theme's ink, read again when the theme changes.
+  const inkIn = useCallback(() => {
+    const el = frame.current, d = el?.contentDocument;
+    if (!el || !d?.body) return;
+    const css = getComputedStyle(el);
+    d.body.style.color = own ? '' : css.color;
+    d.documentElement.style.setProperty('--link', css.getPropertyValue('--accent'));
+    if (own) delete d.documentElement.dataset.plain; else d.documentElement.dataset.plain = 'true';
+  }, [own]);
+  useEffect(() => {
+    const watch = new MutationObserver(inkIn);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    dark.addEventListener('change', inkIn);
+    return () => { watch.disconnect(); dark.removeEventListener('change', inkIn); };
+  }, [inkIn]);
   // Its web links open in the Browser, in the tab already showing them or a new one (Ctrl or a middle click: without
   // leaving Mail), as a link in a note does. The frame itself may open nothing: it has no scripts and no pop-ups.
   const links = (d: Document) => {
@@ -267,6 +285,7 @@ function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?:
       if (d && d.URL !== 'about:blank' && d.body) {
         if (d.documentElement.dataset.links !== 'on') {
           links(d);
+          inkIn();
           drawn.current?.(d, el);
           // Fit the frame to the whole page, body margins included, and grow it as images come in.
           const fit = () => {
@@ -285,8 +304,8 @@ function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?:
     ready();
     el.addEventListener('load', ready);
     return () => { window.clearTimeout(timer); sizer?.disconnect(); el.removeEventListener('load', ready); };
-  }, [doc]);
-  return <iframe ref={frame} className="mail-html" title="Message" sandbox="allow-same-origin" srcDoc={doc} style={{ height }} />;
+  }, [doc, inkIn]);
+  return <iframe ref={frame} className="mail-html" data-plain={own ? undefined : true} title="Message" sandbox="allow-same-origin" srcDoc={doc} style={{ height }} />;
 }
 
 const sendTime = (ms: number) => formatWith(ms, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -991,6 +1010,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
         : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
       {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
       <Files content={content} />
+      <SignatureNews key={`sign ${content.id}`} content={content} />
       {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}

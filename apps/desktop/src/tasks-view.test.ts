@@ -112,6 +112,11 @@ describe('a date said in words at the end of a new task', () => {
     expect(when('Book flights 12 dec')?.due).toBe('2026-12-12');
     expect(when('Book flights on March 3rd')).toEqual({ text: 'Book flights', due: '2027-03-03', phrase: 'on March 3rd' });
   });
+  it('reads a day with its name before it and its year after it as one date', () => {
+    expect(when('Dentist Friday January 8')).toEqual({ text: 'Dentist', due: '2027-01-08', phrase: 'Friday January 8' });
+    expect(when('Renew on Tuesday, 12 January, 2027')).toEqual({ text: 'Renew', due: '2027-01-12', phrase: 'on Tuesday, 12 January, 2027' });
+    expect(when('Trip dec 3 2027')?.due).toBe('2027-12-03');
+  });
   it('leaves words alone when there is no date at the end, or nothing else', () => {
     expect(when('Plan the monday meeting')).toBeNull();
     expect(when('tomorrow')).toBeNull();

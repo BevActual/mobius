@@ -201,14 +201,15 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   expect(read('priya')).toContain('RELATED;TYPE=spouse;VALUE=text:Dev Raman');
   expect(read('priya')).toContain('X-SOCIALPROFILE;type=linkedin:https://example.com/priya');
 
-  // From Mail: people written to at least twice who are on no card; Priya's address is already known.
+  // From Mail: people written to who are on no card (even once, in a book this small); Priya's address is already known.
   const fromMail = side().getByRole('button', { name: /^From Mail/ });
-  await expect(fromMail).toContainText('2');
+  await expect(fromMail).toContainText('3');
   await fromMail.click();
   const list = app().getByRole('list', { name: 'Suggested people' });
-  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('listitem')).toHaveCount(3);
   await expect(list).toContainText('dev.raman@mail.example · written to 6 times');
-  await expect(list).not.toContainText('once@x.example');
+  await expect(list).toContainText('once@x.example · written to once');
+  await list.getByRole('button', { name: 'Not now: Once' }).click();
   await shot('contacts-from-mail.png');
   await list.getByRole('button', { name: 'Not now: Lena Ortiz' }).click();
   await expect(list.getByRole('listitem')).toHaveCount(1);

@@ -120,6 +120,7 @@ describe('a new event said in words', () => {
     expect(said('Workshop mon 10-12')).toEqual({ title: 'Workshop', start: '2026-11-09T10:00', end: '2026-11-09T12:00', allDay: false });
     expect(said('Call 2-3pm')).toEqual({ title: 'Call', start: '2026-11-07T14:00', end: '2026-11-07T15:00', allDay: false });
     expect(said('Review at noon for 2h')).toEqual({ title: 'Review', start: '2026-11-07T12:00', end: '2026-11-07T14:00', allDay: false });
+    expect(said('Dentist Friday January 8 9:30am')).toEqual({ title: 'Dentist', start: '2027-01-08T09:30', end: '2027-01-08T10:30', allDay: false });
     expect(said('Drinks 6pm')).toEqual({ title: 'Drinks', start: '2026-11-06T18:00', end: '2026-11-06T19:00', allDay: false });
   });
   it('a day alone is all day; words with no day or time are not an event yet', () => {

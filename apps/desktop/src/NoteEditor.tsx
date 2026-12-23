@@ -613,6 +613,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || notes.text === known.current) return;
+    // Typed on since this was drawn: the newer text is drawn next, and putting this one in would take those keys away.
+    if (notes.text !== notes.textNow()) return;
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = notes.text;
     const opened = placed.current !== (path ?? null);
