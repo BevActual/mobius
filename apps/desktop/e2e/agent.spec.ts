@@ -223,6 +223,29 @@ test('a new person is set up in six screens, and setup does not come back once f
   await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
+test('Set up later leaves only Home open, and the launcher draws the row Enter opens first', async () => {
+  mobius = await launch('about:blank', { newPerson: true });
+  const { shell } = mobius;
+  await shell.getByRole('button', { name: 'Set up later' }).click({ timeout: 15_000 });
+  await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
+  const work = shell.getByRole('complementary', { name: 'Open work' });
+  await expect(work.getByRole('tab')).toHaveCount(1);
+  await expect(work.getByRole('tab', { name: 'Home' })).toBeVisible();
+
+  // With no AI chosen there is no Ask row, and settings match the word too.
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('notes');
+  const first = shell.getByRole('listbox', { name: 'Results' }).getByRole('option').first();
+  await expect(first).toHaveAttribute('data-kind', 'app');
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+
+  // Opened, the Browser's empty page is work like any other.
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('browser');
+  await shell.keyboard.press('Enter');
+  await expect(work.getByRole('tab')).toHaveCount(2);
+  await expect(work.getByRole('tab', { name: 'Browser' })).toBeVisible();
+});
+
 test('a saved model that cannot be set up offers the model choice, not a Connecting that never ends', async () => {
   // A model saved before, at an address the core refuses (as a sign-in that ran out would be): the core starts, the
   // model cannot be set up, and the person chooses again.
