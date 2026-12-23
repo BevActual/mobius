@@ -181,7 +181,7 @@ const LINES: Record<(typeof SETUP_STEPS)[number]['id'], string> = {
   welcome: 'Your apps in one place, and one assistant that works across all of them.',
   look: 'Mobius changes as you choose.',
   things: 'Connect what you use now. Nothing is sent or changed.',
-  ai: 'Use one you already pay for, or a free one that stays on this computer.',
+  ai: 'Use one you already pay for, or a free one that stays on this computer. Your apps work without one, too.',
   work: 'Whichever you pick, Mobius tells you before it pays, sends or deletes. You can change this any time.',
   ready: 'Three things worth knowing.',
 };

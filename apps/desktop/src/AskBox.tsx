@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Activity } from './activity';
 import { chosenRange, markChosen } from './chosen-words';
 import { askTurn } from './ask-steps';
@@ -25,7 +25,7 @@ const CROSS = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9M
  * change itself shows in the work, to keep or discard. A follow-up is typed right under the answer. The side panel is for longer talks, and while it
  * is open the button only closes it.
  */
-export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onStop, onResume, panelOpen, onPanel, ready, setUp }: {
+export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onStop, onResume, panelOpen, onPanel, ready, without = false, setUp }: {
   /** What is open, for the box's own words. */
   name: string;
   /** The conversation `items` are from. */
@@ -43,6 +43,8 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   onPanel: (open: boolean) => void;
   /** Mobius can be asked now; otherwise `setUp` says what is missing. */
   ready: boolean;
+  /** No AI is chosen yet: the box says so in place of a field that would take no typing. */
+  without?: boolean;
   setUp: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -55,6 +57,7 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
   // What Mobius changed waits for Keep or Discard, in the box: "Keep talking" beside Keep would be misread.
   const [waiting, setWaiting] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const takeKeys = useCallback((el: HTMLElement | null) => el?.focus(), []);
   const dictation = useDictation((said) => { setQuestion((q) => (q && !/\s$/.test(q) ? `${q} ${said}` : q + said)); field.current?.focus(); });
   const turn = asked || busy ? askTurn(items, busy) : null;
   useEffect(() => { if (panelOpen) setOpen(false); }, [panelOpen]);
@@ -135,6 +138,13 @@ export function AskBox({ name, chat, items, busy, activity, offers, onAsk, onSto
               : <><button type="button" className="one-pill" onClick={() => { setAskedIn(null); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>{waiting ? 'Open in chat' : 'Keep talking'}</button></>}
           </div>
         </div>
+      ) : without ? (
+        // The words take the focus, not the button under them: a space typed as if to ask presses nothing. The choice
+        // is made in the side panel, beside the work.
+        <>
+          <div className="ask-box-without" tabIndex={-1} ref={takeKeys}>{setUp}</div>
+          <div className="ask-box-foot"><button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>Choose an AI</button></div>
+        </>
       ) : (
         <>
           {ask}

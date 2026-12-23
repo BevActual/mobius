@@ -682,6 +682,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
 | 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
 | 23 Dec 2026 | What Mobius made can be edited before it is kept (Andrew: "we have keep and discard but edit would actually be useful as well") | Keep or Discard; Edit in two places, each named its own way | A suggestion that is nearly right is changed, not thrown away |

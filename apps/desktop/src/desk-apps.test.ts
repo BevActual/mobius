@@ -39,7 +39,7 @@ describe('In your apps', () => {
 
   it('names who wrote the newest unread mail and opens it', () => {
     const rows = deskAppRows({ ...none, unread: 2, mail: [mail('1', 'Ana', 10), mail('2', 'Ben', 30), mail('3', 'Cat', 50, true)] }, now);
-    expect(rows).toEqual([{ app: 'mail', item: 'Ben', text: '2 unread', target: { app: 'mail', id: '2' } }]);
+    expect(rows).toEqual([{ app: 'mail', item: 'Ben', about: 's', text: '2 unread', target: { app: 'mail', id: '2' } }]);
   });
 
   it('names the note and doc edited last, only when that was in the last three days', () => {

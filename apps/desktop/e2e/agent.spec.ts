@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { coreCall, coreHistory, crashCore, launch, startFixture, type Fixture, type Launched, showMobius } from './harness';
+import { coreCall, coreHistory, crashCore, goButton, launch, startFixture, type Fixture, type Launched, showMobius } from './harness';
 import { callsTool, dataOf, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -209,17 +209,19 @@ test('a new person is set up in six screens, and setup does not come back once f
   await expect(shell.locator('.app')).toHaveAttribute('data-app', 'agent');
   await expect.poll(async () => { const p = await shell.evaluate(() => window.mobius.preferences.get()); return [p.approvalMode, p.setupDone]; }).toEqual(['smart', true]);
 
-  // With no AI chosen, the panel asks for one, and leads back to setup.
+  // With no AI chosen, Home offers one beside the apps, and leads back to setup.
   await showMobius(shell);
   await shell.getByRole('button', { name: 'Set up Mobius' }).click();
   await expect(setup.getByRole('heading', { name: 'Welcome to Mobius' })).toBeVisible();
   await setup.getByRole('button', { name: 'Close setup' }).click();
+  // Home keeps the apps in view and opens the choice in place.
+  await shell.getByRole('group', { name: 'Choose an AI' }).getByRole('button', { name: 'Choose an AI' }).click();
   await expect(shell.getByRole('group', { name: 'Choose a model' })).toBeVisible();
 
   const userData = mobius.userData;
   await mobius.close({ keepUserData: true });
   mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
-  await expect(mobius.shell.getByRole('group', { name: 'Choose a model' })).toBeVisible({ timeout: 15_000 });
+  await expect(mobius.shell.getByRole('group', { name: 'Choose an AI' })).toBeVisible({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('heading', { name: 'Welcome to Mobius' })).toHaveCount(0);
 });
 
@@ -255,6 +257,35 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
   await expect(mobius.shell.getByRole('group', { name: 'Choose a model' })).toBeVisible({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('heading', { name: 'Connecting…' })).toHaveCount(0);
   expect((await mobius.shell.evaluate(() => window.mobius.agent.getSettings())).setupFailed).toBe(true);
+});
+
+test('with no AI, Home shows your apps and offers the choice in place, and the Ask box says the app works without one', async () => {
+  model = await startModel([says(['Configured.'])]);
+  mobius = await launch(fixture.origin + '/', { openMobius: false });
+  const { shell } = mobius;
+  await goButton(shell).click();
+  const launcher = shell.getByRole('dialog', { name: 'Launcher' });
+  const find = launcher.getByRole('combobox', { name: 'Find apps, pages and commands' });
+  // A setting called exactly what was typed comes before an app that only has the word among its others (Money).
+  await find.fill('accounts');
+  await expect(launcher.getByRole('option').first()).toContainText('Settings');
+  await find.fill('Home');
+  await shell.keyboard.press('Enter');
+  const apps = shell.getByRole('group', { name: 'Open an app' });
+  await expect(apps.getByRole('button', { name: 'All apps' })).toBeVisible({ timeout: 15_000 });
+  // No field that would take no typing, and nothing hides the apps.
+  await expect(composer()).toHaveCount(0);
+  await apps.getByRole('button', { name: 'Notes', exact: true }).click();
+  await shell.getByRole('button', { name: 'Ask Mobius', exact: true }).click();
+  const box = shell.getByRole('dialog', { name: 'Ask Mobius' });
+  await expect(box).toContainText('Notes works without an AI');
+  await expect(box.getByRole('textbox')).toHaveCount(0);
+  await box.getByRole('button', { name: 'Choose an AI' }).click();
+  const choose = shell.getByRole('group', { name: 'Choose a model' });
+  // The few services most people have come first; the rest are one press away.
+  await expect(choose.getByRole('list', { name: 'Online services' }).getByRole('listitem')).toHaveCount(4);
+  await choose.getByRole('button', { name: /^Show \d+ more services$/ }).click();
+  await expect(choose.getByRole('list', { name: 'Servers on this computer' })).toBeVisible();
 });
 
 test('settings: the model can be set up from the panel, survives a restart, and the key stays out of sight', async () => {

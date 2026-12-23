@@ -27,10 +27,10 @@ Mobius works with the AI you choose:
 - **A plan found on this computer.** When Claude Code or another plan's program is signed in here, it is one press.
 - **Free and private.** Where your graphics card can run one, Mobius downloads a model that fits and runs it here. The
   download carries on while you finish setting up, and what you type stays on this computer.
-- **Another AI service.** Sign in to a plan such as ChatGPT, or paste a key from OpenAI, Anthropic, Google Gemini and
-  others.
+- **Another AI service.** Sign in to a plan such as ChatGPT, or paste a key from OpenAI, Anthropic, Google Gemini or
+  OpenRouter. **Show more services** lists the rest, and servers on this computer.
 
-**Not now** leaves it for later: Mobius asks when you open it. All of these are covered in
+**Not now** leaves it for later. Your apps work without an AI, and Home keeps **Choose an AI** until you have one. All of these are covered in
 [AI models and services](../guide/models-and-gateways.md).
 
 ## 5. How should Mobius work with you?
@@ -38,7 +38,7 @@ Mobius works with the AI you choose:
 | Choice | In short |
 | --- | --- |
 | **Ask me first** | Mobius asks before every step. |
-| **Show me first** (recommended) | Mobius changes your notes, documents, tasks and other files without asking, and every change waits for you to **Keep**, **Discard** or **Try another**. Browsing, mail and commands still ask. |
+| **Show me first** (recommended) | Mobius changes your notes, documents, tasks and other files without asking, and every change waits for you to **Edit**, **Discard**, **Try another** or **Keep**. Browsing, mail and commands still ask. |
 | **Auto** | Mobius does the work and checks each step first with your model. Anything risky or unclear stops and waits for you. |
 
 With the first two, paying, sending, deleting and running commands ask you each time. Auto asks about fewer things.
@@ -55,12 +55,12 @@ Type what you want in the message box. A few things to try:
 - "Draft an email to Sam asking to move Thursday's meeting." (The draft waits in Mail for you to send.)
 - "Turn my note on the Kestrel build into a document with an outline."
 
-What Mobius changes shows up in the app with a dashed edge until you keep it.
+What Mobius changes is marked in the app until you keep it.
 
 ## Start with fewer apps
 
-A new install starts with the everyday apps: Notes, Tasks, Calendar, Mail, Docs and Browser, plus Mobius's own apps
-(Home, Agents, Activity, Store, Settings, Projects, Files, Review and Views). Add the rest, such as Sheets, Slides, Music or Code, from
+A new install starts with the everyday apps: Notes, Tasks, Calendar, Mail, Docs and Browser, with Home, Files and Store
+always there. Add the rest, such as Sheets, Slides, Music or Code, from
 [Store](../guide/abilities.md) when you want them.
 
 Next: [A tour of the workspace](tour.md).

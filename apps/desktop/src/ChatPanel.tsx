@@ -878,7 +878,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const configured = settings?.configured ?? false;
   // No model yet, or the saved one could not be set up: the model choice, never "Connecting…" that does not end.
   const needsSetup = settings !== null && !configured && (!settings.baseUrl || settings.setupFailed === true);
-  const showSettings = settings !== null && needsSetup;
+  // Home keeps its day and its apps with no model: they work without one, and its Get started card offers the choice.
+  const homeWithout = needsSetup && variant === 'full' && !!desk && state.items.length === 0;
+  const showSettings = settings !== null && needsSetup && !homeWithout;
   const canType = configured && coreReady;
   // A time above the first message, and above any sent more than fifteen minutes after the one before.
   const stamps = new Set<string>();
@@ -1055,7 +1057,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             }}
           >
             {state.items.length === 0 && (
-              configured && desk ? (
+              (configured || homeWithout) && desk ? (
                 <div className="empty" data-desk>{desk(null)}</div>
               ) : configured && variant === 'panel' ? (
                 // Beside an app, never empty: what waits for you, ideas for what is open, then earlier chats.
@@ -1191,7 +1193,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           )}
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
-          <Composer
+          {!homeWithout && <Composer
             tidy={one && variant === 'full'}
             talkToken={talkToken}
             onTalk={setTalking}
@@ -1238,7 +1240,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}
             onAnswer={openQuestion ? (text) => { void onReply(openQuestion.callId, text).then((p) => { if (!p) setDraft(''); }); } : undefined}
-          />
+          />}
         </>
       )}
     </Shell>

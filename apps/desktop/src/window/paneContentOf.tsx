@@ -2,6 +2,8 @@
 import type { ReactNode } from 'react';
 import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, recentItems, askAbout } from '../apps';
+import { DeskStart } from '../DeskStart';
+import { pinnedApps } from '../Launcher';
 import { noteContext, sheetItem } from '../surface';
 import { ChatPanel } from '../ChatPanel';
 import { ActivityPage } from '../ActivityApp';
@@ -64,8 +66,9 @@ export function paneContentOf(w: WithRequests) {
     taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
     learnedMemory, openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards,
     debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings,
-    closeSettings, preferences, reloadSettings, inBrowser, inSheets, inPhoto, inVideo, inCode,
+    closeSettings, preferences, reloadSettings, openHub, appearance, inBrowser, inSheets, inPhoto, inVideo, inCode,
   } = w;
+  const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   /** What one pane draws for an app. Each app is on screen at most once, so its state is never split in two. */
   const paneContent = (id: AppId): ReactNode => {
     switch (id) {
@@ -350,8 +353,11 @@ export function paneContentOf(w: WithRequests) {
                   onDone: (run) => handoffs.drop(run.conversation),
                   review: codeReview,
                 }}
-                // First run: once a model answers, mail and calendar are what make its answers about the person's own day.
-                {...(settings?.configured && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
+                // First run: their apps, and the choice of an AI, until one answers. Mail and calendar are worth connecting
+                // either way: they make Home the person's own day.
+                {...(needsAi ? { start: <DeskStart apps={pinnedApps(appearance.value.sidebarApps)} onOpenApp={openApp} onAllApps={openHub}
+                  ai={{ settings, failed: settings.setupFailed === true && settings.baseUrl !== '', onSave: saveSettings, onSetup: () => setSetup('open') }} /> } : {})}
+                {...((settings?.configured || needsAi) && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
               />
             )}
             state={conversation.state}
