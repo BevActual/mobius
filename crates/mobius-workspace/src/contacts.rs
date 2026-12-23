@@ -536,7 +536,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": { "query": { "type": "string", "description": "Words to look for, such as Priya or northway.example." }, "limit": { "type": "integer", "minimum": 1, "maximum": MAX_RESULTS } } } }),
         json!({ "name": "contacts.save", "description": "Add a person to the address book, or change one: give the id from contacts.search to change it, with only the fields that change. Emails and phones replace the ones there.", "capability": "contacts.write", "resource_arg": "book",
             "input_schema": { "type": "object", "properties": {
-                "book": { "type": "string", "description": "The address book; leave out for the main one." },
+                "book": { "type": "string", "description": "The address book: Contacts, unless the person names another or contacts.search says another for this person." },
                 "id": { "type": "string", "description": "The contact to change. Leave out to add a new one." },
                 "name": { "type": "string" },
                 "emails": { "type": "array", "items": { "type": "object", "properties": { "value": { "type": "string" }, "label": { "type": "string", "description": "work, home or other" } }, "required": ["value"] } },
@@ -549,7 +549,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "anniversary": { "type": "string", "description": "YYYY-MM-DD, or --MM-DD with no year." },
                 "related": { "type": "array", "description": "People they are related to, by name.", "items": { "type": "object", "properties": { "value": { "type": "string", "description": "Their name." }, "label": { "type": "string", "description": "spouse, partner, child, parent, sibling, friend, assistant or manager" } }, "required": ["value"] } },
                 "addresses": { "type": "array", "items": { "type": "object", "properties": { "value": { "type": "string", "description": "The address, its lines split by new lines." }, "label": { "type": "string", "description": "home, work or other" } }, "required": ["value"] } },
-                "groups": { "type": "array", "items": { "type": "string" }, "description": "Groups such as Family; replaces the ones there." } } } }),
+                "groups": { "type": "array", "items": { "type": "string" }, "description": "Groups such as Family; replaces the ones there." } }, "required": ["book"] } }),
     ]
 }
 

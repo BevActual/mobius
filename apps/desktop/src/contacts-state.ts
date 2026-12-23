@@ -12,6 +12,8 @@ interface Step { label: string; undo(): Promise<void>; redo(): Promise<void> }
 
 export interface ContactsState {
   people: Contact[] | null;
+  /** The people (keyOf) Mobius added last. */
+  made: ReadonlySet<string>;
   books: string[];
   place: ContactsPlace;
   setPlace(place: ContactsPlace): void;
@@ -51,6 +53,10 @@ export function useContacts(active: boolean): ContactsState {
   const [chosen, setChosenState] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState('');
+  // The people (keyOf) Mobius added last, to be seen arriving (arrive.ts).
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set());
+  const shown = useRef(people);
+  shown.current = people;
   const back = useRef<Step[]>([]);
   const ahead = useRef<Step[]>([]);
   const [, bump] = useState(0);
@@ -59,11 +65,15 @@ export function useContacts(active: boolean): ContactsState {
   // can come back after a newer one: only the read asked for last is shown, or the list goes back a step (a person
   // put back by Undo was missing until the next change).
   const reads = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (byMobius = false) => {
     if (!api) { setPeople([]); return; }
     const mine = ++reads.current;
     const [list, names] = await Promise.all([api.list(), api.books()]);
     if (mine !== reads.current) return;
+    if (byMobius && shown.current && !failed(list)) {
+      const had = new Set(shown.current.map(keyOf));
+      setMade(new Set(list.map(keyOf).filter((k) => !had.has(k))));
+    }
     setPeople(failed(list) ? [] : list);
     setBooks(failed(names) ? [] : names);
   }, [api]);
@@ -71,7 +81,7 @@ export function useContacts(active: boolean): ContactsState {
   useEffect(() => {
     if (!active || !api) return undefined;
     void load();
-    return api.onChanged(() => void load());
+    return api.onChanged((change) => void load(change.by !== 'person' && change.by !== 'undo'));
   }, [active, api, load]);
 
   const setChosen = useCallback((key: string | null) => { setChosenState(key); setPicked((was) => (key === null ? (was.size ? new Set() : was) : was.size === 1 && was.has(key) ? was : new Set([key]))); }, []);
@@ -212,7 +222,7 @@ export function useContacts(active: boolean): ContactsState {
   }, [load]);
 
   return useMemo(() => ({
-    people, books, place, setPlace, query, setQuery, chosen, setChosen, picked, setPicked, message, setMessage,
+    people, made, books, place, setPlace, query, setQuery, chosen, setChosen, picked, setPicked, message, setMessage,
     save, remove, move, merge, addBook, bringIn, exportCards, undo, redo,
     canUndo: back.current.length > 0, canRedo: ahead.current.length > 0,
   // eslint-disable-next-line react-hooks/exhaustive-deps

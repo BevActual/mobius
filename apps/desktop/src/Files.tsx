@@ -9,6 +9,7 @@ import { describeChange, KEPT_EVENT, keepTurn, keptTurns, turnId } from './Revie
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { AppSidebar, BAR_ICONS, Button, Confirm, Dot, IconButton, Menu, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, type MenuEntry, type SidebarRowDrop } from './ui';
 import { appOf } from './review-view';
+import { useArrivals } from './arrive';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName } from './apps';
 import { FilesBar, LOOKS, type FilesBarParts } from './FilesBar';
@@ -52,6 +53,10 @@ export function useFiles(conversation: string, busy: boolean) {
   const [entries, setEntries] = useState<FileEntry[]>([]);
   // Which folder `entries` are of: for a moment after opening another, they are still the last one's.
   const [listedFor, setListedFor] = useState<string | null>(null);
+  // What Mobius last put in the open folder (paths), to be seen arriving (arrive.ts).
+  const [arrived, setArrived] = useState<ReadonlySet<string>>(new Set());
+  const now = useRef({ entries, listedFor });
+  now.current = { entries, listedFor };
   const [roots, setRoots] = useState<FileEntry[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<{ files: string[]; turn: string | null }>({ files: [], turn: null });
@@ -63,7 +68,7 @@ export function useFiles(conversation: string, busy: boolean) {
   // Lists overlap (copying or renaming several files lists the folder after each): only the newest is shown, so an
   // older answer arriving late cannot leave out a file made since.
   const listed = useRef(0);
-  const list = useCallback(async () => {
+  const list = useCallback(async (byMobius = false) => {
     const read = ++listed.current;
     const result = await window.mobius.files?.list(folder).catch(() => null);
     if (read !== listed.current) return;
@@ -71,6 +76,10 @@ export function useFiles(conversation: string, busy: boolean) {
     if (!result) { setEntries([]); setProblem(window.mobius.files ? 'That folder could not be read.' : null); return; }
     if ('error' in result) { setEntries([]); setProblem(result.error); return; }
     const shown = folder === '' ? result.entries.filter((e) => !unusedFolder(e)) : result.entries;
+    if (byMobius && now.current.listedFor === folder) {
+      const had = new Set(now.current.entries.map((e) => e.name));
+      setArrived(new Set(shown.filter((e) => !had.has(e.name)).map((e) => (folder ? `${folder}/${e.name}` : e.name))));
+    }
     setEntries(shown); setListedFor(folder); setProblem(null);
     if (folder === '') setRoots(shown.filter((e) => e.type === 'folder'));
   }, [folder]);
@@ -102,13 +111,13 @@ export function useFiles(conversation: string, busy: boolean) {
     if (place.kind === 'folder' && place.path === folderOf) setQuery(name);
     else { nextQuery.current = name; setPlace({ kind: 'folder', path: folderOf }); }
   };
-  useEffect(() => { if (!busy) { void loadMade(); void list(); void listRoots(); } }, [busy, loadMade, list, listRoots]);
+  useEffect(() => { if (!busy) { void loadMade(); void list(true); void listRoots(); } }, [busy, loadMade, list, listRoots]);
   // While a turn runs, each call that changes files lists the folder again and marks what Mobius changed, so its
   // moves show dashed as they land rather than when the turn ends.
   useEffect(() => {
     const said = (e: Event) => {
       if ((e as CustomEvent<TurnFiles>).detail.conversation !== conversation) return;
-      void loadMade(); void list(); void listRoots();
+      void loadMade(); void list(true); void listRoots();
     };
     window.addEventListener(TURN_FILES_EVENT, said);
     return () => window.removeEventListener(TURN_FILES_EVENT, said);
@@ -393,7 +402,7 @@ export function useFiles(conversation: string, busy: boolean) {
     /** Mobius's turn is still running: its changes show, and Keep and Discard wait for the end. */
     working: busy,
     place, setPlace, back, forward, canBack: trail.at > 0, canForward: trail.at < trail.places.length - 1,
-    entries, listedFor, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
+    entries, listedFor, arrived, roots, problem, made, conversation, keep, discard, sort, setSort, query, setQuery,
     drives, sync, syncDialog, setSyncDialog, compare, reveal,
     newFolder, rename, trash, putBack, undoLast, show, trashed, moved, moveTo, moveAll, undoMove, dismissMoved: () => setMoved(null), copied, copyAll, undoCopy, dismissCopied: () => setCopied(null), drag, drop, dragging, clip, setClip, paste, trashItems, putBackItem, emptyTrash, seen, loading, dismissTrashed: () => setTrashed(null), notice, dismissNotice: () => setNotice(null), can,
     favourites, toggleFavourite, tags, tagAll, everywhere, setEverywhere, searching, found, foundMore, loadFound, added, addFiles, undoAdd, dismissAdded: () => setAdded(null), compress, extract,
@@ -852,6 +861,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     onDone: () => listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
   });
   const here = files.place.kind === 'folder' ? files.place.path : '';
+  useArrivals(listRef, `${files.listedFor} ${view} ${files.query}`, files.arrived, view === 'grid' ? 'card' : 'row', (root, path) => root.querySelector(`[data-path="${CSS.escape(path)}"]`));
   useEffect(() => { setSelected(null); setRenaming(null); }, [files.place]); // eslint-disable-line react-hooks/exhaustive-deps
   // Alt+Left and Alt+Right go Back and Forward, as in Explorer and a browser.
   useEffect(() => {
