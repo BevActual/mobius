@@ -3,7 +3,7 @@
  * sits beside whatever app is open. A piece is a panel the shell owns: it is in every app's right dock until it is put
  * away, listed in the Panels menu, and moved, floated and resized like any panel.
  *
- * This file keeps which pieces are open, on this device. What each piece draws is the shell's (App.tsx), from the apps'
+ * This file keeps which pieces are open, on this device. What each piece draws is the shell's (window/useSidePanels.tsx), from the apps'
  * own components.
  */
 import { useSyncExternalStore } from 'react';

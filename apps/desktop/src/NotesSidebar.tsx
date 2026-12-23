@@ -64,7 +64,7 @@ export async function startPage(notes: NotesState, start: PageStart, fallback: s
   const now = new Date();
   if (into) await notes.createPage(into, fillTemplate(start.title, now), fillTemplate(start.content, now));
 }
-/** The list panel's name for each app that uses this list, as the panel's header names it (App.tsx OWN_LIST). */
+/** The list panel's name for each app that uses this list, as the panel's header names it (OWN_LIST in window/parts.tsx). */
 const LIST_NAME: Record<string, string> = { Notes: 'Notebooks', Docs: 'Documents', Slides: 'Decks', Design: 'Designs', Board: 'Boards', Music: 'Songs', Research: 'Reports', Dashboards: 'Dashboards' };
 
 export const NOTES_WORDS: SidebarWords = { app: 'Notes', group: 'notebook', groups: 'Notebooks', item: 'note', items: 'notes', about: 'Pages are kept as Markdown files in your workspace, so the agent can read and edit them too.', defaultGroup: 'Notes' };

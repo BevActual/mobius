@@ -62,7 +62,7 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
   `mobius.work.tabs`), at most 24. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
-`ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).
+`ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `window/useWorkTabs.tsx` (`workRef`).
 
 ## Tabs on the left
 
@@ -335,7 +335,7 @@ harness), the arrangement they were written for.
 
 Andrew, 15 December 2026: "shouldn't a new browser tab just be like a new tab with the rest of our apps". With the work
 tabs on, there is one new tab, wherever it is asked for: the list's +, Ctrl+T (in the Browser too), and New tab in the
-launcher all open Home in a tab of its own (`homeTab` in `App.tsx`). Home's message box takes an address as well as a
+launcher all open Home in a tab of its own (`homeTab` in `window/useMobiusPanel.tsx`). Home's message box takes an address as well as a
 question: a first message that is plainly a web address (`addressOf` in `web-address.ts`: `https://…`, a host name
 such as `example.com/path`, `localhost:5173`, an IP address; never words, a file name like `plan.md` or another
 scheme) opens the page instead of asking Mobius, and the page's tab takes the new tab's place in the list. Anything
@@ -348,7 +348,7 @@ of tabs, still opens a page there.
 
 Andrew, 15 December 2026, chose "Documents apps only" for: with the tabs at the left, should each app's own list start
 tucked away? With the open work at the left and something open, Docs, Notes and Sheets start with their own list
-hidden (`tucked` in `App.tsx`): the open work is how you go between files there, and two lists stacked in one column
+hidden (`tucked` in `window/useLayout.tsx`): the open work is how you go between files there, and two lists stacked in one column
 squeezed each other at Andrew's 1317 px window. A row under New tab, **All documents** (All notes, All workbooks),
 brings the list back (the panel's `reveal`); once shown it stays as the person leaves it, as any panel does. With
 nothing open the list shows, so there is always a way in. Mail, Calendar, Tasks and the other apps keep their lists:

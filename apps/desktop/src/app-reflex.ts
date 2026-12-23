@@ -6,7 +6,7 @@ import { APPS, isAvailable, type AppId } from './apps';
  * as Ctrl+K would, instead of waiting a second or more for the model. Anything else (a request, a question, a name that
  * fits several, a command that deletes, sends or signs out) goes to the model as before.
  *
- * The app keeps the launcher's commands here as it draws (App.tsx); the composer asks before sending.
+ * The app keeps the launcher's commands here as it draws (window/useMenus.tsx); the composer asks before sending.
  */
 export interface ReflexCommand { id: string; label: string; run: () => void }
 
