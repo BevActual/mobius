@@ -205,6 +205,11 @@ fn browser_of(shared: &Shared, label: &str) -> Option<(cef::Browser, isize)> {
     lock(&shared.interface.pages).get(label).and_then(|p| p.browser.clone().map(|b| (b, p.parent)))
 }
 
+/// The page Mobius draws in a window.
+pub fn browser(shared: &Shared, label: &str) -> Option<cef::Browser> {
+    browser_of(shared, label).map(|(browser, _)| browser)
+}
+
 /// Fills the window again after its size changed. Called on the application's main thread, which must not wait for
 /// Chromium's: Windows is asked to pass the change on rather than to carry it out now.
 pub fn fit(shared: &Shared, label: &str) {

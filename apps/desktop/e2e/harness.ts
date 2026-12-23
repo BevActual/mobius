@@ -550,6 +550,9 @@ export const letLauncherGo = async (app: AppHandle): Promise<void> => {
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */
 export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visible: boolean; front: boolean }>> => testHook(app, 'probe', ['windows']);
 
+/** Where the main window's inside begins on the screen, in pixels, as Windows says it. */
+export const windowAt = (app: AppHandle): Promise<{ x: number; y: number }> => testHook(app, 'probe', ['windowAt']);
+
 /** The quick-entry shortcut: whether it is registered, and pressing it. */
 export const quickEntry = (app: AppHandle): { press(): Promise<void>; active(): Promise<boolean> } => ({
   press: async () => {

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { expectVisibleView, launch, letLauncherGo, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
+import { expectVisibleView, launch, letLauncherGo, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -138,8 +138,8 @@ test('a web page you were typing in has the keyboard again when you come back to
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
     const { bounds } = await expectVisibleView(mobius.app);
     const onScreen = async (x: number, y: number) => {
-      const at = await shell.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
-      return { x: (at.x + x) * at.scale, y: (at.y + y) * at.scale };
+      const at = await windowAt(mobius.app), scale = await shell.evaluate(() => window.devicePixelRatio);
+      return { x: at.x + x * scale, y: at.y + y * scale };
     };
     const page = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     // Where the title row is empty: nothing of it is under this point but the row itself.
@@ -207,8 +207,8 @@ test('the empty places of the bar move the window, also while you are typing in 
     await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
     await expect.poll(front).toBe(true);
 
-    const at = () => shell.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
-    const onScreen = async (x: number, y: number) => { const w = await at(); return { x: (w.x + x) * w.scale, y: (w.y + y) * w.scale }; };
+    const scale = await shell.evaluate(() => window.devicePixelRatio);
+    const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
     const intoPage = async () => press(await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
     // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
     const places = await shell.evaluate(() => {
@@ -228,10 +228,10 @@ test('the empty places of the bar move the window, also while you are typing in 
     const moved: string[] = [], wanted: string[] = [];
     let way = 1, words = '';
     const drag = async (name: string, p: { x: number; y: number }) => {
-      const before = await at();
-      press(await onScreen(p.x, p.y), 80 * way * before.scale);
+      const before = await windowAt(mobius.app);
+      press(await onScreen(p.x, p.y), 80 * way * scale);
       // Windows moves it while the button is down, so it is where it will be.
-      const by = Math.round((await at()).x - before.x);
+      const by = Math.round(((await windowAt(mobius.app)).x - before.x) / scale);
       console.log(`[bar] ${name} at ${p.x}: moved ${by} of ${80 * way}`);
       if (Math.abs(by - 80 * way) < 12) moved.push(name);
       wanted.push(name);
@@ -256,6 +256,12 @@ test('the empty places of the bar move the window, also while you are typing in 
       await expect.poll(typed).toBe(words);
     }
     expect(moved).toEqual(wanted);
+
+    // Its pages know where they are now, and open their own menus and lists there.
+    await drag('the last time', places[0]!);
+    const x = Math.round((await windowAt(mobius.app)).x / scale);
+    await expect.poll(() => shell.evaluate(() => window.screenX)).toBe(x);
+    await expect.poll(() => runInPage(mobius.app, tab, 'window.screenX')).toBe(x + bounds.x);
   } finally {
     other.close();
     await mobius.close();
