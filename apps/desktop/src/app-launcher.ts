@@ -4,7 +4,8 @@ import type { FoundItem, LauncherPreview } from './Launcher';
 import { useLauncherSource } from './launcher-sources';
 import { pagesFound, type HubTarget } from './search-hub';
 import { parseWhen, parseWhenAndTime, timeWords, type SmartView } from './tasks-view';
-import { parseEventWords } from './calendar-view';
+import { parseEventWords, repeatLabel, type EventSaid } from './calendar-view';
+import { repeatWords } from './task-repeat';
 import { showSlideWith } from './slides-view';
 
 /**
@@ -57,13 +58,15 @@ export function eventPreview(e: CalendarEvent): LauncherPreview {
  * "event lunch with Sam fri 1pm" (or "new event …"): the event said in the words, for adding it from
  * the launcher without opening Calendar. Null when the words don't start that way or say no title.
  */
-export function quickEvent(query: string, now: Date): { title: string; start: string; end: string; allDay: boolean } | null {
+export function quickEvent(query: string, now: Date): EventSaid | null {
   const m = /^\s*(?:(?:add|new)\s+event|event)\s+(.+)$/i.exec(query);
   const rest = m?.[1]?.trim().slice(0, 200);
   if (!rest) return null;
   const parsed = parseEventWords(rest, now, parseWhen);
   return parsed && parsed.title.trim() ? parsed : null;
 }
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** How an event reads in the launcher: its day, and its time unless it lasts all day. */
 export function eventDetail(e: CalendarEvent): string {
@@ -99,19 +102,19 @@ export function bodyHits(hits: readonly NoteHit[], query: string, limit = 4): No
  * "task Call Sam fri 3pm" (or "todo …", "add task …", "new task …"): the task's words, and the day and time said at
  * the end, for adding it from the launcher without opening Tasks. Null when the words don't start that way.
  */
-export function quickTask(query: string, now: Date): { text: string; due: string | null; time?: string } | null {
+export function quickTask(query: string, now: Date): { text: string; due: string | null; time?: string; repeat?: string } | null {
   const m = /^\s*(?:(?:add|new)\s+task|task|todo)\s+(.+)$/i.exec(query);
   const rest = m?.[1]?.trim().slice(0, 500);
   if (!rest) return null;
   const said = parseWhenAndTime(rest, now);
-  if (said && said.text.trim()) return { text: said.text.trim(), due: said.due, ...(said.time ? { time: said.time } : {}) };
+  if (said && said.text.trim()) return { text: said.text.trim(), due: said.due, ...(said.time ? { time: said.time } : {}), ...(said.repeat ? { repeat: said.repeat } : {}) };
   return { text: rest, due: null };
 }
 
 /** "Tasks, to Inbox, due Fri 20 Nov at 15:00" under the quick add row. */
-export function quickTaskDetail(task: { due: string | null; time?: string }, list: string): string {
+export function quickTaskDetail(task: { due: string | null; time?: string; repeat?: string }, list: string): string {
   if (!task.due) return `Tasks, to ${list}`;
-  return `Tasks, to ${list}, due ${shortDay(task.due)}${task.time ? ` at ${timeWords(task.time)}` : ''}`;
+  return `Tasks, to ${list}, due ${shortDay(task.due)}${task.time ? ` at ${timeWords(task.time)}` : ''}${task.repeat ? `, ${lowerFirst(repeatWords(task.repeat))}` : ''}`;
 }
 
 interface Daily {
@@ -128,9 +131,9 @@ interface Daily {
   /** Where an event added from the launcher goes. */
   calendarInto: () => string;
   /** Adds an event (from "event …" in the launcher) and says so. */
-  addEvent: (calendar: string, event: { title: string; start: string; end: string }) => void;
+  addEvent: (calendar: string, event: { title: string; start: string; end: string; repeat?: string }) => void;
   /** Adds a task (from "task …" in the launcher) and says so. */
-  addTask: (list: string, text: string, due: string | null, time?: string) => void;
+  addTask: (list: string, text: string, due: string | null, time?: string, repeat?: string) => void;
 }
 
 const after = (signal: AbortSignal, ms: number) => new Promise<boolean>((done) => {
@@ -161,12 +164,12 @@ export function useDailyLauncherSources(d: Daily): void {
       const task = quickTask(query, new Date());
       if (!task) return [];
       const list = d.taskList();
-      const due = task.due ? `${shortDay(task.due)}${task.time ? `, ${timeWords(task.time)}` : ''}` : '';
+      const due = task.due ? `${shortDay(task.due)}${task.time ? `, ${timeWords(task.time)}` : ''}${task.repeat ? `, ${lowerFirst(repeatWords(task.repeat))}` : ''}` : '';
       return [{
         id: 'quick-add', app: 'tasks', label: `Add task “${task.text.length > 60 ? `${task.text.slice(0, 59)}…` : task.text}”`, detail: quickTaskDetail(task, list),
         fields: [{ label: 'Task', value: task.text }, { label: 'Due', value: due }, { label: 'List', value: list }],
         preview: { title: task.text, meta: `Tasks · ${list}`, rows: [['Due', due || 'No date']] },
-        run: () => d.addTask(list, task.text, task.due, task.time),
+        run: () => d.addTask(list, task.text, task.due, task.time, task.repeat),
       }];
     },
     commands: () => [
@@ -201,12 +204,14 @@ export function useDailyLauncherSources(d: Daily): void {
       const said = quickEvent(query, now);
       if (said) {
         const into = d.calendarInto();
-        const when = eventWhen(said);
+        // What was said has its last day as its end; a stored event's is the day after.
+        const until = said.allDay && said.end > said.start ? ` to ${eventWhen({ start: said.end, end: said.end, allDay: true })}` : '';
+        const when = [`${until ? eventWhen(said).replace(/, all day$/, '') : eventWhen(said)}${until}`, said.repeat ? lowerFirst(repeatLabel(said.repeat)) : ''].filter(Boolean).join(', ');
         return [{
           id: 'quick-event', app: 'calendar', label: `Add event “${said.title.length > 60 ? `${said.title.slice(0, 59)}…` : said.title}”`, detail: `Calendar, to ${into}`,
           fields: [{ label: 'Title', value: said.title }, { label: 'When', value: when }, { label: 'Calendar', value: into }],
           preview: { title: said.title, meta: `Calendar · ${into}`, rows: [['When', when]] },
-          run: () => d.addEvent(into, { title: said.title, start: said.start, end: said.end }),
+          run: () => d.addEvent(into, { title: said.title, start: said.start, end: said.end, ...(said.repeat ? { repeat: said.repeat } : {}) }),
         }];
       }
       if (!(await after(signal, 120))) return [];

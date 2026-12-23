@@ -12,7 +12,7 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, weekStart, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, repeatLabel, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
@@ -983,6 +983,13 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const [endTime, setEndTime] = useState(initialAllDay ? '10:00' : endText.slice(11, 16));
   const [where, setWhere] = useState(original?.location ?? '');
   const [notes, setNotes] = useState(original?.notes ?? '');
+  // A new event's title can say when, as Quick add does ("Coffee with Ana tomorrow 10-10:30"): the fields below follow it
+  // while it is typed, and it is kept without those words. The chip under it leaves the words in the title instead.
+  const [asWords, setAsWords] = useState(false);
+  // Words that only name a day keep the box's own time; words that only name a time keep its day.
+  const said = original || asWords ? null : parseEventWithPlace(title, new Date(), parseWhen, startText.slice(0, 10));
+  const saidKey = said ? [said.start, said.end, said.allDay, said.repeat ?? '', said.location ?? ''].join('|') : '';
+  const saidBefore = useRef('');
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(editing.invite ?? inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
@@ -996,6 +1003,21 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
   const [customRepeat, setCustomRepeat] = useState(false);
   const [repeat, setRepeat] = useState(initialRepeat);
+  useEffect(() => {
+    if (saidKey === saidBefore.current) return;
+    const wherePut = saidBefore.current.split('|')[4] ?? '';
+    saidBefore.current = saidKey;
+    const timeKept = !said || (said.allDay && said.start === said.end && !initialAllDay);
+    const day = said?.start.slice(0, 10) ?? startText.slice(0, 10);
+    const lasts = localDate(endText.slice(0, 10)).getTime() - localDate(startText.slice(0, 10)).getTime();
+    setAllDay(timeKept ? initialAllDay : said!.allDay);
+    setStartDay(day);
+    setEndDay(timeKept ? isoDay(new Date(localDate(day).getTime() + lasts + 12 * 3600_000)) : said!.end.slice(0, 10));
+    if (timeKept || said!.allDay) { setStartTime(initialAllDay ? '09:00' : startText.slice(11, 16)); setEndTime(initialAllDay ? '10:00' : endText.slice(11, 16)); }
+    else { setStartTime(said!.start.slice(11, 16)); setEndTime(said!.end.slice(11, 16)); }
+    setRepeat(said?.repeat ?? initialRepeat);
+    if (where === wherePut) setWhere(said?.location ?? '');
+  }, [saidKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The alert, as minutes before the start (null: none). A new event starts with none, as Google Calendar's own default.
   const initialAlert = original?.alert ?? null;
   const [alert, setAlert] = useState<number | null>(initialAlert);
@@ -1031,7 +1053,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const save = async (event?: FormEvent, stay = false) => {
     event?.preventDefault();
     const draft: CalendarDraft = {
-      title: title.trim(),
+      title: (said?.title ?? title).trim(),
       start: allDay ? startDay : `${startDay}T${startTime}`,
       end: allDay ? endDay : `${endDay}T${endTime}`,
       location: where.trim(),
@@ -1204,11 +1226,17 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
       >
         {reading ? (
           <EventCard event={original} color={calendarColor(calendar.calendars, original.calendar)} join={joins} going={goingAsk} withThis={goesWith}
-            repeats={!original.repeats ? undefined : isRule(repeat) ? ruleWords(repeat) : REPEAT_OPTIONS.find((o) => o.id !== '' && o.id === repeat)?.name ?? 'Repeats'} alert={alert === null ? undefined : alertLabel(alert, allDay)}
+            repeats={!original.repeats ? undefined : repeatLabel(repeat)} alert={alert === null ? undefined : alertLabel(alert, allDay)}
             onEdit={locked ? undefined : edit} onPerson={onPerson} />
         ) : (
         <fieldset className="cal-editor-fields" disabled={locked}>
-        <input ref={field} className="cal-editor-title" aria-label="Title" placeholder="New event" value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} />
+        <input ref={field} className="cal-editor-title" aria-label="Title" placeholder="New event" value={title} maxLength={200} required aria-describedby={said ? 'cal-editor-said' : undefined} onChange={(e) => { setTitle(e.target.value); if (!e.target.value) setAsWords(false); }} />
+        {said && (
+          <p id="cal-editor-said" className="cal-editor-said" role="status">
+            <span>Named “{said.title}”</span>
+            <button type="button" className="cal-editor-keep" title="Leave the day and time in the title" onClick={() => { setAsWords(true); field.current?.focus(); }}>Keep all the words</button>
+          </p>
+        )}
         <span className="cal-editor-where">
           <input className="cal-editor-place" aria-label="Place" placeholder="Add a place" value={where} maxLength={200} onChange={(e) => setWhere(e.target.value)} />
           {joins}
@@ -1393,8 +1421,10 @@ function SuggestionPopover({ calendar, id, at, onClose }: { calendar: CalendarSt
 
 /** "Fri 13 Nov, 13:00–14:00", or "Fri 13 Nov, all day", for the quick add's preview. */
 function whenSaid(p: { start: string; end: string; allDay: boolean }): string {
-  const day = formatWith(localDate(p.start), { weekday: 'short', day: 'numeric', month: 'short' });
-  return p.allDay ? `${day}, all day` : `${day}, ${clock(p.start)}–${clock(p.end)}`;
+  const say = (iso: string) => formatWith(localDate(iso), { weekday: 'short', day: 'numeric', month: 'short' });
+  const [day, last] = [say(p.start), say(p.end)];
+  if (p.allDay) return day === last ? `${day}, all day` : `${day} – ${last}`;
+  return `${day}, ${clock(p.start)}–${day === last || p.end.endsWith('T00:00') ? '' : `${last}, `}${clock(p.end)}`;
 }
 
 /**
@@ -1422,7 +1452,7 @@ function QuickAdd({ calendar, into: first, choices, onAdded, onClose }: { calend
     event.preventDefault();
     if (!parsed || busy) return;
     setBusy(true);
-    const ok = await calendar.add(into, { title: parsed.title, start: parsed.start, end: parsed.end, ...(parsed.location ? { location: parsed.location } : {}) });
+    const ok = await calendar.add(into, { title: parsed.title, start: parsed.start, end: parsed.end, ...(parsed.location ? { location: parsed.location } : {}), ...(parsed.repeat ? { repeat: parsed.repeat } : {}) });
     setBusy(false);
     if (ok) { setText(''); onAdded(parsed.start); }
   };
@@ -1432,7 +1462,7 @@ function QuickAdd({ calendar, into: first, choices, onAdded, onClose }: { calend
       {text.trim() && (
         <p id="cal-quick-hint" className="cal-quick-hint" role="status" data-ok={parsed ? true : undefined}>
           {parsed
-            ? <><b>{parsed.title}</b><span className="cal-pill" data-kind="when">{whenSaid(parsed)}</span>{parsed.location && <span className="cal-pill" data-kind="place">{parsed.location}</span>}{choices.length > 1
+            ? <><b>{parsed.title}</b><span className="cal-pill" data-kind="when">{whenSaid(parsed)}</span>{parsed.repeat && <span className="cal-pill" data-kind="repeat">{repeatLabel(parsed.repeat)}</span>}{parsed.location && <span className="cal-pill" data-kind="place">{parsed.location}</span>}{choices.length > 1
                 ? <Menu label="Calendar" entries={choices.map((c) => ({ label: c, checked: c === into, run: () => { setInto(c); field.current?.focus(); } }))}
                     trigger={<button type="button" className="cal-pill" data-kind="calendar" aria-label={`Calendar: ${into}`} title="Choose the calendar">{into}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 4.75 6 7.25l2.5-2.5" /></svg></button>} />
                 : <span className="cal-pill" data-kind="calendar">{into}</span>}<kbd>↵</kbd></>
@@ -1466,6 +1496,8 @@ const barText = (label: string, title: string, onClick: () => void) => (
 
 /** The last Meet that opened an event, so coming back to Calendar does not open it again. */
 let metFor = 0;
+/** The same for New event (Ctrl+N): its box opens once for each press. */
+let madeFor = 0;
 
 export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen }: { /** Someone to invite to a new event, from Contacts. */ meetWith?: { who: string; n: number }; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
@@ -1525,7 +1557,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     slideIn(page.current?.querySelector<HTMLElement>(':scope > .cal-time, :scope > .cal-month, :scope > .cal-year, :scope > .cal-agenda') ?? null, was.mode !== calendar.mode ? null : firstDay > was.from);
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
-  useEffect(() => { if (newToken) create(); }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (newToken && madeFor !== newToken) { madeFor = newToken; create(); } }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
   // Meet, pressed in Contacts: a new event with them already invited.
   useEffect(() => { if (meetWith?.who && metFor !== meetWith.n) { metFor = meetWith.n; setEditing({ start: newStart(calendar.anchor), allDay: false, invite: meetWith.who }); } }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Open the event asked for once its day has been read.
