@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { launch, otherWindows, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
+import { execFileSync, spawn } from 'node:child_process';
+import { expectVisibleView, launch, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -10,6 +10,31 @@ test.skip(process.env.MOBIUS_SHELL !== 'tauri' || process.platform !== 'win32' |
 /** Presses keys as a person does: they go to whatever has the keyboard. */
 function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
+}
+
+/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse. */
+function press(at: { x: number; y: number }): void {
+  execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
+Add-Type -TypeDefinition @'
+using System;using System.Threading;using System.Runtime.InteropServices;
+public static class Mouse{
+ [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+ [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
+ public static void Press(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
+}
+'@
+[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)})`]);
+}
+
+/** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
+function anotherProgram(): { at: { x: number; y: number }; close: () => void } {
+  const program = spawn('powershell', ['-NoProfile', '-Sta', '-Command', `
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object System.Windows.Forms.Form -Property @{ Text = 'Another program'; TopMost = $true; StartPosition = 'Manual'; Left = 0; Top = 0; Width = 180; Height = 120 }
+$form.Controls.Add((New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = 'Fill' }))
+[void]$form.ShowDialog()`], { stdio: 'ignore' });
+  return { at: { x: 90, y: 80 }, close: () => { program.kill(); } };
 }
 
 test('the launcher\'s own window stays while you type in it, goes when you leave it, and the page you left has the keyboard again', async () => {
@@ -46,6 +71,63 @@ test('the launcher\'s own window stays while you type in it, goes when you leave
     type(' size');
     await expect(field).toHaveValue('font size');
   } finally {
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('a web page you were typing in has the keyboard again when you come back to Mobius', async () => {
+  test.setTimeout(120_000);
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const { shell } = mobius;
+  const other = anotherProgram();
+  const front = async () => (await windowsOnScreen(mobius.app)).main!.front;
+  try {
+    await shell.evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
+    await expect.poll(() => shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)?.loading)).toBe(false);
+    const tab = await shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)!.id);
+    // The page is one field, so a press anywhere on it puts the keyboard there.
+    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
+    const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
+    const { bounds } = await expectVisibleView(mobius.app);
+    const onScreen = async (x: number, y: number) => {
+      const at = await shell.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
+      return { x: (at.x + x) * at.scale, y: (at.y + y) * at.scale };
+    };
+    const page = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    // Where the title row is empty: nothing of it is under this point but the row itself.
+    const empty = await shell.evaluate(() => {
+      for (let y = 4; y < 60; y += 4) for (let x = window.innerWidth - 160; x > 260; x -= 8) if (document.elementFromPoint(x, y)?.hasAttribute('data-tauri-drag-region')) return { x, y };
+      return null;
+    });
+    expect(empty).not.toBeNull();
+    const row = await onScreen(empty!.x, empty!.y);
+    const away = async () => { press(other.at); await expect.poll(front, { timeout: 15_000 }).toBe(false); type('elsewhere '); };
+
+    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await expect.poll(front).toBe(true);
+    press(page);
+    type('one ');
+    await expect.poll(typed).toBe('one ');
+    // Away and back by bringing the window forward, as its taskbar button does.
+    await away();
+    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await expect.poll(front).toBe(true);
+    type('two ');
+    await expect.poll(typed).toBe('one two ');
+    // Away and back by pressing the title row where it is empty.
+    await away();
+    press(row);
+    await expect.poll(front).toBe(true);
+    type('three ');
+    await expect.poll(typed).toBe('one two three ');
+    // The title row pressed with Mobius already in front takes nothing from the page either.
+    press(row);
+    type('four');
+    await expect.poll(typed).toBe('one two three four');
+  } finally {
+    other.close();
     await mobius.close();
     await fixture.close();
   }

@@ -4,7 +4,7 @@
 //! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{is, keyboard_back, watch};
+pub use windows_front::{interface_has_keyboard, is, keyboard_back, page_has_keyboard, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
@@ -27,6 +27,7 @@ mod windows_front {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+    use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
@@ -50,6 +51,58 @@ mod windows_front {
     static NEXT: AtomicUsize = AtomicUsize::new(100);
     /// Per window, the page inside it that held the keyboard when it went behind another.
     static KEYBOARD: Mutex<Option<HashMap<isize, isize>>> = Mutex::new(None);
+
+    /// The web page that had the keyboard last, and when Mobius's interface took it from there.
+    #[derive(Default, Clone, Copy)]
+    struct PageBefore {
+        page: Option<isize>,
+        taken: Option<Instant>,
+    }
+
+    static PAGE_BEFORE: Mutex<PageBefore> = Mutex::new(PageBefore { page: None, taken: None });
+    /// A press on the title row is heard about this soon after the interface took the keyboard with it, or it took the
+    /// keyboard for something else.
+    const SAME_PRESS: Duration = Duration::from_secs(1);
+
+    impl PageBefore {
+        fn interface_took_it(&mut self, now: Instant) {
+            self.taken = self.taken.or(Some(now));
+        }
+
+        /// The page the press just took the keyboard from.
+        fn before_this_press(self, now: Instant) -> Option<isize> {
+            self.page.filter(|_| self.taken.is_some_and(|taken| now.duration_since(taken) < SAME_PRESS))
+        }
+    }
+
+    /// A web page took the keyboard. Told on Chromium's own thread, which has it; `page` is its window.
+    pub fn page_has_keyboard(page: Option<isize>) {
+        // SAFETY: only asks Windows which of this thread's windows has the keyboard.
+        let holds = unsafe { GetFocus() }.0 as isize;
+        *PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner) = PageBefore { page: Some(holds).filter(|h| *h != 0).or(page), taken: None };
+    }
+
+    /// Mobius's interface took the keyboard, from a web page or from nowhere.
+    pub fn interface_has_keyboard() {
+        PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner).interface_took_it(Instant::now());
+    }
+
+    /// The empty part of the title row was pressed, to move the window or to come back to it. The interface draws that
+    /// row, so the press took the keyboard there, where nothing is being typed in: a web page that had it gets it
+    /// back, as in any browser.
+    pub fn title_row_pressed(window: &tauri::Window) {
+        let Some(page) = PAGE_BEFORE.lock().unwrap_or_else(PoisonError::into_inner).before_this_press(Instant::now()) else { return };
+        let Some(window_handle) = handle(window) else { return };
+        let _ = window.run_on_main_thread(move || {
+            let (window, page) = (HWND(window_handle as *mut _), HWND(page as *mut _));
+            // SAFETY: only asks Windows about windows, then moves the keyboard to one that is still inside this one.
+            unsafe {
+                if IsChild(window, page).as_bool() && IsWindowVisible(page).as_bool() {
+                    let _ = SetFocus(Some(page));
+                }
+            }
+        });
+    }
 
     fn handle(window: &tauri::Window) -> Option<isize> {
         window.hwnd().ok().map(|h| h.0 as isize)
@@ -135,6 +188,26 @@ mod windows_front {
             }
             let Some(page) = page.map(|page| HWND(page as *mut _)) else { return false };
             IsChild(window, page).as_bool() && IsWindowVisible(page).as_bool() && SetFocus(Some(page)).is_ok()
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_press_on_the_title_row_gives_the_keyboard_back_only_to_the_page_it_took_it_from() {
+            let start = Instant::now();
+            let mut keys = PageBefore::default();
+            keys.interface_took_it(start);
+            assert_eq!(keys.before_this_press(start), None, "no page had it");
+            keys = PageBefore { page: Some(7), taken: None };
+            assert_eq!(keys.before_this_press(start), None, "the page still has it");
+            keys.interface_took_it(start);
+            assert_eq!(keys.before_this_press(start + Duration::from_millis(50)), Some(7));
+            // Taken earlier, for something in the interface: a later press leaves it there.
+            keys.interface_took_it(start + Duration::from_secs(5));
+            assert_eq!(keys.before_this_press(start + Duration::from_secs(5)), None);
         }
     }
 }
