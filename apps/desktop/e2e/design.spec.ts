@@ -731,6 +731,11 @@ test('color styles get a dark mode, and a frame shown in it takes their dark col
   // With nothing picked the inspector lists the styles: Add dark mode gives each a second colour.
   await canvas().focus();
   await shell().keyboard.press('Escape');
+  // Below them, the colors the page is drawn with: one picks every layer in it.
+  await inspector().getByRole('list', { name: 'Colors on this page' }).getByRole('button', { name: /^Select the .* in / }).first().click();
+  await expect(shell().getByRole('tree', { name: 'Frames and layers' }).locator('.design-layer-row[aria-current]').first()).toBeVisible();
+  await canvas().focus();
+  await shell().keyboard.press('Escape');
   await inspector().getByRole('button', { name: 'Add dark mode' }).click();
   await expect.poll(() => (saved() as { modes?: string[] }).modes).toEqual(['Light', 'Dark']);
   await inspector().getByLabel('Ink color in Dark').fill('#f5f5f7');

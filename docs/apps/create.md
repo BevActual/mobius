@@ -162,6 +162,9 @@ Frames on a canvas, as in Sketch and Figma.
 - **More fills**: **Add fill** under a shape's Fill paints another color over its own (a see-through one tints it);
   each has its own row, with − to take it off.
 - **Picture fit**: an image's **Fit** is Fill, cropped (the default), Fit, all of it (room left around it), or Stretch.
+- **Colors on this page** (in the inspector, with nothing picked) lists every color the page is drawn with and how many layers
+  show it. Click one to pick those layers; its plus makes it a color style that they all follow from then on. In Layers,
+  each shape and picture shows itself in small.
 - **Modes** (light and dark): with nothing picked, **Add dark mode** under Color styles gives every color style a
   second color, one swatch per mode. A frame's **Mode** (its inspector) picks which colors it shows, so one screen
   and its components can be seen in both without a second copy. **Add mode** adds more (a high-contrast one, say);
