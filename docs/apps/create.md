@@ -414,8 +414,9 @@ A studio for writing, recording and mixing songs.
   launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
   Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
-- **Tracks** are numbered rows in compact sizes: the number in the track's color, the name and instrument on the left,
-  the notes as solid clips in the track's color along the bars. The whole song fits across the window; Ctrl and the
+- **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
+  the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
+  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
