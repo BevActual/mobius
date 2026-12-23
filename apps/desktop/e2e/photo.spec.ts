@@ -1397,7 +1397,7 @@ test('holding on a photo lifts its subject: saved on nothing, and opened in Canv
   const menu = shell().getByRole('menu', { name: 'The subject' });
   await expect(menu).toHaveCount(0);
   await shell().mouse.up();
-  await menu.getByRole('menuitem', { name: 'Save as a Picture' }).click();
+  await menu.getByRole('menuitem', { name: 'Save as a picture' }).click();
   await expect(lifted).toHaveCount(0);
   const find = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? find(path.join(dir, f.name)) : [path.join(dir, f.name)]));
   const made = () => find(path.join(userData, 'workspace', 'photos')).filter((f) => f.endsWith('.png') && !f.endsWith('coastline.png'));
@@ -1420,12 +1420,12 @@ test('holding on a photo lifts its subject: saved on nothing, and opened in Canv
   expect(seen).toMatchObject({ corner: 0, middle: 255 });
   // The same from the menu, with no holding; Escape puts it back.
   await photo.click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Lift the Subject' }).click();
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
   await expect(menu).toBeVisible({ timeout: 60_000 });
   await shell().keyboard.press('Escape');
   await expect(lifted).toHaveCount(0);
   await photo.click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Lift the Subject' }).click();
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
   await menu.getByRole('menuitem', { name: 'Open in Canvas' }).click();
   await expect(shell().locator('.paint-page')).toBeVisible();
 });
@@ -1438,8 +1438,8 @@ test('a subject copied from a photo is pasted onto a slide, with nothing round i
   await start();
   await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await shell().getByRole('img', { name: 'The photo with edits' }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Lift the Subject' }).click();
-  await shell().getByRole('menuitem', { name: 'Copy Subject' }).click({ timeout: 60_000 });
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
+  await shell().getByRole('menuitem', { name: 'Copy subject' }).click({ timeout: 60_000 });
   await expect(shell().getByText('Subject copied, ready to paste.')).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');

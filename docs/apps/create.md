@@ -191,9 +191,9 @@ Your pictures, with edits you can always take back.
 
 ![The Photo app in Mobius](../readme/apps/photo.png)
 
-- **Lift the Subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
-  Let go to **Copy Subject** (then paste it in a slide, a board or a document), **Save as a Picture** with nothing behind
-  it, or **Open in Canvas**. A right-click on the photo has the same, as **Lift the Subject**. It is found on your
+- **Lift the subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
+  Let go to **Copy subject** (then paste it in a slide, a board or a document), **Save as a picture** with nothing behind
+  it, or **Open in Canvas**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
   computer, in about a second; nothing is sent anywhere, and the photo itself stays as it is.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
