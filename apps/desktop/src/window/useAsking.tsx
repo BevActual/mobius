@@ -32,7 +32,7 @@ export function useAsking(w: WithSidePanels) {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
-    inMoney, inForms, inCards, inType, inDesign, inSlides, inPhoto, inFiles, settings, browser, learnFrom, chatOpen,
+    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, browser, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, openTarget, databases,
     terminal,
   } = w;
@@ -200,10 +200,10 @@ export function useAsking(w: WithSidePanels) {
       void navigator.clipboard?.readText().then((text) => document.execCommand('insertText', false, text)).catch(() => document.execCommand('paste'));
       return;
     }
-    // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
+    // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
