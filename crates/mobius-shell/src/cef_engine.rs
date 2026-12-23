@@ -207,7 +207,7 @@ mod chromium {
                         }
                     }
                     // No background calls to Google that are not about security (crate::cef_prefs::PRIVATE_SWITCHES).
-                    for switch in crate::cef_prefs::PRIVATE_SWITCHES {
+                    for switch in crate::cef_prefs::PRIVATE_SWITCHES.into_iter().filter(|_| std::env::var("MOBIUS_PLAIN").is_err()) {
                         line.append_switch(Some(&CefString::from(switch)));
                     }
                     // A site's (or a proxy's) user name and password are asked on the Browser's strip: CEF's switch that
@@ -226,7 +226,7 @@ mod chromium {
                     }
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
                     // Features Chromium is told to leave off (crate::cef_prefs::OFF_FEATURES), added to its own list.
-                    if browser_process {
+                    if browser_process && std::env::var("MOBIUS_PLAIN").is_err() {
                         let name = CefString::from("disable-features");
                         let had = CefString::from(&line.switch_value(Some(&name))).to_string();
                         line.append_switch_with_value(Some(&name), Some(&CefString::from(crate::cef_prefs::with_features_off(&had).as_str())));
@@ -749,8 +749,10 @@ mod chromium {
                         if let Some(muted) = state.muted.take() {
                             host.set_audio_muted(i32::from(muted));
                         }
-                        if std::env::var("MOBIUS_NO_TELL").is_err() { interface::tell_scheme(&self.shared, &host, state.dark); }
-                        host.send_dev_tools_message(Some(interface::white_behind().as_bytes()));
+                        if std::env::var("MOBIUS_NO_TELL").is_err() {
+                            interface::tell_scheme(&self.shared, &host, state.dark);
+                            host.send_dev_tools_message(Some(interface::white_behind().as_bytes()));
+                        }
                     }
                 }
                 // A page asking what it may do is told "denied", not "ask me", except for what the person is asked about.
