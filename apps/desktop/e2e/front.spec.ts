@@ -214,7 +214,10 @@ test('the empty places of the bar move the window, also while you are typing in 
 
     const scale = await shell.evaluate(() => window.devicePixelRatio);
     const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
-    const intoPage = async () => press({ x: 500, y: (await onScreen(0, bounds.y + bounds.height / 2)).y });
+    const intoPage = async () => {
+      const middle = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      press({ x: Math.min(980, Math.max(220, middle.x)), y: middle.y });
+    };
     // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
     const places = await shell.evaluate(() => {
       const bar = document.querySelector('.one-bar')!.getBoundingClientRect(), y = Math.round(bar.top + bar.height / 2);
@@ -230,41 +233,38 @@ test('the empty places of the bar move the window, also while you are typing in 
     });
     expect(places.length).toBeGreaterThan(1);
 
-    const moved: string[] = [], wanted: string[] = [];
-    let way = 1, words = '';
+    // Everything that went wrong, so one run says which places and which moments.
+    const wrong: string[] = [];
+    let way = 1;
     const drag = async (name: string, p: { x: number; y: number }) => {
       const before = await windowAt(mobius.app);
       press(await onScreen(p.x, p.y), 80 * way * scale);
       // Windows moves it while the button is down, so it is where it will be.
       const by = Math.round(((await windowAt(mobius.app)).x - before.x) / scale);
-      console.log(`[bar] ${name} at ${p.x}: moved ${by} of ${80 * way}`);
-      if (Math.abs(by - 80 * way) < 12) moved.push(name);
-      wanted.push(name);
+      if (Math.abs(by - 80 * way) >= 12) wrong.push(`${name}: moved ${by} of ${80 * way}`);
       way = -way;
+    };
+    const typing = async (name: string) => {
+      const before = await typed();
+      type('a ');
+      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(() => wrong.push(`${name}: the page did not get what was typed`));
     };
     for (const p of places) {
       await moveWindow(mobius.app, Math.round(500 - p.x * scale), TOP);
       await drag(`${p.name}, before typing`, p);
       await intoPage();
-      type('a ');
-      words += 'a ';
-      await expect.poll(typed).toBe(words);
+      await typing(`${p.name}, the page pressed`);
       await drag(`${p.name}, typing in the page`, p);
-      type('b ');
-      words += 'b ';
-      await expect.poll(typed).toBe(words);
+      await typing(`${p.name}, after a drag`);
       press(other.at);
       await expect.poll(front, { timeout: 15_000 }).toBe(false);
       await drag(`${p.name}, from another program`, p);
       await expect.poll(front).toBe(true);
-      type('c ');
-      words += 'c ';
-      await expect.poll(typed).toBe(words);
+      await typing(`${p.name}, back from another program`);
     }
-    expect(moved).toEqual(wanted);
+    expect(wrong).toEqual([]);
 
     // Its pages know where they are now, and open their own menus and lists there.
-    await drag('the last time', places[0]!);
     const x = Math.round((await windowAt(mobius.app)).x / scale);
     await expect.poll(() => shell.evaluate(() => window.screenX)).toBe(x);
     await expect.poll(() => runInPage(mobius.app, tab, 'window.screenX')).toBe(x + bounds.x);
