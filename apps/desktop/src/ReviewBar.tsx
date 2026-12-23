@@ -84,6 +84,9 @@ export const TurnRunningContext = createContext(false);
 export const WAITS_FOR_TURN = 'Mobius is still working: Keep and Discard are ready when it finishes';
 
 interface Props {
+  /** Opens what Mobius made in place, with the cursor in it, to change before keeping it. Left out where the change is
+   *  already in the page or the sheet: there it is typed over. */
+  onEdit?: (() => void) | undefined;
   onKeep: () => unknown;
   /** Puts the change back. May resolve with a reason it could not, which stops Try another. */
   onDiscard: () => unknown;
@@ -98,10 +101,11 @@ interface Props {
 }
 
 /**
- * The one review bar's answers, the same in every app and in the order Docs' change blocks use: Discard, Try another
+ * The one review bar's answers, the same in every app and in the order Docs' change blocks use: Edit (where what was
+ * made is shown rather than open to typing), Discard, Try another
  * (discard, then ask Mobius to do it differently) and Keep. Keep is the filled one, at the end.
  */
-export function ReviewActions({ onKeep, onDiscard, keepTitle, discardTitle, keepLabel, discardLabel, keepText = 'Keep', discardText = 'Discard', only }: Props & { /** Just Keep, or just Try another and Discard (a compact row keeps those inside Review). */ only?: 'keep' | 'others' }) {
+export function ReviewActions({ onEdit, onKeep, onDiscard, keepTitle, discardTitle, keepLabel, discardLabel, keepText = 'Keep', discardText = 'Discard', only }: Props & { /** Just Keep, or just Try another and Discard (a compact row keeps those inside Review). */ only?: 'keep' | 'others' }) {
   const tryAnother = useContext(TryAnotherContext);
   const running = useContext(TurnRunningContext);
   const [pending, setBusy] = useState(false);
@@ -123,6 +127,7 @@ export function ReviewActions({ onKeep, onDiscard, keepTitle, discardTitle, keep
   };
   return (
     <>
+      {only !== 'keep' && onEdit && <button type="button" className="review-btn" data-kind="edit" disabled={busy} title={running ? WAITS_FOR_TURN : 'Change it before you keep it'} onClick={onEdit}>Edit</button>}
       {only !== 'keep' && <button type="button" className="review-btn" disabled={busy} title={running ? WAITS_FOR_TURN : discardTitle} aria-label={discardLabel} onClick={() => void discard()}>{discardText}</button>}
       {only !== 'keep' && tryAnother && <button type="button" className="review-btn" data-kind="again" disabled={busy} title={running ? WAITS_FOR_TURN : 'Put it back and ask Mobius to do it another way'} onClick={() => void again()}>Try another</button>}
       {only !== 'others' && <button type="button" className="review-btn" data-kind="keep" disabled={busy} title={running ? WAITS_FOR_TURN : keepTitle} aria-label={keepLabel} onClick={() => void onKeep()}>{keepText}</button>}

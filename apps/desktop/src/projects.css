@@ -52,6 +52,8 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-fact[data-proposed] { margin: 4px; width: auto; border-radius: var(--radius-panel); outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
 .proj-fact[data-proposed]::before { display: none; }
 .proj-fact .btn { height: 26px; }
+.proj-fact-edit { display: flex; flex: 1; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); }
+.proj-fact-edit input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--field); color: inherit; font: inherit; }
 
 /* The move-a-conversation pop-up closes the Threads card. */
 .proj-move { display: block; margin: 8px 0 12px; }

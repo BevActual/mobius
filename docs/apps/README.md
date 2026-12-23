@@ -34,5 +34,5 @@ Video's: each keeps its own screen and tools, and Ctrl+K still finds it by its n
   on the right: a glance at what is open, what Mobius can do with it, and the conversation. Mobius sees what you have
   open.
 - **Changes you review.** What Mobius changed is dashed until you **Keep**, **Discard** or **Try another**. See
-  [Working with Mobius](../guide/working-with-mobius.md#keep-discard-try-another).
+  [Working with Mobius](../guide/working-with-mobius.md#edit-keep-discard-try-another).
 - **Comments on anything.** See [Comments](review.md#comments).

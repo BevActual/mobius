@@ -367,12 +367,21 @@ test('the agent suggests an event without asking, and it is added only when the 
   // Like every proposal: Discard declines it, Keep adds it.
   await page().getByRole('button', { name: /^Suggested: Gym/ }).click();
   await shell().getByRole('dialog', { name: 'Suggested: Gym' }).getByRole('button', { name: 'Discard' }).click();
+  // Edit opens its fields where it is shown; closing it loses nothing, and Keep adds your version.
   await ghost.click();
+  await prep.getByRole('button', { name: 'Edit' }).click();
+  await expect(prep.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await prep.getByRole('textbox', { name: 'Title' }).fill('Prep the slides');
+  await prep.getByRole('textbox', { name: 'Place' }).fill('Room 2');
+  await shell().keyboard.press('Escape');
+  await expect(prep).toHaveCount(0);
+  await ghost.click();
+  await expect(prep.getByRole('textbox', { name: 'Title' })).toHaveValue('Prep the slides');
   await prep.getByRole('button', { name: 'Keep' }).click();
   await expect(page().getByRole('button', { name: /^Suggested:/ })).toHaveCount(0);
-  await expect(page().getByRole('button', { name: new RegExp(`^Prep slides, ${span('10:00', '11:00')}, Calendar`) })).toBeVisible();
+  await expect(page().getByRole('button', { name: new RegExp(`^Prep the slides, ${span('10:00', '11:00')}`) })).toBeVisible();
   await expect(page().getByRole('button', { name: /Gym/ })).toHaveCount(0);
-  expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain('SUMMARY:Prep slides');
+  expect(fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/SUMMARY:Prep the slides[\s\S]*LOCATION:Room 2|LOCATION:Room 2[\s\S]*SUMMARY:Prep the slides/);
 });
 
 test('an event opens in a popover beside it, and the event picked out is duplicated, deleted and moved from the keys and its menu', async () => {
