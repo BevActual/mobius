@@ -141,6 +141,15 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE"
           node scripts/voice-nano-check.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/nano" "$RUNNER_TEMP/models/$MOONSHINE"
+      # Its times and memory, with the voice's own five seconds done for every line and then once: what costs nothing on
+      # Linux can cost a third of the speed on Windows.
+      - name: Time it
+        run: |
+          quick="$RUNNER_TEMP/models/nano/nano-step-quick.onnx"
+          pace() { node scripts/voice-pace.mjs "crates/mobius-voice/target/${{ matrix.target }}/release/${{ matrix.exe }}" "$RUNNER_TEMP/models/nano"; }
+          cd "$GITHUB_WORKSPACE"
+          mv "$quick" "$quick.aside" && pace
+          mv "$quick.aside" "$quick" && pace
 
   # What people already have: the published program and files that crates/mobius-host/src/voice_local.rs pins, each
   # checked against its pin, speaking on Windows and macOS. No build, so it answers in a few minutes.
