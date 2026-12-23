@@ -750,7 +750,6 @@ mod chromium {
                             host.set_audio_muted(i32::from(muted));
                         }
                         interface::tell_scheme(&self.shared, &host, state.dark);
-                        host.send_dev_tools_message(Some(interface::white_behind().as_bytes()));
                     }
                 }
                 // A page asking what it may do is told "denied", not "ask me", except for what the person is asked about.
