@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { SheetData } from '@mobius/shared';
 import { paintCells } from './sheets-rules';
-import { formatted, groupsThousands, hasFooter, hiddenRows, isError, isNumeric, numberIn, type NumberFormat } from './sheets-view';
+import { formatted, groupsThousands, hasFooter, hiddenRows, isError, isFigure, numberIn, type NumberFormat } from './sheets-view';
 
 /** A column's usual width, and the widest one is made to fit its words. */
 export const COL_W = 104;
@@ -20,7 +20,7 @@ function looksLikeHeader(values: readonly (readonly string[])[]): boolean {
 /** Whether what stands under a column's name is numbers, a gap or a word among them aside. */
 function numbersUnder(values: readonly (readonly string[])[], c: number): boolean {
   const under = values.slice(1, 200).map((row) => row[c] ?? '').filter(Boolean);
-  return under.length > 0 && under.filter(isNumeric).length > under.length / 2;
+  return under.length > 0 && under.filter(isFigure).length > under.length / 2;
 }
 /** Each column's width to fit what is in it, between the usual width and a wide one; worked out once per sheet as read. */
 const fits = new WeakMap<object, { header: boolean; shape: string; widths: number[] }>();

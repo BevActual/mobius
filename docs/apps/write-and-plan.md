@@ -243,6 +243,11 @@ Spreadsheets with formulas.
   top of the grid.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
+- **Dates and times** you type count in formulas: `=B2+30` is thirty days on, `=C2-B2` is the days between two dates or
+  the hours between two times, and `=SUM(D2:D8)` adds a week's hours past 24. Type them as `2026-12-06`, `12/6/2026`,
+  `17:30` or `5:30 PM`. Drag a date's corner to fill the days after it (two dates keep their step, and the same day of
+  two months goes on by the month), sort and filter by them, and give a rule a date to compare with. Select hours and
+  their total shows, too.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
   the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
   its name at the right, over them.
@@ -272,7 +277,7 @@ Spreadsheets with formulas.
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
-  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, money and
+  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, times, money and
   percentages you typed go out as numbers Excel can sort and add up.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never

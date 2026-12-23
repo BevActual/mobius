@@ -349,7 +349,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "path": { "type": "string", "description": "A text file in the workspace, such as docs/Work/Plan.md or slides/Team/Offsite.md." },
             "text": { "type": "string", "description": "Instead of a file: the text to check, such as a mail draft." } } } }),
     json!({ "name": CALC, "capability": "files.read",
-        "description": "Work numbers and dates out exactly instead of in your head, with spreadsheet formulas: arithmetic, percentages, SUM/AVERAGE/MEDIAN/STDEV, ROUND, dates (DATE, DAYS, EDATE, EOMONTH, WEEKDAY, NETWORKDAYS and WORKDAY with holidays), loans and returns (PMT, PV, FV, NPER, NPV, IRR), text and lookups. Give one or more formulas; a table (rows of cells, first row A1) lets them refer to cells such as SUM(B2:B9). Use it for any sum, share, date difference, deadline or payment you are going to tell the person.",
+        "description": "Work numbers and dates out exactly instead of in your head, with spreadsheet formulas: arithmetic, percentages, SUM/AVERAGE/MEDIAN/STDEV, ROUND, dates and times (DATE, DAYS, DATEDIF, EDATE, EOMONTH, WEEKDAY, NETWORKDAYS and WORKDAY with holidays), loans and returns (PMT, PV, FV, NPER, NPV, IRR), text and lookups. Give one or more formulas; a table (rows of cells, first row A1) lets them refer to cells such as SUM(B2:B9). Use it for any sum, share, date difference, deadline or payment you are going to tell the person.",
         "input_schema": { "type": "object", "required": ["formulas"], "properties": {
             "formulas": { "type": "array", "items": { "type": "string" }, "description": "Formulas, with or without '=', such as \"=PMT(5%/12, 360, -300000)\" or \"NETWORKDAYS(DATE(2027,1,4), DATE(2027,3,31))\"." },
             "table": { "type": "array", "items": { "type": "array", "items": { "type": ["string", "number", "boolean", "null"] } }, "description": "Optional rows of cells the formulas can refer to, the first row being row 1 (A1, B1...). Cells may be formulas themselves." } } } })]
@@ -400,15 +400,12 @@ pub fn calc(args: &Value) -> Result<String, String> {
                     "#CYCLE!" => "cells that refer to each other in a circle",
                     _ => "a value of the wrong kind, or a formula it cannot read",
                 }),
-                crate::formula::Val::Num(n) => {
-                    out["number"] = json!(n);
-                    // A date: a function whose answer is a day, shown as one too.
-                    let upper = f.to_ascii_uppercase();
-                    if ["DATE(", "EDATE(", "EOMONTH(", "WORKDAY(", "TODAY("].iter().any(|d| upper.trim_start_matches('=').trim_start().starts_with(d)) && (1.0..2_958_466.0).contains(n) {
-                        let (y, m, d) = crate::formula::civil_from_serial(n.floor() as i64);
-                        if let Some(day) = chrono::NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32) {
-                            out["date"] = json!(day.format("%A %-d %B %Y").to_string());
-                        }
+                crate::formula::Val::Num(n) => out["number"] = json!(n),
+                crate::formula::Val::When(w) => {
+                    out["number"] = json!(w.at);
+                    // A day is said with its weekday too.
+                    if w.kind == crate::when::Kind::Day {
+                        out["date"] = json!(crate::when::by_pattern(w.at, "dddd d mmmm yyyy"));
                     }
                 }
                 _ => {}

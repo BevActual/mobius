@@ -250,7 +250,7 @@ mod tests {
     fn some_text(d: &mut Dice) -> String {
         let cell = |d: &mut Dice| crate::formula::cell_name(d.roll(14), d.roll(6));
         let range = |d: &mut Dice| format!("{}:{}", cell(d), cell(d));
-        match d.roll(28).saturating_sub(12) {
+        match d.roll(34).saturating_sub(12) {
             0 | 1 => String::new(),
             2..=5 => d.roll(50).to_string(),
             6 => "word".into(),
@@ -262,6 +262,11 @@ mod tests {
             12 => format!("=SUMPRODUCT(A1:A9,Other!B{}:B{})", d.roll(5) + 1, d.roll(20) + 1),
             13 => format!("=IFERROR(VLOOKUP({},{},2,FALSE),Rate)", cell(d), range(d)),
             14 => format!("=SUM(Costs)+COUNTA({})", range(d)),
+            15 => format!("2026-12-{:02}", d.roll(28) + 1),
+            16 => format!("{}:30", d.roll(24)),
+            17 => format!("={}-{}", cell(d), cell(d)),
+            18 => format!("=SUBTOTAL(9,{})+ROW()", range(d)),
+            19 => format!("=MAX({})", range(d)),
             _ => format!("=INDEX({},{},1)", range(d), d.roll(4) + 1),
         }
     }
@@ -288,7 +293,7 @@ mod tests {
     #[test]
     fn a_change_comes_to_the_same_as_working_everything_out() {
         let mut compared = 0;
-        for seed in 1..=150u64 {
+        for seed in 1..=240u64 {
             let mut d = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
             let names: Names = [("rate".to_owned(), ("Other".to_owned(), (1, 1), (1, 1))), ("costs".to_owned(), ("Main".to_owned(), (0, 1), (30, 1)))].into_iter().collect();
             let mut typed: Vec<(String, Vec<Vec<String>>)> = ["Main", "Other"].iter().map(|n| ((*n).to_owned(), Vec::new())).collect();

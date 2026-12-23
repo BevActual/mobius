@@ -359,6 +359,9 @@ pub struct Rule {
 
 /// A rule's value as Excel writes it in a formula: a number bare, words in quotes.
 fn rule_operand(value: &str) -> String {
+    if let Some(w) = crate::when::read(value) {
+        return crate::formula::plain(w.at);
+    }
     if plain_number(value) { value.to_owned() } else { format!("\"{}\"", value.replace('"', "\"\"")) }
 }
 
@@ -680,7 +683,9 @@ fn with_typed(sheet: &Sheet) -> Vec<((usize, usize), Look)> {
     let have: HashMap<(usize, usize), usize> = looks.iter().enumerate().map(|(i, (at, _))| (*at, i)).collect();
     for (r, row) in sheet.cells.iter().enumerate() {
         for (c, typed) in row.iter().enumerate() {
-            let Some((_, shown)) = typed_number(typed) else { continue };
+            // A formula that comes to a day or a time shows as one there too.
+            let shown = if typed.starts_with('=') { sheet.values.get(r).and_then(|v| v.get(c)).and_then(|v| crate::when::read(v)).map(|w| if w.shown == "time" { "hours" } else { w.shown }) } else { typed_number(typed).map(|(_, shown)| shown) };
+            let Some(shown) = shown else { continue };
             match have.get(&(r, c)) {
                 Some(i) => { looks[*i].1.num.get_or_insert_with(|| shown.to_owned()); }
                 None => looks.push(((r, c), Look { num: Some(shown.to_owned()), ..Look::default() })),
@@ -801,7 +806,7 @@ fn num_fmt_id(num: Option<&str>) -> u32 {
 }
 
 /// How a value shows that says so itself where it is typed (see `typed_number`), in Excel's patterns.
-const OWN_FORMATS: [(&str, &str); 7] = [("day", "yyyy\\-mm\\-dd"), ("moment", "yyyy\\-mm\\-dd\\ hh:mm"), ("month first", "m/d/yyyy"), ("day first", "d/m/yyyy"), ("euro", "\"€\"#,##0.00"), ("pound", "\"£\"#,##0.00"), ("yen", "\"¥\"#,##0")];
+const OWN_FORMATS: [(&str, &str); 11] = [("time", "h:mm"), ("clock", "h:mm\\ AM/PM"), ("hours", "[h]:mm"), ("seconds", "[h]:mm:ss"), ("day", "yyyy\\-mm\\-dd"), ("moment", "yyyy\\-mm\\-dd\\ hh:mm"), ("month first", "m/d/yyyy"), ("day first", "d/m/yyyy"), ("euro", "\"€\"#,##0.00"), ("pound", "\"£\"#,##0.00"), ("yen", "\"¥\"#,##0")];
 
 /// A number typed with its sign (`€1,200.50`, `12%`), for a cell that shows it in a way its column in Sheets does not.
 pub fn typed_as(number: &str, num: &str) -> Option<String> {
@@ -1089,11 +1094,11 @@ fn plain_number(text: &str) -> bool {
     t == text && !t.is_empty() && t.parse::<f64>().is_ok_and(f64::is_finite) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E'))
 }
 
-/// What a cell typed as people type a date, money or a percentage goes to Excel as: the number, and how it shows.
+/// What a cell typed as people type a date, a time, money or a percentage goes to Excel as: the number, and how it shows.
 /// Text like that would neither sort nor add up there. None for anything else, which stays as it is.
 fn typed_number(typed: &str) -> Option<(String, &'static str)> {
-    if let Some(found) = typed_day(typed) {
-        return Some(found);
+    if let Some(w) = crate::when::read(typed) {
+        return Some((crate::formula::plain(w.at), w.shown));
     }
     if typed.trim() != typed || !typed.contains(['$', '€', '£', '¥', '%', ',']) {
         return None;
@@ -1108,34 +1113,6 @@ fn typed_number(typed: &str) -> Option<(String, &'static str)> {
     let n = crate::formula::number(typed)?;
     let shown = if typed.ends_with('%') { "percent" } else if typed.contains('€') { "euro" } else if typed.contains('£') { "pound" } else if typed.contains('¥') { "yen" } else if typed.contains('$') { "currency" } else { "number" };
     Some((crate::formula::show_number(n), shown))
-}
-
-/// `2026-12-06`, with a time after it or not, `12/6/2026` or `31/12/2026`, as Excel's day count.
-fn typed_day(typed: &str) -> Option<(String, &'static str)> {
-    let digits = |s: &str, most: usize| -> Option<i64> { (!s.is_empty() && s.len() <= most && s.chars().all(|c| c.is_ascii_digit())).then(|| s.parse().ok()).flatten() };
-    let (day, time) = typed.split_once(' ').map_or((typed, None), |(d, t)| (d, Some(t)));
-    let (y, m, d, shown) = if day.contains('-') {
-        let mut p = day.split('-');
-        let (y, m, d) = (p.next()?, p.next()?, p.next()?);
-        if y.len() != 4 || p.next().is_some() { return None; }
-        (digits(y, 4)?, digits(m, 2)?, digits(d, 2)?, if time.is_some() { "moment" } else { "day" })
-    } else {
-        let mut p = day.split('/');
-        let (a, b, y) = (p.next()?, p.next()?, p.next()?);
-        if y.len() != 4 || p.next().is_some() || time.is_some() { return None; }
-        let (a, b, y) = (digits(a, 2)?, digits(b, 2)?, digits(y, 4)?);
-        // Month first, unless it cannot be, as Sheets' own date functions read it.
-        if a > 12 { (y, b, a, "day first") } else { (y, a, b, "month first") }
-    };
-    let serial = crate::formula::date_serial(y, m, d);
-    // Not a day there is (31 February), or one before Excel's calendar, which starts to agree with ours in March 1900.
-    if !(1..=12).contains(&m) || crate::formula::civil_from_serial(serial as i64) != (y, m, d) || serial < 61.0 {
-        return None;
-    }
-    let Some(time) = time else { return Some((format!("{serial:.0}"), shown)) };
-    let (h, min) = time.split_once(':')?;
-    let (h, min) = (digits(h, 2)?, digits(min, 2)?);
-    (h < 24 && min < 60).then(|| (format!("{}", serial + (h * 60 + min) as f64 / 1440.0), shown))
 }
 
 /// A number that must stay as it is written: a code that starts with 0, or more digits than Excel keeps.
@@ -1422,6 +1399,8 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[Define
                         xml.push_str(&format!("<c r=\"{at}\" t=\"e\"><f>{f}</f><v>{}</v></c>", esc(value)));
                     } else if plain_number(value) {
                         xml.push_str(&format!("<c r=\"{at}\"><f>{f}</f><v>{value}</v></c>"));
+                    } else if let Some(w) = crate::when::read(value) {
+                        xml.push_str(&format!("<c r=\"{at}\"><f>{f}</f><v>{}</v></c>", crate::formula::plain(w.at)));
                     } else if value == "TRUE" || value == "FALSE" {
                         xml.push_str(&format!("<c r=\"{at}\" t=\"b\"><f>{f}</f><v>{}</v></c>", u8::from(value == "TRUE")));
                     } else {
@@ -1813,13 +1792,34 @@ pub(crate) fn is_date_code(code: &str) -> bool {
     // Quoted text and [colours] are not part of the date pattern.
     let bare: String = code.split('"').step_by(2).collect::<String>().split('[').map(|p| p.split_once(']').map_or(p, |(_, rest)| rest)).collect();
     let lower = bare.to_lowercase();
+    // [h], [m] and [s] are how long something took, not when it was.
+    if ["[h", "[m", "[s"].iter().any(|long| code.to_lowercase().replace("[mag", "").contains(long)) {
+        return false;
+    }
     lower.contains('y') || lower.contains('d') || (lower.contains('m') && !lower.contains('h') && !lower.contains('s'))
 }
 
-/// Which cell styles (by index in cellXfs) show dates, from styles.xml: Excel's built-in date formats (14-22, 45-47)
+/// What a cell style makes of a number: a day (with its time), a time, a time with AM or PM, or a number.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Shows { Number, Day, Time, Clock }
+
+fn shows(code: &str) -> Shows {
+    let bare = code.split('"').step_by(2).collect::<String>().to_lowercase();
+    if is_date_code(code) {
+        Shows::Day
+    } else if bare.contains("am/pm") || bare.contains("a/p") {
+        Shows::Clock
+    } else if bare.contains("h:") || bare.contains("[h") || bare.contains("[m]") || bare.contains("[mm]") || bare.contains("m:s") {
+        Shows::Time
+    } else {
+        Shows::Number
+    }
+}
+
+/// Which cell styles (by index in cellXfs) show dates and times, from styles.xml: Excel's built-in date formats (14-22, 45-47)
 /// and custom formats with days, months or years in them.
-fn date_styles(xml: &[u8]) -> Vec<bool> {
-    let mut custom: HashMap<u32, bool> = HashMap::new();
+fn date_styles(xml: &[u8]) -> Vec<Shows> {
+    let mut custom: HashMap<u32, Shows> = HashMap::new();
     let mut out = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -1829,13 +1829,18 @@ fn date_styles(xml: &[u8]) -> Vec<bool> {
             Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
                 "numFmt" => {
                     if let (Some(id), Some(code)) = (attr(&e, "numFmtId").and_then(|v| v.parse().ok()), attr(&e, "formatCode")) {
-                        custom.insert(id, is_date_code(&code));
+                        custom.insert(id, shows(&code));
                     }
                 }
                 "cellXfs" => in_cell_xfs = true,
                 "xf" if in_cell_xfs => {
                     let id: u32 = attr(&e, "numFmtId").and_then(|v| v.parse().ok()).unwrap_or(0);
-                    out.push(matches!(id, 14..=17 | 22) || custom.get(&id).copied().unwrap_or(false));
+                    out.push(match id {
+                        14..=17 | 22 => Shows::Day,
+                        18 | 19 => Shows::Clock,
+                        20 | 21 | 45..=47 => Shows::Time,
+                        _ => custom.get(&id).copied().unwrap_or(Shows::Number),
+                    });
                 }
                 _ => {}
             },
@@ -2039,7 +2044,7 @@ struct CellIn {
 }
 
 /// A sheet's typed cells, whether some were left behind, and the style index of each cell that has one.
-fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut usize) -> (Vec<Vec<String>>, bool, Vec<((usize, usize), usize)>) {
+fn read_sheet(xml: &[u8], strings: &[String], dates: &[Shows], cells_left: &mut usize) -> (Vec<Vec<String>>, bool, Vec<((usize, usize), usize)>) {
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut styled: Vec<((usize, usize), usize)> = Vec::new();
     let mut cut_short = false;
@@ -2164,9 +2169,12 @@ fn read_sheet(xml: &[u8], strings: &[String], dates: &[bool], cells_left: &mut u
                             "b" => if c.value.trim() == "1" { "TRUE".into() } else { "FALSE".into() },
                             "str" | "e" => c.value,
                             _ => match c.value.trim().parse::<f64>() {
-                                Ok(n) if dates.get(c.style).copied().unwrap_or(false) && n >= 1.0 => serial_text(n),
-                                // Floating-point noise from Excel (0.1+0.2 kept as 0.30000000000000004) reads cleanly.
-                                Ok(n) => crate::formula::show_number(n),
+                                Ok(n) => match dates.get(c.style).copied().unwrap_or(Shows::Number) {
+                                    Shows::Day if n >= 1.0 => serial_text(n),
+                                    Shows::Time | Shows::Clock if n >= 0.0 => crate::when::typed_time(n, dates[c.style] == Shows::Clock),
+                                    // Floating-point noise from Excel (0.1+0.2 kept as 0.30000000000000004) reads cleanly.
+                                    _ => crate::formula::show_number(n),
+                                },
                                 Err(_) => c.value,
                             },
                         }
@@ -2231,6 +2239,19 @@ mod tests {
         assert_eq!((num((1, 1)).as_deref(), num((2, 1)).as_deref()), (Some("euro"), Some("currency")));
         assert_eq!((typed_as("-1234567.5", "euro").as_deref(), typed_as("0.125", "percent").as_deref(), typed_as("40", "currency").as_deref(), typed_as("40", "number")), (Some("-€1,234,567.50"), Some("12.5%"), Some("$40"), None));
         assert!(back.looks[0].iter().any(|(at, l)| *at == (1, 0) && l.b));
+    }
+
+    #[test]
+    fn times_go_to_excel_as_times_and_come_back() {
+        let cells = rows(&[&["From", "To", "Worked"], &["9:30", "5:15 PM", "=B2-A2"], &["08:00:30", "42:30", "=A2+30"], &["2026-12-06", "", "=A4+30"]]);
+        let values = rows(&[&["From", "To", "Worked"], &["9:30", "5:15 PM", "7:45"], &["08:00:30", "42:30", "720:00"], &["2026-12-06", "", "2027-01-05"]]);
+        let file = sheets_to_xlsx(&[Sheet { name: "Week".into(), cells, values, ..Sheet::default() }], "Week").unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(Cursor::new(file.as_slice())).unwrap().by_name("xl/worksheets/sheet1.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains("<v>0.3958333333333333</v>") && xml.contains("<f>A4+30</f><v>46392</v>"), "{xml}");
+        let back = xlsx_to_sheets(&file).unwrap();
+        assert_eq!(back.sheets[0].1, rows(&[&["From", "To", "Worked"], &["9:30", "5:15 PM", "=B2-A2"], &["8:00:30", "42:30", "=A2+30"], &["2026-12-06", "", "=A4+30"]]));
+        assert_eq!([shows("h:mm;@"), shows("[$-409]h:mm\\ AM/PM;@"), shows("m/d/yy h:mm"), shows("mm:ss"), shows("[Magenta]d/m/yy"), shows("0.00"), shows("#,##0 \"hours\"")], [Shows::Time, Shows::Clock, Shows::Day, Shows::Time, Shows::Day, Shows::Number, Shows::Number]);
     }
 
     /// A workbook as Excel keeps one, with a table, theme colors, a dropdown and a rule on two blocks (made by

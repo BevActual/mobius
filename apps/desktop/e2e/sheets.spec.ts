@@ -333,6 +333,43 @@ test('pick a block, fill it down, undo, sort from the menu, and build a formula 
   await expect(cell('D5')).toHaveText('5,420');
 });
 
+test('dates and times count: hours worked add up, a due date moves on, a date fills down, and Excel gets them as its own', async () => {
+  fs.writeFileSync(file('Budget'), 'Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n,8:45 AM,5:00 PM,=C3-B3,\n,10:00,14:15,=C4-B4,\nTotal,,,=SUM(D2:D4),\nPay,,,=D5*24*20,\n');
+  await start();
+  await expect(cell('D2')).toHaveText('8:30');
+  await expect(cell('D5')).toHaveText('21:00');
+  await expect(cell('D6')).toHaveText('420');
+  await expect(cell('E2')).toHaveText(/29 Jan 2027|Jan 29, 2027/);
+
+  // The date's corner, dragged down: the days after it, over the end of the year.
+  await cell('A2').click();
+  const corner = (await shell().locator('.sheet-fill').boundingBox())!, to = (await cell('A4').boundingBox())!;
+  await shell().mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x + 20, to.y + 10, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8').split('\n').slice(1, 4).map((l) => l.split(',')[0])).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
+
+  // Hours picked say their total.
+  await cell('D2').click();
+  await shell().keyboard.down('Shift');
+  await cell('D4').click();
+  await shell().keyboard.up('Shift');
+  await expect(shell().getByRole('status', { name: 'Selection' })).toContainText('Sum 21:00');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-hours.png') }); }
+
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as Excel' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, 'hours.xlsx'), excel);
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open an Excel file…');
+  await (await chooser).setFiles({ name: 'Hours.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const back = path.join(userData, 'workspace', 'sheets', 'Hours', 'Budget.csv');
+  await expect.poll(() => fs.existsSync(back) && fs.readFileSync(back, 'utf8')).toBe('Day,From,To,Hours,Paid by\n2026-12-30,9:00,17:30,=C2-B2,=A2+30\n2026-12-31,8:45 AM,5:00 PM,=C3-B3\n2027-01-01,10:00,14:15,=C4-B4\nTotal,,,=SUM(D2:D4)\nPay,,,=D5*24*20\n');
+});
+
 test('a chart beside the grid never cuts off a column: it narrows, or goes under the grid when there is no room', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit,Total,Stands out\nHotel,14,320,=B2*C2,The biggest cost by far: two thirds of the total\nTerrace venue,1,620,=B3*C3,One booking\nLunch,=People!B1,40,=B4*C4,Grows with the head count\nTotal,,,=SUM(D2:D4),\n');

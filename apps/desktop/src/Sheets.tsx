@@ -11,7 +11,7 @@ import { onCommand } from './commands';
 import { SHOW_COMMENTED } from './Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isFigure, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { cellsBack, stillChanged } from './put-back';
 import { readAfter, readBefore } from './readBefore';
@@ -458,7 +458,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // Automatic columns group their thousands (48,000), except a column of years.
   const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   const display = (r: number, c: number) => {
-    if ((formats[c] ?? 'auto') === 'auto' && makesDate(raw(r, c))) return formatted(shown(r, c), 'date');
+    // A day a formula came to reads as one; one that was typed stays as it was.
+    if ((formats[c] ?? 'auto') === 'auto' && raw(r, c).startsWith('=') && /^\d{4}-/.test(shown(r, c))) return formatted(shown(r, c), 'date');
     return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
   };
   // A selection takes in whole every merged block it touches.
@@ -1550,7 +1551,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                       data-in={(inSel && multi && !isFocus && !edit) || undefined}
                       data-ref={refAt >= 0 ? refAt % REF_COLORS.length : undefined}
                       data-cell={key}
-                      data-num={isNumeric(value) || (r === 0 && numberHead[c]) || undefined}
+                      data-num={isFigure(value) || (r === 0 && numberHead[c]) || undefined}
                       data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
                       data-formula={raw(r, c).startsWith('=') || undefined}
@@ -1717,7 +1718,7 @@ const readStat = (): StatId => { try { const v = window.localStorage.getItem(STA
  *  and a click offers the others. With no numbers in it, only how many cells hold something. */
 function SelectionStat({ stats }: { stats: ReturnType<typeof selectionStats> }) {
   const [stat, setStat] = useState<StatId>(readStat);
-  const valueOf = (id: StatId) => (id === 'count' ? String(stats.count) : statNumber(stats[id]));
+  const valueOf = (id: StatId) => (id === 'count' ? String(stats.count) : (stats.say ?? statNumber)(stats[id]));
   if (stats.numbers === 0) return <span className="sheet-stat">Count <b>{stats.count}</b></span>;
   const pick = (id: StatId) => { setStat(id); try { window.localStorage.setItem(STAT_KEY, id); } catch { /* kept for now */ } };
   const label = STATS.find((x) => x.id === stat)!.label;

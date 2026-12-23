@@ -1,5 +1,5 @@
 import type { RuleTone, RuleWhen, SheetRule } from '@mobius/shared';
-import { numberIn, parseRange } from './sheets-view';
+import { worthOf, parseRange } from './sheets-view';
 
 /** The colours a rule can paint with, in the order the Rules dialog offers them. */
 export const RULE_TONES: readonly { id: RuleTone; name: string }[] = [
@@ -32,14 +32,14 @@ export function ruleText(rule: Pick<SheetRule, 'range' | 'when' | 'value' | 'val
 
 /** Whether a shown value meets a condition rule (not a scale). */
 export function meets(rule: Pick<SheetRule, 'when' | 'value' | 'value2'>, shown: string): boolean {
-  const n = numberIn(shown);
+  const n = worthOf(shown);
   const v = rule.value ?? '';
-  const a = Number(v);
+  const a = worthOf(v) ?? Number(v);
   switch (rule.when) {
     case 'gt': return n !== null && n > a;
     case 'lt': return n !== null && n < a;
     case 'between': {
-      const b = Number(rule.value2 ?? '');
+      const b = worthOf(rule.value2 ?? '') ?? Number(rule.value2 ?? '');
       return n !== null && n >= Math.min(a, b) && n <= Math.max(a, b);
     }
     case 'eq': return same(shown, v);
@@ -53,8 +53,8 @@ export function meets(rule: Pick<SheetRule, 'when' | 'value' | 'value2'>, shown:
 
 /** Equal as numbers when both are numbers, else as text without case. */
 function same(shown: string, v: string): boolean {
-  const n = numberIn(shown);
-  const m = numberIn(v);
+  const n = worthOf(shown);
+  const m = worthOf(v);
   if (n !== null && m !== null) return n === m;
   return shown.trim().toLowerCase() === v.trim().toLowerCase();
 }
@@ -72,7 +72,7 @@ export function paintCells(rules: readonly SheetRule[] | undefined, values: read
     if (rule.when === 'scale') {
       const nums: { k: string; n: number }[] = [];
       for (let r = g.r0; r <= r1; r++) for (let c = g.c0; c <= g.c1; c++) {
-        const n = numberIn(values[r]?.[c] ?? '');
+        const n = worthOf(values[r]?.[c] ?? '');
         if (n !== null) nums.push({ k: `${r}:${c}`, n });
       }
       if (nums.length === 0) continue;

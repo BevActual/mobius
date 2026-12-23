@@ -385,7 +385,7 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "kind": { "type": "string", "enum": ["column", "line", "area"] }, "range": { "type": "string", "description": "Such as A1:C7." },
                         "title": { "type": "string" }, "at": { "type": "string", "description": "The cell its top left corner sits on, such as E2." },
                         "remove": { "type": "boolean" } }, "required": ["at"] } },
-                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
+                "rules": { "type": "array", "description": "Conditional formatting on this sheet: each rule colours the cells of its range that meet it (fill the cell, ink the text). when: gt, lt (value a number, or a date such as 2026-12-06), between (value and value2), eq, neq, contains (value a word or number), blank, notBlank, or scale (a colour scale: the larger the number, the stronger the fill). Colours: red, amber, yellow, green, teal, blue, violet, pink, stone, ink. A rule with the id of one already there replaces it; remove: true takes it away. Later rules win where two colour a cell.",
                     "items": { "type": "object", "properties": {
                         "id": { "type": "string", "description": "Leave out for a new rule." }, "range": { "type": "string", "description": "Such as B2:B20." },
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
@@ -398,6 +398,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "open": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
+}
+
+/// What a rule can compare with: a number, a day or a time.
+fn amount(value: &str) -> bool {
+    value.parse::<f64>().is_ok() || crate::when::read(value).is_some()
 }
 
 pub fn is_sheet_tool(name: &str) -> bool {
@@ -863,11 +868,11 @@ impl Sheets {
             }
             let value = want.get("value").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
             let value2 = want.get("value2").map(|v| match v { Value::String(s) => s.trim().to_owned(), other => other.to_string() }).filter(|v| !v.is_empty());
-            if matches!(when, "gt" | "lt" | "between") && value.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err(format!("a {when} rule needs value, a number"));
+            if matches!(when, "gt" | "lt" | "between") && value.as_deref().is_none_or(|v| !amount(v)) {
+                return Err(format!("a {when} rule needs value, a number or a date"));
             }
-            if when == "between" && value2.as_deref().and_then(|v| v.parse::<f64>().ok()).is_none() {
-                return Err("a between rule needs value2, a number".into());
+            if when == "between" && value2.as_deref().is_none_or(|v| !amount(v)) {
+                return Err("a between rule needs value2, a number or a date".into());
             }
             if matches!(when, "eq" | "neq" | "contains") && value.is_none() {
                 return Err(format!("a {when} rule needs value"));

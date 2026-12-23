@@ -2,6 +2,10 @@ import { useState } from 'react';
 import type { RuleChange, RuleTone, RuleWhen, SheetRule } from '@mobius/shared';
 import { Button, Dialog, Select, TextField } from './ui';
 import { RULE_KINDS, RULE_TONES, ruleText, toneColour } from './sheets-rules';
+import { whenIn } from './sheets-when';
+
+/** What cells can be more or less than: a number, a day or a time. */
+const amount = (v: string) => Number.isFinite(Number(v)) || whenIn(v.trim()) !== null;
 
 /** A row of colour choices, as radio buttons. */
 function Tones({ label, value, onChange, none }: { label: string; value: RuleTone | null; onChange: (t: RuleTone | null) => void; none?: string }) {
@@ -40,7 +44,7 @@ export function SheetRulesDialog({ rules, range, onChange, onClose }: {
   const kind = RULE_KINDS.find((k) => k.id === when)!;
   const numeric = when === 'gt' || when === 'lt' || when === 'between';
   const ready = where.trim() !== '' && (kind.values === 0 || value.trim() !== '') && (kind.values < 2 || value2.trim() !== '')
-    && (!numeric || (Number.isFinite(Number(value)) && (when !== 'between' || Number.isFinite(Number(value2)))));
+    && (!numeric || (amount(value) && (when !== 'between' || amount(value2))));
   const add = async () => {
     if (!ready) return;
     const ok = await onChange([{ range: where.trim(), when, ...(kind.values > 0 ? { value: value.trim() } : {}), ...(kind.values > 1 ? { value2: value2.trim() } : {}), fill, ...(ink && when !== 'scale' ? { ink } : {}) }]);
@@ -66,8 +70,8 @@ export function SheetRulesDialog({ rules, range, onChange, onClose }: {
       <form className="sheet-rule-form" aria-label="New rule" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <TextField label="Cells" value={where} onChange={setWhere} spellCheck={false} />
         <Select label="Color cells when" value={when} onChange={setWhen} choices={RULE_KINDS.map((k) => ({ value: k.id, label: k.name }))} />
-        {kind.values > 0 && <TextField label={kind.values === 2 ? 'From' : 'Value'} value={value} onChange={setValue} inputMode={numeric ? 'decimal' : undefined} />}
-        {kind.values > 1 && <TextField label="To" value={value2} onChange={setValue2} inputMode="decimal" />}
+        {kind.values > 0 && <TextField label={kind.values === 2 ? 'From' : 'Value'} value={value} onChange={setValue} />}
+        {kind.values > 1 && <TextField label="To" value={value2} onChange={setValue2} />}
         <Tones label={when === 'scale' ? 'Scale color' : 'Fill'} value={fill} onChange={(t) => setFill(t ?? 'red')} />
         {when !== 'scale' && <Tones label="Text color" value={ink} onChange={setInk} none="Unchanged" />}
         <div className="sheet-rule-add"><Button type="submit" disabled={!ready}>Add rule</Button></div>
