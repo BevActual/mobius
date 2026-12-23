@@ -68,7 +68,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
   const widgetsForWindow = useRef(widgetRows);
   widgetsForWindow.current = widgetRows;
   // Tasks handed to Mobius in the background (Start a task in the launcher, Assign to Mobius): live progress for the
-  // launcher's Tasks and the Inbox's Working rows. Briefs, check-ins and the person's own agents are listed elsewhere.
+  // launcher's Tasks and the Inbox's Working rows. Briefs and the person's own agents are listed elsewhere.
   const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
   const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
   const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
@@ -100,7 +100,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
         void code.reload();
         const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
         if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
-        handoffs.start(result.id, title, undefined, undefined, `${CODE_TASK_ITEM}${task.project}`);
+        handoffs.start(result.id, title, undefined, `${CODE_TASK_ITEM}${task.project}`);
         setToast(`Started on ${task.branch}, in a worktree of ${base}. It will be on Home to review when done.`);
       })();
       return;
@@ -174,7 +174,7 @@ export function useHandedWork(w: WithLayout, later: Later) {
               handoffs.drop(run.conversation);
               codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
               setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
-              handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, undefined, run.item);
+              handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, run.item);
               setToast('Mobius is fixing the checks. It will be on Home to commit and push.');
             }, true)
             : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}

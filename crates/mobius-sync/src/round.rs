@@ -23,9 +23,9 @@ use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
 /// their own sync) and the terminal's.
-pub const FOLDERS: [&str; 34] = [
+pub const FOLDERS: [&str; 35] = [
     "boards", "browser", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
-    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "video",
+    "notes", "passwords", "pdf", "photos", "projects", "publish", "reading", "recordings", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "video",
     "views", "wiki",
 ];
 /// What a file being written is called until it is whole; never synced.

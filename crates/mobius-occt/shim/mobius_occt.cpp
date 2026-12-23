@@ -24,6 +24,7 @@
 #include <BRepPrimAPI_MakeRevol.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
@@ -36,17 +37,36 @@
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_PrinterOStream.hxx>
+#include <Interface_InterfaceModel.hxx>
 #include <Interface_Static.hxx>
 #include <Poly_Triangulation.hxx>
+#include <STEPConstruct.hxx>
 #include <STEPControl_Reader.hxx>
 #include <STEPControl_Writer.hxx>
 #include <Standard_Failure.hxx>
+#include <StepBasic_Product.hxx>
+#include <StepBasic_ProductDefinition.hxx>
+#include <StepBasic_ProductDefinitionFormation.hxx>
+#include <StepRepr_PropertyDefinition.hxx>
+#include <StepRepr_Representation.hxx>
+#include <StepRepr_RepresentationItem.hxx>
+#include <StepShape_ShapeDefinitionRepresentation.hxx>
+#include <TCollection_HAsciiString.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopTools_ListOfShape.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TransferBRep.hxx>
+#include <Transfer_Binder.hxx>
+#include <Transfer_FinderProcess.hxx>
+#include <Transfer_TransientProcess.hxx>
+#include <XSControl_TransferReader.hxx>
+#include <XSControl_TransferWriter.hxx>
+#include <XSControl_WorkSession.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Trsf.hxx>
@@ -56,16 +76,22 @@
 #include <cstring>
 #include <exception>
 #include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
-struct occt_shape { TopoDS_Shape shape; };
+// `solids`: its solids with their names, known when it came from STEP or from occt_together; otherwise found when asked.
+struct occt_shape {
+  TopoDS_Shape shape;
+  std::vector<std::pair<TopoDS_Shape, std::string>> solids;
+};
 
 static thread_local std::string last_error;
 
 static void fail(const std::string &why) { last_error = why; }
 static occt_shape *wrap(const TopoDS_Shape &s) {
   if (s.IsNull()) { fail("the kernel made nothing"); return nullptr; }
-  return new occt_shape{s};
+  return new occt_shape{s, {}};
 }
 
 // Every call runs inside this, so an OCCT exception becomes an error message rather than a crash.
@@ -81,6 +107,49 @@ template <typename F, typename R> static R guard(R failed, F &&f) {
     fail("the kernel failed");
   }
   return failed;
+}
+
+static std::vector<std::pair<TopoDS_Shape, std::string>> solids_of(const occt_shape *s) {
+  if (!s->solids.empty()) return s->solids;
+  std::vector<std::pair<TopoDS_Shape, std::string>> out;
+  for (TopExp_Explorer e(s->shape, TopAbs_SOLID); e.More(); e.Next()) out.emplace_back(e.Current(), std::string());
+  return out;
+}
+
+static std::string text_of(const Handle(TCollection_HAsciiString) &t) {
+  if (t.IsNull()) return {};
+  std::string s = t->ToCString();
+  const size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");
+  return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
+}
+
+// A solid by the shape it shares with its other places in the file.
+using Names = std::unordered_map<const Standard_Transient *, std::string>;
+
+// Every solid below `s` in the file's order, each where the assembly puts it, named after itself when a product holds
+// several and after its product otherwise.
+static void gather(const TopoDS_Shape &s, const Names &products, const Names &bodies, std::string product, std::vector<std::pair<TopoDS_Shape, std::string>> &out) {
+  const auto own = products.find(s.TShape().get());
+  if (own != products.end() && !own->second.empty()) product = own->second;
+  if (s.ShapeType() == TopAbs_SOLID) {
+    const auto body = bodies.find(s.TShape().get());
+    out.emplace_back(s, product.empty() && body != bodies.end() ? body->second : product);
+    return;
+  }
+  if (s.ShapeType() > TopAbs_SOLID) return;
+  const size_t from = out.size();
+  int inside = 0;
+  bool all_solids = true;
+  for (TopoDS_Iterator it(s); it.More(); it.Next(), inside++) {
+    if (it.Value().ShapeType() != TopAbs_SOLID) all_solids = false;
+    gather(it.Value(), products, bodies, product, out);
+  }
+  if (inside < 2 || !all_solids) return;
+  for (size_t i = from; i < out.size(); i++) {
+    if (products.count(out[i].first.TShape().get())) continue;
+    const auto body = bodies.find(out[i].first.TShape().get());
+    if (body != bodies.end() && !body->second.empty()) out[i].second = body->second;
+  }
 }
 
 extern "C" {
@@ -300,11 +369,70 @@ int occt_bounds(const occt_shape *s, double *out) {
   });
 }
 
+occt_shape *occt_together(const occt_shape *const *all, const char *const *names, int n) {
+  return guard<>((occt_shape *)nullptr, [&] {
+    if (n < 1) { fail("there is nothing to put together"); return (occt_shape *)nullptr; }
+    TopoDS_Compound c;
+    BRep_Builder b;
+    b.MakeCompound(c);
+    std::vector<std::pair<TopoDS_Shape, std::string>> solids;
+    for (int i = 0; i < n; i++) {
+      const std::string name = names && names[i] ? names[i] : "";
+      for (const auto &one : solids_of(all[i])) {
+        b.Add(c, one.first);
+        solids.emplace_back(one.first, name.empty() ? one.second : name);
+      }
+    }
+    if (solids.empty()) { fail("there are no solids to put together"); return (occt_shape *)nullptr; }
+    return new occt_shape{c, solids};
+  });
+}
+
+int occt_solids(const occt_shape *s) {
+  return guard<>(-1, [&] { return (int)solids_of(s).size(); });
+}
+occt_shape *occt_solid(const occt_shape *s, int i) {
+  return guard<>((occt_shape *)nullptr, [&] {
+    const auto all = solids_of(s);
+    if (i < 0 || i >= (int)all.size()) { fail("it has no solid with that number"); return (occt_shape *)nullptr; }
+    return new occt_shape{all[i].first, {all[i]}};
+  });
+}
+const char *occt_solid_name(const occt_shape *s, int i) {
+  return i < 0 || i >= (int)s->solids.size() ? "" : s->solids[i].second.c_str();
+}
+
 int occt_write_step(const occt_shape *s, const char *path) {
   return guard<>(-1, [&] {
     Interface_Static::SetCVal("write.step.unit", "MM");
     STEPControl_Writer w;
     if (w.Transfer(s->shape, STEPControl_AsIs) != IFSelect_RetDone) { fail("the shape could not be put into STEP"); return -1; }
+    const Handle(Transfer_FinderProcess) made = w.WS()->TransferWriter()->FinderProcess();
+    std::unordered_map<StepRepr_RepresentationItem *, Handle(TCollection_HAsciiString)> names;
+    for (const auto &one : s->solids) {
+      if (one.second.empty()) continue;
+      const Handle(StepRepr_RepresentationItem) item = STEPConstruct::FindEntity(made, one.first);
+      if (!item.IsNull()) names[item.get()] = new TCollection_HAsciiString(one.second.c_str());
+    }
+    // The solid, and the product it is the only solid of: most programs show the product's name.
+    const Handle(Interface_InterfaceModel) model = w.WS()->Model();
+    for (int i = 1; i <= model->NbEntities() && !names.empty(); i++) {
+      const Handle(StepShape_ShapeDefinitionRepresentation) sdr = Handle(StepShape_ShapeDefinitionRepresentation)::DownCast(model->Value(i));
+      if (sdr.IsNull() || sdr->UsedRepresentation().IsNull()) continue;
+      Handle(TCollection_HAsciiString) name;
+      int found = 0;
+      for (int k = 1; k <= sdr->UsedRepresentation()->NbItems(); k++) {
+        const auto n = names.find(sdr->UsedRepresentation()->ItemsValue(k).get());
+        if (n != names.end()) { name = n->second; found++; }
+      }
+      const Handle(StepRepr_PropertyDefinition) about = sdr->Definition().PropertyDefinition();
+      if (found != 1 || about.IsNull()) continue;
+      const Handle(StepBasic_ProductDefinition) product = about->Definition().ProductDefinition();
+      if (product.IsNull() || product->Formation().IsNull() || product->Formation()->OfProduct().IsNull()) continue;
+      product->Formation()->OfProduct()->SetName(name);
+      product->Formation()->OfProduct()->SetId(name);
+    }
+    for (auto &n : names) n.first->SetName(n.second);
     if (w.Write(path) != IFSelect_RetDone) { fail("the STEP file could not be written"); return -1; }
     return 0;
   });
@@ -315,7 +443,29 @@ occt_shape *occt_read_step(const char *path) {
     STEPControl_Reader r;
     if (r.ReadFile(path) != IFSelect_RetDone) { fail("the file could not be read as STEP"); return (occt_shape *)nullptr; }
     if (r.TransferRoots() == 0) { fail("the STEP file has no shapes in it"); return (occt_shape *)nullptr; }
-    return wrap(r.OneShape());
+    occt_shape *out = wrap(r.OneShape());
+    if (!out) return out;
+    // What the file calls its products, and the solids in them.
+    Names products, bodies;
+    const Handle(Transfer_TransientProcess) made = r.WS()->TransferReader()->TransientProcess();
+    for (int i = 1; i <= made->NbMapped(); i++) {
+      const Handle(Standard_Transient) e = made->Mapped(i);
+      const Handle(StepBasic_ProductDefinition) product = Handle(StepBasic_ProductDefinition)::DownCast(e);
+      const Handle(StepRepr_RepresentationItem) item = Handle(StepRepr_RepresentationItem)::DownCast(e);
+      if (product.IsNull() && item.IsNull()) continue;
+      const TopoDS_Shape shape = TransferBRep::ShapeResult(made, e);
+      if (shape.IsNull()) continue;
+      if (!item.IsNull()) { if (shape.ShapeType() == TopAbs_SOLID) bodies[shape.TShape().get()] = text_of(item->Name()); continue; }
+      const Handle(StepBasic_ProductDefinitionFormation) form = product->Formation();
+      if (form.IsNull() || form->OfProduct().IsNull()) continue;
+      std::string name = text_of(form->OfProduct()->Name());
+      if (name.empty()) name = text_of(form->OfProduct()->Id());
+      // OCCT's own stand-in for a product nobody named.
+      if (name.rfind("Open CASCADE STEP translator", 0) == 0) continue;
+      products[shape.TShape().get()] = name;
+    }
+    gather(out->shape, products, bodies, "", out->solids);
+    return out;
   });
 }
 

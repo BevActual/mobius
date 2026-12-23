@@ -135,7 +135,39 @@ test('a skill someone shared shows what it is for and what it can touch before i
   expect(fs.readFileSync(file('compare-stays'), 'utf8')).toContain('name: compare-stays\ndescription: When choosing where to stay');
 });
 
-test('Store is a place of Mobius’s own: apps in their families with their own pages, skills and connectors', async () => {
+test('a field of work in Store shows its apps and adds the missing ones together', async () => {
+  fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'mail', 'docs', 'browser', 'sheets', 'board'] }));
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Store');
+  await shell().keyboard.press('Enter');
+  const side = shell().getByRole('complementary', { name: 'Store' }), apps = shell().getByRole('region', { name: 'Apps', exact: true });
+  const added = async () => (await shell().evaluate(() => window.mobius.preferences.get())).installedApps;
+  await expect(apps.getByRole('region')).toHaveCount(7);
+  if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'store-groups.png') });
+  await side.getByRole('region', { name: 'Fields of work' }).getByRole('button', { name: /^Engineers/ }).click();
+  await expect(side.getByRole('button', { name: /^Apps/ })).not.toHaveAttribute('aria-current', 'page');
+  await expect(apps.getByRole('region', { name: 'Made for it' })).toContainText('workshop drawings');
+  await expect(apps.getByRole('listitem')).toHaveCount(7);
+  await expect(apps.getByRole('button', { name: 'Open Sheets' })).toBeVisible();
+  if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, 'store-engineers.png') });
+  // CAD, Database, Code and 3D are not here yet: added in one go, and taken off again with Undo.
+  await apps.getByRole('button', { name: 'Add the other 4' }).click();
+  await expect.poll(added).toEqual(expect.arrayContaining(['cad', 'database', 'code', 'scene', 'mail']));
+  await expect(apps.getByRole('button', { name: /^Add/ })).toHaveCount(0);
+  await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(added).not.toContain('cad');
+  // An app's page goes back to the field it was opened from; Apps shows them all again.
+  await apps.getByRole('button', { name: 'About CAD' }).click();
+  await shell().getByRole('article', { name: 'CAD' }).getByRole('button', { name: 'Engineers' }).click();
+  await expect(apps.getByRole('listitem')).toHaveCount(7);
+  await side.getByRole('button', { name: /^Apps/ }).click();
+  await expect(apps.getByRole('region', { name: 'Communication' })).toBeVisible();
+});
+
+test('Store is a place of Mobius’s own: apps in their groups with their own pages, skills and connectors', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -149,7 +181,7 @@ test('Store is a place of Mobius’s own: apps in their families with their own 
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeHidden();
   // Each app is a card that says what it is for. Remove is in its ⋯ menu, keeps its files, and Undo puts it back.
   const apps = shell().getByRole('region', { name: 'Apps', exact: true });
-  await expect(apps.getByRole('region', { name: 'Work' })).toContainText('Spreadsheets with formulas');
+  await expect(apps.getByRole('region', { name: 'Business' })).toContainText('Spreadsheets with formulas');
   await apps.getByRole('button', { name: 'More for Sheets' }).click();
   await shell().getByRole('menuitem', { name: 'Remove' }).click();
   await expect.poll(async () => (await shell().evaluate(() => window.mobius.preferences.get())).installedApps).not.toContain('sheets');

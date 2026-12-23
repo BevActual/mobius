@@ -1098,3 +1098,25 @@ fn ask_each_needs_a_model() {
     let r = d.call(1, "agent.ask_each", json!({ "job": "j", "conversation": "c1", "items": [{ "id": "a", "prompt": "hi" }] }));
     assert!(r["error"]["message"].as_str().unwrap().contains("no model"), "{r}");
 }
+
+#[test]
+fn ask_each_with_a_model_of_its_own_asks_no_other() {
+    let chat = fake(vec![]);
+    let own = fake(vec![says(&["{\"worth\":true}"], 0)]);
+    let mut d = Daemon::start(&[]);
+    d.call(1, "agent.configure", json!({ "base_url": chat.url(), "model": "chat-model" }));
+    let ask = |id: u64, d: &mut Daemon| d.call(id, "agent.ask_each", json!({ "job": format!("f{id}"), "conversation": "foresight", "items": [{ "id": "m1", "prompt": "From: Sam" }], "with": { "base_url": own.url(), "model": "small-model" } }));
+    let answer = |d: &mut Daemon| loop {
+        let n = d.note();
+        if n["method"] == "agent.asked" {
+            break n;
+        }
+    };
+    assert!(ask(2, &mut d)["result"].is_object());
+    assert_eq!(answer(&mut d)["params"]["text"], "{\"worth\":true}");
+    assert_eq!(own.bodies.lock().unwrap()[0]["model"], "small-model");
+    // It has no more to say: the question fails, and the chat model is not asked in its place.
+    ask(3, &mut d);
+    assert!(answer(&mut d)["params"]["error"].is_string());
+    assert!(chat.bodies.lock().unwrap().is_empty());
+}

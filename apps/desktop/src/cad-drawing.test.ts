@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CadDrawingData, CadDrawingView } from '@mobius/shared';
-import { layOut, pickScale, scaleWords, toDxf, toSvg } from './cad-drawing';
+import { layOut, pickScale, roundSizes, scaleWords, toDxf, toSvg } from './cad-drawing';
 
 /** A plain box's views, as the kernel draws them: one rectangle each, plus a hidden line in the front. */
 function boxDrawing(w: number, d: number, h: number): CadDrawingData {
@@ -48,6 +48,18 @@ describe('CAD drawings', () => {
     d.views.top.lines.push({ hidden: false, points: ring });
     expect(layOut(d).texts.map((t) => t.text)).toContain('⌀10');
     expect(layOut(boxDrawing(40, 30, 10)).texts.some((t) => t.text.startsWith('⌀'))).toBe(false);
+  });
+
+  it('names holes of one size once, says where they are from the corner, and marks their tolerance', () => {
+    const d = boxDrawing(40, 30, 10), ring = (x: number, y: number, r: number) => Array.from({ length: 33 }, (_, i) => [x + r * Math.cos((i / 32) * 2 * Math.PI), y + r * Math.sin((i / 32) * 2 * Math.PI)]).flat();
+    for (const [x, y] of [[-15, -10], [15, -10], [-15, 10], [15, 10], [15, 10]] as const) d.views.top.lines.push({ hidden: false, points: ring(x, y, 2) });
+    d.views.front.lines.push({ hidden: false, points: ring(0, 5, 3) });
+    expect(roundSizes(d)).toEqual([4, 6]);
+    const tolerances = { sizes: { d4: 'H7', width: '±0.1' }, general: 'm' };
+    const words = layOut(d, { tolerances }).texts.map((t) => t.text);
+    expect(words).toEqual(expect.arrayContaining(['40 ±0.1', '4× ⌀4 H7 (+0.012/0)', '⌀6', '5', '35', '25', '20', 'Tolerances not shown: ISO 2768-m']));
+    expect(layOut(d, { places: false }).texts.map((t) => t.text)).not.toContain('35');
+    expect(toDxf(layOut(d, { tolerances }))).toContain('4x %%c4 H7 (+0.012/0)');
   });
 
   it('writes the sheet as SVG and as DXF with layers, hidden lines dashed', () => {

@@ -11,6 +11,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Whiteboard: boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id","type":"sticky",x,y,w,h,color,text}, {"type":"shape","shape":"rect|ellipse|diamond|pill|data|database|document",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?,"route":"elbow|curve"?}, {"type":"section",x,y,w,h,color,"text":<title>} (first; sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true pins; "votes":n; colours yellow orange pink green blue purple grey white.
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table, or a read-only SELECT)}]}; tiles show live data, never copy it.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video first; never change the clips. Films go to <project>/Exports/.
+- Recorder: recordings/<name>/about.json ("said": what was said); only the person records.
 - Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo first.
 - Paint pictures: canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
 When changing one, keep ids of what you leave alone; new things get new ids."#;
@@ -29,7 +30,7 @@ pub fn app_guide(name: &str) -> Option<&'static str> {
 mod tests {
     #[test]
     fn the_guide_stays_short() {
-        assert!(super::GUIDE.len() < 2950, "{}", super::GUIDE.len());
+        assert!(super::GUIDE.len() < 3030, "{}", super::GUIDE.len());
     }
 
     #[test]

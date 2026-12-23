@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { lookOfComponent } from './cad-assembly';
+import { DENSITY } from './cad-parts';
 import { FINISH_LOOKS, type Component, type Finish, type Part, type PartMesh, type Section, type Shape, type Vec3 } from './cad-format';
 import { Button, Popover, PointMenu, Select, Slider, Switch, type MenuEntry } from './ui';
 
@@ -70,9 +71,7 @@ export function CadComponents({ part, asked, chosen, selected, does, tells, menu
 }
 
 const FINISH_NAMES = Object.entries(FINISH_LOOKS).map(([value, f]) => ({ value, label: f.name }));
-/** What a cubic centimeter of each finish weighs, in grams: near enough to say what a machine weighs. */
-const DENSITY: Record<Finish, number> = { plastic: 1.05, steel: 7.85, polished: 7.85, cast: 2.7, black: 7.85, brass: 8.5, rubber: 1.2, paint: 7.2 };
-const weigh = (g: number): string => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} g`);
+export const weigh = (g: number): string => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g >= 100 ? Math.round(g) : Math.round(g * 10) / 10} g`);
 const weightOf = (part: Part, c: Component, volume: number): number => (volume / 1000) * DENSITY[c.finish ?? part.components?.find((x) => x.id === c.like)?.finish ?? 'plastic'];
 /** What the whole assembly weighs, each component in what it is made of. */
 export const assemblyWeight = (part: Part, mesh: PartMesh | null): string | null => (mesh?.components && part.components?.length ? weigh(mesh.components.reduce((n, b) => { const c = part.components!.find((x) => x.id === b.id); return n + (c ? weightOf(part, c, b.volume) : (b.volume / 1000) * DENSITY.plastic); }, 0)) : null);

@@ -641,23 +641,34 @@ impl Agent {
         Some(self.host.tool_result(core, turn_id, &call_id, result))
     }
 
-    /// Start asking many small questions at once; each answer comes as an `agent.asked` notification as it lands, and
-    /// `agent.asked_all` when every one has (or the job was stopped). Answers at once with how many run at a time.
-    fn ask_each(&mut self, p: crate::ask_each::AskEachParams) -> Result<Value, ExtensionError> {
-        p.check().map_err(ExtensionError::invalid_params)?;
+    /// Who answers a job's small questions: the quick model when there is one (and the caller wants it), with the chat
+    /// model when it cannot; the second model steps in for the chat model.
+    fn model_for_asks(&self, quick: bool) -> Result<(Arc<dyn Provider>, String, &'static str), ExtensionError> {
         let (Some(mut provider), Some(chat_model)) = (self.provider.clone(), self.model.clone()) else {
             return Err(ExtensionError::invalid_params("no model is set up"));
         };
         if let Some((second, second_model)) = self.fallback.clone() {
             provider = Arc::new(FallbackProvider::new(provider, second, second_model, Box::new(|_, _| {})));
         }
-        // The quick model answers when there is one (and the caller wants it); the chat model when it cannot.
-        let (model, kind) = match self.quick.clone().filter(|_| p.quick && !self.quick_warming.load(Ordering::SeqCst)) {
-            Some((quick, quick_model)) => {
-                provider = Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here));
-                (quick_model, "quick")
+        Ok(match self.quick.clone().filter(|_| quick && !self.quick_warming.load(Ordering::SeqCst)) {
+            Some((quick, quick_model)) => (Arc::new(FallbackProvider::quick(quick, provider, chat_model, self.quick_here)), quick_model, "quick"),
+            None => (provider, chat_model, "chat"),
+        })
+    }
+
+    /// Start asking many small questions at once; each answer comes as an `agent.asked` notification as it lands, and
+    /// `agent.asked_all` when every one has (or the job was stopped). Answers at once with how many run at a time.
+    fn ask_each(&mut self, p: crate::ask_each::AskEachParams) -> Result<Value, ExtensionError> {
+        p.check().map_err(ExtensionError::invalid_params)?;
+        let (provider, model, kind) = match &p.only {
+            Some(only) => {
+                let name = only.model.trim();
+                if name.is_empty() || name.chars().count() > MAX_MODEL_NAME_CHARS {
+                    return Err(ExtensionError::invalid_params("the model must be a name of 1 to 200 characters"));
+                }
+                (provider_for(&only.base_url, only.api_key.clone(), &self.claude).map_err(ExtensionError::invalid_params)?, name.to_owned(), if p.quick { "quick" } else { "chat" })
             }
-            None => (chat_model, "chat"),
+            None => self.model_for_asks(p.quick)?,
         };
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         {

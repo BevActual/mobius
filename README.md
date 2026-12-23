@@ -186,6 +186,7 @@ These have no picture here yet.
 | [**Cards**](docs/apps/write-and-plan.md#cards) | Flashcards that come back just before you would forget them |
 | [**Paint**](docs/apps/create.md#paint) | Painting and drawing in layers |
 | [**Page layout**](docs/apps/create.md#page-layout) | Flyers, brochures and newsletters laid out for print and PDF |
+| [**Recorder**](docs/apps/create.md#recorder) | Screen, camera and voice recordings that finish themselves, and screenshots you can mark up |
 | [**Motion**](docs/apps/create.md#motion) | Titles and short animations on a keyframe timeline |
 | [**CAD**](docs/apps/create.md#cad) | 3D parts for printing and making |
 | [**3D**](docs/apps/create.md#3d) | 3D scenes with materials, lights and cameras |

@@ -1,5 +1,5 @@
 import { readPictureLook } from './doc-picture';
-import { fileAddress, isPageFile } from './note-files';
+import { fileAddress, isFilmFile, isPageFile } from './note-files';
 import { croppedPicture } from './picture-crop';
 
 const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -7,7 +7,7 @@ const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /** The look an exported page takes: plain, readable, light and dark. */
 const EXPORT_CSS = `body{margin:0;background:#fff;color:#1d1d1f;font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable","Segoe UI",system-ui,sans-serif}
 main{max-width:720px;margin:48px auto;padding:0 24px}h1{font-size:30px;line-height:1.15;letter-spacing:-.02em}h2{font-size:21px}h3{font-size:17px}
-img{max-width:100%;border-radius:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d2d2d7;padding:6px 8px;text-align:left}
+img,video{max-width:100%;border-radius:10px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d2d2d7;padding:6px 8px;text-align:left}
 blockquote{margin:0;padding-left:14px;border-left:3px solid #c7c7cc;color:#6e6e73}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em}
 ul[data-type=taskList]{list-style:none;padding-left:2px}ul[data-type=taskList] li{display:flex;gap:8px}ul[data-type=taskList] li p{margin:0}
 @media (prefers-color-scheme:dark){body{background:#1c1c1e;color:#f5f5f7}th,td{border-color:#3a3a3c}}`;
@@ -27,6 +27,13 @@ export async function pageAsHtml(title: string, bodyHtml: string, page: string, 
     const src = img.getAttribute('src') ?? '';
     const url = await fileAddress(page, src, kind);
     if (!url) { img.remove(); continue; }
+    if (isFilmFile(src)) {
+      const film = doc.createElement('video');
+      film.setAttribute('controls', '');
+      film.setAttribute('src', url.replace(/^data:[^;]*/, /\.mp4$/i.test(src) ? 'data:video/mp4' : 'data:video/webm'));
+      img.replaceWith(film);
+      continue;
+    }
     // A document's picture goes as it shows: only the part kept of it, at its width and place.
     const look = readPictureLook(img.dataset.look);
     img.removeAttribute('data-look');

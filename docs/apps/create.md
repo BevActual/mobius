@@ -589,6 +589,43 @@ Cut footage into a short film.
 **Kept in:** `workspace/video/<project>/`, the cut as `cut.json` and exported films in `Exports/`. Your clips are never
 changed.
 
+## Recorder
+
+Record your screen, your camera or your voice, take screenshots, and have them ready to share.
+
+![The Recorder app in Mobius](../readme/apps/recorder.png)
+
+- **Record** asks what to record: a whole screen, one window, a part of the screen, the camera, or only your voice. Your
+  camera, your microphone and the sound of any program on the computer can go with the screen, and it can wait three
+  seconds first. Mobius steps out of the picture, and a small bar over your other programs shows how long it has run, with
+  Pause, Discard and Stop.
+- **The finished film** is there when you stop, with a few switches beside it: zoom in where you clicked, captions, cut
+  the pauses, your camera in a round corner, and a background behind the screen. Change any of them at any time; the
+  recording itself stays as it was made.
+- **Screenshots** of a screen, a window or a part, with "The same part again" for a series. Mark one up with arrows, boxes,
+  freehand lines, a highlighter, text and numbered steps, put a spotlight on what matters, hide what nobody should see,
+  crop it, and put a background behind it. Ctrl+C copies the marked-up picture.
+- **Use it in** sends it on: a film opens in Video as a project you can cut further, or goes into a new slide, note or
+  email draft; a screenshot can also open in Paint. A slide, a note and an email take up to 20 MB. Nothing is sent
+  for you.
+- **The library** keeps everything by day, by kind and in collections of your own. Search finds a recording by its name and
+  by what was said in it.
+- **Words** of a voice recording are written down when you ask, by the listener chosen in Settings, Voice.
+
+Only you can start a recording. Mobius's agent has no tool for it, and Mobius may look at a screen only for the moment after
+you press Record or Screenshot. While a screen is recorded, Mobius notes where the mouse is pressed, for the zooms, in that
+recording's own files and nowhere else. It never notes keys.
+
+What you hide in a screenshot is gone from the picture you copy, save or send on. The picture as it was taken stays in the
+recording's folder as `Screenshot.png`, so you can change your mind: delete the screenshot if that should not be kept.
+
+**Kept in:** `workspace/recordings/<name>/`, on this computer: `Screen.webm`, `Camera.webm`, `Voice.webm` or
+`Screenshot.png`, what was chosen in `about.json`, the marked-up picture as `Marked up.png`, and saved films in `Exports/`.
+
+**Good to know:** recording a screen needs Windows for now; the camera and the voice work elsewhere too. Films are saved
+as MP4 where the window can make it, otherwise as WebM. Mobius's own window can't be recorded by itself; record the whole
+screen instead.
+
 ## Code
 
 A code editor for projects in your workspace.
@@ -992,6 +1029,19 @@ format is described in `apps/desktop/src/motion-format.ts`.
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
   FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
+  Holes of one size are marked once, with how many there are, and **Hole places** gives the middle of each from the
+  part's corner. Under **Tolerances**, beside the sheet, say how exact a size must be: a fit such as H7 (Mobius works out
+  its limits), ±0.1, or +0.2/-0. Choose one for everything not marked, and how smooth the faces are.
+- **Toolpaths** (in Drawing) works out how to mill the part out of a block on a three-axis machine, from above. Say what
+  the block is made of, which machine it is and which cutters you have; Mobius clears the pockets and steps, drills the
+  round holes, cuts the part out and leaves small tabs to hold it. **Play** shows it being cut. **Save G-code** keeps the
+  files for the machine with the part's files: one for each tool on a hobby machine (GRBL), or one with tool changes for
+  LinuxCNC, Mach3, Fanuc and Haas. It says what a cutter is too wide for and what can't be reached from above. The speeds
+  are careful starting values: check them against your cutter's own, and run the job in the air first.
+- **Parts list** (in Drawing), for a machine: each different component once, with how many there are, its material, size
+  and weight. Components with the same name, finish and volume are counted together, and so are duplicates. Click a name to choose it
+  in the view. **Open in Sheets** makes a workbook of it with columns for prices: weights, costs and totals are sums, so
+  they follow what you type.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
@@ -1005,14 +1055,26 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
-- **Bring in** (in Add, or under the part's name) an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
+- **Stress check** (in Check) says whether a part holds what it has to carry. Choose what it is made of, click the faces
+  it is held at, then the faces that are pushed or pulled, with how hard (in newtons, with the weight that is) and which way.
+  **Check it** takes a few seconds and colors the part by how stressed it is, with the highest stress, how many times the
+  load it would take to bend it for good, and how far it moves, drawn larger so it can be seen. In a machine it checks one
+  component at a time. The set-up is kept with the part; Mobius reads the answer too when it checks a part. It is an
+  estimate for a steady load on one solid, by finite elements on up to 60,000 small bricks: it leaves out knocks,
+  wear, screws and joints, and doesn't stand in for an engineer's check where someone could get hurt.
+- **Bring in a STEP file** (in Add, or under the part's name) from a supplier or another CAD program (SolidWorks, Fusion,
+  Inventor, FreeCAD): one solid comes in as a shape; a machine comes in as its components, with the names and places
+  the file gives them, up to 200. They start as steel; choose each one's finish. Their curves stay true, so they go into
+  drawings and out as STEP again exactly. A file over two meters across, or with more solids, comes in as one shape.
+- **Bring in** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
 - **Save a picture** (in Drawing) keeps the part as it is seen, 3840 pixels wide and without the floor, as a PNG with the part's files, to put in Docs or
   Slides.
 - **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
-  and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
+  and roundings are true curves rather than flat sides; a machine's components stay solids of their own with their
+  names. A brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 

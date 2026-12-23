@@ -35,18 +35,11 @@ const Tile = ({ id, children }: { id: string; children?: ReactNode }) => (
 /** What the hub offers to start before more is asked for. */
 const FEATURED = ['conversation', 'note', 'task', 'tab', 'doc', 'message', 'research', 'event'];
 
-/** The hub's groups of apps. A group of one (Agent, Review) joins the group beside it rather than sitting alone. */
+/** The hub's groups of apps. Agent, alone in its own, leads the first of them. */
 export function hubGroups(): Array<{ group: string; members: AppInfo[] }> {
   const groups = APP_GROUPS.map((group) => ({ group: group as string, members: APPS.filter((a) => a.group === group && !a.own && isListed(a) && isInstalled(a.id)) })).filter((g) => g.members.length > 0);
-  const out: Array<{ group: string; members: AppInfo[] }> = [];
-  let carry: AppInfo[] = [];
-  for (const g of groups) {
-    if (g.members.length === 1 && groups.length > 1) { carry.push(...g.members); continue; }
-    out.push({ group: g.group, members: [...carry, ...g.members] });
-    carry = [];
-  }
-  if (carry.length > 0) { const last = out.at(-1); if (last) last.members.push(...carry); else out.push({ group: 'Apps', members: carry }); }
-  return out;
+  const [first, second, ...rest] = groups;
+  return first?.group === 'Assistant' && second ? [{ group: second.group, members: [...first.members, ...second.members] }, ...rest] : groups;
 }
 
 export function AppHub({ open, onClose, current, onOpenApp, actions, status, onConnect, own = [] }: Props) {

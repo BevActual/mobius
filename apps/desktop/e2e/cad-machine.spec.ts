@@ -7,6 +7,7 @@ import { startModel, type ModelFixture } from './model-fixture';
 
 /** A part of several components: listed, chosen, cut away, taken apart and run (docs/apps/create.md, CAD). */
 type Component = { id: string; name: string; finish?: string; like?: string; at?: number[] };
+const shot = async (name: string) => { if (process.env.MOBIUS_SHOTS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SHOTS, name) }); };
 type Part = { version: 1; shapes: { id: string; kind: string; in?: string; teeth?: number }[]; components?: Component[]; section?: Record<string, number> };
 
 let fixture: Fixture;
@@ -102,4 +103,102 @@ test('a part of one piece becomes a machine when it is given a component, and a 
   await list().getByRole('button', { name: 'Component', exact: true }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Delete' }).click();
   await expect.poll(() => [saved().components?.length, saved().components?.[1]?.like, saved().shapes[1]?.in]).toEqual([2, undefined, 'c3']);
+});
+
+const PINS = {
+  version: 1,
+  components: [{ id: 'c1', name: 'Plate', finish: 'cast' }, { id: 'c2', name: 'Pin', finish: 'steel' }, { id: 'c3', name: 'Pin 2', finish: 'steel' }],
+  shapes: [
+    { id: 's1', name: 'Slab', kind: 'box', size: [40, 40, 5], in: 'c1' }, { id: 's2', name: 'Rod', kind: 'cylinder', r: 3, h: 20, at: [10, 0, 5], in: 'c2' },
+    { id: 's3', name: 'Rod', kind: 'cylinder', r: 3, h: 20, at: [-10, 0, 5], in: 'c3' },
+  ],
+};
+
+test('a machine’s parts list counts the same thing once and opens in Sheets with its weights as sums', async () => {
+  await start({ ...PINS, section: { x: 0 } });
+  await shell().getByRole('radio', { name: 'Drawing' }).click();
+  await shell().getByRole('button', { name: 'Parts list' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Parts list' });
+  // Whole, though the view has it cut away: 8 cm³ of aluminum, two pins of 0.565 cm³ of steel.
+  await expect(dialog.getByRole('row', { name: /^Plate 1 Aluminum, cast 40 × 40 × 5 21.6 g 21.6 g$/ })).toBeVisible();
+  await expect(dialog.getByRole('row', { name: /^Pin 2 Steel 6 × 6 × 20 4.4 g 8.8 g$/ })).toBeVisible();
+  await expect(dialog.getByRole('row', { name: /^2 kinds of part 3 / })).toBeVisible();
+  await shot('cad-parts-list.png');
+  await dialog.getByRole('button', { name: 'Open in Sheets' }).click();
+  await expect(shell().getByRole('gridcell', { name: 'D2', exact: true })).toHaveText('Aluminum, cast');
+  const book = path.join(userData, 'workspace', 'sheets', 'Drive parts');
+  await expect.poll(() => fs.readFileSync(path.join(book, fs.readdirSync(book).find((f) => f.endsWith('.csv'))!), 'utf8')).toContain('=C3*H3');
+  await shot('cad-parts-sheet.png');
+});
+
+test('a STEP file comes in as named components where it has them, or says it needs the exact kernel', async () => {
+  await start(PINS);
+  const files = path.join(path.dirname(file()), 'Drive files');
+  const picker = view().getByLabel('STEP, STL, 3MF or DXF file to bring in');
+  // CAD's exact kernel is its own library: a run that has it names it (MOBIUS_OCCT).
+  if (!process.env.MOBIUS_OCCT) {
+    const scratch = path.join(userData, 'Supplier.step');
+    fs.writeFileSync(scratch, 'ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n');
+    await picker.setInputFiles(scratch);
+    await expect(shell().getByRole('status').filter({ hasText: 'Supplier.step: This needs CAD’s exact kernel' })).toBeVisible();
+    expect(saved().shapes).toHaveLength(3);
+    return;
+  }
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('menuitem', { name: /^STEP/ }).click();
+  await expect.poll(() => fs.existsSync(path.join(files, 'Drive.step'))).toBe(true);
+  const scratch = path.join(userData, 'Supplier.step');
+  fs.copyFileSync(path.join(files, 'Drive.step'), scratch);
+  await picker.setInputFiles(scratch);
+  await expect(shell().getByRole('status').filter({ hasText: 'Brought in 3 components from Supplier.step.' })).toBeVisible();
+  await expect.poll(() => saved().components?.slice(3).map((c) => [c.name, c.finish])).toEqual([['Plate', 'steel'], ['Pin', 'steel'], ['Pin 2', 'steel']]);
+  // Standing on the machine that was there, each solid where the file has it.
+  expect(saved().shapes.slice(3)).toMatchObject([{ kind: 'step', solid: 0, at: [0, 0, 25] }, { kind: 'step', solid: 1, at: [10, 0, 30] }, { kind: 'step', solid: 2, at: [-10, 0, 30] }]);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 50 mm');
+  await shot('cad-step-in.png');
+});
+
+test('a bracket of a machine is held, pushed and checked, and the set-up is kept in its file', async () => {
+  await start({
+    version: 1,
+    components: [{ id: 'c1', name: 'Bracket', finish: 'cast' }, { id: 'c2', name: 'Bolt', finish: 'steel' }],
+    shapes: [
+      { id: 's1', name: 'Back', kind: 'box', size: [40, 6, 50], at: [0, 0, 0], in: 'c1' }, { id: 's2', name: 'Shelf', kind: 'box', size: [40, 46, 6], at: [0, -20, 44], in: 'c1' },
+      { id: 's3', name: 'Rod', kind: 'cylinder', r: 3, h: 20, at: [0, 0, 60], in: 'c2' },
+    ],
+  });
+  await shell().getByRole('radio', { name: 'Check' }).click();
+  await shell().getByRole('button', { name: 'Stress check' }).click();
+  await expect(inspector().getByRole('combobox', { name: 'Material' })).toHaveText(/Aluminum, cast/);
+  await expect(inspector().getByRole('button', { name: 'Check it' })).toBeDisabled();
+  // The bracket alone, without the bolt over it.
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 46 × 50 mm');
+  // Held at its foot, seen in the middle from the front low down; pushed down on the shelf, in the middle from above.
+  const box = (await view().getByRole('application', { name: '3D view' }).boundingBox())!;
+  const click = async (down: number) => { await shell().mouse.click(box.x + box.width / 2, box.y + box.height * down); };
+  await view().getByRole('button', { name: 'Front', exact: true }).click();
+  await click(0.65);
+  await expect(inspector().getByRole('group', { name: 'Held at' }).getByText('Face 1')).toBeVisible();
+  await inspector().getByRole('group', { name: 'Pushed at' }).getByRole('button', { name: 'Choose faces' }).click();
+  await view().getByRole('button', { name: 'Top', exact: true }).click();
+  await click(0.6);
+  const load = inspector().getByRole('group', { name: 'Pushed face 1' });
+  await expect(load.getByRole('combobox', { name: 'Direction' })).toHaveText(/Into the face/);
+  await load.getByLabel('Newtons on face 1').fill('400');
+  await expect.poll(() => (saved() as Part & { stress?: { of: string; held: { way: number[] }[]; loads: { force: number[] }[] } }).stress).toMatchObject({ of: 'c1', held: [{ way: [0, -1, 0] }], loads: [{ force: [0, 0, -400] }] });
+  await view().getByRole('button', { name: '3D', exact: true }).click();
+  await shot('cad-stress-set.png');
+  await inspector().getByRole('button', { name: 'Check it' }).click();
+  const says = inspector().getByRole('status', { name: 'Result' });
+  await expect(says).toContainText('It holds', { timeout: 60_000 });
+  await expect(says.getByText(/of 165 MPa$/)).toBeVisible();
+  await expect(says.getByRole('switch', { name: /times larger$/ })).toBeChecked();
+  await shot('cad-stress.png');
+  // Pushed much harder it does not; another face chosen or a number changed asks for the check again.
+  await load.getByLabel('Newtons on face 1').fill('40000');
+  await expect(says).toHaveCount(0);
+  await inspector().getByRole('button', { name: 'Check it' }).click();
+  await expect(says).toContainText('It would bend for good', { timeout: 60_000 });
+  await inspector().getByRole('button', { name: 'Close' }).click();
+  await expect(works()).toBeVisible();
 });

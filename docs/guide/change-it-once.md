@@ -38,7 +38,7 @@ The offer comes from what you change in **Docs**, **Notes** and **Slides**.
 
 | Setting | What it does |
 | --- | --- |
-| **What Mobius can do › Schedules › Change it once** | Turn it off and Mobius stops looking for the other places. |
+| **What Mobius can do › Foresight › Change it once** | Turn it off and Mobius stops looking for the other places. |
 
 ## Related
 
