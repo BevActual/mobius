@@ -6,6 +6,7 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **Paste a picture** (Ctrl+V) and it goes on the slide. Something cut out of a photo stands whole on it.
 - **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
@@ -190,6 +191,10 @@ Your pictures, with edits you can always take back.
 
 ![The Photo app in Mobius](../readme/apps/photo.png)
 
+- **Lift the subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
+  Let go to **Copy subject** (then paste it in a slide, a board or a document), **Save as a picture** with nothing behind
+  it, or **Open in Canvas**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
+  computer, in about a second; nothing is sent anywhere, and the photo itself stays as it is.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has

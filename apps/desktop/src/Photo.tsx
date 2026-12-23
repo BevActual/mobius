@@ -3,6 +3,7 @@ import { RowMark } from './RowMark';
 import { ContextMenu } from './ContextMenu';
 import { FromMobius } from './FromMobius';
 import { EmptyState } from './EmptyState';
+import { usePhotoLift } from './PhotoLift';
 import { SideNew } from './SideNew';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -18,7 +19,7 @@ import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { useTurnFileChanged } from './liveMarks';
 import { onCommand } from './commands';
-import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, BeforeAfter, Button, Checkbox, Dialog, HoldButton, Menu, PanelLayout, Popover, PopoverTitle, TextField, PanelTab, PointMenu, Select, SidebarSearch, SidebarSection, Slider as UiSlider, ToolbarControls, ToolbarItem, useHold, useOneBar, useShowPanelTab, useToolbarTabs, OverMenu, type MenuEntry, type PanelSpec } from './ui';
 
 import { ExportDialog, ExportFields } from './PhotoExport';
 import { PhotoEditBar, PhotoLibraryBar, PhotoOver } from './PhotoBar';
@@ -1376,7 +1377,7 @@ const TAB_LABELS: Record<Tab, string> = { adjust: 'Adjustments', filters: 'Filte
 
 /** The open photo: the album's grid, or one photo with Adjust, Filters and Crop beside it, and Mobius's change to keep. */
 /** `working`: Mobius's turn is still running, so its change shows as it lands and Keep and Discard wait for the end. */
-export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
+export function PhotoEditor({ photos, review, working = false, changed, listPanels = [], onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working?: boolean; /** Edit in Paint: the photo as it shows (edits and all), full size, for a new Paint picture. */ onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void; /** Photos Mobius edited, waiting for Keep. */ changed?: ReadonlySet<string>; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     const files = [...e.dataTransfer.files].filter(photoFile);
@@ -1421,7 +1422,7 @@ function Filmstrip({ photos, changed }: { photos: PhotosState; changed?: Readonl
   );
 }
 
-function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void; onEditInPaint?: (pixels: HTMLCanvasElement, source: string, name: string) => Promise<unknown> | void }) {
+function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos: PhotosState; review?: { conversation: string } | null; working: boolean; onDrop: (e: DragEvent) => void; onEditInPaint?: (pixels: HTMLCanvasElement, source: string | undefined, name: string) => Promise<unknown> | void }) {
   const shown = useRef<HTMLCanvasElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -1980,6 +1981,18 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
     setBusy('');
   };
 
+  const drawNow = useRef<(max: number) => Promise<HTMLCanvasElement | null>>(async () => null);
+  drawNow.current = async (max) => (img ? render(img, max, edits, false, await placedFor(edits, albumName, photos.read)) : null);
+  const stampNow = useRef<() => string>(() => '');
+  stampNow.current = () => JSON.stringify([open?.path, img?.src.length, edits]);
+  const lift = usePhotoLift({
+    photo: open?.path ?? null, stamp: useCallback(() => stampNow.current(), []), off: !img || before || cropping || retouching || filling || painting || picking || comparing,
+    draw: useCallback((max: number) => drawNow.current(max), []), find: photos.findSubject, say: setBusy,
+    onSave: async (png) => { const where = await photos.exportPicture(png, undefined, 'png'); if (where) setBusy(`Saved as ${where.split('/').pop()}`); },
+    onCanvas: onEditInPaint && open ? async (pixels) => { await onEditInPaint(pixels, undefined, `${photoName(open.path)} subject`); } : undefined,
+  });
+  const [photoMenu, setPhotoMenu] = useState<{ x: number; y: number } | null>(null);
+
   // Stepping through the album, and back to its grid with the thumbnail brought up to date.
   const order = photos.photosIn(photos.album).map((p) => p.path);
   const backTo = albumTitle(photos.album);
@@ -2097,7 +2110,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const filter = filterOf(edits);
   const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
-  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Canvas', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Lift the subject', disabled: !img || cropping, run: lift.start }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Canvas', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
@@ -2167,8 +2180,12 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
             {!one && <button type="button" className="photo-keywords-open" aria-pressed={comparing} aria-label="Compare before and after" title="Compare before and after (Y)" onClick={() => setComparing((c) => !c)}><Icon d="M10 3.5v13M4.5 5.5h11v9h-11z" /><span>Compare</span></button>}
             <span>{busy || (photos.saved ? (unedited(edits) ? 'No edits' : `${editCount(edits) === 1 ? '1 edit' : `${editCount(edits)} edits`} · Original kept`) : 'Saving…')}</span>
           </p>
-          <div className="photo-frame" ref={frame} onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
+          <div className="photo-frame" ref={(el) => { frame.current = el; lift.frame.current = el; }} {...lift.press}
+            onContextMenu={(e) => { if (cropping || retouching || filling || painting) return; e.preventDefault(); setPhotoMenu({ x: e.clientX, y: e.clientY }); }}
+            onDoubleClick={() => { if (!cropping && !retouching && !filling) setZoomed((z) => !z); }}>
             <BeforeAfter showing={before}><canvas ref={shown} className="photo-canvas" role="img" aria-label={before ? 'The photo before edits' : 'The photo with edits'} /></BeforeAfter>
+            {lift.view}
+            {photoMenu && <PointMenu x={photoMenu.x} y={photoMenu.y} label={photoName(open.path)} entries={photoOut} onClose={() => setPhotoMenu(null)} />}
             {sel && area && area.kind !== 'all' && area.kind !== 'brush' && !isFound(area.kind) && !before && !cropping && (
               <div
                 className="photo-area"
