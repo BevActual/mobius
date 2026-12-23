@@ -51,7 +51,7 @@ export function BrushPicker({ brush, color = '#1f2430', onChange }: { brush: Bru
     <Popover
       label="Brush"
       className="paint-brush-pop"
-      trigger={<button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title="Brush">{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
+      trigger={<button type="button" className="paint-brush-trigger" aria-label={`Brush: ${preset.name}`} title={`Brush: ${preset.name}`}><StrokePreview settings={brush} color={color} />{preset.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>}
     >
       <PopoverTitle>Brushes</PopoverTitle>
       <div className="paint-brush-list" role="radiogroup" aria-label="Brushes">

@@ -76,9 +76,9 @@
 /* The stage is a neutral grey with no tint, as a darkroom wall is: colour and brightness are judged against it, not
    against the theme's paper (docs/design/layout-families.md, studio). The step buttons keep room at the sides. */
 .photo-page { --photo-stage: #d4d4d4; }
-@media (prefers-color-scheme: dark) { .photo-page { --photo-stage: #262626; } }
-:root[data-theme="mid"] .photo-page { --photo-stage: #b4b4b4; }
-:root[data-theme="cool"] .photo-page { --photo-stage: #262626; }
+@media (prefers-color-scheme: dark) { .photo-page { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; } }
+:root[data-theme="mid"] .photo-page { --photo-stage: #b4b4b4; --hist-r: #f3a9a2; --hist-g: #a8dba4; --hist-b: #a3bff2; --hist-mix: multiply; }
+:root[data-theme="cool"] .photo-page { --photo-stage: #262626; --hist-r: #7d2f2b; --hist-g: #2d6b2f; --hist-b: #2b4c91; --hist-mix: screen; }
 .photo-page .photo-stage[data-zoomed] { overflow: auto; align-items: flex-start; justify-content: flex-start; }
 .photo-page .photo-stage[data-zoomed] .photo-frame { max-width: none; max-height: none; margin: auto; }
 .photo-page .photo-stage[data-zoomed] .photo-canvas { max-width: none; max-height: none; cursor: zoom-out; }
@@ -171,8 +171,13 @@
 .photo-page .photo-clip-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .photo-page .photo-eyedropper { align-self: flex-start; }
 .photo-page .photo-eyedropper svg { width: 14px; height: 14px; }
-.photo-page .photo-histogram { flex: none; height: 64px; display: flex; align-items: flex-end; gap: 1px; padding: var(--sp-2); border-radius: var(--radius-control); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
-.photo-page .photo-histogram span { flex: 1; min-height: 1px; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+.photo-page .photo-histogram { flex: none; height: 72px; overflow: hidden; border-radius: var(--radius-control); background: color-mix(in srgb, var(--ink) 5%, var(--paper)); isolation: isolate; }
+.photo-page .photo-histogram svg { display: block; width: 100%; height: 100%; }
+/* Where the three colors meet they make grey, as light does. */
+.photo-page .photo-histogram path { stroke: none; mix-blend-mode: var(--hist-mix, multiply); }
+.photo-page .photo-histogram [data-channel="red"] { fill: var(--hist-r, #f3a9a2); }
+.photo-page .photo-histogram [data-channel="green"] { fill: var(--hist-g, #a8dba4); }
+.photo-page .photo-histogram [data-channel="blue"] { fill: var(--hist-b, #a3bff2); }
 /* Mobius's change, once, at the top: dashed Mobius until it is kept or discarded. */
 .photo-page .photo-proposal { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--radius-panel); border: 1.5px dashed var(--mobius); background: var(--mobius-wash); font-size: var(--fs-md); }
 .photo-page .photo-proposal p { margin: 0; }
@@ -186,7 +191,7 @@
 .photo-page .photo-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); outline: none; border-radius: var(--radius-control); }
 .photo-page .photo-layers:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .photo-page .photo-layer { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-h); padding: 0 var(--sp-3) 0 var(--sp-2); border-radius: var(--radius-control); background: var(--paper); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); cursor: default; }
-.photo-page .photo-layer[aria-selected="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.photo-page .photo-layer[aria-selected="true"] { background: var(--sel); box-shadow: none; }
 .photo-page .photo-layer[aria-selected="true"] .photo-layer-name { font-weight: var(--fw-medium); }
 .photo-page .photo-layer[data-proposed] { box-shadow: none; outline: 1.5px dashed var(--mobius); outline-offset: -1.5px; }
 .photo-page .photo-layer[data-proposed] .photo-layer-area { color: var(--mobius); }
@@ -263,6 +268,8 @@
 .photo-page .photo-filter-own:hover .photo-filter-remove, .photo-page .photo-filter-remove:focus-visible { opacity: 1; }
 
 /* Sidebar: albums with their counts, grey and tabular at the trailing edge. */
+.photo-album-cover { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-small); object-fit: cover; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--muted); }
+.photo-album-cover svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .photo-side .photo-album-count { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .photo-side .photo-album-row[data-renaming] { cursor: default; }
 .photo-side li[data-drop] .photo-album-row { background: var(--sel); box-shadow: inset 0 0 0 2px var(--ink); }

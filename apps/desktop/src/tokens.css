@@ -263,9 +263,13 @@
   --check-size: 18px;
   --switch-w: 32px;
   --switch-h: 18px;
-  --track-h: 6px;
-  --tick-w: 4px;
-  --tick-h: 16px;
+  --track-h: 4px;
+  /* A slider's knob: white in every theme, with a soft edge that lifts it off the track. */
+  --knob: #fff;
+  --knob-edge: rgba(0, 0, 0, 0.26);
+  --knob-shade: rgba(0, 0, 0, 0.09);
+  --knob-r: 8px;
+  --knob-r-thin: 5px;
   --hit-min: 24px;
   --focus-w: 2px;
   --avatar-size: 24px;
