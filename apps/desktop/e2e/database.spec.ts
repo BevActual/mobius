@@ -296,7 +296,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
 
   // Views: a Table tile shows a table's rows and how many, live, and opens the table.
   await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'New dashboard' }).first().click();
-  await shell.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Add tile' }).click();
+  await shell.getByRole('button', { name: 'Add tile', exact: true }).click();
   await shell.getByRole('menuitem', { name: 'Table' }).click();
   const tile = shell.getByRole('listitem', { name: /^Trips: 1 row$/ });
   await expect(tile).toContainText('Lisbon');
