@@ -594,8 +594,8 @@ test('an invitation in the Inbox opens in Calendar, where Going? answers it, as 
     const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
     // Answer opens the event itself in Calendar.
     await inbox.getByRole('button', { name: 'Lunch with Rui: Invitation from Rui Almeida' }).click();
-    const editor = shell().getByRole('dialog', { name: 'Edit event' });
-    await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch with Rui');
+    const editor = shell().getByRole('dialog', { name: 'Event', exact: true });
+    await expect(editor.getByRole('heading', { name: 'Lunch with Rui' })).toBeVisible();
     const going = editor.getByRole('group', { name: 'Going?' });
     await going.getByRole('button', { name: 'Yes' }).click();
     await expect(going.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true');

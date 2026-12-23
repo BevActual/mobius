@@ -44,6 +44,11 @@ async function pickDay(sheet: Locator, label: string, iso: string): Promise<void
   await expect(typed).toHaveCount(0);
 }
 /** The event sheet's shared pop-ups (Repeat, Calendar): open one and pick a choice by its words. */
+/** An event opens to be read; Edit opens its fields. */
+async function edit(): Promise<void> {
+  await shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('button', { name: 'Edit', exact: true }).click();
+}
+
 async function choose(sheet: Locator, label: string, choice: string): Promise<void> {
   await sheet.getByRole('combobox', { name: label, exact: true }).click();
   await shell().getByRole('option', { name: choice, exact: true }).click();
@@ -105,6 +110,7 @@ test('a calendar file from another app shows in the week, and events are added, 
 
   // Changing the title of a repeating event keeps its times, and what Mobius does not use stays in the file.
   await page().getByRole('button', { name: /^Standup/ }).first().click();
+  await edit();
   const change = shell().getByRole('dialog', { name: 'Edit event' });
   await change.getByRole('textbox', { name: 'Title' }).fill('Team standup');
   // The popover has no Save: Enter keeps the change.
@@ -121,7 +127,7 @@ test('a calendar file from another app shows in the week, and events are added, 
   expect(work).toContain(`DTSTART:${ics(today())}T090000`);
 
   await plants.click();
-  await shell().getByRole('dialog', { name: 'Edit event' }).getByRole('button', { name: 'Delete event' }).click();
+  await shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('button', { name: 'Delete event' }).click();
   await expect(plants).toHaveCount(0);
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).not.toContain('Water the plants');
 
@@ -183,6 +189,7 @@ test('an event typed in words is set to repeat, then dragged an hour later, and 
   await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toContain(`DTSTART:${ics(tomorrow)}T100000`);
 
   await walk(span('10:00', '10:30')).click();
+  await edit();
   const editor = shell().getByRole('dialog', { name: 'Edit event' });
   await choose(editor, 'Repeat', 'Every day');
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
@@ -211,7 +218,7 @@ test('an event typed in words is set to repeat, then dragged an hour later, and 
 
   // That day's one deleted on its own (This event, the first answer): the series skips it and goes on the day after.
   await walk(span('11:00', '11:30')).click();
-  await shell().getByRole('dialog', { name: 'Edit event' }).getByRole('button', { name: 'Delete event' }).click();
+  await shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('button', { name: 'Delete event' }).click();
   const gone = shell().getByRole('dialog', { name: 'Delete repeating event' });
   await gone.getByRole('button', { name: 'Delete' }).click();
   await expect(walk(span('11:00', '11:30'))).toHaveCount(0);
@@ -312,7 +319,7 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
   const view = shell().getByRole('dialog', { name: 'Event' });
   await expect(view.getByText('a subscribed calendar')).toBeVisible();
   await expect(view.getByRole('button', { name: 'Delete' })).toHaveCount(0);
-  await expect(view.getByRole('textbox', { name: 'Title' })).toBeDisabled();
+  await expect(view.getByRole('button', { name: 'Edit' })).toHaveCount(0);
   await shell().keyboard.press('Escape');
   await expect(view).toHaveCount(0);
 
@@ -381,6 +388,7 @@ test('an event opens in a popover beside it, and the event picked out is duplica
 
   // A popover, not a sheet over a dimmed window; a press elsewhere keeps what was typed.
   await review().click();
+  await edit();
   const pop = shell().getByRole('dialog', { name: 'Edit event' });
   await expect(pop).toHaveAttribute('data-pop', 'true');
   await expect(shell().locator('.cal-editor-backdrop')).toHaveCount(0);
@@ -394,6 +402,9 @@ test('an event opens in a popover beside it, and the event picked out is duplica
   // More options moves the edit to the Event panel on the right, keeping what was typed. There it keeps each change as
   // it is made, with no Save: it says Saved, and Done closes it.
   await review('Budget review Q4').click();
+  // It opens to be read, its parts pressed to change them.
+  await expect(shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('heading', { name: 'Budget review Q4' })).toBeVisible();
+  await edit();
   await shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Notes' }).fill('Bring last year’s numbers.');
   await shell().getByRole('dialog', { name: 'Edit event' }).getByRole('button', { name: 'More options' }).click();
   const docked = shell().getByRole('complementary', { name: 'Inspector' }).getByRole('form', { name: 'Edit event' });
@@ -446,6 +457,7 @@ test('an event says who is invited and how they answered, and Invite adds someon
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
+  await edit();
   const change = shell().getByRole('dialog', { name: 'Edit event' });
   await expect(change.getByRole('list', { name: 'Answers' })).toHaveText(/Ana Silva · going.*rui@example\.com · not going/);
   const invite = change.getByRole('combobox', { name: 'Invite' });
@@ -468,7 +480,7 @@ test('someone invited opens in the Person panel, with their coming meetings', as
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
-  await shell().getByRole('dialog', { name: 'Edit event' }).getByRole('list', { name: 'Answers' }).getByRole('button', { name: 'Ana Silva' }).click();
+  await shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('list', { name: 'Answers' }).getByRole('button', { name: 'Ana Silva' }).click();
   const card = shell().getByLabel('Contact', { exact: true });
   await expect(card).toContainText('Ana Silva');
   await expect(card.getByRole('region', { name: 'Meetings with Ana Silva' })).toContainText('Budget review');
@@ -514,6 +526,7 @@ test('an event’s alert is kept as a VALARM, changed in its details, and when i
   // Its details show the alert, and a new one is kept in the file in its place.
   await tools().getByRole('radio', { name: 'Day' }).click();
   await page().getByRole('button', { name: /^Budget review/ }).click();
+  await edit();
   const pop = shell().getByRole('dialog', { name: 'Edit event' });
   await expect(pop.getByRole('combobox', { name: 'Alert', exact: true })).toHaveText(/10 minutes before/);
   await choose(pop, 'Alert', '1 hour before');
@@ -523,6 +536,7 @@ test('an event’s alert is kept as a VALARM, changed in its details, and when i
   expect(fs.readFileSync(file('Work'), 'utf8')).not.toContain('TRIGGER:-PT10M');
   // None takes it off.
   await page().getByRole('button', { name: /^Budget review/ }).click();
+  await edit();
   await choose(pop, 'Alert', 'None');
   await pop.getByRole('textbox', { name: 'Title' }).press('Enter');
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).not.toContain('VALARM');
@@ -583,7 +597,7 @@ test('today beside the work is a piece in other apps: its events, the next day, 
   // A row opens the event in Calendar.
   await budget.click();
   await expect(page()).toBeVisible();
-  await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Budget review');
+  await expect(shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('heading', { name: 'Budget review' })).toBeVisible();
   await shell().keyboard.press('Escape');
   // The menu item puts it away again.
   await runTool(shell(), 'Today beside the work');
@@ -610,7 +624,7 @@ test('a picked event brings its tools to the bar, and Duplicate copies it', asyn
   // A click opens the event; once it is closed, the event stays picked and its actions are in the bar.
   await page().getByRole('button', { name: /^Budget review/ }).first().click();
   await shell().keyboard.press('Escape');
-  await expect(shell().getByRole('dialog', { name: 'Edit event' })).toHaveCount(0);
+  await expect(shell().getByRole('dialog', { name: 'Event', exact: true })).toHaveCount(0);
   await expect.poll(inBar).toEqual(['Add an event', 'Edit', 'Duplicate', 'Move to a calendar', 'Record meeting', 'Delete the event']);
   await expect(tools().getByRole('button', { name: 'Today', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) {
@@ -638,6 +652,7 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   const standup = page().getByRole('button', { name: /^Standup, / }).first();
   await expect(standup).toBeVisible();
   await standup.click();
+  await edit();
   const editor = shell().getByRole('dialog', { name: 'Edit event' });
   await choose(editor, 'Repeat', 'Custom…');
   const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
@@ -701,7 +716,7 @@ test('Agenda lists the coming weeks day by day, and pressing an event opens it',
   await expect(agenda.locator('.cal-agenda-day').nth(1).getByRole('button', { name: 'Trip, All day' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-agenda.png') }); }
   await agenda.getByRole('button', { name: /^Lunch, / }).click();
-  await expect(shell().getByRole('dialog', { name: 'Edit event' }).getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch');
+  await expect(shell().getByRole('dialog', { name: 'Event', exact: true }).getByRole('heading', { name: 'Lunch' })).toBeVisible();
   await shell().keyboard.press('Escape');
   // The day's date opens that day.
   await agenda.locator('.cal-agenda-day').nth(1).getByTitle('Open this day').click();
@@ -1002,7 +1017,7 @@ test('a room the team books: marked Room, a time already booked is refused, and 
   await expect(late).toBeVisible();
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-room.png') });
   await late.click();
-  const pop = shell().getByRole('dialog', { name: 'Edit event' });
+  const pop = shell().getByRole('dialog', { name: 'Event', exact: true });
   await expect(pop.getByRole('alert')).toHaveText('Double-booked: Board Room was booked first for “Budget”. Move this booking to another time.');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-room-clash.png') }); }
   await shell().keyboard.press('Escape');
@@ -1061,6 +1076,7 @@ test('an event meets in a team conversation’s call, kept in its file, and Join
   await openCalendar();
   await tools().getByRole('radio', { name: 'Day' }).click();
   await page().getByRole('button', { name: /^Standup/ }).click();
+  await edit();
   const pop = shell().getByRole('dialog', { name: 'Edit event' });
   await choose(pop, 'Team call', '#general');
   await pop.getByRole('textbox', { name: 'Title' }).press('Enter');
@@ -1068,6 +1084,7 @@ test('an event meets in a team conversation’s call, kept in its file, and Join
   await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).toContain('X-MOBIUS-MEETING:m !general:team.example');
 
   await page().getByRole('button', { name: /^Standup/ }).click();
+  await edit();
   await expect(pop.getByRole('combobox', { name: 'Team call', exact: true })).toHaveText(/#general/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team-call.png') }); }
   await pop.getByRole('button', { name: 'Join Call' }).click();

@@ -159,10 +159,13 @@ Your calendars by day, week or month.
   rather than over it; a task due only on a day waits
   in the all-day row. A repeating task shows a small repeat mark, and ticking it moves it on to its next day, as in
   Tasks.
-- **An event** opens beside itself when clicked; a click elsewhere or Enter keeps a change, and Escape takes it back.
-  **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
+- **An event** opens beside itself when clicked, to be read: when it is and how soon, **Join** for a call, what it goes
+  with, who is coming and its notes. Click any part to change it, or press **Edit** (Enter). A click elsewhere or Enter
+  then keeps a change, and Escape takes it back. **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
   once it is kept, and Done closes it). A repeating event keeps a Save button there, as each change asks which times
   it is for.
+- **Goes with this** on an event lists the email it came from and the task and document made for it. Each opens where it
+  lives. It is kept in the calendar's own file; a Microsoft calendar does not keep it, and an invitation does not carry it.
 - **Alert** in an event's details: none, at the time, or minutes, an hour or a day before (an all-day event: 9:00 on
   the day or the day before). It is kept in the calendar file as a standard alarm, so other calendar apps ring it too.
   When it comes, a pill at the foot of the window says so, with **Open**.
@@ -351,7 +354,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
   otherwise they wait behind **Something wrong? Change how it is read**. With no book yet, **Bring in a bank file…** makes one. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
   bringing in an overlapping file adds only what is new. A file can start a new account.
-- **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
+- **Transactions**: a month at a time (‹ ›), newest first and by day. At the top is what you have spent so far, drawn
+  against the month before, where it went, and what is coming up. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
   has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Add** takes a bank file or one

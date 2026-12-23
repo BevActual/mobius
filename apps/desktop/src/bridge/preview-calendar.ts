@@ -15,7 +15,7 @@ const PRIYA: CalendarPerson = { name: 'Priya Nair', email: 'priya@northway.examp
 
 export const PREVIEW_EVENTS: CalendarEvent[] = [
   ev('e1', 'Kestrel P2', 'Packs arrive', `${day(0)}T08:40`, `${day(0)}T09:30`, { location: 'Dock 2' }),
-  ev('e2', 'Kestrel P2', 'Motor call with Sam', `${day(1)}T10:00`, `${day(1)}T10:30`, { with: [{ kind: 'mail', id: 'm3', title: 'Motor call' }, { kind: 'task', id: 'Kestrel P2/Send Sam the load figures', title: 'Send Sam the load figures' }, { kind: 'doc', id: 'Motor call brief.md', title: 'Motor call brief' }] }),
+  ev('e2', 'Kestrel P2', 'Motor call with Sam', `${day(1)}T10:00`, `${day(1)}T10:30`, { with: [{ kind: 'mail', id: 'm3', title: 'Motor call' }, { kind: 'task', id: 'P2 build/Send Sam the load figures', title: 'Send Sam the load figures' }, { kind: 'doc', id: 'Motor call brief.md', title: 'Motor call brief' }] }),
   ev('e3', 'Kestrel P2', 'Crash test', `${day(3)}T09:00`, `${day(3)}T11:00`, { location: 'Northfield sled' }),
   ev('e4', 'Work', 'Standup', `${day(0)}T09:30`, `${day(0)}T09:45`, { repeats: true, repeat: 'weekdays' }),
   ev('e5', 'Work', 'Design review', `${day(0)}T13:00`, `${day(0)}T14:30`, { location: 'Room 4', attendees: [PRIYA] }),
@@ -48,7 +48,7 @@ function apply(e: CalendarEvent, draft: CalendarDraft): CalendarEvent {
 }
 
 export const PREVIEW_CALENDAR: Record<string, (...args: never[]) => unknown> = {
-  'calendar.events': () => PREVIEW_EVENTS,
+  'calendar.events': () => [...PREVIEW_EVENTS],
   'calendar.add': ((calendar: string, draft: CalendarDraft) => {
     if (!draft.title?.trim() || !draft.start) return fail('an event needs a title and a start');
     const start = draft.start;
