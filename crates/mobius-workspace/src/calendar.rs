@@ -193,6 +193,23 @@ fn without_people(mut v: Value) -> Value {
     v
 }
 
+/// Refuses a day that is not on the weekday the person said, with the dates that are: small models count days wrong.
+fn on_weekday(said: &str, day: NaiveDate, today: NaiveDate) -> Res<()> {
+    const NAMES: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+    let said = said.to_lowercase();
+    // "Next Tuesday" is a Tuesday; words that name no single weekday ("weekend") say nothing to check.
+    let mut named = NAMES.iter().enumerate().filter(|(_, n)| said.contains(*n));
+    let (Some((wanted, name)), None) = (named.next(), named.next()) else { return Ok(()) };
+    let at = |d: NaiveDate| d.weekday().num_days_from_monday() as usize;
+    if at(day) == wanted {
+        return Ok(());
+    }
+    let ahead = (wanted + 7 - at(today)) % 7;
+    let first = today + Duration::days(if ahead == 0 { 7 } else { ahead as i64 });
+    let is = NAMES.get(at(day)).copied().unwrap_or_default();
+    Err(format!("{day} is a {is}, not a {name}: the coming ones are {first} and {}. Try again with the right date; if the person gave the date itself, leave weekday out", first + Duration::days(7)))
+}
+
 /// The events of a list whose title holds every one of these words; those holding any of them, when none holds them all.
 fn named(list: Value, words: &str) -> Value {
     let words: Vec<String> = words.to_lowercase().split_whitespace().map(str::to_owned).collect();
@@ -1049,6 +1066,7 @@ pub fn tool_descriptions() -> Vec<Value> {
 
 fn tool_list() -> Vec<Value> {
     let when = "A day as YYYY-MM-DD for an all-day event, or a local time as YYYY-MM-DDTHH:MM.";
+    let weekday = json!({ "type": "string", "description": "The weekday the person said, if they said one, such as Tuesday: a start on another day is refused, with the right date." });
     let with = json!({ "type": "array", "description": "What the event goes with, shown on it so the person can open each: the email it came from, a document or task made for it. Only things that exist; they are added to what is there.",
         "items": { "type": "object", "properties": {
             "kind": { "type": "string", "enum": ["mail", "task", "doc", "note"] },
@@ -1062,7 +1080,7 @@ fn tool_list() -> Vec<Value> {
             "description": "Add an event to one of the person's calendars in the Calendar app. It does not invite anyone. The answer's `clashes` are the events already at that time, so there is no need to look first: when the person asked for the event, add it, then tell them of any clash.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar: Calendar, unless the person names another (calendar.list shows each event's)." },
-                "title": { "type": "string" }, "start": { "type": "string", "description": when },
+                "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start"] } }),
@@ -1070,7 +1088,7 @@ fn tool_list() -> Vec<Value> {
             "description": "Suggest an event for the person to add to their calendar or decline, with why. Use this, not calendar.add, for anything they did not ask for outright: a reminder before a deadline, time to prepare, a free hour for a task. It shows dashed in their calendar and nothing is added until they choose Add. Never suggest inviting anyone.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string", "description": "Which calendar it would go in: Calendar unless the person uses another for this." },
-                "title": { "type": "string" }, "start": { "type": "string", "description": when },
+                "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" },
                 "why": { "type": "string", "description": "One short sentence the person reads: why this, and why then." } }, "required": ["title", "start", "why"] } }),
@@ -1087,7 +1105,7 @@ fn tool_list() -> Vec<Value> {
             "description": "Change an event in the Calendar app, found by the id calendar.list gave: its title, times, place, notes or how it repeats. For a repeating event, a new start moves the whole series to start there.",
             "input_schema": { "type": "object", "properties": {
                 "calendar": { "type": "string" }, "id": { "type": "string" }, "title": { "type": "string" },
-                "start": { "type": "string", "description": when }, "end": { "type": "string", "description": when },
+                "weekday": weekday, "start": { "type": "string", "description": when }, "end": { "type": "string", "description": when },
                 "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
                 "repeat": { "type": "string", "description": format!("How it repeats: one of {}; a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10; or never.", REPEATS.join(", ")) },
                 "occurrence": { "type": "string", "description": "For a repeating event, the start of the one time meant, as calendar.list gave it." },
@@ -1901,6 +1919,9 @@ impl Calendar {
         let calendar = text("calendar").unwrap_or(DEFAULT_CALENDAR);
         // The agent neither sees nor sets who is invited yet: a CalDAV server can email an invitation on its own.
         let draft = || Draft { attendees: None, organizer: None, ..Draft::from_json(args) };
+        if let (Some(said), Some(start)) = (text("weekday"), text("start").and_then(When::parse)) {
+            on_weekday(said, start.date(), Local::now().date_naive())?;
+        }
         let result = match tool {
             "calendar.list" => {
                 let today = Local::now().date_naive();
@@ -1955,10 +1976,13 @@ impl Calendar {
         Ok(without_people(result).to_string())
     }
 
-    /// An event just added or changed, with `clashes`: the other events at its time, in any calendar but a room's. All-day
+    /// An event just added or changed, with `day`, its day in words, to tell the person, and `clashes`: the other events at its time, in any calendar but a room's. All-day
     /// events clash with nothing.
     fn with_clashes(&self, mut event: Value) -> Value {
         let time = |e: &Value, k: &str| e[k].as_str().and_then(When::parse).and_then(|w| if let When::At(t) = w { Some(t) } else { None });
+        if let Some(start) = event["start"].as_str().and_then(When::parse) {
+            event["day"] = json!(start.date().format("%A %-d %B %Y").to_string());
+        }
         let (Some(start), Some(end)) = (time(&event, "start"), time(&event, "end")) else { return event };
         let day = |t: NaiveDateTime| t.format("%Y-%m-%d").to_string();
         let Ok(there) = self.events(&day(start), &day(end)) else { return event };
@@ -2650,6 +2674,14 @@ mod tests {
         let lunch = run("calendar.add", json!({ "calendar": "Calendar", "title": "Lunch", "start": format!("{}T15:30", day(12)) }));
         assert_eq!(lunch["clashes"][0]["title"], "Dentist");
         assert_eq!(lunch["clashes"].as_array().unwrap().len(), 1);
+        // A weekday said and another one worked out: refused with the right dates, and nothing is added.
+        let friday = (0..7).map(|n| Local::now().date_naive() + Duration::days(20 + n)).find(|d| d.weekday() == chrono::Weekday::Fri).unwrap();
+        let call = |day: NaiveDate| c.run("calendar.add", &json!({ "calendar": "Calendar", "title": "Call", "weekday": "next Friday", "start": format!("{day}T09:00") }));
+        let why = call(friday + Duration::days(1)).unwrap_err();
+        assert!(why.contains("is a saturday, not a friday"), "{why}");
+        assert_eq!(run("calendar.list", json!({ "find": "call" })), json!([]));
+        let added: Value = serde_json::from_str(&call(friday).unwrap()).unwrap();
+        assert!(added["day"].as_str().unwrap().starts_with("Friday "), "{added}");
         // Right after is no clash, and neither is the event itself.
         let moved = run("calendar.update", json!({ "calendar": "Calendar", "id": lunch["id"], "start": format!("{}T16:00", day(12)), "end": format!("{}T17:00", day(12)) }));
         assert_eq!(moved["clashes"], json!([]));

@@ -1028,12 +1028,23 @@ impl Workspace {
         if self.inside(relative)?.exists() {
             return Ok(relative.to_owned());
         }
-        let (app, page) = relative.split_once('/').unwrap_or_default();
-        let placed = format!("{app}/{folder}/{page}");
-        if self.inside(&placed)?.exists() {
-            return Err(format!("there is already a page of that name at {placed}: read it first and write to that path to change it, or give the new one another name"));
+        // Asked to add to a note, a model may write a new one of that name beside it.
+        if let Some(there) = self.page_named(relative) {
+            return Err(format!("there is already a page of that name at {there}: to add to it or change it, use files.edit on that path; for another page, give it another name"));
         }
-        Ok(placed)
+        let (app, page) = relative.split_once('/').unwrap_or_default();
+        Ok(format!("{app}/{folder}/{page}"))
+    }
+
+    /// Where an app has a page of this file name already, in any of its folders.
+    fn page_named(&self, relative: &str) -> Option<String> {
+        let (app, page) = relative.split_once('/')?;
+        let mut folders: Vec<String> = fs::read_dir(self.inside(app).ok()?).ok()?.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
+        folders.sort();
+        folders.iter().find_map(|folder| {
+            let names = fs::read_dir(self.inside(&format!("{app}/{folder}")).ok()?).ok()?;
+            names.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.to_lowercase() == page.to_lowercase()).map(|n| format!("{app}/{folder}/{n}"))
+        })
     }
 
     fn save(&self, relative: &str, content: &str, reason: &str) -> Res<Value> {
@@ -1206,7 +1217,7 @@ impl Workspace {
                 result["replaced"] = json!(if spared { whole.len() } else { count });
                 if spared {
                     result["left"] = json!(lines_at(&text, &inside));
-                    result["why_left"] = json!("on these lines the old text is part of a longer number or word, so it was not changed there");
+                    result["why_left"] = json!("these lines hold a different, longer number or word, not the old text; they are right as they are, so leave them");
                 }
                 Ok(result.to_string())
             }
@@ -2069,6 +2080,16 @@ mod tests {
         // A script that writes words together has no longer word to be inside of.
         call(&ws, "files.write", json!({ "path": "a.md", "content": "東京都と東京。\n" })).unwrap();
         assert_eq!(edit("東京", "大阪", true).unwrap()["replaced"], 2);
+    }
+
+    #[test]
+    fn a_new_page_is_not_made_beside_one_of_its_name() {
+        let (_d, ws) = setup();
+        call(&ws, "files.write", json!({ "path": "notes/Home/Groceries.md", "content": "# Groceries\n- Eggs\n" })).unwrap();
+        let why = call(&ws, "files.write", json!({ "path": "notes/groceries.md", "content": "- Oat milk\n" })).unwrap_err();
+        assert!(why.contains("notes/Home/Groceries.md"), "{why}");
+        // Named with its folder, it is meant.
+        call(&ws, "files.write", json!({ "path": "notes/Work/Groceries.md", "content": "x" })).unwrap();
     }
 
     #[test]
