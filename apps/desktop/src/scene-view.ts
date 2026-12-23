@@ -5,7 +5,7 @@
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.
  */
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
-import { DEFAULT_MATERIAL, apply, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, apply, lightSize, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 /** Rendered (scene-trace.ts) follows the light itself: this view then draws only the lines and edges over it. */
 export type Look = 'solid' | 'lit' | 'rendered';
@@ -43,7 +43,7 @@ void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; 
 const OBJECT_FS = `precision highp float;
 varying vec3 wp; varying vec3 wn; varying vec2 vuv;
 uniform sampler2D tex; uniform float textured;
-uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid;
+uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid; uniform float glass;
 uniform vec3 sky; uniform int count;
 uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4 ldir[${MAX_LIGHTS}];
 const float PI = 3.14159265;
@@ -75,7 +75,8 @@ void main() {
     else {
       vec3 to = lpos[i].xyz - wp; float d2 = max(dot(to, to), 0.0001);
       l = to / sqrt(d2); fall = 1.0 / d2;
-      if (lpos[i].w > 1.5) { float c = dot(-l, ldir[i].xyz); fall *= smoothstep(ldir[i].w, ldir[i].w + 0.05, c); }
+      if (lpos[i].w > 2.5) fall *= max(dot(-l, ldir[i].xyz), 0.0);
+      else if (lpos[i].w > 1.5) { float c = dot(-l, ldir[i].xyz); fall *= smoothstep(ldir[i].w, ldir[i].w + 0.05, c); }
     }
     float nl = max(dot(n, l), 0.0);
     if (nl <= 0.0) continue;
@@ -94,7 +95,8 @@ void main() {
   vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   sum += diffuse * around + seen * fr * (1.0 - rough * 0.7);
   sum += base * emit;
-  gl_FragColor = vec4(tone(sum), 1.0);
+  // Glass lets what is behind it through, less at its edges, where it shines.
+  gl_FragColor = vec4(tone(sum), mix(1.0, 0.22 + 0.6 * pow(1.0 - nv, 2.0), glass));
 }`;
 
 // The edge round a chosen object: drawn fattened a few pixels, only where the object itself is not.
@@ -177,6 +179,13 @@ export function gizmoLines(o: SceneObject): number[] {
     const c: Vec3[] = [[-w, -h, z], [w, -h, z], [w, h, z], [-w, h, z]];
     for (let i = 0; i < 4; i++) { seg([0, 0, 0], c[i]!); seg(c[i]!, c[(i + 1) % 4]!); }
     seg([-w * 0.5, h * 1.15, z], [w * 0.5, h * 1.15, z]); seg([-w * 0.5, h * 1.15, z], [0, h * 1.8, z]); seg([w * 0.5, h * 1.15, z], [0, h * 1.8, z]);
+    return out;
+  }
+  if (o.kind === 'light' && o.light?.type === 'area') {
+    // Its bright side as it is, crossed, and a line the way it shines.
+    const w = (lightSize(o.light) / 2) * Math.abs(o.scale[0]), h = (lightSize(o.light) / 2) * Math.abs(o.scale[1]), c: Vec3[] = [[-w, -h, 0], [w, -h, 0], [w, h, 0], [-w, h, 0]];
+    for (let i = 0; i < 4; i++) seg(c[i]!, c[(i + 1) % 4]!);
+    seg(c[0]!, c[2]!); seg(c[1]!, c[3]!); seg([0, 0, 0], [0, 0, -Math.max(0.5, Math.max(w, h))]);
     return out;
   }
   if (o.kind === 'light') {
@@ -373,9 +382,9 @@ export class SceneRenderer {
     const w = size ? size[0] : Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = size ? size[1] : Math.max(1, Math.round(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     gl.viewport(0, 0, w, h);
-    const lit = this.look === 'lit';
+    const lit = this.look !== 'solid', over = this.look === 'rendered';
     const world = linear(hex(doc.world.colour)).map((x) => x * doc.world.strength) as Vec3;
-    if (lit || this.clean) { const [r, g, b] = world.map((x) => (x / (1 + x)) ** (1 / 2.2)) as Vec3; gl.clearColor(r, g, b, 1); }
+    if ((lit || this.clean) && !over) { const [r, g, b] = world.map((x) => (x / (1 + x)) ** (1 / 2.2)) as Vec3; gl.clearColor(r, g, b, 1); }
     else gl.clearColor(0, 0, 0, 0);
     gl.clearStencil(0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
@@ -383,7 +392,7 @@ export class SceneRenderer {
     const eye = eyeOf(cam);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.prune(doc);
 
     // Lights, for the Lit look: suns by the way they point; points and spots by where they are, falling off with distance.
@@ -393,8 +402,8 @@ export class SceneRenderer {
       const l = o.light!;
       const c = linear(hex(l.colour));
       // Watts as Blender gives them: a point or spot spreads its power over a sphere; a sun is already light on a square metre.
-      const k = l.type === 'sun' ? l.power : l.power / (4 * Math.PI);
-      lpos.set([o.at[0], o.at[1], o.at[2], l.type === 'sun' ? 0 : l.type === 'point' ? 1 : 2], i * 4);
+      const k = l.type === 'sun' ? l.power : l.power / (l.type === 'area' ? Math.PI : 4 * Math.PI);
+      lpos.set([o.at[0], o.at[1], o.at[2], l.type === 'sun' ? 0 : l.type === 'point' ? 1 : l.type === 'spot' ? 2 : 3], i * 4);
       lcol.set([c[0] * k, c[1] * k, c[2] * k], i * 3);
       ldir.set([...lookOf(o), Math.cos((SPOT_HALF * Math.PI) / 180)], i * 4);
     });
@@ -412,7 +421,11 @@ export class SceneRenderer {
     const solids = doc.objects.filter((o) => !o.hidden && o.kind !== 'light' && o.kind !== 'camera');
     const chosen = new Set(this.clean ? [] : this.chosen);
     let span = 0;
-    for (const o of solids) {
+    // The Rendered look's picture lies under this one: the shapes only hide what is behind them.
+    if (over) gl.colorMask(false, false, false, false);
+    // Glass last, over what stands behind it.
+    const clear = (o: SceneObject) => (lit ? (o.material?.glass ?? 0) : 0);
+    for (const o of [...solids].sort((a, b) => clear(a) - clear(b))) {
       const g = geometry(o);
       if (!g) continue;
       const up = this.upload(geometryKey(o), g);
@@ -430,26 +443,30 @@ export class SceneRenderer {
       gl.uniform1i(u('tex'), 0);
       gl.uniform1f(u('metal'), mat.metal);
       gl.uniform1f(u('rough'), mat.rough);
+      gl.uniform1f(u('glass'), clear(o));
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
       const off = this.bindMesh(this.shade, up.vbo, up.ebo, 32);
       gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);
       off();
     }
+    gl.colorMask(true, true, true, true);
     this.setReach(Math.max(20, Math.ceil((span * 1.5) / 10) * 10));
 
     if (!this.clean) {
       // The floor, seen through from below and never hiding anything.
       gl.depthMask(false);
       const [r, g, b] = lit ? ([0.8, 0.8, 0.82] as Vec3) : this.ink;
-      this.drawLines('minor', vp, [r, g, b, 0.13]);
-      this.drawLines('major', vp, [r, g, b, 0.26]);
-      this.drawLines('ax', vp, [0.9, 0.3, 0.3, 0.8]);
-      this.drawLines('ay', vp, [0.45, 0.75, 0.25, 0.8]);
+      if (!over) {
+        this.drawLines('minor', vp, [r, g, b, 0.13]);
+        this.drawLines('major', vp, [r, g, b, 0.26]);
+        this.drawLines('ax', vp, [0.9, 0.3, 0.3, 0.8]);
+        this.drawLines('ay', vp, [0.45, 0.75, 0.25, 0.8]);
+      }
       gl.depthMask(true);
-      // Lights and cameras: their lines, orange when chosen.
+      // Lights and cameras: their lines, orange when chosen (only those, over a rendered picture).
       const active = this.chosen.at(-1);
       for (const o of doc.objects) {
-        if (o.hidden || (o.kind !== 'light' && o.kind !== 'camera') || o.id === this.looking) continue;
+        if (o.hidden || (o.kind !== 'light' && o.kind !== 'camera') || o.id === this.looking || (over && !chosen.has(o.id))) continue;
         this.putLines('gizmo', new Float32Array(gizmoLines(o)));
         const colour: [number, number, number, number] = o.id === active ? [1, 0.67, 0.25, 1] : chosen.has(o.id) ? [0.94, 0.48, 0.13, 1] : [...(lit ? ([0.85, 0.85, 0.85] as Vec3) : this.ink), 0.9];
         this.drawLines('gizmo', vp, colour);

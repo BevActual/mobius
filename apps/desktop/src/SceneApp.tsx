@@ -9,10 +9,12 @@ import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
+import { SceneRendered } from './SceneRendered';
+import { PictureMaker, renderShape } from './scene-render';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
 import {
-  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
-  type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
+  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, lookOf, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  lightSize, type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type SkyKind, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
 import { MAX_SEGMENTS, bevel } from './scene-bevel';
@@ -66,7 +68,7 @@ const KIND_ICON: Record<ObjectKind, ReactNode> = {
   camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
 };
 const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane'];
-const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }];
+const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }, { type: 'area', label: 'Soft box' }];
 const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
   { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' }, { id: 'camera', label: 'Camera', key: '0' },
 ];
@@ -225,6 +227,10 @@ function modalWords(m: Modal, c: ModalChange): string {
   return `Scale${axis}: ${r(c.k)}×`;
 }
 
+/** How deep a finished picture goes: deeper than the view, which is there at once. */
+const PICTURE_SAMPLES = 512;
+/** Another depth, on this device: `mobius.scene.samples`, for a quick proof or an even cleaner picture. */
+const samples = () => { try { return Math.min(8192, Math.max(1, Number(localStorage.getItem('mobius.scene.samples')) || PICTURE_SAMPLES)); } catch { return PICTURE_SAMPLES; } };
 const NO_LISTS: readonly PanelSpec[] = [];
 
 type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
@@ -264,6 +270,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
   const [look, setLook] = useState<Look>('solid');
+  /** Whether the Rendered look has a picture of what is asked for; until then the Lit look stands in for it. */
+  const [rendered, setRendered] = useState(false);
+  /** A picture in the Rendered look being made (F12): how far it is, and how to stop it. */
+  const [taking, setTaking] = useState<{ done: number; stop: AbortController } | null>(null);
   /** Looking through the scene's camera (0), until the view is turned. */
   const [through, setThrough] = useState<string | null>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -401,13 +411,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     const rgb = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((x) => Number(x) / 255);
     const ink = rgb(getComputedStyle(el).color);
     if (ink.length === 3) v.ink = ink as Vec3;
-    v.look = look;
+    v.look = look === 'rendered' && !rendered ? 'lit' : look;
     v.chosen = editing ? [] : chosen;
     v.overlay = overlay;
     v.looking = camObject?.id ?? null;
     v.pictures = pictureOf;
     v.draw(shown, geometry, viewCam, viewFov);
-  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, chosen, look, rendered, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
@@ -971,6 +981,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       if (typing || !doc) return;
       const k = e.key.toLowerCase();
       if (filmingNow.current) { if (e.key === 'Escape') { e.preventDefault(); filmingNow.current.stop.abort(); } return; }
+      if (taking && e.key === 'Escape') { e.preventDefault(); taking.stop.abort(); return; }
       if (e.key === 'F12' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void makeFilm(); return; }
       const m = modalNow.current;
       if (m) {
@@ -1031,7 +1042,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') { setChosen([]); return; }
       if (k === 'a') { e.preventDefault(); setChosen((c) => (c.length === doc.objects.length ? [] : doc.objects.filter((o) => !o.hidden).map((o) => o.id))); return; }
-      if (k === 'z') { e.preventDefault(); setLook((l) => (l === 'solid' ? 'lit' : 'solid')); return; }
+      if (k === 'z') { e.preventDefault(); if (e.shiftKey) setLook((l) => (l === 'rendered' ? 'solid' : 'rendered')); else setLook((l) => (l === 'solid' ? 'lit' : 'solid')); return; }
       if (k === 'f' || e.key === '.') { e.preventDefault(); frame(); return; }
       if (e.key === 'Home') { e.preventDefault(); frame(null, true); return; }
       if (e.key === '0') { e.preventDefault(); lookThrough(); return; }
@@ -1046,10 +1057,11 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  /** A picture through the scene's camera, in the Lit look, saved as a PNG with the scene's files (F12). */
+  /** A picture through the scene's camera, in the Lit look (or as the view has it, Rendered), saved as a PNG with the scene's files (F12). */
   const savePicture = async () => {
     const api = window.mobius.scene;
     const v = view.current;
+    if (look === 'rendered') { await saveRendered(1); return; }
     if (!api?.keep || !path || !v || !doc || !scene.page) return;
     const camId = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
     const c = doc.objects.find((o) => o.id === camId);
@@ -1060,6 +1072,29 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     drawNow.current();
     const got = await api.keep(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
+  };
+  /** The same picture in the Rendered look, `scale` times as large each way: it takes a while, and Escape stops it. */
+  const saveRendered = async (scale: 1 | 2) => {
+    const api = window.mobius.scene;
+    if (!api?.keep || !path || !doc || !scene.page || taking || filming) return;
+    const c = doc.objects.find((o) => o.id === (doc.camera ?? doc.objects.find((x) => x.kind === 'camera')?.id)) ?? null;
+    const stop = new AbortController(), title = scene.page.title;
+    setTaking({ done: 0, stop });
+    let maker: PictureMaker | null = null;
+    try {
+      // The pictures on its materials first: one still on its way would be left out.
+      for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) for (let i = 0; i < 100 && !pictureOf(ref) && pictures.current.get(ref) === 'loading'; i++) await new Promise((r) => window.setTimeout(r, 50));
+      maker = new PictureMaker([PICTURE[0] * scale, PICTURE[1] * scale], samples(), geometryCache(renderShape), pictureOf);
+      const made = await maker.take(doc, c, { cam: viewCam, fov: FOV }, stop.signal, (u) => setTaking((t) => (t && Math.floor(u * 100) !== Math.floor(t.done * 100) ? { ...t, done: u } : t)));
+      const url = made.toDataURL('image/png');
+      const got = await api.keep(path, `${title}.png`, url.slice(url.indexOf(',') + 1));
+      setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
+    } catch (e) {
+      setNote(e instanceof DOMException && e.name === 'AbortError' ? 'Stopped the picture.' : e instanceof Error ? e.message : 'The picture could not be made.');
+    } finally {
+      maker?.dispose();
+      setTaking(null);
+    }
   };
   /** A picture from this computer kept with the scene's files and put on the chosen objects' material. */
   const putPicture = async (file: File) => {
@@ -1078,7 +1113,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
    */
   const makeFilm = async (project: string | null = null) => {
     const api = window.mobius.scene;
-    if (!api?.keep || !path || !saved || !scene.page || filming) return;
+    if (!api?.keep || !path || !saved || !scene.page || filming || taking) return;
     const camId = saved.camera ?? saved.objects.find((o) => o.kind === 'camera')?.id;
     const cam = saved.objects.find((o) => o.id === camId);
     if (!cam) { setNote('Add a camera first: the film is taken through it.'); return; }
@@ -1086,7 +1121,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     setPlaying(false);
     setFilming({ done: 0, stop, project });
     try {
-      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal, pictureOf);
+      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal, pictureOf, look === 'rendered' ? 'rendered' : 'lit');
       const data = await base64Of(film.blob);
       const name = `${scene.page.title}.${film.ext}`;
       if (project) {
@@ -1168,6 +1203,9 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   if (!doc || !shown) return null;
   const sel = doc.objects.filter((o) => chosen.includes(o.id));
   const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
+  // A camera chosen last, with something else: it can be focused on that.
+  const aim = active?.kind === 'camera' ? sel.find((o) => shaped(o)) : undefined;
+  const focusTarget = active && aim ? { name: aim.name, far: round(Math.max(0.01, lookOf(active).reduce((n, v, k) => n + v * (aim.at[k]! - active.at[k]!), 0)), 0.01) } : null;
   const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
   const canModify = sel.some((o) => shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS);
   const addEntries: MenuEntry[] = [
@@ -1208,7 +1246,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
     return `Edit mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
   })() : null;
 
-  const stage = one ? stageOf(look === 'lit' ? doc.world : null) : null;
+  const stage = one ? stageOf(look === 'solid' ? null : { colour: doc.world.colour, strength: doc.world.strength }) : null;
   const choose = (id: string, more: boolean) => { if (editing && editing !== id) { setEditing(null); setPicked([]); } setChosen((c) => (more ? (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]) : [id])); };
   const hide = (id: string) => edit([id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; });
   const objects = <SceneObjects doc={doc} chosen={chosen} active={active?.id ?? null} search={one} icon={(o) => <Icon>{KIND_ICON[o.kind]}</Icon>} onChoose={choose} onHide={hide}
@@ -1217,8 +1255,10 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
   const material = sel.some((o) => o.material);
   const allSmooth = material && sel.every((o) => !o.material || o.smooth);
   const exports: MenuEntry[] = [
-    { label: 'Picture', detail: 'Through the camera, lit', keys: 'F12', run: () => void savePicture() },
-    { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+    { label: 'Picture', detail: `Through the camera, ${look === 'rendered' ? 'rendered' : 'lit'}`, keys: 'F12', run: () => void savePicture() },
+    { label: 'Rendered picture', detail: 'Soft shadows, reflections and glass, 1920 × 1080', disabled: !!taking, run: () => void saveRendered(1) },
+    { label: 'Rendered picture, large', detail: '3840 × 2160', disabled: !!taking, run: () => void saveRendered(2) },
+    { label: 'Save a film', detail: `Kept with the scene’s files${look === 'rendered' ? ', in the Rendered look' : ''}`, keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
     { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
     { label: 'Export glTF (.glb)', detail: 'For Blender, a game engine or the web', separated: true, run: () => void exportGlb() },
   ];
@@ -1236,7 +1276,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
         act={{
           edit: { run: toggleEdit, off: !editing && !canEdit, on: !!editing }, sculpt: { run: toggleSculpt, off: !sculpting && !canEdit, on: !!sculpting }, finer: { run: finerNow, off: !sculptObj },
           extrude: { run: extrudeNow }, inset: { run: insetNow }, loop: { run: () => loopCutNow() }, bevel: { run: bevelNow }, merge: { run: mergeNow },
-          lit: { run: () => setLook(look === 'lit' ? 'solid' : 'lit'), on: look === 'lit' }, picture: { run: () => texPicker.current?.click(), off: !material },
+          lit: { run: () => setLook(look === 'lit' ? 'solid' : 'lit'), on: look === 'lit' }, rendered: { run: () => setLook(look === 'rendered' ? 'solid' : 'rendered'), on: look === 'rendered' }, picture: { run: () => texPicker.current?.click(), off: !material },
           smooth: { run: () => edit(chosen, (x) => { if (allSmooth) delete x.smooth; else if (x.material) x.smooth = true; }), off: !material, on: allSmooth },
           key: { run: () => keyHere(chosen), off: !sel.length }, unkey: { run: () => unkey(chosen), off: !sel.some((o) => o.keys?.some((k) => k.frame === frameNo)) },
           through: { run: lookThrough, on: !!through }, photo: { run: () => void savePicture() }, film: { run: () => void makeFilm(), off: !!filming }, video: { run: () => setToVideo(true), off: !!filming || !window.mobius.video },
@@ -1285,7 +1325,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       </ToolbarControls>
       {/* Look: how the view shows the scene and where it looks from. */}
       <ToolbarControls label="Look" tab="look" every>
-        <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
+        <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }, { value: 'rendered', label: 'Rendered' }]} />
       </ToolbarControls>
       <ToolbarControls label="Views" tab="look">
         {VIEW_BUTTONS.map((v) => (
@@ -1307,12 +1347,15 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
       <AppMenu label="Scene" entries={menu} /></>}
       <div className="scene-body" data-one={one || undefined}>
         {!one && <div className="scene-outliner">{objects}</div>}
-        <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+        <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-rendered={look === 'rendered' && rendered ? true : undefined} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+          {look === 'rendered' && <SceneRendered key={path} doc={shown} cam={viewCam} fov={viewFov} camera={camObject?.camera ?? null} pictures={pictureOf} picturesIn={picturesIn}
+            busy={!!modal || !!stroke || playing} paused={!!taking || !!filming} onPicture={setRendered} onFail={(why) => { setLook('lit'); setNote(why); }} />}
           <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onContextMenu={(e) => e.preventDefault()} />
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
             {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
+              : taking ? <span className="scene-modal" aria-label="Taking the picture">Rendering the picture: {Math.floor(taking.done * 100)}% · Esc stops</span>
               : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : modal?.drag ? ' · X, Y or Z for one axis · Ctrl snaps' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
               : editWords ? <span>{editWords}</span>
               : sculptWords ? <span>{sculptWords}</span>
@@ -1342,7 +1385,7 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn, drag) => edit(chosen, fn, drag)} editOne={(fn, drag) => edit([active.id], fn, drag)} animate={!one || part === 'animate'}
               size={shaped(active) ? sizeWords(boxOf([active])!) : null} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
-              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} />
+              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} focus={focusTarget} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
@@ -1374,10 +1417,11 @@ const NUMBERS = 'mobius.scene.numbers';
 const numbersOpen = () => { try { return localStorage.getItem(NUMBERS) === '1'; } catch { return false; } };
 
 /** What is chosen, short: its name and size, what it is made of, how it stands; exact numbers under one heading. */
-function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture }: {
+function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture, focus }: {
   o: SceneObject; count: number; size: string | null; isCamera: boolean; animate: boolean; edit: (fn: (o: SceneObject) => void, drag?: string) => void; editOne: (fn: (o: SceneObject) => void, drag?: string) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
-  frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void;
+  frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void; /** The object chosen beside a camera, and how far in front of it it is. */ focus: { name: string; far: number } | null;
 }) {
+  const focusOn = focus?.far ?? null, focusName = focus?.name;
   const keyNow = o.keys?.find((k) => k.frame === frame);
   const mat = o.material ?? DEFAULT_MATERIAL;
   const [numbers, setNumbers] = useState(numbersOpen);
@@ -1396,8 +1440,8 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
           <strong>Material</strong>
           <div className="scene-swatches">
             {SCENE_MATERIALS.map((m) => (
-              <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} style={{ '--ball': m.colour } as CSSProperties}
-                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; } })} />
+              <button key={m.name} type="button" className="scene-swatch" aria-label={m.name} title={m.name} aria-pressed={isMaterial(mat, m)} data-metal={m.metal > 0.5 || undefined} data-glass={m.glass ? true : undefined} style={{ '--ball': m.colour } as CSSProperties}
+                onClick={() => edit((x) => { if (x.material) { x.material.colour = m.colour; x.material.metal = m.metal; x.material.rough = m.rough; if (m.glass) x.material.glass = m.glass; else delete x.material.glass; if (m.coat) x.material.coat = m.coat; else delete x.material.coat; } })} />
             ))}
           </div>
           <label className="scene-line"><span>Color</span><input type="color" aria-label="Color" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; }, 'colour')} /></label>
@@ -1415,6 +1459,8 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
           <strong>Finish</strong>
           {finish('Rough', mat.rough, 1, (m, v) => { m.rough = v; })}
           {finish('Metal', mat.metal, 1, (m, v) => { m.metal = v; })}
+          {finish('Glass', mat.glass ?? 0, 1, (m, v) => { if (v > 0) m.glass = v; else delete m.glass; })}
+          {finish('Coat', mat.coat ?? 0, 1, (m, v) => { if (v > 0) m.coat = v; else delete m.coat; })}
           {finish('Glow', mat.emit ?? 0, 10, (m, v) => { if (v > 0) m.emit = v; else delete m.emit; })}
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>
@@ -1422,18 +1468,28 @@ function ObjectInspector({ o, count, size, isCamera, animate, edit, editOne, onU
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">
           <strong>Light</strong>
-          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : 1000; } })}
-            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }]} />
+          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : type === 'area' ? 300 : 1000; delete x.light.size; } })}
+            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }, { value: 'area', label: 'Soft box' }]} />
           <div className="scene-row">
             <NumberField label={o.light.type === 'sun' ? 'Strength' : 'Power (W)'} value={o.light.power} min={0} max={1e6} step={o.light.type === 'sun' ? 0.5 : 100} onChange={(v) => editOne((x) => { if (x.light) x.light.power = v; })} />
             <label className="scene-field scene-colour"><span>Color</span><input type="color" aria-label="Light color" value={o.light.colour} onChange={(e) => editOne((x) => { if (x.light) x.light.colour = e.target.value; }, 'light')} /></label>
           </div>
+          {o.light.type === 'sun'
+            ? <Slider label="Softness" value={lightSize(o.light)} min={0} max={20} step={0.1} origin={0.5} reset={0.5} format={(v) => `${v}°`} onChange={(v) => editOne((x) => { if (x.light) x.light.size = v; }, 'softness')} />
+            : <Slider label={o.light.type === 'area' ? 'Width' : 'Softness'} value={lightSize(o.light)} min={0.01} max={10} step={0.01} scale="log" format={(v) => `${Math.round(v * 100) / 100} m`} onChange={(v) => editOne((x) => { if (x.light) x.light.size = v; }, 'softness')} />}
         </div>
       )}
       {o.camera && (
         <div className="scene-group" role="group" aria-label="Camera">
           <strong>Camera</strong>
           <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
+          <Slider label="Blur" value={o.camera.fstop ? round(16 / o.camera.fstop, 0.01) : 0} min={0} max={16} step={0.1} reset={0} format={(v) => (v ? `f/${Math.round((16 / v) * 10) / 10}` : 'Off')}
+            onChange={(v) => editOne((x) => { if (x.camera) { if (v > 0) x.camera.fstop = Math.round((16 / v) * 100) / 100; else delete x.camera.fstop; } }, 'blur')} />
+          {!!o.camera.fstop && <div className="scene-line"><span>Focus</span><span className="scene-picture">{o.camera.focus ? `${Math.round(o.camera.focus * 100) / 100} m` : 'What is in the middle'}
+            {focusOn !== null && <Button kind="quiet" title="Keep it sharp as far away as the object chosen before the camera" onClick={() => editOne((x) => { if (x.camera) x.camera.focus = focusOn; })}>Use {focusName}</Button>}
+            {!!o.camera.focus && <Button kind="quiet" onClick={() => editOne((x) => { if (x.camera) delete x.camera.focus; })}>Middle</Button>}</span></div>}
+          <Slider label="Exposure" value={o.camera.exposure ?? 0} min={-5} max={5} step={0.1} reset={0} onChange={(v) => editOne((x) => { if (x.camera) { if (v) x.camera.exposure = v; else delete x.camera.exposure; } }, 'exposure')} />
+          <p className="muted scene-empty-line">Blur and exposure show in the Rendered look, through this camera.</p>
           {!isCamera && <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
         </div>
       )}
@@ -1634,6 +1690,9 @@ function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc
           <label className="scene-field scene-colour"><span>Color</span><input type="color" aria-label="World color" value={doc.world.colour} onChange={(e) => onWorld({ ...doc.world, colour: e.target.value })} /></label>
           <NumberField label="Strength" value={doc.world.strength} min={0} max={2} step={0.1} onChange={(v) => onWorld({ ...doc.world, strength: v })} />
         </div>
+        <Segmented<SkyKind> label="What is all round" wide value={doc.world.sky ?? 'plain'} onChange={(sky) => { const { sky: _, ...w } = doc.world; onWorld(sky === 'plain' ? w : { ...w, sky }); }}
+          choices={[{ value: 'plain', label: 'Plain' }, { value: 'studio', label: 'Studio' }, { value: 'day', label: 'Sky' }]} />
+        <p className="muted scene-empty-line">{{ plain: 'The same color from every side.', studio: 'Soft boxes all round, shown in what shines, before the color. In the Rendered look.', day: 'A blue day, or a red evening when the scene’s sun is low. In the Rendered look.' }[doc.world.sky ?? 'plain']}</p>
       </div>
     </div>
   );

@@ -1,11 +1,13 @@
 /**
  * A film of the scene's animation (Blender's Render Animation, Ctrl+F12): every frame of its run drawn lit through
- * its camera at 1920 × 1080 on a canvas of its own, and recorded as it plays, in real time, into a WebM or MP4.
+ * its camera at 1920 × 1080 on a canvas of its own,
+ * and recorded as it plays, in real time, into a WebM or MP4; or, in the Rendered look, drawn frame by frame first.
  */
 import { newRecorder, recordFilm, recorderSupports, SYSTEM_MP4, untilRecording, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, framesHere, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
-import { PICTURE, SceneRenderer, cameraFrame, throughCamera } from './scene-view';
+import { PictureMaker, renderShape } from './scene-render';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
 import type { Geometry, SceneDoc, SceneObject } from './scene-format';
 
 /** How long the film runs, in seconds: its frames at its frames a second. */
@@ -14,10 +16,16 @@ export const filmSeconds = (anim: Animation): number => (anim.end - anim.start +
 /** The frame shown `seconds` into the film (part frames too, so the motion stays smooth while recording). */
 export const frameAt = (anim: Animation, seconds: number): number => Math.min(anim.end, anim.start + seconds * anim.fps);
 
+/** How deep each frame of a rendered film goes: fewer than a still picture, which is looked at for longer. */
+const FILM_SAMPLES = 64;
+/** Where a film's frames are drawn while it is recorded. */
+interface Stage { canvas: HTMLCanvasElement; drawAt: (frame: number) => void; dispose: () => void }
+
 export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
-  progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null,
+  progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null, look: 'lit' | 'rendered' = 'lit',
 ): Promise<{ blob: Blob; ext: string }> {
+  if (look === 'rendered') return rendered();
   // The system's MP4 writer, frame by frame (each frame drawn exactly, as fast as it is encoded), where the window
   // encodes H.264 itself; or where the window's recorder cannot make an MP4 (the shell then encodes each picture,
   // which is slow).
@@ -26,6 +34,34 @@ export async function recordScene(
   if (made) return { blob: made, ext: 'mp4' };
   const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, record);
   return { blob: film, ext: format.ext };
+  /** Every frame drawn in the Rendered look, however long each takes, and only then played into the recorder where there is no writer that takes them one by one. */
+  async function rendered(): Promise<{ blob: Blob; ext: string }> {
+    const maker = new PictureMaker(PICTURE, FILM_SAMPLES, geometryCache(renderShape), pictures), count = anim.end - anim.start + 1;
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = PICTURE;
+    const g = copy.getContext('2d', { willReadFrequently: true })!;
+    const paint = async (i: number) => {
+      const posed = posedScene(doc, anim.start + i), cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
+      g.drawImage(await maker.take(posed, cam, { cam: throughCamera(cam), fov: 1 }, signal, (u) => progress((i + u) / count)), 0, 0);
+    };
+    try {
+      if (systemMp4() !== null) { const blob = await encodeFrames(copy, anim.fps, count, paint, progress, signal); if (blob) return { blob, ext: 'mp4' }; }
+      const frames: Blob[] = [];
+      for (let i = 0; i < count; i++) { await paint(i); frames.push(await new Promise<Blob>((res, rej) => copy.toBlob((b) => (b ? res(b) : rej(new Error('A frame could not be kept.'))), 'image/jpeg', 0.95))); }
+      let shown = -1, ahead: { i: number; image: Promise<ImageBitmap> } | null = null;
+      const { film, format } = await recordFilm(recorderSupports, (f, again) => record(f, again, { canvas: copy, dispose: () => undefined, drawAt: (frame) => {
+        const i = Math.min(count - 1, Math.floor(frame - anim.start));
+        if (i === shown) return;
+        shown = i;
+        const image = ahead?.i === i ? ahead.image : createImageBitmap(frames[i]!);
+        void image.then((b) => { g.drawImage(b, 0, 0); b.close(); });
+        ahead = i + 1 < count ? { i: i + 1, image: createImageBitmap(frames[i + 1]!) } : null;
+      } }));
+      return { blob: film, ext: format.ext };
+    } finally {
+      maker.dispose();
+    }
+  }
   async function encode(): Promise<Blob | null> {
     if (!systemMp4()) return null;
     const canvas = document.createElement('canvas');
@@ -51,7 +87,7 @@ export async function recordScene(
       r.dispose();
     }
   }
-  async function record(format: ExportFormat, again: boolean): Promise<Blob> {
+  function lit(): Stage {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = PICTURE;
     const r = new SceneRenderer(canvas);
@@ -64,6 +100,9 @@ export async function recordScene(
       const cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
       r.draw(posed, geometry, throughCamera(cam), fov, PICTURE);
     };
+    return { canvas, drawAt, dispose: () => r.dispose() };
+  }
+  async function record(format: ExportFormat, again: boolean, { canvas, drawAt, dispose }: Stage = lit()): Promise<Blob> {
     drawAt(anim.start);
     const stream = canvas.captureStream(anim.fps);
     const recorder = newRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 12_000_000 });
@@ -93,7 +132,7 @@ export async function recordScene(
     } finally {
       if (recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* stopping by itself */ } }
       for (const track of stream.getTracks()) track.stop();
-      r.dispose();
+      dispose();
     }
     if (!watch.failed()) await stopped;
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError');

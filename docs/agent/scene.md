@@ -24,12 +24,24 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
 - **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
   straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
+  `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
+  shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
+  `glass` 0 to 1 (clear, tinted by `colour`; `rough` 0 for clear glass, 0.3 for frosted) and `coat` 0 to 1 (a clear
+  shiny lacquer over it, as car paint has). Glass needs thickness: a sphere or a thin cube, not a plane.
   `smooth: true` shades round shapes smooth. `texture` puts a picture from the scene's files over it (the reference
   `attach` gave, e.g. `"Still life files/wood.png"`), tinted by `colour` (use `#ffffff` for its own colours).
 - **light**: `type` `point` (power in watts, about 1000 for a room lamp), `sun` (strength, about 3 for daylight; only
-  its turn matters) or `spot` (watts, a 45° cone).
+  its turn matters), `spot` (watts, a 45° cone) or `area` (a soft box: watts, about 300; it shines the way it looks,
+  down at turn [0, 0, 0]). `size` is how large the light is, in metres (a sun's in degrees): the larger, the softer its
+  shadows.
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
-- **world** is the light all round: its colour and `strength` 0 to 2.
+  `fstop` (e.g. 2.8) blurs what is out of focus, more the smaller it is; `focus` is how far away is sharp, in metres
+  (left out: what is in the middle). `exposure` brightens (1 is twice as bright) or darkens the picture.
+- **world** is the light all round: its colour and `strength` 0 to 2. `"sky": "studio"` puts a photographer's soft
+  boxes all round for shiny things to show, before the plain colour (best for metal, glass and products); `"sky":
+  "day"` a real sky with the scene's sun in it, blue when it is high and red when it is low.
+- **Looks**: Solid and Lit are quick. Rendered follows the light itself: soft shadows, reflections, glass, coats, blur
+  and `sky` show there. For a finished picture, light it for Rendered: one large `area` light, a weaker one behind.
 - **modifiers** change a shape without changing its corners, top first, as Blender's: `{"type": "mirror", "axes":
   [true, false, false], "merge": true}` (a copy across the object's own x through its middle; model one half),
   `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":

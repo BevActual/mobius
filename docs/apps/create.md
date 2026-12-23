@@ -1063,14 +1063,24 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   scene's files; **Send to Video** adds it to the end of a Video project's cut.
 - **Lit** (Z, in **Look**): off, the view shows the shapes in a plain studio light; on, it shows the scene's own lights on its
   materials, with the world's light all round.
-- **The Inspector** has the chosen object's name and size; ten **materials** to pick at a click, or a color of your own; its
-  **finish** (rough, metal, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
+- **Rendered** (Shift+Z, in **Look**) follows the light itself, as a photograph has it: soft shadows, reflections,
+  clear and frosted glass, light that carries color from one thing to the next. A quick picture follows the view as it
+  turns; standing still, it grows cleaner for as long as you look (the thin line at the bottom says how far it is). While something
+  is dragged, Lit stands in for it. It uses this computer's graphics card and nothing online. Through the camera it
+  also has the camera's **blur** (as a lens opened wide), its **focus** (what is in the middle, or an object chosen
+  together with the camera) and its **exposure**.
+- **Light**: a point, a sun, a spot or a **soft box** (a square that shines, as large as you say), each with its
+  softness. All round it is one color, a photographer's **studio** for shiny things to show, or a day's **sky**, blue
+  or red by how high the scene's sun stands.
+- **The Inspector** has the chosen object's name and size; fifteen **materials** to pick at a click (gold, chrome, lacquer and glass among them), or a color of your own; its
+  **finish** (rough, metal, glass, a shiny coat, glow) and its turn and size as sliders, with place, turn and scale to type under **Exact numbers**;
   a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the color;
   each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
   smooth shading; a light's kind, power and color; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
-  scene's files (a new picture replaces the last).
+  scene's files (a new picture replaces the last). In the Rendered look it takes a rendered one, and says how far it is;
+  **Export** has it at 3840 × 2160 too. A film is rendered as well when the view is, frame by frame, however long each takes.
 - **glTF** (in **Export**, at the bar's end): **Export glTF (.glb)** saves the scene as one glTF file
   with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
   exporting again replaces it. **Bring in glTF…** (in **Add**) adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its

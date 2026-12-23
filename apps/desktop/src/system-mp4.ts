@@ -179,7 +179,7 @@ export class SystemMp4Failed extends Error {
  * itself where it can, else the shell does. Null when the system has no MP4 writer here.
  */
 export async function encodeFrames(
-  canvas: HTMLCanvasElement, fps: number, frames: number, draw: (i: number) => void,
+  canvas: HTMLCanvasElement, fps: number, frames: number, draw: (i: number) => void | Promise<void>,
   progress: (u: number) => void, signal: AbortSignal,
 ): Promise<Blob | null> {
   const api = systemMp4();
@@ -196,7 +196,7 @@ export async function encodeFrames(
   try {
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
-      draw(i);
+      await draw(i);
       const at = (i * 1_000_000) / fps;
       if (coder) {
         coder.encode(canvas, at);
