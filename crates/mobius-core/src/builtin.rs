@@ -34,16 +34,13 @@ fn now_json(unix_seconds: u64, local: chrono::DateTime<chrono::FixedOffset>) -> 
 
 /// Today where the person is, for every turn's instructions: a model that has to guess the date gets "Friday" and
 /// "next Tuesday" wrong (the task speed suite's local model put them in 2025), and one that asks clock.now spends a
-/// round on it. The week ahead is written out, because small models count weekdays wrong ("next Tuesday" on a
-/// Wednesday in 3 of 10 runs). Only days, so the instructions stay the same all day and the provider's prompt cache holds.
+/// round on it. Only the day, so the instructions stay the same all day and the provider's prompt cache holds.
 #[must_use]
 pub fn today_line(local: chrono::DateTime<chrono::FixedOffset>) -> String {
-    let ahead: Vec<String> = local.date_naive().iter_days().skip(1).take(7).map(|d| d.format("%A %Y-%m-%d").to_string()).collect();
     format!(
-        "Today is {} where the person is (UTC{}). The days after it: {}. Take days the person names (\"Friday\", \"next Tuesday\", \"tomorrow\") from these, never by counting; use clock.now when the time of day matters.",
+        "Today is {} where the person is (UTC{}). Work out days the person names (\"Friday\", \"next Tuesday\", \"tomorrow\") from it; use clock.now when the time of day matters.",
         local.format("%A %Y-%m-%d"),
-        local.format("%:z"),
-        ahead.join(", ")
+        local.format("%:z")
     )
 }
 
@@ -76,8 +73,7 @@ mod tests {
         let pacific = chrono::FixedOffset::west_opt(8 * 3600).unwrap();
         let at = chrono::DateTime::from_timestamp(1_797_811_200, 0).unwrap().with_timezone(&pacific);
         let line = today_line(at);
-        assert!(line.starts_with("Today is Sunday 2026-12-20 where the person is (UTC-08:00). The days after it: Monday 2026-12-21, Tuesday 2026-12-22,"), "{line}");
-        assert!(line.contains("Saturday 2026-12-26, Sunday 2026-12-27. "), "{line}");
+        assert!(line.starts_with("Today is Sunday 2026-12-20 where the person is (UTC-08:00)."), "{line}");
     }
 
     #[test]

@@ -17,6 +17,7 @@ import { channelLabel } from '../messages-view';
 import { smartName } from '../tasks-view';
 import { targetOfRef } from '../search-hub';
 import { liveTitle } from '../notes-state';
+import { sayWorkGone } from '../useNotes';
 import { WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusState } from './useMobiusState';
 import type { Later } from './later';
@@ -199,13 +200,14 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     if (last.ref) goToWork(last); else { setWork((w) => workShowing(w, last.app, last.label)); openApp(last.app as AppId); }
     return true;
   };
+  const sayGone = (tab: WorkItem) => { const to = tab.ref && !tab.away ? targetOfRef(tab.ref) : null; if (to && 'path' in to) sayWorkGone({ app: tab.app, path: String(to.path) }); };
   const closeWork = (id: string) => {
     const gone = work.tabs.find((t) => t.id === id);
     if (gone?.away) void window.mobius.windows?.close?.(gone.away).catch(() => undefined);
     // A page's tab closes the page, which the Browser keeps for its own Reopen closed tab.
     const page = gone ? workPageOf(gone) : null;
     if (page !== null) window.mobius.browser.close(page);
-    else if (gone) setClosedWork((c) => [...c.slice(-9), gone]);
+    else if (gone) { setClosedWork((c) => [...c.slice(-9), gone]); sayGone(gone); }
     const { state, next } = workClosed(work, id);
     setWork(state);
     if (id !== work.active) return;
@@ -217,7 +219,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   const closeWorkBut = (id: string, after: boolean) => {
     const state = workClosedBut(work, id, after);
     // The pages among them close in the Browser too.
-    for (const t of work.tabs) { const page = workPageOf(t); if (page !== null && !state.tabs.some((x) => x.id === t.id)) window.mobius.browser.close(page); }
+    for (const t of work.tabs) { const page = workPageOf(t); if (page !== null && !state.tabs.some((x) => x.id === t.id)) window.mobius.browser.close(page); else if (page === null && !state.tabs.some((x) => x.id === t.id)) sayGone(t); }
     setWork(state);
     if (state.active === null) { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); }
     if (state.active !== work.active) chooseWork(id);
