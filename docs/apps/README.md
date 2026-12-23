@@ -18,7 +18,7 @@ Video's: each keeps its own screen and tools, and Ctrl+K still finds it by its n
 | [Assistant](assistant.md) | [Agent](assistant.md#agent), [Agents](assistant.md#agents), [Activity](assistant.md#activity), [Changes](assistant.md#changes), [Store](assistant.md#store) |
 | [Browse and find](browse-and-find.md) | [Browser](browse-and-find.md#browser), [Mail](browse-and-find.md#mail), [Contacts](browse-and-find.md#contacts), [Messages](browse-and-find.md#messages), [Research](browse-and-find.md#research), [Reader](browse-and-find.md#reader), [Files](browse-and-find.md#files), [Media](browse-and-find.md#media), [Passwords](browse-and-find.md#passwords) |
 | [Write and plan](write-and-plan.md) | [Notes](write-and-plan.md#notes), [Docs](write-and-plan.md#docs), [Tasks](write-and-plan.md#tasks), [Calendar](write-and-plan.md#calendar), [Sheets](write-and-plan.md#sheets), [Database](write-and-plan.md#database), [Notebook](write-and-plan.md#notebook), [Money](write-and-plan.md#money), [Forms](write-and-plan.md#forms), [PDF](write-and-plan.md#pdf), [Cards](write-and-plan.md#cards), [Spaces](write-and-plan.md#spaces-was-projects), [Knowledge](write-and-plan.md#knowledge) |
-| [Create](create.md) | [Slides](create.md#slides), [Design](create.md#design), [Photo](create.md#photo), [Music](create.md#music), [Video](create.md#video), [Code](create.md#code), [Terminal](create.md#terminal), [Canvas](create.md#canvas), [Board](create.md#board), [Publish](create.md#publish), [Motion](create.md#motion), [CAD](create.md#cad), [Scene](create.md#scene), [Rooms](create.md#rooms), [Type](create.md#type) |
+| [Create](create.md) | [Slides](create.md#slides), [Design](create.md#design), [Photo](create.md#photo), [Music](create.md#music), [Video](create.md#video), [Code](create.md#code), [Terminal](create.md#terminal), [Paint](create.md#paint), [Whiteboard](create.md#whiteboard), [Page layout](create.md#page-layout), [Motion](create.md#motion), [CAD](create.md#cad), [3D](create.md#3d), [Rooms](create.md#rooms), [Type](create.md#type) |
 | [Review](review.md) | [Dashboards](review.md#dashboards), [Comments](review.md#comments) |
 
 ## What every app shares
@@ -34,5 +34,5 @@ Video's: each keeps its own screen and tools, and Ctrl+K still finds it by its n
   on the right: a glance at what is open, what Mobius can do with it, and the conversation. Mobius sees what you have
   open.
 - **Changes you review.** What Mobius changed is dashed until you **Keep**, **Discard** or **Try another**. See
-  [Working with Mobius](../guide/working-with-mobius.md#keep-discard-try-another).
+  [Working with Mobius](../guide/working-with-mobius.md#edit-keep-discard-try-another).
 - **Comments on anything.** See [Comments](review.md#comments).

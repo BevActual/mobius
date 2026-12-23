@@ -1,5 +1,5 @@
 /**
- * Publish's templates (docs/design/publish.md, part 4): a flyer, a tri-fold brochure, a zine, a newsletter and a CV,
+ * Page layout's templates (docs/design/publish.md, part 4): a flyer, a tri-fold brochure, a zine, a newsletter and a CV,
  * each a publication with its frames placed, sample words to write over and text styles to suit.
  */
 import { addMaster, type PubItem, type Publication } from './publish-format';

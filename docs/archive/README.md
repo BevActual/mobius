@@ -10,7 +10,7 @@ where each one went.
 | Page on claude.ai | Now in the repo | State |
 | --- | --- | --- |
 | Mobius design style: Instrument (agreed) | [instrument-agreed.md](instrument-agreed.md) | Replaced by [Instrument](../design/instrument.md) |
-| One Mobius layout for every app | [layout-spec.md](layout-spec.md) | Replaced by [Workspace layout](../design/workspace-layout.md) and [Panel layouts](../design/panel-layouts.md) |
+| One Mobius layout for every app | [layout-spec.md](layout-spec.md) | Replaced by the [design guide](../design/guide.md) and [Panel layouts](../design/panel-layouts.md) |
 | Mobius: from the canvas to the app | [canvas-to-app.md](canvas-to-app.md) | Build history from 10 November; replaced by the [roadmap](../roadmap.md) |
 | Mobius workflow run 1: Kestrel P2 across apps | [workflow-run-1-kestrel-p2.md](workflow-run-1-kestrel-p2.md) | Record of the first cross-app run |
 | Mobius inspiration mocks | [design/mocks](../design/mocks/README.md) | Mock-ups behind Instrument, light and dark |

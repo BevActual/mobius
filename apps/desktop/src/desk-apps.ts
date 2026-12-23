@@ -10,6 +10,8 @@ export interface DeskRow {
   app: AppId;
   /** The thing itself: an event, a task, a page, who wrote. Rows without one show only the detail. */
   item?: string;
+  /** What it says, where the item is who wrote it: a message's subject. Shown in place of the app's name. */
+  about?: string;
   /** A few words about it ("10:00", "12 unread"). */
   text: string;
   /** Quiet words after those, on the same line ("2 more today"). */
@@ -79,7 +81,7 @@ export function deskAppRows(s: DeskSources, now: Date): DeskRow[] {
     rows.push({ app: 'tasks', item: first.task.text, text: `${s.dueToday.length} due today`, target: { app: 'tasks', list: first.list } });
   }
   const newest = s.mail.filter((m) => m.box === 'inbox' && !m.seen && !m.archived).sort((a, b) => b.dateMs - a.dateMs)[0];
-  if (newest) rows.push({ app: 'mail', item: newest.from.name || newest.from.email, text: `${s.unread} unread`, target: { app: 'mail', id: newest.id } });
+  if (newest) rows.push({ app: 'mail', item: newest.from.name || newest.from.email, ...(newest.subject.trim() ? { about: newest.subject.trim() } : {}), text: `${s.unread} unread`, target: { app: 'mail', id: newest.id } });
   else if (s.unread > 0) rows.push({ app: 'mail', text: `${s.unread} unread` });
   for (const [app, notebooks] of [['notes', s.notes], ['docs', s.docs]] as const) {
     const page = lastEdited(notebooks, now);

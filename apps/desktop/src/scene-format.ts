@@ -1,5 +1,5 @@
 /**
- * Scene's file (docs/design/cad-and-3d.md): a 3D scene as JSON in `scene/<folder>/<name>.json`. Metres, z up, as Blender.
+ * 3D's file (docs/design/cad-and-3d.md): a 3D scene as JSON in `scene/<folder>/<name>.json`. Metres, z up, as Blender.
  * Objects are shapes made from a few numbers (cube, sphere, cylinder, cone, torus, plane), meshes brought in from glTF
  * (their corners kept in the file), lights and cameras. Each has a place (`at`), a turn in degrees about x, y and z
  * (applied x first, then y, then z, as Blender's XYZ) and a scale. The window draws it (scene-view.ts); glTF goes out

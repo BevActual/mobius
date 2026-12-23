@@ -490,7 +490,7 @@ impl Bridge {
             }
             "snapshot" => b.picture().map_or(Value::Null, |p| json!(p)),
             // The page in a tab printed, kept as a PDF, or kept as a picture. Kept into Exports in the workspace, as
-            // Calendar's .ics and Canvas's pictures are, so it shows in Files.
+            // Calendar's .ics and Paint's pictures are, so it shows in Files.
             "print" => json!(tab().is_some_and(|t| b.print(t))),
             // Chrome extensions (Chromium only): the toolbar's buttons, and one's popup opened below its button.
             "extensions" => json!(b.extensions()),

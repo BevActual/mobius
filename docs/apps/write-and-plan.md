@@ -54,7 +54,9 @@ Longer documents, with an outline and comments.
   a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
   **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
 - **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
-  Describe, Caption and Replace; a table has its rows and columns.
+  **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
+  columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
+  choose **Right, words beside it** in its place to have the text run next to it.
 - **The document's name** at the top left is its menu: rename, duplicate, move, page setup, versions, open a Word file.
 - **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
 - **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
@@ -86,7 +88,8 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
-- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
+- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
+  keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯, or Ctrl+Alt+Shift+H) lets you slide the document back through time. The page shows itself
@@ -120,7 +123,10 @@ unless it is overdue.
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
   later or put off), **Someday**, **Flagged**, and the **Logbook** (what was done, under the day it was done).
 - **Times and repeats**: type a time after the day ("Call Sam tomorrow at 3pm", "Stand-up mon 9:30"; a time on its
-  own means today), or set a time and a repeat (every day, weekday, week, month or year) in **Details**. Ticking off
+  own means today), and how often ("Water plants every Sunday", "Stand-up every weekday 9:30", "Pay rent every month on
+  the 1st"), or set a time and a repeat in **Details**. A day can also be said as "1/20" (in the order your computer
+  writes dates), "end of month", "on the 15th" or "Christmas day". The chip beside the words shows what was read; press
+  it to keep them as words. Ticking off
   a repeating task moves it to its next day and leaves it open.
 - **Right-click a task** to tick it, rename it, show its details, plan it for today, tomorrow, next week or Someday,
   give it a deadline, flag it, move it to another list or delete it.
@@ -191,7 +197,8 @@ Your calendars by day, week or month.
   The same event opens the same page again.
 - **Make an event** by sweeping across the hours, double-clicking a time, right-clicking empty time, or with **New
   event** at the top of the Calendars panel (Ctrl+N). **Q**, or **Calendar › Quick event**, takes one said in words, such as
-  "Lunch fri 1pm". Drag an event to move it, in any view.
+  "Lunch fri 1pm", "Book club every Tuesday 7pm" or "Trip Jan 5 to Jan 9". The title of a new event can say when, too:
+  the day and time below follow it, and **Keep all the words** leaves them in the title. Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.
 - **The bar** has **Add** (say the event in words, or press Q) and, once an event is picked, Edit, Duplicate, Move,
@@ -267,6 +274,8 @@ Spreadsheets with formulas.
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
+  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, money and
+  percentages you typed go out as numbers Excel can sort and add up.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.

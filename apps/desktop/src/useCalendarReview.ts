@@ -61,7 +61,7 @@ export function useCalendarReview(review: CalendarReview | null, version: unknow
     setProblem('');
     for (const c of review.calendars) {
       const result = await window.mobius.changes.undoFile(review.conversation, fileOf(c)).catch(() => null);
-      if (!result || !result.ok) { setProblem(`Couldn't put ${c} back.`); return; }
+      if (!result || !result.ok) { setProblem(`Couldn't put ${c} back.${result ? ` ${result.error}` : ''}`); return; }
     }
     setChanged([]);
   };

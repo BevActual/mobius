@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
+use crate::docx_picture::{crop_from_json, crop_of, src_rect};
 use quick_xml::events::Event as XmlEvent;
 use quick_xml::reader::Reader;
 use serde_json::Value;
@@ -226,10 +227,9 @@ fn cover_crop(size: Option<(u32, u32)>, w: i64, h: i64) -> String {
     }
 }
 
-/// A picture, `rel` its relationship, covering (x, y, w, h) EMU: cropped to fill it, as `object-fit: cover` does.
-fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), size: Option<(u32, u32)>, cover: bool) {
+/// A picture, `rel` its relationship, filling (x, y, w, h) EMU, with its crop (an `a:srcRect`) when it has one.
+fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), crop: String) {
     let id = s.id();
-    let crop = if cover { cover_crop(size, w, h) } else { String::new() };
     s.xml.push_str(&format!(
         "<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"Picture {id}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"{rel}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
         w.max(1),
@@ -437,7 +437,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                         let h = w * 3 / 4;
                         (emu_x(52.0), (SLIDE_H - h) / 2, w, h)
                     };
-                    picture_shape(&mut shapes, &rel, frame, size, true);
+                    picture_shape(&mut shapes, &rel, frame, cover_crop(size, frame.2, frame.3));
                 }
             }
         }
@@ -561,22 +561,25 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                             clips.push(video_shape(&mut shapes, &poster, &embed, &link_rel, frame));
                         }
                         // A clip PowerPoint can't play (or one that is gone) stays as its picture.
-                        _ => picture_shape(&mut shapes, &poster, frame, None, false),
+                        _ => picture_shape(&mut shapes, &poster, frame, String::new()),
                     }
                 }
                 "picture" => {
                     // A picture in a box of its own: whole inside its box, as Slides shows it.
                     let Some(bytes) = picture(&text_of(b, "src")) else { continue };
+                    let crop = b.get("crop").map(crop_from_json).unwrap_or_default();
                     let fitted = match picture_size(&bytes) {
                         Some((pw, ph)) if pw > 0 && ph > 0 && frame.2 > 0 && frame.3 > 0 => {
-                            let scale = (frame.2 as f64 / f64::from(pw)).min(frame.3 as f64 / f64::from(ph));
-                            let (w, h) = ((f64::from(pw) * scale).round() as i64, (f64::from(ph) * scale).round() as i64);
+                            // What is left of it after its crop.
+                            let (pw, ph) = (f64::from(pw) * f64::from(1000 - crop[0] - crop[2]), f64::from(ph) * f64::from(1000 - crop[1] - crop[3]));
+                            let scale = (frame.2 as f64 / pw).min(frame.3 as f64 / ph);
+                            let (w, h) = ((pw * scale).round() as i64, (ph * scale).round() as i64);
                             (frame.0 + (frame.2 - w) / 2, frame.1 + (frame.3 - h) / 2, w, h)
                         }
                         _ => frame,
                     };
                     if let Some(rel) = add_media(bytes, &mut rels, &mut media) {
-                        picture_shape(&mut shapes, &rel, fitted, None, false);
+                        picture_shape(&mut shapes, &rel, fitted, src_rect(crop));
                         // Named apart from the slide's own picture, so it comes back as a box in its place.
                         let id = shapes.next_id;
                         shapes.xml = shapes.xml.replace(&format!("name=\"Picture {id}\""), &format!("name=\"{PICTURE_BOX} {id}\""));
@@ -586,7 +589,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                     // A chart goes as the picture the window drew of it.
                     let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
                     if let Some(rel) = png.and_then(|bytes| add_media(bytes, &mut rels, &mut media)) {
-                        picture_shape(&mut shapes, &rel, frame, None, false);
+                        picture_shape(&mut shapes, &rel, frame, String::new());
                     }
                 }
                 _ => {}
@@ -999,6 +1002,8 @@ struct ShapeIn {
     plain: Vec<bool>,
     at: Option<(i64, i64, i64, i64)>,
     picture: Option<String>,
+    /// What is cropped from its left, top, right and bottom, in tenths of a percent.
+    crop: [u32; 4],
     /// A clip's relationship: the embedded media (`p14:media`), else the linked video (`a:videoFile`).
     video: Option<String>,
     /// A table's cells, row by row, and whether its first row is a header.
@@ -1029,7 +1034,7 @@ enum Paint {
 }
 
 /// The file's theme colours by the names shapes use (`accent1`, `tx1`, `bg1`...), as `rrggbb`.
-fn theme_colours(xml: &[u8]) -> HashMap<String, String> {
+pub(crate) fn theme_colours(xml: &[u8]) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -1086,6 +1091,25 @@ fn built_by_paragraph(xml: &[u8]) -> Vec<u32> {
     out
 }
 
+/// A group of shapes: where it lies, and the space its own shapes are measured in.
+#[derive(Default)]
+struct Group {
+    off: (i64, i64),
+    ext: (i64, i64),
+    inner_off: (i64, i64),
+    inner_ext: (i64, i64),
+}
+
+impl Group {
+    /// A place in the group's own space, as one in the space the group lies in.
+    fn place(&self, (x, y, w, h): (i64, i64, i64, i64)) -> (i64, i64, i64, i64) {
+        let scale = |outer: i64, inner: i64| if outer > 0 && inner > 0 { outer as f64 / inner as f64 } else { 1.0 };
+        let (sx, sy) = (scale(self.ext.0, self.inner_ext.0), scale(self.ext.1, self.inner_ext.1));
+        let by = |v: i64, s: f64| (v as f64 * s).round() as i64;
+        (self.off.0 + by(x - self.inner_off.0, sx), self.off.1 + by(y - self.inner_off.1, sy), by(w, sx), by(h, sy))
+    }
+}
+
 /// The shapes of a slide or notes part, in order, each with its words by paragraph.
 fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
     let mut out = Vec::new();
@@ -1096,7 +1120,9 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
     let mut para_plain = false;
     // The run being read is bold or italic: its words go into `para` between BOLD and ITALIC markers.
     let (mut run_bold, mut run_italic) = (false, false);
-    let (mut in_t, mut depth, mut show) = (false, 0usize, true);
+    let mut in_t = false;
+    // The groups the shape being read is in, the outermost first.
+    let mut groups: Vec<Group> = Vec::new();
     let mut in_xfrm = false;
     let mut off = (0i64, 0i64);
     // Inside a table: the cell being read, its paragraphs joined by new lines.
@@ -1157,17 +1183,44 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                 _ => {}
             }
         }
+        // PowerPoint writes these with something inside them as often as not (`<a:blip …><a:extLst>`, `<a:br><a:rPr/></a:br>`).
+        if let (Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)), Some(s)) = (&event, shape.as_mut()) {
+            match local(e.name()).as_str() {
+                "ph" => s.placeholder = Some(attr(e, "type").unwrap_or_else(|| "body".into())),
+                "blip" => s.picture = attr(e, "r:embed"),
+                "srcRect" => s.crop = crop_of(["l", "t", "r", "b"].map(|side| attr(e, side))),
+                "media" => s.video = attr(e, "r:embed").or(s.video.take()),
+                "videoFile" if s.video.is_none() => s.video = attr(e, "r:link"),
+                "buNone" if para.is_some() => para_plain = true,
+                "br" => {
+                    if let Some(p) = para.as_mut() {
+                        p.push('\n');
+                    }
+                }
+                _ => {}
+            }
+        }
+        // A group's shapes are measured in the group's own space: where that lies on the slide.
+        if let (Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)), None, Some(group)) = (&event, shape.as_ref(), groups.last_mut()) {
+            let pair = |a: &str, b: &str| (attr(e, a).and_then(|v| v.parse().ok()).unwrap_or(0i64), attr(e, b).and_then(|v| v.parse().ok()).unwrap_or(0i64));
+            match local(e.name()).as_str() {
+                "off" => group.off = pair("x", "y"),
+                "ext" if attr(e, "cx").is_some() => group.ext = pair("cx", "cy"),
+                "chOff" => group.inner_off = pair("x", "y"),
+                "chExt" => group.inner_ext = pair("cx", "cy"),
+                _ => {}
+            }
+        }
         match event {
             Ok(XmlEvent::Start(e)) => {
                 let name = local(e.name());
                 match name.as_str() {
                     "sp" | "pic" | "cxnSp" if shape.is_none() => {
                         shape = Some(ShapeIn { line: name == "cxnSp", ..ShapeIn::default() });
-                        depth = 0;
                         paint = Paint::None;
                         (in_look, in_ln, in_run_look, in_style) = (false, false, false, false);
                     }
-                    "xfrm" if shape.is_some() && depth == 0 => in_xfrm = true,
+                    "xfrm" if shape.is_some() => in_xfrm = true,
                     "p" if shape.is_some() => {
                         para = Some(String::new());
                         para_plain = false;
@@ -1185,8 +1238,8 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                             p.push_str(&format!("{}{}", if run_bold { BOLD } else { "" }, if run_italic { ITALIC } else { "" }));
                         }
                     }
-                    // A table is read as a table; groups and charts: their words are not read as slide text.
-                    "tbl" if shape.is_some() && show => {
+                    // A table is read as a table; a chart's words are not in the slide.
+                    "tbl" if shape.is_some() => {
                         if let Some(s) = shape.as_mut() {
                             s.table = Some((Vec::new(), true));
                         }
@@ -1204,13 +1257,9 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                     }
                     "graphicFrame" if shape.is_none() => {
                         shape = Some(ShapeIn::default());
-                        depth = 0;
                     }
-                    "grpSp" if shape.is_none() => show = false,
+                    "grpSp" if shape.is_none() => groups.push(Group::default()),
                     _ => {}
-                }
-                if shape.is_some() && matches!(name.as_str(), "grpSp") {
-                    depth += 1;
                 }
             }
             Ok(XmlEvent::Empty(e)) => match local(e.name()).as_str() {
@@ -1220,7 +1269,6 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                         s.id = attr(&e, "id").and_then(|v| v.parse().ok()).unwrap_or(0);
                     }
                 }
-                "buNone" if para.is_some() => para_plain = true,
                 "tblPr" => {
                     if let Some((_, header)) = shape.as_mut().and_then(|s| s.table.as_mut()) {
                         *header = attr(&e, "firstRow").is_some_and(|v| v == "1" || v == "true");
@@ -1231,11 +1279,6 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                         row.push(String::new());
                     }
                 }
-                "ph" => {
-                    if let Some(s) = shape.as_mut() {
-                        s.placeholder = Some(attr(&e, "type").unwrap_or_else(|| "body".into()));
-                    }
-                }
                 "off" if in_xfrm => {
                     off = (attr(&e, "x").and_then(|v| v.parse().ok()).unwrap_or(0), attr(&e, "y").and_then(|v| v.parse().ok()).unwrap_or(0));
                 }
@@ -1244,34 +1287,14 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                         s.at = Some((off.0, off.1, attr(&e, "cx").and_then(|v| v.parse().ok()).unwrap_or(0), attr(&e, "cy").and_then(|v| v.parse().ok()).unwrap_or(0)));
                     }
                 }
-                "blip" => {
-                    if let Some(s) = shape.as_mut() {
-                        s.picture = attr(&e, "r:embed");
-                    }
-                }
-                "media" => {
-                    if let (Some(s), Some(id)) = (shape.as_mut(), attr(&e, "r:embed")) {
-                        s.video = Some(id);
-                    }
-                }
-                "videoFile" => {
-                    if let Some(s) = shape.as_mut().filter(|s| s.video.is_none()) {
-                        s.video = attr(&e, "r:link");
-                    }
-                }
-                "br" => {
-                    if let Some(p) = para.as_mut() {
-                        p.push('\n');
-                    }
-                }
                 _ => {}
             },
-            Ok(XmlEvent::Text(t)) if in_t && show => {
+            Ok(XmlEvent::Text(t)) if in_t => {
                 if let Some(p) = para.as_mut() {
                     p.push_str(&t.decode().unwrap_or_default());
                 }
             }
-            Ok(XmlEvent::GeneralRef(r)) if in_t && show => {
+            Ok(XmlEvent::GeneralRef(r)) if in_t => {
                 if let Some(p) = para.as_mut() {
                     let text = match r.resolve_char_ref() {
                         Ok(Some(c)) => c.to_string(),
@@ -1329,17 +1352,14 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                         row.push(c);
                     }
                 }
-                "sp" | "pic" | "cxnSp" | "graphicFrame" if depth == 0 => {
-                    if let Some(s) = shape.take() {
+                "sp" | "pic" | "cxnSp" | "graphicFrame" => {
+                    if let Some(mut s) = shape.take() {
+                        s.at = s.at.map(|at| groups.iter().rev().fold(at, |at, g| g.place(at)));
                         out.push(s);
                     }
                 }
                 "grpSp" => {
-                    if shape.is_some() {
-                        depth = depth.saturating_sub(1);
-                    } else {
-                        show = true;
-                    }
+                    groups.pop();
                 }
                 _ => {}
             },
@@ -1517,7 +1537,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                     };
                     slide.boxes.push(serde_json::json!({ "kind": "video", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
                 }
-                // The first picture is the slide's own (Slides lays it out beside the words); each one after it
+                // The first large picture is the slide's own (Slides lays it out beside the words); each one after it
                 // comes in as a Picture box where it was.
                 _ if shape.picture.is_some() => {
                     let Some((target, _)) = shape.picture.as_ref().and_then(|id| slide_rels.get(id)) else { continue };
@@ -1535,33 +1555,19 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                             name
                         }
                     };
-                    if slide.picture.is_none() && !shape.name.starts_with(PICTURE_BOX) {
+                    // A small one (a logo, an icon) or a cropped one is no slide's main picture.
+                    let main = shape.crop == [0; 4] && shape.at.is_none_or(|(_, _, w, h)| (w as f64 / size_w as f64) * (h as f64 / size_h as f64) >= 0.1);
+                    if slide.picture.is_none() && main && !shape.name.starts_with(PICTURE_BOX) {
                         slide.picture = Some(name);
                     } else if let Some((x, y, w, h)) = shape.at.filter(|a| a.2 > 0 && a.3 > 0) {
                         if slide.boxes.len() < MAX_BOXES {
-                            slide.boxes.push(serde_json::json!({ "kind": "picture", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
+                            let mut b = serde_json::json!({ "kind": "picture", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name });
+                            if shape.crop != [0; 4] {
+                                b["crop"] = serde_json::json!(shape.crop.map(|v| f64::from(v) / 10.0));
+                            }
+                            slide.boxes.push(b);
                         }
                     }
-                }
-                // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
-                _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
-                    let (Some(kind), Some((x, y, w, h))) = (shape_kind(&shape, has_words), shape.at) else { continue };
-                    if (kind == "line" && w <= 0 && h <= 0) || (kind != "line" && (w <= 0 || h <= 0)) {
-                        continue;
-                    }
-                    let mut b = serde_json::json!({ "kind": kind, "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h) });
-                    let fill = if kind == "line" { shape.stroke.as_ref().or(shape.fill.as_ref()) } else { shape.fill.as_ref().filter(|_| !shape.no_fill) };
-                    if let Some(f) = fill {
-                        b["fill"] = Value::String(format!("#{f}"));
-                    }
-                    if kind == "line" && shape.flip {
-                        b["flip"] = Value::Bool(true);
-                    }
-                    if kind != "line" && has_words {
-                        b["text"] = Value::String(marked.join("\n").trim().chars().take(2000).collect());
-                        words_look(&shape, &mut b);
-                    }
-                    slide.boxes.push(b);
                 }
                 // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
                 _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
@@ -2035,10 +2041,10 @@ mod tests {
         }
         let bytes = zip.finish().expect("zip").into_inner();
         let deck = pptx_to_deck(&bytes).expect("read");
-        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow **sales**".into(), "---".into()], notes: "Say the number.".into(), transition: "none".into(), ..SlideIn::default() }]);
+        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow **sales**".into(), "---".into()], text: "in a group".into(), notes: "Say the number.".into(), transition: "none".into(), ..SlideIn::default() }]);
         assert_eq!(deck.theme, "<!-- theme: {\"palette\":\"paper\"} -->", "a white deck with no theme is Paper");
         let md = deck_markdown(&deck.slides, "Deck files");
-        assert_eq!(md, "<!-- transition: none -->\n## Q3 & Q4\n- Grow **sales**\n- ---\n\nNotes:\nSay the number.\n");
+        assert_eq!(md, "<!-- transition: none -->\n## Q3 & Q4\n- Grow **sales**\n- ---\n\nin a group\n\nNotes:\nSay the number.\n");
         assert!(pptx_to_deck(b"nope").is_err());
     }
 
@@ -2096,5 +2102,63 @@ mod tests {
         assert_eq!(resolve("ppt/slides", "../media/image1.png"), "ppt/media/image1.png");
         assert_eq!(resolve("ppt", "slides/slide1.xml"), "ppt/slides/slide1.xml");
         assert_eq!(resolve("ppt/slides", "/ppt/media/x.png"), "ppt/media/x.png");
+    }
+
+    /// A deck with this as its one slide's shapes, a picture under `rId7`.
+    fn slide_of(shapes: &str) -> DeckIn {
+        let deck = serde_json::json!({ "slides": [ { "title": "x", "picture": "a.png" } ] });
+        let made = deck_to_pptx(&deck, &|_| Some(tiny_png())).unwrap();
+        let mut from = zip::ZipArchive::new(Cursor::new(made.as_slice())).unwrap();
+        let mut out = Cursor::new(Vec::new());
+        let mut to = zip::ZipWriter::new(&mut out);
+        let names: Vec<String> = from.file_names().map(str::to_owned).collect();
+        for name in names {
+            let mut data = Vec::new();
+            std::io::Read::read_to_end(&mut from.by_name(&name).unwrap(), &mut data).unwrap();
+            if name == "ppt/slides/slide1.xml" {
+                data = format!("<p:sld xmlns:a=\"a\" xmlns:r=\"r\" xmlns:p=\"p\"><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>").into_bytes();
+            }
+            if name == "ppt/slides/_rels/slide1.xml.rels" {
+                data = String::from_utf8(data).unwrap().replace("</Relationships>", "<Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image1.png\"/></Relationships>").into_bytes();
+            }
+            to.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            to.write_all(&data).unwrap();
+        }
+        to.finish().unwrap();
+        pptx_to_deck(&out.into_inner()).unwrap()
+    }
+
+    fn picture_at(at: (i64, i64, i64, i64), crop: &str) -> String {
+        format!("<p:pic><p:nvPicPr><p:cNvPr id=\"4\" name=\"Picture 3\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"rId7\"><a:extLst><a:ext uri=\"x\"/></a:extLst></a:blip>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"/></p:spPr></p:pic>", at.0, at.1, at.2, at.3)
+    }
+
+    #[test]
+    fn pictures_and_line_breaks_as_powerpoint_writes_them_come_in() {
+        let title = "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title 1\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"title\"><p:extLst/></p:ph></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:p><a:r><a:t>Two</a:t></a:r><a:br><a:rPr lang=\"en-US\"/></a:br><a:r><a:t>lines</a:t></a:r></a:p></p:txBody></p:sp>";
+        // A logo in the corner stays in the corner, a cropped picture keeps its crop, and the large one is the slide's own.
+        let slide = slide_of(&format!("{title}{}{}{}", picture_at((0, 0, SLIDE_W / 10, SLIDE_H / 10), ""), picture_at((0, 0, SLIDE_W / 2, SLIDE_H / 2), "<a:srcRect l=\"25000\" b=\"12500\"/>"), picture_at((0, 0, SLIDE_W / 2, SLIDE_H / 2), ""))).slides.remove(0);
+        assert_eq!(slide.title, "Two\nlines");
+        assert!(slide.picture.is_some());
+        assert_eq!(slide.boxes.len(), 2, "{:?}", slide.boxes);
+        assert_eq!((slide.boxes[0]["w"].as_f64(), slide.boxes[0].get("crop")), (Some(10.0), None));
+        assert_eq!(slide.boxes[1]["crop"], serde_json::json!([25.0, 0.0, 0.0, 12.5]));
+        // And the crop goes back to PowerPoint.
+        let deck = serde_json::json!({ "slides": [ { "title": "x", "boxes": [ { "kind": "picture", "src": "a.png", "x": 0, "y": 0, "w": 50, "h": 50, "crop": [25, 0, 0, 12.5] } ] } ] });
+        let made = deck_to_pptx(&deck, &|_| Some(tiny_png())).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(made.as_slice())).unwrap();
+        let mut one = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").unwrap(), &mut one).unwrap();
+        assert!(one.contains("<a:srcRect l=\"25000\" b=\"12500\"/>"));
+    }
+
+    #[test]
+    fn a_groups_shapes_come_in_where_they_are_on_the_slide_with_their_words() {
+        // The group lies in the slide's right half; its own space is 1000 wide and high.
+        let shape = "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"500\" y=\"0\"/><a:ext cx=\"500\" cy=\"1000\"/></a:xfrm><a:prstGeom prst=\"rect\"/><a:solidFill><a:srgbClr val=\"3A7BD5\"/></a:solidFill></p:spPr><p:txBody><a:p><a:r><a:t>Grouped</a:t></a:r></a:p></p:txBody></p:sp>";
+        let group = format!("<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"5\" name=\"Group 4\"/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"{}\" y=\"0\"/><a:ext cx=\"{}\" cy=\"{SLIDE_H}\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"1000\" cy=\"1000\"/></a:xfrm></p:grpSpPr>{shape}</p:grpSp>", SLIDE_W / 2, SLIDE_W / 2);
+        let slide = slide_of(&group).slides.remove(0);
+        let b = &slide.boxes[0];
+        assert_eq!((b["kind"].as_str(), b["text"].as_str()), (Some("rect"), Some("Grouped")));
+        assert_eq!((b["x"].as_f64(), b["w"].as_f64(), b["h"].as_f64()), (Some(75.0), Some(25.0), Some(100.0)));
     }
 }

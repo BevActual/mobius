@@ -41,6 +41,9 @@ What to say on this slide.
   "h":44,"table":{"rows":[["Day","Where"],["Mon","Lisbon"]],"header":true}} -->`. The first row is a bold header unless
   `header` is false; `fill` tints the header row, `color` the words, `size` their size. At most 20 rows of 10 cells,
   200 characters a cell; short rows are padded. Use a table for words in rows and columns, a chart for numbers to compare.
+- **Pictures** beyond the slide's own are boxes of `kind` `picture`: `<!-- box: {"kind":"picture","x":60,"y":20,"w":30,
+  "h":50,"src":"Deck%20files/hall.png"} -->`, shown whole inside the box. `"crop": [10, 0, 5, 20]` cuts that many percent
+  from its left, top, right and bottom.
 - **Videos** are boxes of `kind` `video` playing a clip from the deck's files folder (as a picture is linked):
   `<!-- box: {"kind":"video","x":26,"y":26,"w":48,"h":48,"src":"Deck%20files/demo.mp4"} -->`. `autoplay` true starts
   it when the slide comes up in Play, `loop` true plays it round. MP4, WebM or QuickTime, put there by the person

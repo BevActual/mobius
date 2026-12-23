@@ -855,6 +855,11 @@ test('Accounts lists one row per account, opens its own page, and Add account of
   const add = shell().getByRole('dialog', { name: 'Add account' });
   // Each row's name, without its mark's letter.
   await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other account…']);
+  // iCloud and Fastmail open their own form at once, with the provider chosen.
+  await add.getByRole('button', { name: 'Fastmail' }).click();
+  await expect(shell().getByRole('dialog', { name: 'Add a mail account' }).getByRole('combobox', { name: 'Provider' })).toHaveValue('fastmail');
+  await shell().keyboard.press('Escape');
+  await list.getByRole('button', { name: 'Add account…' }).click();
   await add.getByRole('button', { name: 'Other account…' }).click();
   await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram']);
   await add.getByRole('button', { name: 'Back' }).click();

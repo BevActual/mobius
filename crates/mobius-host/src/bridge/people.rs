@@ -1014,7 +1014,7 @@ impl Bridge {
             "calendars" => Ok(json!(cal.calendars())),
             "sources" => Ok(cal.sources()),
             "suggestions" => Ok(cal.suggestions()),
-            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id)),
+            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id, args.get(1))),
             "decline" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.decline(id)),
             "accounts" => Ok(accounts.list()),
             "subscribe" => match (text(0), text(1)) {

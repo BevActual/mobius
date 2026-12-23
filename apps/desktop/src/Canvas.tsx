@@ -21,7 +21,7 @@ import { MOST_NOTES, addNotes, notesIn } from './board-lines';
 import { HOLD_MS, HOLD_SLOP } from './paint-quickshape';
 import { isNotesFailure } from '@mobius/shared';
 
-export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
+export const CANVAS_WORDS: SidebarWords = { app: 'Whiteboard', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
@@ -119,7 +119,7 @@ export function CanvasBoard(props: BoardProps) {
   const wall = useWall(boards.page?.path);
   if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
   return (
-    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Board">
+    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Whiteboard">
       {hasWork(boards)
         ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, CANVAS_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
         : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} />}
@@ -549,7 +549,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   if (!boards.page) return null;
   if (!board) {
     return (
-      <section className="canvas-page empty" aria-label="Board">
+      <section className="canvas-page empty" aria-label="Whiteboard">
         <p className="note-empty">This board could not be read ({parsed && 'error' in parsed ? parsed.error : 'unknown'}). Fix the file, or put back what Mobius changed.</p>
       </section>
     );
@@ -632,10 +632,10 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
   const beside = chosen();
 
   return (
-    <section className="canvas-page" aria-label="Board" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
+    <section className="canvas-page" aria-label="Whiteboard" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
         name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
-      <div className="canvas-bar" role="toolbar" aria-label="Board tools">
+      <div className="canvas-bar" role="toolbar" aria-label="Whiteboard tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={tool === x.id} className="canvas-tool" aria-label={x.label} title={`${x.label} (${x.key.toUpperCase()})`} onClick={() => setTool(x.id)}>
@@ -699,7 +699,7 @@ function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every bo
         className="canvas-view"
         ref={view}
         role="application"
-        aria-label="Board"
+        aria-label="Whiteboard"
         aria-roledescription="whiteboard"
         tabIndex={0}
         onPointerDown={pressEmpty}

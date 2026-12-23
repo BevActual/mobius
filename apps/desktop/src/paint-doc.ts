@@ -56,8 +56,6 @@ export const fitZoom = (w: number, h: number, vw: number, vh: number, margin = 4
 };
 export const zoomWords = (z: number): string => `${Math.round(z * 100)}%`;
 
-/** The brush's settings. `size` is its width in picture pixels at full pressure, `hardness` 0 (soft) to 1 (hard). */
-export interface Brush { size: number; opacity: number; hardness: number; color: string }
 export const BRUSH_SIZES = { min: 1, max: 500 } as const;
 /** The brush's width at a pen's pressure (a mouse presses fully): no thinner than a fifth of its size. */
 export const sizeAt = (size: number, pressure: number, pen: boolean): number => (pen ? size * (0.2 + 0.8 * Math.min(1, Math.max(0, pressure))) : size);

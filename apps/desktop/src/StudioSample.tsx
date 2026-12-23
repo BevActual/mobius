@@ -15,8 +15,6 @@ export function withFile(sample: SamplerSound | undefined, file: string): Sample
 /** A sample dragged from the Library's Samples place: its path in the song's folder. */
 export const SAMPLE_DRAG = 'application/x-mobius-sample';
 
-/** Whether a drag carries files from the computer. */
-export const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
 /** Whether a drag carries a sample from the Library, or files from the computer. */
 export const carriesSample = (e: DragEvent) => { const t = Array.from(e.dataTransfer?.types ?? []); return t.includes(SAMPLE_DRAG) || t.includes('Files'); };
 

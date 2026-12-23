@@ -129,15 +129,19 @@ changes with what Mobius is doing.
 works, and when it is done the result waits on Home with **Keep all** and **Open**. Text you have selected in
 the app goes with a message as its own chip, which you can remove before sending.
 
-## Keep, Discard, Try another
+## Edit, Keep, Discard, Try another
 
 When a turn changes something, each app shows the same review bar:
 
 | Button | What happens |
 | --- | --- |
-| **Keep** | The change becomes yours and the dashed edge goes. |
+| **Edit** | Puts the cursor in what Mobius made, so you can change it first. |
+| **Keep** | The change becomes yours, as you left it, and the dashed edge goes. |
 | **Discard** | The app goes back to how it was before that turn. |
 | **Try another** | Discards the change and asks Mobius to do it a different way. |
+
+What Mobius wrote in a page, a sheet or a list is already open to typing, so you can also just type in it. **Discard**
+puts back only what Mobius changed: what you typed elsewhere in the page stays.
 
 **Why this** shows what you asked in the turn that made the change, so you can judge it against the request.
 

@@ -17,7 +17,7 @@ your team. You can always see, correct and forget what it remembers.
 skills. Only you and your Mobius see it. It used to be the How I work page in Knowledge, and Ctrl+K still finds it by
 that name.
 
-- Something Mobius learned waits at the top, marked as Mobius's, until you **Keep** it, or say **Not true** and it is
+- Something Mobius learned waits at the top, marked as Mobius's, until you **Keep** it (**Edit** changes it first), or say **Not true** and it is
   forgotten. What it would like to remember waits there too.
 - Point at a line (or reach it with Tab) to **Edit**, **Forget** or **Share** it. On a line, Enter edits it and Delete
   forgets it (for what Mobius learned, Enter keeps it and Delete says Not true). Add a line, with its kind, in the row
@@ -28,7 +28,7 @@ that name.
 Knowledge is the pages you, Mobius and the people you share with write together, such as a project's memory page. They
 stand in [Notes](../apps/write-and-plan.md#knowledge)' list, among your notebooks. Changes to them are offered rather than
 written straight in: a remembered line you chose to share, a line Mobius proposes, or one from someone else. Each
-waits under **Suggested changes** with **Decline**, **Edit first** and **Keep**, and either answer can be undone.
+waits under **Suggested changes** with **Edit**, **Decline** and **Keep**, and either answer can be undone.
 
 Pages are Markdown files in `workspace/wiki/`, listed in Notes under their folder: **Pages**, **Projects** and
 **Shared**. Their earlier versions come from the workspace checkpoints. The **Versions** button (the clock at the end
