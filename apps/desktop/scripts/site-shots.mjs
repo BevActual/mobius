@@ -1,6 +1,7 @@
 // Takes the website's pictures of Mobius (site/assets/shots/<name>.webp and <name>-dark.webp) from the preview build
 // with its sample data. Run from apps/desktop: `npm run site-shots`. It starts its own dev server.
 // CAD isn't here: its solids come from the kernel in the real app, so cad.webp and cad-dark.webp are taken there.
+// Photo isn't either: it shows a photograph edited by hand, kept outside the repository.
 // `npm run site-shots -- music tasks` retakes only those. Look at every picture before committing it.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -45,20 +46,44 @@ const moveReview = async (page, hour) => {
   await page.getByText(/^Moved “Design review”/).locator('..').getByRole('button').last().click();
 };
 
+/** A receipt dropped on Money finds its payment. */
+const receipt = async (p) => { await p.getByLabel('Receipt to find the payment of').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64') }); await p.waitForTimeout(2500); };
+/** A document as it was two saves ago. */
+const backInTime = async (p) => { await p.keyboard.press('Control+Alt+Shift+h'); await p.waitForTimeout(1500); const at = p.getByLabel('Moment'); await at.focus(); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(500); await p.keyboard.press('ArrowLeft'); };
+/** What Take care of this makes from an email. The preview has no AI, so what it would have called is given here. */
+const takenCare = async (page) => {
+  await page.evaluate(() => {
+    const call = (id, name, args, content) => [{ role: 'assistant', text: '', tool_calls: [{ id, name, arguments: args }] }, { role: 'tool', call_id: id, name, content, is_error: false }];
+    const made = [{ role: 'user', text: 'Take care of this' },
+      ...call('1', 'calendar.add', { title: 'Motor call with Sam', start: '2026-12-24T10:00' }, JSON.stringify([{ id: 'e2', calendar: 'Kestrel P2', title: 'Motor call with Sam', start: '2026-12-24T10:00' }])),
+      ...call('2', 'tasks.add', { list: 'P2 build', tasks: [{ text: 'Send Sam the load figures', due: '2026-12-24' }] }, 'Added'),
+      ...call('3', 'files.write', { path: 'docs/Motor call brief.md' }, 'Written')];
+    const real = window.mobius;
+    const agent = new Proxy(real.agent, { get: (all, key) => (key === 'history' ? async (id) => (id === 'care' ? made : all.history(id)) : all[key]) });
+    window.mobius = new Proxy(real, { get: (all, key) => (key === 'agent' ? agent : all[key]) });
+    localStorage.setItem('mobius.taken-care', JSON.stringify([['mail:m3', 'care']]));
+  });
+  await page.getByText('Motor call').first().click();
+  await page.waitForTimeout(1500);
+  // The sample email says Friday, and the sample week has the call on Thursday.
+  await page.evaluate(() => { const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (walk.nextNode()) walk.currentNode.data = walk.currentNode.data.replace('before the end of Thursday', 'before the call').replace('Friday at 10:00', 'Thursday at 10:00'); });
+};
+
 // The picture's name, the app's row in the launcher (Ctrl+K), and what to do there so the app is seen in use.
 const SHOTS = [
   ['home', 'Home'],
-  ['mail', 'Mail', async (p) => { await p.getByText('Quote: 8 × 60 kWh packs').first().click(); }],
-  ['calendar', 'Calendar'], ['messages', 'Messages'],
+  ['mail', 'Mail', takenCare],
+  ['calendar', 'Calendar', async (p) => { await p.getByText('Motor call with Sam').last().click(); }], ['messages', 'Messages'],
   ['contacts', 'Contacts', async (p) => { await p.getByText('Priya Nair').first().click(); }],
   ['tasks', 'Tasks'], ['notes', 'Notes'], ['files', 'Files'],
   ['browser', 'Browser', async (p) => { await p.getByText('Why battery packs ship by sea').first().click(); }],
-  ['passwords', 'Passwords', async (p) => { await p.locator('input[type=password]').first().fill('sample'); await p.keyboard.press('Enter'); await p.getByText('Travel bookings').first().click(); }],
-  ['media', 'Media'], ['docs', 'Docs'], ['sheets', 'Sheets'], ['slides', 'Slides'], ['database', 'Database'],
+  ['passwords', 'Passwords', async (p) => { await p.locator('input[type=password]').first().fill('sample'); await p.keyboard.press('Enter'); await p.getByText('One-time codes').first().click(); await p.getByText('Northway Bank').first().click(); }],
+  ['media', 'Media'], ['docs', 'Docs', backInTime], ['sheets', 'Sheets'], ['slides', 'Slides'],
+  ['database', 'Database', async (p) => { await p.getByRole('radio', { name: 'Board' }).first().click(); }],
   ['board', 'Board', async (p) => { await p.getByText('Offsite retro').first().click(); }],
-  ['money', 'Money'], ['photo', 'Photo', async (p) => { await p.getByText('Lisbon', { exact: true }).first().click(); await p.waitForTimeout(800); const pic = p.locator('.photo-grid img, [role=option] img, [role=gridcell] img').first(); if (await pic.count()) await pic.dblclick(); }], ['canvas', 'Canvas'], ['design', 'Design'], ['video', 'Video', async (p) => { await p.waitForTimeout(16_000); }], ['music', 'Music'],
+  ['money', 'Money', receipt], ['canvas', 'Canvas'], ['design', 'Design'], ['video', 'Video', async (p) => { await p.waitForTimeout(16_000); }], ['music', 'Music'],
   ['scene', 'Scene'], ['rooms', 'Rooms', async (p) => { await p.getByRole('radio', { name: '3D' }).first().click(); await p.waitForTimeout(2500); }],
-  ['code', 'Code', async (p) => { await p.getByText('budget.js').first().click(); }],
+  ['code', 'Notebook'],
   // Mobius Live's three pictures: the week as it was, the review on Friday at two, then at three.
   ['live-1', 'Calendar', async () => {}, LIVE],
   ['live-2', 'Calendar', (p) => moveReview(p, 14), LIVE],
@@ -66,8 +91,8 @@ const SHOTS = [
   // The moments, in a smaller window so the words can be read at half the size.
   ['moment-name', 'Docs', async (p) => { const at = await wordAt(p, 'Sam needs'); await p.mouse.move(at.x, at.y); await p.mouse.down(); await p.waitForTimeout(1200); }, MOMENT],
   ['moment-free', 'Messages', async (p) => { await button(p, /^Priya Natarajan/).click(); await p.getByText('after lunch').first().click(); }, MOMENT],
-  ['moment-receipt', 'Money', async (p) => { await p.getByLabel('Receipt to find the payment of').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64') }); await p.waitForTimeout(2500); }, MOMENT],
-  ['moment-time', 'Docs', async (p) => { await p.keyboard.press('Control+Alt+Shift+h'); await p.waitForTimeout(1500); const at = p.getByLabel('Moment'); await at.focus(); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(500); await p.keyboard.press('ArrowLeft'); }, MOMENT],
+  ['moment-receipt', 'Money', receipt, MOMENT],
+  ['moment-time', 'Docs', backInTime, MOMENT],
 ];
 
 mkdirSync(out, { recursive: true });

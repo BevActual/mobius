@@ -43,10 +43,10 @@ Plain HTML, one stylesheet and one script, with no build step. To look at it: `c
 ## The home page
 
 It looks and speaks the way the app does ([guide](../docs/design/guide.md)): big type, few words, real pictures, color only
-from the apps, and the mark in ink until Mobius works. Light and dark follow the system; the studio part is always dark.
+from the apps, and the mark in ink until Mobius works. Light and dark follow the system.
 
 - **The order:** every app and one agent, one email that becomes three things, the moments, Mobius Live, the 25 apps,
-  the studio, Keep or Discard to try, what stays yours, the download.
+  Keep or Discard to try, what stays yours, the download.
 - **Movement** is `assets/site.js`. The apps gather behind the window as you scroll, and the email's cards grow out of the
   words that asked for them. On a phone that part plays by itself. Without the script, or for people who ask for less
   motion, everything is simply there.
@@ -54,7 +54,7 @@ from the apps, and the mark in ink until Mobius works. Light and dark follow the
   week are `live-1`, `live-2` and `live-3`. The bar over them is drawn in HTML so it can move: its look is the one
   `.live-bar` block in `style.css`, copied from the app's `live.css` and `LiveBar.tsx`. When the app's bar changes, change that block.
 - **Pictures** are in `assets/shots/`, each with a `-dark` twin: `npm run site-shots` in `apps/desktop` takes them from the
-  app with its sample data. CAD's are taken in the real app, because its solids need the kernel.
+  app with its sample data. CAD's are taken in the real app, because its solids need the kernel, and Photo's show a photograph edited by hand.
 - **Say only what the published version does.** Take the pictures and check the words again with each release that
   changes them. The email, the four moments and the redrawn apps came with PRs 1805 and 1807.
 - **The mark** is ink and never moves. While Mobius works, a light in the app icon's colors goes round it (`.lit` in

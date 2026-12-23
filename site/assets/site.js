@@ -165,12 +165,6 @@ if (scene) {
   }
 }
 
-/* The bar takes the studio's dark while it is over it. */
-const nav = $('.nav'), dark = $('[data-dark]');
-if (dark) {
-  new IntersectionObserver(([s]) => nav.classList.toggle('on-dark', s.isIntersecting), { rootMargin: '-27px 0px -96% 0px' }).observe(dark);
-}
-
 /* The reel's arrows. */
 const reel = $('.reel');
 if (reel) {
@@ -188,8 +182,13 @@ async function show(tab) {
   const name = tab.getAttribute('aria-label'), id = tab.id.slice(4), mine = ++asked;
   tabs.forEach((t) => { t.setAttribute('aria-selected', String(t === tab)); t.tabIndex = t === tab ? 0 : -1; });
   view.setAttribute('aria-labelledby', tab.id);
-  $('.app-line b').textContent = name;
-  $('.app-line span').textContent = tab.dataset.line;
+  const line = $('.app-line');
+  $('.app-name', line).textContent = name;
+  $('h3', line).textContent = tab.dataset.say;
+  $('.app-more', line).textContent = tab.dataset.line;
+  line.classList.remove('in');
+  void line.offsetWidth;
+  line.classList.add('in');
   const next = view.firstElementChild.cloneNode(true);
   const img = $('img', next);
   $('source', next).srcset = `/assets/shots/${id}-dark.webp`;
