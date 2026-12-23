@@ -50,9 +50,9 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
+async function start(env: Record<string, string> = {}): Promise<void> {
   model = await startModel([]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
@@ -201,14 +201,15 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   expect(read('priya')).toContain('RELATED;TYPE=spouse;VALUE=text:Dev Raman');
   expect(read('priya')).toContain('X-SOCIALPROFILE;type=linkedin:https://example.com/priya');
 
-  // From Mail: people written to at least twice who are on no card; Priya's address is already known.
+  // From Mail: people written to who are on no card (even once, in a book this small); Priya's address is already known.
   const fromMail = side().getByRole('button', { name: /^From Mail/ });
-  await expect(fromMail).toContainText('2');
+  await expect(fromMail).toContainText('3');
   await fromMail.click();
   const list = app().getByRole('list', { name: 'Suggested people' });
-  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list.getByRole('listitem')).toHaveCount(3);
   await expect(list).toContainText('dev.raman@mail.example · written to 6 times');
-  await expect(list).not.toContainText('once@x.example');
+  await expect(list).toContainText('once@x.example · written to once');
+  await list.getByRole('button', { name: 'Not now: Once' }).click();
   await shot('contacts-from-mail.png');
   await list.getByRole('button', { name: 'Not now: Lena Ortiz' }).click();
   await expect(list.getByRole('listitem')).toHaveCount(1);
@@ -220,4 +221,60 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await people().getByRole('option', { name: /Priya Raman/ }).click();
   await app().getByRole('article', { name: 'Priya Raman' }).getByRole('button', { name: 'Dev Raman' }).click();
   await expect(app().getByRole('article', { name: 'Dev Raman' })).toContainText('dev.raman@mail.example');
+
+  // Meet starts an event with them already invited.
+  await app().getByRole('button', { name: 'Meet with Dev Raman' }).click();
+  await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue(/dev\.raman@mail\.example/);
+});
+
+test('pressing and holding a name shows who it is, gone on letting go, and sliding onto Meet starts an event with them', async () => {
+  await start();
+  const row = people().getByRole('option', { name: /Priya Raman/ });
+  const name = row.getByText('Priya Raman', { exact: true });
+  const hold = async () => {
+    const box = (await name.boundingBox())!;
+    await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+    await shell().mouse.down();
+  };
+  const card = shell().getByRole('dialog', { name: 'Priya Raman' });
+  await hold();
+  await expect(card).toContainText('Buyer, Northway Motors');
+  await shot('peek-name.png');
+  await shell().waitForTimeout(700);
+  await shell().mouse.up();
+  await expect(card).toHaveCount(0);
+  // Held to look, not pressed: nobody was chosen.
+  await expect(app().getByRole('article', { name: 'Priya Raman' })).toHaveCount(0);
+
+  await hold();
+  await expect(card).toBeVisible();
+  // Its place settles as it comes in.
+  await shell().waitForTimeout(500);
+  const there = (await card.locator('[data-act="meet"]').boundingBox())!;
+  await shell().mouse.move(there.x + there.width / 2, there.y + 20, { steps: 6 });
+  await expect(card.locator('[data-act="meet"]')).toHaveAttribute('data-on', 'true');
+  await shell().mouse.up();
+  await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue('Priya Raman <priya@northway.example>');
+});
+
+test('Call hands the number to the computer’s own app for calls, from a card and from a held name', async () => {
+  const opened = path.join(userData, 'opened.txt');
+  const called = () => { try { return fs.readFileSync(opened, 'utf8'); } catch { return ''; } };
+  await start({ MOBIUS_TEST_OPENED: opened });
+  await people().getByRole('option', { name: /Sam Okafor/ }).click();
+  await app().getByRole('button', { name: 'Call Sam Okafor' }).click();
+  await expect.poll(called).toBe('tel:+447700900456');
+
+  const box = (await people().getByRole('option', { name: /Priya Raman/ }).getByText('Priya Raman', { exact: true }).boundingBox())!;
+  await shell().mouse.move(box.x + 12, box.y + box.height / 2);
+  await shell().mouse.down();
+  const act = shell().getByRole('dialog', { name: 'Priya Raman' }).locator('[data-act="call"]');
+  await expect(act).toBeVisible();
+  // Its place settles as it comes in.
+  await shell().waitForTimeout(500);
+  const there = (await act.boundingBox())!;
+  await shell().mouse.move(there.x + there.width / 2, there.y + 20, { steps: 6 });
+  await expect(act).toHaveAttribute('data-on', 'true');
+  await shell().mouse.up();
+  await expect.poll(called).toBe('tel:+447700900123');
 });

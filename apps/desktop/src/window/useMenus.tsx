@@ -299,16 +299,17 @@ export function useMenus(w: WithAsking) {
   // Apps lead: Mail, Calendar, Tasks, Notes, Docs and Files take part in the launcher (app-launcher.ts).
   /** Ctrl+K's Show here, for what has a piece. */
   const withShow = (target: HubTarget, title?: string) => { const show = showTarget(target, title); return show ? { show } : {}; };
+  const composeTo = (email: string) => { opener.current = null; closeSettings(); openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to: email } : e)); };
   useDailyLauncherSources({
     openTarget: (target, label) => { opener.current = null; closeSettings(); openTarget(target, label); },
-    composeTo: (email) => { opener.current = null; closeSettings(); openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to: email } : e)); },
+    composeTo,
     tasksView: (id) => { opener.current = null; closeSettings(); tasks.setView({ kind: 'smart', id }); openApp('tasks'); },
     calendarToday: () => { opener.current = null; closeSettings(); calendar.setAnchor(new Date()); openApp('calendar'); },
     filesTrash: () => { opener.current = null; closeSettings(); files.setPlace({ kind: 'trash' }); openApp('files'); },
     taskList: () => tasks.lists.find((l) => l.name === DEFAULT_LIST_NAME && !l.account)?.name ?? tasks.lists.find((l) => !l.account)?.name ?? tasks.lists[0]?.name ?? DEFAULT_LIST_NAME,
     calendarInto: () => { const writable = calendar.calendars.filter((c) => !calendar.readOnly(c)); return writable.find((c) => !calendar.hidden.has(c)) ?? writable[0] ?? 'Calendar'; },
     addEvent: (into, event) => { void calendar.add(into, event).then((ok) => setToast(ok ? `Added to ${into}` : 'The event could not be added.')); },
-    addTask: (list, text, due, time) => { void tasks.add(list, text, due, time ? { time } : undefined).then((ok) => setToast(ok ? `Added to ${list}` : 'The task could not be added.')); },
+    addTask: (list, text, due, time, repeat) => { void tasks.add(list, text, due, time || repeat ? { ...(time ? { time } : {}), ...(repeat ? { repeat } : {}) } : undefined).then((ok) => setToast(ok ? `Added to ${list}` : 'The task could not be added.')); },
   });
   // Apps lead: Messages and Knowledge take part too (app-launcher.ts).
   useMoreLauncherSources({
@@ -409,7 +410,8 @@ export function useMenus(w: WithAsking) {
     if (item && !item.disabled) item.run();
   }), []);
   return {
-    menuContext, menus, fileMenu, homeMenu, allCommands, launcherRecentIn, launcherMakeIn, launch, nativeMenus,
+    menuContext, menus, fileMenu, homeMenu, composeTo, allCommands, launcherRecentIn, launcherMakeIn, launch,
+    nativeMenus,
   };
 }
 

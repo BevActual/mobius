@@ -1,10 +1,9 @@
-import type { SuggestedRead } from './surface';
 import { ITEM_CHATS_EVENT, itemOfChat, readItemChats } from './itemChats';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { MobiusMark } from './MobiusMark';
 import { pageIn } from './motion';
 import { TRY_ANOTHER_ASK } from './ReviewBar';
-import { describeAction, finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from './actions';
+import { finalNote, finalVerb, groupSummary, pastAction, plainUse, previewArguments, toolTarget } from './actions';
 import type { HubTarget } from './search-hub';
 import { APPS } from './apps';
 import { stepTag } from './step-access';
@@ -146,7 +145,7 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
             {editing ? (
               <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
             ) : (
-              <button type="button" className="btn" onClick={() => setEditing(steps)}>Edit Plan</button>
+              <button type="button" className="btn" onClick={() => setEditing(steps)}>Edit plan</button>
             )}
             {onDrive && <button type="button" className="btn" disabled={driving || kept.length === 0} title="Put the steps in Tasks, to do them yourself" onClick={() => void drive()}>I’ll Drive</button>}
             <button type="button" className="btn primary" disabled={kept.length === 0} onClick={() => onStart(startMessage(kept, edited))}>Start</button>
@@ -155,10 +154,10 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
       )}
       {working && (
         <footer className="plan-foot">
-          <p className="plan-note">Stop anytime: finished steps stay. Take Over stops Mobius and puts the steps left in Tasks for you.</p>
+          <p className="plan-note">Stop anytime: finished steps stay. Take over stops Mobius and puts the steps left in Tasks for you.</p>
           {problem && <p className="plan-note" role="alert">{problem}</p>}
           <div className="plan-actions">
-            {onDrive && <button type="button" className="btn" disabled={driving} onClick={() => void takeOver()}>Take Over</button>}
+            {onDrive && <button type="button" className="btn" disabled={driving} onClick={() => void takeOver()}>Take over</button>}
             <button type="button" className="btn primary" aria-label="Stop the plan" onClick={onStop}>Stop</button>
           </div>
         </footer>
@@ -565,10 +564,9 @@ export function chatGroups(list: readonly ConversationInfo[], now: number, query
  * The chat switcher: the panel's title is the open chat's name, and it opens every chat, with a search, New chat first,
  * then what waits for you and the rest by day. The one way to go back to a chat in the panel.
  */
-function ConversationMenu({ conversations, active, onSelect, onNew, openToken = 0, extra = [], asTitle = false, newKeys }: { conversations: ConversationInfo[]; active: string; onSelect: (id: string) => void; onNew: () => void; /** The panel's title is the button: the open chat's name with a chevron. */ asTitle?: boolean; /** Changes when something outside asks for the list (the needs-you capsule). */ openToken?: number; extra?: Array<{ label: string; onSelect: () => void }>; /** New chat's keys, as written for this computer. */ newKeys?: string }) {
+function ConversationMenu({ conversations, active, onSelect, onNew, extra = [], asTitle = false, newKeys }: { conversations: ConversationInfo[]; active: string; onSelect: (id: string) => void; onNew: () => void; /** The panel's title is the button: the open chat's name with a chevron. */ asTitle?: boolean; extra?: Array<{ label: string; onSelect: () => void }>; /** New chat's keys, as written for this computer. */ newKeys?: string }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  useEffect(() => { if (openToken) setOpen(true); }, [openToken]);
   useEffect(() => { if (!open) setQuery(''); }, [open]);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -725,7 +723,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
-  const [chatsToken, setChatsToken] = useState(0);
   const preferences = usePreferences();
   const one = useOneBar();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
@@ -878,7 +875,9 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
   const configured = settings?.configured ?? false;
   // No model yet, or the saved one could not be set up: the model choice, never "Connecting…" that does not end.
   const needsSetup = settings !== null && !configured && (!settings.baseUrl || settings.setupFailed === true);
-  const showSettings = settings !== null && needsSetup;
+  // Home keeps its day and its apps with no model: they work without one, and its Get started card offers the choice.
+  const homeWithout = needsSetup && variant === 'full' && !!desk && state.items.length === 0;
+  const showSettings = settings !== null && needsSetup && !homeWithout;
   const canType = configured && coreReady;
   // A time above the first message, and above any sent more than fifteen minutes after the one before.
   const stamps = new Set<string>();
@@ -890,8 +889,6 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
       if (item.at !== undefined) previous = item.at;
     }
   }
-  // Questions waiting for the person, in every conversation: the head says so, and opens the list.
-  const waiting = conversations.reduce((n, c) => n + (c.waiting > 0 ? 1 : 0), 0);
   // What Mobius sees here: what is open beside it now ("Sees this note"); failing that, the apps it worked in during
   // this conversation ("Has used Tasks"), which is not what it is looking at.
   // It says it sees only what actually goes with the message: the chip for what is open here, unless it was removed.
@@ -998,7 +995,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
         ) : variant === 'panel' && (!needsSetup || menuItems.length > 0) ? (
           // The title is the chat switcher: the open chat's name, and every chat under it.
           <span className="chat-titles">
-            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} openToken={chatsToken} extra={menuItems} />
+            <ConversationMenu asTitle conversations={conversations} active={activeConversation} onSelect={onSelectConversation} onNew={onNewConversation} extra={menuItems} />
           </span>
         ) : (
           <span className="chat-titles">
@@ -1055,7 +1052,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             }}
           >
             {state.items.length === 0 && (
-              configured && desk ? (
+              (configured || homeWithout) && desk ? (
                 <div className="empty" data-desk>{desk(null)}</div>
               ) : configured && variant === 'panel' ? (
                 // Beside an app, never empty: what waits for you, ideas for what is open, then earlier chats.
@@ -1191,7 +1188,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
           )}
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
-          <Composer
+          {!homeWithout && <Composer
             tidy={one && variant === 'full'}
             talkToken={talkToken}
             onTalk={setTalking}
@@ -1238,7 +1235,7 @@ export function ChatPanel({ onSetup, liveBar = null, floatLive = false, onLive, 
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}
             onAnswer={openQuestion ? (text) => { void onReply(openQuestion.callId, text).then((p) => { if (!p) setDraft(''); }); } : undefined}
-          />
+          />}
         </>
       )}
     </Shell>

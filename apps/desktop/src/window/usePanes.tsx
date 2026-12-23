@@ -7,7 +7,7 @@ import { useSchedules } from '../AgentPage';
 import { setShellBindings } from '../early-keys';
 import { type ExtensionPlace, useStoreItem } from '../Extensions';
 import { loadPanes, savePanes, loadByMobius, leavesSplit, saveByMobius, loadShare, companionFor } from '../split';
-import { useNarrowWindow } from './parts';
+import { useNarrowWindow, WORK_WINDOW, ALONE } from './parts';
 import type { WithAppData } from './useAppData';
 
 export function usePanes(w: WithAppData) {
@@ -16,6 +16,7 @@ export function usePanes(w: WithAppData) {
     agentRun, setAgentRun,
   } = w;
   const [eventToken, setEventToken] = useState(0);
+  const [meetWith, setMeetWith] = useState({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.
@@ -38,8 +39,9 @@ export function usePanes(w: WithAppData) {
   // Split view: up to two apps side by side. `app` is the focused pane's app, so the toolbar and sidebar follow it.
   // A narrow window has room for one pane, so the other folds away until the window is wide again.
   const narrow = useNarrowWindow(980);
-  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(loadPanes);
-  useEffect(() => savePanes(panes), [panes]);
+  const [panes, setPanes] = useState<readonly [AppId, AppId | null]>(() => (ALONE ? [ALONE as AppId, null] : loadPanes()));
+  // What is on screen here is not what the main window opens on next time.
+  useEffect(() => { if (!WORK_WINDOW) savePanes(panes); }, [panes]);
   const [focused, setFocused] = useState<0 | 1>(0);
   const app: AppId = (focused === 1 ? panes[1] : null) ?? panes[0];
   // Task lists are ordinary files: one added or changed by another program while Tasks was not showing is read when
@@ -89,6 +91,7 @@ export function usePanes(w: WithAppData) {
   useEffect(() => window.mobius.mini?.onChange(setMiniOpen), []);
   const [splitDrag, setSplitDrag] = useState<number | null>(null);
   const openSplit = useCallback(() => {
+    if (ALONE) return;
     const { panes: [a], focused: f } = panesNow.current;
     const here = f === 1 ? panesNow.current.panes[1] ?? a : a;
     splitByMobius.current = false;
@@ -159,7 +162,6 @@ export function usePanes(w: WithAppData) {
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';
-  const inPdf = app === 'pdf';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';
@@ -203,15 +205,15 @@ export function usePanes(w: WithAppData) {
     return true;
   }, []);
   return {
-    eventToken, setEventToken, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen, settingsSlot,
-    setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app, split, other,
-    panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag, setSplitDrag,
-    openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser, inAgent,
-    inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides, inSheets,
-    inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
-    inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal, inFiles, inPhoto,
-    inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar, shows, changed,
-    setChanged, here, showBeside,
+    eventToken, setEventToken, meetWith, setMeetWith, showEvent, setShowEvent, bindings, settingsOpen, setSettingsOpen,
+    settingsSlot, setSettingsSlot, settingsTitle, setSettingsTitle, narrow, panes, setPanes, focused, setFocused, app,
+    split, other, panesNow, splitByMobius, following, setApp, share, setShare, miniOpen, liveOn, setLiveOn, splitDrag,
+    setSplitDrag, openSplit, closePane, choosePane, swapPanes, finding, findOpen, setFindOpen, openFind, inBrowser,
+    inAgent, inActivity, inAgents, inChanges, shownAgent, agentSchedulesList, activityFeed, inNotes, inDocs, inSlides,
+    inSheets, inMail, inMessages, inCode, inDesign, inCanvas, inPublish, inMotion, inModel, inScene, inRooms,
+    inNotebook, inMoney, inForms, inCards, inType, inViews, inResearch, inReader, inWiki, inDatabase, inTerminal,
+    inFiles, inPhoto, inPaint, inStudio, inVideo, inSkills, extPlace, setExtPlace, storeItemOpen, inTasks, inCalendar,
+    shows, changed, setChanged, here, showBeside,
   };
 }
 

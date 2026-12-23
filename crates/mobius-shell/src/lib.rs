@@ -1042,7 +1042,7 @@ pub fn run() {
                 if let WindowEvent::Destroyed = event {
                     for (label, work) in mini_handle.windows() {
                         if work_window::is_work(&label) {
-                            let _ = work.close();
+                            let _ = work.destroy();
                         }
                     }
                 }
@@ -1112,6 +1112,11 @@ pub fn run() {
                     // The launcher from anywhere, as its key opens it over another program.
                     "launcher" => {
                         launcher::toggle(probe_window.app_handle());
+                        serde_json::Value::Null
+                    }
+                    // What happens to its window once it has gone unused for a while.
+                    "launcherUnused" => {
+                        launcher::unload(probe_window.app_handle());
                         serde_json::Value::Null
                     }
                     // Mobius's windows by name: which are on the screen, and which is in front.

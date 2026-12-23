@@ -2,6 +2,11 @@
 .mo-view { --mo-names: 200px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; min-height: 0; background: var(--bg); }
 .mo-empty-view { display: grid; place-items: center; grid-template-rows: 1fr; }
 .mo-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
+/* Under the picture with the one-row bar: start, play and the time. */
+.mo-view > .mo-stage-wrap, .mo-transport { grid-row: 1; grid-column: 1; }
+.mo-transport { z-index: 1; place-self: end center; display: flex; align-items: center; gap: 2px; margin-bottom: var(--sp-3); }
+.mo-view:has(> .mo-transport) > .mo-stage-wrap { padding-bottom: calc(38px + 2 * var(--sp-3)); }
+.mo-timeline { grid-row: 2; }
 .mo-clock { min-width: 120px; padding: 0 6px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .mo-clock .muted { color: var(--muted); }
 

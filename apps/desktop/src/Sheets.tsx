@@ -8,12 +8,13 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from 'react-dom';
 import type { CellChange, RuleTone, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
+import { SHOW_COMMENTED } from './Comments';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, nextError, parseRange, nextShownRow, replaceIn, grouped, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
-import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
+import { paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, allOpen, cellLook, choicesIn, isTicked, MAX_STYLED, nextOpen, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
@@ -23,6 +24,8 @@ import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
 import { onSheetWritten, type SheetsState } from './useSheets';
+import { rowsOf, useRowsToDraw } from './sheets-rows';
+import { COL_W, textWidth, useSheetSums } from './sheets-sums';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
@@ -144,11 +147,6 @@ type Step = { kind: 'cells'; before: Change[]; after: Change[] } | { kind: 'styl
 /** A cell being typed in, in the cell itself or in the formula bar, and where the caret is. */
 type Edit = { at: Pos; text: string; where: 'cell' | 'bar'; caret: number };
 
-const ROW_H = 24;
-const HEAD_H = 22;
-const COL_W = 104;
-/** The widest a column grows to fit its words by itself. */
-const FIT_MAX = 260;
 // The ranges a formula names take the shared content colours, in this order (sheets.css tints the cells to match).
 const REF_COLORS = ['var(--c-blue)', 'var(--c-amber)', 'var(--c-green)', 'var(--c-violet)', 'var(--c-pink)', 'var(--c-teal)'];
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
@@ -174,43 +172,6 @@ function writeKept<T>(key: string, place: string, value: T | undefined) {
     window.localStorage.setItem(key, JSON.stringify(all));
   } catch { /* Not kept. */ }
 }
-/** A first row of words over rows with numbers reads as a header, until the person says otherwise. */
-function looksLikeHeader(values: readonly (readonly string[])[]): boolean {
-  const first = values[0] ?? [];
-  if (!first.some((v) => v !== '') || !first.every((v) => v === '' || numberIn(v) === null)) return false;
-  const rest = values.slice(1).filter((row) => row.some((v) => v !== ''));
-  if (rest.some((row) => row.some((v) => numberIn(v) !== null))) return true;
-  // A table of words: a first row of two or more short labels over at least two rows reads as a header too.
-  const labels = first.filter((v) => v !== '');
-  return labels.length >= 2 && labels.every((v) => v.length <= 24) && rest.length >= 2;
-}
-/** Each column's width to fit what is in it, between the usual width and a wide one; worked out once per sheet as read. */
-const fits = new WeakMap<object, { header: boolean; shape: string; widths: number[] }>();
-function fittedWidths(values: readonly (readonly string[])[], header: boolean, formats: Readonly<Record<number, NumberFormat>> = {}): number[] {
-  const shape = JSON.stringify(formats);
-  const kept = fits.get(values);
-  if (kept && kept.header === header && kept.shape === shape) return kept.widths;
-  const rows = values.slice(0, 400);
-  const cols = Math.max(0, ...rows.map((r) => r.length));
-  const font = gridFont();
-  const widths = Array.from({ length: cols }, (_, c) => Math.round(Math.min(FIT_MAX, Math.max(COL_W, ...rows.map((r, i) => textWidth(formatted(r[c] ?? '', formats[c]), header && i === 0, font) + 18)))));
-  fits.set(values, { header, shape, widths });
-  return widths;
-}
-let measurer: CanvasRenderingContext2D | null = null;
-/** The grid's own type, read from the page, so widths fit whatever size and face the theme's tokens give it. */
-function gridFont(): string {
-  const page = document.querySelector('.sheet-page');
-  const style = page ? getComputedStyle(page) : null;
-  return `${style?.fontSize || '13px'} ${style?.fontFamily || 'system-ui, sans-serif'}`;
-}
-function textWidth(text: string, bold = false, font = gridFont()): number {
-  measurer ??= document.createElement('canvas').getContext('2d');
-  if (!measurer) return text.length * 7;
-  measurer.font = `${bold ? 600 : 400} ${font}`;
-  return measurer.measureText(text).width;
-}
-
 /** The innermost function the caret sits in the brackets of, for the hint under the formula. */
 function functionAround(text: string, caret: number): (typeof FUNCTIONS)[number] | null {
   let depth = 0;
@@ -480,7 +441,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   };
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
-  const groupedCols = new Set(Array.from({ length: data?.values[0]?.length ?? 0 }, (_, c) => c).filter((c) => (formats[c] ?? 'auto') === 'auto' && groupsThousands(data?.values ?? [], c)));
+  const { used, headerOn, footerAt, filterTo, hidden, fitted, numberHead, groupedCols, errorCount, paints } = useSheetSums(data, { header, formats, filters });
   const display = (r: number, c: number) => {
     if ((formats[c] ?? 'auto') === 'auto' && makesDate(raw(r, c))) return formatted(shown(r, c), 'date');
     return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
@@ -488,6 +449,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   // A selection takes in whole every merged block it touches.
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
+  useEffect(() => {
+    const show = (e: Event) => { const at = parseRange((e as CustomEvent<string>).detail); if (at) select({ r: at.r0, c: at.c0 }); };
+    window.addEventListener(SHOW_COMMENTED, show);
+    return () => window.removeEventListener(SHOW_COMMENTED, show);
+  }, []);
+  const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
+  // The header stays put at the top, and the chosen cell and the one being typed in are there wherever the view is.
+  const rows = useRowsToDraw(gridEl, height, heights, hidden, [...(headerOn ? [0] : []), focus.r, sel.r1, ...(edit ? [edit.at.r] : [])], merges);
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
   useEffect(() => {
     const go = goingTo.current;
@@ -602,23 +571,16 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     );
   }
 
-  const used = { rows: data.cells.length, cols: Math.max(0, ...data.cells.map((r) => r.length)) };
-  const width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
-  const height = Math.max(40, used.rows + 20, focus.r + 10, fillTo ? fillTo.r + 5 : 0);
-  const headerOn = header ?? looksLikeHeader(data.values);
-  // A last row that adds up the rows above reads as the table's total, set apart as in Numbers.
-  const footerAt = hasFooter(data.cells) ? used.rows - 1 : -1;
-  // A filter works on the rows under the header, down to the last (a total row stays in view).
-  const filterTo = footerAt > 0 ? footerAt - 1 : used.rows - 1;
-  const hidden = filters ? hiddenRows(data.values, filters, 1, filterTo) : new Set<number>();
-  // A column the person has not sized fits its words, so names and labels are not cut short.
-  const fitted = fittedWidths(data.values, headerOn, formats);
   const colWidth = (c: number) => widths[c] ?? fitted[c] ?? COL_W;
   // Charts sit beside the grid only when every used column still shows whole beside them (to E, where Stands out
   // goes); the chart column gives up width first, down to 220px, and below that the charts go under the grid.
   const gridNeeds = 44 + Array.from({ length: used.cols }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0) + 16;
   const chartW = Math.min(320, bodyW - gridNeeds);
   const chartsBeside = bodyW > 0 && chartW >= 220;
+  // The columns run to the page's edge, whatever its width, so the sheet never stops short of a blank strip.
+  const roomForCells = bodyW - 44 - (chartsBeside && (data.charts?.length ?? 0) > 0 ? chartW : 0);
+  let width = Math.min(52, Math.max(10, used.cols + 3, focus.c + 2, fillTo ? fillTo.c + 2 : 0));
+  for (let filled = Array.from({ length: width }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0); width < 52 && filled < roomForCells; width++) filled += colWidth(width);
   const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
@@ -997,7 +959,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       return;
     }
     const arrows: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
-    const go = (p: Pos) => { const q = { r: Math.max(0, Math.min(height + 200, p.r)), c: Math.max(0, Math.min(51, p.c)) }; if (e.shiftKey) setFocus(q); else select(q); };
+    // A header row is in view wherever the sheet is scrolled to, so going to it goes to the top by itself.
+    const go = (p: Pos) => { const q = { r: Math.max(0, Math.min(height + 200, p.r)), c: Math.max(0, Math.min(51, p.c)) }; if (e.shiftKey) setFocus(q); else select(q); if (q.r === 0) grid.current?.scrollTo({ top: 0 }); };
     if (arrows[k]) {
       const [dr, dc] = arrows[k]!;
       // Rows a filter hides are passed over, as in Excel.
@@ -1097,7 +1060,6 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
   const deleteCols = back(() => void (async () => { for (let c = sel.c1; c >= sel.c0; c--) await shiftAt('column', c, false); })());
   const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); if (locked([focus])) return; setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
   const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
-  const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
   // ---------- Named cells and ranges ----------
   const names = data.names ?? [];
   const goName = (n: SheetName) => {
@@ -1181,9 +1143,6 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     { label: `Delete ${colsWord}`, run: deleteCols },
   ];
   const showBar = multi && !chosenChart && !edit && !finding && !menu && !colMenu && !filterPop && !fillTo;
-
-  // Cells the sheet's conditional-formatting rules colour, keyed r:c.
-  const paints = paintCells(data.rules, data.values);
   return (
     <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
       {printing && createPortal(
@@ -1481,7 +1440,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
             </tr>
           </thead>
           <tbody>
-            {Array.from({ length: height }, (_, r) => hidden.has(r) ? null : (
+            {rows.flatMap((stretch, i) => 'gap' in stretch ? [
+              <tr key={`gap${i}`} className="sheet-gap" aria-hidden="true"><td colSpan={width + 1} style={{ height: stretch.gap }} /></tr>,
+            ] : rowsOf(stretch).map((r) => hidden.has(r) ? null : (
               <tr key={r} aria-rowindex={r + 1} data-height={heights[r] ? true : undefined} style={heights[r] ? { height: heights[r] } : undefined} className={headerOn && r === 0 ? 'sheet-header-row' : r === footerAt && r > 0 ? 'sheet-footer-row' : undefined}>
                 <th
                   scope="row"
@@ -1505,10 +1466,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                   const value = shown(r, c);
                   const key = `${r}:${c}`;
                   const shadows: string[] = [];
-                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--ink)', 2, r2, c2));
-                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--ink)', 2, r2, c2));
+                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--sheet-mark)', 2, r2, c2));
+                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--sheet-mark)', 2, r2, c2));
                   refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2, r2, c2)); });
-                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5, r2, c2));
+                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--sheet-mark) 55%, transparent)', 1.5, r2, c2));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
                   const ownStyle = data.styles?.[cellName(r, c)];
@@ -1530,7 +1491,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                       data-in={(inSel && multi && !isFocus && !edit) || undefined}
                       data-ref={refAt >= 0 ? refAt % REF_COLORS.length : undefined}
                       data-cell={key}
-                      data-num={isNumeric(value) || undefined}
+                      data-num={isNumeric(value) || (r === 0 && numberHead[c]) || undefined}
+                      data-table={(r < used.rows && c < used.cols) || undefined}
                       data-error={isError(value) || undefined}
                       data-formula={raw(r, c).startsWith('=') || undefined}
                       data-changed={showReview && changed.has(key) ? true : undefined}
@@ -1586,7 +1548,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
                   );
                 })}
               </tr>
-            ))}
+            )))}
           </tbody>
         </table>
       </div>

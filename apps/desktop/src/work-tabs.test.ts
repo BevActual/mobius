@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, withoutLookedAt, sentAway, backHome, awayShows, awayTab, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -444,5 +444,63 @@ describe('work tabs', () => {
     s = withPages(s, both);
     expect(s.tabs.filter((t) => t.pinned).map((t) => t.label)).toEqual(['News today']);
     expect(withPages(s, both)).toBe(s);
+  });
+
+  it('keeps the tab of a document in a window of its own, but never shows it here until that window closes', () => {
+    const plan = '{"app":"docs","path":"Work/Plan.md","title":"Plan"}';
+    let s = showing(NO_WORK, 'mail', 'Inbox');
+    s = opened(s, { app: 'docs', ref: plan, label: 'Plan' });
+    const id = s.active!;
+    const out = sentAway(s, id, 'work-1');
+    expect(out.next?.label).toBe('Inbox');
+    s = out.state;
+    expect(labels(s)).toEqual(['Inbox', 'Plan']);
+    expect(awayTab(s, 'docs', plan)?.away).toBe('work-1');
+    // Opened or shown again, it does not come to the front here; nor when the one showing closes.
+    expect(opened(s, { app: 'docs', ref: plan, label: 'Plan' })).toBe(s);
+    expect(showing(s, 'docs', 'Plan', plan)).toBe(s);
+    const alone = closed(s, s.active!);
+    expect(alone.next).toBeNull();
+    expect(alone.state.active).toBeNull();
+    // Closing the others leaves it, and it is not kept as away for next time.
+    expect(labels(closedBut(s, s.active!))).toEqual(['Inbox', 'Plan']);
+    expect(kept(s)).not.toContain('work-1');
+    // Renamed in its window, it is renamed here; its window closed, it is an ordinary tab again.
+    s = awayShows(s, 'work-1', '{"app":"docs","path":"Work/Plan B.md","title":"Plan B"}', 'Plan B');
+    expect(labels(s)).toEqual(['Inbox', 'Plan B']);
+    s = backHome(s, 'work-1');
+    expect(s.tabs.some((t) => t.away)).toBe(false);
+    expect(backHome(s, 'work-1')).toBe(s);
+  });
+});
+
+describe('the empty page the Browser begins with', () => {
+  const page = (url: string, more: object = {}) => ({ id: url || 'new', url, ...more });
+  it('is left out while it is all the Browser holds', () => {
+    expect(withoutUnused([page('')])).toEqual([]);
+    expect(withoutUnused([page('about:blank')])).toEqual([]);
+  });
+  it('stays beside other pages, or once pinned', () => {
+    expect(withoutUnused([page(''), page('https://a.example/')])).toHaveLength(2);
+    expect(withoutUnused([page('https://a.example/')])).toHaveLength(1);
+    expect(withoutUnused([page('', { pinned: true })])).toHaveLength(1);
+  });
+});
+
+describe('an app only looked at', () => {
+  it('loses its tab once left with nothing open in it', () => {
+    let s = showing(NO_WORK, 'agent', 'Home', '');
+    s = withoutLookedAt(showing(s, 'design', 'Design', ''));
+    expect(labels(s)).toEqual(['Home', 'Design']);
+    s = withoutLookedAt(showing(s, 'mail', 'Inbox'));
+    expect(labels(s)).toEqual(['Home', 'Inbox']);
+  });
+  it('keeps it with a document open, pinned, or in an app that is not for documents', () => {
+    let s = withoutLookedAt(showing(NO_WORK, 'files', 'Files'));
+    s = withoutLookedAt(showing(s, 'docs', 'Plan', '{"app":"docs","path":"Work/Plan.md","title":"Plan"}'));
+    s = showing(s, 'sheets', 'Sheets', '');
+    s = pinned(s, s.active!, true);
+    s = withoutLookedAt(showing(s, 'mail', 'Inbox'));
+    expect(labels(s).sort()).toEqual(['Files', 'Inbox', 'Plan', 'Sheets']);
   });
 });

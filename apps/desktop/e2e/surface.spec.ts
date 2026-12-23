@@ -202,6 +202,8 @@ test('work running in another chat is listed under this one, with Stop', async (
   // A slow answer, so the first chat is still working when the second one opens.
   await start([says(['Thinking it ', 'through…'], 4000)]);
   await openApp('Motion');
+  // The working pill stands on the bar of two rows; with one row, the Mobius button says it.
+  await shell().evaluate(() => { localStorage.setItem('mobius.look.new', '0'); window.dispatchEvent(new Event('mobius:new-look')); });
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
@@ -398,6 +400,8 @@ test('a chat opened while it runs in the background shows it running, with Stop,
   // Long enough before its first word that only the chat list can say it is running.
   await start([says(['Here it ', 'is.'], 8000)]);
   await openApp('Motion');
+  // The working pill stands on the bar of two rows; with one row, the Mobius button says it.
+  await shell().evaluate(() => { localStorage.setItem('mobius.look.new', '0'); window.dispatchEvent(new Event('mobius:new-look')); });
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
@@ -594,8 +598,8 @@ test('an invitation in the Inbox opens in Calendar, where Going? answers it, as 
     const inbox = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Needs you' });
     // Answer opens the event itself in Calendar.
     await inbox.getByRole('button', { name: 'Lunch with Rui: Invitation from Rui Almeida' }).click();
-    const editor = shell().getByRole('dialog', { name: 'Edit event' });
-    await expect(editor.getByRole('textbox', { name: 'Title' })).toHaveValue('Lunch with Rui');
+    const editor = shell().getByRole('dialog', { name: 'Event', exact: true });
+    await expect(editor.getByRole('heading', { name: 'Lunch with Rui' })).toBeVisible();
     const going = editor.getByRole('group', { name: 'Going?' });
     await going.getByRole('button', { name: 'Yes' }).click();
     await expect(going.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true');

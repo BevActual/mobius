@@ -5,7 +5,7 @@ import { type AppId, findApp, isAvailable, noteOpened } from '../apps';
 import { openStoreItem } from '../Extensions';
 import { type WorkState, restored as workRestored, kept as workKept } from '../work-tabs';
 import { joinCall } from '../messages-call';
-import { WORK_WINDOW, WORK_KEY, SPACE_KEY } from './parts';
+import { WORK_WINDOW, WORK_KEY, SPACE_KEY, ALONE } from './parts';
 import type { WithPanes } from './usePanes';
 
 export function useOpenApp(w: WithPanes) {
@@ -202,10 +202,12 @@ export function useOpenApp(w: WithPanes) {
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
   const openApp = useCallback((id: AppId) => {
+    // A window that holds one document has no other apps: they open in the main window.
+    if (ALONE && id !== ALONE) { void window.mobius.windows?.send?.({ app: id }).catch(() => undefined); return; }
     if (isAvailable(id)) { setApp(id); setSettingsOpen(false); }
     else if (findApp(id)?.available) { setExtPlace('apps'); openStoreItem(id); setApp('skills'); setSettingsOpen(false); }
   }, []);
-  // An event's team call: Join Call opens Messages in its conversation and joins.
+  // An event's team call: Join call opens Messages in its conversation and joins.
   const joinTeamCall = useCallback((m: CalendarMeeting, name: string) => {
     openApp('messages');
     chat.choose({ account: m.account, channel: m.room });

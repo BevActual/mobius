@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Item = { id: string; type: string; x?: number; y?: number; w?: number; text?: string; color?: string; from?: string; to?: string };
@@ -47,7 +47,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 function file() { return path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas.json'); }
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { items: Item[] };
-const board = (): Locator => shell().getByRole('application', { name: 'Board' });
+const board = (): Locator => shell().getByRole('application', { name: 'Whiteboard' });
 const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
 /** The capsule beside what is chosen. */
 const chosen = (): Locator => board().getByRole('toolbar', { name: 'Chosen' });
@@ -67,7 +67,7 @@ async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Board');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
@@ -206,6 +206,13 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
   await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(change).toContainText('Mobius took away one item');
   await expect(board().getByLabel('Text: Must haves')).toBeHidden();
+  // Changed again since: putting it back would lose that too, so it says why and the change stays to decide on.
+  const asLeft = fs.readFileSync(file(), 'utf8');
+  fs.writeFileSync(file(), JSON.stringify({ ...JSON.parse(asLeft), later: true }));
+  await change.getByRole('button', { name: 'Discard' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Not discarded. This changed again after that turn' })).toBeVisible();
+  await expect(change).toBeVisible();
+  fs.writeFileSync(file(), asLeft);
   await change.getByRole('button', { name: 'Discard' }).click();
   await expect.poll(() => saved().items.map((x) => x.id)).toEqual(['t1', 's1', 's2', 'b1', 'a1']);
   await expect(board().getByLabel('Text: Must haves')).toBeVisible();
@@ -240,9 +247,9 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   await expect.poll(() => saved().items.find((x) => x.id === 's1')!.x).not.toBe(0);
   expect(saved().items.find((x) => x.id === 'b1')!.x).toBe(110);
 
-  // Right-click: Bring to Front, then Lock; a locked sticky cannot be deleted.
+  // Right-click: Bring to front, then Lock; a locked sticky cannot be deleted.
   await item(/^Sticky: Walkable/).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Bring to Front' }).click();
+  await shell().getByRole('menuitem', { name: 'Bring to front' }).click();
   await expect.poll(() => saved().items.filter((x) => x.type !== 'arrow').pop()!.id).toBe('s1');
   await item(/^Sticky: Walkable/).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Lock' }).click();
@@ -409,4 +416,54 @@ test('the bar, the capsule beside a note and the list: every tool has a place, s
   await shell().getByRole('menuitem', { name: 'Add a layout…' }).click();
   await shell().getByRole('menuitem', { name: /^Kanban/ }).click();
   await expect.poll(() => saved().items.filter((x) => x.type === 'section').length).toBe(5);
+});
+
+test('a sketch held still becomes the real thing: a box, an arrow between notes, a section around them; and a pasted list becomes notes', async () => {
+  await start();
+  const at = async (l: Locator) => { const b = (await l.boundingBox())!; return { x: b.x, y: b.y, w: b.width, h: b.height, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; };
+  /** Draws through the points, rests until it has become something, and lets go. */
+  const sketch = async (points: [number, number][], says: string | null) => {
+    await shell().mouse.move(...points[0]!);
+    await shell().mouse.down();
+    for (const p of points.slice(1)) await shell().mouse.move(...p, { steps: 8 });
+    if (says) await expect(board().getByRole('status').filter({ hasText: says })).toBeAttached();
+    await shell().mouse.up();
+  };
+  const tool = async () => { await board().focus(); await shell().keyboard.press('p'); await expect(tools().getByRole('button', { name: 'Pen' })).toHaveAttribute('aria-pressed', 'true'); };
+  await tool();
+  const view = await at(board()), one = await at(board().getByLabel('Sticky: Walkable')), two = await at(board().getByLabel('Sticky: Under $6k'));
+  // A rough box in the empty corner is a box; let go without resting, the same stroke stays a pen line.
+  const x = view.x + 60, y = view.y + 110;
+  const box: [number, number][] = [[x, y], [x + 140, y + 4], [x + 137, y + 82], [x + 3, y + 80], [x + 2, y + 5]];
+  await sketch(box, 'Box');
+  await expect.poll(() => saved().items.at(-1) as Record<string, unknown>).toMatchObject({ type: 'shape', shape: 'rect', color: 'yellow' });
+  await expect(tools().getByRole('button', { name: 'Pen' })).toHaveAttribute('aria-pressed', 'true');
+  await sketch(box.map(([a, b]): [number, number] => [a, b + 130]), null);
+  await expect.poll(() => saved().items.at(-1)?.type).toBe('ink');
+  await shell().keyboard.press('Control+z');
+  // From one note to the other: an arrow joined to both.
+  await sketch([[one.x + one.w - 20, one.cy], [two.x + 20, two.cy + 4]], 'Arrow');
+  await expect.poll(() => saved().items.find((i) => i.type === 'arrow')).toMatchObject({ from: 's1', to: 's2' });
+  // A loop around both: a section that holds them.
+  const cx = (one.x + two.x + two.w) / 2, cy = one.cy, rx = (two.x + two.w - one.x) / 2 + 20, ry = one.h / 2 + 14;
+  await sketch(Array.from({ length: 25 }, (_, i): [number, number] => [cx + rx * Math.cos((i / 25) * 2 * Math.PI), cy + ry * Math.sin((i / 25) * 2 * Math.PI)]), 'Section around');
+  await expect.poll(() => saved().items[0]?.type).toBe('section');
+  await expect(shell().locator('.notes-side')).toContainText('On this board');
+
+  // Words pasted from anywhere: a heading is a section, each line a note, all chosen.
+  await shell().keyboard.press('Escape');
+  const paste = (text: string) => board().evaluate((el, t) => { const d = new DataTransfer(); d.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+  await paste('Went well:\n- Food\n- Talks\n- Venue');
+  await expect.poll(() => saved().items.filter((i) => ['Food', 'Talks', 'Venue'].includes(i.text ?? '')).length).toBe(3);
+  await expect(board().getByRole('button', { name: 'Section: Went well' })).toBeVisible();
+  await expect(chosen()).toContainText('3 selected');
+});
+
+test('with no board open, the boards stand there as pictures; All boards shows them again over an open one', async () => {
+  await start();
+  await runTool(shell(), 'All boards');
+  const wall = shell().getByRole('group', { name: 'Your boards' });
+  await expect(wall.getByRole('button', { name: /^Ideas/ }).locator('img')).toBeVisible();
+  await wall.getByRole('button', { name: /^Ideas/ }).click();
+  await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
 });

@@ -6,8 +6,9 @@
  * the pairs; Info is the vertical metrics. The test line under every view is set in the font itself, compiled as you
  * draw, so what it shows is what the exported font will do.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { newItemIn } from './NotesSidebar';
+import { TYPE_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
@@ -23,16 +24,6 @@ import {
 import { compileOtf, compileTtf } from './type-ttf';
 import { readUfo, writeUfo } from './type-ufo';
 import './type-app.css';
-
-export const TYPE_WORDS: SidebarWords = {
-  app: 'Type', group: 'folder', groups: 'Folders', item: 'typeface', items: 'typefaces', defaultGroup: 'Fonts',
-  about: 'A typeface is its letters, drawn as outlines, with their spacing and kerning; export makes a font that installs.',
-};
-
-export function TypeSidebar(props: { faces: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
-  const { faces, ...rest } = props;
-  return <NotesSidebar notes={faces} words={TYPE_WORDS} {...rest} />;
-}
 
 type View = 'glyphs' | 'kerning' | 'info';
 type Tool = 'select' | 'pen';

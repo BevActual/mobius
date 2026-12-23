@@ -40,7 +40,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |
 | **Sync and backup** | Your Mobius server, your team, shared folders, adding a computer, a backup file of your settings, and Reset to defaults | [Sync and teams](sync-and-teams.md) |
 | **Privacy** | The privacy report, key storage, how web content is treated, Remove my data | [Privacy, safety and profiles](privacy-and-profiles.md) |
-| **About** | Software Update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
+| **About** | Software update, versions (including whether the core is running), the data folder | [Install Mobius](../getting-started/install.md#updates) |
 
 The accounts for **Mail**, **Calendar**, **Contacts** and **Messages** are on each app's page under **Apps**. Until you
 add the app, they have a row of their own there.

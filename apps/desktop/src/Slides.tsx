@@ -11,6 +11,8 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { type Start } from './StartChoices';
+import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, type Slide, type SlideStyle } from './slides-format';
@@ -124,6 +126,41 @@ function usePicture(ref: string): string | null {
 /** How a slide's picture sits: beside the words when there are any, filling the slide when there are none. */
 const pictureFit = (s: Slide) => (!s.picture ? undefined : s.title.trim() || s.kicker.trim() || s.text.trim() || s.bullets.some((b) => b.trim()) ? 'side' : 'full');
 
+/** The slide's own colors, spread softly under it, so what is around the slide belongs to the slide. */
+function SlideGlow({ slide }: { slide: Slide }) {
+  const theme = useContext(ThemeVars);
+  const backdrop = usePicture(slide.background ?? '');
+  return <span className="slide-glow" aria-hidden="true" data-style={slide.style} style={backdrop ? { ...theme, backgroundImage: `url("${backdrop}")` } : theme} />;
+}
+
+/** A deck's first slide as its cover, read once it is on the page. */
+function DeckCover({ path, modified }: { path: string; modified: number }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.mobius.slides?.read(path).then((got) => { if (live && 'content' in got) setText(got.content); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [path, modified]);
+  const first = text === null ? undefined : parseDeck(text)[0];
+  if (text === null || !first) return <span className="wall-cover" />;
+  return <span className="wall-cover"><DeckPath.Provider value={path}><ThemeVars.Provider value={themeVars(parseTheme(text))}><SlideFace slide={first} /></ThemeVars.Provider></DeckPath.Provider></span>;
+}
+/** Whether a picture is something cut out of its background: see-through in at least two of its corners. */
+function isCutOut(img: HTMLImageElement): boolean {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(img, 0, 0, 16, 16);
+  const { data } = ctx.getImageData(0, 0, 16, 16);
+  return [0, 15, 240, 255].filter((i) => data[i * 4 + 3]! < 40).length >= 2;
+}
+/** The slide's own picture fills its place; something cut out of a photo stands whole in it instead, none of it lost. */
+function SlidePicture({ src }: { src: string }) {
+  const [cut, setCut] = useState(false);
+  return <img className="slide-picture" src={src} alt="" draggable={false} data-cut={cut || undefined} onLoad={(e) => setCut(isCutOut(e.currentTarget))} />;
+}
+
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
 function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode; /** Play, on a slide that builds: how many bullets are in so far (the rest keep their place, unseen). */ upTo?: number }) {
   const src = usePicture(slide.picture);
@@ -133,7 +170,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   const look = backdrop ? { ...theme, backgroundImage: `url("${backdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : theme;
   return (
     <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-backdrop={slide.background ? true : undefined} style={look}>
-      {slide.picture && (src ? <img className="slide-picture" src={src} alt="" draggable={false} /> : <span className="slide-picture missing" aria-hidden="true" />)}
+      {slide.picture && (src ? <SlidePicture src={src} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
           {slide.kicker && <span className="slide-kicker">{slide.kicker}</span>}
@@ -250,7 +287,7 @@ function boxInside(box: Box): ReactNode {
   if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
   if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
-  if (box.kind === 'picture') return box.src ? <SlideBoxPicture link={box.src} /> : null;
+  if (box.kind === 'picture') return box.src ? <SlideBoxPicture box={box} link={box.src} /> : null;
   return box.kind !== 'line' && box.text ? <span className="slide-box-text"><Marked text={box.text} /></span> : null;
 }
 /** Words with `**bold**` and `*italic*` marks, drawn bold and italic with the marks taken out. */
@@ -276,8 +313,20 @@ function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: strin
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
-function SlideBoxPicture({ link }: { link: string }) {
+function SlideBoxPicture({ box, link }: { box: Box; link: string }) {
   const src = usePicture(link);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  if (src && box.crop) {
+    // The part kept, as large as it fits in the box.
+    const [l, t, r, b] = box.crop, kept = { x: (100 - l - r) / 100, y: (100 - t - b) / 100 };
+    const aspect = size ? (size.w * kept.x) / (size.h * kept.y) : 1, wide = aspect > (box.w * 16) / (box.h * 9);
+    return (
+      <span className="slide-box-cropped" style={{ aspectRatio: aspect, ...(wide ? { width: '100%' } : { height: '100%' }), ...(size ? {} : { visibility: 'hidden' }) }}>
+        <img src={src} alt="" draggable={false} onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
+          style={{ width: `${100 / kept.x}%`, height: `${100 / kept.y}%`, left: `${-l / kept.x}%`, top: `${-t / kept.y}%` }} />
+      </span>
+    );
+  }
   return src ? <img className="slide-box-picture" src={src} alt="" draggable={false} /> : <span className="slide-box-picture missing" aria-hidden="true" />;
 }
 
@@ -1110,6 +1159,22 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  // A picture pasted with nothing to type in at hand goes on the slide too, without clicking the slide first.
+  const pasteRef = useRef(addPicture); pasteRef.current = addPicture;
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const t = e.target;
+      if (e.defaultPrevented || playingRef.current || !pageRef.current || typing(t)) return;
+      // In the page, or on what the page stands in: another place's own field or list is left alone.
+      if (!(t instanceof Node) || !(pageRef.current.contains(t) || t.contains(pageRef.current))) return;
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+      if (!f) return;
+      e.preventDefault();
+      void pasteRef.current(f);
+    };
+    window.addEventListener('paste', paste);
+    return () => window.removeEventListener('paste', paste);
+  }, []);
   useEffect(() => onFindKey(() => pageRef.current, () => setFinding(true)), []);
   const onPageKey = (e: ReactKeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
@@ -1127,14 +1192,18 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   };
   const endDrag = () => { setDragFrom(null); setDropAt(null); };
 
-  if (!deck.page) {
+  // With no deck open, or All decks chosen at the left, the page is the decks themselves.
+  if (!deck.page || (one && showingDecks)) {
+    const starts: Start[] = DECK_STARTS.map((s) => ({ id: s.id, name: s.name, run: () => void startPage(deck, s, SLIDES_WORDS.defaultGroup ?? 'Presentations'),
+      preview: <ThemeVars.Provider value={themeVars(parseTheme(s.content))}><SlideFace slide={parseDeck(fillTemplate(s.content, new Date()))[0]!} /></ThemeVars.Provider> }));
+    const startNew = () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup);
+    const made = deck.notebooks.some((n) => n.pages.length);
     // The list stays on the left with its New row, as every app's does when nothing is open.
     return (
-      <PanelLayout app="slides" panels={listPanels}>
-        <section className="slides-page empty" aria-label="Deck">
-          <EmptyState app="slides" label="No deck open" title={deck.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Choose one on the left, or start a new one." action={{ label: 'New deck', run: () => newItemIn(deck, null, SLIDES_WORDS.defaultGroup) }}
-            starts={DECK_STARTS.map((s) => ({ id: s.id, name: s.name, run: () => void startPage(deck, s, SLIDES_WORDS.defaultGroup ?? 'Presentations'),
-              preview: <ThemeVars.Provider value={themeVars(parseTheme(s.content))}><SlideFace slide={parseDeck(fillTemplate(s.content, new Date()))[0]!} /></ThemeVars.Provider> }))} />
+      <PanelLayout app="slides" panels={deck.page ? slidesPanels.filter((p) => !NOTES_PANEL.includes(p)) : listPanels}>
+        <section className="slides-page empty" data-wall={made || undefined} aria-label="Deck">
+          {made ? <WorkWall notes={deck} app="slides" item="deck" items="decks" onNew={startNew} onOpen={(d) => { setDecksAt(null); void deck.open(d.path, d.title); }} starts={starts} cover={(d) => <DeckCover path={d.path} modified={d.modified} />} />
+            : <EmptyState app="slides" label="No deck open" title="No decks yet" line="Start a new one." action={{ label: 'New deck', run: startNew }} starts={starts} />}
         </section>
       </PanelLayout>
     );
@@ -1459,6 +1528,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPicture(false); }}
               onDrop={(e) => { const f = pictureIn(e.dataTransfer.files); setDropPicture(false); if (f) { e.preventDefault(); void addPicture(f); } }}
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
+              <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
                 <input className="slide-kicker" aria-label="Kicker" placeholder="Kicker" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
                 <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />

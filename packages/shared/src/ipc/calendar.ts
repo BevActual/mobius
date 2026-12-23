@@ -28,7 +28,9 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null; /** What it goes with elsewhere in Mobius: the email it came from, its document, its task. */ with?: CalendarWith[] }
+/** Something an event goes with. */
+export interface CalendarWith { kind: 'mail' | 'task' | 'doc' | 'note' | 'page'; /** An email's id, a document's name or a note's path, a web address; for a task, its list and its words as `list/words`. */ id: string; title: string }
 /** A team conversation an event's call is in: the team's chat account and the room. */
 export interface CalendarMeeting { account: string; room: string }
 /** An event the agent suggests, waiting for the person to Add or Decline. All-day `end` is the last day, included. */
@@ -46,7 +48,7 @@ export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' |
 /** `repeat` by name (empty stops it). `occurrence`: the start of the one time of a repeating event that was moved, so the series moves by as much. */
 /** Which times of a repeating event a change or a deletion is for: this event, this and following events, or all events. */
 export type RepeatScope = 'one' | 'following' | 'all';
-export interface CalendarDraft { title?: string; start?: string; end?: string; location?: string; notes?: string; repeat?: string; occurrence?: string; /** For a repeating event: that time only, it and the times after it, or every time (the default). */ scope?: RepeatScope; /** The whole list of who is invited; left out, it stays as it was. A status left out is kept (or needs-action for someone new). */ attendees?: { name?: string; email: string; status?: Exclude<CalendarAnswer, ''> }[]; /** Who sends it; null for no one; left out, it stays as it was. */ organizer?: { name?: string; email: string } | null; /** The alert in minutes before the start (negative: after it); null for none; left out, it stays as it was. */ alert?: number | null; /** The team call it meets in; null for none; left out, it stays as it was. */ meeting?: CalendarMeeting | null }
+export interface CalendarDraft { title?: string; start?: string; end?: string; location?: string; notes?: string; repeat?: string; occurrence?: string; /** For a repeating event: that time only, it and the times after it, or every time (the default). */ scope?: RepeatScope; /** The whole list of who is invited; left out, it stays as it was. A status left out is kept (or needs-action for someone new). */ attendees?: { name?: string; email: string; status?: Exclude<CalendarAnswer, ''> }[]; /** Who sends it; null for no one; left out, it stays as it was. */ organizer?: { name?: string; email: string } | null; /** The alert in minutes before the start (negative: after it); null for none; left out, it stays as it was. */ alert?: number | null; /** The team call it meets in; null for none; left out, it stays as it was. */ meeting?: CalendarMeeting | null; /** What it goes with, the whole list; left out, it stays as it was. */ with?: CalendarWith[] }
 export interface CalendarChanged { calendar: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 
 export interface ContactValue { value: string; label: string }
@@ -139,6 +141,8 @@ export interface CalendarBridge {
     importCards(book: string, text: string): Promise<{ book: string; added: string[]; skipped: number; unreadable: number } | NotesFailure>;
     /** Saves the chosen cards as one `.vcf` in Exports. */
     exportCards(name: string, which: [book: string, id: string][]): Promise<{ path: string; count: number } | NotesFailure>;
+    /** Starts a call in the computer's own app for calls. The number is digits, with a plus in front or not. */
+    call(number: string): Promise<{ ok: true } | NotesFailure>;
     accounts(): Promise<ContactAccount[] | NotesFailure>;
     /** Signs in, finds the address books, and syncs each with a folder of its own (shown in Files' sync too). */
     connect(account: { name: string; server: string; username: string; password: string }): Promise<{ id: string; name: string; books: string[] } | NotesFailure>;
@@ -173,7 +177,8 @@ export interface CalendarBridge {
     remove(calendar: string, id: string, occurrence?: string, scope?: RepeatScope): Promise<{ calendar: string; removed: string } | NotesFailure>;
     sources(): Promise<CalendarSource[] | NotesFailure>;
     suggestions(): Promise<CalendarSuggestion[] | NotesFailure>;
-    accept(id: string): Promise<CalendarEvent | NotesFailure>;
+    /** Adds a suggestion, with what the person changed in it first. */
+    accept(id: string, edited?: Pick<CalendarDraft, 'title' | 'start' | 'end' | 'location' | 'notes'>): Promise<CalendarEvent | NotesFailure>;
     decline(id: string): Promise<{ declined: string } | NotesFailure>;
     accounts(): Promise<CalendarAccount[] | NotesFailure>;
     subscribe(name: string, link: string): Promise<{ id: string; name: string } | NotesFailure>;

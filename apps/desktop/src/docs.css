@@ -81,7 +81,6 @@
 .doc-toolbar .doc-tool:disabled { opacity: 0.35; background: none; }
 .doc-toolbar .doc-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .doc-toolbar .doc-tool[aria-expanded="true"] { background: var(--soft); }
-.doc-toolbar .doc-tool-sep { flex: none; height: 16px; margin: 0 5px; background: var(--hairline, var(--line)); }
 .doc-tool-count { position: relative; }
 .doc-count { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: var(--radius-control); background: var(--c-amber); color: var(--on-content); font-size: var(--fs-floor); font-weight: var(--fw-semibold); line-height: 14px; text-align: center; font-variant-numeric: tabular-nums; }
 .doc-tool-mobius { padding: 0 4px 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--mobius); white-space: nowrap; }
@@ -144,11 +143,6 @@
 .doc-editor .doc-status { gap: 14px; justify-content: flex-start; padding: 5px var(--sp-4); border-top: 0.5px solid var(--hairline, var(--line)); background: var(--bg); font-variant-numeric: tabular-nums; }
 .doc-editor .doc-status .spacer { flex: 1; }
 .doc-saved[data-state="error"], .doc-saved[data-state="conflict"] { color: var(--danger); }
-
-/* No document open. */
-.doc-empty { display: grid; justify-items: center; gap: 10px; color: var(--muted); }
-.doc-empty svg { width: 56px; height: 56px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.6; }
-.doc-empty .note-empty { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .doc-toast { animation: none; } }
 

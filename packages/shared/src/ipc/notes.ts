@@ -45,7 +45,7 @@ export interface NotesBridge {
     /** Undo a keep (`keptLine` is taken back out of the page) or a decline: the change waits again. */
     undoChange?(change: WikiChange, keptLine: string | null): Promise<{ ok: true } | NotesFailure>;
   };
-  /** The Publish app: publications kept like notes, as JSON in `publish/<folder>/<name>.json`. Only the Tauri shell has it. */
+  /** Page layout: publications kept like notes, as JSON in `publish/<folder>/<name>.json`. Only the Tauri shell has it. */
   publish?: NonNullable<MobiusBridge['notes']>;
   /** The Notebook app: Jupyter notebooks kept like notes, as `.ipynb` in `notebooks/<folder>/<name>.ipynb`. Only the Tauri shell has it. */
   notebooks?: NonNullable<MobiusBridge['notes']> & {

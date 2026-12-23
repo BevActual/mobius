@@ -115,6 +115,19 @@ function SmartIcon({ id }: { id: SmartView }) {
   return <span className="smart-icon" data-view={id} aria-hidden="true"><svg viewBox="0 0 20 20">{glyph[id]}</svg></span>;
 }
 
+/** How far a list has got, as a pie in its colour that fills as tasks are ticked off. */
+function ListRing({ done, total }: { done: number; total: number }) {
+  const round = 2 * Math.PI * 4.5;
+  const share = total > 0 ? done / total : 0;
+  return (
+    <svg className="tasks-ring" data-full={share === 1 || undefined} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" />
+      <circle cx="12" cy="12" r="4.5" className="tasks-ring-part" transform="rotate(-90 12 12)" strokeDasharray={`${round * share} ${round}`} />
+      <path d="m7.5 12.3 3 3 6-6.5" />
+    </svg>
+  );
+}
+
 /** A list's mark in the sidebar: a small dot in its colour, as Calendar marks its calendars. */
 function ListIcon({ name }: { name: string }) {
   return <span className="list-dot" data-color={listColor(name)} aria-hidden="true" />;
@@ -671,7 +684,8 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
   );
 }
 
-const saidWords = (said: { due: string; time?: string }, now: Date) => [dueLabel(said.due, now).text, said.time ? timeWords(said.time, now) : ''].filter(Boolean).join(', ');
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const saidWords = (said: { due: string; time?: string; repeat?: string }, now: Date) => [dueLabel(said.due, now).text, said.time ? timeWords(said.time, now) : '', said.repeat ? lowerFirst(repeatName(said.repeat)) : ''].filter(Boolean).join(', ');
 
 /** The add field: a date said at the end ("tomorrow", "by fri") becomes the deadline, shown as a chip to take back.
  *  `defaultWhen`: what a task typed here is planned for (today in Today, the day under a day in Upcoming, Someday). */
@@ -690,11 +704,13 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
     const words = (said ? said.text : text).trim();
     if (!words) return;
     const date = due || said?.due || null;
+    // "Buy potatoes tomorrow" typed in Today is for tomorrow, not today; "Pay rent by Friday" is still for today.
+    const elsewhere = !due && !!said && said.due !== defaultWhen && !/^(by|due)\b/i.test(said.phrase);
     // Cleared at once, so the next task can be typed while this one is written; put back only if it was refused and nothing new was typed.
     const typed = { text, due, literal };
     setText(''); setDue(''); setLiteral(false);
     input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
+    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(said?.repeat ? { repeat: said.repeat } : {}), ...(defaultWhen && !elsewhere ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
     const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
     if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
   };
@@ -704,7 +720,7 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
       <input ref={input} data-bare aria-label="New task" placeholder={placeholder} value={text} maxLength={500} onChange={(e) => { setText(e.target.value); if (!e.target.value) setLiteral(false); }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { const first = e.currentTarget.closest('.tasks-main')?.querySelector<HTMLElement>('.task-line[tabindex]'); if (first) { e.preventDefault(); first.focus(); } } }} />
       {said && (
-        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline. Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
+        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline${said.repeat ? ' and how it repeats' : ''}. Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="1.5" /><path d="M3.5 8h13" /></svg>
           {saidWords(said, now)}
           <span aria-hidden="true" className="chip-x">×</span>
@@ -1034,11 +1050,11 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     <PanelLayout app="tasks" panels={panels}>
       {bar}
       <section className="tasks-page" aria-label={query ? 'Search results' : title} data-inspecting={picked ? true : undefined}>
-        <div className="tasks-main">
+        <div className="tasks-main" data-color={view.kind === 'list' && !query ? listColor(view.name) : undefined}>
           {/* The list's name leads the page, as in Things, with how many are left beside it (subtasks not counted on their own, as in the top bar). */}
           {(() => {
             const name = !query && (
-            <h1 className="tasks-title">{title}{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
+            <h1 className="tasks-title" data-view={view.kind === 'smart' ? view.id : undefined}>{view.kind === 'list' ? <ListRing done={(tasks.all[view.name] ?? []).filter((t) => t.done).length} total={(tasks.all[view.name] ?? []).length} /> : <SmartIcon id={view.id} />}<span>{title}</span>{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
             );
             return one ? <div className="tasks-head">{name}<TasksOver {...look} /></div> : name;
           })()}

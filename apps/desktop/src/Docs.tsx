@@ -18,23 +18,26 @@ import { useLiveLink } from './live-editor';
 const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
-import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
+import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
-import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
+import { useLanded } from './landed';
+import { beforeOf, carryEdits, changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
+import { CarryOn } from './CarryOn';
 import { EmptyState } from './EmptyState';
 import { PagePreview } from './StartChoices';
 import { DOC_STARTS } from './starts';
 import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
+import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
-import { tidyMarkdown } from './note-insert';
-import { fileAddress, fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
+import { headingsOf, markdownOf, type PageHeading } from './editor-markdown';
+import { useWhenPaused } from './use-when-paused';
+import { fileAddress, fileMarkdown, ownMarked, readFile } from './note-files';
 import { chosenRange, markChosen } from './chosen-words';
 import { DocMargin } from './DocMargin';
 import { DocBeside } from './DocBeside';
@@ -42,13 +45,14 @@ import { DocsBar } from './DocsBar';
 import { ASK_HERE } from './AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from './NoteComments';
 import { NoteHistory, dayOf } from './NoteHistory';
+import { ThroughTime } from './ThroughTime';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { FindMarks } from './doc-find';
 import { Footnote, FootnoteRef } from './note-kept';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
-import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
+import { isTemplate, acceptGroup, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
@@ -67,6 +71,7 @@ import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
 import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
+import { chosenPicture, docImage, DocPictureInLine, DocPictureLook, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from './doc-picture';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
 import { DocSectionBreak, type SectionLook } from './doc-section';
@@ -74,8 +79,9 @@ import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
+import './doc-picture.css';
 import './docs-one.css';
-import { afterPaint, askingMobius } from './ui/frame';
+import { afterPaint, askingMobius, focusOpened } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
@@ -112,17 +118,6 @@ const ALIGN_WAYS: readonly { id: DocAlign | 'left'; label: string; icon: string 
 ];
 
 export const countWords = (text: string) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
-
-/** The headings of the document, for the outline. */
-function headingsOf(editor: Editor | null): { level: number; text: string; pos: number }[] {
-  if (!editor) return [];
-  const out: { level: number; text: string; pos: number }[] = [];
-  editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === 'heading') out.push({ level: Number(node.attrs.level) || 1, text: node.textContent, pos });
-    return node.type.name !== 'heading';
-  });
-  return out;
-}
 
 /** The paragraph styles, with the editor's own keys for each (Ctrl+Alt and a number, or C for code). */
 const STYLES = [
@@ -322,7 +317,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       look: { color: (e.getAttributes('wordsLook').color as string | null) ?? null, font: (e.getAttributes('wordsLook').font as string | null) ?? null, size: (e.getAttributes('wordsLook').size as number | null) ?? null },
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
-      image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
+      image: e.isActive('image'), picture: chosenPicture(e.state), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
       align: alignAt(e),
       empty: e.state.selection.empty,
       suggestions: countSuggestions(e.state.doc),
@@ -376,7 +371,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     const alignNow = ALIGN_WAYS.find((w) => w.id === (state.align ?? 'left')) ?? ALIGN_WAYS[0]!;
     // A table of contents at the caret, made from the headings now; inserted again, it is up to date.
     const insertToc = () => {
-      const toc = tocMarkdown(headingsOf(editor));
+      const toc = tocMarkdown(headingsOf(editor.state.doc));
       if (!toc) { editor.commands.focus(); return; }
       editor.chain().focus().insertContent(toc, { contentType: 'markdown' }).run();
     };
@@ -396,7 +391,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       ...(extras.onFile ? [{ label: 'Insert a picture or file…', run: extras.onFile }] : []),
       { label: 'Insert a divider', run: run((c) => c.setHorizontalRule()) },
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
-      { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
+      { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor.state.doc).length < 2 },
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
@@ -626,6 +621,11 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
               onBlur={(e) => { const alt = e.currentTarget.value.trim(); if (alt !== state.alt) editor.chain().updateAttributes('image', { alt }).run(); }} />
           </label>
+          {text('Crop', 'Choose the part of the picture that shows (double-click it)', run((c) => c.startCrop()))}
+          <Menu label="Picture size" entries={PICTURE_WIDTHS.map((w) => ({ label: w.label, checked: state.picture?.width === w.width, run: run((c) => c.setPictureLook({ width: w.width })) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="How wide the picture is on the page">Size</button>} />
+          <Menu label="Picture place" entries={PICTURE_PLACES.map((p) => ({ label: p.label, checked: state.picture?.place === p.place, run: run((c) => c.setPictureLook(placedLook(state.picture, p.place))) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="Where the picture stands, and whether words run beside it">Place</button>} />
           {text('Remove picture', 'Take the picture out of the document', run((c) => c.deleteSelection()), { danger: true })}
         </ToolbarControls>
       )}
@@ -806,7 +806,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const isWiki = docs.kind === 'wiki';
   const notebooksNow = useRef(docs.notebooks);
   notebooksNow.current = docs.notebooks;
-  const image = useMemo(() => noteImage(() => pathNow.current ?? undefined, 'docs'), []);
+  const image = useMemo(() => docImage(() => pathNow.current ?? undefined), []);
   const commentState = useNoteComments(own ? path ?? undefined : undefined, 'docs');
   // Whether comments stand in the margin, and those there now, for the page's own click.
   const oneNow = useRef(false);
@@ -874,6 +874,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       Markdown.configure({ marked: ownMarked() }),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Write here…') }),
       image,
+      // How a picture is shown: its width, crop and place, on a comment line above it (doc-picture.ts).
+      DocPictureLook,
+      DocPictureInLine,
       commentMarks,
       changeMarks,
       FindMarks,
@@ -977,7 +980,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     },
     onUpdate: ({ editor: e, transaction }) => {
       if (transaction.getMeta('mobius-load') || !transaction.docChanged) return; // only the editor's own additions: not an edit
-      const md = tidyMarkdown(e.getMarkdown());
+      const md = markdownOf(e);
       known.current = md;
       docs.edit(md);
     },
@@ -1037,9 +1040,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (opened && askingMobius()) return;
     // A new document: its title is chosen, so what is typed first names it.
     const at = untitledHeading(editor);
-    if (at) editor.chain().focus().setTextSelection(at).run();
-    else if (kept) editor.chain().focus(undefined, { scrollIntoView: false }).run();
-    else if (opened) editor.chain().focus('start', { scrollIntoView: false }).run();
+    if (at) { editor.commands.setTextSelection(at); focusOpened(editor, true); }
+    else if (opened) focusOpened(editor); // its cursor was placed above: where it was left, or at the start
     else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
     // Changed while the keyboard was elsewhere (asked from the Ask box): the cursor still waits where it was, not at the end.
     else if (!opened) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))))).setMeta('mobius-load', true).setMeta('addToHistory', false));
@@ -1054,9 +1056,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const view = useEditorState({
     editor,
     selector: ({ editor: e }) => {
-      if (!e) return { outline: [] as ReturnType<typeof headingsOf>, chosen: '' };
+      if (!e) return { outline: [] as PageHeading[], chosen: '' };
       const { from, to, empty } = e.state.selection;
-      return { outline: headingsOf(e), chosen: empty ? '' : e.state.doc.textBetween(from, to, ' ') };
+      return { outline: headingsOf(e.state.doc), chosen: empty ? '' : e.state.doc.textBetween(from, to, ' ') };
     },
   }) ?? { outline: [], chosen: '' };
   const outline = view.outline;
@@ -1090,7 +1092,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     editor.on('selectionUpdate', keep);
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
   }, [scroller, editor, path]);
-  const stats = useMemo(() => docStats(docs.text), [docs.text]);
+  // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
+  const counted = useWhenPaused(docs.text, docs.page?.path);
+  const stats = useMemo(() => docStats(counted), [counted]);
   const chosenWords = view.chosen ? countWords(view.chosen) : 0;
 
   const [count, setCount] = useState<CountShown>(readCount);
@@ -1127,7 +1131,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const canHistory = Boolean(own?.versions);
   useEffect(() => {
     if (!canHistory) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (isHistoryKey(e)) { e.preventDefault(); setHistory(true); } };
+    const onKey = (e: KeyboardEvent) => { if (isHistoryKey(e)) { e.preventDefault(); setHistory('time'); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canHistory]);
@@ -1301,8 +1305,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   };
   filesIn.current = (files) => void addFiles(files);
 
-  // History, shown in place of the page; and the last restore, which can be undone.
-  const [history, setHistory] = useState(false);
+  // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
+  const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
   const restore = (content: string, whenMs: number) => {
@@ -1360,12 +1364,23 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // Worked out again each time Mobius's change reads the page again, so its changes show as each call lands (and a
   // last one read just after the turn ends is not missed). Kept or put back one by one, they are left as they are.
   const reckoned = useRef(-1);
+  const landed = useLanded(docs);
+  // What you type while a change waits: inside it, it becomes part of the change, and Keep keeps your version; anywhere
+  // else it is yours, and Discard leaves it alone. A page read again is compared again just below instead.
+  useEffect(() => {
+    if (busy || !diff || before === null || reckoned.current !== docs.reloads) return;
+    const next = carryEdits(diff, docs.text);
+    if (next.length === diff.length && next.every((l, i) => l === diff[i])) return;
+    if (!next.some((l) => l.kind !== 'same')) { void keepAll(); return; }
+    setBefore(beforeOf(next));
+    setDiff(next);
+  }, [docs.text]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!review || kept || !path || (diff && reckoned.current === docs.reloads)) return;
     reckoned.current = docs.reloads;
     return readBefore(review.conversation, `docs/${path}`, (text) => {
-      setBefore(text);
-      const d = compare(text, docs.text);
+      const { was, lines: d } = text === null ? { was: null, lines: compare(null, docs.text) } : landed(text);
+      setBefore(was);
       if (d.some((l) => l.kind !== 'same')) setDiff(d);
     });
   }, [review?.conversation, kept, path, docs.reloads]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1393,6 +1408,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     // changes shown, not from comparing texts again, which a save's small tidying could make differ.
     if (lastChange(diff) || !rest.some((line) => line.kind !== 'same')) void keepAll(); else setDiff(rest);
   };
+  // Every change discarded from the Ask box: put back in the page, as Discard on each one does.
+  useDiscardTurn(review?.conversation, path ? `docs/${path}` : null, diff && before !== null && !kept ? async () => { docs.edit(before); await keepAll(); } : null);
   const lastChange = (lines: DiffLine[]) => new Set(changeGroups(lines).filter((g) => g !== null)).size <= 1;
   // Keeping one change takes it into "before", so it stops showing; the last one kept keeps the whole turn.
   const keepOne = (group: number) => {
@@ -1409,16 +1426,20 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   usePublishSuggestions(review ? 'docs' : null, review && !kept && diff ? (before === null ? 1 : new Set(changeGroups(diff).filter((g) => g !== null)).size) : 0);
   // What was asked, for each change bar's Why.
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `docs/${path}` : undefined);
-  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}` : '';
-  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
+  const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
+  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
+  const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow, diff);
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.
+    const action = { label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) };
+    const starts = DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }));
     return (
       <section className="doc-editor empty" aria-label="Document">
         {oneBar && <OneBarTools app="docs" first={{ label: 'New', name: 'New document', title: 'Start a new document (Ctrl+N)', icon: BAR_ICONS.write, run: () => newItemIn(docs, null, DEFAULT_FOLDER) }} />}
-        <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }}
-          starts={DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }))} />
+        {docs.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
+          ? <CarryOn notes={docs} label="No document open" action={action} starts={starts} />
+          : <EmptyState app="docs" label="No document open" title="No documents yet" line="Start a new one." action={action} starts={starts} />}
         <EditorContent editor={editor} hidden />
         {docs.justTrashed && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       </section>
@@ -1433,7 +1454,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
-  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask) : null };
+  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null };
   const saving = docs.status === 'saving' || docs.status === 'unsaved' ? 'Saving…' : docs.status === 'error' ? 'Not saved' : 'Saved';
   // Under the document's name in the one-row bar: what is done to the whole of it.
   const folderNow = path?.split('/')[0];
@@ -1486,11 +1507,11 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} {...(barOwn ? { own: barOwn } : {})} extras={{
           font, onFont: setFont,
           ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
-          ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
+          ...(inFrame && own ? { mode: history ? 'viewing' : mode, onMode: (m: DocMode) => { setHistory(false); setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           file: wholeDocument,
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
-          ...(own?.versions ? { onHistory: () => setHistory(true) } : {}),
+          ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
           ...(own ? { onShare: (how: ShareHow) => void share(how) } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
           onOutline: inFrame ? () => (inspector.open && inspector.active === 'outline' ? inspector.setOpen(false) : inspector.show('outline')) : toggleOutline,
@@ -1532,7 +1553,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           </div>
         </PanelTab>
       )}
-      {history && path ? <NoteHistory path={path} text={docs.text} kind="docs" onRestore={restore} onClose={() => setHistory(false)} /> : (
+      {history === 'list' && path ? <NoteHistory path={path} text={docs.text} kind="docs" onRestore={restore} onClose={() => setHistory(false)} /> : (
         <div className="doc-body">
           {outlineOpen && !inFrame && (
             <nav className="doc-outline" aria-label="Outline">
@@ -1545,7 +1566,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             </nav>
           )}
           <div className="doc-scroll" ref={setScroller}>
-            {review && !kept && !showing && !busy && (
+            {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">
                 <span className="review-dot" aria-hidden="true" />
                 <span className="note-review-text">{diff ? (() => { const c = diffCounts(diff); return wholeNew ? 'Mobius wrote this document in its last turn.' : `Mobius changed ${c.added + c.removed === 1 ? 'one line' : `${c.added + c.removed} lines`} here in its last turn.`; })() : 'Mobius changed this document in its last turn.'}<WhyThis conversation={review.conversation} /></span>
@@ -1557,17 +1578,18 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
             {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
             <div className="doc-sheet" data-new={wholeNew || undefined} data-beside={beside || undefined} data-comments={besideWide || undefined}>
-              <EditorContent editor={editor} className="doc-paper" onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
+              {history === 'time' && path && editor && <ThroughTime key={path} kind="docs" path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} onNote={setNote} />}
+              <EditorContent editor={editor} className="doc-paper" hidden={!!history} onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
-              {besidePage}
+              {!history && besidePage}
               {oneBar && editor && !history && <DocBeside editor={editor} viewing={mode === 'viewing'} busy={!!composing || linking !== null} mod={docMod}
                 onLink={() => { if (editor.isActive('link')) editor.chain().focus().extendMarkRange('link').unsetLink().run(); else setLinking(''); }}
                 onComment={beside ? compose : undefined} onAsk={onAsk ? () => window.dispatchEvent(new Event(ASK_HERE)) : undefined} onFile={own?.attach ? () => picker.current?.click() : undefined} />}
-              {beside && (
+              {beside && !history && (
                 <DocMargin state={commentState} text={editor?.state.doc.textContent ?? ''} page={editor && !editor.isDestroyed ? editor.view.dom : null} composing={composing} active={activeComment}
                   onActive={setActiveComment} onClose={() => { setComposing(null); editor?.commands.focus(); }} onShow={revealQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
               )}
-              {margin && (
+              {margin && !history && (
                 <aside className="doc-margin" aria-label="Comments on this document">
                   <CommentList state={commentState} text={editor?.state.doc.textContent ?? ''} onShow={showQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
                 </aside>

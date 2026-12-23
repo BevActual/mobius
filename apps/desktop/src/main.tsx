@@ -21,6 +21,7 @@ import './tokens.css';
 import './editor-base.css';
 import './styles.css';
 import './app-tiles.css';
+import './live.css';
 import './new-look.css';
 
 declare global {
@@ -39,6 +40,14 @@ document.addEventListener('contextmenu', (event) => {
   if (target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')) return;
   if (window.getSelection()?.isCollapsed === false) return;
   event.preventDefault();
+});
+
+// What is pressed is not text: a double-click on a button, a row or a picture would otherwise select the words and
+// pictures that come after it, and tint them. Whoever listens for the double-click still hears it.
+document.addEventListener('mousedown', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (event.detail < 2 || !target || target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+  if (target.closest('button, summary, canvas, img, svg, [role="button"], [role="tab"], [role="option"], [role="treeitem"], [role="menuitem"], [role="slider"]')) event.preventDefault();
 });
 
 // A page that stops answering for half a second or more says so on the console (the e2e logs print it), so a change

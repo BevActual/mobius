@@ -50,7 +50,7 @@ export function StudioBar({ view, onView, overView, add, transport, automation, 
   const metronome: BarTool = { label: 'Metronome', icon: SONG_ICONS.metronome, pressed: t.metronome, run: t.onMetronome };
   const own: BarTool[] = view === 'arrange'
     ? [{ label: 'Automation', title: automation.on ? 'Hide automation (A)' : 'Automation: a line under each track for its volume, pan or sends (A)', icon: SONG_ICONS.automation, pressed: automation.on, run: automation.toggle }]
-    : [{ label: 'Session Record', title: sessionRecord.title, icon: SONG_ICONS.sessionRecord, pressed: sessionRecord.on, run: sessionRecord.run }];
+    : [{ label: 'Session record', title: sessionRecord.title, icon: SONG_ICONS.sessionRecord, pressed: sessionRecord.on, run: sessionRecord.run }];
   const playing: BarTool[] = [
     { label: 'Capture', title: 'Capture (Shift+F9): turn what you just played on the chosen track into a clip, even if you weren’t recording', icon: SONG_ICONS.capture, disabled: !capture.ready, run: capture.run },
     { label: 'Computer keyboard', title: keyboard.title, icon: SONG_ICONS.keys, pressed: keyboard.on, run: keyboard.toggle },

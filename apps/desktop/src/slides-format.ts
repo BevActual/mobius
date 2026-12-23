@@ -39,6 +39,7 @@
  * `palette` sets the colours of all four slide styles; `heading` (kicker and title) and `body` are sans, serif or mono;
  * `accent` (`#rrggbb`, optional) replaces the palette's Accent style colour.
  */
+import { pictureCrop, type PictureCrop } from './picture-crop';
 export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
@@ -120,7 +121,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
   return readChart({ type, labels: body.map((r) => r[0] ?? ''), series: Array.from({ length: width }, (_, j) => ({ name: names[j] || `Series ${j + 1}`, values: body.map((r) => num(r[j + 1])) })) });
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
-export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean }
+export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean; /** What is cut from a picture's left, top, right and bottom, in percent of the whole of it. */ crop?: PictureCrop }
 export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean; /** A picture behind the whole slide, over its style's colour: a link into the deck's files. */ background?: string }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
@@ -189,6 +190,8 @@ export function readBox(json: string): Box | null {
   if (box.kind === 'picture') {
     if (!pictureLinkOk(r.src)) return null;
     box.src = r.src;
+    const crop = pictureCrop(r.crop);
+    if (crop) box.crop = crop;
     delete box.text; delete box.fill; delete box.size; delete box.color;
   }
   return box;

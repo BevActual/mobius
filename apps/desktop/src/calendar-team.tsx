@@ -6,7 +6,7 @@ import { Button, Dialog, Switch, TextField } from './ui';
 /**
  * Team calendars in Calendar (docs/design/mobius-team-calendars.md): calendars a team keeps in shared folders on its
  * own server (`calendar/<name>/<name>.ics`), listed under their own heading and made from the "+" there. Who has one
- * is the shared folder's: its menu has Invite People…, People… and Activity… as a shared folder's has in Files.
+ * is the shared folder's: its menu has Invite people…, People… and Activity… as a shared folder's has in Files.
  */
 
 /** The team calendars this computer has; null where it is not signed in to a team with sync on. */

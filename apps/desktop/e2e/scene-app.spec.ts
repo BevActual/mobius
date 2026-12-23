@@ -41,7 +41,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
 const object = (name: string) => saved().objects.find((o) => o.name === name);
-const view = (): Locator => shell().getByRole('region', { name: 'Scene: Still life' });
+const view = (): Locator => shell().getByRole('region', { name: '3D: Still life' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
 const outliner = (): Locator => shell().getByRole('navigation', { name: 'In this scene' });
 const inspector = (): Locator => shell().locator('.scene-inspector');
@@ -61,9 +61,9 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Scene');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
   await shell().keyboard.press('Enter');
-  // Scene opens on the scene there is, its name at the top.
+  // 3D opens on the scene there is, its name at the top.
   await expect(canvas()).toBeVisible();
 }
 
@@ -269,13 +269,13 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   await shot('07-brought-in.png');
 });
 
-test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, merge and delete, then back to objects', async () => {
+test('Edit mode (Tab): choose a face, extrude it with E, move corners with G, merge and delete, then back to objects', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
   const status = () => view().locator('.scene-status');
-  await expect(status()).toContainText('Edit Mode · 0 of 8 corners chosen');
+  await expect(status()).toContainText('Edit mode · 0 of 8 corners chosen');
   await expect(inspector()).toContainText('Editing Cube');
   await shot('08-edit-mode.png');
 
@@ -297,8 +297,6 @@ test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, me
   const mesh = () => (object('Cube') as unknown as { kind: string; mesh?: { positions: number[]; indices: number[] } });
   await expect.poll(() => mesh().kind).toBe('mesh');
   const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
-  // The lowest corner in the middle of the top (corners on the sides are left out).
-  const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
   expect(Math.max(...zs())).toBe(2);
   expect(mesh().mesh!.positions.length / 3).toBe(12);
   await expect(status()).toContainText('1 of 6 faces chosen');
@@ -325,16 +323,16 @@ test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, me
   await expect(status()).toContainText('9 of 9 corners chosen');
   await shell().keyboard.press('x');
   await expect.poll(() => object('Cube')).toBeUndefined();
-  await expect(status()).not.toContainText('Edit Mode');
-  // Ctrl+Z brings it back; Tab, then Tab again, goes into and out of Edit Mode.
+  await expect(status()).not.toContainText('Edit mode');
+  // Ctrl+Z brings it back; Tab, then Tab again, goes into and out of Edit mode.
   await shell().keyboard.press('Control+z');
   await expect.poll(() => mesh()?.mesh?.positions.length).toBe(27);
   await outliner().getByRole('button', { name: 'Cube, mesh' }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
-  await expect(status()).toContainText('Edit Mode');
+  await expect(status()).toContainText('Edit mode');
   await shell().keyboard.press('Tab');
-  await expect(status()).not.toContainText('Edit Mode');
+  await expect(status()).not.toContainText('Edit mode');
 });
 
 test('modifiers: subdivision from the bar, a mirror and an array go on the list, one can be left out, and Apply makes them part of the mesh', async () => {
@@ -598,7 +596,7 @@ test('a picture on a material: kept with the scene’s files, drawn over the cub
   await expect.poll(() => mat()?.texture).toBeUndefined();
 });
 
-test('Edit Mode inset (I): the top face drawn in on a ring, then pulled up with E into a step', async () => {
+test('Edit mode inset (I): the top face drawn in on a ring, then pulled up with E into a step', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
@@ -634,7 +632,7 @@ test('Edit Mode inset (I): the top face drawn in on a ring, then pulled up with 
   expect(new Set(mesh().mesh!.faces).size).toBe(14);
 });
 
-test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under the pointer, chosen, then moved up with G', async () => {
+test('Edit mode loop cut (Ctrl+R): a ring round the cube through the edge under the pointer, chosen, then moved up with G', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
@@ -676,7 +674,7 @@ test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await shot('18-loop-cut.png');
 });
 
-test('Edit Mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, and the Bevel modifier rounds every edge', async () => {
+test('Edit mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, and the Bevel modifier rounds every edge', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
@@ -734,7 +732,7 @@ test('Edit Mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, a
   expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8);
 });
 
-test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
+test('Sculpt mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await shell().getByRole('button', { name: 'Sculpt', exact: true }).click();
@@ -742,7 +740,7 @@ test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
   const mesh = () => object('Cube') as unknown as Mesh;
   await expect.poll(() => mesh().mesh?.positions.length ?? 0).toBeGreaterThanOrEqual(6000 * 3);
   const status = () => view().locator('.scene-status');
-  await expect(status()).toContainText('Sculpt Mode · Draw');
+  await expect(status()).toContainText('Sculpt mode · Draw');
   await expect(shell().getByLabel('Sculpting Cube')).toBeVisible();
   const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
   // The lowest corner in the middle of the top (corners on the sides are left out).
@@ -858,4 +856,15 @@ test('Mobius checks a scene it wrote: what the camera takes in, and what sits un
   expect(check.picture.in).toContain('Cube');
   expect(check.picture.behind).toEqual(['Ball']);
   expect(check.notes.join(' ')).toContain('Ring is wholly under the floor');
+});
+
+test('All scenes shows each scene through its camera, and a click goes back into it', async () => {
+  await start();
+  await runTool(shell(), 'All scenes');
+  const wall = shell().getByRole('group', { name: 'Your scenes' });
+  await expect(wall.getByRole('button', { name: /^Still life/ }).locator('img')).toBeVisible();
+  await shot('scene-wall.png');
+  await wall.getByRole('button', { name: /^Still life/ }).click();
+  await expect(canvas()).toBeVisible();
+  await expect(wall).toHaveCount(0);
 });

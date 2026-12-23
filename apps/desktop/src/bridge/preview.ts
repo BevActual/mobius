@@ -15,6 +15,7 @@ import { PREVIEW_CODE } from './preview-code';
 import { PREVIEW_DESIGNS } from './preview-designs';
 import { PREVIEW_RESEARCH } from './preview-research';
 import { PREVIEW_VIEWS } from './preview-views';
+import { PREVIEW_TERMINAL } from './preview-terminal';
 import { PREVIEW_SLIDES } from './preview-slides';
 import { PREVIEW_PHOTOS } from './preview-photos';
 import { PREVIEW_PAINT } from './preview-paint';
@@ -49,18 +50,20 @@ const MAIL_DRAFTS = [{ id: 'd1', account: 'a1', to: 'priya@northway.example', cc
 const MAIL_RULES: MailRule[] = [];
 // The preview's mail server keeps an away reply (as a ManageSieve server would) for as long as the preview is open.
 let MAIL_AWAY: MailAway = { on: false, subject: '', body: '', start: null, end: null, days: 1 };
+/** The weekday `n` days from now, as an email says it. */
+const soon = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-US', { weekday: 'long' });
 const MAIL = [
   { id: 'm1', account: 'a1', box: 'inbox', uid: 1, from: person('Priya Nair', 'priya@northway.example'), to: [person('You', 'you@northway.example')], cc: [person('Sam Okafor', 'sam@northway.example')], subject: 'P2 build dates', dateMs: now - 2 * hour, seen: false, flagged: false, preview: 'Can you confirm the build week and send the plan to the team?', category: 'primary' },
   { id: 'm2', account: 'a1', box: 'inbox', uid: 2, from: person('Veltro Cells', 'sales@veltro.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Quote: 8 × 60 kWh packs', dateMs: now - 26 * hour, seen: true, flagged: true, preview: 'Six weeks from order to your dock. The hold lasts until Friday.', category: 'primary' },
   { id: 'm0', account: 'a1', box: 'inbox', uid: 0, from: person('Priya Nair', 'priya@northway.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'P1 test results', dateMs: now - 9 * 24 * hour, seen: true, flagged: false, preview: 'All six packs passed the drop test.', category: 'primary', archived: true },
   { id: 's1', account: 'a1', box: 'sent', uid: 11, from: person('You', 'you@northway.example'), to: [person('Veltro Cells', 'sales@veltro.example')], cc: [], subject: 'Loan pack for the sled test?', dateMs: now - 72 * hour, seen: true, flagged: false, preview: 'Could you lend us a pack for the sled test while ours ship?', category: 'primary' },
   { id: 's2', account: 'a1', box: 'sent', uid: 12, from: person('You', 'you@northway.example'), to: [person('Axion Motors', 'hello@axion.example')], cc: [], subject: 'Torque spec sheet', dateMs: now - 96 * hour, seen: true, flagged: false, preview: 'Can you send the torque spec sheet for the 150 kW motor?', category: 'primary' },
-  { id: 'm3', account: 'a1', box: 'inbox', uid: 3, from: person('Sam Okafor', 'sam@northway.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Motor call', dateMs: now - 30 * hour, seen: true, flagged: false, preview: 'Axion can do Wednesday. Does 10:00 work?', category: 'primary' },
+  { id: 'm3', account: 'a1', box: 'inbox', uid: 3, from: person('Sam Okafor', 'sam@northway.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Motor call', dateMs: now - 30 * hour, seen: true, flagged: false, preview: `Axion can do ${soon(2)} at 10:00 for the motor call.`, category: 'primary' },
 ];
 const MAIL_TEXT: Record<string, string> = {
   m1: 'Hi,\n\nCan you confirm the build week and send the plan to the team? I would like to tell Northfield by Thursday.\n\nPriya',
   m2: 'Hello,\n\nEight 60 kWh packs: six weeks from order to your dock. The hold lasts until Friday.\n\nVeltro Cells',
-  m3: 'Axion can do Wednesday. Does 10:00 work?\n\nSam',
+  m3: `Axion can do ${soon(2)} at 10:00 for the motor call. Could you send me the load figures before the end of ${soon(1)}? It would help to go in with a one-page brief.\n\nSam`,
   s1: 'Hello,\n\nCould you lend us a pack for the sled test while ours ship?\n\nThanks',
   s2: 'Hi,\n\nCan you send the torque spec sheet for the 150 kW motor?\n\nThanks',
 };
@@ -135,6 +138,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_DESIGNS,
   ...PREVIEW_RESEARCH,
   ...PREVIEW_VIEWS,
+  ...PREVIEW_TERMINAL,
   ...PREVIEW_SLIDES,
   ...PREVIEW_PHOTOS,
   ...PREVIEW_PAINT,

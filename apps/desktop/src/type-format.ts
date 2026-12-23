@@ -18,7 +18,6 @@
  * `makeAccented` builds such glyphs for the accented letters whose letter and accent are drawn.
  */
 
-export type Kind = 'c' | 's' | 'o';
 /** A point: x, y and, when not a corner on the outline, its kind. */
 export type Pt = [number, number] | [number, number, 's' | 'o'];
 export type Contour = Pt[];
@@ -32,7 +31,6 @@ export interface Face {
   glyphs: Glyph[]; kerning: Kern[];
 }
 
-export const kindOf = (p: Pt): Kind => (p[2] === 's' ? 's' : p[2] === 'o' ? 'o' : 'c');
 export const onCurve = (p: Pt): boolean => p[2] !== 'o';
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const clampInt = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, Math.round(v)));

@@ -1,5 +1,5 @@
 /**
- * Scene's Edit Mode (Tab, as Blender's): the corners and faces of one mesh, changed one by one. A shape made from a few
+ * 3D's Edit Mode (Tab, as Blender's): the corners and faces of one mesh, changed one by one. A shape made from a few
  * numbers (a cube, a sphere) becomes a mesh when it is first edited. Faces are the flat pieces a person sees: the
  * triangles that meet edge to edge in one plane count as one face, so a cube has six.
  */
@@ -95,13 +95,6 @@ export function visibleEdges(m: MeshData, faces: readonly number[] = facesOf(m))
     }
   }
   return [...byEdge.values()].filter((e) => e.faces.length !== 2 || e.faces[0] !== e.faces[1]).map((e) => [e.a, e.b]);
-}
-
-/** The corners of the chosen faces. */
-export function cornersOfFaces(m: MeshData, faces: readonly number[], chosen: ReadonlySet<number>): Set<number> {
-  const out = new Set<number>();
-  faces.forEach((f, t) => { if (chosen.has(f)) for (let k = 0; k < 3; k++) out.add(m.indices[t * 3 + k]!); });
-  return out;
 }
 
 /**
@@ -242,7 +235,7 @@ export const EDIT_MODES: { id: EditMode; label: string; key: string }[] = [
   { id: 'corner', label: 'Corners', key: '1' }, { id: 'edge', label: 'Edges', key: '2' }, { id: 'face', label: 'Faces', key: '3' },
 ];
 
-/** What Edit Mode needs to know of a mesh's shape: its faces, their corners and the edges between them. */
+/** What Edit mode needs to know of a mesh's shape: its faces, their corners and the edges between them. */
 export interface Topology { faces: number[]; faceCorners: number[][]; edges: [number, number][] }
 
 export function topologyOf(m: MeshData): Topology {

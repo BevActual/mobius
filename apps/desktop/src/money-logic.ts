@@ -213,6 +213,23 @@ export function monthSummary(book: Pick<Book, 'categories' | 'rollover'>, txns: 
   return { month, income, spent: total, rows, unfiled };
 }
 
+/** What had been spent by the end of each day of a month, in cents: the last is the month's `spent`. */
+export function spendingByDay(book: Pick<Book, 'categories'>, txns: readonly Txn[], month: string): number[] {
+  const of = new Map(book.categories.map((c) => [c.id, c]));
+  const out = Array.from({ length: new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate() }, () => 0);
+  for (const t of txns) {
+    const day = +t.date.slice(8, 10) - 1;
+    if (!t.date.startsWith(month) || !(day in out)) continue;
+    for (const part of partsOf(t)) {
+      const c = of.get(part.category);
+      if (c?.transfer || c?.income || (!c && part.amount > 0)) continue;
+      out[day]! -= part.amount;
+    }
+  }
+  for (let i = 1; i < out.length; i++) out[i]! += out[i - 1]!;
+  return out;
+}
+
 /** At most this many months back are carried over (a book of many years would otherwise carry its whole past). */
 export const ROLLOVER_MONTHS = 24;
 /**

@@ -4,11 +4,11 @@
  * account's books among them) and groups in the sidebar, with birthdays coming up and likely duplicates. Cards are
  * vCards in `contacts/<book>/`, so phones and servers read them as they are.
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
 import {
-  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, initialsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, turning, yearsOn,
+  callThem,  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
   type Correspondent,
 } from './contacts-logic';
 import { useMeetingsWith } from './ContactPanel';
@@ -16,6 +16,7 @@ import { localDate } from './calendar-view';
 import { EmptyState } from './EmptyState';
 import { onNewKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from './ui';
+import { Face, hueOf } from './Face';
 import { ContactsBar } from './ContactsBar';
 import './contacts-app.css';
 
@@ -24,6 +25,11 @@ const ICON = {
   bringIn: <><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5" /><path d="M4 13.5V16h12v-2.5" /></>,
   exportCards: <><path d="M10 12V3M6.5 6.5 10 3l3.5 3.5" /><path d="M4 13.5V16h12v-2.5" /></>,
   plus: <path d="M10 5v10M5 10h10" />,
+  mail: <><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="m3.5 6.5 6.5 5 6.5-5" /></>,
+  phone: <path d="M5 3.5h2.5l1.2 3.3-1.7 1.2a9 9 0 0 0 5 5l1.2-1.7 3.3 1.2V15a1.8 1.8 0 0 1-1.8 1.8A12 12 0 0 1 3.2 5.3 1.8 1.8 0 0 1 5 3.5z" />,
+  meet: <><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3M10 10.5v4M8 12.5h4" /></>,
+  web: <><circle cx="10" cy="10" r="6.5" /><path d="M3.5 10h13M10 3.5c4 4 4 9 0 13M10 3.5c-4 4-4 9 0 13" /></>,
+  gift: <><path d="M4 9.5h12V16H4zM3.5 6.5h13v3h-13zM10 6.5V16" /><path d="M10 6.5C8 6.5 6.5 5.5 6.5 4.3S9 2.8 10 6.5c1-3.7 3.5-3.4 3.5-2.2S12 6.5 10 6.5z" /></>,
 };
 const svg = (d: React.ReactNode) => <svg viewBox="0 0 20 20" aria-hidden="true">{d}</svg>;
 
@@ -85,15 +91,10 @@ function NameDialog({ open, title, field, action, onClose, onDone }: { open: boo
 }
 
 /** A round mark: the card's photo, else the name's initials on a colour of its own. */
-function Avatar({ c, size = 32 }: { c: Pick<Contact, 'name' | 'photo'>; size?: number }) {
-  const hue = [...c.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-  const [broken, setBroken] = useState('');
-  return c.photo && broken !== c.photo
-    ? <img className="ct-avatar" src={c.photo} alt="" width={size} height={size} onError={() => setBroken(c.photo)} />
-    : <span className="ct-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, background: `oklch(0.9 0.05 ${hue})`, color: `oklch(0.38 0.08 ${hue})` }}>{initialsOf(c.name)}</span>;
-}
+const Avatar = ({ c, size }: { c: Pick<Contact, 'name' | 'photo'>; size?: number }) => <Face name={c.name} photo={c.photo} size={size} className="ct-avatar" />;
 
-export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
+export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
+  /** Starts an event with someone already invited. */ onMeet?: (invite: string) => void;
   c: ContactsState;
   onEmail: (address: string) => void;
   onOpenMail: (id: string, subject: string) => void;
@@ -101,6 +102,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
 }) {
   const one = useOneBar();
   const people = c.people;
+  const fromMail = useSuggestions(people ?? NOBODY).length;
   const now = useMemo(() => new Date(), [people]);
   const shown = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
   const chosen = people?.find((p) => keyOf(p) === c.chosen) ?? null;
@@ -207,11 +209,13 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
   );
 
 
-  if (people.length === 0 && !editing) {
+  if (people.length === 0 && !editing && c.place !== 'suggested') {
     return (
       <section className="ct-view" aria-label="Contacts">
         {toolbar}
-        <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />
+        {fromMail > 0
+          ? <EmptyState app="contacts" title="No contacts yet" line={fromMail === 1 ? 'Mail knows someone you write to. Start with them.' : `Mail knows ${fromMail} people you write to. Add the ones you want to keep.`} action={{ label: 'Add people from Mail', run: () => c.setPlace('suggested') }} also={{ label: 'New contact', run: startNew }} />
+          : <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />}
         {c.message && <p className="ct-toast" role="status">{c.message}</p>}
       </section>
     );
@@ -219,7 +223,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
 
   let letter = '';
   return (
-    <section className="ct-view" aria-label="Contacts">
+    <section className="ct-view" aria-label="Contacts" data-poster={(!editing && picked.length < 2 && !!chosen && c.place !== 'duplicates' && c.place !== 'suggested') || undefined}>
       {toolbar}
       {c.place === 'duplicates' ? <Duplicates c={c} /> : c.place === 'suggested' ? <Suggestions c={c} /> : (
         <div className="ct-body">
@@ -259,7 +263,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
                   <Button onClick={() => setAsking(picked)}>Delete</Button></div>}
               </div>
             ) : chosen ? (
-              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
+              <CardView p={chosen} now={now} people={people} onPick={(p) => c.setChosen(keyOf(p))} onEdit={() => editOne(chosen)} tools={!one} onEmail={onEmail} onCall={(phone) => void callThem(phone).then((said) => { if (said) c.setMessage(said); })} onOpenMail={onOpenMail} onOpenEvent={onOpenEvent} onMeet={onMeet} more={manyEntries([chosen]).filter((e) => e.label !== 'Edit' && e.label !== 'Email')} onGroup={(g) => c.setPlace(`group:${g}`)} />
             ) : null}
           </div>
         </div>
@@ -273,16 +277,19 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent }: {
   );
 }
 
-function CardView({ p, now, people, onPick, onEdit, onEmail, onOpenMail, onOpenEvent, more, onGroup, tools }: {
+function CardView({ p, now, people, onPick, onEdit, onEmail, onCall, onMeet, onOpenMail, onOpenEvent, more, onGroup, tools }: {
   /** Email, Edit and the rest beside the name; in the one-row bar otherwise. */ tools: boolean;
-  p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
+  onMeet: ((invite: string) => void) | undefined;
+  p: Contact; now: Date; people: readonly Contact[]; onPick: (p: Contact) => void; onEdit: () => void; onEmail: (a: string) => void; onCall: (phone: string) => void; onOpenMail: (id: string, subject: string) => void; onOpenEvent: (e: CalendarEvent) => void; more: MenuEntry[]; onGroup: (g: string) => void;
 }) {
   const email = p.emails[0]?.value ?? '';
   const meetings = useMeetingsWith(email);
   const mail = useMailWith(p.emails.map((e) => e.value));
   const days = daysToBirthday(p.birthday, now);
   const age = turning(p.birthday, now);
-  // Your meetings and mail with them: first in the one-row bar's look, as that is what you came to see; last otherwise.
+  const phone = p.phones[0]?.value ?? '';
+  const there = timeThere(p.phones, now);
+  // Your meetings and mail with them come first, as that is what you came to see.
   const lately = (
     <>
       {meetings.length > 0 && (
@@ -309,23 +316,30 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onOpenMail, onOpenE
   );
   return (
     <article className="ct-card" aria-label={p.name}>
-      <header className="ct-card-head">
-        <Avatar c={p} size={72} />
-        <div className="ct-card-who">
-          <h2>{p.name}</h2>
-          {p.nickname && <p className="ct-faint ct-nickname">“{p.nickname}”</p>}
-          {(p.title || p.org) && <p className="ct-faint">{[p.title, p.org].filter(Boolean).join(', ')}</p>}
-          {tools && <div className="ct-actions">
-            {email && <Button kind="primary" onClick={() => onEmail(email)}>Email</Button>}
-            <Button onClick={onEdit}>Edit</Button>
-            <Menu label="More for this contact" entries={more} trigger={<button type="button" className="btn ct-more" aria-label="More for this contact">⋯</button>} />
-          </div>}
+      <header className="ct-poster" style={{ '--hue': hueOf(p.name) } as CSSProperties}>
+        {p.photo && <img className="ct-poster-photo" src={p.photo} alt="" aria-hidden="true" onError={(e) => { e.currentTarget.hidden = true; }} />}
+        <Avatar c={p} size={112} />
+        <h2>{p.name}</h2>
+        {p.nickname && <p className="ct-nickname">“{p.nickname}”</p>}
+        {(p.title || p.org) && <p>{[p.title, p.org].filter(Boolean).join(', ')}</p>}
+        {there && <p className="ct-there" title="From the country of their phone number">{there} for them</p>}
+        <div className="ct-acts">
+          {email && <button type="button" className="ct-act" aria-label={`Email ${p.name}`} onClick={() => onEmail(email)}><i>{svg(ICON.mail)}</i>Email</button>}
+          {phone && <button type="button" className="ct-act" aria-label={`Call ${p.name}`} title={phone} onClick={() => onCall(phone)}><i>{svg(ICON.phone)}</i>Call</button>}
+          {email && onMeet && <button type="button" className="ct-act" aria-label={`Meet with ${p.name}`} title="A new event with them invited" onClick={() => onMeet(`${p.name} <${email}>`)}><i>{svg(ICON.meet)}</i>Meet</button>}
+          {p.urls[0] && <a className="ct-act" aria-label={`${p.name}’s website`} href={p.urls[0].value} target="_blank" rel="noreferrer noopener"><i>{svg(ICON.web)}</i>Website</a>}
         </div>
+        {tools && <div className="ct-actions">
+          <Button onClick={onEdit}>Edit</Button>
+          <Menu label="More for this contact" entries={more} trigger={<button type="button" className="btn ct-more" aria-label="More for this contact">⋯</button>} />
+        </div>}
       </header>
-      {!tools && (meetings.length > 0 || mail.length > 0) && <div className="ct-lately">{lately}</div>}
+      <div className="ct-about">
+      {days !== null && days <= 30 && <p className="ct-bday">{svg(ICON.gift)}<span><b>{days === 0 ? 'Birthday today' : days === 1 ? 'Birthday tomorrow' : `Birthday in ${days} days`}</b>{age ? `, turning ${age}` : ''}</span></p>}
+      {(meetings.length > 0 || mail.length > 0) && <div className="ct-lately">{lately}</div>}
       <dl className="ct-fields">
         {p.emails.map((e) => <div key={`e:${e.value}`}><dt>{labelWords(e.label, 'Email')}</dt><dd><button type="button" className="ct-link" onClick={() => onEmail(e.value)}>{e.value}</button></dd></div>)}
-        {p.phones.map((t) => <div key={`p:${t.value}`}><dt>{labelWords(t.label, 'Phone')}</dt><dd><a className="ct-link" href={`tel:${t.value.replace(/[^\d+]/g, '')}`}>{t.value}</a></dd></div>)}
+        {p.phones.map((t) => <div key={`p:${t.value}`}><dt>{labelWords(t.label, 'Phone')}</dt><dd><button type="button" className="ct-link" title="Call" onClick={() => onCall(t.value)}>{t.value}</button></dd></div>)}
         {p.addresses.map((a) => <div key={`a:${a.value}`}><dt>{labelWords(a.label, 'Address')}</dt><dd className="ct-address">{a.value}</dd></div>)}
         {p.urls.map((u) => <div key={`u:${u.value}`}><dt>{labelWords(u.label, 'Website')}</dt><dd><a className="ct-link" href={u.value} target="_blank" rel="noreferrer noopener">{u.value.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a></dd></div>)}
         {p.birthday && <div><dt>Birthday</dt><dd>{birthdayWords(p.birthday)}{days !== null && days <= 30 && <span className="ct-soon">{days === 0 ? ' · today' : ` · in ${days} day${days === 1 ? '' : 's'}`}{age ? `, turning ${age}` : ''}</span>}</dd></div>}
@@ -338,7 +352,7 @@ function CardView({ p, now, people, onPick, onEdit, onEmail, onOpenMail, onOpenE
       </dl>
       {p.groups.length > 0 && <div className="ct-chips" aria-label="Groups">{p.groups.map((g) => <button key={g} type="button" className="ct-chip" onClick={() => onGroup(g)}>{g}</button>)}</div>}
       {p.note && <p className="ct-note">{p.note}</p>}
-      {tools && lately}
+      </div>
     </article>
   );
 }
@@ -414,11 +428,14 @@ function askMail() {
   void window.mobius.mail?.correspondents?.().then((got) => { if (Array.isArray(got)) { found = got; tell(); } });
 }
 
-/** The people from Mail to suggest: written to at least twice, on no card, not put aside. */
+/** A book with only a few people in it takes anyone written to once; a fuller one, those written to twice. */
+const FEW = 20;
+const NOBODY: readonly Contact[] = [];
+/** The people from Mail to suggest: written to, on no card, not put aside. */
 function useSuggestions(people: readonly Contact[]): Correspondent[] {
   const [, setTick] = useState(0);
   useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); return () => { heard.delete(f); }; }, []);
-  return useMemo(() => suggestionsFrom(found, people, notNow), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => suggestionsFrom(found, people, notNow, people.length < FEW ? 1 : 2), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function Suggestions({ c }: { c: ContactsState }) {
@@ -438,13 +455,13 @@ function Suggestions({ c }: { c: ContactsState }) {
   };
   return (
     <div className="ct-suggest" role="region" aria-label="People you write to">
-      <p className="ct-faint ct-suggest-line">People you have emailed at least twice who are not in your contacts. Add them, or put them aside with Not now.</p>
+      <p className="ct-faint ct-suggest-line">People you have emailed who are not in your contacts. Add them, or put them aside with Not now.</p>
       {list.length === 0 && <p className="ct-empty">Everyone you write to is in your contacts.</p>}
       <ul className="ct-suggest-list" aria-label="Suggested people">
         {list.map((s) => (
           <li key={s.email} className="ct-suggest-row">
             <Avatar c={{ name: nameFromEmail(s), photo: '' }} />
-            <span className="ct-row-text"><span className="ct-row-name">{nameFromEmail(s)}</span><span className="ct-row-sub">{s.email} · written to {s.count} times, last {new Date(s.lastMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span></span>
+            <span className="ct-row-text"><span className="ct-row-name">{nameFromEmail(s)}</span><span className="ct-row-sub">{s.email} · written to {s.count === 1 ? 'once,' : `${s.count} times, last`} {new Date(s.lastMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span></span>
             <Button kind="primary" disabled={busy === s.email} onClick={() => void add(s)} aria-label={`Add ${nameFromEmail(s)}`}>Add</Button>
             <Button onClick={() => putAside(s.email)} aria-label={`Not now: ${nameFromEmail(s)}`}>Not now</Button>
           </li>

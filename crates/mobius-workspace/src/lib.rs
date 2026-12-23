@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod batch;
 pub mod cad;
+pub mod cad_gear;
 pub mod calendar;
 pub mod checkpoints;
 pub mod comments;
@@ -11,6 +12,7 @@ pub mod contacts;
 pub mod design;
 pub mod docx;
 pub mod docx_math;
+pub mod docx_picture;
 pub mod code;
 pub mod code_links;
 pub mod files;
@@ -28,8 +30,10 @@ pub mod reading;
 pub mod sheet_check;
 pub mod similar;
 pub mod sheets;
+pub mod workbook;
 pub mod skills;
 pub mod tasks;
 pub mod tasks_ical;
 pub mod video;
 pub mod xlsx;
+mod xlsx_in;

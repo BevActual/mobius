@@ -21,13 +21,17 @@ Quick pages, saved as you type.
   **Summarize and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
   Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
   the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
-- **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
+- **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
+  moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
+- **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to main window**, and the note is back in the main one.
 
 **Kept in:** `workspace/notes/<notebook>/`, each page a Markdown file that opens in any editor.
 
@@ -50,7 +54,9 @@ Longer documents, with an outline and comments.
   a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
   **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
 - **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
-  Describe, Caption and Replace; a table has its rows and columns.
+  **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
+  columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
+  choose **Right, words beside it** in its place to have the text run next to it.
 - **The document's name** at the top left is its menu: rename, duplicate, move, page setup, versions, open a Word file.
 - **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
 - **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
@@ -82,11 +88,18 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
-- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
+- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
+  keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
-- **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
+- **Earlier versions** (in ⋯, or Ctrl+Alt+Shift+H) lets you slide the document back through time. The page shows itself
+  as it was, with what changed at that moment marked, and says whether it was you or Mobius. **Copy this part** takes
+  only that; **Go back to here** puts the whole document back, and **Undo** in the note at the foot takes it back
+  again. **List** shows every version, compared line by line. Escape returns to the page. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
+- **In a window of its own**: **Open in new window**, under the document's name, opens the document with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to main window**, and the document is back in the main one.
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
@@ -110,7 +123,10 @@ unless it is overdue.
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
   later or put off), **Someday**, **Flagged**, and the **Logbook** (what was done, under the day it was done).
 - **Times and repeats**: type a time after the day ("Call Sam tomorrow at 3pm", "Stand-up mon 9:30"; a time on its
-  own means today), or set a time and a repeat (every day, weekday, week, month or year) in **Details**. Ticking off
+  own means today), and how often ("Water plants every Sunday", "Stand-up every weekday 9:30", "Pay rent every month on
+  the 1st"), or set a time and a repeat in **Details**. A day can also be said as "1/20" (in the order your computer
+  writes dates), "end of month", "on the 15th" or "Christmas day". The chip beside the words shows what was read; press
+  it to keep them as words. Ticking off
   a repeating task moves it to its next day and leaves it open.
 - **Right-click a task** to tick it, rename it, show its details, plan it for today, tomorrow, next week or Someday,
   give it a deadline, flag it, move it to another list or delete it.
@@ -159,10 +175,13 @@ Your calendars by day, week or month.
   rather than over it; a task due only on a day waits
   in the all-day row. A repeating task shows a small repeat mark, and ticking it moves it on to its next day, as in
   Tasks.
-- **An event** opens beside itself when clicked; a click elsewhere or Enter keeps a change, and Escape takes it back.
-  **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
+- **An event** opens beside itself when clicked, to be read: when it is and how soon, **Join** for a call, what it goes
+  with, who is coming and its notes. Click any part to change it, or press **Edit** (Enter). A click elsewhere or Enter
+  then keeps a change, and Escape takes it back. **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
   once it is kept, and Done closes it). A repeating event keeps a Save button there, as each change asks which times
   it is for.
+- **Goes with this** on an event lists the email it came from and the task and document made for it. Each opens where it
+  lives. It is kept in the calendar's own file; a Microsoft calendar does not keep it, and an invitation does not carry it.
 - **Alert** in an event's details: none, at the time, or minutes, an hour or a day before (an all-day event: 9:00 on
   the day or the day before). It is kept in the calendar file as a standard alarm, so other calendar apps ring it too.
   When it comes, a pill at the foot of the window says so, with **Open**.
@@ -178,7 +197,8 @@ Your calendars by day, week or month.
   The same event opens the same page again.
 - **Make an event** by sweeping across the hours, double-clicking a time, right-clicking empty time, or with **New
   event** at the top of the Calendars panel (Ctrl+N). **Q**, or **Calendar › Quick event**, takes one said in words, such as
-  "Lunch fri 1pm". Drag an event to move it, in any view.
+  "Lunch fri 1pm", "Book club every Tuesday 7pm" or "Trip Jan 5 to Jan 9". The title of a new event can say when, too:
+  the day and time below follow it, and **Keep all the words** leaves them in the title. Drag an event to move it, in any view.
 - **Search** at the top of the Calendars panel finds events from a month back to a year ahead, by title, place or notes. Pick
   one to go to its day.
 - **The bar** has **Add** (say the event in words, or press Q) and, once an event is picked, Edit, Duplicate, Move,
@@ -226,7 +246,8 @@ Spreadsheets with formulas.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
-  the rows above reads as the total, in bold with a rule above it.
+  the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
+  its name at the right, over them.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
 - **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
@@ -253,6 +274,8 @@ Spreadsheets with formulas.
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
+  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, money and
+  percentages you typed go out as numbers Excel can sort and add up.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
@@ -267,6 +290,11 @@ count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **
 chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+- **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
+  a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
+  **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
+  drawing changes: the database keeps the values as they are. To choose the names and colors yourself, right-click the
+  column's heading and choose **Make a pick list**.
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
   type in **Filter rows** over the table to keep the rows where any column holds those words.
@@ -289,10 +317,10 @@ Deleting asks first, as it can't be undone. Database is compact, like the other 
 ![The Database app in Mobius](../readme/apps/database.png)
 
 A database can be kept as a **list**, for a team: tick "A list a team can edit together" when you make it, or choose
-**Keep as a List for a Team** in a database's menu. A list is stored so that people sharing its folder can change it
+**Keep as a list for a team** in a database's menu. A list is stored so that people sharing its folder can change it
 at the same time: different rows, and different cells of one row, all stay. Name it `Team/Leads` to make it inside a
 folder, then share that folder from Files. A list holds plain tables (no views or triggers) of up to 20,000 rows;
-**Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
+**Keep as a plain database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
 one step. How it works: [Lists](../design/lists.md).
 
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
@@ -307,7 +335,8 @@ separate tool that asks like any change, and **Keep** or **Discard** applies to 
 ## Notebook
 
 Pages of notes, code and what the code gives back: tables, charts, figures and numbers, kept under each cell. A
-notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here.
+notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here. Notebooks are in Code's Explorer, under the
+files.
 
 - **Starting**: with no notebook yet, start from how savings grow, a list summed up or paying off a loan; **Run all** works
   each out and draws it. They need Python and nothing else.
@@ -351,7 +380,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
   otherwise they wait behind **Something wrong? Change how it is read**. With no book yet, **Bring in a bank file…** makes one. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
   bringing in an overlapping file adds only what is new. A file can start a new account.
-- **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
+- **Transactions**: a month at a time (‹ ›), newest first and by day. At the top is what you have spent so far, drawn
+  against the month before, where it went, and what is coming up. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
   has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Add** takes a bank file or one
@@ -360,6 +390,10 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
   payment with a receipt.
+- **A receipt finds its payment**: drop a photo or PDF of a receipt on Money (or **+**, **Receipt…**). Mobius reads it on
+  this computer, finds the payment with the same amount, shop and day, keeps the receipt with it and files it. The card
+  says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
+  the payment. Photos are read by Windows; elsewhere you choose the payment.
 - **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
   what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
   **+ Category** adds one.
@@ -485,7 +519,7 @@ Projects is no longer an app: each project is a **space**, chosen at the top of 
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
-- **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+- **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
@@ -512,7 +546,8 @@ the notebook with the project's name. What Mobius remembers about you is in Sett
 **New page** is in the arrow beside **New note**. The **⋯** beside a section holds what looks across every page: **Recent
 changes**, **Graph of the pages**, **Open a page at random**, **Wanted pages**, and the pages by kind (People,
 Organizations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
-list.
+list. In the
+graph, pages that lead to one another share a color; rest on one to light up what it links to.
 
 Right-click a page in the list (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
 follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in Notes'

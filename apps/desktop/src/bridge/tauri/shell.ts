@@ -1,14 +1,9 @@
 import { workWindow } from '../../work-window';
-import { coalesced } from '../coalesce';
 import { NOTHING, NO_WINDOW, askMainWindow, call, fire, noLive, on, refused } from './calls';
 import { type AboutInfo, type ClipboardEntry, type CoreStatus, type LiveBarView, type ShellBridge, type Shortcut, type SystemApp, type SystemCommand, type SystemFile, type UpdateInfo, type WindowState, parseBorrowNotice, parseLiveBarPress } from '@mobius/shared';
 
 export function shellCalls(): ShellBridge {
   const inWorkWindow = workWindow() !== null;
-  // So are a turn's steps and the list of turns (the panel's step Undo, every review bar's ask, the review strip): each
-  // read snapshots the workspace under the host's checkpoint lock, so a pile of them held the next turn's own checkpoint
-  // back for 13 s on a slow runner (studio.spec's demo ask, docs/developers/testing.md).
-  const steps = coalesced((conversation: string) => call('changes', 'steps', [conversation], () => ({ ok: true as const, steps: [] })));
   return {
     platform: navigator.userAgent.includes('Windows') ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux',
     window: {
@@ -34,7 +29,15 @@ export function shellCalls(): ShellBridge {
       open: (target, title) => call('windows', 'open', [target, title ?? null], () => ({ id: '' })),
       list: () => call('windows', 'list', [], () => []),
       back: (target) => call('windows', 'back', [target], () => undefined),
-      onBack: (listener) => on<{ app: string; ref?: string; label?: string }>('mobius:work-back', listener),
+      onBack: (listener) => on<{ app: string; ref?: string; label?: string; from?: string }>('mobius:work-back', listener),
+      send: (target) => call('windows', 'send', [target], () => undefined),
+      shows: (target) => call('windows', 'shows', [target], () => undefined),
+      onShows: (listener) => on<{ id: string; app: string; ref: string; label: string }>('mobius:work-shows', listener),
+      front: (id) => call('windows', 'front', [id], () => undefined),
+      close: (id) => call('windows', 'close', [id], () => undefined),
+      onClosed: (listener) => on<{ id: string }>('mobius:work-closed', listener),
+      onClosing: (listener) => on<unknown>('mobius:work-closing', () => listener()),
+      leave: () => call('windows', 'leave', [], () => undefined),
     },
     startup: {
       get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),

@@ -59,7 +59,7 @@ async function start(replies: ModelReply[] = [], list = true): Promise<void> {
   await shell().keyboard.press('Enter');
   if (!list) return;
   // A design is open already, so the list of designs has stepped aside: its name's menu brings it back.
-  await runTool(shell(), 'Designs');
+  await runTool(shell(), /^Designs$/);
   await shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
 }
@@ -71,7 +71,7 @@ test('a design open has the room: the list of designs steps aside, and Designs b
   await expect(list).toBeHidden();
   // Layers has the left dock to itself; the canvas is as wide as before, since the two shared that dock.
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio.png') }); }
-  await runTool(shell(), 'Designs');
+  await runTool(shell(), /^Designs$/);
   await expect(list).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers with list', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio-list.png') }); }
 });
@@ -731,6 +731,11 @@ test('color styles get a dark mode, and a frame shown in it takes their dark col
   // With nothing picked the inspector lists the styles: Add dark mode gives each a second colour.
   await canvas().focus();
   await shell().keyboard.press('Escape');
+  // Below them, the colors the page is drawn with: one picks every layer in it.
+  await inspector().getByRole('list', { name: 'Colors on this page' }).getByRole('button', { name: /^Select the .* in / }).first().click();
+  await expect(shell().getByRole('tree', { name: 'Frames and layers' }).locator('.design-layer-row[aria-current]').first()).toBeVisible();
+  await canvas().focus();
+  await shell().keyboard.press('Escape');
   await inspector().getByRole('button', { name: 'Add dark mode' }).click();
   await expect.poll(() => (saved() as { modes?: string[] }).modes).toEqual(['Light', 'Dark']);
   await inspector().getByLabel('Ink color in Dark').fill('#f5f5f7');
@@ -1278,4 +1283,37 @@ test('Find and replace changes a word in every text layer at once, shows where i
   await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('offsite');
   await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').last().click();
   await expect(inspector().getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Lisbon offsite');
+});
+
+test('All designs shows every design by its picture: a click opens one, and the open one again comes back to it', async () => {
+  const other = { ...HOME, frames: [{ ...HOME.frames[0]!, name: 'Poster', fill: '#ff3b30' }] };
+  fs.writeFileSync(path.join(path.dirname(file()), 'Poster.json'), JSON.stringify(other));
+  await start();
+  await runTool(shell(), 'All designs');
+  const wall = shell().getByRole('group', { name: 'Your designs' });
+  await expect(wall.getByRole('button')).toHaveCount(3);
+  await expect(canvas()).toHaveCount(0);
+  // Each is drawn from its file, on the wall and beside its name in the list.
+  await expect(wall.locator('img')).toHaveCount(2);
+  await expect(shell().locator('.side .row-cover img')).toHaveCount(2);
+  const red = await wall.getByRole('button', { name: /^Poster/ }).locator('img').evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, img.naturalWidth / 2, img.naturalHeight * 0.8, 1, 1, 0, 0, 1, 1);
+    return [...ctx.getImageData(0, 0, 1, 1).data];
+  });
+  expect(red[0]).toBeGreaterThan(200);
+  expect(red[2]).toBeLessThan(100);
+  await wall.getByRole('button', { name: /^Home/ }).click();
+  await expect(canvas().getByLabel('Frame Home')).toBeVisible();
+  await runTool(shell(), 'All designs');
+  await wall.getByRole('button', { name: /^Poster/ }).click();
+  await expect(canvas().getByLabel('Frame Poster')).toBeVisible();
+  // The open one, chosen in the list, comes back to it too.
+  await runTool(shell(), 'All designs');
+  await expect(wall).toBeVisible();
+  await shell().locator('.side .list-row[aria-current="page"]').click();
+  await expect(canvas().getByLabel('Frame Poster')).toBeVisible();
 });

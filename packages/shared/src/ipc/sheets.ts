@@ -15,6 +15,8 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** What setting cells came to, for a window that has the rest: the sheet's size after it, and each cell worked out again as shown, `[row, column, shown]`. */
+export interface SheetReached { workbook: string; sheet: string; version: string; rows: number; cols: number; values: [number, number, string][] }
 /** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
 export interface SheetName { name: string; sheet: string; range: string }
 /** Names a cell or range (or points a name somewhere else), or takes a name away. */
@@ -25,7 +27,7 @@ export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'p
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean; /** Left open: it can still be changed while its sheet is protected (Excel's Locked, off). */ open?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
 export interface WorkbookInfo { name: string; sheets: string[] }
-export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
+export interface SheetsChanged { workbook: string | null; /** The sheet the person's change was to, and its version after it. */ sheet?: string | null; version?: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** The Database app: SQLite files in `databases/`, their tables, and what a query gave. */
 /** A pick-list column's choice: its name, as written in the cells, and its colour. */
 export interface DbChoice { name: string; colour: 'stone' | 'red' | 'amber' | 'yellow' | 'green' | 'teal' | 'blue' | 'violet' | 'pink' | 'coral' }
@@ -48,8 +50,9 @@ export interface SheetsBridge {
   sheets?: {
     list(): Promise<WorkbookInfo[] | NotesFailure>;
     read(workbook: string, sheet: string): Promise<SheetData | NotesFailure>;
-    /** Refused with `conflict` when the sheet changed since `version`. */
-    set(workbook: string, sheet: string, cells: CellChange[], version: string | null): Promise<SheetData | NotesFailure>;
+    /** Refused with `conflict` when the sheet changed since `version`. With `part`, the answer may be only what the change reached. */
+    set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part?: false): Promise<SheetData | NotesFailure>;
+    set(workbook: string, sheet: string, cells: CellChange[], version: string | null, part: true): Promise<SheetData | SheetReached | NotesFailure>;
     shift(workbook: string, sheet: string, what: 'row' | 'column', at: number, insert: boolean): Promise<SheetData | NotesFailure>;
     createWorkbook(name: string): Promise<{ name: string; sheet: string } | NotesFailure>;
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
@@ -86,6 +89,8 @@ export interface SheetsBridge {
     years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+    /** The words on a receipt (a PDF or a picture), line by line, read on this computer; nothing is kept. */
+    readReceipt?(name: string, base64: string): Promise<{ lines: string[] } | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

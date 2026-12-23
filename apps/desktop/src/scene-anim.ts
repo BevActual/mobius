@@ -1,5 +1,5 @@
 /**
- * Scene's animation, as Blender's keyframes: an object's place, turn and scale kept at chosen frames (`keys`), and
+ * 3D's animation, as Blender's keyframes: an object's place, turn and scale kept at chosen frames (`keys`), and
  * worked out in between. Between two keys the move eases in and out (Blender's Bezier with auto-clamped handles:
  * smooth through the keys, never overshooting one), or goes straight when the first of the two says `ease: "linear"`.
  * The scene's `animation` says how many frames a second and which frames it runs from and to.

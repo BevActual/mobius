@@ -21,16 +21,19 @@
 /* The content: the layer list, then the canvas. */
 /* The layer list is 0.8 of a sidebar: at 1440 with the Inspector and Mobius open, the canvas needs the room more. */
 .design-body { flex: 1; min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
-.design-layers { padding: var(--sp-2); }
+.design-layers { padding: var(--sp-2); --design-mark: calc(var(--sp-4) + var(--sp-1) / 2); }
 .design-layers ul { list-style: none; margin: 0; padding: 0; }
 .design-layers ul ul { padding-left: var(--sp-3); }
 .design-page .design-panel-title { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
-.design-layer { width: 100%; height: var(--row-list); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; font: inherit; font-size: var(--fs-md); text-align: left; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.design-layer { width: 100%; height: var(--row-side); display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; font: inherit; font-size: var(--fs-md); text-align: left; color: var(--ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .design-layer[data-frame] { font-weight: var(--fw-semibold); }
 .design-layer:hover { background: var(--soft); }
 .design-layer[aria-current] { background: var(--sel); color: var(--ink); }
 .design-layer[data-changed]::after { content: ""; width: var(--sp-2); height: var(--sp-2); margin-left: auto; flex-shrink: 0; border-radius: 50%; border: var(--hairline-w) dashed var(--mobius); }
-.design-layer-kind { width: var(--sp-4); display: grid; place-items: center; color: var(--muted); }
+.design-layer-kind { flex: none; width: var(--design-mark); height: var(--design-mark); display: grid; place-items: center; color: var(--muted); }
+.design-layer-swatch { box-sizing: border-box; border: var(--hairline-w) solid color-mix(in srgb, var(--ink) 22%, transparent); }
+.design-layer-kind img { width: var(--design-mark); height: var(--design-mark); object-fit: cover; border-radius: var(--radius-small); }
+.design-layer-kind .design-layer-path { width: var(--design-mark); height: var(--design-mark); filter: drop-shadow(0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 60%, transparent)); }
 .design-layer-kind svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .design-layer[aria-current] .design-layer-kind { color: inherit; }
 .design-layer-twist { margin-left: auto; width: var(--sp-4); display: grid; place-items: center; color: var(--muted); border-radius: var(--radius-control); }
@@ -60,9 +63,10 @@
 /* The inspector (a right-dock panel): sections under hairlines; values are tabular figures. */
 .design-inspector { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); overflow-x: hidden; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
 .design-page .design-inspector .design-panel-title { padding: 0; font-size: var(--fs-md); color: var(--ink); }
-.design-section { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line); }
-.design-section-head { display: flex; align-items: center; justify-content: space-between; }
-.design-section-title { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--muted); }
+.design-section { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid var(--line-soft, var(--line)); }
+.design-inspector > .design-section:first-child { padding-top: 0; border-top: 0; }
+.design-section-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-h); }
+.design-section-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
 .design-section-add { width: var(--control-h); height: var(--control-h); display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
 .design-section-add:hover { color: var(--ink); background: var(--soft); }
 .design-section-add svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
@@ -76,6 +80,9 @@
 .design-field span { min-width: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
 .design-field input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; font: inherit; color: inherit; outline: none; font-variant-numeric: tabular-nums; }
 .design-field select { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; outline: none; }
+.design-text[data-row] { flex-direction: row; align-items: center; gap: var(--sp-2); }
+.design-text[data-row] > span { min-width: calc(var(--sp-8) * 1.5); }
+.design-text[data-row] > :is(input, select) { flex: 1; min-width: 0; height: var(--control-h); border: 0; background-color: var(--field); }
 .design-text { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
 .design-text input, .design-text textarea, .design-text select { padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--paper, var(--bg)); color: var(--ink); font: inherit; font-size: var(--fs-md); resize: vertical; }
 .design-text select { appearance: none; background: var(--paper, var(--bg)) var(--chevron) no-repeat right var(--sp-2) center / var(--sp-3); }
@@ -89,6 +96,23 @@
 .design-styles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
 .design-styles li { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); font-size: var(--fs-md); }
 .design-inspector .design-styles code { margin-left: auto; font: var(--fs-sm) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.design-quiets { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.design-inspector .design-quiet { justify-content: flex-start; align-self: flex-start; height: var(--control-h); padding: 0 var(--sp-2); margin-left: calc(var(--sp-2) * -1); border-color: transparent; background: none; box-shadow: none; font-weight: var(--fw-regular); color: var(--muted); }
+.design-inspector .design-quiet:hover { background: var(--soft); color: var(--ink); }
+/* What the page is drawn with: each color, how many layers show it, and a plus that makes it a style. */
+.design-used { list-style: none; margin: 0 calc(var(--sp-2) * -1); padding: 0; }
+.design-used li { position: relative; display: flex; align-items: center; border-radius: var(--radius-control); }
+.design-used li:hover { background: var(--soft); }
+.design-used .design-section-add { position: absolute; right: 0; opacity: 0; }
+.design-used li:hover .design-section-add, .design-used .design-section-add:focus-visible { opacity: 1; }
+.design-used-color { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: var(--row-side); padding: 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-md); text-align: left; }
+.design-used-swatch { flex: none; width: var(--sp-5); height: var(--sp-5); border-radius: 50%; box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 20%, transparent); }
+.design-used-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The count gives its place to the plus. */
+.design-used li:has(.design-section-add):is(:hover, :focus-within) .design-used-count { visibility: hidden; }
+.design-used-count { color: var(--muted); font-size: var(--fs-sm); }
+.design-color input[type="color"]::-webkit-color-swatch-wrapper, .design-styles input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.design-color input[type="color"]::-webkit-color-swatch, .design-styles input[type="color"]::-webkit-color-swatch { border: 0; border-radius: calc(var(--radius-control) - var(--hairline-w)); }
 .design-modes { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .design-mode { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .design-mode input { width: 8em; min-height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--fs-md); }
@@ -96,9 +120,6 @@
 .design-mode-remove:hover { color: inherit; background: var(--hover); }
 .design-mode-remove svg { width: var(--sp-3); height: var(--sp-3); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Add style: the one-line add row, as in Knowledge and Tasks, its plus where the swatches sit. */
-.design-inspector .design-add-style { margin-top: var(--sp-1); padding-left: calc((var(--control-h) - var(--sp-4)) / 2); color: var(--muted); }
-.design-inspector .design-add-style:hover { color: var(--ink); }
-.design-inspector .design-add-style svg { stroke: currentColor; }
 .design-page .design-hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 /* Red only for something wrong (a contrast below AA, a failed export, a missing component). */
 .design-page .design-hint[data-bad] { color: var(--danger); }
@@ -122,7 +143,6 @@
 
 /* Mobius's change bar fits the canvas however narrow it is, so Keep and Discard are never under the inspector. */
 .design-page .design-review { position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); max-width: calc(100% - var(--sp-6)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3); border: var(--hairline-w) dashed var(--mobius); border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: var(--shadow-2); font-size: var(--fs-sm); cursor: default; }
-.design-page .design-review .review-actions { flex-wrap: wrap; justify-content: center; margin-left: 0; }
 .design-tool-hint { position: absolute; z-index: 3; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); color: var(--muted); pointer-events: none; white-space: nowrap; }
 
 .design-code {
@@ -349,3 +369,5 @@
 .app[data-one] .ui-dock[data-dock="left"] :is(.design-layer, .design-layer-row)[aria-current] { background: var(--pick); color: var(--tint-ink); }
 .app[data-one] .ui-dock[data-dock="left"] .design-layer-row[aria-current] .design-layer { background: none; }
 .app[data-one] .design-history { top: var(--bar-h); }
+/* The only page needs no mark of being the open one. */
+.app .ui-dock .design-pages[data-one-page] :is(.design-layer, .design-layer-row)[aria-current] { background: none; color: var(--ink); }

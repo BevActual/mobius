@@ -51,7 +51,6 @@ export const VideoSidebar = later<Video['VideoSidebar']>(() => import('./Video')
 export const PublishView = later<Publish['PublishView']>(() => import('./Publish').then((m) => m.PublishView));
 export const PublishSidebar = later<Publish['PublishSidebar']>(() => import('./Publish').then((m) => m.PublishSidebar));
 export const MotionView = later<Motion['MotionView']>(() => import('./MotionApp').then((m) => m.MotionView));
-export const MotionSidebar = later<Motion['MotionSidebar']>(() => import('./MotionApp').then((m) => m.MotionSidebar));
 export const ModelView = later<Cad['ModelView']>(() => import('./ModelApp').then((m) => m.ModelView));
 export const ModelSidebar = later<Cad['ModelSidebar']>(() => import('./ModelApp').then((m) => m.ModelSidebar));
 export const SceneView = later<Scene['SceneView']>(() => import('./SceneApp').then((m) => m.SceneView));
@@ -67,7 +66,6 @@ export const FormsSidebar = later<Forms['FormsSidebar']>(() => import('./FormsAp
 export const CardsView = later<Cards['CardsView']>(() => import('./CardsApp').then((m) => m.CardsView));
 export const CardsSidebar = later<Cards['CardsSidebar']>(() => import('./CardsApp').then((m) => m.CardsSidebar));
 export const TypeView = later<TypeApp['TypeView']>(() => import('./TypeApp').then((m) => m.TypeView));
-export const TypeSidebar = later<TypeApp['TypeSidebar']>(() => import('./TypeApp').then((m) => m.TypeSidebar));
 export const PdfView = later<PdfApp['PdfView']>(() => import('./PdfApp').then((m) => m.PdfView));
 export const PdfSidebar = later<PdfApp['PdfSidebar']>(() => import('./PdfApp').then((m) => m.PdfSidebar));
 export const MediaView = later<Media['MediaView']>(() => import('./MediaApp').then((m) => m.MediaView));

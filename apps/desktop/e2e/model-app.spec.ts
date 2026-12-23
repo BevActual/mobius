@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
@@ -728,4 +728,80 @@ test('sizes stand beside the chosen shape to type over, a hole goes through the 
   await shapes().getByRole('button', { name: 'Hole, cuts' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Move earlier' }).click();
   await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Plate', 'Hole', 'Post']);
+});
+
+test('pulling a face sizes the shape: the number follows, it comes level with what is near, and it is one step to undo', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, params: [{ name: 'wall', expr: '8' }], shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 8], at: [0, 0, 0], op: 'add', exprs: { 'size.2': 'wall' } },
+    { id: 's2', name: 'Post', kind: 'cylinder', r: 8, h: 22.5, at: [45, 0, 0], op: 'add' },
+    { id: 's3', name: 'Hole', kind: 'cylinder', r: 6, h: 8, at: [-15, 0, 0], op: 'cut' },
+  ] }));
+  await start();
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('83 × 40 × 22.5 mm');
+  await expect(view().getByRole('slider', { name: /^Pull/ })).toHaveCount(0);
+  await shapes().getByRole('button', { name: 'Plate, adds' }).click();
+  await shot('model-pull-before.png');
+  const handle = (name: string) => view().getByRole('slider', { name: `Pull the ${name}` });
+  const middle = async (name: string) => { const b = (await handle(name).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const front = await middle('front');
+  await shell().mouse.move(front.x, front.y);
+  await shell().mouse.down();
+  await shell().mouse.move(front.x - 40, front.y + 40, { steps: 8 });
+  // The part is built as it is pulled, and nothing is saved until it is let go of.
+  await expect(view().getByLabel('Depth on the part')).not.toHaveValue('40');
+  expect(saved().shapes[0]!.size).toEqual([60, 40, 8]);
+  await shot('model-pull.png');
+  await shell().mouse.up();
+  await expect.poll(() => saved().shapes[0]!.size![1]).toBeGreaterThan(41);
+  const plate = saved().shapes[0]!;
+  expect(plate.size![1]! % 1).toBe(0);
+  // Its back stayed where it was.
+  expect(plate.at[1]! + plate.size![1]! / 2).toBe(20);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().shapes[0]!.size).toEqual([60, 40, 8]);
+
+  // Escape lets go of it as it was.
+  const side = await middle('top');
+  await shell().mouse.move(side.x, side.y);
+  await shell().mouse.down();
+  await shell().mouse.move(side.x, side.y - 60, { steps: 6 });
+  await expect(view().getByLabel('Height on the part comes to')).not.toHaveText('= 8');
+  await shell().keyboard.press('Escape');
+  await shell().mouse.up();
+  await expect(handle('top')).toHaveAttribute('aria-valuenow', '8');
+  // Pulled near the top of the post, it comes level with it, and the size it is made of follows.
+  await look('Front');
+  const top = await middle('top');
+  await shell().mouse.move(top.x, top.y);
+  await shell().mouse.down();
+  for (let i = 1; i < 200 && !(await view().getByText('Level with Post').count()); i++) await shell().mouse.move(top.x, top.y - i * 3);
+  await expect(view().getByText('Level with Post')).toBeVisible();
+  await shot('model-pull-level.png');
+  await shell().mouse.up();
+  await expect.poll(() => saved().shapes[0]!.size![2]).toBe(22.5);
+  // The hole went right through it, and still does.
+  expect(saved().shapes[2]!.h).toBe(22.5);
+  expect((saved() as Part & { params: unknown }).params).toEqual([{ name: 'wall', expr: '22.5' }]);
+  await expect(shell().getByText('wall is now 22.5 mm, and every size made from it follows')).toBeVisible();
+
+  // And with the keys, a millimeter at a time.
+  await look('3D');
+  await shapes().getByRole('button', { name: 'Hole, cuts' }).click();
+  await handle('side').focus();
+  await shell().keyboard.press('ArrowUp');
+  await expect.poll(() => saved().shapes[2]!.r).toBe(6.5);
+  await expect(shell().getByText('wall is now 22.5 mm, and every size made from it follows')).toHaveCount(0, { timeout: 8000 });
+  await shot('model-pull-hole.png');
+});
+
+test('All parts shows each part as it is built, in the list too, and a click goes back into it', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', op: 'add', at: [0, 0, 0], size: [40, 30, 8], colour: '#ff9500' }] }));
+  await start();
+  await runTool(shell(), 'All parts');
+  const wall = shell().getByRole('group', { name: 'Your parts' });
+  await expect(wall.getByRole('button', { name: /^Bracket/ }).locator('img')).toBeVisible();
+  await expect(shell().locator('.side .row-cover img')).toBeVisible();
+  await shot('cad-wall.png');
+  await wall.getByRole('button', { name: /^Bracket/ }).click();
+  await expect(canvas()).toBeVisible();
 });

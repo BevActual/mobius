@@ -10,7 +10,6 @@ export const SETUP_STEPS = [
   { id: 'work', title: 'How should Mobius work with you?' },
   { id: 'ready', title: 'You’re ready' },
 ] as const;
-export type SetupStepId = (typeof SETUP_STEPS)[number]['id'];
 
 /** Whether setup opens by itself: only for someone new, with no model ever chosen here and setup not yet seen. */
 export function setupOpens(preferences: { loaded: boolean; setupDone: boolean }, model: { configured: boolean; baseUrl: string } | null): boolean {

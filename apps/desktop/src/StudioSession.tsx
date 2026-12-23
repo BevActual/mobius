@@ -1,9 +1,10 @@
 import type { CSSProperties, DragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Button, IconButton, NumberField, Select } from './ui';
-import { FOLLOW_NAMES, type Follow, SIGNATURE_UNITS, barBeats, meterOf, sceneCount, sceneName, type Signature, type Song } from './song-format';
+import { FOLLOW_NAMES, type Follow, SIGNATURE_UNITS, barBeats, meterOf, sceneCount, sceneName, type Signature, type Song, type SongNote } from './song-format';
 import { SCENE_FOLLOW_NAMES, sceneSettingsOf, sceneSettingsWords } from './studio-scenes';
 import type { SessionPlaying, SessionQueued } from './studio-engine';
 import { CLIP_DRAG } from './studio-moves';
+import { Mark, markOf, playedBy } from './StudioMarks';
 
 /**
  * Music's Session view: a grid of clips, a column per track and a row per scene. A clip is a short loop that starts on
@@ -18,6 +19,18 @@ const RECORD = <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="1
 const TEMPO = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 16.5h5l-1.8-12h-1.4zM10 12.5l3.5-6" /></svg>;
 const CLEAR = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>;
 const UNITS = SIGNATURE_UNITS.map((u) => ({ value: String(u), label: String(u) }));
+
+/** A clip's notes, small, behind its name: what the slot will play. */
+function SlotNotes({ notes, length }: { notes: readonly SongNote[]; length: number }) {
+  if (!notes.length) return null;
+  const pitches = notes.map((n) => n.pitch);
+  const lo = Math.min(...pitches), span = Math.max(7, Math.max(...pitches) - lo + 1);
+  return (
+    <span className="studio-slot-notes" aria-hidden="true">
+      {notes.slice(0, 200).map((n, i) => <span key={i} style={{ left: `${(n.start / length) * 100}%`, width: `${(n.length / length) * 100}%`, top: `${(1 - (n.pitch - lo) / span) * 85}%` }} />)}
+    </span>
+  );
+}
 
 export function SessionGrid({ song, selected, chosen, playing, queued, beat, onSelect, onChoose, onCreate, onLaunch, onLaunchScene, onStopAll, onSceneName, onAddScene, onClipMenu, onDropClip, dropDevice, armed = null, take = null, onRecord, armedInputs = [], onArm, sceneTempo = false, onSceneTempo, onSceneSetting }: {
   song: Song;
@@ -76,7 +89,7 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
           <div key={t.id} role="columnheader" className="studio-session-head" style={{ '--tc': `var(--c-${t.color})` } as CSSProperties}
             aria-current={selected === t.id || undefined} data-muted={(t.muted || (soloed && !t.solo)) || undefined} {...dropDevice?.(t.id)}>
             <button type="button" className="studio-session-name" onClick={() => onSelect(t.id)}>
-              <span className="studio-track-no" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>{t.name}
+              <span className="studio-track-no" aria-hidden="true" title={`Track ${n + 1}: ${playedBy(t)}`}><Mark kind={markOf(t)} /></span><span className="studio-session-title">{t.name}</span>
             </button>
             {t.kind === 'audio' && onArm && <button type="button" className="studio-ms studio-arm" aria-label={`Arm ${t.name}`} title="Arm to record its input (Ctrl+click to arm several)" aria-pressed={armedInputs.includes(t.id)}
               onClick={(e) => onArm(t.id, e.ctrlKey || e.metaKey || e.shiftKey)}><svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="currentColor" /></svg></button>}
@@ -111,10 +124,11 @@ export function SessionGrid({ song, selected, chosen, playing, queued, beat, onS
             return (
               <div key={t.id} role="gridcell" className="studio-slot" style={style} data-playing={on || undefined} data-recording={taking || undefined} data-queued={waiting || undefined} aria-selected={isChosen} {...dropOn(t.id, i)}
                 onContextMenu={(e: ReactMouseEvent) => { e.preventDefault(); onClipMenu(t.id, i, e.clientX, e.clientY); }}>
-                <IconButton className="studio-clip-launch" label={`Launch ${clip.name}, scene ${sceneName(song, i)}`} pressed={on} title={taking ? (take!.overdub ? 'Overdubbing: what you play goes into the loop. Press Session Record to stop' : 'Recording: press to stop and loop what you played') : on ? 'Playing: launch again to start it over' : 'Launch: starts on the next bar'} icon={PLAY} onClick={() => onLaunch(t.id, i)} />
+                <IconButton className="studio-clip-launch" label={`Launch ${clip.name}, scene ${sceneName(song, i)}`} pressed={on} title={taking ? (take!.overdub ? 'Overdubbing: what you play goes into the loop. Press Session record to stop' : 'Recording: press to stop and loop what you played') : on ? 'Playing: launch again to start it over' : 'Launch: starts on the next bar'} icon={PLAY} onClick={() => onLaunch(t.id, i)} />
                 <button type="button" className="studio-clip-body" aria-label={`${clip.name}, ${clip.bars} ${clip.bars === 1 ? 'bar' : 'bars'}${clip.follow ? `, then ${FOLLOW_NAMES[clip.follow.a]}` : ''}`} aria-pressed={isChosen} onClick={() => onChoose(t.id, i)}
                   draggable onDragStart={(e) => { e.dataTransfer.setData(CLIP_DRAG, JSON.stringify({ trackId: t.id, slot: i })); e.dataTransfer.effectAllowed = 'copyMove'; }}>
                   <span className="studio-clip-name">{clip.name}</span>
+                  <SlotNotes notes={clip.notes} length={length} />
                   {/* It has Follow Actions (Live 12, 16.7): a small arrow, as Live marks such a clip. */}
                   {clip.follow && <span className="studio-clip-follow" title={`Then ${FOLLOW_NAMES[clip.follow.a]}${clip.follow.chance < 1 ? ` (${Math.round(clip.follow.chance * 100)}%) or ${FOLLOW_NAMES[clip.follow.b]}` : ''}`} aria-hidden="true">↻</span>}
                   {on && <span className="studio-clip-round" style={{ ['--p' as string]: round }} aria-hidden="true" />}

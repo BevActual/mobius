@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { barNow, dropBar, findTools, foldFrom, onBar, onceEach, setBar } from './one-bar';
+import { barNow, dropBar, findTools, foldFrom, onBar, onceEach, setBar, withWindowRow } from './one-bar';
 import { tileGoes, tileMoves, tileName, tilesInRow, tilesOf } from './work-tiles';
 
 const run = () => undefined;
@@ -62,6 +62,21 @@ describe('open work as app icons', () => {
   it('says its name, how many are open, and what waits there', () => {
     expect(tileName(docs!)).toBe('Docs, 2 open, changes from Mobius wait here');
     expect(tileName(browser!)).toBe('Browser: northfield.com');
+  });
+  it('puts the window row straight after Duplicate, or last where there is none', () => {
+    const row = { label: 'Open in new window', run };
+    const names = (list: readonly { label: string }[]) => list.map((e) => e.label);
+    expect(names(withWindowRow([{ label: 'Rename', run }, { label: 'Duplicate', run }, { label: 'Move to Trash', run }], row))).toEqual(['Rename', 'Duplicate', 'Open in new window', 'Move to Trash']);
+    expect(withWindowRow([{ label: 'Page', run }], row).at(-1)).toMatchObject({ label: 'Open in new window', separated: true });
+    expect(names(withWindowRow([{ label: 'Page', run }], undefined))).toEqual(['Page']);
+  });
+  it('goes to a tab of this window before one in a window of its own, and says when all of them are', () => {
+    const [mixed] = tilesOf([{ id: 'a', label: 'A', app: 'Docs', away: true }, { id: 'b', label: 'B', app: 'Docs' }]);
+    expect(tileGoes(mixed!, 'x', 'a').id).toBe('b');
+    expect(tileName(mixed!)).toBe('Docs, 2 open');
+    const [one] = tilesOf([{ id: 'a', label: 'A', app: 'Docs', away: true }]);
+    expect(tileGoes(one!, 'x', undefined).id).toBe('a');
+    expect(tileName(one!)).toBe('Docs: A, in its own window');
   });
   it('moves an app with all of its tabs, before the app that is to follow it or to the end', () => {
     const mixed = [{ id: 'a', label: 'A', app: 'Docs' }, { id: 'b', label: 'B', app: 'Browser' }, { id: 'c', label: 'C', app: 'Docs' }, { id: 'd', label: 'D', app: 'Mail' }];

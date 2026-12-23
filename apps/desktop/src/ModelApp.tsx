@@ -1,25 +1,29 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import {
-  MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
-  type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
+  MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
+  type Component, type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
 import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
 import { CadBar, type CadPart } from './CadBar';
-import { dimsOf, drawDims, type DimId } from './cad-dims';
+import { drawDims, type DimId } from './cad-dims';
+import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
 import { facesOf } from './cad-picked';
 import { CadShapes, CadSizes } from './CadShapes';
+import { apartOf, freshComponent, hitComponent, lookOfComponent, poseOf, posedBox, type Pose } from './cad-assembly';
+import { CadComponents, ComponentInspector, MachineStrip, assemblyWeight } from './CadMachine';
 import { applyExprs, evaluate, fieldOf, isPlainNumber, resolveParams, setField, type ExprKey } from './cad-params';
-import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
+import { PartView, VIEWS, framing, hex, rayAt, snug, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
 
 export const MODEL_WORDS: SidebarWords = {
@@ -29,7 +33,7 @@ export const MODEL_WORDS: SidebarWords = {
 
 export function ModelSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { cad, ...rest } = props;
-  return <NotesSidebar notes={cad} words={MODEL_WORDS} {...rest} />;
+  return <NotesSidebar notes={cad} words={MODEL_WORDS} picture={(p) => <RowCover kind="cad" app="cad" path={p.path} modified={p.modified} />} {...rest} />;
 }
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -41,6 +45,7 @@ const ADDS: { kind: ShapeKind | 'cone'; label: string; icon: ReactNode }[] = [
   { kind: 'torus', label: 'Ring', icon: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></> },
   { kind: 'prism', label: 'Drawn shape', icon: <><path d="M4 13 7 7l5 1 4-3v6l-5 5z" /><path d="M4 13v2l7 2 5-5" /></> },
   { kind: 'turned', label: 'Turned shape', icon: <><path d="M10 3v14" strokeDasharray="2 2" /><path d="M10 3h2.5l1 4-2 3 3 5V17H10" /><path d="M10 3H7.5l-1 4 2 3-3 5V17H10" /></> },
+  { kind: 'gear', label: 'Gear', icon: <><circle cx="10" cy="10" r="5" /><circle cx="10" cy="10" r="1.6" /><path d="M10 5V2.800M10 17.200V15M5 10H2.800M17.200 10H15M6.460 6.460 4.900 4.900M15.100 15.100l-1.560-1.560M13.540 6.460l1.560-1.560M4.900 15.100l1.560-1.560" /></> },
 ];
 /** The finishes, for the toolbar: what they do to the shapes above them. */
 const FINISH_ADDS: { kind: FinishKind; label: string; says: string; icon: ReactNode }[] = [
@@ -61,9 +66,27 @@ const tellsOf = (s: Shape): string => (isFinish(s) ? `${Math.round((s.r ?? s.d ?
 
 type Gesture =
   | { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean }
+  | { kind: 'pull'; id: string; x0: number; y0: number; pull: Pull; from: number; levels: { name: string; at: number }[]; value: number; level: string | null; moved: boolean }
   | { kind: 'move'; id: string; x0: number; y0: number; z: number; from: Vec3; start: Vec3; delta: Vec3; moved: boolean };
 
-export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
+type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+
+export function ModelView(props: PartProps) {
+  const { cad } = props;
+  const wall = useWall(cad.page?.path);
+  if (cad.page && !wall.open) return <OpenPart {...props} onAll={wall.show} />;
+  return (
+    <PanelLayout app="cad" panels={props.listPanels}>
+      <section className="cad-view cad-empty-view empty" data-wall={hasWork(cad) || undefined} aria-label="CAD">
+        {hasWork(cad)
+          ? <WorkWall notes={cad} app="cad" item="part" items="parts" onNew={() => newItemIn(cad, null, MODEL_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void cad.open(f.path, f.title); }} cover="cad" />
+          : <EmptyState waiting={!cad.loaded} app="cad" title="No parts yet" line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every part there is, on the wall. */ onAll: () => void }) {
   /** On the one-row bar: the view runs the window's height, and the part's shapes are in the left panel. */
   const one = useOneBar();
   const aside = useListAside(listPanels);
@@ -75,6 +98,12 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   const parsed = useMemo(() => (cad.page ? parsePart(cad.text) : null), [cad.page, cad.text]);
   const part = parsed && 'part' in parsed ? parsed.part : null;
   const [selected, setSelected] = useState<string | null>(null);
+  /** The chosen component of an assembly; a chosen shape is one of its shapes. */
+  const [comp, setComp] = useState<string | null>(null);
+  /** How far apart the assembly is taken, and how many times the machine has turned. */
+  const [apart, setApart] = useState(0);
+  const [turned, setTurned] = useState(0);
+  const [running, setRunning] = useState(false);
   const [mesh, setMesh] = useState<PartMesh | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [cam, setCam] = useState<Camera>(() => framing([-20, -20, 0], [20, 20, 20], VIEWS['3d']));
@@ -100,14 +129,17 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setComp(null); setApart(0); setTurned(0); setRunning(false); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
+  const wholeBox = useRef<{ min: Vec3; max: Vec3 }>({ min: [0, 0, 0], max: [0, 0, 0] });
+  useEffect(() => { wholeBox.current = { min: [0, 0, 0], max: [0, 0, 0] }; }, [path]);
   const history = useUndo('cad', path, cad.text, cad.edit);
   const change = useCallback((fn: (p: Part) => void) => {
     if (!part) return;
     const next = structuredClone(part);
     fn(next);
+    keepThrough(part, next);
     dropStaleSums(next);
     const text = writePart(next);
     history.record(cad.text, text);
@@ -128,8 +160,9 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   const rolled = part && rollAt !== null && rollAt < part.shapes.length ? rollAt : null;
   const shown = useMemo(() => {
     const upTo = (p: NonNullable<typeof part>) => (rolled === null ? p : { ...p, shapes: p.shapes.slice(0, rolled) });
-    if (!part || gesture?.kind !== 'move' || !gesture.moved) return part && upTo(part);
+    if (!part || (gesture?.kind !== 'move' && gesture?.kind !== 'pull') || !gesture.moved) return part && upTo(part);
     const next = structuredClone(part);
+    if (gesture.kind === 'pull') { pullTo(next, gesture.id, gesture.pull, gesture.value); keepThrough(part, next); return upTo(next); }
     const s = next.shapes.find((x) => x.id === gesture.id);
     if (s) s.at = [gesture.start[0] + gesture.delta[0], gesture.start[1] + gesture.delta[1], gesture.start[2]];
     return upTo(next);
@@ -137,6 +170,9 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   /** Puts new shapes in at the timeline's marker (at the end when it is there), the marker moving on past them. */
   const put = (p: NonNullable<typeof part>, ...made: Shape[]) => {
     const at = rolled === null ? p.shapes.length : Math.min(rolled, p.shapes.length);
+    // In an assembly a new shape is the chosen component's, or the last one's.
+    const home = p.components?.find((c) => c.id === comp) ?? p.components?.at(-1);
+    if (home) { for (const s of made) s.in = home.like ?? home.id; setComp(home.id); }
     p.shapes.splice(at, 0, ...made);
     if (rolled !== null) setRollAt(at + made.length);
   };
@@ -177,8 +213,36 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     const dir = name ? VIEWS[name] : { yaw: cam.yaw, pitch: cam.pitch };
     const has = m && m.triangles.length > 0;
     following.current = true;
-    setCam(framing(has ? m.min : [-20, -20, 0], has ? m.max : [20, 20, 20], dir, aspect));
+    const box = has ? posedBox(m, poseNow.current) : null;
+    setCam(box ? snug(box.min, box.max, dir, aspect) : framing([-20, -20, 0], [20, 20, 20], dir, aspect));
   }, [mesh, cam.yaw, cam.pitch]);
+  /** Where each component is held: put together, taken apart, or turned as the machine runs. */
+  const ways = useMemo(() => (part && mesh?.components ? apartOf(part, mesh.components) : null), [part, mesh]);
+  const pose = useCallback((id: string): Pose => poseOf(part?.components?.find((c) => c.id === id), ways?.get(id), apart, turned), [part, ways, apart, turned]);
+  const poseNow = useRef(pose);
+  poseNow.current = pose;
+  useEffect(() => { if (following.current && mesh) fit(null, mesh); }, [apart]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Apart, or together again, in one movement. */
+  const gliding = useRef(0);
+  const take = () => {
+    cancelAnimationFrame(gliding.current);
+    const from = apart, to = apart > 0 ? 0 : 1, start = performance.now();
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setApart(to); return; }
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / 900), e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+      setApart(from + (to - from) * e);
+      if (k < 1) gliding.current = requestAnimationFrame(step);
+    };
+    gliding.current = requestAnimationFrame(step);
+  };
+  useEffect(() => () => cancelAnimationFrame(gliding.current), []);
+  useEffect(() => {
+    if (!running) return undefined;
+    // The quickest component goes round once every four seconds: slow enough to follow the teeth.
+    const quickest = Math.max(1, ...(part?.components ?? []).map((c) => Math.abs(c.runs?.turns ?? 0)));
+    let was = performance.now(), raf = requestAnimationFrame(function step(now) { const by = Math.min(100, now - was) / 4000 / quickest; was = now; setTurned((t) => t + by); raf = requestAnimationFrame(step); });
+    return () => cancelAnimationFrame(raf);
+  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosenShape = shown?.shapes.find((s) => s.id === selected) ?? null;
   const chosenFaces = useMemo(() => (mesh && chosenShape && !measuring ? facesOf(mesh, chosenShape) : new Set<number>()), [mesh, chosenShape, measuring]);
   useEffect(() => {
@@ -190,6 +254,9 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   }, [mesh]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { view.current?.setFaces(chosenFaces); }, [chosenFaces]);
   const colour = part ? partColour(part) : PART_COLOUR;
+  const looks = useMemo(() => new Map((mesh?.components ?? [{ id: '' }]).map((c) => { const l = part ? lookOfComponent(part, c.id) : { colour: PART_COLOUR, metal: 0, rough: 0.45 }; return [c.id, { ...l, colour: hex(l.colour) }]; })), [part, mesh]);
+  /** The chosen shape where the view shows it: not when its component is held somewhere else than where it was drawn. */
+  const inPlace = (() => { const c = part?.components?.find((x) => x.id === comp); return !c || (!c.at && !c.turn && !c.like && !apart && !turned); })();
   useEffect(() => {
     const v = view.current;
     const el = canvas.current;
@@ -200,12 +267,17 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     if (ink.length === 3) v.ink = ink as Vec3;
     if (accent.length === 3) v.accent = accent as Vec3;
     v.setColour(colour);
+    v.looks = (id) => looks.get(id) ?? { colour: hex(colour), metal: 0, rough: 0.45 };
+    v.pose = pose;
+    v.box = mesh && mesh.triangles.length ? posedBox(mesh, pose) : null;
+    v.section = part?.section ?? null;
+    v.picked = chosenShape ? null : comp;
     // What it cuts or keeps is not there to be seen, so its box is drawn as well as the walls it leaves.
-    v.chosen = chosenShape && !chosenShape.hidden && !isFinish(chosenShape) && !measuring && (chosenShape.op !== 'add' || !chosenFaces.size) ? copyBoxes(chosenShape) : null;
+    v.chosen = chosenShape && !chosenShape.hidden && !isFinish(chosenShape) && !measuring && inPlace && (chosenShape.op !== 'add' || !chosenFaces.size) ? copyBoxes(chosenShape) : null;
     v.marks = marks;
     const raf = requestAnimationFrame(() => v.draw(cam));
     return () => cancelAnimationFrame(raf);
-  }, [cam, mesh, chosenShape, chosenFaces, colour, marks, measuring]);
+  }, [cam, mesh, chosenShape, chosenFaces, colour, marks, measuring, looks, pose, comp, inPlace, part?.section]);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
@@ -227,6 +299,16 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     return t > 0 ? [o[0] + d[0] * t, o[1] + d[1] * t, z] : null;
   };
 
+  /** What a click in an assembly would choose, once it proves a click and not a turn of the view. */
+  const pressed = useRef<{ component: string | null; shape: string | null } | null>(null);
+  /** The component's shape that left the triangle met: the last one that did, as it is the one seen. */
+  const shapeUnder = (id: string, tri: number): string | null => {
+    const source = part?.components?.find((c) => c.id === id)?.like ?? id;
+    const here = mesh?.components?.find((c) => c.id === id), there = mesh?.components?.find((c) => c.id === source);
+    if (!part || !mesh || !here || !there) return null;
+    const at = tri - here.first + there.first;
+    return part.shapes.filter((s) => s.in === source && !s.hidden).reverse().find((s) => facesOf(mesh, s).has(at))?.id ?? null;
+  };
   const press = (e: ReactPointerEvent) => {
     if (!part) return;
     wrap.current?.focus({ preventScroll: true });
@@ -234,6 +316,13 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam, moved: false }); return; }
     if (e.button !== 0) return;
     const { o, d } = rayFor(e.clientX, e.clientY);
+    // In an assembly the first click chooses the component, and the next one the shape of it under the pointer.
+    if (mesh?.components && !((onFace || measuring) && !apart && !turned)) {
+      const got = hitComponent(mesh, pose, o, d);
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
+      pressed.current = { component: got?.id ?? null, shape: got && got.id === comp ? shapeUnder(got.id, got.tri / 3) : null };
+      return;
+    }
     if (onFace && mesh) {
       const tri = hitTriangle(mesh, o, d);
       if (tri !== null) { drawOnFace(tri); return; }
@@ -256,6 +345,24 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
     if (!hit) setSelected(null);
   };
+  /** One size changed by its handle, in one step to undo; a named size it is made of changes instead. */
+  const sizeBy = useCallback((id: string, p: Pull, value: number) => {
+    if (value === p.value) return;
+    let named: string | null = null;
+    change((q) => { named = pullTo(q, id, p, value); });
+    if (named) setNote(`${named} is now ${mm(value)}, and every size made from it follows`);
+  }, [change]);
+  const hold = (e: ReactPointerEvent, p: DrawnPull) => {
+    if (e.button !== 0 || !part || !selected) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    const { o, d } = rayFor(e.clientX, e.clientY);
+    const from = alongLine(p.at, p.out, o, d);
+    if (from === null) return;
+    // The view stays still under the hand, and after.
+    following.current = false;
+    setGesture({ kind: 'pull', id: selected, x0: e.clientX, y0: e.clientY, pull: p, from, levels: levelsFor(part, selected, p.out), value: p.value, level: null, moved: false });
+  };
   const gestureNow = useRef(gesture);
   gestureNow.current = gesture;
   useEffect(() => {
@@ -266,6 +373,15 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
       const moved = g.moved || Math.hypot(dx, dy) > 3;
       if (!moved) return;
+      if (g.kind === 'pull') {
+        const { o, d } = rayFor(e.clientX, e.clientY, camNow.current);
+        const at = alongLine(g.pull.at, g.pull.out, o, d);
+        if (at === null) return;
+        const c = camNow.current;
+        const pixel = (2 * c.dist * Math.tan((35 * Math.PI) / 360)) / (canvas.current?.clientHeight || 1);
+        setGesture({ ...g, moved, ...pulledTo(g.pull, at - g.from, e.altKey ? 0.1 : 1, g.levels, e.altKey ? 0 : pixel * 5) });
+        return;
+      }
       if (g.kind !== 'move') following.current = false;
       if (g.kind === 'orbit') {
         const pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, g.cam.pitch + dy * 0.008));
@@ -293,16 +409,23 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     const up = () => {
       const g = gestureNow.current;
       setGesture(null);
+      const click = pressed.current;
+      pressed.current = null;
+      if (click && !g?.moved) { setComp(click.component); setSelected(click.shape); }
+      if (g?.kind === 'pull' && g.moved) sizeBy(g.id, g.pull, g.value);
       if (g?.kind === 'move' && g.moved && (g.delta[0] || g.delta[1])) {
         change((p) => { const s = p.shapes.find((x) => x.id === g.id); if (s) s.at = [g.start[0] + g.delta[0], g.start[1] + g.delta[1], g.start[2]]; });
       }
     };
+    // Escape lets go of a pull, and the size is as it was.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && gestureNow.current?.kind === 'pull') { e.preventDefault(); e.stopPropagation(); setGesture(null); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
-    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('keydown', esc, true);
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', esc, true); };
     // Started once per gesture; its moves are read from the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gesture?.kind, change]);
+  }, [gesture?.kind, change, sizeBy]);
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     following.current = false;
@@ -383,7 +506,52 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     });
     if (made) setSelected(made);
   };
-  const shift = (id: string, by: -1 | 1) => change((p) => { const i = p.shapes.findIndex((s) => s.id === id); const j = i + by; if (i < 0 || j < 0 || j >= p.shapes.length) return; p.shapes.splice(j, 0, ...p.shapes.splice(i, 1)); });
+  /** Past the shape before or after it; in an assembly, of its own component. */
+  const shift = (id: string, by: -1 | 1) => change((p) => {
+    const i = p.shapes.findIndex((s) => s.id === id);
+    let j = i + by;
+    while (p.shapes[j] && p.shapes[j]!.in !== p.shapes[i]?.in) j += by;
+    if (i < 0 || j < 0 || j >= p.shapes.length) return;
+    p.shapes.splice(j, 0, ...p.shapes.splice(i, 1));
+  });
+  const editComponent = (id: string, fn: (c: Component) => void) => change((p) => { const c = p.components?.find((x) => x.id === id); if (c) fn(c); });
+  /** A new, empty component to put shapes in. What the part was until now becomes the first one. */
+  const addComponent = () => {
+    if (!part || (part.components?.length ?? 0) >= MAX_COMPONENTS) return;
+    let id = '';
+    change((p) => {
+      if (!p.components?.length && p.shapes.length) { p.components = [{ id: 'c1', name: (cad.page?.title ?? 'Component').slice(0, 80), colour: partColour(p) }]; for (const s of p.shapes) s.in = 'c1'; }
+      const c = freshComponent(p);
+      p.components = [...(p.components ?? []), c];
+      id = c.id;
+    });
+    setComp(id);
+    setSelected(null);
+  };
+  /** The component again beside itself: the same shapes, so changing them changes both. */
+  const againComponent = (c: Component) => {
+    let id = '';
+    change((p) => {
+      const copy: Component = { ...structuredClone(c), ...freshComponent(p, `${c.name} copy`.slice(0, 80)), like: c.like ?? c.id };
+      const built = mesh?.components?.find((b) => b.id === c.id);
+      copy.at = [(c.at?.[0] ?? 0) + Math.ceil((built ? built.max[0] - built.min[0] : 20) + 5), c.at?.[1] ?? 0, c.at?.[2] ?? 0];
+      p.components!.splice(p.components!.findIndex((x) => x.id === c.id) + 1, 0, copy);
+      id = copy.id;
+    });
+    if (id) { setComp(id); setSelected(null); }
+  };
+  const removeComponent = (id: string) => {
+    change((p) => {
+      const list = p.components ?? [], heir = list.find((c) => c.like === id);
+      // Its shapes go with it, unless a copy still needs them: then they are the copy's.
+      if (heir) { for (const s of p.shapes) if (s.in === id) s.in = heir.id; for (const c of list) if (c.like === id && c !== heir) c.like = heir.id; delete heir.like; }
+      else p.shapes = p.shapes.filter((s) => s.in !== id);
+      p.components = list.filter((c) => c.id !== id);
+      if (!p.components.length) delete p.components;
+    });
+    setComp(null);
+    setSelected(null);
+  };
   const hide = (id: string) => edit(id, (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; });
   /** Puts a shape before the one now at `to`, counted with it still in its place. */
   const moveTo = (id: string, to: number) => {
@@ -449,8 +617,11 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     const api = window.mobius.cad;
     const el = canvas.current;
     if (!api?.attach || !path || !el || !cad.page) return;
-    view.current?.draw(cam);
+    // The part alone, large enough for a page or a slide.
+    const grow = 3840 / Math.max(el.clientWidth, el.clientHeight, 1);
+    view.current?.draw(cam, [Math.round(el.clientWidth * grow), Math.round(el.clientHeight * grow)]);
     const url = el.toDataURL('image/png');
+    view.current?.draw(cam);
     const got = await api.attach(path, `${cad.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
   };
@@ -480,12 +651,13 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); duplicate(selected); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape' && onFace) { setOnFace(false); return; }
-      if (e.key === 'Escape') { if (measuring || marks.length) { setMeasuring(false); setMarks([]); } else setSelected(null); return; }
+      if (e.key === 'Escape') { if (measuring || marks.length) { setMeasuring(false); setMarks([]); } else if (selected) setSelected(null); else setComp(null); return; }
       if (k === 'm') { e.preventDefault(); setMeasuring((x) => !x); setMarks([]); setOnFace(false); return; }
       if (k === 'k') { e.preventDefault(); setOnFace((x) => !x); setMeasuring(false); return; }
       if (k === 'f') { e.preventDefault(); fit(); return; }
       const byKey = VIEW_BUTTONS.find((v) => v.key === e.key);
       if (byKey) { e.preventDefault(); fit(byKey.id); return; }
+      if (!selected && comp && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removeComponent(comp); return; }
       if (!selected) return;
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(selected); return; }
       const step = e.shiftKey ? 10 : 1;
@@ -496,17 +668,15 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (!cad.page) {
-    return (
-      <PanelLayout app="cad" panels={listPanels}><section className="cad-view cad-empty-view" aria-label="CAD">
-        <EmptyState app="cad" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
-      </section></PanelLayout>
-    );
-  }
+  if (!cad.page) return null;
   if (!part) return <PanelLayout app="cad" panels={listPanels}><section className="cad-view" aria-label="CAD"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section></PanelLayout>;
   const sel = part.shapes.find((s) => s.id === selected) ?? null;
+  const chosenComp = part.components?.find((c) => c.id === comp) ?? null;
   const paramValues = resolveParams(part.params ?? []).values;
   const size = mesh && mesh.triangles.length ? ([0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3) : null;
+  // How large it is with nothing cut away, for the cutting's sliders.
+  if (mesh && size && !part.section) wholeBox.current = { min: mesh.min, max: mesh.max };
+  else if (mesh && size) wholeBox.current = { min: wholeBox.current.min.map((v, i) => Math.min(v, mesh.min[i]!)) as Vec3, max: wholeBox.current.max.map((v, i) => Math.max(v, mesh.max[i]!)) as Vec3 };
   const problems = mesh?.problems ?? [];
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
@@ -538,7 +708,8 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
   const addEntries: MenuEntry[] = [
     ...ADDS.map((a) => ({ label: a.label, icon: <Icon>{a.icon}</Icon>, run: () => add(a.kind) })),
     ...FINISH_ADDS.map((f, i) => ({ label: f.label, icon: <Icon>{f.icon}</Icon>, separated: i === 0, run: () => add(f.kind) })),
-    { label: 'Bring in STL, 3MF or DXF…', separated: true, run: bring },
+    { label: 'New component', separated: true, run: addComponent },
+    { label: 'Bring in STL, 3MF or DXF…', run: bring },
   ];
   const shapeMenu = (s: Shape): MenuEntry[] => {
     const i = part.shapes.findIndex((x) => x.id === s.id);
@@ -549,15 +720,35 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
       { label: 'Delete', separated: true, danger: true, run: () => remove(s.id) },
     ];
   };
+  const componentMenu = (c: Component): MenuEntry[] => [
+    { label: c.hidden ? 'Show' : 'Hide', run: () => editComponent(c.id, (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; }) },
+    { label: 'Duplicate', run: () => againComponent(c) },
+    { label: 'Delete', separated: true, danger: true, run: () => removeComponent(c.id) },
+  ];
+  const pickShapeRow = (id: string) => { const s = part.shapes.find((x) => x.id === id); setSelected(id); if (part.components?.length) setComp(part.components.find((c) => c.id === comp && (c.like ?? c.id) === s?.in)?.id ?? s?.in ?? null); };
+  const saysDoes = (s: Shape) => (isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op]);
   const shapes = (
-    <CadShapes shapes={part.shapes} at={rolled ?? steps} selected={selected} search={one} add={addEntries} does={(s) => (isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op])} tells={tellsOf}
-      menuFor={shapeMenu} onSelect={setSelected} onRoll={toStep} onHide={hide} onMove={moveTo}>
+    <CadShapes shapes={part.shapes} at={rolled ?? steps} selected={selected} search={one} add={addEntries} does={saysDoes} tells={tellsOf}
+      menuFor={shapeMenu} onSelect={setSelected} onRoll={toStep} onHide={hide} onMove={moveTo}
+      {...(part.components?.length ? { tree: (asked: string) => <CadComponents part={part} asked={asked} chosen={comp} selected={selected} does={saysDoes} tells={tellsOf} menuFor={componentMenu} shapeMenuFor={shapeMenu}
+        onChoose={(id) => { setComp(id); setSelected(null); }} onSelect={pickShapeRow} onHide={(id) => editComponent(id, (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })} onHideShape={hide} /> } : {})}>
       <CadSizes params={part.params ?? []} onChange={(params) => change((p) => { if (params.length) p.params = params; else delete p.params; applyExprs(p.shapes, params); })}
         onRename={(from, to) => change((p) => { renameParam(p, from, to); })} />
     </CadShapes>
   );
   const shapesPanel: PanelSpec = { id: 'shapes', name: 'Shapes', dock: 'left', group: 'side', shown: true, render: () => shapes };
-  const dims = chosenShape && !chosenShape.hidden && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing) : [];
+  const dims = chosenShape && !chosenShape.hidden && inPlace && !measuring && !onFace && gesture?.kind !== 'pan' ? drawDims(chosenShape, cam, stage.w, stage.h, typing ?? (gesture?.kind === 'pull' ? gesture.pull.dim : null)) : [];
+  const held = gesture?.kind === 'pull' ? gesture : null;
+  const pulls = chosenShape && !chosenShape.hidden && inPlace && !measuring && !onFace && gesture?.kind !== 'pan' && gesture?.kind !== 'orbit' && !(gesture?.kind === 'move' && gesture.moved)
+    ? drawPulls(chosenShape, cam, stage.w, stage.h, held?.pull.id ?? null).filter((p) => !held || p.id === held.pull.id) : [];
+  const nudge = (e: ReactKeyboardEvent, p: DrawnPull) => {
+    const by = ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 } as Record<string, number>)[e.key];
+    if (!by || !selected || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.altKey ? 0.1 : 1;
+    sizeBy(selected, p, pulledTo({ ...p, rate: 1 }, by * (e.shiftKey ? 10 : 1) * step, step, [], 0).value);
+  };
   const sums = sel ? { values: paramValues, exprs: sel.exprs, setSum: (key: ExprKey, expr: string | null, v: number) => edit(sel.id, (x) => {
     setField(x, key, v);
     if (expr) x.exprs = { ...x.exprs, [key]: expr };
@@ -577,7 +768,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
           sheet: { run: () => setDrawing(true) }, picture: { run: () => void savePicture() },
         }}
         add={addEntries} share={exports}
-        name={[...(listPanels.length ? [{ label: 'All parts', run: aside.show }] : []), { label: 'Bring in STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
+        name={[{ label: 'All parts', run: onAll }, { label: 'Bring in STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
         more={menu.filter((e) => !placed.has(e.label) && !e.label.startsWith('Export')).map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <CadTabs />
       <ToolbarControls label="Shapes">
@@ -592,7 +783,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
         ))}
       </ToolbarControls>
       <ToolbarControls label="Tools">
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Draw on a face" title="Draw a shape on a flat face of the part, to cut into it or add onto it (K)" aria-pressed={onFace} onClick={() => { setOnFace((x) => !x); setMeasuring(false); }}><Icon><path d="M3 7l7-4 7 4v7l-7 4-7-4z" /><path d="M7 9.5l3 1.7 3-1.7M10 11.2v3" /></Icon></button>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Draw on a face" title="Draw a shape on a flat face of the part, to cut into it or add onto it (K)" aria-pressed={onFace} onClick={draw}><Icon><path d="M3 7l7-4 7 4v7l-7 4-7-4z" /><path d="M7 9.5l3 1.7 3-1.7M10 11.2v3" /></Icon></button>
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); setOnFace(false); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
@@ -614,7 +805,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
       <AppMenu label="CAD" entries={menu} />
       </>}
       <SumsOf.Provider value={sums}>
-      <div className="cad-body" data-one={one || undefined}>
+      <div className="cad-body" data-one={one || undefined} data-machine={part.components?.length ? true : undefined}>
         {!one && <div className="cad-side">{shapes}</div>}
         <div className="cad-stage" ref={wrap} tabIndex={-1} data-gesture={gesture?.moved ? gesture.kind : undefined}>
           <canvas ref={canvas} className="cad-canvas" role="application" aria-label="3D view" onPointerDown={press} onContextMenu={(e) => e.preventDefault()} />
@@ -635,16 +826,30 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
           {dims.length > 0 && sel && <>
             <svg className="cad-dims" aria-hidden="true">{dims.map((d) => <path key={d.id} d={`M${d.a} L${d.b} M${d.from} L${d.a} M${d.to} L${d.b}`} />)}</svg>
             {dims.map((d) => (
-              <div key={d.id} className="cad-dim glass-over" data-run={d.id} style={{ left: d.at[0], top: d.at[1] }} onFocus={() => setTyping(d.id)} onBlur={() => setTyping(null)}>
+              <div key={d.id} className="cad-dim glass-over" data-run={d.id} data-held={held?.pull.dim === d.id || undefined} style={{ left: d.at[0], top: d.at[1] }} onFocus={() => setTyping(d.id)} onBlur={() => setTyping(null)}>
                 <NumberField label={`${d.label} on the part`} short={d.mark ?? ''} value={d.value} min={0.01} max={1000} sum={d.sum} onChange={(v) => edit(sel.id, (x) => d.set(x, v))} />
                 <span aria-hidden="true">mm</span>
               </div>
             ))}
           </>}
-          {one && <div className="cad-views glass-over" role="group" aria-label="Views">
-            {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" aria-pressed={cam.yaw === VIEWS[v.id].yaw && cam.pitch === VIEWS[v.id].pitch} title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}
-            <button type="button" className="cad-fit" title="Fit the part in the view (F)" onClick={() => fit()}>Fit</button>
-          </div>}
+          {pulls.length > 0 && sel && <>
+            <svg className="cad-dims cad-pull-lines" aria-hidden="true">{pulls.map((p) => <path key={p.id} d={`M${p.from} L${[p.x, p.y]}`} />)}</svg>
+            {pulls.map((p) => (
+              <button key={p.id} type="button" role="slider" className="cad-pull" data-held={held?.pull.id === p.id || undefined} style={{ left: p.x, top: p.y, '--turn': `${p.turn}deg` } as CSSProperties}
+                aria-label={`Pull the ${p.label}`} aria-valuenow={p.value} aria-valuemin={0.1} aria-valuemax={1000} aria-valuetext={`${mm(p.value)}`} title={held ? undefined : `Pull the ${p.label} (Alt for tenths)`}
+                onPointerDown={(e) => hold(e, p)} onKeyDown={(e) => nudge(e, p)} />
+            ))}
+            {held?.level && pulls[0] && <span className="cad-level" role="status" style={{ left: pulls[0].x, top: pulls[0].y }}>Level with {held.level}</span>}
+          </>}
+          <div className="cad-foot">
+            {one && <div className="cad-views glass-over" role="group" aria-label="Views">
+              {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" aria-pressed={cam.yaw === VIEWS[v.id].yaw && cam.pitch === VIEWS[v.id].pitch} title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}
+              <button type="button" className="cad-fit" title="Fit the part in the view (F)" onClick={() => fit()}>Fit</button>
+            </div>}
+            {(size || part.section) && <MachineStrip section={part.section} box={wholeBox.current} onSection={(next) => change((p) => { if (next) p.section = next; else delete p.section; })}
+              {...((mesh?.components?.filter((c) => c.count).length ?? 0) > 1 ? { apart } : {})} onApart={setApart} onTake={take}
+              {...(part.components?.some((c) => c.runs) ? { running } : {})} onRun={() => setRunning((x) => !x)} />}
+          </div>
         </div>
       </div>
       </SumsOf.Provider>
@@ -654,6 +859,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
         <SumsOf.Provider value={sums}>
         {sel && isFinish(sel) ? <FinishInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+          : chosenComp ? <ComponentInspector part={part} component={chosenComp} mesh={mesh} edit={(fn) => editComponent(chosenComp.id, fn)} onDuplicate={() => againComponent(chosenComp)} onDelete={() => removeComponent(chosenComp.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
         </SumsOf.Provider>
       </PanelTab>
@@ -750,6 +956,17 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
           <>
             <p className="muted">{(s.size ?? [0, 0, 0]).map((x) => Math.round(x * (s.scale ?? 1) * 100) / 100).join(' × ')} mm, brought in from {decodeURIComponent((s.file ?? '').split('/').pop() ?? '')}</p>
             <NumberField label="Scale (%)" value={(s.scale ?? 1) * 100} min={0.1} max={100000} step={5} onChange={(v) => edit((x) => { const k = v / 100; if (Math.abs(k - 1) < 1e-9) delete x.scale; else x.scale = k; })} />
+          </>
+        )}
+        {s.kind === 'gear' && (
+          <>
+            <NumberField label="Teeth" value={s.teeth ?? 20} min={5} max={200} onChange={(v) => edit((x) => { x.teeth = Math.round(v); })} />
+            <NumberField label="Module (tooth size)" value={s.m ?? 1} min={0.1} max={20} step={0.25} onChange={(v) => edit((x) => { x.m = v; })} />
+            <NumberField label="Height" value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />
+            <NumberField label="Slant (degrees)" value={s.slant ?? 0} min={-45} max={45} step={5} onChange={(v) => edit((x) => { if (v) x.slant = v; else { delete x.slant; delete x.double; } })} />
+            {!!s.slant && <Switch label="Slanted both ways (herringbone)" checked={!!s.double} onChange={(on) => edit((x) => { if (on) x.double = true; else delete x.double; })} />}
+            <Switch label="Teeth on the inside (a ring)" checked={!!s.inside} onChange={(on) => edit((x) => { if (on) x.inside = true; else delete x.inside; })} />
+            <p className="muted">{Math.round((s.teeth ?? 20) * (s.m ?? 1) * 100) / 100} mm across where teeth meet. Two gears of the same module mesh when their middles are half their two sizes apart.</p>
           </>
         )}
         {s.kind === 'sphere' && <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />}
@@ -938,13 +1155,14 @@ function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part:
     <div className="cad-inspector" aria-label="This part">
       <strong>This part</strong>
       <dl className="cad-facts">
+        {part.components && <div><dt>Components</dt><dd>{part.components.length}</dd></div>}
         <div><dt>Shapes</dt><dd>{part.shapes.length}</dd></div>
         <div><dt>Size</dt><dd>{size ? size.map((x) => Math.round(x * 100) / 100).join(' × ') + ' mm' : '–'}</dd></div>
         <div><dt>Volume</dt><dd>{cm3 ? `${cm3.toFixed(2)} cm³` : '–'}</dd></div>
-        <div><dt>In PLA</dt><dd title="Solid, at 1.24 g a cubic centimetre; printed with infill it weighs less">{cm3 ? `about ${Math.round(cm3 * PLA * 10) / 10} g` : '–'}</dd></div>
+        {part.components && mesh?.components ? <div><dt>Weight</dt><dd title="Each component in what it looks to be made of">about {assemblyWeight(part, mesh)}</dd></div> : <div><dt>In PLA</dt><dd title="Solid, at 1.24 g a cubic centimetre; printed with infill it weighs less">{cm3 ? `about ${Math.round(cm3 * PLA * 10) / 10} g` : '–'}</dd></div>}
         {mesh && <div><dt>Triangles</dt><dd>{(mesh.triangles.length / 3).toLocaleString()}</dd></div>}
       </dl>
-      {part.shapes.length > 0 && <label className="cad-field cad-colour"><span>Color</span><input type="color" aria-label="Color" value={colour} onChange={(e) => onColour(e.target.value)} /></label>}
+      {part.shapes.length > 0 && !part.components && <label className="cad-field cad-colour"><span>Color</span><input type="color" aria-label="Color" value={colour} onChange={(e) => onColour(e.target.value)} /></label>}
       <div className="cad-group" role="group" aria-label="Export">
         <strong>Export <span className="muted">saved with the part’s files</span></strong>
         <div className="cad-row">
@@ -954,7 +1172,7 @@ function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part:
           <Button onClick={() => onExport('step')}>STEP</Button>
         </div>
       </div>
-      <p className="muted">Choose a shape to size, place and turn it. Drag beside the part to turn the view, with Shift to move it, and use the wheel to zoom.</p>
+      <p className="muted">{part.components ? 'Click a component to choose it, and again for the shape of it under the pointer. ' : ''}Choose a shape to size, place and turn it. Drag beside the part to turn the view, with Shift to move it, and use the wheel to zoom.</p>
     </div>
   );
 }

@@ -3,9 +3,10 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';
@@ -43,13 +44,13 @@ const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = 
 ];
 
 export const SCENE_WORDS: SidebarWords = {
-  app: 'Scene', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
+  app: '3D', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
   about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in meters, so Mobius can read and change them too.',
 };
 
 export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { scene, ...rest } = props;
-  return <NotesSidebar notes={scene} words={SCENE_WORDS} {...rest} />;
+  return <NotesSidebar notes={scene} words={SCENE_WORDS} picture={(p) => <RowCover kind="scene" app="scene" path={p.path} modified={p.modified} />} {...rest} />;
 }
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -78,7 +79,7 @@ interface Modal {
   kind: 'move' | 'turn' | 'scale' | 'inset' | 'bevel'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
   /** A way to move along until X, Y or Z is pressed (an extrude's, along the faces' normal). */
   along?: Vec3;
-  /** In Edit Mode: the corners of the one object in `start` that change, rather than the objects themselves. */
+  /** In Edit mode: the corners of the one object in `start` that change, rather than the objects themselves. */
   corners?: number[];
   /** The corners chosen before an extrude, given back if it is put back. */
   before?: number[];
@@ -226,7 +227,24 @@ function modalWords(m: Modal, c: ModalChange): string {
 
 const NO_LISTS: readonly PanelSpec[] = [];
 
-export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
+type SceneProps = { scene: NotesState; listPanels?: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+
+export function SceneView(props: SceneProps) {
+  const { scene } = props;
+  const wall = useWall(scene.page?.path);
+  if (scene.page && !wall.open) return <OpenScene {...props} onAll={wall.show} />;
+  return (
+    <PanelLayout app="scene" panels={props.listPanels ?? NO_LISTS}>
+      <section className="scene-view scene-empty-view empty" data-wall={hasWork(scene) || undefined} aria-label="3D">
+        {hasWork(scene)
+          ? <WorkWall notes={scene} app="scene" item="scene" items="scenes" onNew={() => newItemIn(scene, null, SCENE_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void scene.open(f.path, f.title); }} cover="scene" />
+          : <EmptyState waiting={!scene.loaded} app="scene" title="No scenes yet" line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & { /** Every scene there is, on the wall. */ onAll: () => void }) {
   const one = useOneBar();
   const aside = useListAside(listPanels);
   const [part, setPart] = useState<ScenePart>('build');
@@ -254,11 +272,11 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [glFailed, setGlFailed] = useState(false);
-  /** Edit Mode (Tab): the object whose corners, edges and faces are being changed, and which of its corners are chosen. */
+  /** Edit mode (Tab): the object whose corners, edges and faces are being changed, and which of its corners are chosen. */
   const [editing, setEditing] = useState<string | null>(null);
   const [editMode, setEditMode] = useState<EditMode>('corner');
   const [picked, setPicked] = useState<number[]>([]);
-  /** Sculpt Mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
+  /** Sculpt mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
   const [sculpting, setSculpting] = useState<string | null>(null);
   const [brush, setBrush] = useState<Brush>('draw');
   const [brushSize, setBrushSize] = useState(50);
@@ -341,7 +359,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
     return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
   }, [doc, modal, stroke]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- Edit Mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
+  // ---- Edit mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
   const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
   const baseEditable = useMemo(() => (baseObj ? toEditable(baseObj) : null), [baseObj]);
   const shownObj = (editing && shown?.objects.find((o) => o.id === editing)) || null;
@@ -503,7 +521,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
   };
   // ---- Sculpt Mode: brushes on a fine mesh, as Blender's. ----
   const sculptObj = (sculpting && doc?.objects.find((o) => o.id === sculpting && o.mesh)) || null;
-  /** In or out of Sculpt Mode on the chosen shape; a shape not yet fine enough is cut finer first (in the same undo). */
+  /** In or out of Sculpt mode on the chosen shape; a shape not yet fine enough is cut finer first (in the same undo). */
   const toggleSculpt = () => {
     if (sculpting) { setSculpting(null); setStroke(null); if (ring.current) ring.current.hidden = true; return; }
     const o = doc?.objects.find((x) => x.id === chosen.at(-1));
@@ -762,7 +780,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
     if (sculpting && !e.altKey && startStroke(e)) return;
     if (hand !== 'select' && !sculpting && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && grabWith(hand, e)) return;
     if (editing && topo) {
-      // In Edit Mode a click chooses a corner, edge or face; a drag still turns the view.
+      // In Edit mode a click chooses a corner, edge or face; a drag still turns the view.
       const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
       setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, corners: [...next] });
       return;
@@ -978,7 +996,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); jumpKey(e.key === 'ArrowDown'); return; }
       }
       if (sculpting) {
-        // Sculpt Mode's keys: a letter picks a brush, [ and ] size it, Tab goes back to objects.
+        // Sculpt mode's keys: a letter picks a brush, [ and ] size it, Tab goes back to objects.
         if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleSculpt(); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const b = BRUSHES.find((x) => x.key.toLowerCase() === k);
@@ -991,7 +1009,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
       if (!editing && !sculpting && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && k === 'i') { e.preventDefault(); keyHere(chosen); return; }
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
       if (editing) {
-        // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
+        // Edit mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
         if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); setEditMode(EDIT_MODES[Number(e.code.slice(5)) - 1]!.id); return; }
         if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'r') { e.preventDefault(); loopCutNow(true); return; }
@@ -1146,13 +1164,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
     }
   };
 
-  if (!scene.page) {
-    return (
-      <PanelLayout app="scene" panels={listPanels}><section className="scene-view scene-empty-view" aria-label="Scene">
-        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in meters." action={{ label: 'New scene', run: () => newItemIn(scene, null, SCENE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
-      </section></PanelLayout>
-    );
-  }
+  if (!scene.page) return null;
   if (!doc || !shown) return null;
   const sel = doc.objects.filter((o) => chosen.includes(o.id));
   const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
@@ -1189,11 +1201,11 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
   ];
   const { w, h } = size();
   const status = modal ? modalWords(modal, modalChange(modal, w, h, viewFov)) : null;
-  const sculptWords = sculpting && sculptObj?.mesh ? `Sculpt Mode · ${BRUSHES.find((b) => b.id === brush)!.label} · ${brushSize} px · strength ${strength} · ${(sculptObj.mesh.positions.length / 3).toLocaleString('en')} corners` : null;
+  const sculptWords = sculpting && sculptObj?.mesh ? `Sculpt mode · ${BRUSHES.find((b) => b.id === brush)!.label} · ${brushSize} px · strength ${strength} · ${(sculptObj.mesh.positions.length / 3).toLocaleString('en')} corners` : null;
   const editWords = editing && topo ? (() => {
     const n = editMode === 'corner' ? picked.length : editMode === 'edge' ? chosenEdges(topo, pickedSet).length : chosenFaces(topo, pickedSet).length;
     const label = EDIT_MODES.find((m) => m.id === editMode)!.label.toLowerCase();
-    return `Edit Mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
+    return `Edit mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
   })() : null;
 
   const stage = one ? stageOf(look === 'lit' ? doc.world : null) : null;
@@ -1218,7 +1230,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
   };
   return (
     <PanelLayout app="scene" {...(one ? { mode: 'edit' } : {})} panels={one ? [...aside.panels, objectsPanel] : listPanels}>
-    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined}>
+    <section className="scene-view" aria-label={`3D: ${scene.page.title}`} data-stage={stage ? (stage.light ? 'light' : 'dark') : undefined} data-under={stage && !stage.light ? 'dark' : undefined}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
       {one ? <SceneBar part={part} onPart={toPart} hand={sculpting ? null : hand} onHand={setHand} mode={editing ? 'edit' : sculpting ? 'sculpt' : null}
         act={{
@@ -1234,7 +1246,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
         brushes={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, checked: b.id === brush, run: () => setBrush(b.id) }))}
         lights={ADD_LIGHTS.map((l) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, run: () => addObject('light', l.type) }))}
         add={[...addEntries, { label: 'Bring in glTF…', separated: true, run: () => picker.current?.click() }]} share={exports}
-        name={[...(listPanels.length ? [{ label: 'All scenes', run: aside.show }] : []), ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])]}
+        name={[{ label: 'All scenes', run: onAll }, ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : [])]}
         more={menu.filter((e) => !own.has(e.label) && e.label !== 'Scene with Mobius…').map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <SceneTabs editing={!!editing} sculpting={!!sculpting} />
       <ToolbarControls label="Add">
@@ -1253,7 +1265,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
-      {/* Mesh (contextual, while editing): what Edit Mode does to corners, edges and faces. */}
+      {/* Mesh (contextual, while editing): what Edit mode does to corners, edges and faces. */}
       <ToolbarControls label="Choose" tab="mesh">
         <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Back to objects (Tab)" onClick={toggleEdit}>Edit</button>
         <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
@@ -1292,7 +1304,7 @@ export function SceneView({ scene, listPanels = NO_LISTS, onAsk }: { scene: Note
       <ToolbarControls label="glTF" tab="render">
         <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
       </ToolbarControls>
-      <AppMenu label="Scene" entries={menu} /></>}
+      <AppMenu label="3D" entries={menu} /></>}
       <div className="scene-body" data-one={one || undefined}>
         {!one && <div className="scene-outliner">{objects}</div>}
         <div className="scene-stage" ref={wrap} tabIndex={-1} style={stage ? { background: stage.colour } : undefined} data-hand={sculpting || hand === 'select' ? undefined : hand} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
@@ -1545,7 +1557,7 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
   );
 }
 
-/** Scene's tabs: Home (add, edit, modify), Look (shading and views), Render (pictures, films, glTF); Mesh while editing, Sculpt while sculpting. */
+/** 3D's tabs: Home (add, edit, modify), Look (shading and views), Render (pictures, films, glTF); Mesh while editing, Sculpt while sculpting. */
 const SCENE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'look', label: 'Look', key: 'L' }, { id: 'render', label: 'Render', key: 'R' }] as const;
 const meshIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3M10 9v8" /></svg>;
 const sculptIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16c2-6 6-10 10-11M13 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0" /></svg>;

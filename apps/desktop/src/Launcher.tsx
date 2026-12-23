@@ -688,6 +688,17 @@ export function Launcher({
         run: () => onOpenApp(app.id),
       }));
     const named = (label: string) => label.toLowerCase().startsWith(q);
+    // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
+    // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
+    // that is no app) is not taken for Docs' Typeface. One called exactly what was typed ("accounts") comes before an
+    // app that only has the word among its others (Money).
+    const settingRows = onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).sort((a, b) => Number(b.label.toLowerCase() === q) - Number(a.label.toLowerCase() === q)).slice(0, 4).map<LauncherItem>((hit) => ({
+      id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
+    })) : [];
+    const exactly = (row: LauncherItem) => row.label.toLowerCase() === q;
+    // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
+    // of opening it again.
+    const foundRows = findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow);
     return [
       ...(inlineAnswer && inlineAnswer.question === typed
         ? [
@@ -743,6 +754,10 @@ export function Launcher({
       })),
       ...appRows.filter((a) => named(a.label)),
       ...here.filter((t) => named(t.label)).map(toolRow),
+      ...settingRows.filter(exactly),
+      // So does something of the person's own by its whole name: a note called "Launch day" is not under the setting that
+      // has "launch" in it.
+      ...foundRows.filter(exactly),
       ...appRows.filter((a) => !named(a.label)),
       // The rest of the open app's tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
       ...here.filter((t) => !named(t.label)).map(toolRow),
@@ -750,21 +765,14 @@ export function Launcher({
       // "set up" and Enter opens setup, not a setting about it, and typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
       ...commands.filter((command) => q.length >= 4 && !hereNames.has(plain(command.label)) && commandStarts(command, q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
-      // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
-      // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
-      // that is no app) is not taken for Docs' Typeface.
-      ...(onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).slice(0, 4).map<LauncherItem>((hit) => ({
-        id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
-      })) : []),
+      ...settingRows.filter((r) => !exactly(r)),
       // The computer's own apps, then its commands: below Mobius's apps, so "notes" still opens Notes.
       ...(system ? [
         ...findSystemApps(system.apps, typed).filter((a) => !APPS.some((m) => m.name.toLowerCase() === a.name.toLowerCase())).map<LauncherItem>((a) => ({ id: `sys-app-${a.id}`, kind: 'system', label: a.name, detail: 'App', run: () => system.open(a.id) })),
         ...findSystemCommands(system.commands, typed).map<LauncherItem>((c) => ({ id: `sys-cmd-${c.id}`, kind: 'system', label: c.name, detail: 'Command', run: () => system.run(c.id) })),
       ] : []),
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
-      // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
-      // of opening it again.
-      ...findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow),
+      ...foundRows.filter((r) => !exactly(r)),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',
@@ -961,7 +969,7 @@ export function Launcher({
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = sectionsOf(items.map((item) => item.kind), query.trim() && found > 0 ? items[found]!.kind : null);
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null);
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());

@@ -73,7 +73,6 @@
 .one-tool, .one-history .strip-btn { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--ink); font: inherit; cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .one-tool svg:not(.mobius-mark), .one-history .strip-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .one-tool .mobius-mark { width: 20px; height: 20px; color: inherit; }
-.one-tool .one-dots { fill: currentColor; stroke: none; }
 :is(.one-tool, .one-history .strip-btn):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .one-tool:active:not(:disabled) { transform: scale(0.94); }
 .one-tool:is([aria-pressed="true"], [data-popup-open]) { background: var(--pick); color: var(--tint-ink); }
@@ -151,8 +150,8 @@
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
 .app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
-.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
-.app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row, .side-row, .files-place) svg:not(.mobius-mark) { color: var(--side-icon); }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
+.app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
 .work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
 .work-tiles-list { display: contents; }
@@ -163,6 +162,9 @@
 .work-tile[data-dragging] { z-index: 1; opacity: 0.75; transform: scale(1.08); }
 .work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
 .work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
+.work-tile-away { position: absolute; right: -1px; bottom: -1px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--side); color: var(--ink); }
+:is(.work-tile-away, .work-names-away) > svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.work-names-away { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }
 .work-tile-add { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .work-tiles .work-head { padding-right: 2px; }
 .work-head-name { flex: 1 1 auto; padding: 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 30px; }
@@ -192,7 +194,7 @@
 .app[data-one] { --changed: color-mix(in srgb, #6f8cff 7%, transparent); --changed-edge: linear-gradient(180deg, #5b8cff, #9b6bff); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .app[data-one] { --changed: color-mix(in srgb, #6f8cff 14%, transparent); } }
 /* The bar over the work that says so, with Discard and Keep, and a row Mobius would add or change. */
-.app[data-one] :is(.note-review, .files-review, .skill-review, .photo-review) { border: 0; border-radius: 10px; padding-left: 16px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, linear-gradient(var(--changed), var(--changed)), var(--page); }
+.app[data-one] :is(.note-review, .files-review, .skill-review) { border: 0; border-radius: 10px; padding-left: 16px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, linear-gradient(var(--changed), var(--changed)), var(--page); }
 .app[data-one] .task[data-proposed] { outline: 0; }
 .app[data-one] :is(.note-row, .list-row, .files-row)[data-proposed], .app[data-one] .task[data-proposed] > .task-line { outline: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
 .app[data-one] :is(.wiki-page .kn-group[data-waiting] .wiki-lines, .wiki-page .wiki-ask, .wiki-page .kn-changes) { outline: 0; border-radius: 10px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }

@@ -26,7 +26,7 @@ test('no glass anywhere: Mobius beside the page is a panel on the frame, the too
   const check = async (why: string) => {
     const got = await looks(shell);
     expect(got.panel?.blur, `panel, ${why}`).toBe('none');
-    // Panels on the frame (docs/design/panel-look.md): a light along the top edge, the panel's own.
+    // Panels on the frame (docs/design/guide.md): a light along the top edge, the panel's own.
     expect(got.panel?.shadow, `panel, ${why}`).toContain('inset');
     expect(`${got.toolbar.blur} ${got.toolbar.shadow}`, `toolbar, ${why}`).toBe('none none');
   };

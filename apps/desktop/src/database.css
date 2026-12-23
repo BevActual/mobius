@@ -52,6 +52,19 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-sort svg[data-dir] { stroke: var(--ink); }
 .db-grid tbody tr:hover td { background: var(--soft); }
 
+/* A table's rows, drawn by what they hold (db-look.ts): the row's name leads, its key and headings step back, and the
+   lines between rows are enough, so there are none between columns. Few columns fill the page instead of a corner. */
+.db-grid[data-looks] { width: 100%; }
+.db-grid[data-looks] th, .db-grid[data-looks] td { border-right: 0; }
+.db-grid[data-looks] tbody td { height: calc(var(--sp-8) + var(--sp-1)); }
+.db-grid[data-looks] th { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(12px); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.db-grid[data-looks] .db-sort { font-weight: var(--fw-medium); }
+.db-grid[data-looks] th[data-number] .db-sort { flex-direction: row-reverse; }
+.db-grid[data-looks] th:first-child .db-sort, .db-grid[data-looks] td:first-child:not([data-editing]) { padding-left: var(--sp-5); }
+.db-grid[data-looks] th[data-look="key"], .db-grid[data-looks] td[data-look="key"] { width: 1%; }
+.db-grid[data-looks] td[data-look="key"] { color: var(--muted); font-size: var(--fs-sm); }
+.db-grid[data-looks] td[data-look="title"] { font-weight: var(--fw-semibold); }
+
 /* Structure: the columns as a short list, and the statement that made the table. */
 .db-structure { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-4); }
 .db-columns { width: 100%; max-width: var(--reading-w); border-collapse: separate; border-spacing: 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); overflow: hidden; font-size: var(--fs-md); }
@@ -144,23 +157,30 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 /* Board: lanes side by side that scroll across; cards on the raised surface, dragged between lanes. */
 .db-board-group { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .db-board { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); overflow: auto; border-top: var(--hairline-w) solid var(--line); }
-.db-lane { flex: none; width: calc(17 * var(--sp-4)); max-height: 100%; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: var(--soft); transition: box-shadow var(--dur-fast) var(--ease); }
+.db-lane { flex: none; width: calc(17 * var(--sp-4)); max-height: 100%; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--ink) 4%, var(--bg)); transition: box-shadow var(--dur-fast) var(--ease); }
+/* A lane is the color of its state, so where a card is reads from across the room. */
+.db-lane[data-tone] { background: color-mix(in srgb, var(--choice) 9%, var(--bg)); }
+.db-lane[data-tone] .db-lane-head .db-choice { background: none; padding-left: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .db-lane[data-over] { box-shadow: inset 0 0 0 var(--focus-w) var(--accent); }
-.db-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.db-lane-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); height: calc(var(--row-list) + var(--sp-2)); padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .db-lane-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-lane-name[data-empty] { color: var(--muted); font-weight: var(--fw-regular); font-style: italic; }
 .db-cards { flex: 1; min-height: 0; margin: 0; padding: 0 var(--sp-2) var(--sp-1); list-style: none; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
-.db-card { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; padding: var(--sp-2) var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--raised); box-shadow: var(--shadow-1); color: var(--ink); font: inherit; text-align: left; cursor: grab; }
-.db-card:hover { border-color: var(--line-strong); }
+.db-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); width: 100%; padding: var(--sp-3); border: 0; border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); color: var(--ink); font: inherit; text-align: left; cursor: grab; }
+.db-card:hover { box-shadow: var(--shadow-2); }
 .db-card:active { cursor: grabbing; }
 .db-card-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.db-card-field { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.db-card-field > span { color: var(--faint); }
+.db-card-field { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.db-card-field > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.db-card-field > span:first-child { flex: none; color: var(--muted); }
+.db-card-marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); font-size: var(--fs-sm); }
+.db-card-date { color: var(--muted); }
 .db-lane-add { margin: var(--sp-1) var(--sp-2) var(--sp-2); height: var(--control-h); border-radius: var(--radius-control); color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; padding: 0 var(--sp-2); }
 .db-lane-add:hover { background: var(--raised); color: var(--ink); }
 
 /* Pick-list columns: each choice a pill in its colour (Airtable's single select). */
-.db-choice { display: inline-flex; align-items: center; max-width: 100%; height: 20px; padding: 0 var(--sp-2); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--choice) 22%, transparent); box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--choice) 40%, transparent); color: var(--ink); font-size: var(--fs-sm); line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.db-choice { display: inline-flex; align-items: center; max-width: 100%; height: 22px; padding: 0 var(--sp-3) 0 var(--sp-2); gap: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--choice) 20%, transparent); color: var(--ink); font-size: var(--fs-sm); font-style: normal; font-weight: var(--fw-medium); line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.db-choice::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--choice); }
 .db-choose { position: relative; }
 .db-choose-list { position: absolute; z-index: 20; top: 100%; left: 0; min-width: max(100%, 180px); font-style: normal; max-height: 240px; overflow: auto; margin: 4px 0 0; padding: var(--sp-1); list-style: none; border-radius: var(--radius-control); background: var(--raised); box-shadow: var(--shadow-2); }
 .db-choose-list > li { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-list); padding: 0 var(--sp-2); border-radius: var(--radius-small); color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
@@ -183,7 +203,7 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-cal-grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(calc(6 * var(--sp-4)), 1fr); border-top: var(--hairline-w) solid var(--line); border-left: var(--hairline-w) solid var(--line); }
 .db-cal-weekday { padding: var(--sp-1) var(--sp-2); border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); color: var(--muted); font-size: var(--fs-xs); }
 .db-cal-day { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--sp-1); border-right: var(--hairline-w) solid var(--line); border-bottom: var(--hairline-w) solid var(--line); transition: background var(--dur-fast) var(--ease); }
-.db-cal-day[data-other] { background: var(--soft); }
+.db-cal-day[data-other] { background: color-mix(in srgb, var(--soft) 45%, transparent); }
 .db-cal-day[data-other] .db-cal-date { color: var(--muted); }
 .db-cal-day[data-over] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .db-cal-date { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); }
@@ -192,7 +212,8 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-cal-day:hover .db-cal-add, .db-cal-add:focus-visible { opacity: 1; }
 .db-cal-add:hover { background: var(--sel); color: var(--ink); }
 .db-cal-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.db-cal-card { display: block; width: 100%; padding: 2px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--raised); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.db-cal-card { display: block; width: 100%; padding: 2px var(--sp-2); border: 0; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+.db-cal-card[data-tone] { background: color-mix(in srgb, var(--choice) 20%, transparent); box-shadow: inset 3px 0 var(--choice); }
 /* Form: one field to a column, down the middle. */
 .db-form { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: calc(36 * var(--sp-4)); margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
 .db-form-title { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
@@ -207,8 +228,10 @@ input.side-search.db-filter { width: calc(8 * var(--sp-4)); height: var(--contro
 .db-gallery-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3); }
 .db-gallery-card { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; height: 100%; padding: 0 0 var(--sp-2); overflow: hidden; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: box-shadow var(--dur-fast) var(--ease); }
 .db-gallery-card:hover { border-color: var(--line-strong); }
-.db-gallery-card > .db-card-title, .db-gallery-card > .db-card-field { padding: 0 var(--sp-3); }
-.db-gallery-card > .db-card-title { margin-top: var(--sp-2); }
+.db-gallery-card > :not(.db-gallery-cover) { padding: 0 var(--sp-4); }
+.db-gallery-card > .db-card-title { margin-top: var(--sp-3); }
+/* The states and date keep to the foot, so they line up along a row of cards. */
+.db-gallery-card > .db-card-marks { margin-top: auto; padding-top: var(--sp-2); }
 .db-gallery-cover { display: block; aspect-ratio: 16 / 10; background: var(--field); border-bottom: var(--hairline-w) solid var(--line); }
 .db-gallery-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .db-gallery-add { width: 100%; height: 100%; min-height: 96px; border: var(--hairline-w) dashed var(--line); border-radius: var(--radius-panel); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; }

@@ -34,6 +34,8 @@ export function birthdayEvents(people: readonly Contact[], from: string, to: str
   const first = Number(from.slice(0, 4));
   const last = Number(to.slice(0, 4));
   const out: CalendarEvent[] = [];
+  // Someone kept in two address books has one birthday.
+  const seen = new Set<string>();
   for (const p of people) for (const kind of ['birthday', 'anniversary'] as const) {
     const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec((kind === 'birthday' ? p.birthday : p.anniversary) ?? '');
     if (!m) continue;
@@ -48,6 +50,9 @@ export function birthdayEvents(people: readonly Contact[], from: string, to: str
       const day = `${y}-${pad(month)}-${pad(d)}`;
       if (day < from || day > to) continue;
       const age = born !== null && y > born ? y - born : null;
+      const once = `${kind} ${day} ${name.toLowerCase()}`;
+      if (seen.has(once)) continue;
+      seen.add(once);
       const what = kind === 'birthday' ? 'birthday' : 'anniversary';
       out.push({
         id: `${kind}:${p.book}/${p.id}:${y}`, calendar: BIRTHDAYS, title: age ? `${name}'s ${what} (${age})` : `${name}'s ${what}`,

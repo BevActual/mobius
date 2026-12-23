@@ -124,7 +124,7 @@ export function ungroup(song: Song, group: string): void {
   if (song.groups.length === 0) delete song.groups;
 }
 
-/** Deletes a group and everything in it: its tracks and the groups in it (18.3: "Deleting a Group Track deletes all of its contents"). Returns the tracks' ids. */
+/** Deletes a group and everything in it: its tracks and the groups in it (18.3: "Deleting a Group track deletes all of its contents"). Returns the tracks' ids. */
 export function deleteGroup(song: Song, group: string): string[] {
   if (!song.groups?.some((g) => g.id === group)) return [];
   const gone = song.tracks.filter((t) => isIn(song, t.id, group)).map((t) => t.id);

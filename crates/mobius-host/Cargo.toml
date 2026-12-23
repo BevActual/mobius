@@ -17,6 +17,8 @@ mobius-workspace = { path = "../mobius-workspace" }
 mobius-audio = { path = "../mobius-audio" }
 # Photo's People: running the built-in face model (the same version mobius-audio uses).
 tract-onnx = "0.23"
+# The same library tract-onnx uses, with its work on several cores allowed (only where asked for: subject.rs).
+tract-linalg = { version = "0.23", features = ["multithread-mm"] }
 mobius-plugin-link = { path = "../mobius-plugin-link" }
 mobius-mcp = { path = "../mobius-mcp" }
 mobius-claude = { path = "../mobius-claude" }
@@ -35,6 +37,8 @@ url = "2"
 keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp", "_merge"] }
 zeroize = "1"
 uuid = "1"
+# Which names belong to one owner (the public suffix list), for the sign-in codes that come by email. MIT or Apache-2.0.
+psl = "2"
 # Code's project search: patterns the person types (already in the build through other crates).
 regex = "1"
 ureq.workspace = true

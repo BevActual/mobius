@@ -69,7 +69,6 @@ export async function askMainWindow(query: string): Promise<LauncherAnswer> {
   });
 }
 
-const never = () => () => undefined;
 export const refused = { ok: false as const, error: 'This is not available in the Tauri preview yet.' };
 export const NO_AGENT: AgentSettings = { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 500, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '', hasFallbackKey: false };
 

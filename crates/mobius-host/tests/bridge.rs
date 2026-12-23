@@ -2776,3 +2776,14 @@ fn a_page_menu_shows_through_the_bridge_and_runs_only_what_was_picked() {
     assert_eq!(*picked.lock().unwrap(), [Some(100), None], "the page moved on: closed unpicked");
     assert!(matches!(b.call("sitePermissions", "answerMenu", &[json!("x")]), Err(_)));
 }
+
+/// Notes written beside the notebooks before `files.write` gave a new page one: in Notes from the next start.
+#[test]
+fn a_note_beside_the_notebooks_is_in_notes_from_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("workspace/notes")).unwrap();
+    std::fs::write(dir.path().join("workspace/notes/Q3 summary.md"), "# Q3 summary\n").unwrap();
+    let (b, _core, _events, _dir) = bridge_in(dir);
+    let listed = call(&b, "notes", "list", json!([]));
+    assert!(listed.to_string().contains("Notes/Q3 summary.md"), "{listed}");
+}

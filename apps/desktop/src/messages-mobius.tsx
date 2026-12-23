@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TurnChanges } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext } from './ReviewBar';
-import { KEPT_EVENT, appsOf, fileKept, keepTurn, keptTurns, reviewable, turnId, undoAt } from './ReviewStrip';
+import { KEPT_EVENT, appsOf, fileKept, keepTurn, keptTurns, reviewable, SUGGESTIONS_FILE, suggestedInTurn, turnId, discardTurn } from './ReviewStrip';
 import { MobiusMark } from './MobiusMark';
 
 /**
@@ -52,10 +52,11 @@ export function MobiusWorking() {
 const isChanges = (value: unknown): value is TurnChanges => typeof value === 'object' && value !== null && 'files' in value;
 
 /**
- * Under Mobius's answer, for the person who asked: what its turn changed, waiting, with Keep and Discard. The same
- * calls as the Mobius panel's strip (keepTurn, undoAt), so keeping it in either place settles both.
+ * Under Mobius's answer, for the person who asked (in Messages and in the Ask box): what its turn changed, waiting, with
+ * Keep and Discard. The same
+ * calls as the Mobius panel's strip (keepTurn, and what was there before put back), so keeping it in either place settles both.
  */
-export function MobiusAnswerReview({ conversation }: { conversation: string }) {
+export function MobiusAnswerReview({ conversation, onDone, onWaiting }: { conversation: string; /** Told once it is kept or discarded. */ onDone?: (() => void) | undefined; /** Told whether anything waits for an answer. */ onWaiting?: ((waiting: boolean) => void) | undefined }) {
   const [turn, setTurn] = useState<string | null>(null);
   const [files, setFiles] = useState<string[] | null>(null);
   const [done, setDone] = useState<'kept' | 'discarded' | null>(null);
@@ -77,20 +78,26 @@ export function MobiusAnswerReview({ conversation }: { conversation: string }) {
     window.addEventListener(KEPT_EVENT, kept);
     return () => window.removeEventListener(KEPT_EVENT, kept);
   }, [load]);
+  const waiting = !done && !!files && files.length > 0;
+  useEffect(() => { onWaiting?.(waiting); return () => onWaiting?.(false); }, [waiting, onWaiting]);
   if (done) return <p className="messages-mobius-review" role="status" data-done={done}>{done === 'kept' ? 'Kept.' : 'Put back as it was.'}</p>;
   if (!files || files.length === 0) return null;
   const apps = appsOf(files);
-  const keep = () => {
+  const keep = async () => {
+    // A suggested event is kept as Calendar's own Keep does it, before the turn is settled: added to the calendar.
+    if (files.some((f) => f.replace(/\\/g, '/') === SUGGESTIONS_FILE)) await Promise.all((await suggestedInTurn(conversation)).map((x) => window.mobius.calendar?.accept(x.id).catch(() => undefined)));
     if (turn) keepTurn(turn, 'all');
     setDone('kept');
+    onDone?.();
   };
   const discard = async (): Promise<string | null> => {
     setProblem(null);
-    const result = await undoAt(conversation, files);
+    const result = await discardTurn(conversation, files);
     if (!result.ok) { setProblem(result.error); void load(); return result.error; }
     // Settled as a kept turn is, so it is not offered again here or in the Mobius panel.
     if (turn) keepTurn(turn, 'all');
     setDone('discarded');
+    onDone?.();
     return null;
   };
   const words = files.length === 1 ? '1 change' : `${files.length} changes`;
@@ -99,7 +106,7 @@ export function MobiusAnswerReview({ conversation }: { conversation: string }) {
       <span className="messages-mobius-review-what" title={files.join('\n')}>{words} in {apps.join(', ')} · not kept yet</span>
       {/* No Try another here: it would ask the Mobius panel's own chat, not this conversation's. */}
       <TryAnotherContext.Provider value={null}>
-      <ReviewActions onKeep={keep} onDiscard={discard} keepLabel={`Keep Mobius’s changes (${apps.join(', ')})`} discardLabel={`Discard Mobius’s changes (${apps.join(', ')})`} keepTitle="Keep what Mobius changed" discardTitle="Put everything Mobius changed for this back as it was" />
+      <ReviewActions {...(files.length > 1 ? { keepText: 'Keep all', discardText: 'Discard all' } : {})} onKeep={() => void keep()} onDiscard={discard} keepLabel={`Keep Mobius’s changes (${apps.join(', ')})`} discardLabel={`Discard Mobius’s changes (${apps.join(', ')})`} keepTitle="Keep what Mobius changed" discardTitle="Put everything Mobius changed for this back as it was" />
       </TryAnotherContext.Provider>
       {problem && <p className="review-problem" role="alert">{problem}</p>}
     </div>

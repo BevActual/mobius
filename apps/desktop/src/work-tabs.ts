@@ -6,7 +6,7 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
-export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean; /** A page's tab: whether the Browser had the page pinned when it was last read (`withPages`). Not kept between openings. */ pagePinned?: boolean; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean; /** A page's tab: whether the Browser had the page pinned when it was last read (`withPages`). Not kept between openings. */ pagePinned?: boolean; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string; /** The work window its document is in now (`work-<n>`): its icon stays here, and a click brings that window forward. */ away?: string }
 /** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
 export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
 /** A thing a project holds, by reference: it is the project's with or without a tab. */
@@ -14,8 +14,8 @@ export interface WorkKept { id: string; app: string; ref: string; label: string 
 export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
 
 export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
-/** More than a bar can show; the oldest tab not showing goes when another is added. */
-export const MAX_WORK_TABS = 24;
+/** Far more than anyone keeps open: only so that what is kept cannot grow without end. The oldest tab not showing goes past it. */
+export const MAX_WORK_TABS = 200;
 
 const activeOf = (s: WorkState) => s.tabs.find((t) => t.id === s.active) ?? null;
 const pinnedCount = (s: WorkState) => s.tabs.filter((t) => t.pinned).length;
@@ -25,7 +25,7 @@ function added(s: WorkState, item: Omit<WorkItem, 'id'>): WorkState {
   // Beside the one showing, but after the pinned ones, which keep the start of the row to themselves.
   const at = Math.max(s.tabs.findIndex((t) => t.id === s.active), pinnedCount(s) - 1);
   let tabs = [...s.tabs.slice(0, at + 1), { ...item, id }, ...s.tabs.slice(at + 1)];
-  if (tabs.length > MAX_WORK_TABS) { const drop = tabs.findIndex((t) => t.id !== id && !t.pinned); tabs = tabs.filter((_, i) => i !== drop); }
+  if (tabs.length > MAX_WORK_TABS) { const drop = tabs.findIndex((t) => t.id !== id && !t.pinned && !t.away); tabs = tabs.filter((_, i) => i !== drop); }
   return { tabs, active: id, made: s.made + 1 };
 }
 
@@ -46,6 +46,7 @@ const named = (s: WorkState, tab: WorkItem, label: string, ref = tab.ref): WorkS
 /** One thing was opened as itself: its tab comes to the front, made beside the one showing when it has none. */
 export function opened(s: WorkState, item: { app: string; ref: string; label: string }): WorkState {
   const has = tabOf(s, item.app, item.ref);
+  if (has?.away) return s;
   if (has) { const next = named(s, has, item.label); return next.active === has.id ? next : { ...next, active: has.id }; }
   return added(s, item);
 }
@@ -68,6 +69,7 @@ export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
  */
 export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }): WorkState {
   const own = tabOf(s, app, ref ?? '');
+  if (own?.away) return s;
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
   const now = activeOf(s);
   // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
@@ -100,6 +102,13 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   const made = added(s, { app, ref: ref ?? '', label });
   return ref && thing(ref) ? passed(made, made.active!, true) : made;
 }
+/** The apps that open one document at a time and say which: with none open, their tab stands for nothing. */
+const DOCUMENT_APPS: ReadonlySet<string> = new Set(['docs', 'notes', 'slides', 'sheets', 'design', 'board', 'code', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf']);
+/** Such an app looked at and left with nothing open in it is not open work: its tab goes, unless it is pinned or in a space. */
+export function withoutLookedAt(s: WorkState): WorkState {
+  const tabs = s.tabs.filter((t) => t.id === s.active || t.ref !== '' || !DOCUMENT_APPS.has(t.app) || !!t.pinned || t.group !== undefined || !!t.away);
+  return tabs.length === s.tabs.length ? s : { ...s, tabs };
+}
 /** Marks a tab as the app's own choice (`passing`), or as the person's. */
 function passed(s: WorkState, id: string, on: boolean): WorkState {
   const tab = s.tabs.find((t) => t.id === id);
@@ -116,9 +125,29 @@ export function closed(s: WorkState, id: string): { state: WorkState; next: Work
   if (at < 0) return { state: s, next: activeOf(s) };
   const tabs = s.tabs.filter((t) => t.id !== id);
   if (s.active !== id) return { state: { ...s, tabs }, next: activeOf(s) };
-  const next = tabs[at] ?? tabs[at - 1] ?? null;
+  // A document in a window of its own is not shown here.
+  const next = tabs.slice(at).find((t) => !t.away) ?? tabs.slice(0, at).findLast((t) => !t.away) ?? null;
   return { state: { ...s, tabs, active: next?.id ?? null }, next };
 }
+
+/** A tab whose document went into a window of its own (`to`): it stays, and the next one shows as if it had closed. */
+export function sentAway(s: WorkState, id: string, to: string): { state: WorkState; next: WorkItem | null } {
+  const { state, next } = closed(s, id);
+  const tabs = s.tabs.map((t) => { if (t.id !== id) return t; const { passing: _was, ...plain } = t; return { ...plain, away: to }; });
+  return { state: { ...state, tabs }, next };
+}
+/** The document's tab is this window's again: its own window (`from`) has closed. */
+export function backHome(s: WorkState, from: string): WorkState {
+  if (!s.tabs.some((t) => t.away === from)) return s;
+  return { ...s, tabs: s.tabs.map((t) => { if (t.away !== from) return t; const { away: _was, ...plain } = t; return plain; }) };
+}
+/** What the window `from` shows now: its document renamed, moved, or another one in its place. */
+export function awayShows(s: WorkState, from: string, ref: string, label: string): WorkState {
+  const tab = s.tabs.find((t) => t.away === from);
+  return tab ? named(s, tab, label, ref || tab.ref) : s;
+}
+/** The tab of this thing, when it is in a window of its own. */
+export const awayTab = (s: WorkState, app: string, ref: string): WorkItem | null => { const t = tabOf(s, app, ref); return t?.away ? t : null; };
 
 /** A tab dragged to another place in the row: `to` is where it sits afterwards (0 is first). */
 export function moved(s: WorkState, id: string, to: number): WorkState {
@@ -138,9 +167,9 @@ export function moved(s: WorkState, id: string, to: number): WorkState {
 export function closedBut(s: WorkState, id: string, after = false): WorkState {
   const at = s.tabs.findIndex((t) => t.id === id);
   if (at < 0) return s;
-  const tabs = s.tabs.filter((t, i) => i === at || t.pinned || (after && i < at));
+  const tabs = s.tabs.filter((t, i) => i === at || t.pinned || t.away || (after && i < at));
   if (tabs.length === s.tabs.length) return s;
-  return { ...s, tabs, active: tabs.some((t) => t.id === s.active) ? s.active : id };
+  return { ...s, tabs, active: tabs.some((t) => t.id === s.active) ? s.active : s.tabs[at]!.away ? null : id };
 }
 
 /** A tab pinned (it joins the pinned at the start of the row) or let go (it is the first after them). */
@@ -242,6 +271,9 @@ export interface WorkPage { id: string; label: string; url: string; /** False wh
 /** What a page's tab was like, by the page's address: Mobius's Browser gives its pages new ids each time it starts, so this is how a page that comes back is known again. */
 export type PagesKept = ReadonlyMap<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>;
 const urlOf = (tab: Pick<WorkItem, 'ref'>): string => { try { const u = (JSON.parse(tab.ref) as { url?: unknown }).url; return typeof u === 'string' ? u : ''; } catch { return ''; } };
+/** The Browser's pages without the empty one it begins with, when that is all it holds. */
+export const withoutUnused = <T extends { url: string; pinned?: boolean }>(pages: readonly T[]): readonly T[] =>
+  (pages.length === 1 && !pages[0]!.pinned && (!pages[0]!.url || pages[0]!.url === 'about:blank') ? [] : pages);
 /** The page tabs as they were kept (`restored`), by address, for `withPages` when the pages come back. */
 export function pagesKept(s: WorkState): PagesKept {
   const kept = new Map<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>();

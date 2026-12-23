@@ -2,6 +2,8 @@
 import type { ReactNode } from 'react';
 import { MAX_CONTEXT_ITEM_CHARS, botOfConversation, MAIN_BOT_ID } from '@mobius/shared';
 import { type AppId, recentItems, askAbout } from '../apps';
+import { DeskStart } from '../DeskStart';
+import { pinnedApps } from '../Launcher';
 import { noteContext, sheetItem } from '../surface';
 import { ChatPanel } from '../ChatPanel';
 import { ActivityPage } from '../ActivityApp';
@@ -57,15 +59,16 @@ export function paneContentOf(w: WithRequests) {
     terminal, terminalFocus, askAboutTerminal, fixTerminal, databases, wikiPlace, wikiIncoming, wiki, askWiki,
     setWikiPlace, research, askingResearch, setAskingResearch, onResearch, views, viewApps, viewMarks, openViewTarget,
     cad, settings, coreStatus, shows, openRight, setFocusToken, setDraft, scenes, homes, openTarget, nbooks, pw, media,
-    decks, contacts, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code, surface,
-    codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow, eventToken,
-    showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots, setAgentView, setSideMode,
-    inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity, taskProgress, launch,
-    movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView, learnedMemory,
-    openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards, debugTest,
-    inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings, closeSettings,
-    preferences, reloadSettings, inBrowser, inSheets, inPhoto, inVideo, inCode,
+    decks, contacts, setMeetWith, mail, pdfs, setChatOpen, faces, formsList, books, motion, publish, boards, code,
+    surface, codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow,
+    eventToken, meetWith, showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots,
+    setAgentView, setSideMode, inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity,
+    taskProgress, launch, movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView,
+    learnedMemory, openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards,
+    debugTest, inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings,
+    closeSettings, preferences, reloadSettings, openHub, appearance, inBrowser, inSheets, inPhoto, inVideo, inCode,
   } = w;
+  const needsAi = settings !== null && !settings.configured && (!settings.baseUrl || settings.setupFailed === true);
   /** What one pane draws for an app. Each app is on screen at most once, so its state is never split in two. */
   const paneContent = (id: AppId): ReactNode => {
     switch (id) {
@@ -179,7 +182,7 @@ export function paneContentOf(w: WithRequests) {
           void conversation.send(prompt, [noteContext({ path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' })]);
         }} />;
       case 'contacts':
-        return <ContactsView c={contacts} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
+        return <ContactsView c={contacts} onMeet={(who) => { openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
       case 'pdf':
         return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -235,13 +238,13 @@ export function paneContentOf(w: WithRequests) {
       case 'code':
         return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
-        return <MailPage mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
+        return <MailPage onOpen={openTarget} mail={mail} onDraftReply={onDraftReply} today={restOfToday(calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), new Date())} onEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id })} />;
       case 'messages':
         return <MessagesPage messages={chat} listPanels={listFor('messages')} onAddAccount={() => openSettingsAt('messages')} />;
       case 'sheets':
         return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
-        return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
+        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} meetWith={meetWith} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
         // Agents app (marked): while the sidebar is on Agents, the main area is the chosen agent's page.
         if (inAgents) {
@@ -350,8 +353,11 @@ export function paneContentOf(w: WithRequests) {
                   onDone: (run) => handoffs.drop(run.conversation),
                   review: codeReview,
                 }}
-                // First run: once a model answers, mail and calendar are what make its answers about the person's own day.
-                {...(settings?.configured && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
+                // First run: their apps, and the choice of an AI, until one answers. Mail and calendar are worth connecting
+                // either way: they make Home the person's own day.
+                {...(needsAi ? { start: <DeskStart apps={pinnedApps(appearance.value.sidebarApps)} onOpenApp={openApp} onAllApps={openHub}
+                  ai={{ settings, failed: settings.setupFailed === true && settings.baseUrl !== '', onSave: saveSettings, onSetup: () => setSetup('open') }} /> } : {})}
+                {...((settings?.configured || needsAi) && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
               />
             )}
             state={conversation.state}
@@ -404,5 +410,3 @@ export function paneContentOf(w: WithRequests) {
   };
 }
 
-/** What the main window has once this part has run: everything before it, and its own. */
-export type WithPaneContent = WithRequests & ReturnType<typeof paneContentOf>;

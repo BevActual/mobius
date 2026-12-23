@@ -74,7 +74,7 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Paint');
   await shell().keyboard.press('Enter');
 }
 
@@ -95,6 +95,9 @@ test('the list of pictures stays at the left with a picture open, so another is 
 
 test('a new picture is painted on in layers, kept as OpenRaster, undone and exported to Photo', async () => {
   await start();
+  // With no picture open there are no layers, so no Layers panel lies over the empty page.
+  await expect(shell().getByRole('heading', { name: 'No pictures yet' })).toBeVisible();
+  await expect(shell().getByRole('listbox', { name: 'Layers' })).toHaveCount(0);
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Boats');
@@ -162,7 +165,7 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   // Export: the picture flattened, kept in Photo's Paint album.
   await layers.getByRole('button', { name: 'Show Layer 1' }).click();
   await runTool(shell(), 'Export as PNG to Photo');
-  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
 
@@ -258,7 +261,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().keyboard.press('Escape');
   await expect(bar).toBeHidden();
 
-  // A quarter turn from the Canvas menu: the tall block lies down.
+  // A quarter turn from the Paint menu: the tall block lies down.
   expect(await at(-80, 0)).toBe('white');
   await runTool(shell(), 'Rotate 90° clockwise');
   await expect.poll(() => at(-80, 0)).toBe('red');
@@ -1077,7 +1080,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
 
   // Export: one animated PNG of both frames in Photo's Paint album.
   await runTool(shell(), 'Export animation to Photo');
-  const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Bounce.png');
+  const exported = path.join(userData, 'workspace', 'photos', 'Paint', 'Bounce.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const bytes = fs.readFileSync(exported);
   const actl = bytes.indexOf('acTL', 0, 'latin1');
@@ -1307,7 +1310,7 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   // Hiding the group hides the fill; folding it hides its rows.
   await shell().getByRole('button', { name: 'Hide group Group 1' }).click();
   await expect.poll(() => white(0, 0)).toBe(true);
-  await shell().getByRole('button', { name: 'Fold Group 1' }).click();
+  await shell().getByRole('button', { name: 'Fold group 1' }).click();
   await expect(row('Layer 2')).toHaveCount(0);
   await expect.poll(() => entryText(file, 'stack.xml'), { timeout: 10_000 }).toContain('visibility="hidden" isolation="auto" mobius:closed="true"');
   // Undo unfolds and shows it again.

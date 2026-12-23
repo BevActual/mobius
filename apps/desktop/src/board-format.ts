@@ -1,5 +1,5 @@
 /**
- * A Canvas board is JSON, so other tools and the agent can read and change it:
+ * A board is JSON, so other tools and the agent can read and change it:
  *
  *     { "version": 1,
  *       "items": [

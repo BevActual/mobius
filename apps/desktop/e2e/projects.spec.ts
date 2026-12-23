@@ -42,7 +42,7 @@ async function twoRows(): Promise<void> {
 async function tabsLeft(): Promise<void> {
   await twoRows();
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
-  const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Tabs on the Left', exact: true });
+  const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Tabs on the left', exact: true });
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Home', exact: true }).click();
@@ -59,11 +59,11 @@ async function newSpace(name: string): Promise<void> {
   const switcher = work().getByRole('button', { name: /^Space: / });
   if (await switcher.count()) {
     await switcher.click();
-    await shell().getByRole('menu', { name: 'Spaces' }).getByText('New Space…').click();
+    await shell().getByRole('menu', { name: 'Spaces' }).getByText('New space…').click();
   } else {
     // The new look has no switcher before the first space: an open app's own menu makes it.
     await work().getByRole('tab').last().click({ button: 'right' });
-    await shell().getByRole('menuitem', { name: 'New Space…' }).click();
+    await shell().getByRole('menuitem', { name: 'New space…' }).click();
   }
   const dialog = shell().getByRole('dialog', { name: 'New space' });
   await dialog.getByRole('textbox', { name: 'Space name' }).fill(name);
@@ -83,7 +83,7 @@ async function more(name: string, entry: string): Promise<void> {
   await shell().getByRole('menu', { name: `More for ${name}` }).getByText(entry).click();
 }
 async function settings(name: string): Promise<Locator> {
-  await more(name, 'Space Settings…');
+  await more(name, 'Space settings…');
   return shell().getByRole('dialog', { name: 'Space settings' });
 }
 async function setRule(name: string, app: string, level: string): Promise<void> {
@@ -197,10 +197,13 @@ test('what Mobius learns in a space’s thread waits dashed on its memory, Keep 
   const memory = overview('Kestrel').getByRole('region', { name: 'Space memory' });
   const mondays = memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' });
   await expect(mondays).toHaveAttribute('data-proposed');
+  // Edit first: the line is kept as you leave it.
+  await mondays.getByRole('button', { name: 'Edit' }).click();
+  await memory.getByRole('textbox', { name: 'Edit the line' }).fill('Builds start on Mondays at 9');
   await mondays.getByRole('button', { name: 'Keep' }).click();
   await expect(memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' })).toHaveCount(0);
   await expect(memory.getByRole('list', { name: 'What this space knows' })).toContainText('Builds start on Mondays');
-  await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('- Builds start on Mondays');
+  await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('- Builds start on Mondays at 9');
   await memory.getByRole('listitem', { name: 'The venue is in Lisbon, proposed by Mobius' }).getByRole('button', { name: 'Discard' }).click();
   await expect(memory.getByRole('listitem', { name: /Lisbon/ })).toHaveCount(0);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).not.toContain('Lisbon');

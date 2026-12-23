@@ -294,7 +294,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('play-song', 'Play or stop', d.studio.play),
       ] };
     case 'canvas':
-      return { id: 'app', label: 'Canvas', items: [
+      return { id: 'app', label: 'Paint', items: [
         item('new-picture', 'New picture…', d.paint.newPicture, { keys: 'mod+n' }),
         item('export-picture', 'Export to Photo', d.paint.exportPng),
       ] };
@@ -327,7 +327,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('new-folder', 'New folder', d.research.newFolder),
       ] };
     case 'board':
-      return { id: 'app', label: 'Board', items: [
+      return { id: 'app', label: 'Whiteboard', items: [
         item('new-board', 'New board', d.canvas.newBoard),
         item('new-folder', 'New folder', d.canvas.newFolder),
         separator,

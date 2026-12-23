@@ -17,7 +17,7 @@ import { useCheckIns, checkInTitle } from '../checkins';
 import { type Assignment, setAssignAgents, ASSIGN_EVENT } from '../assign';
 import { START_BRANCH_EVENT } from '../code-branch';
 import { type Picked, pickedNow, plainAnswer, inlineAnswer } from '../AskHere';
-import { useItemChats, itemChatFor } from '../itemChats';
+import { freeChat, useItemChats, itemChatFor } from '../itemChats';
 import { pressIs } from '../ui/PanelLayout';
 import { stopReading } from '../useSpeech';
 import { OPEN_SPEAKING_SETTINGS } from '../ui';
@@ -25,14 +25,16 @@ import { appOfTurn } from '../activity';
 import { usePauseOnTyping } from '../pauseOnTyping';
 import type { SearchHit } from '../settings/manifest';
 import { setupOpens } from '../setup-steps';
+import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
+import { NOT_DISCARDED } from '../discard-file';
 
 export function useAsking(w: WithSidePanels) {
   const {
     toast, setToast, surface, app, other, settingsOpen, conversation, turnMarks, marksReading, handoffs, botIds, bots,
     preferences, openApp, activity, shows, setChatOpen, active, favourites, appearance, closeSettings, notes, tasks,
     showPage, inBrowser, inNotes, inTasks, inCanvas, inPublish, inMotion, inModel, inScene, inRooms, inNotebook,
-    inMoney, inForms, inCards, inType, inDesign, inSlides, inPhoto, inFiles, settings, browser, learnFrom, chatOpen,
+    inMoney, inForms, inCards, inType, inDesign, inSlides, inSheets, inStudio, inVideo, inPaint, inPhoto, inFiles, settings, learnFrom, chatOpen,
     setLearnOpen, settingsSection, setSettingsSection, setSettingsOpen, calendar, mail, openTarget, databases,
     terminal,
   } = w;
@@ -40,11 +42,26 @@ export function useAsking(w: WithSidePanels) {
   const [settingsChanged, setSettingsChanged] = useState<readonly SettingByMobius[] | null>(null);
   useEffect(() => window.mobius.settingsByMobius?.onChanged((changes) => { if (changes.length > 0) setSettingsChanged(changes); }), []);
   useEffect(() => { if (!settingsChanged) return undefined; const t = window.setTimeout(() => setSettingsChanged(null), 12_000); return () => window.clearTimeout(t); }, [settingsChanged]);
-  useEffect(() => { if (!toast) return undefined; const t = window.setTimeout(() => setToast(null), 2600); return () => window.clearTimeout(t); }, [toast]);
+  // A few words go quickly; a sentence stays long enough to be read.
+  useEffect(() => { if (!toast) return undefined; const t = window.setTimeout(() => setToast(null), Math.max(2600, toast.length * 70)); return () => window.clearTimeout(t); }, [toast]);
+  useEffect(() => {
+    const say = (e: Event) => setToast((e as CustomEvent<string>).detail);
+    window.addEventListener(NOT_DISCARDED, say);
+    return () => window.removeEventListener(NOT_DISCARDED, say);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.
   useItemChats(hereOf(surface), app !== 'agent' && other !== 'agent' && !settingsOpen, { id: conversation.state.conversation, empty: conversation.state.items.length === 0, count: conversation.state.items.length, busy: conversation.state.busy, waiting: turnMarks.files.length > 0, sending: conversation.isSending }, marksReading, conversation.select);
+  // A chat begun from Home with nothing open beside it is about no item, though it may have been made for the last one:
+  // it was empty here, and its first message has just gone. One begun in a page and only looked at from Home keeps it.
+  const said = conversation.state;
+  const atHome = app === 'agent' && !other;
+  const emptyAtHome = useRef<string | null>(null);
+  useEffect(() => {
+    if (atHome && said.busy && !said.adopted && said.items.length > 0 && emptyAtHome.current === said.conversation) freeChat(said.conversation);
+    emptyAtHome.current = atHome && said.items.length === 0 ? said.conversation : null;
+  }, [atHome, said.busy, said.adopted, said.items.length, said.conversation]);
   // Ask from anywhere: Ctrl+Shift+J with something chosen in the open app asks about it there, in a card by it.
   const [askHere, setAskHere] = useState<{ picked: Picked; back: Element | null; range: Range | null; chat: string } | null>(null);
   // The card asks in the item's own chat (so opening the item later shows it), unless that chat is busy right now.
@@ -126,7 +143,7 @@ export function useAsking(w: WithSidePanels) {
     void conversation.assign(a.ask, a.context ?? [], a.app, a.bot ? { bot: a.bot.id } : {}).then((result) => {
       if ('error' in result) { setToast(`${who} could not take it: ${result.error}`); return; }
       handoffs.start(result.id, a.title, undefined, undefined, key);
-      setToast(`Assigned to ${who}. It will be on Home when done.`);
+      if (!a.quiet) setToast(`Assigned to ${who}. It will be on Home when done.`);
     });
   };
   // An agent that started on its own (mail came from someone it looks out for): its run lands in the Inbox like any
@@ -135,7 +152,7 @@ export function useAsking(w: WithSidePanels) {
   useEffect(() => setAssignAgents(bots.bots), [bots.bots]);
   useEffect(() => window.mobius.bots.onStarted?.((run) => handoffs.start(run.conversation, run.title)) ?? (() => undefined), [handoffs.start]);
   // The morning brief: once each morning, asked in its own chat in Ask mode, so it only reads; it lands in the Inbox.
-  useMorningBrief(preferences.value.morningBrief, preferences.loaded, async (text) => {
+  useMorningBrief(preferences.value.morningBrief, preferences.loaded && !WORK_WINDOW, async (text) => {
     const result = await conversation.assign(text, [], 'home', { ask: true, tools: BRIEF_TOOLS });
     if ('error' in result) return false;
     handoffs.start(result.id, BRIEF_TITLE, 'brief');
@@ -200,10 +217,10 @@ export function useAsking(w: WithSidePanels) {
       void navigator.clipboard?.readText().then((text) => document.execCommand('insertText', false, text)).catch(() => document.execCommand('paste'));
       return;
     }
-    // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
+    // Apps that keep a history of their own: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || inDesign || inSlides || inSheets || inStudio || inVideo || inPaint || inPhoto || ((inTasks || inFiles) && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Setup (docs/getting-started/first-run.md): by itself for someone new, or from the Mobius menu and the launcher. `away` while an
@@ -219,9 +236,6 @@ export function useAsking(w: WithSidePanels) {
     void preferences.set({ setupDone: true });
     // A new person starts at Home, not on the Browser's empty page. Setup run again leaves them where they were.
     openApp('agent');
-    // The empty page the Browser opened with goes: nothing was opened in it.
-    const only = browser.tabs.length === 1 ? browser.tabs[0]! : null;
-    if (only && (!only.url || only.url === 'about:blank')) window.mobius.browser.close(only.id);
   };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
   const openLearn = () => {

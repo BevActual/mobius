@@ -22,7 +22,7 @@ import { bucketMask } from './paint-bucket';
 import { groupSpan } from './paint-groups';
 import { HOLD_MS, HOLD_SLOP, dragShape, quickShape, shapePath, type QuickShape } from './paint-quickshape';
 import { SYMMETRIES, SYMMETRY_WORDS, symmetric, symmetryGuides, type Symmetry } from './paint-symmetry';
-import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective, type PerspectiveKind } from './paint-perspective';
+import { PERSPECTIVES, PERSPECTIVE_OFF, PERSPECTIVE_WORDS, PICK_AFTER, guidesOf, nearestGuide, onGuide, perspectiveGuides, pointsIn, readPerspective, withKind, type Guide, type Perspective } from './paint-perspective';
 import { SHADOW, STROKE_SIZE, type LayerStyle } from './paint-style';
 import { applyFilter, FILTERS, within, type FilterKind } from './paint-filter';
 import { fillName, fillRegion } from './paint-fill';
@@ -303,14 +303,14 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
   );
 }
 
-/** The open picture, with the Pictures and Layers panels. */
+/** The open picture, with the Pictures and Layers panels. With none open there are no layers, so no Layers panel. */
 export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPanels: readonly PanelSpec[] }) {
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
-  // A picture open is Canvas's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
+  // A picture open is Paint's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
   // In the new look the list stays: the left panel is there anyway, with the open work.
   const one = useOneBar();
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), layersPanel]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), ...(paint.open ? [layersPanel] : [])]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -355,8 +355,8 @@ function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the lis
     return () => { stopRedo(); };
   }, [paint]);
   return (
-    <section className="paint-page" aria-label="Canvas">
-      {!paint.open && <AppMenu label="Canvas" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
+    <section className="paint-page" aria-label="Paint">
+      {!paint.open && <AppMenu label="Paint" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
       {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
@@ -373,7 +373,7 @@ function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the lis
 const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void, onExport?: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
   { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen },
-  // Opened from Photo (Edit in Canvas): kept beside that photo, over what was saved there before.
+  // Opened from Photo (Edit in Paint): kept beside that photo, over what was saved there before.
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   ...(onExport ? [{ label: 'Export…', disabled: !paint.open, separated: true, run: onExport }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: !onExport, run: () => void paint.exportPicture('png') },
@@ -1637,7 +1637,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         {barText('Pixel grid', 'Show the pixel grid when zoomed in', () => setGrid(!grid), false, grid)}
         {barText('Animation', 'Animation frames', () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); }, false, !!anim)}
       </ToolbarControls>
-      <AppMenu label="Canvas" entries={[
+      <AppMenu label="Paint" entries={[
         ...fileEntries(paint, onNew, onOpen, () => setExporting(true)),
         { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
         { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },

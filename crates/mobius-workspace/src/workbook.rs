@@ -1,0 +1,343 @@
+//! A workbook kept worked out, so a change works out only the cells it reaches: one number typed in a sheet of
+//! thousands of formulas costs those that look at it, not all of them. [`crate::formula`] does the working out; this
+//! knows which formulas look at which cells.
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use crate::formula::{At, Book, Calc, Formula, Names, Slot};
+
+type Block = ((usize, usize), (usize, usize));
+
+/// Ranges are filed by the rows they cover, this many to a drawer, so only a few are looked at for each cell.
+const DRAWER: usize = 64;
+
+struct Sheet {
+    name: String,
+    rows: Vec<Vec<String>>,
+    /// The ranges formulas use on this sheet, and who uses each.
+    ranges: HashMap<Block, HashSet<At>>,
+    drawers: Vec<HashSet<Block>>,
+}
+
+pub struct Workbook {
+    sheets: Vec<Sheet>,
+    names: Names,
+    done: Vec<Vec<Vec<Slot>>>,
+    read: HashMap<At, Arc<Formula>>,
+    /// Who looks at one cell by itself.
+    users: HashMap<At, HashSet<At>>,
+    /// Formulas with TODAY or NOW.
+    clocks: HashSet<At>,
+}
+
+/// What a change came to on its own sheet.
+#[derive(Debug, PartialEq)]
+pub struct Reached {
+    /// The sheet's size after it: how many rows, and the longest one.
+    pub rows: usize,
+    pub cols: usize,
+    /// Each cell worked out again, with its value as shown.
+    pub values: Vec<(usize, usize, String)>,
+}
+
+impl Workbook {
+    pub fn new(sheets: Vec<(String, Vec<Vec<String>>)>, names: Names) -> Workbook {
+        let sheets: Vec<Sheet> = sheets.into_iter().map(|(name, rows)| Sheet { name, rows, ranges: HashMap::new(), drawers: Vec::new() }).collect();
+        let mut book = Workbook { sheets, names, done: Vec::new(), read: HashMap::new(), users: HashMap::new(), clocks: HashSet::new() };
+        let all: Vec<At> = book.sheets.iter().enumerate().flat_map(|(s, sheet)| sheet.rows.iter().enumerate().flat_map(move |(r, row)| (0..row.len()).map(move |c| (s, r, c)))).collect();
+        book.work_out(&all);
+        for at in all {
+            book.file(at);
+        }
+        book
+    }
+
+    fn index(&self, sheet: &str) -> Option<usize> {
+        self.sheets.iter().position(|s| s.name == sheet)
+    }
+    pub fn sheets(&self) -> impl Iterator<Item = &str> {
+        self.sheets.iter().map(|s| s.name.as_str())
+    }
+    /// A sheet's cells as typed.
+    pub fn typed(&self, sheet: &str) -> Option<&[Vec<String>]> {
+        self.index(sheet).map(|s| self.sheets[s].rows.as_slice())
+    }
+    /// Every sheet as typed, for a sum worked out beside the workbook (Goal Seek).
+    pub fn book(&self) -> Book<'_> {
+        self.sheets.iter().map(|s| (s.name.as_str(), s.rows.as_slice())).collect()
+    }
+    pub fn names(&self) -> &Names {
+        &self.names
+    }
+    /// How many cells it holds, to keep an eye on what is kept.
+    pub fn size(&self) -> usize {
+        self.sheets.iter().flat_map(|s| &s.rows).map(Vec::len).sum()
+    }
+
+    fn width(&self, s: usize) -> usize {
+        self.sheets[s].rows.iter().map(Vec::len).max().unwrap_or(0)
+    }
+    fn shown_at(&self, (s, r, c): At) -> String {
+        match self.done[s].get(r).and_then(|row| row.get(c)) {
+            Some(Slot::Done(v)) => v.show(),
+            _ => String::new(),
+        }
+    }
+    /// Every cell of a sheet as shown, each row as long as the longest.
+    pub fn shown(&self, sheet: &str) -> Vec<Vec<String>> {
+        let Some(s) = self.index(sheet) else { return Vec::new() };
+        let width = self.width(s);
+        (0..self.sheets[s].rows.len()).map(|r| (0..width).map(|c| self.shown_at((s, r, c))).collect()).collect()
+    }
+
+    /// Works out what the clock has moved since: TODAY, NOW and what looks at them.
+    pub fn catch_up(&mut self) {
+        if !self.clocks.is_empty() {
+            let reached = self.reached(self.clocks.iter().copied().collect(), &[]);
+            self.again(&reached);
+        }
+    }
+
+    /// Changes cells of a sheet, each `(row, column, text)`, and works out what they reach.
+    pub fn set(&mut self, sheet: &str, changes: &[(usize, usize, String)]) -> Option<Reached> {
+        let s = self.index(sheet)?;
+        let mut changed: Vec<At> = Vec::new();
+        let had = self.sheets[s].rows.len();
+        for (r, c, text) in changes {
+            let at = (s, *r, *c);
+            self.forget(at);
+            let rows = &mut self.sheets[s].rows;
+            if rows.len() <= *r {
+                rows.resize(r + 1, Vec::new());
+            }
+            if rows[*r].len() <= *c {
+                rows[*r].resize(c + 1, String::new());
+            }
+            rows[*r][*c].clone_from(text);
+            changed.push(at);
+        }
+        crate::sheets::trim(&mut self.sheets[s].rows);
+        for (r, _, _) in changes {
+            let width = self.sheets[s].rows.get(*r).map_or(0, Vec::len);
+            if let Some(row) = self.done[s].get_mut(*r) {
+                row.truncate(width);
+            }
+        }
+        let now = self.sheets[s].rows.len();
+        self.done[s].resize(now, Vec::new());
+        // A range that goes on past the last row holds only the rows there are, so those change with the sheet's length.
+        let longer: Vec<Block> = if had == now { Vec::new() } else { self.sheets[s].ranges.keys().filter(|(_, to)| to.0 >= had.min(now)).copied().collect() };
+        let mut seeds = changed.clone();
+        seeds.extend(self.clocks.iter().copied());
+        seeds.extend(longer.iter().flat_map(|b| self.sheets[s].ranges[b].iter().copied()));
+        let reached = self.reached(seeds, &changed);
+        self.again(&reached);
+        for at in &changed {
+            self.file(*at);
+        }
+        let cols = self.width(s);
+        let values = reached.into_iter().filter(|(on, r, c)| *on == s && *r < now && *c < cols).map(|(on, r, c)| (r, c, self.shown_at((on, r, c)))).collect();
+        Some(Reached { rows: now, cols, values })
+    }
+
+    /// The cells to work out again when `seeds` change: they and every formula that looks at them, near or far.
+    /// `changed` are the ones whose text changed, so what they looked at before is no longer known.
+    fn reached(&self, seeds: Vec<At>, changed: &[At]) -> Vec<At> {
+        let mut found: HashSet<At> = seeds.iter().copied().chain(changed.iter().copied()).collect();
+        let mut next: Vec<At> = found.iter().copied().collect();
+        let mut met: HashSet<(usize, Block)> = HashSet::new();
+        while let Some(at) = next.pop() {
+            let (s, r, c) = at;
+            let sheet = &self.sheets[s];
+            let ranges = sheet.drawers.get(r / DRAWER).into_iter().flatten().filter(|(from, to)| (from.0..=to.0).contains(&r) && (from.1..=to.1).contains(&c));
+            let through = ranges.filter(|b| met.insert((s, **b))).filter_map(|b| sheet.ranges.get(b));
+            for user in self.users.get(&at).into_iter().chain(through).flatten() {
+                if found.insert(*user) {
+                    next.push(*user);
+                }
+            }
+        }
+        // In the order a whole sheet is worked out, so the cells of a loop come to the same either way.
+        let mut found: Vec<At> = found.into_iter().collect();
+        found.sort_unstable();
+        found
+    }
+
+    fn again(&mut self, cells: &[At]) {
+        for (s, r, c) in cells {
+            if let Some(slot) = self.done[*s].get_mut(*r).and_then(|row| row.get_mut(*c)) {
+                *slot = Slot::Not;
+            }
+        }
+        self.work_out(cells);
+    }
+
+    fn work_out(&mut self, cells: &[At]) {
+        let sheets = self.sheets.iter().map(|s| (s.name.as_str(), s.rows.as_slice())).collect();
+        let mut calc = Calc::kept(sheets, Some(&self.names), std::mem::take(&mut self.done), std::mem::take(&mut self.read));
+        for at in cells {
+            calc.work_out(*at);
+        }
+        self.done = calc.done;
+        self.read = calc.read;
+    }
+
+    /// Notes what the formula in a cell looks at, if it holds one.
+    fn file(&mut self, at: At) {
+        let Some(f) = self.read.get(&at) else { return };
+        if f.clock {
+            self.clocks.insert(at);
+        }
+        for (s, from, to) in &f.refs {
+            if from == to {
+                self.users.entry((*s, from.0, from.1)).or_default().insert(at);
+                continue;
+            }
+            let sheet = &mut self.sheets[*s];
+            let block = (*from, *to);
+            let last = to.0.min(crate::sheets::MAX_ROWS) / DRAWER;
+            if sheet.drawers.len() <= last {
+                sheet.drawers.resize(last + 1, HashSet::new());
+            }
+            for drawer in sheet.drawers.iter_mut().take(last + 1).skip(from.0 / DRAWER) {
+                drawer.insert(block);
+            }
+            sheet.ranges.entry(block).or_default().insert(at);
+        }
+    }
+
+    fn forget(&mut self, at: At) {
+        let Some(f) = self.read.remove(&at) else { return };
+        self.clocks.remove(&at);
+        for (s, from, to) in &f.refs {
+            if from == to {
+                if let Some(users) = self.users.get_mut(&(*s, from.0, from.1)) {
+                    users.remove(&at);
+                }
+                continue;
+            }
+            let sheet = &mut self.sheets[*s];
+            let block = (*from, *to);
+            if let Some(users) = sheet.ranges.get_mut(&block) {
+                users.remove(&at);
+                if users.is_empty() {
+                    sheet.ranges.remove(&block);
+                    for drawer in &mut sheet.drawers {
+                        drawer.remove(&block);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formula::compute_named;
+
+    /// Numbers that look random and are the same each time.
+    struct Dice(u64);
+    impl Dice {
+        fn roll(&mut self, n: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 % n as u64) as usize
+        }
+    }
+
+    fn some_text(d: &mut Dice) -> String {
+        let cell = |d: &mut Dice| crate::formula::cell_name(d.roll(14), d.roll(6));
+        let range = |d: &mut Dice| format!("{}:{}", cell(d), cell(d));
+        match d.roll(28).saturating_sub(12) {
+            0 | 1 => String::new(),
+            2..=5 => d.roll(50).to_string(),
+            6 => "word".into(),
+            7 => format!("={}+{}", cell(d), cell(d)),
+            8 => format!("=SUM({})", range(d)),
+            9 => format!("=IF({}>20,{},{})", cell(d), cell(d), cell(d)),
+            10 => format!("=other!{}*2", cell(d)),
+            11 => format!("=COUNTBLANK({})", range(d)),
+            12 => format!("=SUMPRODUCT(A1:A9,Other!B{}:B{})", d.roll(5) + 1, d.roll(20) + 1),
+            13 => format!("=IFERROR(VLOOKUP({},{},2,FALSE),Rate)", cell(d), range(d)),
+            14 => format!("=SUM(Costs)+COUNTA({})", range(d)),
+            _ => format!("=INDEX({},{},1)", range(d), d.roll(4) + 1),
+        }
+    }
+
+    /// Whether any formula looks at itself, however far round.
+    fn loops(book: &Workbook) -> bool {
+        let mut left: HashMap<At, HashSet<At>> = book
+            .read
+            .iter()
+            .map(|(at, f)| (*at, book.read.keys().filter(|(s, r, c)| f.refs.iter().any(|(on, from, to)| on == s && (from.0..=to.0).contains(r) && (from.1..=to.1).contains(c))).copied().collect()))
+            .collect();
+        loop {
+            let free: Vec<At> = left.iter().filter(|(_, looks)| looks.is_empty()).map(|(at, _)| *at).collect();
+            if free.is_empty() {
+                return !left.is_empty();
+            }
+            for at in free {
+                left.remove(&at);
+                left.values_mut().for_each(|looks| { looks.remove(&at); });
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_comes_to_the_same_as_working_everything_out() {
+        let mut compared = 0;
+        for seed in 1..=150u64 {
+            let mut d = Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+            let names: Names = [("rate".to_owned(), ("Other".to_owned(), (1, 1), (1, 1))), ("costs".to_owned(), ("Main".to_owned(), (0, 1), (30, 1)))].into_iter().collect();
+            let mut typed: Vec<(String, Vec<Vec<String>>)> = ["Main", "Other"].iter().map(|n| ((*n).to_owned(), Vec::new())).collect();
+            let mut kept = Workbook::new(typed.clone(), names.clone());
+            let mut window: Vec<Vec<String>> = Vec::new();
+            for step in 0..60 {
+                let on = usize::from(d.roll(4) == 0);
+                let changes: Vec<(usize, usize, String)> = (0..d.roll(4) + 1).map(|_| (d.roll(14), d.roll(6), some_text(&mut d))).collect();
+                let rows = &mut typed[on].1;
+                for (r, c, text) in &changes {
+                    if rows.len() <= *r { rows.resize(r + 1, Vec::new()) }
+                    if rows[*r].len() <= *c { rows[*r].resize(c + 1, String::new()) }
+                    rows[*r][*c].clone_from(text);
+                }
+                crate::sheets::trim(rows);
+                let reached = kept.set(&typed[on].0, &changes).unwrap();
+                // What the cells of a loop come to depends on where it is entered, so those are not compared.
+                if loops(&kept) {
+                    kept = Workbook::new(typed.clone(), names.clone());
+                    window = kept.shown("Main");
+                    continue;
+                }
+                compared += 1;
+                let book: Book = typed.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+                for (name, rows) in &typed {
+                    assert_eq!(kept.typed(name).unwrap(), rows.as_slice());
+                    assert_eq!(kept.shown(name), compute_named(&book, &names, name), "seed {seed} step {step} {name}: {typed:#?}");
+                }
+                // The window puts what is told onto what it had, and has the sheet.
+                if on == 0 {
+                    window.resize(reached.rows, Vec::new());
+                    window.iter_mut().for_each(|r| r.resize(reached.cols, String::new()));
+                    for (r, c, v) in reached.values {
+                        window[r][c] = v;
+                    }
+                } else {
+                    window = kept.shown("Main");
+                }
+                assert_eq!(window, kept.shown("Main"), "seed {seed} step {step}");
+            }
+        }
+        assert!(compared > 1000, "{compared} changes compared");
+    }
+
+    #[test]
+    fn only_what_looks_at_a_cell_is_worked_out_again() {
+        let rows: Vec<Vec<String>> = (1..=1000).map(|r| vec!["2".into(), format!("=A{r}*3"), if r == 1 { "=SUM(B1:B1000)".into() } else { String::new() }]).collect();
+        let mut book = Workbook::new(vec![("S".into(), rows)], Names::new());
+        let got = book.set("S", &[(9, 0, "5".into())]).unwrap();
+        assert_eq!(got.values, [(0, 2, "6009".into()), (9, 0, "5".into()), (9, 1, "15".into())]);
+    }
+}

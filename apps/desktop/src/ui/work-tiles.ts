@@ -13,16 +13,17 @@ export function tilesOf(tabs: readonly WorkTab[]): WorkTile[] {
   return [...tiles.values()];
 }
 
-/** The tab an app's icon goes to: the one showing, else the one of its tabs shown last, else its first. */
+/** The tab an app's icon goes to: the one showing, else the one of its tabs shown last, else its first; one in a window of its own only when there is no other. */
 export function tileGoes(tile: WorkTile, active: string, last: string | undefined): WorkTab {
-  return tile.tabs.find((t) => t.id === active) ?? tile.tabs.find((t) => t.id === last) ?? tile.tabs[0]!;
+  return tile.tabs.find((t) => t.id === active) ?? tile.tabs.find((t) => t.id === last && !t.away) ?? tile.tabs.find((t) => !t.away) ?? tile.tabs[0]!;
 }
 
 /** What an app's icon is called: its one tab's name, or how many are open. */
 export function tileName(tile: WorkTile): string {
   const one = tile.tabs.length === 1 ? tile.tabs[0]! : null;
+  const away = tile.tabs.every((t) => t.away) ? (one ? ', in its own window' : ', in their own windows') : '';
   const mark = tile.tabs.some((t) => t.mark === 'waiting') ? ', changes from Mobius wait here' : tile.tabs.some((t) => t.mark === 'working') ? ', Mobius is working here' : '';
-  return `${one ? (one.label === tile.app ? tile.app : `${tile.app}: ${one.label}`) : `${tile.app}, ${tile.tabs.length} open`}${mark}`;
+  return `${one ? (one.label === tile.app ? tile.app : `${tile.app}: ${one.label}`) : `${tile.app}, ${tile.tabs.length} open`}${away}${mark}`;
 }
 
 /**

@@ -36,6 +36,8 @@ export const MOVED_KEY = 'mobius.projects.moved';
 export const SPACE_KEY = 'mobius.work.space';
 /** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
 export const WORK_WINDOW = workWindow();
+/** This window holds one document alone (docs/design/work-tabs.md, A document in its own window): its app. */
+export const ALONE = WORK_WINDOW?.open?.alone ? WORK_WINDOW.open.app : null;
 
 /** The toolbar's Mobius button. Pressed means Mobius is in front: while it has stepped aside for the inspector (a window
  * with room for only one of the two) it shows not pressed, and a press brings it forward instead of closing it. */
@@ -74,9 +76,6 @@ export function useWindowWidth(): number {
   return width;
 }
 
-/** A button's tooltip with its shortcut after it, when it has one. */
-export const withKeys = (text: string, binding: string) => (binding ? `${text} (${describeCombo(binding, window.mobius.platform)})` : text);
-
 /** Who is using a tab while a task runs, as the tab says it. */
 
 /** An album's photos as one numbered picture, for Make these match to look at (the first twenty, as shot). */
@@ -96,11 +95,11 @@ export const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 2
 export const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Notebooks', views: 'Tables',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Videos', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Explorer', money: 'Books', type: 'Designs', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** What a thing kept in another app's list is, said after its folder in the bar. */
-export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page' };
+export const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form', wiki: 'Page', notebook: 'Notebook', type: 'Typeface', motion: 'Animation' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 export const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas', 'scene', 'cad'];
 

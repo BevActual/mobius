@@ -50,16 +50,18 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
   the close key closes the page and Ctrl+Shift+T reopens the page closed last, which is the same thing. With the
   keyboard on the row: arrows move along, Alt+arrow carries the tab, Delete closes it.
 - **Drag** a tab along the row to put it elsewhere.
-- **Right-click** a tab: Close, Pin, Close Other Tabs, Close Tabs to the Right, Move to the Start, Move to the End,
-  Reopen Closed Tab.
+- **Right-click** a tab: Close, Pin, Close other tabs, Close tabs to the right, Move to the start, Move to the end,
+  Reopen closed tab.
 - **Pinned** tabs sit at the start of the row as icons, have no ×, and stay when the others are closed.
+- **Only looked at.** An app for documents (Docs, Sheets, Design, CAD…) that was opened and left with nothing open in it
+  loses its tab, unless it is pinned or in a space (`withoutLookedAt`).
 - **A full row.** Tabs narrow, then show only their icons; the one showing keeps its name. None is pushed off the row.
 - **Mobius.** The tab of a document Mobius changed wears its dashed edge and a dot until Keep or Discard: moving
   while it works there, still when the changes wait. Other tabs of that app are not marked. When Mobius is in an app
   and no tab is known to be the document (Mail, Calendar), that app's tabs carry the dot alone
   (`marksOf` in `work-tabs.ts`).
 - **Kept.** The tabs, their order and their pins are there the next time Mobius opens (`localStorage`,
-  `mobius.work.tabs`), at most 24. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
+  `mobius.work.tabs`). None goes by itself to make room. A page has one pin: pinned in the Browser or in the open work, it is pinned in both.
 
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `window/useWorkTabs.tsx` (`workRef`).
@@ -126,7 +128,9 @@ opened later is under its project without being put there again.
 
 ## Work windows
 
-Open in New Window, on a tab's menu, takes the tab out into a Mobius window of its own (`window.mobius.windows.open`,
+What follows is for every app but Docs and Notes, whose documents open alone (the next section).
+
+Open in new window, on a tab's menu, takes the tab out into a Mobius window of its own (`window.mobius.windows.open`,
 `crates/mobius-shell/src/work_window.rs`). The tab goes from the row it came from. The new window is the same
 interface, told before its page runs which window it is (`__MOBIUS_WORK_WINDOW__`, `work-<n>`) and what to open, and
 it shares the core, the data and every change event with the main window. Its own work tabs last while it is open and
@@ -137,11 +141,32 @@ conversations go to it, and quitting waits only for its save. The Browser's page
 work window never moves them. Closing the main window for good (Quit) closes the work windows too.
 
 A tab can also be pulled out. Held and pulled more than 32 px clear of the row, above or below, it lifts; let go
-there and it opens in its own window, as Open in New Window does. Brought back to the row before letting go, it
+there and it opens in its own window, as Open in new window does. Brought back to the row before letting go, it
 stays, and sideways it still only changes place. In the list at the left it is the other way round: up and down
 changes place, and sideways clear of the list pulls it out. The window opens where the shell puts it, not under the pointer.
 
-Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
+Not yet: the Browser's pages in a work window.
+
+### A document in its own window
+
+A document from Docs or a page from Notes opens alone (`ALONE_APPS` in `work-window.ts`): the window has the document,
+its bar and nothing else, with no left side and no open work. The ways out are Open in new window on its tab's menu and under the
+document's name (after Duplicate, with the icon the mark repeats), and pulling its tab out.
+
+- **One place at a time.** Its icon stays in the main window with a small mark, and its list says Own window
+  (`WorkItem.away` holds the window's name), and the document is put away there. Its icon, its row in the app's list, and anything else that opens it
+  bring its window forward. The app shows its next open document, or the window goes to the next tab, or Home.
+- **It follows.** The window tells the main one what it shows (`windows.shows`), so a new name or another document
+  opened in its place is on the icon too.
+- **Back.** Closing the window puts the document's tab back as an ordinary one. Move to main window, under its name,
+  does that and shows it. The window writes what is still being typed before it goes; the shell waits at most 1.5
+  seconds for that (`look_after` in `work_window.rs`).
+- **Nothing else opens there.** Another app, or a thing from another app, opens in the main window, which comes forward.
+- **Size and place** are kept for each app (`window-docs.json`, `window-notes.json`); a second window of the same app
+  opens a little further down and right.
+- **Said once.** Reminders, a meeting's start, the morning brief and the tray are the main window's alone.
+
+Closing the document's tab closes its window too. After a restart the document is an ordinary tab.
 
 ## One space at a time
 
@@ -273,8 +298,8 @@ Mobius drafting one, the description, and links.
 
 ## A space made and kept from the switcher
 
-The switcher is at the head of the list whether or not a space exists yet. Its menu ends with "New Space…" (a name,
-then the window goes to the space) and, in a space, "Space Settings…": the name, what the space is for, how much
+The switcher is at the head of the list whether or not a space exists yet. Its menu ends with "New space…" (a name,
+then the window goes to the space) and, in a space, "Space settings…": the name, what the space is for, how much
 Mobius may do in each app there, its links, and "Delete space…", which asks first and deletes nothing the space
 holds. The sheet reuses the Projects page's own parts (`ProjectAbout`, `ProjectRules`, `ProjectLinks`), so both say
 the same until the page is retired. With this, nothing about a space needs the Projects app except the timeline of

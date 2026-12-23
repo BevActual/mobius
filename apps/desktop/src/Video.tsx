@@ -2,7 +2,7 @@ import { FromMobius } from './FromMobius';
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
@@ -14,13 +14,18 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { useWaves, waveBars } from './video-wave';
+import { audible, useWaves, waveBars, type Wave } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
-import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
+import { movedTo } from './film-cuts';
+import { closeUp, filmPlaces } from './film-motion';
+import { usePauseCutter } from './usePauseCutter';
+import { AppSidebar, BAR_ICONS, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
+import { GuestList } from './GuestList';
+import { makeGuest, type Guest } from './guest-pages';
 import './video.css';
 import { afterPaint } from './ui/frame';
 
@@ -141,12 +146,13 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
   <button type="button" className="strip-btn bar-text-btn" title={title} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string> }) {
+export function VideoSidebar({ video, pin, changed, animations, onVideo }: { video: VideoState; pin?: ReactNode; changed?: ReadonlySet<string>; /** Motion's animations, listed under the projects. */ animations?: Guest; /** Given while an animation is on screen: a project brings Video back. */ onVideo?: () => void }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const frame = useFrames(video);
-  const submit = async (e: FormEvent) => { e.preventDefault(); if (await video.createProject(name.trim() || 'Project')) { setNaming(false); setName(''); } };
-  const addShot = (clip: string) => video.change(insertClip(video.cut, clip, video.lengthOf(clip)));
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (await video.createProject(name.trim() || 'Project')) { setNaming(false); setName(''); onVideo?.(); } };
+  const openProject = (project: string) => { onVideo?.(); void video.open(project); };
+  const addShot = (clip: string) => { onVideo?.(); video.change(insertClip(video.cut, clip, video.lengthOf(clip))); };
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const clipMenu = (clip: string) => (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -156,6 +162,7 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
       { action: 'reveal', label: 'Show in folder', run: () => void video.showFolder(), separated: true },
     ] });
   };
+  const [folderNaming, setFolderNaming] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const addFootage = () => files.current?.click();
   // Search matches a project's name or a clip's, as every app's list search does.
@@ -165,7 +172,10 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
   const shownClips = q ? video.clips.filter((c) => c.name.toLowerCase().includes(q)) : video.clips;
   return (
     <AppSidebar label="Videos" className="video-side">
-      <SideNew item="project" onNew={() => setNaming(true)} />
+      <SideNew item="project" onNew={() => setNaming(true)} others={animations && [
+        { label: 'New animation', icon: animations.icon, run: () => void makeGuest(animations, animations.showing ? animations.state.page?.path.split('/')[0] : undefined) },
+        { label: 'New folder for animations…', icon: BAR_ICONS.newFolder, run: () => setFolderNaming(true), separated: true },
+      ]} />
       <SidebarSearch label="Search videos" value={query} onChange={setQuery} />
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -177,11 +187,12 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
         {video.projects.length === 0 && !naming && <li className="side-empty">No projects yet.</li>}
         {q && video.projects.length > 0 && shownProjects.length === 0 && <li className="side-empty">No projects match.</li>}
         {shownProjects.map((p) => (
-          <SidebarRow key={p.name} label={p.name} count={p.clips.length} current={video.project === p.name}
+          <SidebarRow key={p.name} label={p.name} count={p.clips.length} current={!onVideo && video.project === p.name}
             proposed={changed?.has(p.name) === true} title={changed?.has(p.name) ? 'Cut changed by Mobius in its last turn' : undefined}
-            onSelect={() => void video.open(p.name)} />
+            onSelect={() => openProject(p.name)} />
         ))}
       </SidebarSection>
+      {animations && <GuestList guest={animations} title="Animations" query={query} naming={folderNaming} onNamed={() => setFolderNaming(false)} onFolder={() => setFolderNaming(true)} />}
       {video.project && (
         <SidebarSection title="Footage" action={<button type="button" className="strip-btn" aria-label="Add footage" title="Add footage" onClick={addFootage}><Icon d={PLUS} /></button>}>
           {video.clips.length === 0 && (
@@ -211,21 +222,31 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
         </SidebarSection>
       )}
       <input ref={files} type="file" hidden multiple accept="video/*,audio/*" onChange={(e) => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (got.length) void video.addFiles(got); }} />
-      <FromMobius items={video.projects.filter((p) => changed?.has(p.name)).map((p) => ({ key: p.name, name: p.name, current: video.project === p.name, onOpen: () => void video.open(p.name) }))} />
+      <FromMobius items={video.projects.filter((p) => changed?.has(p.name)).map((p) => ({ key: p.name, name: p.name, current: !onVideo && video.project === p.name, onOpen: () => openProject(p.name) }))} />
       <Menu menu={menu} onClose={() => setMenu(null)} />
     </AppSidebar>
   );
 }
 
+/** A sound's shape as thin bars: from its middle, or `up` from the foot. */
+function WaveBars({ bars, className, up }: { bars: readonly number[]; className: string; up?: boolean }) {
+  return (
+    <svg className={className} viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
+      {bars.map((h, i) => (up ? <rect key={i} x={i * 3} y={100 - Math.max(4, h * 96)} width={2} height={Math.max(4, h * 96)} /> : <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />))}
+    </svg>
+  );
+}
+
 /** One shot in the timeline: its filmstrip, its title above it, and handles at its ends to trim it. */
-function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
-  shot: Shot; index: number; width: number; selected: boolean; playing: boolean; proposed: boolean;
+function ShotBlock({ shot, index, width, wave, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
+  shot: Shot; index: number; width: number; /** Its clip's sound, drawn along its foot. */ wave?: Wave | undefined; selected: boolean; playing: boolean; proposed: boolean;
   frame: (clip: string, t: number) => string | undefined;
   onSelect: () => void; /** Go to a point of its move (clip seconds). */ onPoint: (at: number) => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
   onMenu: (e: ReactMouseEvent) => void;
 }) {
   const card = isCard(shot);
   const times = card ? [] : filmstrip(shot, width, FRAME_W);
+  const heard = !card && audible(wave) ? waveBars(wave, shot.in, shot.out, Math.max(1, Math.floor(width / 3))) : [];
   return (
     <button
       type="button"
@@ -234,6 +255,8 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
       aria-label={`Shot ${index + 1}: ${card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
       className="video-shot"
       data-card={card || undefined}
+      data-sound={heard.length > 0 || undefined}
+      data-muted={shot.volume === 0 || undefined}
       data-proposed={proposed || undefined}
       data-playing={playing || undefined}
       style={{ width }}
@@ -246,6 +269,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
         {card && <span className="video-shot-card">{shot.title || 'Title card'}</span>}
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} /> : null}</span>; })}
       </span>
+      {heard.length > 0 && <WaveBars className="video-shot-wave" bars={heard} up />}
       {selected && shot.points?.filter((p) => p.at >= shot.in && p.at <= shot.out).map((p) => <span key={p.at} className="video-shot-point" aria-hidden="true" title={`Move point at ${timecode(p.at)}`} style={{ left: `${((p.at - shot.in) / (shot.out - shot.in)) * 100}%` }} onClick={(e) => { e.stopPropagation(); onPoint(p.at); }} />)}
       {shot.title && !card && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
       <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? (card ? 'Title card' : shot.clip.replace(/\.[^.]+$/, '')) : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
@@ -413,7 +437,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     return () => { live = false; };
   }, [soundClips, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each sound's shape, drawn in its block in the lane, as every editor shows audio.
-  const waves = useWaves(video.project, soundClips.split('\n').filter(Boolean));
+  const waves = useWaves(video.project, [...new Set([...cut.shots.filter((s) => !isCard(s)).map((s) => s.clip), ...soundClips.split('\n').filter(Boolean)])]);
   useEffect(() => {
     for (const a of cut.sounds ?? []) {
       const el = soundPlayers.current.get(a.id);
@@ -536,6 +560,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     const inside = t > start && t < start + shotLength(s);
     setMenu({ x: e.clientX, y: e.clientY, label: `Shot ${i + 1}`, items: [
       { label: 'Split at the playhead', keys: 'S', disabled: !inside || splitAt(cut, t) === null, run: split },
+      { label: 'Cut the pauses', disabled: isCard(s) || pauses.working !== null, run: () => { setExported(null); pauses.start(s.id); } },
       { action: 'rename', label: s.title ? 'Edit title' : 'Add title', run: () => nameIt(s.id) },
       { action: 'duplicate', keys: `${MOD()}D`, run: () => duplicate(s.id) },
       { label: 'Move earlier', disabled: i === 0, run: () => edit(moveShot(cut, s.id, i - 1)), separated: true },
@@ -705,6 +730,20 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const [captionSel, setCaptionSel] = useState<string | null>(null);
   const srtInput = useRef<HTMLInputElement>(null);
   const writer = useCaptionWriter(video.project, live, (captions) => { edit(withCaptions(live.current.cut, captions)); setCaptionSel(null); });
+  // Cut the pauses: the pieces start where they were, with the quiet gone from between them, and close up.
+  const closing = useRef<(() => void) | null>(null);
+  const pauses = usePauseCutter(video.project, live, (next, pieces) => {
+    const track = strip.current?.querySelector<HTMLElement>('.video-track');
+    const were = filmPlaces(track, live.current.cut);
+    closing.current = () => closeUp(track, next, pieces, were);
+    if (playing) { player.current?.pause(); cardClock.current = null; setPlaying(false); }
+    setT(movedTo(pieces, next, t));
+    edit(next);
+  });
+  useLayoutEffect(() => { closing.current?.(); closing.current = null; }, [cut]);
+  // Once the film has changed again, its Undo would take back something else.
+  const pausesCut = pauses.said?.cut;
+  useEffect(() => { if (pausesCut && cut !== pausesCut) pauses.forget(); }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
   // The picture held in the viewer to place it (a shot's own move).
   const grab = useRef<{ x: number; y: number; from: Framing; moved: boolean } | null>(null);
   const grabbed = useRef(false);
@@ -816,6 +855,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     onPointerCancel: () => { grab.current = null; },
     onWheel: (e: ReactWheelEvent<HTMLVideoElement>) => { if (e.deltaY) reframe({ zoom: framing.zoom * Math.exp(-e.deltaY / 600) }); },
   } : {};
+  // The chosen shot's own picture, for its looks and moves to be seen on.
+  const still = sel && !isCard(sel) && part === 'look' ? frame(sel.clip, Math.round(((sel.in + sel.out) / 2) * 4) / 4) : undefined;
   const shotLabel = (i: number) => `Shot ${i + 1}`;
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
@@ -866,7 +907,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('look') && <section className="video-group" aria-label="Look">
             <h3>Look</h3>
             <div className="video-looks" role="radiogroup" aria-label="Look">
-              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={(sel.look ?? '') === l.id} className="video-look" onClick={() => setShot(sel.id, 'look', (s) => { if (l.id) s.look = l.id as Look; else delete s.look; })}>{l.name}</button>)}
+              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={(sel.look ?? '') === l.id} className="video-look" data-picture={still ? true : undefined} style={still ? { '--still': `url(${still})`, '--look': lookFilter({ ...sel, look: l.id || undefined, adjust: undefined } as Shot) } as CSSProperties : undefined} onClick={() => setShot(sel.id, 'look', (s) => { if (l.id) s.look = l.id as Look; else delete s.look; })}>{l.name}</button>)}
             </div>
             {(['brightness', 'contrast', 'saturation'] as (keyof Adjust)[]).map((k) => (
               <label key={k} className="video-field video-slider"><span>{k[0]!.toUpperCase() + k.slice(1)}</span>
@@ -880,8 +921,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('look') && <section className="video-group" aria-label="Move">
             <h3>Move</h3>
             <div className="video-looks" role="radiogroup" aria-label="Move">
-              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={!sel.points && (sel.move ?? '') === m.id} className="video-look" onClick={() => setShot(sel.id, 'move', (s) => { delete s.points; if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
-              <button type="button" role="radio" aria-checked={Boolean(sel.points)} className="video-look" onClick={() => { if (!sel.points) setShot(sel.id, 'move', (s) => { s.points = moveToPoints(s); delete s.move; }); }}>Your own</button>
+              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={!sel.points && (sel.move ?? '') === m.id} className="video-look" data-picture={still ? true : undefined} data-move={m.id || 'none'} style={still ? { '--still': `url(${still})`, '--look': lookFilter(sel) } as CSSProperties : undefined} onClick={() => setShot(sel.id, 'move', (s) => { delete s.points; if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
+              <button type="button" role="radio" aria-checked={Boolean(sel.points)} className="video-look" data-picture={still ? true : undefined} data-move="own" style={still ? { '--still': `url(${still})`, '--look': lookFilter(sel) } as CSSProperties : undefined} onClick={() => { if (!sel.points) setShot(sel.id, 'move', (s) => { s.points = moveToPoints(s); delete s.move; }); }}>Your own</button>
             </div>
             {!sel.points && <p className="video-note">A slow push or pan over the shot, eased at both ends.</p>}
             {sel.points && <>
@@ -961,7 +1002,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('cut') && <section className="video-group" aria-label="Shape">
             <h3>Shape</h3>
             <div className="video-looks" role="radiogroup" aria-label="Shape" title="Pictures of another shape sit inside it, with black around">
-              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
+              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" data-shape={sh.id || 'own'} onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
             </div>
           </section>}
           {inPart('sound') && <section className="video-group" aria-label="Music">
@@ -1088,7 +1129,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         )}
         <div className="video-track" role="listbox" aria-label="Timeline" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           {cut.shots.map((s, i) => (
-            <ShotBlock key={s.id} shot={s} index={i} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
+            <ShotBlock key={s.id} shot={s} index={i} wave={waves[s.clip]} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
               onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); showTab('shot'); }}
               onPoint={(at) => seekPoint(i, at)}
               onTrim={trimDown(s.id)}
@@ -1108,11 +1149,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
                   const wave = waves[a.clip];
                   const width = Math.max(10, soundLength(a) * pxPerSec);
                   const bars = wave ? waveBars(wave, a.in, a.out, Math.max(1, Math.floor(width / 3))) : [];
-                  return bars.length > 0 && (
-                    <svg className="video-sound-wave" viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
-                      {bars.map((h, i) => <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />)}
-                    </svg>
-                  );
+                  return bars.length > 0 && <WaveBars className="video-sound-wave" bars={bars} />;
                 })()}
                 <span className="video-sound-name">{a.clip}</span>
                 {soundSel === a.id && <>
@@ -1192,6 +1229,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         footage={video.clips.map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } }))} onAddClips={() => clipsInput.current?.click()}
         look={sel && (sel.look || sel.adjust) ? () => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; }) : null}
         sound={sel && !isCard(sel) ? { muted: sel.volume === 0, toggle: () => setShot(sel.id, 'mute', (s) => { if (s.volume === 0) delete s.volume; else s.volume = 0; }) } : null}
+        onPauses={cut.shots.length > 0 && pauses.working === null && (!sel || !isCard(sel)) ? () => { setExported(null); pauses.start(sel?.id ?? null); } : null}
         onExport={format && cut.shots.length > 0 ? () => void exportFilm() : null} exportTitle={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'} exporting={exportingNow || null}
         more={[{ label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }]} /> : <>
       <ToolbarControls label="Edit">
@@ -1199,6 +1237,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             cut's tools. Export always stays. */}
         <ToolbarItem menu={[
           { label: 'Split at the playhead', keys: 'S', disabled: !canSplit, run: split },
+          { label: 'Cut the pauses', disabled: cut.shots.length === 0 || pauses.working !== null, run: () => { setExported(null); pauses.start(sel?.id ?? null); } },
           { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
           { label: 'Remove shot', keys: 'Delete', disabled: !sel, run: () => { if (sel) remove(sel.id); } },
           { label: 'Title card', keys: 'T', run: addCard },
@@ -1289,6 +1328,17 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}.`}</span>
             <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
             <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>
+          </span>
+        ) : pauses.working !== null ? (
+          <span className="video-done" role="status" aria-label="Listening for pauses">
+            <span>{`Listening for pauses, ${Math.round(pauses.working * 100)}%`}</span>
+            <button type="button" className="video-link" onClick={pauses.stop}>Stop</button>
+          </span>
+        ) : pauses.said ? (
+          <span className="video-done" role="status">
+            <span>{pauses.said.text}</span>
+            {pauses.said.cut && <button type="button" className="video-link" onClick={undo}>Undo</button>}
+            <button type="button" className="video-link" onClick={pauses.forget}>Done</button>
           </span>
         ) : <span>{status}</span>}
       </footer>
