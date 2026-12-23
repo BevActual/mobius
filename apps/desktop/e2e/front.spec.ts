@@ -225,6 +225,10 @@ test('the empty places of the bar move the window, also while you are typing in 
     });
     expect(places.length).toBeGreaterThan(1);
 
+    await shell.evaluate(() => { for (const kind of ['pointerdown', 'mousedown', 'mouseup', 'click']) window.addEventListener(kind, (e) => { const m = e as MouseEvent; const el = m.target as HTMLElement; ((window as unknown as { seen: string[] }).seen ??= []).push(`${kind} ${m.clientX},${m.clientY} detail ${m.detail} buttons ${m.buttons} ${el.tagName}.${el.className}`); }, true); });
+    const seen = () => shell.evaluate(() => (window as unknown as { seen?: string[] }).seen?.splice(0) ?? []);
+    for (const x of [204, 254, 300, 1073, 1142, 1161, 1142, 1142]) for (const y of [4, 28]) { press(await onScreen(x, y)); await new Promise((r) => setTimeout(r, 700)); console.log(`[look] ${x},${y}`, JSON.stringify(await seen()), JSON.stringify(await windowAt(mobius.app))); }
+    for (const x of [204, 254, 1073, 1161]) { const a = await windowAt(mobius.app); press(await onScreen(x, 28), 60); await new Promise((r) => setTimeout(r, 700)); console.log(`[look] drag ${x}`, JSON.stringify(await seen()), JSON.stringify(a), JSON.stringify(await windowAt(mobius.app))); }
     const moved: string[] = [], wanted: string[] = [];
     let way = 1, words = '';
     const drag = async (name: string, p: { x: number; y: number }) => {
@@ -232,6 +236,7 @@ test('the empty places of the bar move the window, also while you are typing in 
       press(await onScreen(p.x, p.y), 80 * way * scale);
       // Windows moves it while the button is down, so it is where it will be.
       const by = Math.round(((await windowAt(mobius.app)).x - before.x) / scale);
+      console.log('[look]', JSON.stringify(await seen()));
       console.log(`[bar] ${name} at ${p.x}: moved ${by} of ${80 * way}`);
       if (Math.abs(by - 80 * way) < 12) moved.push(name);
       wanted.push(name);
