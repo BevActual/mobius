@@ -45,6 +45,9 @@
 
 /* The page passes under the bar as it scrolls. */
 .app[data-one] .doc-editor .doc-scroll { padding-top: calc(var(--bar-h) + 28px); scroll-padding-top: calc(var(--bar-h) + 16px); }
+/* What stands above the page (a choice to make, the field for a link, the list of versions) begins below the bar, and the page follows it. */
+.app[data-one] .doc-editor:has(> :is(.note-conflict, .doc-linkbar, .note-history)) { padding-top: calc(var(--bar-h) + var(--sp-2)); }
+.app[data-one] .doc-editor:has(> :is(.note-conflict, .doc-linkbar)) .doc-scroll { padding-top: 28px; scroll-padding-top: 16px; }
 .app[data-one] .doc-page h1 { font-size: 34px; letter-spacing: -0.03em; }
 
 /* ---- The tools beside what is chosen (DocBeside.tsx): a small raised row over the words. */
