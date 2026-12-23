@@ -485,8 +485,9 @@ under Projects in Knowledge keep their names.
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
-- **Home in a space** shows what it holds, what waits on you, its **threads** (move a conversation in and the space's
-  rules count in it; right-click and **Remove from space** to take it out), its links, what its threads made, and its
+- **Home in a space** is its front page: what it holds and what Mobius made in it, as cards that show what is inside, then
+  what needs you beside what is coming up, its links, its **threads** (move a conversation in and the space's
+  rules count in it; right-click and **Remove from space** to take it out), and its
   memory (what Mobius proposes waits dashed until kept). Its ⋯ shows the folder in Files, opens the memory page in
   Knowledge, and keeps the pieces beside the work with the space.
 - **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
