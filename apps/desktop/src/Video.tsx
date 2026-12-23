@@ -2,7 +2,7 @@ import { FromMobius } from './FromMobius';
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MAX_OVERLAYS, PLACES, addOverlay, changeOverlay, removeOverlay, overlayLength, overlayTimeAt, type Overlay } from './cut-format';
@@ -20,6 +20,9 @@ import { VideoBar, type VideoPart } from './VideoBar';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
 import { cardSize, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
+import { movedTo } from './film-cuts';
+import { closeUp, filmPlaces } from './film-motion';
+import { usePauseCutter } from './usePauseCutter';
 import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useOneBar, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import './video.css';
 import { afterPaint } from './ui/frame';
@@ -536,6 +539,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     const inside = t > start && t < start + shotLength(s);
     setMenu({ x: e.clientX, y: e.clientY, label: `Shot ${i + 1}`, items: [
       { label: 'Split at the playhead', keys: 'S', disabled: !inside || splitAt(cut, t) === null, run: split },
+      { label: 'Cut the pauses', disabled: isCard(s) || pauses.working !== null, run: () => { setExported(null); pauses.start(s.id); } },
       { action: 'rename', label: s.title ? 'Edit title' : 'Add title', run: () => nameIt(s.id) },
       { action: 'duplicate', keys: `${MOD()}D`, run: () => duplicate(s.id) },
       { label: 'Move earlier', disabled: i === 0, run: () => edit(moveShot(cut, s.id, i - 1)), separated: true },
@@ -705,6 +709,20 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
   const [captionSel, setCaptionSel] = useState<string | null>(null);
   const srtInput = useRef<HTMLInputElement>(null);
   const writer = useCaptionWriter(video.project, live, (captions) => { edit(withCaptions(live.current.cut, captions)); setCaptionSel(null); });
+  // Cut the pauses: the pieces start where they were, with the quiet gone from between them, and close up.
+  const closing = useRef<(() => void) | null>(null);
+  const pauses = usePauseCutter(video.project, live, (next, pieces) => {
+    const track = strip.current?.querySelector<HTMLElement>('.video-track');
+    const were = filmPlaces(track, live.current.cut);
+    closing.current = () => closeUp(track, next, pieces, were);
+    if (playing) { player.current?.pause(); cardClock.current = null; setPlaying(false); }
+    setT(movedTo(pieces, next, t));
+    edit(next);
+  });
+  useLayoutEffect(() => { closing.current?.(); closing.current = null; }, [cut]);
+  // Once the film has changed again, its Undo would take back something else.
+  const pausesCut = pauses.said?.cut;
+  useEffect(() => { if (pausesCut && cut !== pausesCut) pauses.forget(); }, [cut]); // eslint-disable-line react-hooks/exhaustive-deps
   // The picture held in the viewer to place it (a shot's own move).
   const grab = useRef<{ x: number; y: number; from: Framing; moved: boolean } | null>(null);
   const grabbed = useRef(false);
@@ -1192,6 +1210,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         footage={video.clips.map((c) => ({ label: c.name, run: () => { if (c.kind === 'audio') putSound(c.name); else edit(insertClip(cut, c.name, video.lengthOf(c.name))); } }))} onAddClips={() => clipsInput.current?.click()}
         look={sel && (sel.look || sel.adjust) ? () => setShot(sel.id, 'look-reset', (s) => { delete s.look; delete s.adjust; }) : null}
         sound={sel && !isCard(sel) ? { muted: sel.volume === 0, toggle: () => setShot(sel.id, 'mute', (s) => { if (s.volume === 0) delete s.volume; else s.volume = 0; }) } : null}
+        onPauses={cut.shots.length > 0 && pauses.working === null && (!sel || !isCard(sel)) ? () => { setExported(null); pauses.start(sel?.id ?? null); } : null}
         onExport={format && cut.shots.length > 0 ? () => void exportFilm() : null} exportTitle={format ? 'Export the film to the project’s Exports folder' : 'This window cannot record video'} exporting={exportingNow || null}
         more={[{ label: 'Save still frame', disabled: !shot || (unplayable && !isCard(shot)), run: () => void saveStill() }, { label: 'Fit the timeline', disabled: zoom === null, run: () => setZoom(null) }]} /> : <>
       <ToolbarControls label="Edit">
@@ -1199,6 +1218,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             cut's tools. Export always stays. */}
         <ToolbarItem menu={[
           { label: 'Split at the playhead', keys: 'S', disabled: !canSplit, run: split },
+          { label: 'Cut the pauses', disabled: cut.shots.length === 0 || pauses.working !== null, run: () => { setExported(null); pauses.start(sel?.id ?? null); } },
           { label: 'Duplicate shot', keys: `${MOD()}D`, disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
           { label: 'Remove shot', keys: 'Delete', disabled: !sel, run: () => { if (sel) remove(sel.id); } },
           { label: 'Title card', keys: 'T', run: addCard },
@@ -1289,6 +1309,17 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             <span>{exported.endsWith('.png') ? `Saved the frame as ${exported}.` : exported.endsWith('.srt') ? `Saved the captions as ${exported}.` : `Saved the film as ${exported}.`}</span>
             <button type="button" className="video-link" onClick={() => void video.showExports()}>Show in folder</button>
             <button type="button" className="video-link" onClick={() => setExported(null)}>Done</button>
+          </span>
+        ) : pauses.working !== null ? (
+          <span className="video-done" role="status" aria-label="Listening for pauses">
+            <span>{`Listening for pauses, ${Math.round(pauses.working * 100)}%`}</span>
+            <button type="button" className="video-link" onClick={pauses.stop}>Stop</button>
+          </span>
+        ) : pauses.said ? (
+          <span className="video-done" role="status">
+            <span>{pauses.said.text}</span>
+            {pauses.said.cut && <button type="button" className="video-link" onClick={undo}>Undo</button>}
+            <button type="button" className="video-link" onClick={pauses.forget}>Done</button>
           </span>
         ) : <span>{status}</span>}
       </footer>

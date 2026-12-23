@@ -223,4 +223,7 @@ select.video-text { padding-right: var(--sp-1); }
 .video-timeline-tools { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .video-inspector-head[data-second] { margin-top: var(--sp-5); }
 .app[data-one] .video-shot[data-proposed]::after { outline: 0; box-shadow: inset 3px 0 #7480ff; background: var(--changed); }
-@media (max-width: 1100px) { .video-timeline-tools .video-zoom-group { display: none; } }
+/* By the room there is, not the window's: with both panels open the row is narrow in a wide window too. */
+.app[data-one] .video-transport { container-type: inline-size; }
+@container (max-width: 680px) { .video-timeline-tools .video-zoom { display: none; } }
+@container (max-width: 480px) { .video-timeline-tools .video-zoom-group { display: none; } }

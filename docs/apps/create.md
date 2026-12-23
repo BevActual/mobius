@@ -540,6 +540,10 @@ Cut footage into a short film.
   window, then add a clip to the cut or drag it into the timeline.
 - **The timeline** shows each shot as a numbered filmstrip. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
+- **Cut the pauses**, in **Cut**, finds every stretch where nobody is speaking, takes it out, and closes the film up. A
+  breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
+  shot chosen it does that shot; with none, every shot whose sound is on. A shot nobody speaks in is left alone. It
+  listens on this computer and nothing is sent, and one Undo brings it all back.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
