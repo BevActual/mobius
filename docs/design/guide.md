@@ -261,6 +261,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   stay marked in the page while you type.
 - **While Mobius works**, the box shows its steps and Stop, and you can keep writing. When it needs a yes, Ask says so.
   When your typing pauses it, Ask says Paused and the box has Resume.
+- **When it is done**, the box keeps what Mobius said, with a field for a follow-up under it. Closed and opened again, it
+  is still there, until you ask something else, choose other words or open another item.
 - **What Mobius changed has a colored edge and one light tint**, with Keep and Discard: in a page, in a reply it wrote, in
   a list. Nothing else has that edge. The side panel is for longer talks.
 - **The message box on Home** keeps +, Show me first, talk, the microphone and Send. The rest is under +.

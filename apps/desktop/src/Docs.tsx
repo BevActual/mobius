@@ -31,7 +31,7 @@ import { DOC_STARTS } from './starts';
 import type { NotesState } from './useNotes';
 import type { ReactNode } from 'react';
 import type { NoteComment } from '@mobius/shared';
-import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
+import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { tidyMarkdown } from './note-insert';
@@ -1411,7 +1411,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   usePublishSuggestions(review ? 'docs' : null, review && !kept && diff ? (before === null ? 1 : new Set(changeGroups(diff).filter((g) => g !== null)).size) : 0);
   // What was asked, for each change bar's Why.
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `docs/${path}` : undefined);
-  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}` : '';
+  const said = useTurnSaid(review && !kept && !busy ? review.conversation : null);
+  const changesKey = review && !kept && diff && before !== null ? `${path}:${before.length}:${diff.length}:${diff.map((l) => l.kind[0]).join('')}:${busy ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
 
   if (!docs.page) {
@@ -1438,7 +1439,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
-  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask) : null };
+  if (showing) changesNow.current = { diff, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepAll(), waiting: busy, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null };
   const saving = docs.status === 'saving' || docs.status === 'unsaved' ? 'Saving…' : docs.status === 'error' ? 'Not saved' : 'Saved';
   // Under the document's name in the one-row bar: what is done to the whole of it.
   const folderNow = path?.split('/')[0];

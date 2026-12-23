@@ -42,7 +42,7 @@ import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock, tidyMarkdown } from './note-insert';
 import { useMeeting } from './useMeeting';
 import { useDictation } from './composer/useDictation';
-import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
+import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { isTemplate, acceptGroup } from './docs-view';
@@ -1002,14 +1002,15 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   usePublishSuggestions(review ? 'notes' : null, showingChanges && changes ? new Set(changeGroups(changes).filter((g) => g !== null)).size : review && !kept && diff ? 1 : 0);
   // What was asked, for each change bar's Why.
   const ask = useTurnAsk(review && !kept ? review.conversation : null, path ? `notes/${path}` : undefined);
-  const changesKey = showingChanges && changes && was !== null ? `${path}:${was.length}:${changes.length}:${changes.map((l) => l.kind[0]).join('')}:${working ? 'w' : ''}:${ask ? 'y' : ''}` : '';
+  const said = useTurnSaid(review && !kept && !working ? review.conversation : null);
+  const changesKey = showingChanges && changes && was !== null ? `${path}:${was.length}:${changes.length}:${changes.map((l) => l.kind[0]).join('')}:${working ? 'w' : ''}:${ask ? 'y' : ''}${said ? 's' : ''}` : '';
   const tallGroups = useTallChanges(editor, scroller, changesKey, changesNow);
   // Markdown as this editor would draw it, for the words a change took out.
   const renderMarkdown = (markdown: string): string | null => {
     if (!editor || editor.isDestroyed || !editor.markdown || !markdown.trim()) return null;
     try { return generateHTML(editor.markdown.parse(markdown), editor.extensionManager.extensions); } catch { return null; }
   };
-  changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask) : null } : null;
+  changesNow.current = showingChanges && changes ? { diff: changes, render: renderMarkdown, keep: keepOne, discard: discardOne, again: tryAnother ? (g) => { discardOne(g); tryAnother(); } : undefined, keepAll: () => void keepChanges(), waiting: working, tall: tallGroups.current, why: ask ? whyLine(ask, said) : null } : null;
   // The Notes menu's "Show what the agent changed".
   const showLatest = useRef(showChanges);
   showLatest.current = showChanges;

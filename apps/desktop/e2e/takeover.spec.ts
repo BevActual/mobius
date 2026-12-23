@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { goTo, goToPlace, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
@@ -181,4 +181,55 @@ test('typing in the note Mobius is working in pauses it; Resume in the Ask box c
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Work', 'Plan.md'), 'utf8')).toContain('Booked the venue myself');
   const summary = shell.getByRole('region', { name: 'Changes from the last turn' });
   await expect(summary.locator('.turn-summary-count')).toHaveText('2 changes');
+});
+
+test('in the panel beside the work, nothing in the message box overlaps while Mobius works', async () => {
+  model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['Read it.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
+  await expect(composer).toBeEnabled({ timeout: 15_000 });
+  await composer.fill('Read my plan');
+  await composer.press('Enter');
+  await expect(shell.getByRole('button', { name: 'Take over' })).toBeVisible();
+  const box = shell.locator('.composer');
+  expect((await box.boundingBox())!.width).toBeLessThan(440);
+  // Every button on screen has its own place, inside the box.
+  const clashes = await box.evaluate((el) => {
+    const edge = el.getBoundingClientRect();
+    const all = [...el.querySelectorAll('button')].filter((b) => b.checkVisibility()).map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent ?? '', r: b.getBoundingClientRect() })).filter(({ r }) => r.width > 0);
+    const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    return [...all.filter(({ r }) => r.left < edge.left - 1 || r.right > edge.right + 1).map((b) => `${b.name} sticks out`),
+      ...all.flatMap((a, i) => all.slice(i + 1).filter((b) => over(a.r, b.r)).map((b) => `${a.name} over ${b.name}`))];
+  });
+  expect(clashes).toEqual([]);
+});
+
+test('a chat begun from Home is not listed as about the note that was open before; one begun in the note is', async () => {
+  model = await startModel([says(['A quiet day.']), says(['Looks fine.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
+  await expect(composer).toBeEnabled({ timeout: 15_000 });
+  const about = () => shell.evaluate(() => Object.values((JSON.parse(localStorage.getItem('mobius.item-chats') ?? '{}') as { items?: Record<string, { label: string }> }).items ?? {}).map((c) => c.label));
+  const openPlan = async () => {
+    await goTo(shell, 'Notes');
+    await shell.getByRole('complementary', { name: 'Notebooks' }).getByRole('button', { name: 'Plan', exact: true }).click();
+    await expect.poll(about).toEqual(['Plan']);
+  };
+  await openPlan();
+  await goToPlace(shell, 'Home');
+  await composer.fill('How is my day?');
+  await composer.press('Enter');
+  await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('A quiet day.');
+  await expect.poll(about).toEqual([]);
+
+  await openPlan();
+  if (!(await composer.isVisible())) await shell.keyboard.press('Control+Shift+M');
+  await composer.fill('Is this right?');
+  await composer.press('Enter');
+  await expect(shell.getByRole('log', { name: 'Conversation' })).toContainText('Looks fine.');
+  await goToPlace(shell, 'Home');
+  await shell.waitForTimeout(500);
+  expect(await about()).toEqual(['Plan']);
 });
