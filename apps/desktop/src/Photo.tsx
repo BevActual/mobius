@@ -25,6 +25,7 @@ import { PanoSheet } from './PhotoPano';
 import { DupesSheet } from './PhotoDupes';
 import { discardFiles } from './discard-file';
 import './photo.css';
+import { ColourWheel } from './ColourWheel';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
 const HOLD_ALSO = ['\\'] as const;
@@ -1200,48 +1201,6 @@ function Slider({ label, value, min = -100, max = 100, step = 1, origin, tint, o
  * The tone curve (Lightroom's Point Curve): drag a point to bend it, click the curve to add one, double-click a point
  * (or drag it out of the box) to take it away. A focused point moves with the arrow keys, and Delete takes it away.
  */
-/**
- * One range's colour wheel, as Lightroom's Color Grading wheels: the puck's angle is the hue and its distance from the
- * middle the strength. Drag it, or use the arrow keys (left and right turn the hue, up and down change the strength);
- * a double-click takes the colour away.
- */
-function GradeWheel({ zone, tint, onChange }: { zone: Zone; tint: ZoneTint | undefined; onChange: (next: ZoneTint | undefined, tag: string) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const h = tint?.h ?? 0, s = tint?.s ?? 0;
-  const put = (next: ZoneTint, tag: string) => onChange(next.s > 0 ? { h: Math.round(((next.h % 360) + 360) % 360), s: Math.round(Math.min(100, Math.max(0, next.s))) } : undefined, tag);
-  const at = (e: { clientX: number; clientY: number }): ZoneTint => {
-    const b = box.current!.getBoundingClientRect();
-    const dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
-    // Hue 0 (red) at the top, going clockwise, as a colour wheel is usually read.
-    return { h: (Math.atan2(dx, -dy) * 180) / Math.PI, s: (Math.hypot(dx, dy) / (b.width / 2)) * 100 };
-  };
-  const drag = useRef<string | null>(null);
-  const angle = (h * Math.PI) / 180;
-  const name = ZONE_NAMES[zone];
-  return (
-    <div className="photo-wheel" data-zone={zone}>
-      <div ref={box} className="photo-wheel-disc"
-        onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = `grade:${zone}:${e.timeStamp}`; put(at(e), drag.current); }}
-        onPointerMove={(e) => { if (drag.current) put(at(e), drag.current); }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-        onDoubleClick={() => onChange(undefined, `grade:${zone}:clear`)}>
-        <span role="slider" tabIndex={0} className="photo-wheel-puck" aria-label={`${name} color`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s}
-          aria-valuetext={s > 0 ? `hue ${h}°, strength ${s}` : 'none'}
-          style={{ left: `${50 + Math.sin(angle) * s / 2}%`, top: `${50 - Math.cos(angle) * s / 2}%`, background: s > 0 ? `hsl(${h} 80% 55%)` : undefined }}
-          onKeyDown={(e) => {
-            const by = e.shiftKey ? 15 : 3;
-            const d = e.key === 'ArrowLeft' ? [-by, 0] : e.key === 'ArrowRight' ? [by, 0] : e.key === 'ArrowUp' ? [0, by] : e.key === 'ArrowDown' ? [0, -by] : null;
-            if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onChange(undefined, `grade:${zone}:clear`); return; }
-            if (!d) return;
-            e.preventDefault(); e.stopPropagation();
-            put({ h: h + d[0]!, s: s + d[1]! }, `grade:${zone}:keys`);
-          }} />
-      </div>
-      <span className="photo-wheel-name">{name}</span>
-    </div>
-  );
-}
-
 function CurveEditor({ points, channel, onChange }: { points: CurvePoints; channel: Channel; onChange: (next: CurvePoints, tag: string) => void }) {
   const box = useRef<SVGSVGElement>(null);
   // The points as this drag has made them, so each move builds on the last even before the edits come back.
@@ -2364,9 +2323,9 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
                     </Section>
                   ))}
                   <Section name="Color grading" open={!closed.has('Color grading')} changed={groupChanged(sel, 'grade')} onToggle={() => toggleSection('Color grading')} onReset={() => set('reset:grade', (a) => { delete a.grade; })}>
-                    <div className="photo-wheels" role="group" aria-label="Color wheels">
+                    <div className="colour-wheels" role="group" aria-label="Color wheels">
                       {ZONES.map((z) => (
-                        <GradeWheel key={z} zone={z} tint={sel.grade?.[z]} onChange={(next, tag) => set(tag, (a) => {
+                        <ColourWheel key={z} zone={z} name={ZONE_NAMES[z]} tint={sel.grade?.[z]} onChange={(next, tag) => set(tag, (a) => {
                           const g = { ...a.grade };
                           if (next) g[z] = next; else delete g[z];
                           if (ZONES.some((k) => g[k])) a.grade = g; else delete a.grade;

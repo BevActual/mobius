@@ -838,7 +838,7 @@ test('Color grading: a wheel for shadows, midtones and highlights, by keys or by
   await expect.poll(grade).toEqual({ shadows: { h: 15, s: 15 } });
   await expect(shadows).toHaveAttribute('aria-valuetext', 'hue 15°, strength 15');
   // A click to the right of the highlights wheel's middle: yellow-green (90°), half strength.
-  const disc = panel().locator('.photo-wheel[data-zone="highlights"] .photo-wheel-disc');
+  const disc = panel().locator('.colour-wheel[data-zone="highlights"] .colour-wheel-disc');
   const box = (await disc.boundingBox())!;
   await shell().mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
   await expect.poll(() => grade()?.highlights).toEqual({ h: 90, s: 50 });

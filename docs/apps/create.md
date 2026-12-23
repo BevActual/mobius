@@ -567,6 +567,14 @@ Cut footage into a short film.
   removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Color**, in **Look**. Start from a film look, each shown on the shot's own picture, then finish it by hand: a wheel
+  each for the shadows, midtones and highlights with its own brightness, then warmth, tint, dark corners and film grain.
+  **Match another shot** gives this shot the light and color of any other in the film, so clips from different cameras
+  or times of day belong together. **Use on all shots** gives the whole film one look.
+- **From the shot before**, in **Look**, is how a shot takes over: a cut, a dissolve, a wipe, a push, a zoom through, an
+  iris, a blur, a light leak, a white flash or a dip to black, each drawn on your own two shots.
+- **Title styles**, in **Titles**: Plain, Cinema, Story, Name, Poster, Outline and Glow, with a smaller second line and
+  a way to come in. **Cinema bars**, with no shot chosen in **Cut**, give the film the wide picture of the cinema.
 - **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
