@@ -3,7 +3,7 @@
  * pass sliding under the next through a rounded cut, a Möbius band drawn flat. Filled in the current colour, so it
  * takes the colour of wherever it sits, like a system glyph; the coloured, glossy ring is only the app icon.
  *
- * Not animated as a logo. `turning` (the agent is starting or working) lets the three bands brighten one after the
+ * Not animated as a logo. `turning` (the agent is starting or working) colors the three bands and lets them brighten one after the
  * other, the way the band travels round; it stops for people who ask for less motion.
  */
 export const MARK_PATHS = [

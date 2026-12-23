@@ -354,7 +354,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   is a full-strength ink ring, and links are ink and underlined, with a quiet blue (`--link`) kept only in long reading
   (Docs). The Mobius mark and what Mobius made (dashed until kept) are ink at rest. While Mobius works,
   `:root[data-mobius-working]` gives `--mobius` a soft color that goes slowly round the hues (stepped, 24 s a trip),
-  and the mark's three bands each take a hue a third of the way round from the last, moving together, so the color
+  and the mark has the app icon's colors, blue round to teal, each in its place, with one light that
   travels the loop. Waiting on you or paused, it rests. With Reduce Motion the color stays still. Errors, warnings and
   "needs you" keep their own colors.
 - **Controls and state are ink.** A primary button is ink, inverted. The chosen tool or a pressed button is ink on the
@@ -383,7 +383,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 | A proposed value on a control | A dashed `--mobius` tick on the slider or field; the person's value stays ink |
 | A proposed region (mask, cut, range) | Dashed `--mobius` edge with a 45 degree hatch at 12 % `--mobius` |
 | Something Mobius made, waiting to be looked at | The gray Mobius mark in the row (Files, From Mobius) |
-| The Mobius mark | The trefoil in ink; its three bands go round the colors while Mobius works; a light tint while its panel is open |
+| The Mobius mark | The trefoil in ink; in the app icon's colors with one light travelling it while Mobius works; a light tint while its panel is open. Its shape never moves |
 | The app icon (taskbar, tray, installer) | The same three loops in glass on near-black, every color once round the loop. Large, the loops cross as one band; at 64 px and below they keep the mark's gaps, a little wider |
 | Mobius working | The dashed edge moves along its path; still with Reduce Motion |
 
@@ -595,6 +595,10 @@ moves.
   next keys never wait for it, and it takes no clicks on its way out.
 - Keep settles a proposal solid in place; Discard fades it out and the space closes.
 - Only one thing loops at a time: Mobius working, or the playhead.
+- **The logo keeps still.** It never turns, sways or swells: light and color move in it, and only while Mobius listens or
+  works.
+- What stays on screen while it changes, such as the Live bar, is one body: it stretches to its new size on a soft spring
+  with no bounce, what stays in it glides, and its words change through a short blur (`live-flow.ts`).
 - Hover and press change color only.
 - With Reduce Motion, slides and scales become a short fade and loops stop.
 
@@ -664,6 +668,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
