@@ -134,6 +134,8 @@ export interface NotesBridge {
     forget?(id: string | null): Promise<{ ok: true } | NotesFailure>;
     /** The page's earlier versions, newest first: kept as the person typed, and from the workspace checkpoints. */
     versions?(path: string): Promise<NoteVersion[] | NotesFailure>;
+    /** A text of the page put among its versions: the one not chosen after a change made somewhere else. Fails for a locked page. */
+    keepVersion?(path: string, text: string): Promise<{ whenMs: number } | NotesFailure>;
     /** Add a file (base64) to the page's files folder; `ref` is the link to put in the page. */
     attach?(path: string, name: string, base64: string): Promise<NoteAttachment | NotesFailure>;
     /** One of the page's files, as a `data:` address to show. */

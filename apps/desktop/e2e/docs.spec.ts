@@ -1279,3 +1279,68 @@ test('Email in Share, with no mail account yet, opens Mail to add one', async ()
   await expect(shell().getByRole('button', { name: 'Add a mail account…' })).toBeVisible();
   await expect(shell().getByText('Add a mail account here, then choose Email in Share again.')).toBeVisible();
 });
+
+/** Types in the open document while another program writes its file, so the person is asked which to keep. */
+async function clash(): Promise<Locator> {
+  await page().locator('h1').click();
+  await shell().keyboard.press('End');
+  await shell().evaluate(() => {
+    const docs = window.mobius.docs!;
+    const real = docs.save;
+    (window as unknown as { releaseSave: () => void }).releaseSave = () => { docs.save = real; };
+    docs.save = () => new Promise(() => {});
+  });
+  await shell().keyboard.type(' mine');
+  fs.writeFileSync(file('Work/Offsite brief.md'), '# Offsite brief\n\nFrom another program.\n');
+  await shell().evaluate(() => (window as unknown as { releaseSave: () => void }).releaseSave());
+  await shell().keyboard.type('!');
+  const ask = editor().getByRole('alert').filter({ hasText: 'changed somewhere else' });
+  await expect(ask).toBeVisible();
+  return ask;
+}
+const kept = async (): Promise<string[]> => shell().evaluate(async () => { const v = await window.mobius.docs!.versions!('Work/Offsite brief.md'); return Array.isArray(v) ? v.map((x) => x.content) : []; });
+
+test('a document changed somewhere else while you type asks below the bar, and the text not chosen stays among its versions', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('h1')).toHaveText('Offsite brief');
+  const clear = async (part: Locator) => {
+    const [bar, box] = await Promise.all([shell().locator('.one-bar').boundingBox(), part.boundingBox()]);
+    expect(box!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+  };
+  // The field for a link stands in the same place.
+  await page().locator('h1').click();
+  await runTool(shell(), 'Add a link…');
+  await expect(editor().locator('.doc-linkbar')).toBeVisible();
+  await clear(editor().locator('.doc-linkbar'));
+  await editor().locator('.doc-linkbar').getByRole('button', { name: 'Cancel' }).click();
+  let ask = await clash();
+  await clear(ask);
+  await ask.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('# Offsite brief mine!');
+  expect((await kept()).some((v) => v.includes('From another program.'))).toBe(true);
+  // The other way round, moments later.
+  ask = await clash();
+  await ask.getByRole('button', { name: 'Use that version' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page()).toContainText('From another program.');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
+  expect((await kept()).some((v) => v.includes('# Offsite brief mine! mine!'))).toBe(true);
+});
+
+test('closing the tab of a document that still asks which text to keep keeps what you typed beside it', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('h1')).toHaveText('Offsite brief');
+  await clash();
+  await shell().keyboard.press('Control+w');
+  const copies = () => fs.readdirSync(file('Work')).filter((f) => f.includes('(your version)'));
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toContain('# Offsite brief mine!');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
+});
