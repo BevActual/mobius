@@ -101,6 +101,9 @@ export function sortSplits(splits: readonly MailSplit[], found: readonly (readon
 
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
 
+/** What a message not saved yet is known by: what it answers or forwards. */
+const firstKey = (draft: Partial<MailDraft>): string => `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
+
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
 export function useMail() {
   const api = window.mobius.mail;
@@ -228,7 +231,7 @@ export function useMail() {
   const firstSaves = useRef(new Map<string, Promise<MailDraft | null>>());
   const saveDraft = useCallback(async (draft: Partial<MailDraft>) => {
     // A forward is its own new draft, not the one just closed.
-    const fresh = draft.id ? null : `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
+    const fresh = draft.id ? null : firstKey(draft);
     const first = fresh ? firstSaves.current.get(fresh) : undefined;
     if (first) {
       const made = await first;
@@ -261,7 +264,10 @@ export function useMail() {
   const [holding, setHolding] = useState<ReadonlySet<string>>(() => new Set());
   const send = useCallback(async (draft: MailDraft): Promise<string | null> => {
     if (!api) return 'Mail is not available.';
-    const saved = await api.saveDraft(draft);
+    // A field that lost focus as Send was pressed may still be saving this message for the first time: sent as that
+    // draft, or the one it makes would stay behind as a second copy.
+    const made = draft.id ? null : await firstSaves.current.get(firstKey(draft));
+    const saved = await api.saveDraft(made ? { ...draft, id: made.id, account: draft.account || made.account } : draft);
     if (isNotesFailure(saved)) return saved.message;
     setEditing(null);
     const hold = (on: boolean) => setHolding((cur) => { const next = new Set(cur); if (on) next.add(saved.id); else next.delete(saved.id); return next; });

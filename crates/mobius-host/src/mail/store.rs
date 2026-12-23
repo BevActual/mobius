@@ -23,6 +23,8 @@ const MAX_FETCH: usize = 50;
 const MAX_PREVIEW: usize = 220;
 const MAX_ACCOUNTS: usize = 10;
 const MAX_DRAFTS: usize = 200;
+/// Servers that put what is sent through them in Sent by themselves: a copy from here would be a second one.
+const KEEP_THEIR_OWN: [&str; 4] = ["imap.gmail.com", "imap.googlemail.com", "outlook.office365.com", "imap-mail.outlook.com"];
 pub const SYNC_EVERY_MS: u64 = 5 * 60 * 1000;
 
 /// Where the common services keep mail, for signing in with just an address and an app password.
@@ -1277,6 +1279,10 @@ impl Mail {
         let mut ruled = Vec::new();
         for which in ["inbox", "sent"] {
             let Some(mailbox) = pick(which) else { continue };
+            if which == "sent" {
+                // A server that will not take one now gets it at the next reading; the rest is read either way.
+                let _ = self.put_copies(&mut client, &account.id, &mailbox.name);
+            }
             let validity = client.examine(&mailbox.name)?;
             let mut uids = client.search_since(&since)?;
             uids.sort_unstable();
@@ -1770,6 +1776,7 @@ impl Mail {
         .timeout(Some(std::time::Duration::from_secs(30)))
         .build();
         lettre::Transport::send(&transport, message).map_err(|e| format!("The answer could not be sent: {e}"))?;
+        self.keep_copy(account, &message.formatted());
         Ok(())
     }
 
@@ -2368,13 +2375,52 @@ impl Mail {
         .timeout(Some(std::time::Duration::from_secs(30)))
         .build();
         lettre::Transport::send(&transport, &message).map_err(|e| format!("The mail could not be sent: {e}"))?;
+        self.keep_copy(&account, &message.formatted());
         let mut saved = self.lock();
         saved.drafts.retain(|d| d.id != id);
         Self::track(&mut saved, &draft, &account.id, &message_id);
         self.save(&saved);
         drop(saved);
         self.drop_draft_files(id);
-        Ok(json!({ "ok": true }))
+        Ok(json!({ "ok": true, "account": account.id }))
+    }
+
+    /// Where copies of sent mail wait until the account's Sent mailbox has them.
+    fn copies(&self, account: &str) -> PathBuf {
+        self.dir.join(account).join("to-sent")
+    }
+
+    /// Sending (SMTP) puts nothing in Sent: that is the mail app's to do, but for the few servers that do it themselves.
+    /// The copy waits here first, so one that cannot be put there now goes with a later reading of the mail.
+    fn keep_copy(&self, account: &Account, raw: &[u8]) {
+        if KEEP_THEIR_OWN.contains(&account.imap_host.to_ascii_lowercase().as_str()) {
+            return;
+        }
+        let folder = self.copies(&account.id);
+        let _ = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(format!("{}.eml", new_id())), raw));
+    }
+
+    /// Puts the waiting copies in the account's Sent mailbox, each only if it is not there already.
+    fn put_copies(&self, client: &mut Imap, account: &str, sent: &str) -> Res<()> {
+        let Ok(waiting) = std::fs::read_dir(self.copies(account)) else { return Ok(()) };
+        let waiting: Vec<PathBuf> = waiting.filter_map(|f| Some(f.ok()?.path())).filter(|p| p.extension().is_some_and(|e| e == "eml")).collect();
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        client.select(sent)?;
+        for file in waiting {
+            let raw = std::fs::read(&file).map_err(|e| e.to_string())?;
+            let id = MessageParser::default().parse(&raw).and_then(|m| m.message_id().map(str::to_owned));
+            let there = match &id {
+                Some(id) => !client.search_message_id(id)?.is_empty(),
+                None => false,
+            };
+            if !there {
+                client.append(sent, "\\Seen", &raw)?;
+            }
+            std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// A draft sent with Remind if no reply: kept as a follow-up.
@@ -2790,6 +2836,35 @@ mod tests {
         assert_eq!(mail.follow_ups(), json!([]));
         let rui = mail.lock().messages.iter().find(|m| m.mailbox == "inbox").cloned().unwrap();
         assert!(mail.follow_up(&rui.id, Some(1)).is_err());
+    }
+
+    #[test]
+    fn what_is_sent_is_put_in_sent_on_the_server_once_and_not_where_the_server_does_it_itself() {
+        let raw = b"From: ana@example.com\r\nTo: rui@example.com\r\nSubject: Re: Terrace\r\nMessage-ID: <s1@example.com>\r\n\r\nYes.\r\n";
+        let sent_with = |held: Vec<(u32, &'static str, Vec<u8>)>| {
+            let (addr, log) = fake_server(held);
+            let dir = tempfile::tempdir().unwrap();
+            let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Mail::plain_connector());
+            let host = addr.ip().to_string();
+            mail.connect("other", "ana@example.com", "app-pass", Some((&host, addr.port())), Some((&host, 1))).unwrap();
+            let account = mail.lock().accounts[0].clone();
+            mail.keep_copy(&account, raw);
+            assert_eq!(std::fs::read_dir(mail.copies(&account.id)).unwrap().count(), 1);
+            mail.sync(None);
+            mail.sync(None);
+            assert_eq!(std::fs::read_dir(mail.copies(&account.id)).unwrap().count(), 0);
+            let gmail = Account { id: "0a0a0a0a".into(), imap_host: "imap.gmail.com".into(), ..account };
+            mail.keep_copy(&gmail, raw);
+            assert!(!mail.copies(&gmail.id).exists());
+            let log = log.lock().unwrap().clone();
+            log
+        };
+        let log = sent_with(vec![]);
+        assert_eq!(log.iter().filter(|l| l.starts_with("APPENDED") && l.contains("<s1@example.com>")).count(), 1, "{log:?}");
+        assert!(log.iter().any(|l| l.starts_with("APPEND \"Sent Messages\" (\\Seen)")), "{log:?}");
+        // Already there (this server finds it): no second copy.
+        let log = sent_with(vec![(7, "", raw.to_vec())]);
+        assert!(!log.iter().any(|l| l.starts_with("APPEND")), "{log:?}");
     }
 
     #[test]

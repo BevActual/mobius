@@ -210,6 +210,7 @@ impl Bridge {
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 if bridge.mail.send_due() > 0 {
+                    bridge.mail.sync(None);
                     (bridge.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 // Remind if no reply: an answer that came marks its follow-up; one whose time came unanswered is

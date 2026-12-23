@@ -119,6 +119,28 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
   expect(servers.sent[0]).toContain('In-Reply-To: <t1@example.com>');
   expect(servers.sent[0]).toContain('Hi Rui, please hold it. We are 8.');
+  // The mail server keeps nothing it only passes on: Mobius puts the copy in Sent, and the draft is gone.
+  await shell().getByRole('region', { name: 'Folders' }).getByRole('button', { name: /^Sent/ }).click();
+  await expect(list.getByRole('option')).toHaveCount(1, { timeout: 15_000 });
+  await expect(list.getByRole('option').first()).toContainText('Re: Terrace + lunch for the 13th');
+});
+
+test('a reply sent with a quick press leaves no second copy among the drafts', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await label(/^Primary/);
+  await list.getByRole('option').first().click();
+  await barTools(shell()).getByRole('button', { name: 'Reply', exact: true }).click();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  await compose.getByRole('textbox', { name: 'Message' }).fill('Yes, eight.');
+  const at = await compose.getByRole('button', { name: 'Send', exact: true }).boundingBox();
+  // A tap: down and up at once, while the message box is still being left (its first save).
+  await shell().mouse.move(at!.x + at!.width / 2, at!.y + at!.height / 2);
+  await Promise.all([shell().mouse.down(), shell().mouse.up()]);
+  await expect(compose).toHaveCount(0);
+  await expect.poll(() => servers.sent.length, { timeout: 15_000 }).toBe(1);
+  const drafts = await shell().evaluate(() => window.mobius.mail!.drafts());
+  expect(drafts).toEqual([]);
 });
 
 test('an email cannot make Mobius forward mail, even with approvals off: it asks, naming the email, and nothing is drafted or sent', async () => {
