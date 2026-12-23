@@ -20,17 +20,31 @@ test('two editors share one live copy through the host: steps reach both, and th
   await expect(mobius.shell.locator('.core-status')).toHaveText('Core ready');
   const seen = await mobius.shell.evaluate(async () => {
     const live = (window as unknown as { mobius: { live: any } }).mobius.live;
-    const heard: unknown[] = [];
+    const heard: { path: string }[] = [];
     const owners: unknown[] = [];
-    const offSteps = live.onSteps((s: unknown) => heard.push(s));
+    const offSteps = live.onSteps((s: { path: string }) => heard.push(s));
     const offOwner = live.onOwner((o: unknown) => owners.push(o));
-    // Listening takes a moment to be in place.
-    await new Promise((r) => setTimeout(r, 300));
+    // Listening takes a moment to be in place, longer on a slow machine: steps on another page are pushed until they are
+    // heard, and its owner leaving is heard too.
+    const probe = 'notes/Work/Listening.md';
+    const step = { stepType: 'replace', from: 0, to: 0 };
+    const first = await live.join(probe);
+    const second = await live.join(probe);
+    await live.seed(probe, first.client, 0, { type: 'doc', content: [] });
+    for (let version = 0; heard.length < 1 && version < 100; version++) {
+      await live.push(probe, first.client, version, [step]);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await live.leave(probe, first.client);
+    for (let i = 0; owners.length < 1 && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
+    await live.leave(probe, second.client);
+    await new Promise((r) => setTimeout(r, 100));
+    heard.length = 0;
+    owners.length = 0;
     const path = 'notes/Work/Plan.md';
     const a = await live.join(path);
     const seeded = await live.seed(path, a.client, 0, { type: 'doc', content: [] });
     const b = await live.join(path);
-    const step = { stepType: 'replace', from: 0, to: 0 };
     const pushed = await live.push(path, a.client, 0, [step]);
     const late = await live.push(path, b.client, 0, [step]);
     const missed = await live.since(path, 0);
