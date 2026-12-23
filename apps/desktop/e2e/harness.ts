@@ -542,6 +542,11 @@ export const toggleLauncherWindow = async (app: AppHandle): Promise<void> => {
   await testHook(app, 'probe', ['launcher']);
 };
 
+/** Lets go of the launcher's hidden window, as happens when it has gone unused for a while. */
+export const letLauncherGo = async (app: AppHandle): Promise<void> => {
+  await testHook(app, 'probe', ['launcherUnused']);
+};
+
 /** Mobius's windows by name: which are on the screen, and which is the one in front. */
 export const windowsOnScreen = (app: AppHandle): Promise<Record<string, { visible: boolean; front: boolean }>> => testHook(app, 'probe', ['windows']);
 
