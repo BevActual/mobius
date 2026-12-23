@@ -3883,12 +3883,14 @@ export function App() {
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : settingsOpen ? place : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : settingsOpen ? place : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : onOneBar && inCode && code.open ? code.open.path.split('/').pop()! : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
           // Home: when the open conversation was last active; the model lives in the composer.
           : inAgent ? (!settings?.configured ? 'No model connected' : ((c) => (c ? agoLabel(c.updated_ms, new Date()) : undefined))(conversation.list.find((c) => c.id === conversation.id)))
+          // Code: the open file is the title, so its project and branch stand under it.
+          : onOneBar && inCode && code.project ? [code.open ? code.project : '', code.git.repo ? code.git.branch || 'no branch' : ''].filter(Boolean).join(' · ') || undefined
           : inNotes && notes.page ? <>{notes.page.path.split('/')[0]} · <span className="note-status" role="status" data-status={notes.status}>{notes.message || statusText(notes.status)}</span></>
           // Docs (marked, Docs' own line): the document's folder and whether it is saved, as Notes has it.
           : onOneBar && inDocs && docs.page ? <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span>
