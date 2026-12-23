@@ -475,7 +475,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
       { label: 'Bring Forward', keys: 'Ctrl+]', run: act((b) => arrange(b, ids, 'forward')) },
       { label: 'Send Backward', keys: 'Ctrl+[', run: act((b) => arrange(b, ids, 'backward')) },
       { label: 'Send to Back', keys: 'Ctrl+Shift+[', run: act((b) => arrange(b, ids, 'back')) },
-      ...(boxes > 1 ? [{ ...align('left', 'Align Left'), separated: true }, align('centre', 'Align Centres'), align('right', 'Align Right'), align('top', 'Align Tops'), align('middle', 'Align Middles'), align('bottom', 'Align Bottoms')] : []),
+      ...(boxes > 1 ? [{ ...align('left', 'Align Left'), separated: true }, align('centre', 'Align Centers'), align('right', 'Align Right'), align('top', 'Align Tops'), align('middle', 'Align Middles'), align('bottom', 'Align Bottoms')] : []),
       ...(boxes > 2 ? [{ label: 'Distribute Across', run: act((b) => distributeItems(b, ids, 'across')) }, { label: 'Distribute Down', run: act((b) => distributeItems(b, ids, 'down')) }] : []),
       { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => { setMenuAt(null); duplicate(); } },
       { label: locked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', run: act((b) => { for (const it of b.items) if (ids.has(it.id)) { if (locked) delete it.locked; else it.locked = true; } }) },
@@ -498,7 +498,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
             {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         )}
-        <div className="canvas-colours" role="radiogroup" aria-label="Colour">
+        <div className="canvas-colours" role="radiogroup" aria-label="Color">
           {COLOR_NAMES.map((c) => (
             <button key={c} type="button" role="radio" aria-checked={paint === c} className="canvas-swatch" aria-label={c} title={c} style={{ background: BOARD_COLORS[c].fill, borderColor: BOARD_COLORS[c].edge }} onClick={() => recolour(c)} />
           ))}
@@ -752,7 +752,7 @@ export function CanvasInspector({ board, selected, onText, onBox }: {
           </>
         ) : (
           <>
-            {'color' in one && <div><dt>Colour</dt><dd>{one.color}</dd></div>}
+            {'color' in one && <div><dt>Color</dt><dd>{one.color}</dd></div>}
             {votable(one) && <div><dt>Votes</dt><dd>{one.votes ?? 0}</dd></div>}
             {one.type === 'ink' ? <div><dt>Points</dt><dd>{one.points.length}</dd></div> : <div><dt>Arrows</dt><dd>{links}</dd></div>}
           </>

@@ -648,7 +648,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     { label: 'Sort Z → A', run: () => db.setBrowse({ sort: { column: m.column, desc: true } }) },
     { label: 'Rename column…', separated: true, run: () => { renamed.current = null; setColRenaming(m.column); } },
     { label: 'Add column…', run: () => setAdding(true) },
-    { label: 'Summarise…', run: () => setSummaryFor({ x: m.x, y: m.y, column: m.column }) },
+    { label: 'Summarize…', run: () => setSummaryFor({ x: m.x, y: m.y, column: m.column }) },
     ...(db.canChoose ? (choicesOf(m.column)
       ? [{ label: 'Edit choices…', separated: true, run: () => setChoosing(m.column) }, { label: 'Make a plain column', run: () => void db.setChoices(m.column, []) }]
       : [{ label: 'Make a pick list', separated: true, run: () => void makeChoices(m.column) }]) : []),
@@ -815,7 +815,7 @@ function Conditions({ db, columns }: { db: DatabasesState; columns: readonly str
 const summaryItems = (db: DatabasesState, column: string, numeric: boolean): ContextMenuItem[] =>
   SUMMARIES.filter((x) => !x.numbers || numeric).map((x) => ({ label: x.name, disabled: (db.prefs.summary[column] ?? 'none') === x.id, run: () => db.setSummary(column, x.id) }));
 function SummaryMenu({ db, at, numeric, onClose }: { db: DatabasesState; at: { x: number; y: number; column: string }; numeric: boolean; onClose: () => void }) {
-  return <ContextMenu x={at.x} y={at.y} label={`Summarise ${at.column}`} onClose={onClose} items={summaryItems(db, at.column, numeric)} />;
+  return <ContextMenu x={at.x} y={at.y} label={`Summarize ${at.column}`} onClose={onClose} items={summaryItems(db, at.column, numeric)} />;
 }
 
 /** The row under the grid: a summary for each column, picked from its menu, over every row the filter keeps. */
@@ -832,16 +832,16 @@ function SummaryRow({ db, columns, numeric }: { db: DatabasesState; columns: rea
           const shown = typeof v === 'number' ? (Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 })) : v === null ? '' : String(v);
           return (
             <td key={c}>
-              <button type="button" className="db-summary-btn" aria-haspopup="menu" aria-label={pick === 'none' ? `Summarise ${c}` : `${c}: ${name} ${shown}`}
+              <button type="button" className="db-summary-btn" aria-haspopup="menu" aria-label={pick === 'none' ? `Summarize ${c}` : `${c}: ${name} ${shown}`}
                 onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left, y: b.top - 4, column: c }); }}>
-                {pick === 'none' ? <span className="db-summary-pick">Summarise</span> : <><span className="db-summary-name">{name}</span> <span className="db-summary-value">{shown}</span></>}
+                {pick === 'none' ? <span className="db-summary-pick">Summarize</span> : <><span className="db-summary-name">{name}</span> <span className="db-summary-value">{shown}</span></>}
               </button>
             </td>
           );
         })}
       </tr>
       {menu && createPortal(
-        <ContextMenu x={menu.x} y={menu.y} label={`Summarise ${menu.column}`} onClose={() => setMenu(null)}
+        <ContextMenu x={menu.x} y={menu.y} label={`Summarize ${menu.column}`} onClose={() => setMenu(null)}
           items={summaryItems(db, menu.column, numeric(menu.column))} />,
         document.body,
       )}

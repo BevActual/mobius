@@ -27,7 +27,7 @@ import './rooms-app.css';
 
 export const ROOMS_WORDS: SidebarWords = {
   app: 'Rooms', group: 'folder', groups: 'Folders', item: 'home', items: 'homes', defaultGroup: 'Homes',
-  about: 'Homes are kept as JSON files in your workspace: walls, doors, windows and room names in metres, so Mobius can read and change them too.',
+  about: 'Homes are kept as JSON files in your workspace: walls, doors, windows and room names in meters, so Mobius can read and change them too.',
 };
 
 export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
@@ -93,7 +93,7 @@ export function roomsPrompt(words: string, home: Home, level: Level | undefined)
     `Change this home: "${words.trim()}".`,
     `It has ${summaryOf(home)}${rooms.length ? `: ${rooms.join(', ')}` : ''}.`,
     level ? `The level shown is ${level.name} (id ${level.id}).` : '',
-    'Read skills.read app:rooms for the file format, then change the walls, openings and room names in the file. Metres, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
+    'Read skills.read app:rooms for the file format, then change the walls, openings and room names in the file. Meters, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
   ].filter(Boolean).join(' ');
 }
 export const ROOMS_IDEAS = [
@@ -562,7 +562,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     { label: 'Open in Scene', disabled: !window.mobius.scene, run: () => void openInScene() },
     { label: 'Add a level', run: addLevel, separated: true },
     { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
-    { label: units === 'metric' ? 'Show feet and inches' : 'Show metres', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
+    { label: units === 'metric' ? 'Show feet and inches' : 'Show meters', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
     { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
   ];
   const ghost = (() => {
@@ -799,15 +799,15 @@ function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Pi
       <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v) => onEdit((x) => { x.h = v; })} />
       <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v) => onEdit((x) => { x.turn = turned(v, 0); })} />
       <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button><span className="muted">R; Shift+R turns back 15°</span></div>
-      <div className="rooms-group" role="group" aria-label="Colour">
-        <span className="muted">Colour</span>
+      <div className="rooms-group" role="group" aria-label="Color">
+        <span className="muted">Color</span>
         <div className="rooms-swatches">
           {PIECE_COLOURS.map((c) => <button key={c} type="button" className="rooms-swatch" style={{ background: c }} aria-label={c} aria-pressed={colour === c} onClick={() => onEdit((x) => { x.colour = c; })} />)}
-          <input type="color" aria-label="Furniture colour" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
+          <input type="color" aria-label="Furniture color" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
         </div>
       </div>
       <p className="muted">Drag it to move it: near a wall it stands back against it. Alt places it just where it is.</p>
-      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and colour</Button><Button danger onClick={onDelete}>Delete</Button></div>
+      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and color</Button><Button danger onClick={onDelete}>Delete</Button></div>
     </div>
   );
 }
@@ -847,7 +847,7 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
         <span className="muted">Floor</span>
         <div className="rooms-swatches">
           {FLOORS.map((f) => <button key={f.name} type="button" className="rooms-swatch" style={{ background: f.colour }} aria-label={f.name} title={f.name} aria-pressed={floor === f.colour} onClick={() => onEdit((l) => { l.floor = f.colour; })} />)}
-          <input type="color" aria-label="Floor colour" value={floor} onChange={(e) => onEdit((l) => { l.floor = e.target.value; })} />
+          <input type="color" aria-label="Floor color" value={floor} onChange={(e) => onEdit((l) => { l.floor = e.target.value; })} />
         </div>
       </div>
       <p className="muted">Rooms are found from the walls round them: move a wall and the room follows. Drag the name to move it.</p>

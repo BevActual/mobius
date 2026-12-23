@@ -19,7 +19,7 @@ export function ResearchSidebar(props: { research: NotesState; pin: ReactNode; c
 const isBlank = (text: string) => text.split('\n').filter((l) => l.trim() && !/^#\s/.test(l.trim())).length === 0;
 
 const EXAMPLES = [
-  'Which neighbourhoods in Lisbon are walkable to LX Factory, and what do hotels there cost in March?',
+  'Which neighborhoods in Lisbon are walkable to LX Factory, and what do hotels there cost in March?',
   'What changed in the EU AI Act this year for small companies?',
   'Compare the three most popular home espresso machines under $700.',
 ];

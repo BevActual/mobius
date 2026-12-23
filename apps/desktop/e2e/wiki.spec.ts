@@ -407,13 +407,13 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
 
   // A page with no box gets one from the toolbar, as the kind chosen; then it is listed by its kind.
   await side.getByRole('button', { name: 'Veltro', exact: true }).click();
-  await runTool(shell(), 'Info box: Organisation');
+  await runTool(shell(), 'Info box: Organization');
   await expect(box.getByRole('textbox', { name: 'What it does' })).toBeVisible();
   await box.getByRole('textbox', { name: 'What it does' }).fill('Battery cells');
   await box.getByRole('button', { name: 'Done' }).click();
   await expect.poll(() => fs.readFileSync(path.join(dir, 'Veltro.md'), 'utf8')).toMatch(/^---\nkind: organisation\nabout: world\nfacts:\n {2}What it does: Battery cells\n---\n\n# Veltro\n/);
-  await across('Organisations');
-  const list = shell().getByRole('region', { name: 'Organisations' });
+  await across('Organizations');
+  const list = shell().getByRole('region', { name: 'Organizations' });
   await expect(list.getByRole('button', { name: /Veltro/ })).toBeVisible();
   await shot('kinds');
 
@@ -538,7 +538,7 @@ test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves o
 
   // Both wait under New pages, not among the pages.
   await expect(drafts.getByRole('listitem')).toHaveCount(2);
-  await expect(drafts.getByRole('listitem', { name: 'Veltro' })).toContainText('Organisation');
+  await expect(drafts.getByRole('listitem', { name: 'Veltro' })).toContainText('Organization');
   await expect(listed().getByRole('button', { name: 'Veltro', exact: true })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-drafts.png') }); }
 

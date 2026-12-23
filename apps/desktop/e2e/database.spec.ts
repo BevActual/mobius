@@ -184,7 +184,7 @@ test('a sheet from Sheets becomes a table, with its worked-out values', async ()
   await expect(shell.getByRole('list', { name: 'Tables in Data' })).toHaveText('No tables yet');
 });
 
-test('Analyse… in the Mobius panel switches to Analyse mode and starts the question, ready to finish', async () => {
+test('Analyze… in the Mobius panel switches to Analyze mode and starts the question, ready to finish', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
@@ -195,9 +195,9 @@ test('Analyse… in the Mobius panel switches to Analyse mode and starts the que
   await shell.keyboard.press('Enter');
   await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
   await expect(shell.getByRole('region', { name: 'Database' }).getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(4);
-  await shell.getByRole('button', { name: 'Analyse…' }).click();
-  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toHaveValue('Analyse ');
-  await expect(shell.getByRole('button', { name: /^Mode: / })).toContainText('Analyse');
+  await shell.getByRole('button', { name: 'Analyze…' }).click();
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toHaveValue('Analyze ');
+  await expect(shell.getByRole('button', { name: /^Mode: / })).toContainText('Analyze');
   expect(model.requests).toHaveLength(0);
 });
 
@@ -250,7 +250,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await shot('conditions');
   await shell.keyboard.press('Escape');
   await grid.getByRole('columnheader', { name: 'Price' }).click({ button: 'right' });
-  await shell.getByRole('menuitem', { name: 'Summarise…' }).click();
+  await shell.getByRole('menuitem', { name: 'Summarize…' }).click();
   await shell.getByRole('menuitem', { name: 'Sum' }).click();
   await expect(grid.getByRole('button', { name: /^Price: Sum 590$/ })).toBeVisible();
   await shot('summary');
@@ -308,7 +308,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
   await expect(grid.getByRole('columnheader')).toHaveText(['Name', 'Status', 'Rooms', 'Price']);
 });
 
-test('a column becomes a pick list: coloured choices in its cells, picked or added while typing, renamed in every row, and the board’s lanes', async () => {
+test('a column becomes a pick list: colored choices in its cells, picked or added while typing, renamed in every row, and the board’s lanes', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await resizeWindow(mobius.app, 1440, 900);
@@ -357,7 +357,7 @@ test('a column becomes a pick list: coloured choices in its cells, picked or add
   await shell.getByRole('menuitem', { name: 'Edit choices…' }).click();
   const dialog = shell.getByRole('dialog', { name: 'Choices for Status' });
   await dialog.getByRole('textbox', { name: 'Name of choice 1' }).fill('Confirmed');
-  await dialog.getByRole('radiogroup', { name: 'Colour of Maybe' }).getByRole('radio', { name: 'Red' }).click();
+  await dialog.getByRole('radiogroup', { name: 'Color of Maybe' }).getByRole('radio', { name: 'Red' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(grid.getByRole('row', { name: /Memmo/ }).locator('.db-choice')).toHaveText('Confirmed');
   await expect(grid.locator('.db-choice', { hasText: 'Confirmed' })).toHaveCount(4);
@@ -439,7 +439,7 @@ test('Gallery shows a card to a row with its picture, from picture files named i
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
   await shell.keyboard.press('Enter');
-  const csv = 'Name,Photo,Region,Nights\nLisbon,pictures/lisbon.png,Centre,4\nPorto,pictures/porto.png,North,2\nFaro,,South,3\nSecret,../outside.png,South,1\n';
+  const csv = 'Name,Photo,Region,Nights\nLisbon,pictures/lisbon.png,Center,4\nPorto,pictures/porto.png,North,2\nFaro,,South,3\nSecret,../outside.png,South,1\n';
   await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'places.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   const page = shell.getByRole('region', { name: 'Database' });
   await expect(page.getByLabel('Rows', { exact: true }).getByRole('row')).toHaveCount(5);
@@ -452,7 +452,7 @@ test('Gallery shows a card to a row with its picture, from picture files named i
   await expect(gallery.getByRole('button', { name: 'Porto' }).locator('img')).toHaveCount(1);
   await expect(gallery.getByRole('button', { name: 'Faro' }).locator('img')).toHaveCount(0);
   await expect(gallery.getByRole('button', { name: 'Secret' }).locator('img')).toHaveCount(0);
-  await expect(gallery.getByRole('button', { name: 'Lisbon' })).toContainText('Centre');
+  await expect(gallery.getByRole('button', { name: 'Lisbon' })).toContainText('Center');
   if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(400); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'database-gallery.png') }); }
 
   // A card opens its row; a field changed there is saved, and the card shows it.

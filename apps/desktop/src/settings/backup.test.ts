@@ -36,7 +36,7 @@ describe('settings backups', () => {
     expect(backupName(new Date(2026, 0, 5))).toBe('Mobius settings 2026-01-05');
   });
 
-  it('keeps only what it recognises: unknown or invalid values are counted and left out', () => {
+  it('keeps only what it recognizes: unknown or invalid values are counted and left out', () => {
     const [app, option] = firstSwitch();
     const read = readBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, preferences: { muteSounds: 'yes', keepAwake: true, notASetting: 1 }, apps: { [app]: { [option.id]: 'on', nope: true }, nowhere: { x: 1 } } }));
     if ('error' in read) throw new Error(read.error);

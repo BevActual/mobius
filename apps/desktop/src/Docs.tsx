@@ -749,7 +749,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       } />
       {onTool && (
         <Menu label="Writing tools" align="end" entries={WRITING_TOOLS.map((t) => ({ label: t.label, disabled: busy, run: () => onTool(t.id, t.id === 'summarise' ? null : selectedText()) }))}
-          trigger={<button type="button" className="doc-tool doc-tool-writing" aria-label="Writing tools" title={`Ask Mobius to proofread, rewrite or summarise. It sees ${state.empty ? 'the whole document' : 'the selected text'}.`}><Icon d="m4.5 15.5 1-3.5 7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-7.8 7.8zM12 5.5 14.5 8" /><span className="doc-tool-mobius">Writing tools</span></button>} />
+          trigger={<button type="button" className="doc-tool doc-tool-writing" aria-label="Writing tools" title={`Ask Mobius to proofread, rewrite or summarize. It sees ${state.empty ? 'the whole document' : 'the selected text'}.`}><Icon d="m4.5 15.5 1-3.5 7.8-7.8a1.6 1.6 0 0 1 2.3 2.3l-7.8 7.8zM12 5.5 14.5 8" /><span className="doc-tool-mobius">Writing tools</span></button>} />
       )}
     </div>
   );

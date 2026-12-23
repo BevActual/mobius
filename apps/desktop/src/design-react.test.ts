@@ -44,7 +44,7 @@ const FILE = {
 };
 
 describe('a frame as React code', () => {
-  it('names components and colour variables from what the design calls them', () => {
+  it('names components and color variables from what the design calls them', () => {
     expect(componentName('Home — trip')).toBe('HomeTrip');
     expect(componentName('2 column')).toBe('Screen2Column');
     expect(varName('Brand Blue')).toBe('--brand-blue');

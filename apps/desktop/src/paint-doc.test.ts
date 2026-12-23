@@ -42,7 +42,7 @@ describe('paint', () => {
   });
 });
 
-describe('brushes and colour', () => {
+describe('brushes and color', () => {
   it('puts a pixel dab on whole pixels, as a square of the width, and keeps the Pixel brush pixel', () => {
     expect(pixelSquare(10.3, 4.6, 1)).toEqual({ x: 10, y: 4, w: 1 });
     expect(pixelSquare(10.9, 4.2, 1)).toEqual({ x: 10, y: 4, w: 1 });
@@ -68,7 +68,7 @@ describe('brushes and colour', () => {
     expect(read.stabiliser).toBe(0.95);
     expect(readBrush(null, chalk).grain).toBe(chalk.grain);
   });
-  it('trails the pen by the stabiliser amount', () => {
+  it('trails the pen by the stabilizer amount', () => {
     expect(stabilise({ x: 0, y: 0 }, { x: 10, y: 20 }, 0)).toEqual({ x: 10, y: 20 });
     const half = stabilise({ x: 0, y: 0 }, { x: 10, y: 20 }, 0.5);
     expect(half.x).toBeCloseTo(5);
@@ -80,7 +80,7 @@ describe('brushes and colour', () => {
     expect(dabs[0]!.pressure).toBeCloseTo(0);
     expect(dabs[5]!.pressure).toBeCloseTo(0.5);
   });
-  it('turns colours to and from hue, saturation and value', () => {
+  it('turns colors to and from hue, saturation and value', () => {
     expect(hexToRgb('#e01010')).toEqual([224, 16, 16]);
     expect(hexToRgb('fff')).toEqual([255, 255, 255]);
     expect(hexToRgb('red')).toBeNull();
@@ -90,7 +90,7 @@ describe('brushes and colour', () => {
     }
     expect(rgbToHsv(0, 0, 255).h).toBeCloseTo(240);
   });
-  it('keeps recent colours newest first, once each', () => {
+  it('keeps recent colors newest first, once each', () => {
     expect(withRecent(['#111111', '#222222'], '#222222')).toEqual(['#222222', '#111111']);
     expect(withRecent(SWATCHES, '#ABCDEF')).toHaveLength(MAX_RECENT);
     expect(withRecent([], '#ABCDEF')[0]).toBe('#abcdef');

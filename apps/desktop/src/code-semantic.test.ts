@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { semanticKind, withSemantic, type Token } from './code-view';
 
-describe('semantic colours', () => {
-  it('maps the server\'s types to colours here', () => {
+describe('semantic colors', () => {
+  it('maps the server\'s types to colors here', () => {
     expect(semanticKind('parameter', [])).toBe('param');
     expect(semanticKind('variable', ['readonly'])).toBe('const');
     expect(semanticKind('variable', [])).toBeNull();

@@ -109,7 +109,7 @@ export const DEBUG_TEST = 'A test in this project fails; the attached file ends 
 /** The demo's Database moment: a question in plain words, the SQL shown where it can be read, then the rows. */
 export const ASK_DATABASE = 'Answer my question about the attached database with db.query, changing nothing. Start with the SQL you ran, in a ```sql block, so I can read it; then the answer in a sentence; then the rows it found as a short list, one row a line (not a table). The question: ';
 /** The demo's Photo moment: one look for every photo in an album, in one photos.edit, waiting for Keep. */
-export const matchAlbum = (album: string) => `Make the photos in the album "${album}" match: look at how they differ in light and colour (the attached picture shows them all, numbered in the album's order, when your model reads pictures), then give them all the same look with one photos.edit on the album, one adjustment with a short name, amounts kept gentle (most within 30). Say nothing until it is done, then say in one short line what you set.`;
+export const matchAlbum = (album: string) => `Make the photos in the album "${album}" match: look at how they differ in light and color (the attached picture shows them all, numbered in the album's order, when your model reads pictures), then give them all the same look with one photos.edit on the album, one adjustment with a short name, amounts kept gentle (most within 30). Say nothing until it is done, then say in one short line what you set.`;
 
 /** The demo's Slides moment: a document becomes a deck in Slides, with the layouts and notes chosen, ready to Play. */
 export const MAKE_A_DECK = 'Make this document a deck in my Slides, as slides/Presentations/<its title>.md, about eight slides, in the deck format: slides split by a line ---; in each, an optional style comment (<!-- style: accent --> for the opening title, <!-- style: dark --> for a section, <!-- style: warm --> for one big statement), a ### kicker, a ## title, - bullets (three or four, never more, a few words each), and after Notes: what to say, in my voice. Open with a title slide that has a kicker and a title and no bullets. Give each main part of the document a section slide or a bullets slide, put its one key point and its biggest number each on a statement slide, and end on what happens next; at most half the slides have bullets. Use only what this document says: read no other file, and keep its facts and numbers exactly. Leave this document as it is. End with one short line naming the deck and its slide count.';
@@ -138,7 +138,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
       return state.hasPage
         ? [
             ...((state.pages ?? 0) >= 2 ? [{ label: 'Compare these', prompt: COMPARE_TABS }] : []),
-            { label: 'Summarise this page', prompt: 'Summarise this page in a few short points.', attach: 'page' as const },
+            { label: 'Summarize this page', prompt: 'Summarize this page in a few short points.', attach: 'page' as const },
             { label: 'What matters here?', prompt: 'What on this page matters most, and is anything on it questionable?', attach: 'page' as const },
             { label: 'Keep as a note', prompt: 'Write the useful parts of this page as a note in my Notes, with a link back to it.', attach: 'page' as const },
           ]
@@ -176,7 +176,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
         ? [
             // The demo's Sheets moment: what stands out, with the working left in the sheet as formulas.
             { label: 'What stands out?', prompt: WHAT_STANDS_OUT, attach: 'sheet' },
-            { label: 'Analyse…', box: 'Analyse ', prompt: 'Answer from the attached sheet, with a chart or a table where one helps, and change no cell. The question: ', attach: 'sheet', mode: 'analyse' },
+            { label: 'Analyze…', box: 'Analyze ', prompt: 'Answer from the attached sheet, with a chart or a table where one helps, and change no cell. The question: ', attach: 'sheet', mode: 'analyse' },
             { label: 'Explain these numbers', prompt: 'Explain what this sheet works out, in plain words, and point at the cells each part comes from.', attach: 'sheet' },
             { label: 'Check the formulas', prompt: 'Check the formulas in this sheet for mistakes, such as a range that misses a row or a total that counts something twice. Say which cells, and ask before changing anything.', attach: 'sheet' },
             { label: 'Add a column…', prompt: 'Add a column to this sheet that works out ', attach: 'sheet' },
@@ -202,7 +202,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
       }
       return [
         { label: 'What needs me?', prompt: 'Look through my mail from the last few days and tell me what needs a reply or an action from me, newest first. Say which message each comes from.' },
-        { label: 'Summarise my inbox', prompt: 'Summarise my inbox from today in a few short points.' },
+        { label: 'Summarize my inbox', prompt: 'Summarize my inbox from today in a few short points.' },
         { label: 'Find…', prompt: 'Find the email about ' },
       ];
     case 'slides':
@@ -216,7 +216,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'canvas':
       return state.picture
         ? [
-            { label: 'Block in the flats', prompt: 'Block in this picture\'s main areas as flat colour on new layers (an underpainting I can paint over): a sky, the ground and the main shapes, in a quiet, harmonious palette.', attach: 'picture' },
+            { label: 'Block in the flats', prompt: 'Block in this picture\'s main areas as flat color on new layers (an underpainting I can paint over): a sky, the ground and the main shapes, in a quiet, harmonious palette.', attach: 'picture' },
             { label: 'Add a title', prompt: 'Add a short title to this picture as a text layer, placed where it reads well.', attach: 'picture' },
             { label: 'Warm it up', prompt: 'Add an adjustment layer that makes this picture a little warmer and richer.', attach: 'picture' },
           ]
@@ -253,10 +253,10 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'design':
       return state.note
         ? [
-            { label: 'Draft a screen…', box: 'Draft a screen for ', prompt: 'Add a new frame to this design, to the right of the others and the size of the first, for the screen described below. Use the colour styles, text styles and components already in the design where they fit (copies of components, not new layers that look like them), with auto layout where it helps, and clear layer names. Give everything new ids. In your reply, describe the screen in words a designer uses: no ids, coordinates or colour codes. The screen: ', attach: 'note' },
-            { label: 'Make a dark version', prompt: 'Add a new frame to this design, to the right of the others, that is a dark mode version of the first frame. Use the colour styles already in the design where they fit, add any new colours as styles, and check that text contrast passes AA. Keep the ids of what you leave alone; give new layers new ids. In your reply, describe the new frame in words a designer uses: no ids, coordinates or colour codes.', attach: 'note' },
+            { label: 'Draft a screen…', box: 'Draft a screen for ', prompt: 'Add a new frame to this design, to the right of the others and the size of the first, for the screen described below. Use the color styles, text styles and components already in the design where they fit (copies of components, not new layers that look like them), with auto layout where it helps, and clear layer names. Give everything new ids. In your reply, describe the screen in words a designer uses: no ids, coordinates or color codes. The screen: ', attach: 'note' },
+            { label: 'Make a dark version', prompt: 'Add a new frame to this design, to the right of the others, that is a dark mode version of the first frame. Use the color styles already in the design where they fit, add any new colors as styles, and check that text contrast passes AA. Keep the ids of what you leave alone; give new layers new ids. In your reply, describe the new frame in words a designer uses: no ids, coordinates or color codes.', attach: 'note' },
             { label: 'Name the layers', prompt: 'Give every layer and group in this design a short name that says what it is to a designer (Title, Price, Avatar, Book button), in place of names like Rectangle 3 or Path. Change only names; keep every id. Say in one line how many you renamed.', attach: 'note' },
-            { label: 'Check contrast', prompt: 'Check the contrast of every text layer in this design against what is behind it, and list any below AA (4.5:1) with a colour that would pass. Change nothing yet.', attach: 'note' },
+            { label: 'Check contrast', prompt: 'Check the contrast of every text layer in this design against what is behind it, and list any below AA (4.5:1) with a color that would pass. Change nothing yet.', attach: 'note' },
             { label: 'Tidy the spacing', prompt: 'Line up the layers in this design on an 8-point grid with even spacing, changing only x, y, w and h. Keep every id.', attach: 'note' },
           ]
         : [{ label: 'Sketch a screen', prompt: 'Make a design in my Design app, a phone-sized frame, for ' }];
@@ -270,7 +270,7 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'database':
       return state.note
         ? [
-            { label: 'Analyse…', box: 'Analyse ', prompt: 'Answer from the attached database with db.query, with a chart or a table where one helps, and change nothing. The question: ', attach: 'note', mode: 'analyse' },
+            { label: 'Analyze…', box: 'Analyze ', prompt: 'Answer from the attached database with db.query, with a chart or a table where one helps, and change nothing. The question: ', attach: 'note', mode: 'analyse' },
             { label: 'Describe the data', prompt: 'Look at the attached database with db.query (a few rows of each table, counts, ranges) and describe what it holds in a short paragraph per table. Change nothing.', attach: 'note' },
             { label: 'Find problems', prompt: 'Check the attached database for problems with db.query: empty values, duplicates, values that look wrong or out of range. List what you find with the query that shows it. Change nothing.', attach: 'note' },
             { label: 'Ask about it…', box: 'In this database, ', prompt: ASK_DATABASE, attach: 'note' },
@@ -279,13 +279,13 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'reader':
       return state.note
         ? [
-            { label: 'Summarise this', prompt: 'Summarise the attached article in five short bullet points, then say in one line who would find it worth reading in full.', attach: 'note' },
+            { label: 'Summarize this', prompt: 'Summarize the attached article in five short bullet points, then say in one line who would find it worth reading in full.', attach: 'note' },
             { label: 'Key claims', prompt: 'List the main claims the attached article makes, and for each, what evidence it gives. Say which ones it does not back up.', attach: 'note' },
             { label: 'Questions about it', prompt: 'Give me five good questions to think about after reading the attached article.', attach: 'note' },
           ]
         : [
             { label: 'What should I read?', prompt: 'Look through my reading list in Reader (reading/) and tell me which saved article to read first, and why, in a few lines.' },
-            { label: 'Catch me up', prompt: 'Summarise the articles in my Reader reading list (reading/) in one line each.' },
+            { label: 'Catch me up', prompt: 'Summarize the articles in my Reader reading list (reading/) in one line each.' },
           ];
     case 'files':
       return [
@@ -312,9 +312,9 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
     case 'board':
       return state.note
         ? [
-            { label: 'Sort into themes', prompt: 'Group the stickies on this board into a few themes: move each sticky under a text heading for its theme, laid out in columns, and colour each theme its own colour. Keep every id and every sticky\'s text; add headings as new text items.', attach: 'note' },
+            { label: 'Sort into themes', prompt: 'Group the stickies on this board into a few themes: move each sticky under a text heading for its theme, laid out in columns, and color each theme its own color. Keep every id and every sticky\'s text; add headings as new text items.', attach: 'note' },
             { label: 'Turn into a flowchart', prompt: 'Turn what is on this board into a flowchart: shapes for the steps (diamonds for decisions), joined by arrows in order, laid out top to bottom. Keep the ids of what you reuse; give new items new ids.', attach: 'note' },
-            { label: 'Summarise the board', prompt: 'Summarise this board in a few short paragraphs: the main themes, what was decided and what is still open. Change nothing on the board.', attach: 'note' },
+            { label: 'Summarize the board', prompt: 'Summarize this board in a few short paragraphs: the main themes, what was decided and what is still open. Change nothing on the board.', attach: 'note' },
             { label: 'Add ideas', prompt: 'Add six more stickies with new ideas to this board, near the others and in the same style. Keep everything already there as it is.', attach: 'note' },
           ]
         : [{ label: 'Start a board', prompt: 'Make a board in Board, with stickies laid out in columns, for ' }];

@@ -211,7 +211,7 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await shot('rooms-furniture-3d.png');
 });
 
-test('lengths and areas show in feet and inches when asked, while the file keeps metres', async () => {
+test('lengths and areas show in feet and inches when asked, while the file keeps meters', async () => {
   await start();
   await expect(plan()).toContainText('22.5 m²');
   await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
@@ -230,6 +230,6 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   expect(await shell().evaluate(() => localStorage.getItem('mobius.rooms.units'))).toBe('imperial');
 
   await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Show metres' }).click();
+  await shell().getByRole('menuitem', { name: 'Show meters' }).click();
   await expect(plan()).toContainText('3.05 m');
 });

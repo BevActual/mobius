@@ -19,8 +19,8 @@ const LUA: GrammarFile = {
 
 const kinds = (lines: string[]) => grammarLines(compileGrammar(LUA), lines).map((l) => l.map((t) => `${t.k}:${t.t}`));
 
-describe('colours from a TextMate grammar', () => {
-  it('colours matches, captures and nested rules', () => {
+describe('colors from a TextMate grammar', () => {
+  it('colors matches, captures and nested rules', () => {
     expect(kinds(['local function add(a) return a + 1 end -- sum'])[0]).toEqual(['kw:local', 'plain: ', 'kw:function', 'plain: ', 'fn:add', 'plain:(a) ', 'kw:return', 'plain: a + ', 'num:1', 'plain: ', 'kw:end', 'plain: ', 'com:-- sum']);
     expect(kinds(['x = "a\\"b" .. 2'])[0]).toEqual(['plain:x = ', 'str:"a', 'num:\\"', 'str:b"', 'plain: .. ', 'num:2']);
   });

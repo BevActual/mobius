@@ -7,7 +7,7 @@ Quick pages, saved as you type.
 ![The Notes app in Mobius](../readme/apps/notes.png)
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
-- **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a grey line of how it starts, with search, **Pinned** pages at the top,
+- **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
   **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
   [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New
   note** makes one.
@@ -18,7 +18,7 @@ Quick pages, saved as you type.
   stand beside them. In a table, **Table** joins the bar with its rows and columns. While you dictate, Stop stays in the bar.
 - **Record a meeting** listens for as long as the meeting runs (up to three hours), writing it down two minutes at a
   time while it listens. **End meeting** puts a *Meeting* section with the transcript at the end of the page, then
-  **Summarise and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
+  **Summarize and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
   Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
   the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
 - **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
@@ -92,8 +92,8 @@ Longer documents, with an outline and comments.
 
 ## Tasks
 
-Lists of things to do. Each task is one line: its check, its words in full ink with any note in grey, then at the
-right edge its subtask count, its list (in views across lists), a flag, when it is planned for and its deadline, grey
+Lists of things to do. Each task is one line: its check, its words in full ink with any note in gray, then at the
+right edge its subtask count, its list (in views across lists), a flag, when it is planned for and its deadline, gray
 unless it is overdue.
 
 ![The Tasks app in Mobius](../readme/apps/tasks.png)
@@ -105,7 +105,7 @@ unless it is overdue.
   Beside the list's name are Heading, which tasks show (All tasks), and Sort. Details holds the rest: notes, deadline, time, repeat and
   subtasks.
 - **The Lists panel** has Search, New list, the views across every list, then **My lists**, each with a dot in its
-  colour and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
+  color and how many are open. Hover a list to pin it or open its menu (Rename, Delete). The views: **Today** (planned
   for today or before, or due today or overdue), **Upcoming** (what is after today, under day headings for the week, then
   by month, each task on the day it is planned for, else its deadline), **Anytime** (every open task not planned for
   later or put off), **Someday**, **Flagged**, and the **Logbook** (what was done, under the day it was done).
@@ -149,7 +149,7 @@ Your calendars by day, week or month.
   accounts in **Settings › Calendar › Add a calendar account**. Until a build of Mobius is registered with Google and
   Microsoft, their sign-in says it isn't set up yet, and their calendars can still be subscribed to through the private
   iCal address each one gives (see [calendar sign-in](../reference/calendar-sign-in.md)).
-- **The Calendars panel** lists your calendars as plain rows, each with its colour as a dot. Press one to hide its events, and
+- **The Calendars panel** lists your calendars as plain rows, each with its color as a dot. Press one to hide its events, and
   again to show them. A calendar of your own has **⋯** (or right-click it) to **Rename** it or **Delete calendar**,
   which the Undo pill brings back; **Tasks with due dates** works the same way, and so does
   **Birthdays**: everyone in Contacts with a birthday, on its day each year with the age they turn when the year is known.
@@ -186,12 +186,12 @@ Your calendars by day, week or month.
   Day, Week, Month, Year and Agenda; the title says the week's number. When Mobius
   is open beside a small window, Today's word, then the views give way; T, N, Q, D, W, M, Y and the arrow keys still work. An hour is taller in the comfortable density, so a working day
   shows whole, and shorter in the compact one.
-- **Events** are a soft tint of their calendar's colour with a 3px edge in it; today's date is an ink badge, and the red
-  current-time line is the only loud colour. The all-day row shows two items a day;
+- **Events** are a soft tint of their calendar's color with a 3px edge in it; today's date is an ink badge, and the red
+  current-time line is the only loud color. The all-day row shows two items a day;
   **+N more** shows the rest, and **Fewer** folds them away again. The **Calendar** menu shows each key: Ctrl+N, Q, T, D,
   W, M and Y.
 - **Year view** (Y) shows the whole year on one screen, four months across. A day with events has a dot under it,
-  past days are grey and today is the ink badge;
+  past days are gray and today is the ink badge;
   press a day to open it, or a month's name to open the month.
 - **Open an event** with a click: it edits in a popover beside it. Changes are kept when you click elsewhere or press
   Enter; Escape leaves it as it was. Delete Event is at the popover's foot.
@@ -254,7 +254,7 @@ Spreadsheets with formulas.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
-- **Analyse** mode (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
+- **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
 
 **Kept in:** `workspace/sheets/`, each workbook a folder and each sheet a CSV file that any spreadsheet app can open.
@@ -298,8 +298,8 @@ one step. How it works: [Lists](../design/lists.md).
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
 board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
 
-Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyse** mode
-(**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a
+Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyze** mode
+(**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a
 separate tool that asks like any change, and **Keep** or **Discard** applies to the whole file.
 
 **Kept in:** `workspace/databases/`, as SQLite files.
@@ -332,7 +332,7 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
   draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
   keeps the choice.
 - **Notebook with Mobius…** (under its name, or Ctrl+K): say what to find out or do ("chart the totals by
-  month", "load the CSV beside this notebook and summarise it") and Mobius writes the cells, which you keep or
+  month", "load the CSV beside this notebook and summarize it") and Mobius writes the cells, which you keep or
   discard, then run.
 - **Share** exports the notebook: as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
   cell by cell; text and SQL cells as comments), or as one web page with the text, code and output, for someone
@@ -511,18 +511,18 @@ the notebook with the project's name. What Mobius remembers about you is in Sett
 
 **New page** is in the arrow beside **New note**. The **⋯** beside a section holds what looks across every page: **Recent
 changes**, **Graph of the pages**, **Open a page at random**, **Wanted pages**, and the pages by kind (People,
-Organisations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
+Organizations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
 list.
 
 Right-click a page in the list (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
 follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in Notes'
 **Trash** for 30 days, where you can **Put back** a page or **Delete forever**, and Empty Trash clears them all.
 
-A page about one thing (a person, organisation, project, place, topic or thing) has an **info box** beside its
+A page about one thing (a person, organization, project, place, topic or thing) has an **info box** beside its
 text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with **Add**,
-**Info box**, or start a page from the Person, Organisation, Place or Topic template. The pencil edits
+**Info box**, or start a page from the Person, Organization, Place or Topic template. The pencil edits
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
-which Obsidian reads as the page's properties. A section's **⋯** lists your People, Organisations and the rest.
+which Obsidian reads as the page's properties. A section's **⋯** lists your People, Organizations and the rest.
 
 Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
 on Wikipedia, and clicking it writes the page. **Add a link…** also offers **New page** for a
@@ -537,7 +537,7 @@ source and look for anything newer. It corrects what changed, citing the newer s
 confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
 as everywhere.
 
-**New pages**, under From Mobius at the foot of the list, holds pages Mobius drafted about the people, organisations, projects and places that
+**New pages**, under From Mobius at the foot of the list, holds pages Mobius drafted about the people, organizations, projects and places that
 keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
 has a colored edge until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in

@@ -32,14 +32,14 @@ describe('inspect and tokens', () => {
 
   it('writes the styles as CSS custom properties, a block per other mode, and a class per text style', () => {
     expect(tokensCss(read(FILE))).toBe([
-      '/* Colour and text styles, from Design. */', '',
+      '/* Color and text styles, from Design. */', '',
       ':root {', '  --ink: #1d1d1f;', '  --brand-blue: #0a84ff;', '}', '',
       '[data-mode="Dark"] {', '  --ink: #f5f5f7;', '}', '',
       '.text-title {', '  font-family: "Inter", sans-serif;', '  font-size: 32px;', '  font-weight: 700;', '  line-height: 1.2;', '  letter-spacing: -0.5px;', '}', '',
     ].join('\n'));
   });
 
-  it('writes design tokens JSON with each mode’s colour', () => {
+  it('writes design tokens JSON with each mode’s color', () => {
     const json = JSON.parse(tokensJson(read(FILE))) as Record<string, Record<string, Record<string, unknown>>>;
     expect(json.color!.Ink).toEqual({ $type: 'color', $value: '#1d1d1f', $extensions: { 'app.mobius.modes': { Light: '#1d1d1f', Dark: '#f5f5f7' } } });
     expect(json.typography!.Title!.$value).toEqual({ fontFamily: 'Inter', fontSize: '32px', fontWeight: 700, lineHeight: 1.2, letterSpacing: '-0.5px' });

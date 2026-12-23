@@ -3,7 +3,7 @@ import type { DbChoice } from '@mobius/shared';
 import { Button, Dialog } from './ui';
 import { CHOICE_COLOURS, MAX_CHOICES, nextChoiceColour } from './db-view';
 
-const COLOUR_NAMES: Record<DbChoice['colour'], string> = { blue: 'Blue', green: 'Green', amber: 'Orange', violet: 'Purple', red: 'Red', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', coral: 'Coral', stone: 'Grey' };
+const COLOUR_NAMES: Record<DbChoice['colour'], string> = { blue: 'Blue', green: 'Green', amber: 'Orange', violet: 'Purple', red: 'Red', teal: 'Teal', pink: 'Pink', yellow: 'Yellow', coral: 'Coral', stone: 'Gray' };
 /** A choice's colour as CSS. */
 export const choiceColour = (c: DbChoice['colour']) => (c === 'red' ? 'var(--red)' : `var(--c-${c})`);
 
@@ -79,7 +79,7 @@ export function ChoicesDialog({ column, choices, onDone, onClose }: { column: st
       <ul className="db-choices-list" aria-label="Choices">
         {rows.map((r, i) => (
           <li key={i} className="db-choices-row">
-            <span className="db-choices-tones" role="radiogroup" aria-label={`Colour of ${r.name || 'choice'}`}>
+            <span className="db-choices-tones" role="radiogroup" aria-label={`Color of ${r.name || 'choice'}`}>
               {CHOICE_COLOURS.map((c) => (
                 <button key={c} type="button" role="radio" className="db-choices-tone" aria-checked={r.colour === c} aria-label={COLOUR_NAMES[c]} title={COLOUR_NAMES[c]} style={{ background: choiceColour(c) }}
                   onClick={() => setRows(rows.map((x, j) => (j === i ? { ...x, colour: c } : x)))} />

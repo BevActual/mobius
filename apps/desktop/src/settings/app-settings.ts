@@ -97,7 +97,7 @@ export function part<T extends object, K extends keyof T>(key: string, tidy: (ra
 }
 
 const SIZE_NAMES: Record<(typeof READING_SIZES)[number], string> = { xs: 'Smallest', s: 'Small', m: 'Medium', l: 'Large', xl: 'Largest' };
-const THEME_NAMES: Record<(typeof READING_THEMES)[number], string> = { auto: 'Match Mobius', sepia: 'Sepia', grey: 'Grey', night: 'Night' };
+const THEME_NAMES: Record<(typeof READING_THEMES)[number], string> = { auto: 'Match Mobius', sepia: 'Sepia', grey: 'Gray', night: 'Night' };
 
 const DAY_NAMES = [{ id: 'auto', label: "This computer's" }, { id: '1', label: 'Monday' }, { id: '0', label: 'Sunday' }, { id: '6', label: 'Saturday' }];
 const LENGTH_CHOICES = EVENT_LENGTHS.map((m) => ({ id: String(m), label: eventLengthLabel(m) }));
@@ -145,7 +145,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   },
   code: {
     options: [
-      flag('mobius.code.suggest', false, 'suggest', { label: 'Mobius suggests as you type', description: 'Grey text of what Mobius thinks comes next. Tab takes it.', group: 'Editing', keywords: ['completion', 'copilot', 'ghost text', 'ai'] }),
+      flag('mobius.code.suggest', false, 'suggest', { label: 'Mobius suggests as you type', description: 'Gray text of what Mobius thinks comes next. Tab takes it.', group: 'Editing', keywords: ['completion', 'copilot', 'ghost text', 'ai'] }),
       flag('mobius.code.vim', false, 'vim', { label: 'Vim keys', description: 'Normal, insert and visual modes, as in Vim.', group: 'Editing', keywords: ['vim', 'modal', 'keys'] }),
       flag('mobius.code.emmet', true, 'emmet', { label: 'Emmet', description: 'Tab expands an abbreviation such as ul>li*3 in HTML and CSS.', group: 'Editing', keywords: ['emmet', 'html', 'css', 'abbreviations'] }),
       flag('mobius.code.pasteIndent', true, 'paste-indent', { label: 'Fit pasted lines to the indent', description: 'Pasted lines take the indent of where they go.', group: 'Editing', keywords: ['paste', 'indent'] }),
@@ -154,11 +154,11 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       flag('mobius.code.organizeOnSave', false, 'organize-on-save', { label: 'Sort imports on save', description: 'Imports are sorted and unused ones removed on save.', group: 'On save', keywords: ['imports', 'organize', 'organise', 'save'] }),
       flag('mobius.code.blame', true, 'blame', { label: 'Line blame', description: 'Who last changed the line you are on, and when.', group: 'Shown in the editor', keywords: ['git', 'blame', 'author'] }),
       flag('mobius.code.references', true, 'references', { label: 'Reference counts', description: 'How many places use each function or type, above it.', group: 'Shown in the editor', keywords: ['codelens', 'references', 'usages'] }),
-      flag('mobius.code.inlayHints', true, 'inlay-hints', { label: 'Type and parameter hints', description: 'Grey names of types and parameters between the code.', group: 'Shown in the editor', keywords: ['inlay hints', 'types', 'parameters'] }),
+      flag('mobius.code.inlayHints', true, 'inlay-hints', { label: 'Type and parameter hints', description: 'Gray names of types and parameters between the code.', group: 'Shown in the editor', keywords: ['inlay hints', 'types', 'parameters'] }),
       pick(CODE_FONT_KEY, CODE_FONT_SIZES.map((n) => ({ id: String(n), label: n === 13 ? '13 (standard)' : String(n) })), '13', 'font-size', { label: 'Text size', description: 'How large code is in the editor. Ctrl+= and Ctrl+- change it there too.', group: 'Shown in the editor', keywords: ['font size', 'zoom', 'bigger', 'smaller', 'text'] }),
       flag('mobius.code.minimap', true, 'minimap', { label: 'Minimap', description: 'The whole file drawn small beside the editor, when it is longer than the view. Click or drag to move through it.', group: 'Shown in the editor', keywords: ['minimap', 'overview', 'map', 'scroll'] }),
       flag('mobius.code.wordWrap', false, 'word-wrap', { label: 'Word wrap', description: 'Long lines go on to the next row instead of running off to the right. Alt+Z in the editor.', group: 'Shown in the editor', keywords: ['wrap', 'long lines', 'soft wrap'] }),
-      flag('mobius.code.semantic', true, 'semantic', { label: 'Colours from the language server', description: 'Colours that know what each name is, not only how it looks.', group: 'Shown in the editor', keywords: ['semantic highlighting', 'colours', 'colors', 'syntax'] }),
+      flag('mobius.code.semantic', true, 'semantic', { label: 'Colors from the language server', description: 'Colors that know what each name is, not only how it looks.', group: 'Shown in the editor', keywords: ['semantic highlighting', 'colours', 'colors', 'syntax'] }),
     ],
   },
   browser: {
@@ -168,7 +168,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
         get: () => readLook().size, set: (v) => keepLook({ ...readLook(), size: v as (typeof READING_SIZES)[number] }), reset: () => keepLook({ ...readLook(), size: 'm' }) },
       { kind: 'choice', id: 'reader-face', group: 'Reader', label: 'Typeface', description: 'The typeface articles are shown in.', keywords: ['reader', 'font', 'serif', 'sans'], choices: [{ id: 'serif', label: 'Serif' }, { id: 'sans', label: 'Sans serif' }],
         get: () => readLook().face, set: (v) => keepLook({ ...readLook(), face: v === 'sans' ? 'sans' : 'serif' }), reset: () => keepLook({ ...readLook(), face: 'serif' }) },
-      { kind: 'choice', id: 'reader-theme', group: 'Reader', label: 'Page colour', description: 'The colour behind articles.', keywords: ['reader', 'sepia', 'night', 'dark', 'color', 'background'], choices: READING_THEMES.map((id) => ({ id, label: THEME_NAMES[id] })),
+      { kind: 'choice', id: 'reader-theme', group: 'Reader', label: 'Page color', description: 'The color behind articles.', keywords: ['reader', 'sepia', 'night', 'dark', 'color', 'background'], choices: READING_THEMES.map((id) => ({ id, label: THEME_NAMES[id] })),
         get: () => readLook().theme, set: (v) => keepLook({ ...readLook(), theme: v as (typeof READING_THEMES)[number] }), reset: () => keepLook({ ...readLook(), theme: 'auto' }) },
     ],
   },
@@ -212,7 +212,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   },
   rooms: {
     options: [
-      pick('mobius.rooms.units', [{ id: 'metric', label: 'Metres' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in metres either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
+      pick('mobius.rooms.units', [{ id: 'metric', label: 'Meters' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in meters either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
     ],
   },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },

@@ -37,7 +37,7 @@ describe('the dot matrix', () => {
 });
 
 describe('agent characters', () => {
-  it('keeps the same body and colour for the same name', () => {
+  it('keeps the same body and color for the same name', () => {
     expect(bodyOf('Weekly P2 summary')).toBe(bodyOf('Weekly P2 summary'));
     expect(colourOf('Morning brief')).toBe(colourOf('Morning brief'));
     expect(bodyOf('Weekly P2 summary')).toHaveLength(11);
