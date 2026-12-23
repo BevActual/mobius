@@ -355,6 +355,11 @@ files.
   your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
   it. Cells share their variables until **Restart** (under its name); **Run all** runs every cell from the top; **Stop**, in its place, ends a cell
   that runs too long.
+- **Numbers as sliders**: a cell that only sets numbers (`rate = 4  # percent a year, 0 to 12`) shows a slider for each,
+  named by its comment, with the range the comment ends in. Drag one and the number is written into the cell; once the
+  notebook has run, the cells that use it run again as you drag, and their charts and figures follow. Cells that don't
+  use it are left alone. Colab's `#@param` sliders work too.
+- **Hide the code** (a cell's **⋯** menu) keeps a cell's sliders and output and folds its code away, as in JupyterLab.
 - **SQL cells** (Add, **SQL cell**) begin with `%%sql` and the name of one of your databases, then a query; they read the
   database and never change it. With only one database, its name can be left out.
 - **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**

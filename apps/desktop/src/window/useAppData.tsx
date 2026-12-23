@@ -86,7 +86,7 @@ export function useAppData() {
   const cad = useNotes('cad', used('cad'));
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
-  const nbooks = useNotes('notebooks', used('notebook'));
+  const nbooks = useNotes('notebooks', used('notebook') || used('code')); // Code's Explorer lists them.
   const books = useNotes('money', used('money'));
   const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
   const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
@@ -125,7 +125,7 @@ export function useAppData() {
   const video = useVideo(used('video') || used('motion'));
   const skills = useSkills();
   const sheets = useSheets(used('sheets'));
-  const code = useCode(used('code'));
+  const code = useCode(used('code') || used('notebook')); // A notebook opens beside Code's Explorer.
   conversation.codeOpen.current = code.project ? { project: code.project, beside: code.folders.map((f) => f.name).filter((n) => n !== code.project) } : undefined;
   const mail = useMail();
   const chat = useMessages(used('messages'));
