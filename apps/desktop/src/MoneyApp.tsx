@@ -12,7 +12,7 @@ import { useUndoKeys } from './undo-keys';
 import { AppMenu, Button, Chart, Checkbox, Dialog, OneBarTools, OverViews, Segmented, ToolbarControls, useOneBar, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
-import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, type Subscription } from './money-logic';
+import { balances, categoryFor, goalProgress, learn, lookAhead, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, worthByMonth, type Subscription } from './money-logic';
 import { AccountIcon, CategoryTile, MoneyGlance, groupColor } from './MoneyGlance';
 import { isReceipt, keepReceipt, ReceiptCard, type DroppedReceipt } from './ReceiptCard';
 import './money-app.css';
@@ -28,7 +28,7 @@ export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed
 }
 
 type View = 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
-const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
+const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', fortnight: 'Every 2 weeks', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
 const KIND_WORD: Record<AccountKind, string> = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', cash: 'Cash', other: 'Other' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
 /** How many transactions the list draws at first; more on asking. */
@@ -314,7 +314,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
           : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
           : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
           : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
-          : <Reports book={book} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
+          : <Reports book={book} account={account} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
       </div>
       {note && <p className="money-note" role="status">{note}</p>}
 
@@ -513,7 +513,9 @@ function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: read
   const live = list.filter((s) => !s.stopped);
   const yearly = live.reduce((a, s) => a + s.yearly, 0);
   const of = (s: Subscription) => txns.find((t) => payeeKeyOf(t.payee) === s.key && t.date === s.last)?.category ?? '';
-  const soon = upcoming(list, latest, 30, balance);
+  const [days, setDays] = useState(30);
+  const ahead = lookAhead(book, txns, latest, days, balance);
+  const whole = (v: number) => money(v, book.currency, { whole: true });
   const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   return (
     <div className="money-pane">
@@ -539,13 +541,21 @@ function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: read
           ))}
         </ul>
       )}
-      {soon.length > 0 && (
+      {ahead.coming.length > 0 && (
         <section className="money-group" aria-label="Coming up">
-          <h3>Coming up in the next 30 days</h3>
-          <p className="money-none">What your everyday accounts would hold after each charge, counting only the charges that repeat.</p>
-          <table className="money-table money-soon" aria-label="Charges coming up">
+          <div className="money-month"><h3>Coming up</h3>
+            <select className="money-period" aria-label="Look ahead" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              <option value={30}>The next 30 days</option><option value={91}>The next 3 months</option><option value={365}>The next 12 months</option>
+            </select>
+          </div>
+          <p className="money-none">What your everyday accounts may hold, counting the charges and pay that repeat{ahead.usual > 0 ? ` and your usual ${whole(ahead.usual)} a month of other spending` : ''}.{' '}
+            <b data-low={ahead.low.balance < 0 || undefined}>{ahead.low.date === latest ? `Not below today’s ${whole(ahead.low.balance)}.` : `Lowest: ${whole(ahead.low.balance)} ${days > 100 ? `in ${monthName(ahead.low.date.slice(0, 7))}` : `about ${day(ahead.low.date)}`}.`}</b></p>
+          <Chart label="What your everyday accounts may hold" kind="area" height={200} format={(v) => whole(Math.round(v * 100))}
+            categories={ahead.line.map((p) => new Date(`${p.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', ...(days > 100 ? {} : { day: 'numeric' }), timeZone: 'UTC' }))}
+            series={[{ name: 'Held', values: ahead.line.map((p) => p.balance / 100), color: 'teal' }]} />
+          {days <= 100 && <table className="money-table money-soon" aria-label="Charges and pay coming up">
             <tbody>
-              {soon.map((u) => (
+              {ahead.coming.map((u) => (
                 <tr key={`${u.payee}-${u.date}`}>
                   <td>{day(u.date)}</td>
                   <td>{u.payee}</td>
@@ -554,20 +564,22 @@ function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: read
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table>}
         </section>
       )}
     </div>
   );
 }
 
-function Reports({ book, txns, month, path, onBook, onOpen, onNote }: { book: Book; txns: readonly Txn[]; month: string; path: string; onBook: (b: Book) => void; onOpen: (t: Txn) => void; onNote: (n: string) => void }) {
+function Reports({ book, account, txns, month, path, onBook, onOpen, onNote }: { book: Book; account: string | null; txns: readonly Txn[]; month: string; path: string; onBook: (b: Book) => void; onOpen: (t: Txn) => void; onNote: (n: string) => void }) {
   const years = yearsOf(txns);
   const [period, setPeriod] = useState<string>('last');
   const [choosingTax, setChoosingTax] = useState(false);
   const year = years.includes(period) ? period : null;
   const months = year ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : monthsTo(month, 12);
   const totals = monthlyTotals(book, txns, months);
+  const worth = worthByMonth({ accounts: account ? book.accounts.filter((a) => a.id === account) : book.accounts }, txns, months);
+  const change = worth.length > 1 ? worth[worth.length - 1]!.worth - worth[0]!.worth : 0;
   const groups = spendingByGroup(book, txns, months);
   const most = Math.max(1, ...groups.map((g) => g.spent));
   const fmt = (v: number) => money(Math.round(v * 100), book.currency, { whole: true });
@@ -616,6 +628,13 @@ function Reports({ book, txns, month, path, onBook, onOpen, onNote }: { book: Bo
       )}
       <Chart label="Money in and spent by month" kind="column" categories={months.map(short)} format={fmt} height={260}
         series={[{ name: 'Came in', values: totals.map((t) => t.income / 100), color: 'teal' }, { name: 'Spent', values: totals.map((t) => t.spent / 100), color: 'coral' }]} />
+      {worth.length > 1 && (
+        <section className="money-group" aria-label="What you have">
+          <h3>What you have</h3>
+          <p className="money-none">{account ? 'In this account' : 'All accounts together, less what is owed on cards'}, at the end of each month: <b>{money(worth[worth.length - 1]!.worth, book.currency, { whole: true })}</b>{change === 0 ? ', the same as' : `, ${money(Math.abs(change), book.currency, { whole: true })} ${change > 0 ? 'more' : 'less'} than`} at the end of {monthName(worth[0]!.month)}.</p>
+          <Chart label="What you have by month" kind="area" categories={worth.map((w) => short(w.month))} format={fmt} height={200} series={[{ name: 'What you have', values: worth.map((w) => w.worth / 100), color: 'blue' }]} />
+        </section>
+      )}
       <section className="money-group" aria-label="Spending by group">
         <h3>Where it went</h3>
         {groups.length === 0 ? <p className="money-none">Nothing filed in these months yet.</p> : groups.map((g) => (

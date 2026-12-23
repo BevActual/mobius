@@ -413,9 +413,12 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   **+ Category** adds one.
 - **Goals**: what you are saving up for, how much, and by when, with how far each has got and what a month it still
   needs. A goal tied to a savings account fills as that account grows; otherwise type in what you have put by.
-- **Subscriptions**: charges that repeat at a steady amount, weekly, monthly, every three months or yearly, with what
-  each costs a year, when the next is due, and which **went up** or **look stopped**.
-- **Reports**: money in and spent for the last 12 months, and where it went by group. Pick a year under **Period**
+- **Subscriptions**: charges that repeat at a steady amount, weekly, every two weeks, monthly, every three months or
+  yearly, with what each costs a year, when the next is due, and which **went up** or **look stopped**. **Coming up**
+  looks 30 days, 3 months or 12 months ahead: what your everyday accounts may hold, counting the charges and the pay
+  that repeat and your usual other spending, and the day they are lowest.
+- **Reports**: money in and spent for the last 12 months, what you have at the end of each month (all accounts, less
+  what is owed on cards), and where it went by group. Pick a year under **Period**
   for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
   with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
 - **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
