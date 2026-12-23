@@ -18,7 +18,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use half::f16;
-use ort::session::{Session, SessionInputValue};
+use ort::session::{RunOptions, Session, SessionInputValue};
 use ort::value::{DynValue, Tensor};
 
 /// The sample rate Nano reads and writes.
@@ -462,13 +462,16 @@ const MOVES: i64 = 2;
 
 impl Decoder {
     fn run(&mut self, tokens: Vec<i64>, voice: &Conditioning) -> Result<Vec<f32>, String> {
+        // Each graph hands its working memory back after its run, or the three would hold about 200 MB more at once.
+        let mut tidy = RunOptions::new().map_err(err)?;
+        tidy.set("memory.enable_memory_arena_shrinkage", "cpu:0").map_err(err)?;
         let mut start = self
             .before
-            .run(ort::inputs![
+            .run_with_options(ort::inputs![
                 "speech_tokens" => Tensor::from_array(([1usize, tokens.len()], tokens)).map_err(err)?,
                 "speaker_embeddings" => Tensor::from_array(([1usize, 192], voice.speaker.clone())).map_err(err)?,
                 "speaker_features" => Tensor::from_array(([1usize, voice.speaker_features.0, 80], voice.speaker_features.1.clone())).map_err(err)?,
-            ])
+            ], &tidy)
             .map_err(err)?;
         let mut draft = start.remove("draft").ok_or_else(|| err("draft"))?;
         for which in 0..MOVES {
@@ -476,11 +479,11 @@ impl Decoder {
             for name in GUIDES {
                 given.push((name.into(), start.get(name).ok_or_else(|| err(name))?.into()));
             }
-            draft = self.step.run(given).map_err(err)?.remove("moved").ok_or_else(|| err("moved"))?;
+            draft = self.step.run_with_options(given, &tidy).map_err(err)?.remove("moved").ok_or_else(|| err("moved"))?;
         }
         let length = start.remove("prompt_length").ok_or_else(|| err("prompt_length"))?;
         drop(start);
-        let out = self.after.run(ort::inputs!["picture" => draft, "prompt_length" => length]).map_err(err)?;
+        let out = self.after.run_with_options(ort::inputs!["picture" => draft, "prompt_length" => length], &tidy).map_err(err)?;
         Ok(out.get("waveform").ok_or_else(|| err("waveform"))?.try_extract_tensor::<f32>().map_err(err)?.1.to_vec())
     }
 }
@@ -492,10 +495,10 @@ impl Nano {
             let builder = Session::builder(env).map_err(err)?;
             let builder = builder.with_intra_threads(threads.max(1)).map_err(|e| err(e.to_string()))?;
             let builder = builder.with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3).map_err(|e| err(e.to_string()))?;
-            // Lines differ in length, so memory kept from one is rarely right for the next: without the arena and the
-            // plans a long line peaks about 200 MB lower and gives it back after, at the same speed.
+            // Memory is reused while a graph runs (asking Windows for it at every step costs about a third of the
+            // speed) and the decoder gives it back after (`Decoder::run`). Plans for it are off: lines differ in length.
             let builder = builder.with_memory_pattern(false).map_err(|e| err(e.to_string()))?;
-            let builder = builder.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(false).build()]).map_err(|e| err(e.to_string()))?;
+            let builder = builder.with_execution_providers([ort::ep::CPU::default().with_arena_allocator(true).build()]).map_err(|e| err(e.to_string()))?;
             // Each graph has its own threads, which otherwise keep turning after its run and slow the next graph's.
             let mut builder = builder.with_config_entry("session.force_spinning_stop", "1").map_err(|e| err(e.to_string()))?;
             builder.commit_from_file(path).map_err(err)
