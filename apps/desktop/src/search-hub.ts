@@ -36,6 +36,8 @@ export type HubTarget =
   | { app: 'browser'; url: string }
   /** The calendar, at a day when given (YYYY-MM-DD), with an event on that day open when its id is given. */
   | { app: 'calendar'; date?: string; event?: string }
+  /** Someone's card, by its place in the address book (`book/id`). */
+  | { app: 'contacts'; person: string }
   /** An app by itself, as it was last left. */
   | { app: 'open'; id: AppId };
 
@@ -208,7 +210,7 @@ export function launcherFind(sources: LauncherSources, query: string): HubResult
 
 /** The app a target opens in, or null for one that is an app itself rather than a thing in it. */
 export function targetApp(target: HubTarget): AppId | null {
-  if (target.app === 'open' || target.app === 'calendar') return null;
+  if (target.app === 'open' || target.app === 'calendar' || target.app === 'contacts') return null;
   return target.app;
 }
 

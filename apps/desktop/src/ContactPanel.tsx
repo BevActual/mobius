@@ -36,7 +36,7 @@ export function useMeetingsWith(email: string): CalendarEvent[] {
 type Card = { state: 'loading' } | { state: 'known'; contact: Contact } | { state: 'unknown' } | { state: 'unavailable' };
 
 /** The card for an address from the address book, kept current when the book changes. */
-function useContactCard(email: string): [Card, (c: Contact) => void] {
+export function useContactCard(email: string): [Card, (c: Contact) => void] {
   const [card, setCard] = useState<Card>({ state: 'loading' });
   useEffect(() => {
     const book = window.mobius.contacts;

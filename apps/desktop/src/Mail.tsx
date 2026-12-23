@@ -16,8 +16,9 @@ import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
 import { fillSnippet, type Snippet } from './mail-snippets';
-import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
+import { useAddressSuggestions, useContactCard, useMeetingsWith } from './ContactPanel';
+import { keyOf } from './contacts-logic';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage, type MailPerson } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from './calendar-view';
@@ -739,6 +740,14 @@ function useSenderMail(email: string, id: string): { earlier: number; wrote: num
   return found;
 }
 
+/** Who a message is from. A press opens their card when the address book has one; held, it shows it (Peek.tsx). */
+function From({ from, onOpen }: { from: MailPerson; onOpen?: ((t: HubTarget) => void) | undefined }) {
+  const [card] = useContactCard(from.email);
+  const known = onOpen && card.state === 'known' ? card.contact : null;
+  if (!known) return <b title={from.email}>{shownName(from)}</b>;
+  return <button type="button" className="mail-from-name" title={`${from.email}: open their card`} data-person={known.name} onClick={() => onOpen!({ app: 'contacts', person: keyOf(known) })}><b>{shownName(from)}</b></button>;
+}
+
 /** What Mail knows around the sender, as small pills under their name: earlier mail, your last note, the next meeting. */
 function Facts({ mail, content }: { mail: MailState; content: MailContent }) {
   const { earlier, wrote } = useSenderMail(content.from.email, content.id);
@@ -977,7 +986,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><b title={content.from.email}>{shownName(content.from)}</b> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
+          <div><From from={content.from} onOpen={onOpen} /> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
           <Facts mail={mail} content={content} />
         </div>
@@ -1480,7 +1489,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
       <header className="mail-reader-head">
         <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
-          <div><b title={content.from.email}>{shownName(content.from)}</b></div>
+          <div><From from={content.from} /></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
         </div>
       </header>
