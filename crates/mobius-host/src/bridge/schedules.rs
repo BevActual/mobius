@@ -295,6 +295,7 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                 // What came before there was anyone listening.
                 bridge.mail_came(account);
                 drop(bridge);
+                let began = std::time::Instant::now();
                 while let Ok(came) = server.wait_for_mail(&mut count, crate::mail::watch::WAIT, &mut || wanted()) {
                     failed = 0;
                     if !wanted() {
@@ -305,6 +306,7 @@ fn listen_for_mail(weak: &std::sync::Weak<Bridge>, account: &str) -> bool {
                         bridge.mail_came(account);
                     }
                 }
+                failed = crate::mail::watch::failed_after(failed, began.elapsed());
             }
             Err(_) => drop(bridge),
         }

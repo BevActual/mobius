@@ -24,7 +24,7 @@ import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
 import { PREVIEW_STORES } from './preview-store';
-import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
+import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type AdBlocking, type BrowserSettings, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
  * A stand-in bridge for looking at the interface alone (`npm run dev` in a plain browser, no Rust core).
@@ -316,6 +316,17 @@ Object.assign(ANSWERS, {
   'space.status': () => spaceNow,
   'space.open': () => { spaceNow = { state: 'downloading', done: 12_400_000, total: 44_100_000 }; spaceListeners.forEach((l) => l(spaceNow)); return spaceNow; },
   'space.onStatus': ((listener: (s: SpaceStatus) => void) => { spaceListeners.add(listener); return () => spaceListeners.delete(listener); }) as never,
+});
+
+/** The Browser's settings in the preview, with ads and trackers blocked so that the shield beside the address shows. */
+const BROWSER_SETTINGS: BrowserSettings = { blockThirdPartyCookies: false, blockAds: true, adsAllowedOn: [], httpsOnly: false, clearOnExit: false, downloadFolder: null, askWhereToSave: false, defaultZoom: 1, spellcheck: true, spellcheckLanguages: [] };
+let adsHere = false;
+const adBlocking = (): AdBlocking => ({ on: BROWSER_SETTINGS.blockAds, site: 'wikipedia.org', offHere: adsHere, blocked: adsHere ? 0 : 14, ready: true, problem: null });
+Object.assign(ANSWERS, {
+  'browserSettings.get': () => ({ ...BROWSER_SETTINGS }),
+  'browserSettings.set': ((patch: Partial<BrowserSettings>) => ({ ...Object.assign(BROWSER_SETTINGS, patch) })) as never,
+  'browserSettings.blocking': adBlocking,
+  'browserSettings.blockHere': ((_tab: string, block: boolean) => { adsHere = !block; return adBlocking(); }) as never,
 });
 
 // Nothing is open over a page in the preview.
