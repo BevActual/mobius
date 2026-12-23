@@ -14,7 +14,7 @@ import { filmFrom, filmOf, firstWords, lengthWords, pausesOfRecording, pauseWord
 import { byDay, cutSeconds, recordingPicture, shownOf, trackSource, type RecorderPlace, type RecorderState } from './recorder-state';
 import { toBase64, type Part } from './recorder-capture';
 import { isMarked, readMarkup, type Markup } from './markup';
-import { BackgroundChoice, finishedPicture, MarkUpCanvas, MarkUpLook, useMarkUp } from './MarkUp';
+import { BackgroundChoice, finishedPicture, MarkUpCanvas, MarkUpLook, useMarkUp } from './MarkUpCanvas';
 import type { SentFile } from './recorder-send';
 import { KIND_ICONS, PART, PAUSE, PLAY, RECORD, WINDOW } from './recorder-icons';
 import { AppSidebar, BAR_ICONS, Busy, Button, Dialog, OneBarEnd, OneBarTools, OneTool, PointMenu, SidebarRow, SidebarSearch, SidebarSection, Switch, TextField, type MenuEntry } from './ui';
