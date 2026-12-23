@@ -49,13 +49,12 @@ mod windows_front {
     use std::sync::{Arc, LazyLock, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
-    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetFocus, SetFocus, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GA_ROOTOWNER, GetAncestor, GetCursorPos, GetForegroundWindow, GetSystemMetrics, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SM_SWAPBUTTON, SetForegroundWindow, WA_INACTIVE, WM_ACTIVATE,
-        WM_LBUTTONUP, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
+        GA_ROOTOWNER, GetAncestor, GetForegroundWindow, GetSystemMetrics, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SM_SWAPBUTTON, SetForegroundWindow, WA_INACTIVE, WM_ACTIVATE,
+        WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SHOWWINDOW,
     };
     use windows::core::w;
 
@@ -156,19 +155,6 @@ mod windows_front {
         }
     }
 
-    /// Windows kept the button's release to itself while it moved the window. The page that was pressed is told, or it
-    /// goes on believing the button is down and does not hear the next press.
-    fn let_go_of(window: HWND, pressed: HWND) {
-        // SAFETY: only asks Windows about windows and the mouse, and leaves a message for a window inside this one.
-        unsafe {
-            let mut at = POINT::default();
-            if IsChild(window, pressed).as_bool() && GetCursorPos(&mut at).is_ok() && ScreenToClient(pressed, &mut at).as_bool() {
-                let place = (at.y as u16 as isize) << 16 | at.x as u16 as isize;
-                let _ = PostMessageW(Some(pressed), WM_LBUTTONUP, WPARAM(0), LPARAM(place));
-            }
-        }
-    }
-
     fn give_keyboard(window: HWND, page: isize) {
         let page = HWND(page as *mut _);
         // SAFETY: only asks Windows about windows, then moves the keyboard to one that is still inside this one.
@@ -220,9 +206,7 @@ mod windows_front {
         unsafe {
             if message == WM_NCLBUTTONDOWN {
                 // Windows moves the window inside this call, and answers when the button is let go of.
-                let pressed = GetFocus();
                 let answer = DefSubclassProc(window, message, w, l);
-                let_go_of(window, pressed);
                 let page = AFTER_DRAG.lock().unwrap_or_else(PoisonError::into_inner).take();
                 if let Some(page) = page {
                     give_keyboard(window, page);

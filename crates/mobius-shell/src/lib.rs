@@ -1126,6 +1126,11 @@ pub fn run() {
                     "windows" => probe_window.app_handle().windows().iter().map(|(label, w)| (label.clone(), serde_json::json!({ "visible": w.is_visible().unwrap_or(false), "front": front::is(w) }))).collect::<serde_json::Map<_, _>>().into(),
                     // Where the main window is on the screen, in pixels, as Windows says it.
                     "windowAt" => probe_window.inner_position().map_or(serde_json::Value::Null, |p| serde_json::json!({ "x": p.x, "y": p.y })),
+                    "moveWindow" => {
+                        let at = |k: &str| arg[k].as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0);
+                        let _ = probe_window.set_position(tauri::PhysicalPosition::new(at("x"), at("y")));
+                        serde_json::Value::Null
+                    }
                     "setSize" => {
                         let (w, h) = (arg["width"].as_f64().unwrap_or(1000.0), arg["height"].as_f64().unwrap_or(700.0));
                         let _ = probe_window.set_size(LogicalSize::new(w, h));

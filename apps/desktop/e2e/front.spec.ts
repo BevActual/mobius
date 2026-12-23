@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { expectVisibleView, launch, letLauncherGo, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
+import { expectVisibleView, launch, letLauncherGo, moveWindow, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -31,6 +31,10 @@ public static class Mouse{
 '@
 [Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]);
 }
+
+// CI's screens are 1024 by 768 pixels and Mobius's window is 1440 wide. The mouse stops at the screen's edge, so the
+// window is moved until the place to press is on the screen, clear of the other program's window.
+const LEFT = -460, TOP = 60;
 
 /** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
 function anotherProgram(): { at: { x: number; y: number }; typed: () => string; close: () => void } {
@@ -136,6 +140,7 @@ test('a web page you were typing in has the keyboard again when you come back to
     // The page is one field, so a press anywhere on it puts the keyboard there.
     await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
+    await moveWindow(mobius.app, LEFT, TOP);
     const { bounds } = await expectVisibleView(mobius.app);
     const onScreen = async (x: number, y: number) => {
       const at = await windowAt(mobius.app), scale = await shell.evaluate(() => window.devicePixelRatio);
@@ -209,7 +214,7 @@ test('the empty places of the bar move the window, also while you are typing in 
 
     const scale = await shell.evaluate(() => window.devicePixelRatio);
     const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
-    const intoPage = async () => press(await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    const intoPage = async () => press({ x: 500, y: (await onScreen(0, bounds.y + bounds.height / 2)).y });
     // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
     const places = await shell.evaluate(() => {
       const bar = document.querySelector('.one-bar')!.getBoundingClientRect(), y = Math.round(bar.top + bar.height / 2);
@@ -238,7 +243,8 @@ test('the empty places of the bar move the window, also while you are typing in 
       way = -way;
     };
     for (const p of places) {
-      await drag(`${p.name}, nothing typed in`, p);
+      await moveWindow(mobius.app, Math.round(500 - p.x * scale), TOP);
+      await drag(`${p.name}, before typing`, p);
       await intoPage();
       type('a ');
       words += 'a ';
