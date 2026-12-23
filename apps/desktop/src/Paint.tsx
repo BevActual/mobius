@@ -3,15 +3,16 @@
  * panel lists them; the page is the picture, with the tools in the window's toolbar and the Layers panel at the right.
  */
 import { createPortal } from 'react-dom';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
+import { PaintBar, type PaintPart } from './PaintBar';
 import { FONTS, LINE_HEIGHT, TEXT_SIZES, fontOf, textBox, type TextAlign, type TextSpec } from './paint-text';
 import { alphaBounds, applyPlacement, clipTo, combine, cornersOf, degrees, dragHandle, floodMask, insidePolygon, isUnmoved, maskFrom, modeOf, placedBounds, placementOf, selectAll, selectionOf, shapeMask, turnTo, type Box, type Placement, type SelectMode, type SelectShape, type Selection } from './paint-select';
 import { healStroke } from './paint-heal';
@@ -136,6 +137,7 @@ function useBrush(): [BrushState, (b: Partial<BrushState>) => void] {
 
 /** The pictures, newest first, each with a small picture of itself. */
 const PAINT_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'select', label: 'Select', key: 'S' }, { id: 'adjust', label: 'Adjust', key: 'A' }, { id: 'image', label: 'Image', key: 'I' }] as const;
+const OverItem = ({ children }: { children: ReactNode; priority?: string; menu?: MenuEntry[] }) => <span className="paint-over-item">{children}</span>;
 function PaintTabs() {
   useToolbarTabs(PAINT_TABS);
   return null;
@@ -306,7 +308,9 @@ export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPane
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
   // A picture open is Canvas's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
   const aside = useListAside(listPanels);
-  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open ? aside.panels : listPanels), layersPanel]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
+  // In the new look the list stays: the left panel is there anyway, with the open work.
+  const one = useOneBar();
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open && !one ? aside.panels : listPanels), layersPanel]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -411,6 +415,9 @@ function ExportDialog({ paint, onClose }: { paint: PaintState; onClose: () => vo
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
 function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
+  const one = useOneBar();
+  const [part, setPart] = useState<PaintPart>('draw');
+  const holdRef = useRef<(id: Tool) => void>(() => undefined);
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
   // Symmetry for the brush and eraser, remembered between pictures.
@@ -1475,7 +1482,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       if (mod && k === '-') { e.preventDefault(); zoomTo(zoomStep(viewRef.current.zoom, -1)); return; }
       if (mod || e.altKey) return;
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
-      if (t) { e.preventDefault(); setTool(t.id); return; }
+      if (t) { e.preventDefault(); holdRef.current(t.id); return; }
       // Turning the canvas on screen, with Krita's keys: 4 and 6 by 15°, 5 straight again.
       if (k === '4' || k === '6') { e.preventDefault(); turnView(k === '4' ? -15 : 15); return; }
       if (k === '5') { e.preventDefault(); turnView(null); return; }
@@ -1494,8 +1501,86 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, [paint, fit, zoomTo, tool, brush, setBrush, redraw, undo]);
 
+  // Picking up a tool goes to the group it is in.
+  const hold = (id: Tool) => { setTool(id); setPart((p) => (id === 'select' || id === 'wand' || id === 'move' ? 'select' : id === 'hand' ? p : 'draw')); };
+  holdRef.current = hold;
+  const zoomRows: MenuEntry[] = [{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }];
+  const zoomTools = <>
+    <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
+    {angle !== 0 && <button type="button" className="strip-btn paint-zoom" aria-label={`Canvas turned ${angle}°: straighten`} title="Straighten the canvas (5). 4 and 6 turn it." onClick={() => turnView(null)}>{`${angle}°`}</button>}
+  </>;
+  // How the tool in hand works: in the old tool row, and over the picture in the new look.
+  const Item = one ? OverItem : ToolbarItem;
+  const settings = <>
+    <Item priority="keep">
+      {!(one && part === 'select') && <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />}
+      <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => { setBrush({ color }); setTyping((t) => (t ? { ...t, spec: { ...t.spec, color } } : t)); }} />
+    </Item>
+    {tool === 'select' && (
+      <Item priority="normal">
+        <Segmented label="Selection shape" choices={SHAPES} value={shape} onChange={setShape} />
+      </Item>
+    )}
+    {(tool === 'text' || typing) && (
+      <Item priority="normal">
+        <Select label="Font" hideLabel value={typing?.spec.font ?? textStyle.font} choices={FONTS.map((f) => ({ value: f.id, label: f.name }))} onChange={(v: string) => setTextStyle({ font: v })} />
+        <Slider className="paint-slider" label="Size" min={TEXT_SIZES.min} max={TEXT_SIZES.max} scale="log" value={typing?.spec.size ?? textStyle.size} format={(v) => `${Math.round(v)} px`} onChange={(v) => setTextStyle({ size: Math.round(v) })} />
+        <Checkbox label="Bold" checked={typing?.spec.bold ?? textStyle.bold} onChange={(v) => setTextStyle({ bold: v })} />
+        <Segmented label="Text alignment" choices={ALIGNS} value={typing?.spec.align ?? textStyle.align} onChange={(v) => setTextStyle({ align: v })} />
+      </Item>
+    )}
+    {tool === 'bucket' && (
+      <Item priority="normal">
+        <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
+        <Slider className="paint-slider" label="Gap" min={0} max={4} value={bucketGap} format={(v) => `${Math.round(v)} px`} onChange={(v) => setBucketGap(Math.round(v))} reset={1} />
+        {referenceNote ?? <Checkbox label="All layers" checked={bucketAll} onChange={setBucketAll} />}
+      </Item>
+    )}
+    {tool === 'wand' && (
+      <Item priority="normal">
+        <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
+        <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
+        {referenceNote}
+      </Item>
+    )}
+    {(tool === 'brush' || tool === 'eraser') && <Item priority="normal" menu={guideRows}>
+      <Menu label="Guides" entries={guideRows} trigger={
+        <button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry and perspective guides" data-on={symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
+      } />
+    </Item>}
+    {tool === 'liquify' && <Item priority="normal">
+      <Select label="Liquify" hideLabel value={liquifyMode} choices={LIQUIFY_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v: string) => setLiquifyMode(v as LiquifyMode)} />
+    </Item>}
+    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal') && <Item priority="normal">
+      <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
+        onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
+    </Item>}
+    {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <Item priority="normal">
+      <Slider className="paint-slider" label={tool === 'liquify' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
+    </Item>}
+  </>;
   return (
     <>
+      <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
+      {one ? <>
+        <PaintBar part={part} onPart={(p) => { setPart(p); if (p === 'draw' && (tool === 'select' || tool === 'wand')) setTool('brush'); if (p === 'select' && tool !== 'move' && tool !== 'wand') setTool('select'); }}
+          tool={(id) => { const t = TOOLS.find((x) => x.id === id)!; return { label: t.name, title: `${t.name} (${t.key})`, icon: <Icon d={t.icon} />, pressed: tool === id, run: () => hold(t.id) }; }}
+          add={[{ label: 'New layer', keys: 'Ctrl+Shift+N', disabled: paint.layers.length >= MAX_LAYERS, run: paint.addLayer }, { label: 'Text', keys: 'T', run: () => hold('text') },
+            { label: 'New picture…', keys: 'Ctrl+N', separated: true, run: onNew }, { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen }]}
+          name={[...fileEntries(paint, onNew, onOpen).slice(2), { label: 'Image size…', separated: true, run: () => setSizing('image') }, { label: 'Canvas size…', run: () => setSizing('canvas') },
+            ...(anim ? [{ label: 'Export animation to Photo', disabled: frames.length === 0, separated: true, run: () => void paint.exportAnimation() }] : [])]}
+          has={!!sel} clipped={!!layer?.clip} lifting={!!lifting} grid={grid} animated={!!anim} onExport={() => setExporting(true)} view={zoomRows}
+          filters={FILTERS.map((f) => ({ label: `${f.name}…`, disabled: !!filt || !layer || !!layer.adjust, run: () => startFilter(f.kind) }))}
+          act={{ all: { run: selectCmd.all }, none: { run: selectCmd.none, off: !sel }, again: { run: selectCmd.again, off: !!sel || !lastSel.current }, invert: { run: selectCmd.invert },
+            fill: { run: selectCmd.fill }, clear: { run: selectCmd.clear, off: !sel }, describe: { run: () => { setFillMade(null); setFillAsk((a) => a ?? ''); }, off: !sel || fillBusy }, copy: { run: selectCmd.copyToLayer }, crop: { run: selectCmd.crop, off: !sel },
+            adjust: { run: selectCmd.adjust, off: paint.layers.length >= MAX_LAYERS }, clip: { run: selectCmd.clip, off: !layer || paint.layers.indexOf(layer) >= paint.layers.length - 1 },
+            transform: { run: selectCmd.transform }, flipH: { run: selectCmd.flipH }, flipV: { run: selectCmd.flipV }, right: { run: () => selectCmd.turn(1) }, left: { run: () => selectCmd.turn(-1) },
+            canvas: { run: () => setSizing('canvas') }, image: { run: () => setSizing('image') }, grid: { run: () => setGrid(!grid) }, animate: { run: () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); } } }} />
+        <div className="paint-over" role="toolbar" aria-label="Tool settings">
+          {(part === 'draw' || part === 'select') && settings}
+          <span className="paint-over-end">{zoomTools}</span>
+        </div>
+      </> : <>
       <ToolbarControls label="Pictures">
         {barText('Pictures', 'Show your pictures, to open another one', onPictures)}
       </ToolbarControls>
@@ -1507,59 +1592,11 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
             ))}
           </div>
         </ToolbarItem>
-        <ToolbarItem priority="keep">
-          <BrushPicker brush={brush} color={brush.color} onChange={(b) => { setBrush(b); if (tool !== 'brush') setTool('brush'); }} />
-          <ColorPicker color={brush.color} recent={brush.recent} onChange={(color) => { setBrush({ color }); setTyping((t) => (t ? { ...t, spec: { ...t.spec, color } } : t)); }} />
-        </ToolbarItem>
-        {tool === 'select' && (
-          <ToolbarItem priority="normal">
-            <Segmented label="Selection shape" choices={SHAPES} value={shape} onChange={setShape} />
-          </ToolbarItem>
-        )}
-        {(tool === 'text' || typing) && (
-          <ToolbarItem priority="normal">
-            <Select label="Font" hideLabel value={typing?.spec.font ?? textStyle.font} choices={FONTS.map((f) => ({ value: f.id, label: f.name }))} onChange={(v: string) => setTextStyle({ font: v })} />
-            <Slider className="paint-slider" label="Size" min={TEXT_SIZES.min} max={TEXT_SIZES.max} scale="log" value={typing?.spec.size ?? textStyle.size} format={(v) => `${Math.round(v)} px`} onChange={(v) => setTextStyle({ size: Math.round(v) })} />
-            <Checkbox label="Bold" checked={typing?.spec.bold ?? textStyle.bold} onChange={(v) => setTextStyle({ bold: v })} />
-            <Segmented label="Text alignment" choices={ALIGNS} value={typing?.spec.align ?? textStyle.align} onChange={(v) => setTextStyle({ align: v })} />
-          </ToolbarItem>
-        )}
-        {tool === 'bucket' && (
-          <ToolbarItem priority="normal">
-            <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
-            <Slider className="paint-slider" label="Gap" min={0} max={4} value={bucketGap} format={(v) => `${Math.round(v)} px`} onChange={(v) => setBucketGap(Math.round(v))} reset={1} />
-            {referenceNote ?? <Checkbox label="All layers" checked={bucketAll} onChange={setBucketAll} />}
-          </ToolbarItem>
-        )}
-        {tool === 'wand' && (
-          <ToolbarItem priority="normal">
-            <Slider className="paint-slider" label="Tolerance" min={0} max={255} value={tolerance} onChange={(v) => setTolerance(Math.round(v))} reset={32} />
-            <Checkbox label="Contiguous" checked={contiguous} onChange={setContiguous} />
-            {referenceNote}
-          </ToolbarItem>
-        )}
-        {(tool === 'brush' || tool === 'eraser') && <ToolbarItem priority="normal" menu={guideRows}>
-          <Menu label="Guides" entries={guideRows} trigger={
-            <button type="button" className="paint-brush-trigger" aria-label={`Guides: ${guideWords}`} title="Symmetry and perspective guides" data-on={symmetry !== 'off' || persp.kind !== 'off' || undefined}>{guideWords}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" /></svg></button>
-          } />
-        </ToolbarItem>}
-        {tool === 'liquify' && <ToolbarItem priority="normal">
-          <Select label="Liquify" hideLabel value={liquifyMode} choices={LIQUIFY_MODES.map((m) => ({ value: m.id, label: m.name }))} onChange={(v: string) => setLiquifyMode(v as LiquifyMode)} />
-        </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal') && <ToolbarItem priority="normal">
-          <Slider className="paint-slider" label="Size" min={BRUSH_SIZES.min} max={BRUSH_SIZES.max} scale="log" value={size} format={(v) => `${Math.round(v)} px`}
-            onChange={(v) => (tool === 'eraser' ? setBrush({ eraserSize: Math.round(v) }) : setBrush({ size: Math.round(v) }))} />
-        </ToolbarItem>}
-        {(tool === 'brush' || tool === 'eraser' || tool === 'smudge' || tool === 'liquify' || tool === 'clone' || tool === 'heal' || tool === 'gradient') && <ToolbarItem priority="normal">
-          <Slider className="paint-slider" label={tool === 'liquify' ? 'Strength' : 'Opacity'} min={1} max={100} value={brush.opacity} format={(v) => `${Math.round(v)}%`} onChange={(v) => setBrush({ opacity: Math.round(v) })} />
-        </ToolbarItem>}
+        {settings}
         <span className="paint-tb-spacer" aria-hidden="true" />
-        <ToolbarItem priority="low" menu={[{ label: 'Zoom to fit', keys: 'Ctrl+0', run: fit }, { label: 'Actual size', keys: 'Ctrl+1', run: () => zoomTo(1) }, { label: 'Turn canvas left', keys: '4', separated: true, run: () => turnView(-15) }, { label: 'Turn canvas right', keys: '6', run: () => turnView(15) }, { label: 'Straighten canvas', keys: '5', disabled: angle === 0, run: () => turnView(null) }]}>
-          <button type="button" className="strip-btn paint-zoom" aria-label="Zoom to fit" title="Zoom to fit (Ctrl+0). Ctrl+1 is actual size." onClick={fit}>{zoomWords(view.zoom)}</button>
-          {angle !== 0 && <button type="button" className="strip-btn paint-zoom" aria-label={`Canvas turned ${angle}°: straighten`} title="Straighten the canvas (5). 4 and 6 turn it." onClick={() => turnView(null)}>{`${angle}°`}</button>}
+        <ToolbarItem priority="low" menu={zoomRows}>
+          {zoomTools}
         </ToolbarItem>
-        {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the picture's own. */}
-        <ToolbarUndoFrom undo={paint.undo} redo={paint.redo} canUndo={paint.canUndo} canRedo={paint.canRedo} {...(paint.undoLabel ? { undoLabel: paint.undoLabel } : {})} />
       </ToolbarControls>
       <PaintTabs />
       {/* Select: what is picked, and what to do with it. */}
@@ -1625,6 +1662,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         { label: 'Rotate 90° clockwise', run: () => selectCmd.turn(1) },
         { label: 'Rotate 90° anticlockwise', run: () => selectCmd.turn(-1) },
       ]} />
+      </>}
       <div ref={host} className="paint-stage" data-tool={lifting ? 'transform' : shownTool} data-grab={lifting ? grabHint || undefined : undefined} data-panning={pan.current ? true : undefined}>
         <div className="paint-turn" style={angle ? { transform: `rotate(${angle}deg)` } : undefined}>
         <canvas ref={screen} className="paint-screen" role="img" aria-label={`${open.name}, ${open.width} × ${open.height}`}

@@ -215,3 +215,12 @@ select.video-text { padding-right: var(--sp-1); }
 .video-player[data-framing]:active { cursor: grabbing; }
 .video-points { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-2) 0; }
 .video-look[aria-pressed='true'] { border-color: transparent; background: var(--sel); color: var(--ink); }
+/* The new look (new-look.css): the still frame and the timeline's zoom are in the row above it. */
+.app[data-one] .video-page { background: none; }
+.app[data-one] .video-status { margin-bottom: var(--sp-2); }
+.app[data-one] .video-transport { grid-template-columns: 1fr auto 1fr; }
+.app[data-one] .video-length { grid-column: 3; grid-row: 1; justify-self: start; margin-left: var(--sp-3); }
+.video-timeline-tools { grid-column: 3; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.video-inspector-head[data-second] { margin-top: var(--sp-5); }
+.app[data-one] .video-shot[data-proposed]::after { outline: 0; box-shadow: inset 3px 0 #7480ff; background: var(--changed); }
+@media (max-width: 1100px) { .video-timeline-tools .video-zoom-group { display: none; } }

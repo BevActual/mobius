@@ -694,7 +694,7 @@ export async function choose(scope: Locator, name: string, option: string): Prom
 export const barTools = (shell: Page) => shell.getByRole('toolbar', { name: 'Tools' });
 export const barShare = (shell: Page) => shell.locator('.one-own[data-last]').getByRole('button').first();
 /** Where a tool that is not in the bar itself stands: under the file's name, Add, Style or Review, or on the email. */
-const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'More tools'] as const;
+const TOOL_MENUS = [/^File: /, 'Add', 'Style', /^Review/, 'More for this email', 'Shape', 'Retouch', 'Filters', /^Selection:/, 'Export', 'More tools'] as const;
 /** Runs a tool of the one-row bar by its name, opening the menu it is in as a person would. */
 export async function runTool(shell: Page, name: string | RegExp): Promise<void> {
   const bar = shell.locator('.one-bar');
@@ -703,10 +703,12 @@ export async function runTool(shell: Page, name: string | RegExp): Promise<void>
   for (const menu of TOOL_MENUS) {
     const opener = (menu === 'More for this email' ? shell : bar).getByRole('button', { name: menu, ...(typeof menu === 'string' ? { exact: true } : {}) }).first();
     if (!(await opener.isVisible())) continue;
+    // Export is a menu in some apps and exports at once in others.
+    if (menu === 'Export' && !(await opener.getAttribute('aria-haspopup'))) continue;
     // The menu used last may still be on its way out.
-    await expect(shell.locator('.ui-menu, .ui-popover')).toHaveCount(0);
+    await expect(shell.locator('.ui-menu:visible, .ui-popover:visible')).toHaveCount(0);
     await opener.click();
-    const box = shell.locator('.ui-menu, .ui-popover').last();
+    const box = shell.locator('.ui-menu:visible, .ui-popover:visible').last();
     await box.waitFor();
     const find = () => box.locator('[role^="menuitem"], button').filter({ hasText: name }).or(box.getByRole('button', { name })).first();
     // Style keeps fonts, sizes and colors behind its last row.
