@@ -142,7 +142,9 @@ Frames on a canvas, as in Sketch and Figma.
   link as a line to the frame. **Present** (the play button, Ctrl+Alt+Enter) plays the design from the picked frame:
   clicking a linked layer follows it, a click elsewhere shows where the links are, the arrow keys step through the
   page's frames, Backspace goes back, R starts again and Esc closes.
-  A link's **Comes in** is Fade, At once, Slide from the right (back slides the other way) or Slide up; **Open over
+  A link's **Comes in** is Fade, At once, Slide from the right, Slide up (both leave the way they came on
+  Back) or **Smart animate**: a layer with the same name on both screens grows or moves from the one to the other, so a
+  small picture becomes the large one, and the rest fades. **Open over
   this frame** shows its frame over the current one, dimmed behind it, for menus and sheets (a click outside or Esc
   closes it). A frame taller than a phone can **Scroll in a shorter screen** (its Present section): Present shows a
   screen that tall and the rest scrolls.

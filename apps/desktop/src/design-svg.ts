@@ -10,12 +10,15 @@ import { wrapText } from './design-export';
  * design's pictures as `data:` addresses; `measure` gives a run of text's width in a font, to break lines where the
  * canvas does.
  */
-/** `tag` marks each top-level layer with its id (data-layer), so Present can move it smartly between frames. */
-export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number, opts: { tag?: boolean } = {}): string {
+/**
+ * `tag` marks the background (data-back) and each top-level layer with its id (data-layer), so Present can move them
+ * smartly between frames. `ids` goes before every id inside, for pictures that share a page.
+ */
+export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<Record<string, string>>, measure: (text: string, font: string) => number, opts: { tag?: boolean; ids?: string } = {}): string {
   doc = inMode(doc, frame.mode);
   const defs: string[] = [];
   let next = 0;
-  const uid = (kind: string) => `${kind}${++next}`;
+  const uid = (kind: string) => `${opts.ids ?? ''}${kind}${++next}`;
 
   /** A colour as an SVG paint and its opacity, since not every tool reads #rrggbbaa. */
   const paint = (c: string, name: 'fill' | 'stroke' | 'stop' | 'flood'): string => {
@@ -196,7 +199,7 @@ export function frameSvg(doc: DesignDoc, frame: DesignFrame, pictures: Readonly<
     `<title>${esc(frame.name)}</title>`,
     `<defs>${defs.join('')}</defs>`,
     `<g clip-path="url(#${clip})">`,
-    back,
+    opts.tag && back ? `<g data-back="">${back}</g>` : back,
     body,
     edge,
     '</g>',

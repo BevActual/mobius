@@ -1230,6 +1230,24 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   await shell().keyboard.press('Escape');
 });
 
+test('a screen slides up over the one before, which goes once it is there, and back slides it away again', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...HOME, frames: [
+    { ...HOME.frames[0], children: HOME.frames[0]!.children.map((n) => (n.name === 'Card' ? { ...n, link: 'f2', transition: 'slide-up' } : n)) },
+    { id: 'f2', name: 'Next', x: 473, y: 0, w: 393, h: 852, fill: '#ffffff', radius: 30, children: [] },
+  ] }));
+  await start();
+  await canvas().focus();
+  await shell().keyboard.press('Control+Alt+Enter');
+  const show = shell().getByRole('dialog', { name: 'Present' });
+  await show.getByRole('button', { name: 'Card: go to Next' }).click();
+  await expect(show.getByLabel('Frame Next')).toHaveAttribute('data-over', '');
+  await expect(show.locator('[data-was]')).toHaveCount(0);
+  await shell().keyboard.press('Backspace');
+  await expect(show.getByLabel('Frame Home')).toHaveAttribute('data-back', 'true');
+  await expect(show.locator('[data-was]')).toHaveCount(0);
+  await expect(show.getByRole('button', { name: 'Card: go to Next' })).toBeVisible();
+});
+
 test('smart animate moves a layer of the same name from one frame to the next; the eyedropper picks a fill and, with I, a text color', async () => {
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
@@ -1265,11 +1283,13 @@ test('smart animate moves a layer of the same name from one frame to the next; t
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-smart-animate-moving.png') });
   await expect(next).toHaveAttribute('data-enter', 'smart');
   // Title and Card move from where they were; Details is new and fades in.
-  await expect(next.locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await expect(next.locator('.design-present-art:not([data-was])')).toHaveAttribute('data-moved', '2');
+  // The screen before goes once this one is in its place.
+  await expect(next.locator('[data-was]')).toHaveCount(0);
   await expect(next.locator('g[data-layer]')).toHaveCount(3);
   // Back plays it the other way.
   await shell().keyboard.press('Backspace');
-  await expect(show.getByLabel('Frame Home').locator('.design-present-art')).toHaveAttribute('data-moved', '2');
+  await expect(show.getByLabel('Frame Home').locator('.design-present-art:not([data-was])')).toHaveAttribute('data-moved', '2');
   await shell().keyboard.press('Escape');
   await expect(show).toHaveCount(0);
 
