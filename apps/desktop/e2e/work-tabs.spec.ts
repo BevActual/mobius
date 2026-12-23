@@ -783,28 +783,121 @@ test('tabs on the left: a list its button shows and hides, in one column with th
   await expect(work().getByRole('tab', { name: 'Garden' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('a work tab taken out into a window of its own opens there and goes from the row', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a second window is the shell’s' } }, async () => {
+test('a document taken out opens alone in a window of its own, and its icon stays, marked, until that window closes', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a second window is the shell’s' } }, async () => {
   model = await startModel([]);
   await start();
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
-  const before = work().getByRole('tab');
-  const count = await before.count();
+  const count = await work().getByRole('tab').count();
   await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
-  // The window is another page of the same interface; the tab goes from the main window's row.
+  // The window is another page of the same interface, with the document and nothing else.
   const others = () => otherWindows(mobius!.app);
   await expect.poll(async () => (await others()).length, { timeout: 20_000 }).toBe(1);
   const win = (await others())[0]!;
-  await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
-  await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.');
-  await expect(work().getByRole('tab')).toHaveCount(count - 1);
-  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
-  // Its window buttons are its own: closing it leaves the main window as it was.
+  await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.', { timeout: 20_000 });
+  await expect(win.getByRole('tablist', { name: 'Open work' })).toHaveCount(0);
+  const away = work().getByRole('tab', { name: 'Docs: Offsite plan, in its own window' });
+  await expect(away).toBeVisible();
+  await expect(away).toHaveAttribute('aria-selected', 'false');
+  await expect(work().getByRole('tab')).toHaveCount(count);
+  // What is typed there is kept when the window is closed at once, and the document is back here.
+  await win.getByRole('textbox', { name: 'Document text' }).click();
+  await win.keyboard.press('Control+End');
+  await win.keyboard.type(' Bring a coat.');
   await win.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click();
   await expect.poll(async () => (await others()).length, { timeout: 10_000 }).toBe(0);
-  await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
+  await expect(work().getByRole('tab', { name: 'Docs: Offsite plan', exact: true })).toBeVisible();
+  await work().getByRole('tab', { name: 'Docs: Offsite plan', exact: true }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Bring a coat.');
+});
+
+/** A pretend shell for work windows: what the page asks of it is noted, and the test sends what it would say. */
+const pretendWindows = () => {
+  const noted: { call: string; with: unknown }[] = [];
+  const heard: Record<string, (value: unknown) => void> = {};
+  const note = (call: string) => async (value?: unknown) => { noted.push({ call, with: value }); return call === 'open' ? { id: `work-${noted.filter((n) => n.call === 'open').length}` } : undefined; };
+  const on = (what: string) => (listener: (value: unknown) => void) => { heard[what] = listener; return () => undefined; };
+  const windows = { open: note('open'), list: async () => [], back: note('back'), send: note('send'), shows: note('shows'), front: note('front'), close: note('close'), leave: note('leave'), onBack: on('back'), onShows: on('shows'), onClosed: on('closed'), onClosing: on('closing') };
+  let real: Record<string, unknown> | undefined;
+  Object.defineProperty(window, 'mobius', { configurable: true, get: () => real, set: (value: Record<string, unknown>) => { real = { ...value, windows }; } });
+  Object.assign(window, { __noted: noted, __heard: heard });
+};
+const asked = (call: string) => shell().evaluate((name) => (window as unknown as { __noted: { call: string; with: unknown }[] }).__noted.filter((n) => n.call === name).map((n) => n.with), call);
+const said = (what: string, value: unknown) => shell().evaluate(([name, v]) => (window as unknown as { __heard: Record<string, (value: unknown) => void> }).__heard[name as string]!(v), [what, value] as const);
+
+test('a document in its own window: its icon brings the window forward, follows its name, and has it back when it closes', async () => {
+  model = await startModel([]);
+  await start();
+  await shell().addInitScript(pretendWindows);
+  await shell().reload();
+  await shell().waitForSelector('html[data-keys-ready]', { state: 'attached', timeout: 20_000 });
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon');
+  // From the menu under its name.
+  await shell().locator('.one-name').getByRole('button').click();
+  await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
+  await expect.poll(() => asked('open')).toEqual([expect.objectContaining({ app: 'docs', label: 'Offsite plan', alone: true })]);
+  const away = work().getByRole('tab', { name: 'Docs: Offsite plan, in its own window' });
+  await expect(away).toBeVisible();
+  await away.hover();
+  await expect(shell().getByRole('menu', { name: 'Docs: open now' })).toContainText('Own window');
+  await shot('away-hover');
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toHaveCount(0);
+  await shot('away');
+  // Its icon, and its row in Docs' own list, bring that window forward; it is not opened here as well.
+  await away.click();
+  await expect.poll(async () => (await asked('front')).length).toBe(1);
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect.poll(async () => (await asked('front')).length).toBeGreaterThan(1);
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toHaveCount(0);
+  expect(await asked('open')).toHaveLength(1);
+  // Renamed there, it is renamed here.
+  await said('shows', { id: 'work-1', app: 'docs', ref: JSON.stringify({ app: 'docs', path: 'Work/Offsite plan.md', title: 'Offsite in May' }), label: 'Offsite in May' });
+  await work().getByRole('tab', { name: 'Docs, 2 open', exact: true }).click();
+  const row = shell().getByRole('menu', { name: 'Docs: open now' }).getByRole('menuitemradio', { name: /^Offsite in May/ });
+  await expect(row.getByText('Own window')).toBeVisible();
+  await shot('away-named');
+  // Its window closed: the document is this window's again.
+  await said('closed', { id: 'work-1' });
+  await expect(row.getByText('Own window')).toHaveCount(0);
+  await row.click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon');
+});
+
+test('a window that holds one document has no left side and no open work, and other apps open in the main window', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Notes');
+  await expect(shell().getByRole('button', { name: /^Garden/ }).first()).toBeVisible();
+  await shell().addInitScript(pretendWindows);
+  await shell().addInitScript((open) => { (window as unknown as { __MOBIUS_WORK_WINDOW__: unknown }).__MOBIUS_WORK_WINDOW__ = { id: 'work-1', open }; }, { app: 'docs', ref: JSON.stringify({ app: 'docs', path: 'Work/Offsite plan.md', title: 'Offsite plan' }), label: 'Offsite plan', alone: true });
+  await resizeWindow(mobius!.app, 900, 780);
+  await shell().reload();
+  const page = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(page).toContainText('Three days in Lisbon', { timeout: 15_000 });
+  await expect(work()).toHaveCount(0);
+  await expect(shell().locator('.ui-dock[data-dock="left"]')).toHaveCount(0);
+  await expect.poll(async () => (await asked('shows')).at(-1)).toMatchObject({ app: 'docs', label: 'Offsite plan' });
+  await shot('alone');
+  // Another app, or another document, is the main window's to open.
+  await go('Notes');
+  await expect.poll(() => asked('send')).toEqual([expect.objectContaining({ app: 'notes' })]);
+  await expect(page).toBeVisible();
+  // Closing: what was typed is written before it goes.
+  await page.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' Bring a coat.');
+  await said('closing', null);
+  await expect.poll(async () => (await asked('leave')).length).toBe(1);
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Offsite plan.md'), 'utf8')).toContain('Bring a coat.');
+  // Back to the main window from the menu under its name.
+  await shell().locator('.one-name').getByRole('button').click();
+  await shell().getByRole('menuitem', { name: 'Move to Main Window' }).click();
+  await expect.poll(() => asked('back')).toEqual([expect.objectContaining({ app: 'docs', label: 'Offsite plan' })]);
 });
 
 test('a tab pulled clear of the row and let go opens in a window of its own; brought back, it stays', async () => {

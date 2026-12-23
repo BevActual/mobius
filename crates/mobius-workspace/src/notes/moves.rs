@@ -15,6 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const DELETED: &str = ".deleted";
 /// How long the Trash keeps what was deleted: thirty days, as Apple Notes keeps Recently Deleted.
 const KEEP_DELETED_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+/// The notebook pages found beside the notebooks go to; `files.write` puts a new page with no notebook there too.
+pub(crate) const LOOSE_GO_TO: &str = "Notes";
 /// The note on each deleted thing: what it was and where it came from.
 const ENTRY: &str = "entry.json";
 
@@ -137,6 +139,55 @@ fn relinked(
 }
 
 impl Notes {
+    /// Pages lying beside the notebooks (`notes/Plan.md`) are shown nowhere: Mobius wrote some there before
+    /// `files.write` gave a new page a notebook. Each moves, with its files, into the notebook called Notes. Nothing
+    /// is replaced or deleted: one whose name is taken there gets a number. Gives the names of those moved.
+    pub fn gather_loose(&self) -> Vec<String> {
+        let mut loose: Vec<String> = fs::read_dir(&self.root)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.') && n.to_lowercase().ends_with(".md"))
+            .collect();
+        loose.sort();
+        let notebook = self.root.join(LOOSE_GO_TO);
+        let mut moved = Vec::new();
+        for file in loose {
+            let stem = &file[..file.len() - ".md".len()];
+            let kept = file_name_for(stem);
+            let files = self.root.join(files_folder_name(stem));
+            let taken = |name: &str| {
+                notebook.join(format!("{name}.md")).exists()
+                    || notebook.join(files_folder_name(name)).exists()
+            };
+            let mut name = kept.clone();
+            let mut n = 2;
+            while taken(&name) {
+                name = format!("{kept} {n}");
+                n += 1;
+            }
+            // Its pictures are linked by the folder's name, so a page that has them keeps its own name or stays.
+            if files.is_dir() && name != stem {
+                eprintln!("[notes] a page beside the notebooks stays: its name is taken in {LOOSE_GO_TO}");
+                continue;
+            }
+            // The page first: if it can't move (open in another program), its files stay with it for the next start.
+            let page = notebook.join(format!("{name}.md"));
+            let done = move_if_there(&self.root.join(&file), &page).and_then(|()| {
+                move_if_there(&files, &notebook.join(files_folder_name(&name))).inspect_err(|_| {
+                    let _ = fs::rename(&page, self.root.join(&file));
+                })
+            });
+            match done {
+                Ok(()) => moved.push(format!("{LOOSE_GO_TO}/{name}.md")),
+                Err(error) => eprintln!("[notes] a page beside the notebooks stays: {error}"),
+            }
+        }
+        moved
+    }
+
     fn folder_name(&self) -> &str {
         self.root
             .file_name()
@@ -604,6 +655,36 @@ mod tests {
     }
     fn read(notes: &Notes, path: &str) -> String {
         fs::read_to_string(notes.root.join(path)).unwrap()
+    }
+
+    #[test]
+    fn pages_beside_the_notebooks_move_into_notes_and_replace_nothing() {
+        let (_dir, notes) = setup();
+        assert!(notes.gather_loose().is_empty());
+        assert!(!notes.root.join("Notes").exists(), "nothing to move, nothing made");
+        notes.create_notebook("Notes").unwrap();
+        write(&notes, "Notes/Plan.md", "# Mine\n");
+        write(&notes, "Plan.md", "# Loose\n");
+        write(&notes, "Trip.md", "# Trip\n\n![](Trip%20files/a.png)\n");
+        fs::create_dir_all(notes.root.join("Trip files")).unwrap();
+        write(&notes, "Trip files/a.png", "png");
+        write(&notes, "data.csv", "a,b\n");
+        write(&notes, "Work/Stay.md", "# Stay\n");
+        assert_eq!(notes.gather_loose(), ["Notes/Plan 2.md", "Notes/Trip.md"]);
+        assert_eq!(read(&notes, "Notes/Plan.md"), "# Mine\n");
+        assert_eq!(read(&notes, "Notes/Plan 2.md"), "# Loose\n");
+        assert_eq!(read(&notes, "Notes/Trip files/a.png"), "png");
+        assert!(notes.root.join("data.csv").exists() && notes.root.join("Work/Stay.md").exists());
+        assert!(!notes.root.join("Plan.md").exists() && !notes.root.join("Trip files").exists());
+        assert!(notes.list().unwrap().to_string().contains("Notes/Plan 2.md"), "Notes shows it");
+        assert!(notes.gather_loose().is_empty(), "once is enough");
+        // One with pictures whose name is taken stays whole where it is.
+        write(&notes, "Trip.md", "# Another trip\n");
+        fs::create_dir_all(notes.root.join("Trip files")).unwrap();
+        write(&notes, "Trip files/a.png", "other");
+        assert!(notes.gather_loose().is_empty());
+        assert_eq!(read(&notes, "Trip.md"), "# Another trip\n");
+        assert_eq!(read(&notes, "Trip files/a.png"), "other");
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub(crate) mod find;
 
 mod created;
 mod moves;
+pub(crate) use moves::LOOSE_GO_TO;
 
 pub const FOLDER: &str = "notes";
 pub const MAX_PAGE: usize = 1024 * 1024;

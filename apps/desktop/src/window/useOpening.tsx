@@ -13,7 +13,7 @@ import { useClipboardHistory } from '../launcher-clipboard';
 import { useSystemSearch } from '../launcher-system';
 import { saveByMobius, followPane } from '../split';
 import { type OpenPdf, OPEN_PDF_EVENT } from '../save-pdf';
-import { focusTaskRow } from './parts';
+import { focusTaskRow, WORK_WINDOW, ALONE } from './parts';
 import type { WithMobiusPanel } from './useMobiusPanel';
 import type { Later } from './later';
 
@@ -23,7 +23,7 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     code, setExtPlace, skills, conversation, setWork, notes, docs, slides, sheets, mail, tasks, designs, boards,
     publish, motion, cad, scenes, homes, nbooks, books, formsList, decks, faces, pdfs, databases, reading,
     setAskingResearch, research, songs, photos, video, calendar, setShowEvent, turnMarks, liveMarks, app, split, panes,
-    following, setFocused,
+    following, setFocused, windowForward,
   } = w;
   // The launcher's key pressed again while it is open switches it between its start and All apps.
   const [launcherAgain, setLauncherAgain] = useState(0);
@@ -132,6 +132,11 @@ export function useOpening(w: WithMobiusPanel, later: Later) {
     const recentApp = targetApp(target);
     const name = label ?? (target.app === 'agent' ? conversation.list.find((c) => c.id === target.conversation)?.title ?? '' : targetLabel(target));
     if (recentApp) noteRecentItem({ app: recentApp, ref: JSON.stringify(target), label: name });
+    const ref = JSON.stringify(target);
+    // A window that holds one document opens nothing else: the main window does, and comes forward.
+    if (ALONE && WORK_WINDOW?.open?.ref !== ref) { void window.mobius.windows?.send?.({ app: recentApp ?? 'agent', ref, label: name }).catch(() => undefined); return; }
+    // In a window of its own already: that window comes forward.
+    if (recentApp && windowForward(recentApp, ref)) return;
     // Opened as itself: it has a tab of its own (work tabs).
     if (recentApp) setWork((w) => workOpened(w, { app: recentApp, ref: JSON.stringify(target), label: name }));
     if (target.app === 'agent') { conversation.select(target.conversation); openApp('agent'); }

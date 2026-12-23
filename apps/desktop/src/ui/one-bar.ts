@@ -50,6 +50,13 @@ export function foldFrom(sizes: readonly number[], room: number, more: number): 
 // for when it draws none; the last that is not bare counts.
 const bars = new Map<symbol, { now: BarNow; bare: boolean }>();
 const heard = new Set<() => void>();
+/** The row that takes the open document out into its own window, or back: straight after Duplicate, else at the end. */
+export function withWindowRow(entries: readonly MenuEntry[], row: MenuEntry | undefined): MenuEntry[] {
+  if (!row) return [...entries];
+  const at = entries.findIndex((e) => e.label === 'Duplicate');
+  return at < 0 ? [...entries, { ...row, separated: entries.length > 0 }] : [...entries.slice(0, at + 1), row, ...entries.slice(at + 1)];
+}
+
 const NOTHING: BarNow = { app: '', tools: [], name: [] };
 let current = NOTHING;
 const settle = () => {

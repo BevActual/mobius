@@ -95,6 +95,9 @@ test('the list of pictures stays at the left with a picture open, so another is 
 
 test('a new picture is painted on in layers, kept as OpenRaster, undone and exported to Photo', async () => {
   await start();
+  // With no picture open there are no layers, so no Layers panel lies over the empty page.
+  await expect(shell().getByRole('heading', { name: 'No pictures yet' })).toBeVisible();
+  await expect(shell().getByRole('listbox', { name: 'Layers' })).toHaveCount(0);
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Boats');

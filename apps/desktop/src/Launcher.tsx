@@ -961,7 +961,7 @@ export function Launcher({
   };
 
   const activeId = current ? `launcher-option-${current.id}` : undefined;
-  const sections = sectionsOf(items.map((item) => item.kind), query.trim() && found > 0 ? items[found]!.kind : null);
+  const sections = sectionsOf(items.map((item) => item.kind), query.trim() ? items[found]?.kind ?? null : null);
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());
