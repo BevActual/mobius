@@ -86,6 +86,10 @@ export type SitePermissionKind = 'camera' | 'microphone' | 'screen' | 'location'
 /** The Browser's own settings. */
 export interface BrowserSettings {
   blockThirdPartyCookies: boolean;
+  /** Adverts and trackers in pages are not loaded. */
+  blockAds: boolean;
+  /** Sites where they are loaded all the same, by registered name (`news.example`). */
+  adsAllowedOn: string[];
   httpsOnly: boolean;
   clearOnExit: boolean;
   /** Null for the computer's Downloads folder. */
@@ -96,6 +100,21 @@ export interface BrowserSettings {
   spellcheck: boolean;
   /** BCP 47 tags (`en-US`); empty for the system's language. */
   spellcheckLanguages: string[];
+}
+
+/** Ads and trackers on the page a tab shows. */
+export interface AdBlocking {
+  on: boolean;
+  /** The page's site (`news.example`); null for a page that is not on the web. */
+  site: string | null;
+  /** The person allowed them on this site. */
+  offHere: boolean;
+  /** How many the page tried to load. */
+  blocked: number;
+  /** The lists of what to block are here. Until then everything loads. */
+  ready: boolean;
+  /** Why a list could not be fetched; a list kept from before goes on working. */
+  problem: string | null;
 }
 
 /** The page zooms offered as the default, as Chrome offers them. */
@@ -277,6 +296,10 @@ export interface BrowserBridge {
     chooseFolder(): Promise<string | null>;
     /** Clear browsing data now: cookies and site data, cached files, the pages visited. */
     clear(what: { cookies?: boolean; cache?: boolean; history?: boolean }): Promise<boolean>;
+    /** Ads and trackers on the page a tab shows. */
+    blocking?(tabId: string): Promise<AdBlocking>;
+    /** Blocks them on that page's site, or lets them load there (said in a private tab, it is not written down). The page has to be loaded again. */
+    blockHere?(tabId: string, block: boolean): Promise<AdBlocking>;
     onChange(listener: (settings: BrowserSettings) => void): () => void;
   };
   bookmarks: {

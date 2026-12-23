@@ -820,6 +820,8 @@ pub struct Bridge {
     /// The Browser's own settings (privacy, downloads, zoom, spelling), kept in `browser_settings_file`.
     browser_settings: Mutex<crate::browser_settings::BrowserSettings>,
     browser_settings_file: PathBuf,
+    /// Ads and trackers in the Browser's tabs, blocked when the person asks for it.
+    ad_block: Arc<crate::ad_block::AdBlock>,
     /// The computer's Downloads folder, for when no folder of the person's is chosen.
     default_downloads_dir: Mutex<Option<PathBuf>>,
     browser_hooks: OnceLock<BrowserHooks>,
@@ -1002,6 +1004,12 @@ impl Bridge {
             grant_taker: OnceLock::new(),
             page_asks: Mutex::new(crate::page_asks::PageAsks::new()),
             page_menus: Mutex::new(crate::page_menus::PageMenus::new()),
+            ad_block: {
+                let settings = crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"));
+                let ads = crate::ad_block::AdBlock::new(data_dir.join("ad-lists"), Box::new(crate::ad_block::fetch_list));
+                ads.set(settings.block_ads, &settings.ads_allowed_on);
+                Arc::new(ads)
+            },
             browser_settings: Mutex::new(crate::browser_settings::BrowserSettings::open(&data_dir.join("browser-settings.json"))),
             browser_settings_file: data_dir.join("browser-settings.json"),
             default_downloads_dir: Mutex::new(None),
@@ -1371,15 +1379,11 @@ impl Bridge {
             ("browserSettings", "get") => Ok(json!(*lock(&self.browser_settings))),
             ("browserSettings", "set") => {
                 let next = lock(&self.browser_settings).patched(&arg(0)).map_err(BridgeError::Invalid)?;
-                next.save(&self.browser_settings_file);
-                *lock(&self.browser_settings) = next.clone();
-                self.apply_download_dir();
-                if let Some(hooks) = self.browser_hooks.get() {
-                    (hooks.apply)(next.chromium_prefs());
-                }
-                (self.emit)("mobius:browser-settings-changed", json!(next));
-                Ok(json!(next))
+                Ok(self.use_browser_settings(next))
             }
+            // Ads and trackers on the page a tab shows, and allowing or blocking them on its site.
+            ("browserSettings", "blocking") => Ok(self.blocking_on(arg(0).as_str().unwrap_or(""))),
+            ("browserSettings", "blockHere") => Ok(self.block_here(arg(0).as_str().unwrap_or(""), arg(1).as_bool().unwrap_or(true))),
             // The folder downloads go to, from the system's folder picker (the end-to-end tests name theirs instead).
             ("browserSettings", "chooseFolder") => {
                 let named = std::env::var_os("MOBIUS_TEST_DOWNLOAD_FOLDER").filter(|_| std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).map(PathBuf::from);
