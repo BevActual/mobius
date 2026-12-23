@@ -74,9 +74,75 @@ export function recentChanges(notebooks: readonly Notebook[], now: Date, max = 6
   return out;
 }
 
-/** A node of the graph: a page, where it sits (0 to 1 each way), and how many links it has. */
-export interface GraphNode { path: string; title: string; notebook: string; x: number; y: number; degree: number }
+/** A node of the graph: a page, where it sits (0 to 1 each way), how many links it has, and which group of pages it
+ *  belongs with (0 for the largest; none for a page alone or in a pair). */
+export interface GraphNode { path: string; title: string; notebook: string; x: number; y: number; degree: number; group?: number }
 export interface Graph { nodes: GraphNode[]; edges: [number, number][] }
+
+/** How the graph is drawn, in the picture's own units: its size, a dot's radius and the size of its words. */
+export const GRAPH = { width: 1000, height: 700, words: 15 };
+export const dotSize = (degree: number): number => 5 + Math.min(10, Math.sqrt(degree) * 3);
+
+/** Which pages belong together: groups join, best first, for as long as that leaves more links inside groups than
+ *  chance would (modularity, as Clauset, Newman and Moore's). The largest comes first; small ones have no number. */
+export function graphGroups(n: number, edges: readonly [number, number][]): (number | undefined)[] {
+  const of = Array.from({ length: n }, (_, i) => i);
+  const weight = Array.from({ length: n }, () => 0);
+  const between = Array.from({ length: n }, () => new Map<number, number>());
+  for (const [a, b] of edges) {
+    weight[a]!++; weight[b]!++;
+    between[a]!.set(b, (between[a]!.get(b) ?? 0) + 1);
+    between[b]!.set(a, (between[b]!.get(a) ?? 0) + 1);
+  }
+  const m = edges.length;
+  for (;;) {
+    let best = 1e-9, from = -1, into = -1;
+    between.forEach((near, a) => near.forEach((links, b) => {
+      if (a > b) return;
+      const gain = links / m - (weight[a]! * weight[b]!) / (2 * m * m);
+      if (gain > best) { best = gain; into = a; from = b; }
+    }));
+    if (from < 0) break;
+    for (let i = 0; i < n; i++) if (of[i] === from) of[i] = into;
+    weight[into]! += weight[from]!;
+    between[from]!.forEach((links, c) => {
+      between[c]!.delete(from);
+      if (c === into) return;
+      between[into]!.set(c, (between[into]!.get(c) ?? 0) + links);
+      between[c]!.set(into, between[into]!.get(c)!);
+    });
+    between[from]!.clear();
+  }
+  const size = new Map<number, number>();
+  for (const g of of) size.set(g, (size.get(g) ?? 0) + 1);
+  const order = [...size].filter(([, count]) => count > 2).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([g]) => g);
+  return of.map((g) => { const at = order.indexOf(g); return at < 0 ? undefined : at; });
+}
+
+/** Moves pages apart until no title lies on another page's dot or title, as far as the picture has room. */
+function spread(nodes: GraphNode[]): void {
+  const { width: W, height: H, words } = GRAPH;
+  const at = nodes.map((n) => {
+    const r = dotSize(n.degree);
+    return { x: n.x * W, y: n.y * H, half: Math.max(r, n.title.length * words * 0.28) + 4, up: r + 3, down: r + words + 6 };
+  });
+  for (let round = 0; round < 120; round++) {
+    let moved = false;
+    for (let a = 0; a < at.length; a++) for (let b = a + 1; b < at.length; b++) {
+      const A = at[a]!, B = at[b]!;
+      const x = A.half + B.half - Math.abs(A.x - B.x);
+      const y = A.y <= B.y ? A.y + A.down - (B.y - B.up) : B.y + B.down - (A.y - A.up);
+      if (x <= 0 || y <= 0) continue;
+      moved = true;
+      // Whichever way is shorter, each page half of it.
+      if (y <= x) { const d = (A.y <= B.y ? -y : y) / 2; A.y += d; B.y -= d; }
+      else { const d = (A.x <= B.x ? -x : x) / 2; A.x += d; B.x -= d; }
+    }
+    for (const p of at) { p.x = Math.min(W - p.half, Math.max(p.half, p.x)); p.y = Math.min(H - p.down, Math.max(p.up, p.y)); }
+    if (!moved) break;
+  }
+  nodes.forEach((n, i) => { n.x = at[i]!.x / W; n.y = at[i]!.y / H; });
+}
 
 /**
  * Obsidian's graph: every page a dot, every link a line. Laid out by a small force simulation (linked pages pull
@@ -129,7 +195,10 @@ export function pageGraph(notebooks: readonly Notebook[], steps = 300): Graph {
   const fit = (v: number, lo: number, hi: number) => (hi - lo < 1e-6 ? 0.5 : 0.08 + ((v - lo) / (hi - lo)) * 0.84);
   const degree = pages.map(() => 0);
   for (const [a, b] of edges) { degree[a]!++; degree[b]!++; }
-  return { nodes: pages.map((p, i) => ({ path: p.path, title: p.title, notebook: p.notebook, x: fit(pos[i]!.x, x0, x1), y: fit(pos[i]!.y, y0, y1), degree: degree[i]! })), edges };
+  const groups = graphGroups(n, edges);
+  const nodes: GraphNode[] = pages.map((p, i) => ({ path: p.path, title: p.title, notebook: p.notebook, x: fit(pos[i]!.x, x0, x1), y: fit(pos[i]!.y, y0, y1), degree: degree[i]!, ...(groups[i] === undefined ? {} : { group: groups[i] }) }));
+  spread(nodes);
+  return { nodes, edges };
 }
 
 /** Starting pages, as Notion's wiki templates: what a new page of each kind holds. `{title}` is the page's title. */
