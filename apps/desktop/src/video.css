@@ -227,3 +227,51 @@ select.video-text { padding-right: var(--sp-1); }
 .app[data-one] .video-transport { container-type: inline-size; }
 @container (max-width: 680px) { .video-timeline-tools .video-zoom { display: none; } }
 @container (max-width: 480px) { .video-timeline-tools .video-zoom-group { display: none; } }
+
+/* The film first: the picture stands off the page with a soft edge, play is the one large control under it, and each shot
+   shows what is seen and heard in it. */
+.app[data-one] .video-screen { overflow: visible; }
+.app[data-one] .video-frame { border-radius: var(--radius-panel); overflow: hidden; box-shadow: var(--shadow-2); }
+.video-viewer:fullscreen .video-frame { border-radius: 0; box-shadow: none; }
+.app[data-one] .video-transport { height: calc(var(--control-h-lg) + var(--sp-2)); }
+.app[data-one] .video-play { width: calc(var(--sp-8) + var(--sp-2)); height: calc(var(--sp-8) + var(--sp-2)); margin: 0 var(--sp-1); border-radius: 50%; }
+.app[data-one] .video-play svg { width: var(--sp-5); height: var(--sp-5); }
+.app[data-one] .video-time { font-family: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.app[data-one] .video-mark { bottom: auto; height: var(--sp-5); padding-top: 0; border-left-color: var(--line); font-family: inherit; line-height: 1; }
+.app[data-one] .video-track { gap: 0; }
+.app[data-one] .video-shot { border-radius: var(--radius-panel); }
+/* A hair of the page between shots, without moving where any of them begins. */
+.app[data-one] .video-shot-film { right: 2px; }
+.app[data-one] .video-shot::after { right: 2px; }
+.app[data-one] .video-shot-frame { border-right: 0; }
+.app[data-one] .video-shot-num { background: color-mix(in srgb, #000 55%, transparent); color: var(--film-text); }
+/* What is heard in the shot, along its foot: a quiet stretch is a gap you can see. */
+.video-shot[data-sound] .video-shot-film { bottom: 30%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.video-shot[data-sound] .video-shot-label { bottom: calc(30% + var(--sp-1)); }
+.video-page .video-shot-wave { position: absolute; left: 0; right: 2px; bottom: 0; width: calc(100% - 2px); height: 30%; padding: 3px 0 0; stroke: none; border-radius: 0 0 var(--radius-panel) var(--radius-panel); background: color-mix(in srgb, var(--c-teal) 22%, var(--bg)); pointer-events: none; }
+.video-page .video-shot-wave rect { fill: color-mix(in srgb, var(--c-teal) 80%, var(--ink)); }
+.video-shot[data-muted] .video-shot-wave { opacity: 0.35; }
+
+/* Looks and moves are seen on the shot itself, not read. */
+.video-looks:has([data-picture]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-2); }
+.video-look[data-picture] { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); height: auto; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font-size: var(--fs-xs); text-align: center; }
+.video-look[data-picture]::before { content: ""; display: block; aspect-ratio: 16 / 10; border-radius: var(--radius-control); background: var(--still) center / cover; filter: var(--look); }
+.video-look[data-picture][aria-checked="true"] { background: none; color: var(--ink); font-weight: var(--fw-semibold); }
+.video-look[data-picture][aria-checked="true"]::before { outline: 2px solid var(--ink); outline-offset: 2px; }
+.video-look[data-move]::before { background-size: 118%; }
+.video-look[data-move="none"]::before { background-size: cover; }
+.video-look[data-move="in"]:is(:hover, :focus-visible)::before { animation: video-in calc(var(--dur-loop) * 1.5) var(--ease) infinite; }
+.video-look[data-move="out"]:is(:hover, :focus-visible)::before { animation: video-in calc(var(--dur-loop) * 1.5) var(--ease) infinite reverse; }
+.video-look[data-move="left"]:is(:hover, :focus-visible)::before { animation: video-pan calc(var(--dur-loop) * 1.5) var(--ease) infinite reverse; }
+.video-look[data-move="right"]:is(:hover, :focus-visible)::before { animation: video-pan calc(var(--dur-loop) * 1.5) var(--ease) infinite; }
+.video-look[data-move="own"] { position: relative; }
+.video-look[data-move="own"]::after { content: ""; position: absolute; top: calc(50% - var(--sp-3)); left: calc(50% - 5px); width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px #000; transform: rotate(45deg); }
+@keyframes video-in { from { background-size: 118%; } to { background-size: 150%; } }
+@keyframes video-pan { from { background-position: 0 50%; } to { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { .video-look[data-move]::before { animation: none !important; } }
+/* A shape is drawn beside its name. */
+.video-look[data-shape] { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.video-look[data-shape]::before { content: ""; flex: none; width: 14px; height: 10px; border: 1.5px solid currentColor; border-radius: 2px; }
+.video-look[data-shape="16:9"]::before { width: 16px; height: 9px; }
+.video-look[data-shape="9:16"]::before { width: 9px; height: 14px; }
+.video-look[data-shape="1:1"]::before { width: 11px; height: 11px; }

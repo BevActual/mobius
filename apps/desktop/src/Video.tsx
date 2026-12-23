@@ -14,7 +14,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { useWaves, waveBars } from './video-wave';
+import { audible, useWaves, waveBars, type Wave } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { addCaption, captionAt, changeCaption, parseSrt, removeCaption, toSrt, withCaptions } from './cut-captions';
@@ -220,15 +220,25 @@ export function VideoSidebar({ video, pin, changed }: { video: VideoState; pin?:
   );
 }
 
+/** A sound's shape as thin bars: from its middle, or `up` from the foot. */
+function WaveBars({ bars, className, up }: { bars: readonly number[]; className: string; up?: boolean }) {
+  return (
+    <svg className={className} viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
+      {bars.map((h, i) => (up ? <rect key={i} x={i * 3} y={100 - Math.max(4, h * 96)} width={2} height={Math.max(4, h * 96)} /> : <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />))}
+    </svg>
+  );
+}
+
 /** One shot in the timeline: its filmstrip, its title above it, and handles at its ends to trim it. */
-function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
-  shot: Shot; index: number; width: number; selected: boolean; playing: boolean; proposed: boolean;
+function ShotBlock({ shot, index, width, wave, selected, playing, proposed, frame, onSelect, onPoint, onTrim, onDragStart, onMenu }: {
+  shot: Shot; index: number; width: number; /** Its clip's sound, drawn along its foot. */ wave?: Wave | undefined; selected: boolean; playing: boolean; proposed: boolean;
   frame: (clip: string, t: number) => string | undefined;
   onSelect: () => void; /** Go to a point of its move (clip seconds). */ onPoint: (at: number) => void; onTrim: (edge: 'in' | 'out') => (e: ReactPointerEvent) => void; onDragStart: (e: DragEvent) => void;
   onMenu: (e: ReactMouseEvent) => void;
 }) {
   const card = isCard(shot);
   const times = card ? [] : filmstrip(shot, width, FRAME_W);
+  const heard = !card && audible(wave) ? waveBars(wave, shot.in, shot.out, Math.max(1, Math.floor(width / 3))) : [];
   return (
     <button
       type="button"
@@ -237,6 +247,8 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
       aria-label={`Shot ${index + 1}: ${card ? 'title card' : shot.clip}, ${timecode(shotLength(shot))}${shot.title ? `, titled ${shot.title}` : ''}`}
       className="video-shot"
       data-card={card || undefined}
+      data-sound={heard.length > 0 || undefined}
+      data-muted={shot.volume === 0 || undefined}
       data-proposed={proposed || undefined}
       data-playing={playing || undefined}
       style={{ width }}
@@ -249,6 +261,7 @@ function ShotBlock({ shot, index, width, selected, playing, proposed, frame, onS
         {card && <span className="video-shot-card">{shot.title || 'Title card'}</span>}
         {times.map((t, i) => { const src = frame(shot.clip, t); return <span key={i} className="video-shot-frame">{src ? <img src={src} alt="" draggable={false} /> : null}</span>; })}
       </span>
+      {heard.length > 0 && <WaveBars className="video-shot-wave" bars={heard} up />}
       {selected && shot.points?.filter((p) => p.at >= shot.in && p.at <= shot.out).map((p) => <span key={p.at} className="video-shot-point" aria-hidden="true" title={`Move point at ${timecode(p.at)}`} style={{ left: `${((p.at - shot.in) / (shot.out - shot.in)) * 100}%` }} onClick={(e) => { e.stopPropagation(); onPoint(p.at); }} />)}
       {shot.title && !card && <span className="video-shot-title" aria-hidden="true">{shot.title}</span>}
       <span className="video-shot-label" aria-hidden="true"><span className="video-shot-num">{index + 1}</span>{width > 70 ? (card ? 'Title card' : shot.clip.replace(/\.[^.]+$/, '')) : ''}{shot.speed && shot.speed !== 1 ? <span className="video-shot-speed">{`${shot.speed}×`}</span> : null}{shot.volume === 0 ? <span className="video-shot-speed">Muted</span> : null}</span>
@@ -416,7 +429,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     return () => { live = false; };
   }, [soundClips, video.project]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each sound's shape, drawn in its block in the lane, as every editor shows audio.
-  const waves = useWaves(video.project, soundClips.split('\n').filter(Boolean));
+  const waves = useWaves(video.project, [...new Set([...cut.shots.filter((s) => !isCard(s)).map((s) => s.clip), ...soundClips.split('\n').filter(Boolean)])]);
   useEffect(() => {
     for (const a of cut.sounds ?? []) {
       const el = soundPlayers.current.get(a.id);
@@ -834,6 +847,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     onPointerCancel: () => { grab.current = null; },
     onWheel: (e: ReactWheelEvent<HTMLVideoElement>) => { if (e.deltaY) reframe({ zoom: framing.zoom * Math.exp(-e.deltaY / 600) }); },
   } : {};
+  // The chosen shot's own picture, for its looks and moves to be seen on.
+  const still = sel && !isCard(sel) && part === 'look' ? frame(sel.clip, Math.round(((sel.in + sel.out) / 2) * 4) / 4) : undefined;
   const shotLabel = (i: number) => `Shot ${i + 1}`;
   const inspector = (
     <section className="video-inspector" aria-label="Shot">
@@ -884,7 +899,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('look') && <section className="video-group" aria-label="Look">
             <h3>Look</h3>
             <div className="video-looks" role="radiogroup" aria-label="Look">
-              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={(sel.look ?? '') === l.id} className="video-look" onClick={() => setShot(sel.id, 'look', (s) => { if (l.id) s.look = l.id as Look; else delete s.look; })}>{l.name}</button>)}
+              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={(sel.look ?? '') === l.id} className="video-look" data-picture={still ? true : undefined} style={still ? { '--still': `url(${still})`, '--look': lookFilter({ ...sel, look: l.id || undefined, adjust: undefined } as Shot) } as CSSProperties : undefined} onClick={() => setShot(sel.id, 'look', (s) => { if (l.id) s.look = l.id as Look; else delete s.look; })}>{l.name}</button>)}
             </div>
             {(['brightness', 'contrast', 'saturation'] as (keyof Adjust)[]).map((k) => (
               <label key={k} className="video-field video-slider"><span>{k[0]!.toUpperCase() + k.slice(1)}</span>
@@ -898,8 +913,8 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('look') && <section className="video-group" aria-label="Move">
             <h3>Move</h3>
             <div className="video-looks" role="radiogroup" aria-label="Move">
-              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={!sel.points && (sel.move ?? '') === m.id} className="video-look" onClick={() => setShot(sel.id, 'move', (s) => { delete s.points; if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
-              <button type="button" role="radio" aria-checked={Boolean(sel.points)} className="video-look" onClick={() => { if (!sel.points) setShot(sel.id, 'move', (s) => { s.points = moveToPoints(s); delete s.move; }); }}>Your own</button>
+              {MOVES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={!sel.points && (sel.move ?? '') === m.id} className="video-look" data-picture={still ? true : undefined} data-move={m.id || 'none'} style={still ? { '--still': `url(${still})`, '--look': lookFilter(sel) } as CSSProperties : undefined} onClick={() => setShot(sel.id, 'move', (s) => { delete s.points; if (m.id) s.move = m.id as Move; else delete s.move; })}>{m.name}</button>)}
+              <button type="button" role="radio" aria-checked={Boolean(sel.points)} className="video-look" data-picture={still ? true : undefined} data-move="own" style={still ? { '--still': `url(${still})`, '--look': lookFilter(sel) } as CSSProperties : undefined} onClick={() => { if (!sel.points) setShot(sel.id, 'move', (s) => { s.points = moveToPoints(s); delete s.move; }); }}>Your own</button>
             </div>
             {!sel.points && <p className="video-note">A slow push or pan over the shot, eased at both ends.</p>}
             {sel.points && <>
@@ -979,7 +994,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
           {inPart('cut') && <section className="video-group" aria-label="Shape">
             <h3>Shape</h3>
             <div className="video-looks" role="radiogroup" aria-label="Shape" title="Pictures of another shape sit inside it, with black around">
-              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
+              {SHAPES.map((sh) => <button key={sh.id} type="button" role="radio" aria-checked={(cut.shape ?? '') === sh.id} className="video-look" data-shape={sh.id || 'own'} onClick={() => { if (sh.id) edit({ ...cut, shape: sh.id as Shape }); else { const { shape: _shape, ...rest } = cut; edit(rest); } }}>{sh.name}</button>)}
             </div>
           </section>}
           {inPart('sound') && <section className="video-group" aria-label="Music">
@@ -1106,7 +1121,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
         )}
         <div className="video-track" role="listbox" aria-label="Timeline" onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
           {cut.shots.map((s, i) => (
-            <ShotBlock key={s.id} shot={s} index={i} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
+            <ShotBlock key={s.id} shot={s} index={i} wave={waves[s.clip]} width={Math.max(12, shotLength(s) * pxPerSec)} selected={selected === s.id} playing={index === i} proposed={changed.has(s.id)} frame={frame}
               onSelect={() => { setSelected(s.id); seek(shotStart(cut, i)); showTab('shot'); }}
               onPoint={(at) => seekPoint(i, at)}
               onTrim={trimDown(s.id)}
@@ -1126,11 +1141,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
                   const wave = waves[a.clip];
                   const width = Math.max(10, soundLength(a) * pxPerSec);
                   const bars = wave ? waveBars(wave, a.in, a.out, Math.max(1, Math.floor(width / 3))) : [];
-                  return bars.length > 0 && (
-                    <svg className="video-sound-wave" viewBox={`0 0 ${bars.length * 3} 100`} preserveAspectRatio="none" aria-hidden="true" data-bars={bars.length}>
-                      {bars.map((h, i) => <rect key={i} x={i * 3} y={50 - Math.max(1, h * 46)} width={2} height={Math.max(2, h * 92)} />)}
-                    </svg>
-                  );
+                  return bars.length > 0 && <WaveBars className="video-sound-wave" bars={bars} />;
                 })()}
                 <span className="video-sound-name">{a.clip}</span>
                 {soundSel === a.id && <>

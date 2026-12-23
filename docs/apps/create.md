@@ -538,7 +538,8 @@ Cut footage into a short film.
 
 - **Projects** in the Videos panel, each with its footage. Add footage with + beside Footage or by dropping files on the
   window, then add a clip to the cut or drag it into the timeline.
-- **The timeline** shows each shot as a numbered filmstrip. Trim from either end, split, duplicate, move and remove shots.
+- **The timeline** shows each shot as a numbered filmstrip, with what is heard in it drawn along its foot, so a pause is
+  a gap you can see. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
 - **Cut the pauses**, in **Cut**, finds every stretch where nobody is speaking, takes it out, and closes the film up. A
   breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
@@ -547,7 +548,8 @@ Cut footage into a short film.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
-  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades.
+  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades, each
+  shown on the chosen shot's own picture.
   **Titles** has titles, title cards and captions. **Sound** has music, sounds and how loud a shot is. Duplicating and
   removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
