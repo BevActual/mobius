@@ -96,6 +96,8 @@ function useFrames(video: VideoState): (clip: string, t: number) => string | und
     if (BUSY.has(key)) return;
     BUSY.add(key);
     const el = document.createElement('video');
+    // The clip is served from another address than the window (on Windows), and its picture is read back.
+    el.crossOrigin = 'anonymous';
     el.muted = true;
     el.preload = 'auto';
     const canvas = document.createElement('canvas');
