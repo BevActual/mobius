@@ -157,6 +157,14 @@ fn scheme_message(dark: Option<bool>) -> String {
     serde_json::json!({ "id": 1_999_999_998, "method": "Emulation.setEmulatedMedia", "params": { "features": [{ "name": "prefers-color-scheme", "value": value }] } }).to_string()
 }
 
+/// The call that puts white behind a page of the web that says no colour of its own, as every browser does. Without it such
+/// a page is see-through here, whatever `BrowserSettings::background_color` says, and its black text lies on Windows' dark
+/// grey. A page drawn dark (its `color-scheme`, or a plain text file while Mobius is dark) still gets Chromium's dark. It
+/// lasts as long as the tab.
+pub fn white_behind() -> String {
+    serde_json::json!({ "id": 1_999_999_997, "method": "Emulation.setDefaultBackgroundColorOverride", "params": { "color": { "r": 255, "g": 255, "b": 255, "a": 1 } } }).to_string()
+}
+
 /// Light, dark or (`None`) as Windows is, in every window of the interface and in the web's pages, so a site that has both
 /// looks as Mobius does. A page keeps it as it loads again.
 pub fn theme(shared: &Arc<Shared>, dark: Option<bool>) {
