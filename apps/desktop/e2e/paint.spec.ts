@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { readPsd, writePsdBuffer } from 'ag-psd';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -62,6 +62,12 @@ async function still(screen: Locator): Promise<{ x: number; y: number; width: nu
   return (await screen.boundingBox())!;
 }
 
+/** Takes up one of Canvas' tools, going to Draw or Select first when it is there. */
+const holdTool = async (name: string) => {
+  await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: ['Select', 'Magic wand', 'Move'].includes(name) ? 'Select' : 'Draw', exact: true }).click();
+  await runTool(shell(), name);
+};
+
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, tabsAt?: 'top'): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(tabsAt ? { tabsAt } : {}) });
@@ -72,26 +78,19 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
   await shell().keyboard.press('Enter');
 }
 
-test('a picture open has the room: the list of pictures steps aside, and Pictures brings it back', async () => {
-  // With the open work as a row on top, so the list has the left of the page to itself and takes room from the picture.
-  // (With the open work at the left, the list shares that column with it, which keeps one width either way.)
-  await start([], {}, 'top');
-  const list = shell().getByRole('complementary', { name: 'Pictures' });
-  await expect(list).toBeVisible();
-  await shell().getByRole('button', { name: 'New picture' }).first().click();
-  const sheet = shell().getByRole('dialog', { name: 'New picture' });
-  await sheet.getByRole('textbox', { name: 'Name' }).fill('Harbour');
-  await sheet.getByRole('textbox', { name: 'Width' }).fill('1600');
-  await sheet.getByRole('textbox', { name: 'Height' }).fill('1000');
-  await sheet.getByRole('button', { name: 'Create' }).click();
-  const stage = shell().locator('.paint-stage');
-  await expect(list).toBeHidden();
-  const wide = (await still(stage)).width;
-  if (process.env.MOBIUS_SCREENS) { console.log('canvas', JSON.stringify(await stage.boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-studio.png') }); }
-  await shell().getByRole('button', { name: 'Pictures', exact: true }).click();
-  await expect(list.getByRole('button', { name: /Harbour/ })).toBeVisible();
-  await expect.poll(async () => (await stage.boundingBox())!.width).toBeLessThan(wide);
-  if (process.env.MOBIUS_SCREENS) { console.log('canvas with list', JSON.stringify(await still(stage))); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-studio-list.png') }); }
+test('the list of pictures stays at the left with a picture open, so another is one click away', async () => {
+  await start();
+  const list = shell().locator('.ui-panel[data-panel="list"]');
+  for (const name of ['Harbour', 'Quay']) {
+    await list.getByRole('button', { name: 'New picture' }).click();
+    const sheet = shell().getByRole('dialog', { name: 'New picture' });
+    await sheet.getByRole('textbox', { name: 'Name' }).fill(name);
+    await sheet.getByRole('button', { name: 'Create' }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+  await expect(shell().locator('.one-file')).toContainText('Quay');
+  await list.getByRole('button', { name: /Harbour/ }).click();
+  await expect(shell().locator('.one-file')).toContainText('Harbour');
 });
 
 test('a new picture is painted on in layers, kept as OpenRaster, undone and exported to Photo', async () => {
@@ -162,15 +161,13 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
 
   // Export: the picture flattened, kept in Photo's Paint album.
   await layers.getByRole('button', { name: 'Show Layer 1' }).click();
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Export as PNG to Photo' }).click();
+  await runTool(shell(), 'Export as PNG to Photo');
   const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
 
   // Export…: WebP at half size, as a file in the workspace's Exports.
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Export…' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   const dialog = shell().getByRole('dialog', { name: 'Export' });
   await dialog.getByRole('radio', { name: 'WebP' }).click();
   await dialog.getByRole('combobox', { name: 'Size' }).click();
@@ -216,7 +213,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().keyboard.press('Escape');
 
   // A rectangle selected, then filled: only inside it turns red.
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await expect(shell().getByRole('radiogroup', { name: 'Selection shape' })).toBeVisible();
   await drag([-60, -60], [0, 60]);
   await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
@@ -230,7 +227,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#1010e0');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await holdTool('Brush');
   await drag([-90, 40], [-30, 40]);
   await expect.poll(() => at(-85, 40)).toBe('blue');
   expect(await at(-35, 40)).toBe('red');
@@ -241,13 +238,13 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   expect(await at(-35, 40)).toBe('red');
 
   // The magic wand picks the red block.
-  await shell().getByRole('radio', { name: 'Magic wand' }).click();
+  await holdTool('Magic wand');
   await shell().mouse.click(cx - 30, cy);
   await expect(shell().getByText(/^Selection \d+ × \d+$/)).toBeVisible();
   await shell().keyboard.press('Control+d');
 
   // Move: the layer's pixels dragged right; undo puts them back.
-  await shell().getByRole('radio', { name: 'Move' }).click();
+  await holdTool('Move');
   await drag([-30, 0], [70, 0]);
   await expect.poll(() => at(70, 0)).toBe('red');
   expect(await at(-30, 0)).toBe('white');
@@ -263,8 +260,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
 
   // A quarter turn from the Canvas menu: the tall block lies down.
   expect(await at(-80, 0)).toBe('white');
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Rotate 90° clockwise' }).click();
+  await runTool(shell(), 'Rotate 90° clockwise');
   await expect.poll(() => at(-80, 0)).toBe('red');
   expect(await at(-30, -50)).toBe('white');
 });
@@ -303,7 +299,7 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await shell().getByRole('button', { name: 'Add mask' }).click();
   await expect(layers.getByRole('button', { name: "Paint on Layer 1's mask" })).toHaveAttribute('aria-pressed', 'true');
   await expect(shell().getByText("Painting on Layer 1's mask")).toBeVisible();
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await shell().mouse.move(cx - 80, cy - 60);
   await shell().mouse.down();
   await shell().mouse.move(cx - 40, cy, { steps: 4 });
@@ -322,20 +318,17 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await expect.poll(() => entries(file), { timeout: 8000 }).toContain('data/mask0.png');
 
   // Crop to the selection, then undo; Canvas size makes more room.
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Crop to selection' }).click();
+  await runTool(shell(), 'Crop to selection');
   await expect(screen).toHaveAccessibleName(/^Masked, (79|80|81) × (119|120|121|122)$/);
   await shell().keyboard.press('Control+z');
   await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Canvas size…' }).click();
+  await runTool(shell(), 'Canvas size…');
   const size = shell().getByRole('dialog', { name: 'Canvas size' });
   await size.getByRole('textbox', { name: 'Width' }).fill('600');
   await size.getByRole('radio', { name: 'Left', exact: true }).click();
   await size.getByRole('button', { name: 'Change size' }).click();
   await expect(screen).toHaveAccessibleName('Masked, 600 × 300');
   // Kept at its new size: the Pictures list reads it from the file.
-  await shell().getByRole('button', { name: 'Pictures', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
 });
 
@@ -360,7 +353,7 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   const layers = shell().getByRole('listbox', { name: 'Layers' });
 
   // Text: typed where clicked, kept as a layer named by its words.
-  await shell().getByRole('radio', { name: 'Text' }).click();
+  await holdTool('Text');
   await shell().mouse.click(cx - 100, cy - 80);
   const words = shell().getByRole('textbox', { name: 'Text', exact: true });
   await expect(words).toBeFocused();
@@ -387,11 +380,11 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await expect(layers.getByRole('option', { name: /Hello/ })).toBeVisible();
   await expect.poll(() => entries(path.join(paintDir(), 'Poster.ora')), { timeout: 8000 }).toContain('data/layer0.png');
   // Painting on a text layer says how to.
-  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await holdTool('Brush');
   await shell().mouse.click(cx, cy);
   await expect(shell().getByText(/is text: edit it with the Text tool/)).toBeVisible();
   // Moved with the Move tool, it stays text.
-  await shell().getByRole('radio', { name: 'Move' }).click();
+  await holdTool('Move');
   await shell().mouse.move(cx - 90, cy - 80);
   await shell().mouse.down();
   await shell().mouse.move(cx - 40, cy - 40, { steps: 5 });
@@ -406,14 +399,14 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
   await shell().keyboard.press('Alt+Backspace');
   await shell().keyboard.press('Control+d');
   await expect.poll(() => at(-90, 50)).toBe('red');
   expect(await at(60, 50)).toBe('white');
-  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
-  await shell().getByRole('radio', { name: 'Clone stamp' }).click();
+  await holdTool('Clone stamp');
+  await holdTool('Clone stamp');
   await shell().mouse.click(cx + 60, cy + 50);
   await expect(shell().getByText('Alt-click where to copy from first.')).toBeVisible();
   await shell().keyboard.down('Alt');
@@ -423,7 +416,7 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await expect.poll(() => at(60, 50)).toBe('red');
 
   // Healing brush: painted over, the copy is filled again from the white around it.
-  await shell().getByRole('radio', { name: 'Healing brush' }).click();
+  await holdTool('Healing brush');
   await shell().mouse.move(cx + 50, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx + 70, cy + 50, { steps: 6 }); await shell().mouse.up();
   await expect.poll(() => at(60, 50)).toBe('white');
   expect(await at(-90, 50)).toBe('red');
@@ -460,7 +453,7 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   // A red block on its own layer, then a blue layer over everything.
   await colour('#e01010');
   await shell().getByRole('button', { name: 'New layer' }).click();
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await shell().mouse.move(cx - 120, cy + 20); await shell().mouse.down(); await shell().mouse.move(cx - 60, cy + 80, { steps: 4 }); await shell().mouse.up();
   await shell().keyboard.press('Alt+Backspace');
   await shell().keyboard.press('Control+d');
@@ -487,7 +480,7 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   await expect.poll(() => rgb(-90, 50)).toBe('grey');
   expect(await rgb(60, 50)).toBe('white');
   // Painting on it paints its mask: there, the colour is back.
-  await shell().getByRole('radio', { name: 'Brush', exact: true }).click();
+  await holdTool('Brush');
   await shell().mouse.move(cx - 100, cy + 50); await shell().mouse.down(); await shell().mouse.move(cx - 80, cy + 50, { steps: 4 }); await shell().mouse.up();
   await expect.poll(() => rgb(-90, 50)).toBe('blue');
   expect(await rgb(-70, 30)).toBe('grey');
@@ -601,12 +594,10 @@ test('generative fill puts what the image model made into the selection as a new
       const [red, green, blue] = c.getContext('2d')!.getImageData(Math.round((p.x - r.left) * s), Math.round((p.y - r.top) * s), 1, 1).data;
       return red! > 200 && green! < 60 && blue! < 60 ? 'red' : red! > 240 && green! > 240 && blue! > 240 ? 'white' : `${red},${green},${blue}`;
     }, { x: cx + dx, y: cy + dy });
-    const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name }).click(); };
+    const menu = (name: string) => runTool(shell(), name);
     // With nothing selected there is nothing to fill.
-    await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-    await expect(shell().getByRole('menuitem', { name: 'Generative fill…' })).toBeDisabled();
-    await shell().keyboard.press('Escape');
-    await shell().getByRole('radio', { name: 'Select' }).click();
+    await holdTool('Select');
+    await expect(barTools(shell()).getByRole('button', { name: 'Generative fill…' })).toBeDisabled();
     await shell().mouse.move(cx - 60, cy - 40);
     await shell().mouse.down();
     for (let i = 1; i <= 8; i++) await shell().mouse.move(cx - 60 + (60 * i) / 8, cy - 40 + (80 * i) / 8);
@@ -674,7 +665,7 @@ test('liquify pushes the picture along with the brush, and bloat swells it while
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await drag([-200, -10], [200, 10]);
   await shell().keyboard.press('Alt+Backspace');
   await shell().keyboard.press('Control+d');
@@ -683,7 +674,7 @@ test('liquify pushes the picture along with the brush, and bloat swells it while
 
   // Push: the band dragged down follows the brush.
   await shell().keyboard.press('l');
-  await expect(shell().getByRole('radio', { name: 'Liquify' })).toHaveAttribute('aria-checked', 'true');
+  await expect(barTools(shell()).getByRole('button', { name: 'Liquify' })).toHaveAttribute('aria-pressed', 'true');
   const mode = shell().getByRole('combobox', { name: 'Liquify' });
   await expect(mode).toHaveText(/Push/);
   // A big brush: ] grows it.
@@ -737,13 +728,13 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
     for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
     await shell().mouse.up();
   };
-  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name, exact: true }).click(); };
+  const menu = (name: string) => runTool(shell(), name);
   // The left half of Layer 1 red, the right half left white.
   await shell().getByRole('button', { name: 'Colour', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await drag([-150, -100], [0, 100]);
   await shell().keyboard.press('Alt+Backspace');
   await shell().keyboard.press('Control+d');
@@ -751,7 +742,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   expect(await at(20, 0)).toEqual([255, 255, 255]);
 
   // Smudged from the red into the white: red is pulled over, fading as it goes, and is undone as one step.
-  await shell().getByRole('radio', { name: 'Smudge' }).click();
+  await holdTool('Smudge');
   await drag([-30, 0], [60, 0]);
   await expect.poll(async () => (await at(20, 0))[1]!).toBeLessThan(200);
   expect((await at(20, 0))[1]!).toBeLessThan((await at(55, 0))[1]!);
@@ -939,7 +930,7 @@ test('a layer gets an outline and a drop shadow round what it has, kept in the f
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#1040e0');
   await shell().getByRole('textbox', { name: 'Hex' }).press('Enter');
   await shell().keyboard.press('Escape');
-  await shell().getByRole('radio', { name: 'Select' }).click();
+  await holdTool('Select');
   await shell().mouse.move(cx - 50, cy - 50);
   await shell().mouse.down();
   for (let i = 1; i <= 8; i++) await shell().mouse.move(cx - 50 + (100 * i) / 8, cy - 50 + (100 * i) / 8);
@@ -999,8 +990,7 @@ test('a PSD opens with its layers, groups, blend modes, opacity and hidden layer
   // Its group comes in as a group (kept in the file as a nested stack).
   expect(stack()).toMatch(/<stack[^>]*name="Shapes"/);
   // Saved as a PSD again: into Exports, with the group and the layer's blend and opacity.
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Save as Photoshop (.psd)' }).click();
+  await runTool(shell(), 'Save as Photoshop (.psd)');
   await expect(shell().getByText('Saved to Exports/Harbour.psd')).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-psd-saved.png') }); }
   const back = readPsd(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Harbour.psd')), { skipLayerImageData: true, skipCompositeImageData: true, skipThumbnail: true });
@@ -1029,8 +1019,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await sheet.getByRole('button', { name: 'Create' }).click();
   const file = path.join(paintDir(), 'Bounce.ora');
   await expect.poll(() => fs.existsSync(file)).toBe(true);
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Animation frames' }).or(shell().getByRole('menuitem', { name: 'Animation frames' })).click();
+  await runTool(shell(), 'Animation frames');
   const strip = shell().getByRole('group', { name: 'Animation frames' });
   const frames = strip.getByRole('listbox', { name: 'Frames' });
   // Layer 1 is the one frame; Paper is the background under every frame.
@@ -1087,8 +1076,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await strip.getByRole('button', { name: 'Pause' }).click();
 
   // Export: one animated PNG of both frames in Photo's Paint album.
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Export animation to Photo' }).click();
+  await runTool(shell(), 'Export animation to Photo');
   const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Bounce.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   const bytes = fs.readFileSync(exported);
@@ -1149,49 +1137,41 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   }, await saved());
   expect(Object.keys(alphas).sort()).toEqual(['0', '255']);
   expect(alphas[255]).toBeGreaterThan(10);
-  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
-  await expect(shell().getByRole('menuitemcheckbox', { name: 'Pixel grid' }).or(shell().getByRole('menuitem', { name: 'Pixel grid' }))).toBeVisible();
-  await shell().keyboard.press('Escape');
+  await shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name: 'Image', exact: true }).click();
+  await expect(barTools(shell()).getByRole('button', { name: 'Pixel grid' })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('the top bar’s tabs: Draw keeps the tools, Select works on the selection, Adjust starts a filter, Image shows the grid', async () => {
+test('Draw, Select, Adjust and Image each bring their own tools: a selection, a filter, the grid', async () => {
   await start();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Tabs');
   await sheet.getByRole('button', { name: 'Create' }).click();
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Draw', 'Select', 'Adjust', 'Image', 'View']);
-  const bar = shell().locator('.context-strip');
-  const tab = (name: string) => tabs.getByRole('tab', { name, exact: true }).click();
-  const shot = async (name: string) => {
-    if (!process.env.MOBIUS_SCREENS) return;
-    await shell().waitForTimeout(400);
-    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `paint-${name}.png`) });
-  };
-  await expect(bar.getByRole('radiogroup', { name: 'Tool' })).toBeVisible();
-  await shot('draw');
-  // Select: Deselect waits for a selection; Select all makes one.
-  await tab('Select');
-  await expect(bar.getByRole('radiogroup', { name: 'Tool' })).toBeHidden();
-  await expect(bar.getByRole('button', { name: 'Deselect' })).toBeDisabled();
-  await bar.getByRole('button', { name: 'Select all' }).click();
-  await expect(bar.getByRole('button', { name: 'Deselect' })).toBeEnabled();
-  await shot('select');
-  await bar.getByRole('button', { name: 'Deselect' }).click();
+  const bar = barTools(shell());
+  const part = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
+  await expect(shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio')).toHaveText(['Draw', 'Select', 'Adjust', 'Image']);
+  await expect(bar.getByRole('button', { name: 'Brush', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // Select takes up the selection tool; Clear waits for a selection, and Select all makes one.
+  await part('Select');
+  await expect(bar.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar.getByRole('button', { name: 'Clear selection' })).toBeDisabled();
+  await runTool(shell(), 'Select all');
+  await expect(bar.getByRole('button', { name: 'Clear selection' })).toBeEnabled();
+  await runTool(shell(), 'Deselect');
   // Adjust: Blur… opens the filter's bar.
-  await tab('Adjust');
-  await bar.getByRole('button', { name: 'Blur…', exact: true }).click();
+  await part('Adjust');
+  await runTool(shell(), 'Blur…');
   await expect(shell().getByRole('toolbar', { name: 'Blur' })).toBeVisible();
-  await shot('adjust');
   await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Cancel' }).click();
   // Image: Pixel grid is a switch, on to begin with.
-  await tab('Image');
+  await part('Image');
   const grid = bar.getByRole('button', { name: 'Pixel grid' });
   await expect(grid).toHaveAttribute('aria-pressed', 'true');
-  await shot('image');
   await grid.click();
   await expect(grid).toHaveAttribute('aria-pressed', 'false');
+  // A key for a brush goes back to Draw, where it is.
+  await shell().keyboard.press('e');
+  await expect(bar.getByRole('button', { name: 'Eraser' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('QuickShape straightens a held stroke; the canvas turns on screen; the paint bucket fills inside lines', async () => {

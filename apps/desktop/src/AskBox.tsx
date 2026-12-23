@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Activity } from './activity';
 import { chosenRange, markChosen } from './chosen-words';
 import { askTurn } from './ask-steps';
@@ -68,8 +68,12 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, onR
   // The person typed where Mobius was working, so it waits: the button says so, and the box lets it carry on.
   const paused = busy && !needsYou ? activity?.paused : undefined;
   const [resumeProblem, setResumeProblem] = useState<string | null>(null);
-  const stopButton = useRef<HTMLButtonElement>(null);
-  const resume = () => { setResumeProblem(null); void onResume?.().then((p) => { setResumeProblem(p); if (!p) stopButton.current?.focus(); }); };
+  const resume = () => { setResumeProblem(null); void onResume?.().then(setResumeProblem); };
+  // The pressed button goes away as the turn moves on (Resume, then Stop, which a short turn ends at once). The keyboard
+  // stays in the box, on the button now in its place, rather than on nothing; closing then gives it back to Ask.
+  const foot = useRef<HTMLDivElement>(null);
+  const resting = !!paused;
+  useLayoutEffect(() => { if (open && document.activeElement === document.body) foot.current?.querySelector('button')?.focus(); }, [open, busy, resting, needsYou]);
 
   // Read as the press starts, before it takes the keyboard from the page.
   const look = () => { chosen.current = chosenRange(); setWords((chosen.current && document.getSelection()?.toString().trim()) || null); };
@@ -107,9 +111,9 @@ export function AskBox({ name, items, busy, activity, offers, onAsk, onStop, onR
           {turn.answer && !(busy && turn.steps.length > 0) && <div className="ask-box-answer" role="status" aria-busy={busy}><RichText text={withoutToolTags(turn.answer)} /></div>}
           {resumeProblem && <p className="review-problem" role="alert">{resumeProblem}</p>}
           {turn.problem && <p className="review-problem" role="alert">{turn.problem}</p>}
-          <div className="ask-box-foot">
+          <div ref={foot} className="ask-box-foot">
             {needsYou ? <button type="button" className="one-pill" data-main onClick={() => onPanel(true)}>See what it needs</button>
-              : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button ref={stopButton} type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
+              : busy ? <>{paused && onResume && <button type="button" className="one-pill" data-main onClick={resume}>Resume</button>}<button type="button" className="one-pill" onClick={onStop}>Stop</button><span>{paused ? 'Waiting while you type' : 'You can keep writing'}</span></>
               : <><button type="button" className="one-pill" onClick={() => { setAsked(false); window.setTimeout(() => field.current?.focus(), 0); }}>Ask something else</button><button type="button" className="one-pill" onClick={() => onPanel(true)}>Keep talking</button></>}
           </div>
         </div>
