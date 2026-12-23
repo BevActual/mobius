@@ -383,7 +383,8 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 | A proposed value on a control | A dashed `--mobius` tick on the slider or field; the person's value stays ink |
 | A proposed region (mask, cut, range) | Dashed `--mobius` edge with a 45 degree hatch at 12 % `--mobius` |
 | Something Mobius made, waiting to be looked at | The gray Mobius mark in the row (Files, From Mobius) |
-| The Mobius icon | The trefoil in ink; its three bands go round the colors while Mobius works; a light tint while its panel is open |
+| The Mobius mark | The trefoil in ink; its three bands go round the colors while Mobius works; a light tint while its panel is open |
+| The app icon (taskbar, tray, installer) | The same three loops in glass on near-black, every color once round the loop. Large, the loops cross as one band; at 64 px and below they keep the mark's gaps, a little wider |
 | Mobius working | The dashed edge moves along its path; still with Reduce Motion |
 
 In [the new look](#the-new-look) that edge is solid, 4px, at the start of the change, over one light tint. The dashed edge marks only what Mobius made or changed that waits for you, and comes first, color second, so it
@@ -663,6 +664,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
