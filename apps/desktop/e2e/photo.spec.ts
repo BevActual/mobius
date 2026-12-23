@@ -1377,11 +1377,11 @@ test('Ctrl+F goes to the search box, bringing the albums back when they are put 
   await expect(search).toBeFocused();
 });
 
-test('holding on a photo lifts its subject: copied, saved on nothing, and opened in Canvas', async () => {
-  // A red ball on a plain wall, which the model built into Mobius finds.
-  const w = 480, h = 320;
-  const inBall = (x: number, y: number) => Math.hypot(x - 240, y - 160) < 90;
-  fs.writeFileSync(path.join(album(), 'coastline.png'), greyPng(w, h, (x, y) => (inBall(x, y) ? [Math.round(230 - Math.hypot(x - 210, y - 130) * 0.6), 40, 40] : [206, 214, 222])));
+/** A red ball on a plain wall, 480 × 320, which the model built into Mobius finds. */
+const ball = () => greyPng(480, 320, (x, y) => (Math.hypot(x - 240, y - 160) < 90 ? [Math.round(230 - Math.hypot(x - 210, y - 130) * 0.6), 40, 40] : [206, 214, 222]));
+
+test('holding on a photo lifts its subject: saved on nothing, and opened in Canvas', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), ball());
   await start();
   const photo = shell().getByRole('img', { name: 'The photo with edits' });
   const box = (await photo.boundingBox())!;
@@ -1428,4 +1428,27 @@ test('holding on a photo lifts its subject: copied, saved on nothing, and opened
   await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
   await menu.getByRole('menuitem', { name: 'Open in Canvas' }).click();
   await expect(shell().locator('.paint-page')).toBeVisible();
+});
+
+test('a subject copied from a photo is pasted onto a slide, with nothing round it', async () => {
+  fs.writeFileSync(path.join(album(), 'coastline.png'), ball());
+  const decks = path.join(userData, 'workspace', 'slides', 'Presentations');
+  fs.mkdirSync(decks, { recursive: true });
+  fs.writeFileSync(path.join(decks, 'Kickoff.md'), '# Kickoff\n');
+  await start();
+  await shell().context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await shell().getByRole('img', { name: 'The photo with edits' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Lift the subject' }).click();
+  await shell().getByRole('menuitem', { name: 'Copy subject' }).click({ timeout: 60_000 });
+  await expect(shell().getByText('Subject copied, ready to paste.')).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Deck: Kickoff' })).toBeVisible();
+  await shell().keyboard.press('Control+v');
+  await expect(shell().locator('.slides-canvas img.slide-picture')).toBeVisible();
+  // It stands whole on the slide, where a photo would fill its place.
+  await expect(shell().locator('.slides-canvas img.slide-picture')).toHaveCSS('object-fit', 'contain');
+  await expect.poll(() => fs.readFileSync(path.join(decks, 'Kickoff.md'), 'utf8')).toMatch(/!\[\]\(Kickoff%20files\/.+\.png\)/);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'lift-paste.png') });
 });

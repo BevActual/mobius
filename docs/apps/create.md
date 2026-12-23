@@ -6,6 +6,7 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **Paste a picture** (Ctrl+V) and it goes on the slide. Something cut out of a photo stands whole on it.
 - **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
