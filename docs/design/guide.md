@@ -165,7 +165,7 @@ whatever is in it. An app moves by drawing `OneBarTools` and adding its name to 
 the list above in the same change.
 
 Settings has the same bar over every app that has it (over an app still on tabs, or in split view, it keeps the two rows).
-It is neutral grey, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
+It is neutral gray, as it belongs to no app: Back and Forward stand in the bar, its sections at the left, and the tools,
 comments and panels of the app underneath wait until it closes.
 
 ### Where each thing goes

@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::claims;
 use crate::compaction::{self, Budget, Compaction};
 use crate::message::{Message, ToolCall};
 use crate::provider::{ChatRequest, Completion, ProviderError, ToolDef};
@@ -134,6 +135,16 @@ const MAX_TODO_TEXT: usize = 300;
 const MAX_QUESTION: usize = 1000;
 const MAX_CHOICES: usize = 6;
 const MAX_CHOICE: usize = 200;
+
+/// What the model is sent, with the check on its false claim in its place. It stays there for the rest of the turn, so a
+/// model on this computer does not read the request again from there on.
+fn corrected(mut messages: Vec<Message>, turn: &Turn) -> Vec<Message> {
+    // Counted from the end: a summary may stand for the earliest messages.
+    if let Some(place) = turn.corrected.and_then(|at| messages.len().checked_sub(turn.messages.len() - at)) {
+        messages.insert(place, Message::user(NOTHING_CHANGED));
+    }
+    messages
+}
 
 fn own_tools() -> Vec<ToolDef> {
     vec![
@@ -460,6 +471,9 @@ fn passing(error: &ProviderError) -> bool {
     }
 }
 
+/// Said to a model that told the person something was made or changed when nothing was.
+const NOTHING_CHANGED: &str = "(A check by Mobius, not written by the person.) Your last answer says you made or changed something, but no tool that makes or changes anything has worked since the person's message, so nothing was made or changed. If they asked for it, do it now with the right tool, then say in one sentence what you did. If you cannot, or it was done earlier, say so plainly. Do not mention this check.";
+
 const SAY_WHAT_YOU_DID: &str = "You finished without writing anything to the person. Now tell them, in a sentence or two, what you did and anything they should check. Do not call any more tools.";
 
 /// The most of a hand-back note the model is told.
@@ -524,6 +538,11 @@ pub struct Turn {
     said: bool,
     /// The model ended the turn after its changes without a word to the person, and was asked once more for one.
     nudged: bool,
+    /// Where the person's message of this turn is in `messages`.
+    began: usize,
+    /// The model said it had made or changed something and nothing had been: where in `messages` it is told so. It is
+    /// told once a turn, and only in what the model is sent; the conversation does not keep it.
+    corrected: Option<usize>,
     /// The person allowed reading the web for this question: web.search and web.read run without asking again
     /// until the turn ends.
     web_for_turn: bool,
@@ -743,7 +762,8 @@ impl Engine {
         } else {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
+        let began = history.len() - 1;
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: None, wrap_asked: false, seen: HashMap::new(), failing_rounds: 0, used: 0, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, began, corrected: None, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new(), kept: false };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -862,11 +882,31 @@ impl Engine {
                         turn.nudged = true;
                         return self.next_model_call(core, turn);
                     }
+                    // A model that says it made something when no tool of this turn did is told so once, and either
+                    // does it or says it did not. Not while the turn is being brought to an end.
+                    if turn.corrected.is_none() && turn.wrapping.is_none() && self.claims_what_it_did_not_do(core, turn) {
+                        turn.corrected = Some(turn.messages.len());
+                        return self.next_model_call(core, turn);
+                    }
                     return self.finish(turn);
                 }
                 self.run_calls(turn, core, calls.into(), true)
             }
         }
+    }
+
+    /// The turn's last answer says something was made or changed, and no tool that could have done it has worked since
+    /// the person's message. A turn that may not change anything is left alone: there is nothing to go back and do.
+    fn claims_what_it_did_not_do(&self, core: &Core, turn: &Turn) -> bool {
+        if turn.setup.plan_only || turn.setup.read_only {
+            return false;
+        }
+        let since = &turn.messages[turn.began..];
+        let Some(Message::Assistant { text, .. }) = since.last() else { return false };
+        let asked = since.iter().rev().find_map(|m| if let Message::User { text, .. } = m { Some(text.as_str()) } else { None }).unwrap_or_default();
+        let own = |name: &str| name == TODO_TOOL || name == ASK_TOOL || name == MORE_TOOLS;
+        let changed = || since.iter().any(|m| matches!(m, Message::Tool { name, is_error: false, .. } if !own(name) && core.capability_of(name).is_none_or(|c| !is_reading(c.as_str()))));
+        claims::says_it_changed_something(text) && !claims::asks_for_nothing_new(asked) && !changed()
     }
 
     /// The model finished writing one call of the answer it is still giving. It runs now if it can run without asking
@@ -1270,7 +1310,7 @@ impl Engine {
         ChatRequest {
             model: self.model_of(turn),
             system,
-            messages: with_pictures(compaction::view(&turn.messages, turn.compaction.as_ref()), &turn.pictures),
+            messages: with_pictures(corrected(compaction::view(&turn.messages, turn.compaction.as_ref()), turn), &turn.pictures),
             tools: outside.into_iter().map(def).chain(own_tools()).chain(extra.into_iter().map(def)).chain(more_tools(&held)).collect(),
             effort: turn.setup.effort.clone().or_else(|| self.effort.clone()),
             max_tokens: None,

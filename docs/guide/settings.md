@@ -88,7 +88,6 @@ to find one. Once you change it, it stays on its page until it is back as it cam
 | **Key hints** | A small bar under lists with their most useful keys |
 | **Text direction** | Left to right, right to left, or decided by each message |
 | **Steps per request** | The most model calls one request may use before Mobius stops |
-| **Window engine** | What draws Mobius's own window |
 | **Engine** and **Context size** | For [models on this computer](models-and-gateways.md): the program that runs them, and how much text they keep in view |
 
 ## Usage

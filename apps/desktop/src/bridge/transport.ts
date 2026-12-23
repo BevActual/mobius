@@ -3,7 +3,7 @@ import { listen as tauriListen } from '@tauri-apps/api/event';
 
 /**
  * How the interface reaches Rust: Tauri's own `invoke` and `listen` in the system web view, or, when Chromium draws
- * Mobius's window (the all-CEF trial, `MOBIUS_UI_ENGINE=cef`), requests to `<origin>/__ipc/<command>` and events that
+ * Mobius's window (on Windows), requests to `<origin>/__ipc/<command>` and events that
  * Rust hands in as `window.__mobiusEmit(name, payload)` (crates/mobius-shell/src/ui_ipc.rs). Same shapes either way, so
  * tauri.ts does not know which.
  */

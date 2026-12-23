@@ -20,7 +20,7 @@ pub const MARKER: &str = "gpu-off";
 pub const RESTARTS: usize = 3;
 pub const WINDOW: Duration = Duration::from_secs(120);
 
-/// What this start chose, once Chromium has started: the window asks (`ui_engine::describe`), since without the GPU
+/// What this start chose, once Chromium has started: the window asks (`uiEngine.get`), since without the GPU
 /// Chromium says it plays H.264 but shows no picture.
 static DRAWING: OnceLock<bool> = OnceLock::new();
 
@@ -29,7 +29,7 @@ pub fn record(gpu: bool) {
     let _ = DRAWING.set(gpu);
 }
 
-/// Whether Chromium draws with the GPU this start; None before it has started (or with the web view only).
+/// Whether Chromium draws with the GPU this start; None before it has started.
 pub fn drawing() -> Option<bool> {
     DRAWING.get().copied()
 }

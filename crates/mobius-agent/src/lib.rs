@@ -4,6 +4,7 @@
 //! permission gate applies to the agent exactly as it applies to anyone else.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod claims;
 pub mod compaction;
 pub mod conversations;
 pub mod engine;

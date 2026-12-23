@@ -25,9 +25,8 @@ npm ci
 
 | Command | What it does |
 | --- | --- |
-| `npm run app` | Builds everything and opens the real window, to try changes by hand. Uses Chromium (CEF) when it can be built, otherwise the system web view. |
+| `npm run app` | Builds everything and opens the real window, to try changes by hand. On Windows the window is Chromium (CEF), which needs CMake and Ninja to build. |
 | `npm run app -- --fast` | Skips build steps that have not changed: just the interface and the shell. |
-| `npm run app -- --webview` | Uses the system web view instead of Chromium. |
 | `npm run dev` | The interface alone in a browser at `http://127.0.0.1:5180`, with no Rust behind it. A preview bridge fills the apps with sample data, so you can work on layout quickly. |
 
 The first CEF build downloads Chromium and takes a while. Later builds are incremental.

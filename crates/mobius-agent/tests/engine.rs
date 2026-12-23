@@ -151,6 +151,56 @@ fn a_turn_of_changes_that_ends_without_a_word_asks_the_model_once_more_for_one()
     assert_eq!(provider.requests().len(), 2);
 }
 
+fn checks(request: &mobius_agent::provider::ChatRequest) -> Vec<usize> {
+    request.messages.iter().enumerate().filter(|(_, m)| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))).map(|(i, _)| i).collect()
+}
+
+#[test]
+fn an_answer_that_claims_a_change_nothing_made_is_sent_back_once() {
+    let claim = "I've created a note called Q3 summary with 3 bullet points.";
+    let mut w = world(10);
+    allow_always(&mut w, "demo.echo");
+    w.core.register_tool(ToolSpec::new("demo.list", "Lists things.", "demo.read").unwrap(), Box::new(|_| Ok(json!(["a"])))).unwrap();
+    allow_always(&mut w, "demo.list");
+    // It only read, said it was done, and does it when told that nothing was.
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.list", json!({}))]), text(claim), calls("", vec![call("c2", "demo.echo", json!({ "text": "x" }))]), text("Created the note.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![Message::user("hi"), Message::Assistant { text: "Hello.".into(), tool_calls: vec![] }], "Summarise it into a new note", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 4);
+    assert!(checks(&requests[1]).is_empty());
+    let last = requests[2].messages.len() - 1;
+    assert_eq!(checks(&requests[2]), [last], "told at the end of the request");
+    assert_eq!(checks(&requests[3]), [last], "and it stays where it was, so a local model does not read everything again");
+    assert_eq!(requests[1].system, requests[2].system);
+    assert!(!turn.messages().iter().any(|m| matches!(m, Message::User { text, .. } if text.contains("A check by Mobius"))), "the conversation does not keep it");
+
+    // Told once a turn, even when it says the same again.
+    let provider = ScriptedProvider::new(vec![text(claim), text(claim)]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 2);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 2);
+
+    // A turn whose change worked is left alone; one whose only change failed is not.
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c3", "demo.echo", json!({}))]), text(claim)]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 3);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 2);
+    allow_always(&mut w, "demo.fail");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c4", "demo.fail", json!({}))]), text(claim), text("I could not make the note.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "Summarise it into a new note", 4);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    assert_eq!(provider.requests().len(), 3);
+
+    // Nor a question about earlier work, or Ask, which changes nothing.
+    for (said, read_only) in [("What did you do?", false), ("Summarise it into a new note", true)] {
+        let provider = ScriptedProvider::new(vec![text(claim)]);
+        let (mut turn, step) = w.engine.start_with(&w.core, vec![], said, 5, TurnSetup { read_only, ..TurnSetup::default() });
+        assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+        assert_eq!(provider.requests().len(), 1, "{said}");
+    }
+}
+
 #[test]
 fn a_tool_that_needs_approval_parks_the_turn_and_resumes_when_approved() {
     let mut w = world(10);
