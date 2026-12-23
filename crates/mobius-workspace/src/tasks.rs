@@ -1085,7 +1085,7 @@ impl Tasks {
         }
         if matches!(tool, "tasks.add" | "tasks.update") {
             if let Some(all) = crate::batch::run_more(args, "list", |one| self.run(tool, one)) {
-                return Ok(all);
+                return Ok(once_the_list(&all, if tool == "tasks.add" { shared_day(args) } else { None }));
             }
         }
         let args = &in_dates(args);
@@ -1227,6 +1227,37 @@ fn from_tasks(args: &Value) -> Res<Option<Value>> {
     Ok(Some(first))
 }
 
+/// The answers of several changes to one list, with the list itself only in the last of them: each answers with the
+/// whole list, and six copies of a long one is a lot for a model to read. `check` goes with it, when there is one.
+fn once_the_list(all: &str, check: Option<String>) -> String {
+    let Ok(Value::Array(mut answers)) = serde_json::from_str::<Value>(all) else { return all.to_owned() };
+    let Some(last) = answers.iter().rposition(|a| a.get("tasks").is_some()) else { return all.to_owned() };
+    for answer in &mut answers[..last] {
+        if answer.get("tasks").is_some() {
+            *answer = json!({ "ok": true });
+        }
+    }
+    if let Some(check) = check {
+        answers[last]["check"] = json!(check);
+    }
+    Value::Array(answers).to_string()
+}
+
+/// What to look at again when several of the tasks added at once are due the same day and others have no day: "four
+/// steps, the first one due tomorrow" was written with the second due tomorrow too.
+fn shared_day(args: &Value) -> Option<String> {
+    let all: Vec<Value> = std::iter::once(args).chain(args.get("more")?.as_array()?).map(in_dates).collect();
+    let day = |t: &Value| t.get("due").and_then(Value::as_str).filter(|d| !d.is_empty()).map(str::to_owned);
+    if all.iter().all(|t| day(t).is_some()) {
+        return None;
+    }
+    all.iter().find_map(|one| {
+        let due = day(one)?;
+        let same: Vec<String> = all.iter().filter(|t| day(t).as_ref() == Some(&due)).filter_map(|t| t["text"].as_str().map(|w| format!("\"{w}\""))).collect();
+        (same.len() > 1).then(|| format!("{} are all due {due}; if the person gave that day for only one of them, clear it from the others now (tasks.update, due as an empty text)", same.join(", ")))
+    })
+}
+
 /// A tool's arguments with "today" and "tomorrow" in `due` and `when` written as dates: a model says them as a person
 /// does, and being told to write a date instead costs a round, or the task.
 fn in_dates(args: &Value) -> Value {
@@ -1352,6 +1383,10 @@ mod tests {
         assert!(added[2]["error"].is_string(), "one that fails says why: {added}");
         let read = tasks.read("Work").unwrap();
         assert_eq!((&read["tasks"][0]["text"], &read["tasks"][0]["due"], &read["tasks"][1]["text"]), (&json!("Send the budget"), &json!("2026-12-24"), &json!("Order chairs")), "{read}");
+        assert!(added[0].get("tasks").is_none() && added[1]["tasks"].as_array().unwrap().len() == 2, "the list once, not with every task: {added}");
+        assert!(added[1].get("check").is_none(), "{added}");
+        let steps: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Fence", "tasks": [{ "text": "Buy paint", "due": "2026-12-24" }, { "text": "Sand", "due": "2026-12-24" }, "Paint"] })).unwrap()).unwrap();
+        assert!(steps[2]["check"].as_str().unwrap().starts_with("\"Buy paint\", \"Sand\" are all due 2026-12-24"), "{steps}");
         // One task answers as it always has.
         let one: Value = serde_json::from_str(&tasks.run("tasks.add", &json!({ "list": "Home", "tasks": [{ "text": "Water the plants" }] })).unwrap()).unwrap();
         assert_eq!(one["tasks"][0]["text"], "Water the plants");
