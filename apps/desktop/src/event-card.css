@@ -1,0 +1,24 @@
+/* An event opened to read (EventCard.tsx). Space sets its parts apart, not boxes; the only color is its calendar's. */
+.event-card { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; overflow-y: auto; max-height: calc(100vh - 150px); margin: calc(var(--sp-2) * -1); padding: var(--sp-2); }
+.event-card-from { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: calc(var(--sp-3) * -1); color: var(--muted); font-size: var(--fs-sm); }
+.event-card-from i { width: 10px; height: 10px; border-radius: 50%; background: var(--event); }
+.event-card-soon { margin-left: auto; padding: 2px 10px; border-radius: var(--radius-pill, 999px); background: color-mix(in srgb, var(--event) 16%, var(--paper)); color: var(--ink); font-weight: var(--fw-semibold); }
+.event-card h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+button.event-card-part { display: block; width: auto; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: text; }
+button.event-card-part:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.event-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.event-card-when > * { display: block; }
+.event-card-when b { font-size: var(--fs-lg, 16px); font-weight: var(--fw-semibold); }
+.event-card-when span { margin-top: 2px; color: var(--muted); }
+.event-card-place { overflow-wrap: anywhere; }
+.event-card-join { display: flex; gap: var(--sp-2); }
+.event-card-join .btn { flex: 1; min-height: 38px; justify-content: center; border-radius: 12px; }
+.event-card-people { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.event-card-people li, .event-card-people button { display: flex; align-items: center; gap: var(--sp-3); }
+.event-card-people button { width: auto; min-height: 0; margin: -3px -8px; padding: 3px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.event-card-people button:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.event-card-people span > * { display: block; }
+.event-card-people b { font-weight: var(--fw-semibold); }
+.event-card-people b + span { color: var(--muted); font-size: var(--fs-sm); }
+.event-card .face { flex: none; display: grid; place-items: center; border-radius: 50%; font-weight: var(--fw-semibold); object-fit: cover; }
+button.event-card-notes, .event-card-notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }

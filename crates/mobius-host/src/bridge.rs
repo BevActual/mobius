@@ -1605,6 +1605,14 @@ impl Bridge {
                 },
                 _ => json!({ "ok": false, "message": "a book, a year and its transactions are needed" }),
             }),
+            // A receipt dropped on Money: its words, read on this computer, before anything is kept.
+            ("money", "readReceipt") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(name), Some(data)) => match mobius_workspace::photos::base64_decode(data).map_err(|e| e.to_string()).and_then(|bytes| mobius_workspace::reading::read_bytes(name, &bytes, None)) {
+                    Ok(read) => json!({ "lines": read.lines.iter().take(400).map(|l| l.text()).collect::<Vec<_>>() }),
+                    Err(message) => json!({ "ok": false, "message": message }),
+                },
+                _ => json!({ "ok": false, "message": "a file's name and its data are needed" }),
+            }),
             ("money", _) => Ok(self.notes_call(&self.money, "mobius:money-changed", method, args)),
             // Forms: the answers, one CSV beside the form (`<form> files/answers.csv`), read and written whole.
             ("forms", "answers") => Ok(match args.first().and_then(Value::as_str) {

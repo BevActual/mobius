@@ -6,6 +6,9 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
+import { TakenCare } from './TakenCare';
+import type { HubTarget } from './search-hub';
+import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useOneBar, useToolbarTabs } from './ui';
 import { MailDay } from './MailDay';
 import { EmailMore, MailBar, MailDraftBar } from './MailBar';
@@ -27,7 +30,8 @@ import './mail.css';
 import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
-import { earlierIn, fileKind, previewFor, sizeWords, type Thread, toneOf } from './mail-threads';
+import { Face } from './Face';
+import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
@@ -160,7 +164,6 @@ function Glyph({ name, filled = false }: { name: keyof typeof MAIL_ICONS; filled
 /** Where a mailbox's list comes from, as the sidebar names it. */
 export const BOX_NAMES: Record<MailBox, string> = { inbox: 'Inbox', sent: 'Sent', flagged: 'Flagged', later: 'Later', archive: 'Done', trash: 'Trash' };
 
-const initials = (name: string, email: string) => (name || email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 /** One of eight colors for a person, always the same one: their face in the list and on their mail. */
 const shownName = (p: { name: string; email: string }) => p.name || p.email;
 
@@ -226,7 +229,9 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
 /** An email's HTML, shown without scripts and without loading anything from the web (no tracking pixels). */
 // With `pictures`, its pictures from the web load too (https only, telling no site where they are shown), less its
 // tracking pixels. The HTML is changed before it goes in (shownHtml): the frame's policy alone let pictures through.
-function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean }) {
+function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?: boolean; /** Its page is in: said once each time it is drawn. */ onPage?: (d: Document, frame: HTMLIFrameElement) => void }) {
+  const drawn = useRef(onPage);
+  drawn.current = onPage;
   const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
   const [height, setHeight] = useState(400);
   // Its web links open in the Browser, in the tab already showing them or a new one (Ctrl or a middle click: without
@@ -262,6 +267,7 @@ function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean
       if (d && d.URL !== 'about:blank' && d.body) {
         if (d.documentElement.dataset.links !== 'on') {
           links(d);
+          drawn.current?.(d, el);
           // Fit the frame to the whole page, body margins included, and grow it as images come in.
           const fit = () => {
             const tall = Math.ceil(d.documentElement.getBoundingClientRect().height);
@@ -923,7 +929,10 @@ function Invite({ mail, content, invite }: { mail: MailState; content: MailConte
   );
 }
 
-function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void }) {
+function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /** Opens what Mobius made from the message. */ onOpen?: ((t: HubTarget) => void) | undefined; mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void; /** Opens an event in Calendar. */ onEvent?: ((e: CalendarEvent) => void) | undefined }) {
+  // A time in the message that was picked: its day opens under it (MailTimes.tsx).
+  const [picked, setPicked] = useState<PickedTime | null>(null);
+  useEffect(() => setPicked(null), [content.id]);
   // Ctrl+P prints the open message, whichever bar is above it.
   useEffect(() => onPrintKey(() => document.querySelector('.mail-reader'), () => printMessage(content)), [content]);
   const one = useOneBar();
@@ -946,7 +955,7 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
       <h1 className="mail-subject">{content.subject || '(no subject)'}</h1>
       <Earlier content={content} />
       <header className="mail-reader-head">
-        <span className="mail-avatar" data-tone={toneOf(content.from.email)} aria-hidden="true">{initials(content.from.name, content.from.email)}</span>
+        <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
           <div><b title={content.from.email}>{shownName(content.from)}</b> <span className="mail-to">to {content.to.map(shownName).join(', ') || 'you'}{content.cc.length > 0 && <>, cc {content.cc.map(shownName).join(', ')}</>}</span></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>
@@ -978,8 +987,11 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
           </div>
         );
       })()}
-      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} /> : <pre className="mail-text">{content.text}</pre>}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} {...(window.mobius.calendar ? { onPage: (d, frame) => underlineTimes(d, frame, content.dateMs, setPicked) } : {})} />
+        : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
+      {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
       <Files content={content} />
+      {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
       {/* While a reply is being written here, its saved copy is that reply: it is not shown again above it. */}
@@ -1034,7 +1046,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
         else if (key === 'h' && onLater) { e.preventDefault(); onLater(); }
         else if (key === 'x' && onChoose) { e.preventDefault(); onChoose(false); }
       }}>
-      <span className="mail-avatar mail-row-face" data-tone={toneOf(face?.email ?? '')} aria-hidden="true">{initials(face?.name ?? '', face?.email ?? '?')}</span>
+      <Face name={face?.name || face?.email || '?'} size={34} className="mail-row-face" />
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
       <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && <span className="mail-needs-reply"> · Reply</span>}<span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span></span>
@@ -1205,7 +1217,7 @@ function SplitDialog({ was, splits, onClose, onSave }: { was: string | null; spl
 }
 
 /** The Mail app: the list with its split tabs, and the message (with its reply box) or a draft beside it. */
-export function MailPage({ mail, onDraftReply, today, onEvent }: { mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
+export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpen?: (t: HubTarget) => void; mail: MailState; onDraftReply?: (m: MailContent) => void; /** What is still on today, for the page with no message open. */ today?: readonly CalendarEvent[]; onEvent?: (e: CalendarEvent) => void }) {
   const one = useOneBar();
   const v = mail.view;
   const [adding, setAdding] = useState(false);
@@ -1385,7 +1397,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent }: { mail: MailSta
         {(mail.open || (mail.editing && !inPiece)) && <button type="button" className="btn mail-back" onClick={() => { if (mail.editing) mail.setEditing(null); else mail.setOpen(null); }}>‹ Back to {mailPlace(v)}</button>}
         {mail.message && <p className="tasks-message" role="alert">{mail.message}</p>}
         {mail.editing && !replying && !inPiece ? <DraftEditor key={mail.editing.id || 'new'} mail={mail} draft={mail.editing} />
-          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} {...(onDraftReply ? { onDraftReply } : {})} />
+          : mail.open ? <Reader mail={mail} content={mail.open} replying={replying} onEvent={onEvent} onOpen={onOpen} {...(onDraftReply ? { onDraftReply } : {})} />
             : mail.accounts.length === 0
               ? <AppEmptyState app="mail" title="No account yet" line="Drafts are kept here on this computer. Add an account to send them." action={{ label: 'Add a mail account…', run: () => setAdding(true) }} />
               // Nothing open: the list says where things stand; the reading panel waits quietly with the keys.
@@ -1445,7 +1457,7 @@ export function MailThreadPiece({ mail, id, onGone }: { mail: MailState; id: str
     <article className="mail-piece mail-reader" aria-label={content.subject || 'Message'}>
       <Earlier content={content} />
       <header className="mail-reader-head">
-        <span className="mail-avatar" data-tone={toneOf(content.from.email)} aria-hidden="true">{initials(content.from.name, content.from.email)}</span>
+        <Face name={content.from.name || content.from.email} size={34} />
         <div className="mail-reader-who">
           <div><b title={content.from.email}>{shownName(content.from)}</b></div>
           <div className="mail-when">{content.dateMs ? sendTime(content.dateMs) : ''}</div>

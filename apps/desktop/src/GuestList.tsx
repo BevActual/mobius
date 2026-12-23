@@ -9,10 +9,10 @@ const answers = (words: string, title: string, folder: string, inside: boolean) 
 };
 
 /**
- * Another app's things as one section of a list that is not made of folders (Forms in Database's Tables). A thing's
+ * Another app's things as one section of a list that is not made of folders (Forms in Database's Tables, notebooks in Code's Explorer). A thing's
  * folder is said beside its name once there is more than one. `naming` asks for a new folder's name in the section.
  */
-export function GuestList({ guest, title, query, naming, onNamed }: { guest: Guest; title: string; query: string; naming: boolean; onNamed: () => void }) {
+export function GuestList({ guest, title, query, naming, onNamed, onFolder }: { guest: Guest; title: string; query: string; naming: boolean; onNamed: () => void; /** Asks for a new folder here, when the list has no New menu to ask from. */ onFolder?: () => void }) {
   const { state, words } = guest;
   const [found, setFound] = useState<ReadonlySet<string>>(new Set());
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
@@ -35,6 +35,11 @@ export function GuestList({ guest, title, query, naming, onNamed }: { guest: Gue
       <div className="side-head">
         <span className="side-title">{title}</span>
         <span className="side-actions">
+          {onFolder && (
+            <button type="button" className="strip-btn" aria-label={`New folder for ${words.items}`} title={`New folder for ${words.items}`} onClick={onFolder}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5zM10 8.5v5M7.5 11h5" /></svg>
+            </button>
+          )}
           <button type="button" className="strip-btn" aria-label={`New ${words.item}`} title={`New ${words.item}`} onClick={() => void makeGuest(guest, folder)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
           </button>

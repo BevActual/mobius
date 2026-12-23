@@ -6,6 +6,7 @@
 import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState } from './EmptyState';
+import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
 import {
   addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf,
@@ -14,14 +15,15 @@ import {
 import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
 import './media-app.css';
 
-const SHELVES: { place: MediaPlace; label: string }[] = [
-  { place: 'continue', label: 'Continue' },
-  { place: 'films', label: 'Films' },
-  { place: 'shows', label: 'Shows' },
-  { place: 'music', label: 'Music' },
-  { place: 'audiobooks', label: 'Audiobooks' },
-  { place: 'podcasts', label: 'Podcasts' },
+const SHELVES: { place: MediaPlace; label: string; icon: ReactNode }[] = [
+  { place: 'continue', label: 'Continue', icon: <><circle cx="8" cy="8" r="5.5" /><path d="M6.800 5.800v4.400L10.300 8Z" /></> },
+  { place: 'films', label: 'Films', icon: <><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" /><path d="M5.500 3.500v9M10.500 3.500v9M2.500 8h3M10.500 8h3" /></> },
+  { place: 'shows', label: 'Shows', icon: <><rect x="2.5" y="3.5" width="11" height="7.5" rx="1.5" /><path d="M5.500 13.500h5" /></> },
+  { place: 'music', label: 'Music', icon: <><circle cx="5" cy="11.5" r="1.800" /><circle cx="11" cy="10.300" r="1.800" /><path d="M6.800 11.500V4l6-1.300v7.600" /></> },
+  { place: 'audiobooks', label: 'Audiobooks', icon: <path d="M8 4.800C6.500 3.600 4.500 3.400 2.500 3.700v8.600c2-.3 4-.1 5.500 1.100 1.500-1.200 3.500-1.400 5.500-1.100V3.700c-2-.3-4-.1-5.500 1.100Zm0 0v8.600" /> },
+  { place: 'podcasts', label: 'Podcasts', icon: <><circle cx="8" cy="7" r="1.5" /><path d="M8 9.500v4M5.300 9.800a4 4 0 1 1 5.400 0M3.800 12a6.500 6.500 0 1 1 8.400 0" /></> },
 ];
+const ShelfIcon = ({ children }: { children: ReactNode }) => <svg className="side-icon" viewBox="0 0 16 16" aria-hidden="true">{children}</svg>;
 
 function matches(item: MediaItem, q: string): boolean {
   if (!q) return true;
@@ -55,18 +57,18 @@ export function MediaSidebar({ media }: { media: MediaState }) {
     <AppSidebar label="Media" className="media-side">
       <SidebarSearch label="Search media" value={media.query} onChange={media.setQuery} />
       <SidebarSection title="Library">
-        {SHELVES.map((s) => <SidebarRow key={s.place} label={s.label} count={counts[s.place]} current={media.place === s.place} onSelect={() => media.setPlace(s.place)} />)}
+        {SHELVES.map((s) => <SidebarRow key={s.place} icon={<ShelfIcon>{s.icon}</ShelfIcon>} label={s.label} count={counts[s.place]} current={media.place === s.place} onSelect={() => media.setPlace(s.place)} />)}
       </SidebarSection>
       <SidebarSection title="Playlists">
         {media.library.playlists.length === 0 && <li className="side-empty">No playlists yet.</li>}
         {media.library.playlists.map((p) => (
-          <SidebarRow key={p.name} label={p.name} count={p.items.length} current={media.place === `playlist:${p.name}`} onSelect={() => media.setPlace(`playlist:${p.name}`)} onContextMenu={listMenu(p.name)} />
+          <SidebarRow key={p.name} icon={<ShelfIcon><path d="M3 4.5h7M3 8h7M3 11.5h4M10.5 9.5v4l3-2Z" /></ShelfIcon>} label={p.name} count={p.items.length} current={media.place === `playlist:${p.name}`} onSelect={() => media.setPlace(`playlist:${p.name}`)} onContextMenu={listMenu(p.name)} />
         ))}
       </SidebarSection>
       <SidebarSection title="Folders" action={<button type="button" className="side-add" aria-label="Add a folder" title="Add a folder of films, music or audiobooks" onClick={() => void media.addFolder()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>}>
         {media.folders.length === 0 && <li className="side-empty">No folders yet.</li>}
         {media.folders.map((f, i) => (
-          <SidebarRow key={f.path} label={f.name} sub={media.missing.includes(String(i)) ? 'Not there now' : f.path} title={f.path} onSelect={() => {}} onContextMenu={folderMenu(i, f.name)} />
+          <SidebarRow key={f.path} icon={<ShelfIcon><path d="M2.5 4.5v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H8L6.5 3.5h-3a1 1 0 0 0-1 1Z" /></ShelfIcon>} label={f.name} sub={media.missing.includes(String(i)) ? 'Not there now' : f.path} title={f.path} onSelect={() => {}} onContextMenu={folderMenu(i, f.name)} />
         ))}
       </SidebarSection>
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
@@ -108,12 +110,28 @@ function coverOf(key: string): Promise<string | null> {
   return got;
 }
 
-/** A tile's picture, read when the tile comes into view. */
-function Cover({ item, src, wide, letter }: { item?: MediaItem; src?: string; wide?: boolean; letter?: string }) {
-  const [url, setUrl] = useState<string | null>(src ?? null);
+/** An item's own picture: undefined until it has been looked for, null when there is none. */
+function usePicture(key: string | undefined): string | null | undefined {
+  const [got, setGot] = useState<{ key: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!key) return undefined;
+    let live = true;
+    void coverOf(key).then((url) => { if (live) setGot({ key, url }); });
+    return () => { live = false; };
+  }, [key]);
+  return got && got.key === key ? got.url : undefined;
+}
+
+/** The words on a cover drawn for an item that has no picture. */
+const artName = (item: MediaItem) => (shelfOf(item) === 'music' ? item.album : item.show) ?? titleOf(item);
+
+/** A tile's picture, read when the tile comes into view; one is drawn for a thing that has none. */
+function Cover({ item, wide, name, by }: { item?: MediaItem | undefined; wide?: boolean; name?: string; by?: string | undefined }) {
+  const [url, setUrl] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (src || !item) return undefined;
+    setUrl(null);
+    if (!item) return undefined;
     const el = box.current;
     if (!el) return undefined;
     let live = true;
@@ -124,21 +142,23 @@ function Cover({ item, src, wide, letter }: { item?: MediaItem; src?: string; wi
     });
     io.observe(el);
     return () => { live = false; io.disconnect(); };
-  }, [item, src]);
-  const initial = (letter ?? (item ? titleOf(item) : '')).slice(0, 1).toUpperCase();
+  }, [item]);
   return (
     <span ref={box} className="media-cover" data-wide={wide || undefined} aria-hidden="true">
-      {url ? <img src={url} alt="" /> : <span className="media-cover-letter">{initial}</span>}
+      {url ? <img src={url} alt="" /> : <MediaArt name={name ?? (item ? artName(item) : '')} by={by ?? item?.artist} />}
     </span>
   );
 }
 
-function Tile({ title, sub, cover, onOpen, onMenu, progress }: { title: string; sub?: string; cover: ReactNode; onOpen: () => void; onMenu?: (e: ReactMouseEvent) => void; progress?: number }) {
+function Tile({ title, sub, cover, onOpen, onMenu, progress, wide }: { /** On a row of mixed shapes: wide as a film is. */ wide?: boolean; title: string; sub?: string; cover: ReactNode; onOpen: () => void; onMenu?: (e: ReactMouseEvent) => void; progress?: number }) {
   return (
-    <li className="media-tile">
+    <li className="media-tile" data-wide={wide || undefined}>
       <button type="button" className="media-tile-btn" onClick={onOpen} onContextMenu={onMenu} aria-label={sub ? `${title}, ${sub}` : title}>
-        {cover}
-        {progress !== undefined && progress > 0 && <span className="media-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, progress * 100)}%` }} /></span>}
+        <span className="media-tile-cover">
+          {cover}
+          <span className="media-tile-play" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 4.500v11l9-5.500Z" /></svg></span>
+          {progress !== undefined && progress > 0 && <span className="media-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, progress * 100)}%` }} /></span>}
+        </span>
         <span className="media-tile-title">{title}</span>
         {sub && <span className="media-tile-sub">{sub}</span>}
       </button>
@@ -152,6 +172,10 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
   const one = useOneBar();
   const [following, setFollowing] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [large, setLarge] = useState(false);
+  // Scrolled past the picture at the top: the bar's buttons stand on the page again.
+  const [past, setPast] = useState(false);
+  useEffect(() => setPast(false), [media.place, media.open]);
   const [naming, setNaming] = useState<string[] | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; entries: MenuEntry[] } | null>(null);
   useEffect(() => { if (!media.message) return undefined; const t = setTimeout(() => media.setMessage(''), 5000); return () => clearTimeout(t); }, [media.message, media]);
@@ -194,7 +218,7 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
   };
 
   return (
-    <section className="media-view" aria-label="Media" onKeyDown={keys}>
+    <section className="media-view" aria-label="Media" data-paused={media.paused || undefined} data-large={(large && media.playing?.kind === 'audio') || undefined} data-bleed={media.playing?.kind === 'video' || (large && media.playing) || (!past && !empty && media.place === 'continue' && !media.query.trim() && continuing(lib, media.items).length > 0) ? true : undefined} onKeyDown={keys}>
       {one && <OneBarTools app="media" add={[{ label: 'Folder…', run: () => void media.addFolder() }, { label: 'Podcast…', run: () => setFollowing(true) }]}
         name={[
           { label: 'Look for new files', run: () => void media.refresh() },
@@ -217,11 +241,12 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
       </>}
 
       {media.playing?.kind === 'video' && <Screen media={media} />}
-      <div className="media-main" data-under-film={media.playing?.kind === 'video' || undefined}>
+      <div className="media-main" onScroll={(e) => { const under = e.currentTarget.scrollTop > 250; if (under !== past) setPast(under); }} data-under-film={media.playing?.kind === 'video' || undefined}>
         {media.truncated && <p className="media-note">Only the first 20,000 files are shown.</p>}
         {body}
       </div>
-      {media.playing && <PlayerBar media={media} />}
+      {media.playing?.kind === 'audio' && large && <NowPlaying media={media} onClose={() => setLarge(false)} />}
+      {media.playing && <PlayerBar media={media} large={large} onLarge={() => setLarge((l) => !l)} />}
       {media.playing?.kind === 'audio' && !windowPlays(media.playing.key) ? <Elsewhere media={media} className="media-toast media-elsewhere" /> : media.message && <p className="media-toast" role="status">{media.message}</p>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
       <FollowDialog open={following} onOpenChange={setFollowing} media={media} />
@@ -237,18 +262,45 @@ function Grid({ label, empty, children }: { label: string; empty: string; childr
 
 type ItemMenu = (keys: string[], label: string) => (e: ReactMouseEvent) => void;
 
+/** The one to go on with, large, over its own picture. */
+function Hero({ media, item, onMenu }: { media: MediaState; item: MediaItem; onMenu: (e: ReactMouseEvent) => void }) {
+  const url = usePicture(item.key);
+  const what = shelfOf(item) === 'shows' ? item.show : item.artist;
+  const progress = progressOf(media.library, item.key) ?? 0;
+  return (
+    <section className="media-hero" aria-label={`Continue ${titleOf(item)}`} data-wide={item.kind === 'video' || undefined} onContextMenu={onMenu}>
+      <span className="media-hero-back" aria-hidden="true">{url ? <img src={url} alt="" /> : <MediaArt name={artName(item)} />}</span>
+      <div className="media-hero-in">
+        <Cover item={item} wide={item.kind === 'video'} />
+        <div className="media-hero-words">
+          {what && <span className="media-hero-over">{what}</span>}
+          <h2>{titleOf(item)}</h2>
+          <span className="media-hero-left"><span className="media-progress" aria-hidden="true"><i style={{ width: `${progress * 100}%` }} /></span>{leftWords(media.library.places[item.key])}</span>
+          <button type="button" className="media-hero-go" onClick={() => media.play([item.key])}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12l10-6Z" /></svg>{item.kind === 'video' ? 'Resume' : 'Go on listening'}</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ContinueShelf({ media, on, itemMenu }: { media: MediaState; on: Record<Shelf, MediaItem[]>; itemMenu: ItemMenu }) {
   const all = useMemo(() => Object.values(on).flat(), [on]);
   const going = continuing(media.library, all);
   const recent = [...all].sort((a, b) => b.modified - a.modified).slice(0, 12);
-  const tile = (it: MediaItem) => <Tile key={it.key} title={titleOf(it)} sub={leftWords(media.library.places[it.key]) || it.artist || it.album || undefined} cover={<Cover item={it} wide={it.kind === 'video'} />} progress={progressOf(media.library, it.key)} onOpen={() => media.play([it.key])} onMenu={itemMenu([it.key], titleOf(it))} />;
+  const tile = (it: MediaItem) => <Tile key={it.key} title={titleOf(it)} sub={leftWords(media.library.places[it.key]) || it.artist || it.show || it.album || undefined} cover={<Cover item={it} wide={it.kind === 'video'} />} wide={it.kind === 'video'} progress={progressOf(media.library, it.key)} onOpen={() => media.play([it.key])} onMenu={itemMenu([it.key], titleOf(it))} />;
+  const [first, ...rest] = going;
+  // Looking for something: what was found, not what to go on with.
+  const hero = first && !media.query.trim() ? first : null;
+  const more = hero ? rest : going;
   return (
-    <div className="media-page">
-      <h2 className="media-heading">Continue</h2>
-      {going.length ? <ul className="media-grid" aria-label="Continue">{going.slice(0, 12).map(tile)}</ul> : <p className="media-empty">Nothing started. What you play is picked up here where you left it.</p>}
-      <h2 className="media-heading">Recently added</h2>
-      {recent.length ? <ul className="media-grid" aria-label="Recently added">{recent.map(tile)}</ul> : <p className="media-empty">No files in your folders yet.</p>}
-    </div>
+    <>
+      {hero && <Hero media={media} item={hero} onMenu={itemMenu([hero.key], titleOf(hero))} />}
+      <div className="media-page" data-under-hero={hero ? true : undefined}>
+        {more.length > 0 && <><h2 className="media-heading">{hero ? 'Also started' : 'Continue'}</h2><ul className="media-row" aria-label="Continue">{more.slice(0, 12).map(tile)}</ul></>}
+        {recent.length > 0 && <><h2 className="media-heading">Recently added</h2><ul className="media-row" aria-label="Recently added">{recent.map(tile)}</ul></>}
+        {recent.length === 0 && <p className="media-empty">{media.query.trim() ? 'Nothing matches.' : 'No files in your folders yet.'}</p>}
+      </div>
+    </>
   );
 }
 
@@ -256,7 +308,7 @@ function ShowsShelf({ media, items, itemMenu }: { media: MediaState; items: Medi
   const shows = showsOf(items);
   const open = shows.find((s) => s.name === media.open);
   if (!open) {
-    return <div className="media-page"><Grid label="Shows" empty="No shows in your folders.">{shows.map((s) => <Tile key={s.name} title={s.name} sub={`${s.items.length} episode${s.items.length === 1 ? '' : 's'}`} cover={<Cover item={s.items[0]!.item} letter={s.name} wide />} onOpen={() => media.setOpen(s.name)} />)}</Grid></div>;
+    return <div className="media-page"><Grid label="Shows" empty="No shows in your folders.">{shows.map((s) => <Tile key={s.name} title={s.name} sub={`${s.items.length} episode${s.items.length === 1 ? '' : 's'}`} cover={<Cover item={s.items[0]!.item} name={s.name} wide />} onOpen={() => media.setOpen(s.name)} />)}</Grid></div>;
   }
   const keys = open.items.map((e) => e.item.key);
   // The first episode not played to the end is the one to go on with.
@@ -266,7 +318,7 @@ function ShowsShelf({ media, items, itemMenu }: { media: MediaState; items: Medi
     <div className="media-page">
       <Back onBack={() => media.setOpen(null)} label="Shows" />
       <header className="media-head">
-        <Cover item={open.items[0]!.item} letter={open.name} wide />
+        <Cover item={open.items[0]!.item} name={open.name} wide />
         <div><h2>{open.name}</h2><p className="media-faint">{open.items.length} episode{open.items.length === 1 ? '' : 's'}</p>
           <Button kind="primary" onClick={() => media.play(keys, Math.max(0, nextUp))}>{nextUp > 0 ? 'Play next episode' : 'Play'}</Button></div>
       </header>
@@ -290,7 +342,7 @@ function AlbumsShelf({ media, items, books, itemMenu }: { media: MediaState; ite
   const open = albums.find((a) => a.id === media.open);
   if (!open) {
     return <div className="media-page"><Grid label={books ? 'Audiobooks' : 'Albums'} empty={books ? 'No audiobooks yet. Files ending .m4b, or in a folder called Audiobooks, show here.' : 'No music in your folders.'}>
-      {albums.map((a) => <Tile key={a.id} title={a.title} sub={[a.artist, a.year].filter(Boolean).join(' · ') || undefined} cover={<Cover item={items.find((i) => i.key === a.cover)} letter={a.title} />} onOpen={() => media.setOpen(a.id)} onMenu={itemMenu(a.items.map((i) => i.key), a.title)} progress={books ? bookProgress(media.library, a) : undefined} />)}
+      {albums.map((a) => <Tile key={a.id} title={a.title} sub={[a.artist, a.year].filter(Boolean).join(' · ') || undefined} cover={<Cover item={items.find((i) => i.key === a.cover)} name={a.title} by={a.artist} />} onOpen={() => media.setOpen(a.id)} onMenu={itemMenu(a.items.map((i) => i.key), a.title)} progress={books ? bookProgress(media.library, a) : undefined} />)}
     </Grid></div>;
   }
   const keys = open.items.map((i) => i.key);
@@ -300,7 +352,7 @@ function AlbumsShelf({ media, items, books, itemMenu }: { media: MediaState; ite
     <div className="media-page">
       <Back onBack={() => media.setOpen(null)} label={books ? 'Audiobooks' : 'Music'} />
       <header className="media-head">
-        <Cover item={open.items.find((i) => i.key === open.cover)} letter={open.title} />
+        <Cover item={open.items.find((i) => i.key === open.cover)} name={open.title} by={open.artist} />
         <div><h2>{open.title}</h2><p className="media-faint">{[open.artist, open.year, books && open.items.length === 1 ? '' : `${open.items.length} ${books ? 'part' : 'song'}${open.items.length === 1 ? '' : 's'}`, total ? timeWords(total) : ''].filter(Boolean).join(' · ')}</p>
           <div className="media-actions">
             <Button kind="primary" onClick={() => media.play(keys, Math.max(0, resume))}>{books && resume > 0 ? 'Go on listening' : 'Play'}</Button>
@@ -355,7 +407,7 @@ function PodcastsShelf({ media, onFollow }: { media: MediaState; onFollow: () =>
     return (
       <div className="media-page">
         {shows.length === 0 ? <div className="media-empty-block"><p className="media-empty">Follow a podcast by its feed address. Episodes are downloaded when you play them, and stay in Media's Podcasts folder.</p><Button kind="primary" onClick={onFollow}>Follow a podcast</Button></div>
-          : <Grid label="Podcasts" empty="No podcasts match.">{shown.map((s) => <Tile key={s.feed} title={s.title} sub={s.author} cover={<Cover letter={s.title} />} onOpen={() => media.setOpen(s.feed)} />)}</Grid>}
+          : <Grid label="Podcasts" empty="No podcasts match.">{shown.map((s) => <Tile key={s.feed} title={s.title} sub={s.author} cover={<Cover name={s.title} by={s.author} />} onOpen={() => media.setOpen(s.feed)} />)}</Grid>}
       </div>
     );
   }
@@ -425,7 +477,7 @@ function Track({ number, title, sub, length, done, left, current, onPlay, onMenu
   return (
     <li className="media-track" data-current={current || undefined} data-done={done || undefined}>
       <button type="button" className="media-track-btn" onClick={onPlay} onContextMenu={onMenu}>
-        <span className="media-track-no">{current ? '▶' : number}</span>
+        <span className="media-track-no">{current ? <span className="media-bars" aria-label="Playing"><i /><i /><i /></span> : number}</span>
         <span className="media-track-title">{title}{sub && <span className="media-track-sub"> · {sub}</span>}</span>
         <span className="media-track-len">{left || (done ? 'Played' : timeWords(length))}</span>
       </button>
@@ -480,7 +532,38 @@ function Screen({ media }: { media: MediaState }) {
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 
-function PlayerBar({ media }: { media: MediaState }) {
+/** What is playing, filling the page: its cover large over its own colors, and what comes next. Click the cover below, or Escape, to put it away. */
+function NowPlaying({ media, onClose }: { media: MediaState; onClose: () => void }) {
+  const it = media.byKey.get(media.playing!.key);
+  const url = usePicture(it?.key);
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => { at.current?.focus({ preventScroll: true }); }, []);
+  const next = media.queue.slice(media.queueAt + 1, media.queueAt + 31);
+  const name = it ? artName(it) : media.playing!.title;
+  return (
+    <div ref={at} className="media-now" role="region" aria-label="Now Playing" tabIndex={-1} data-paused={media.paused || undefined} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <span className="media-now-back" aria-hidden="true">{url ? <img src={url} alt="" /> : <MediaArt name={name} />}</span>
+      <div className="media-now-in" data-list={media.chapters.length > 0 || next.length > 0 || undefined}>
+        <div className="media-now-what">
+          <Cover item={it} name={name} />
+          <h2>{media.playing!.title}</h2>
+          <p>{[it?.artist ?? it?.show, it?.album !== media.playing!.title ? it?.album : undefined].filter(Boolean).join(' · ')}</p>
+        </div>
+        {media.chapters.length > 0 ? (
+          <section aria-label="Chapters"><h3>Chapters</h3><ol className="media-tracks">
+            {media.chapters.map((c, i) => <Track key={`${i}:${c.start}`} number={i + 1} title={c.title} length={(media.chapters[i + 1]?.start ?? media.length) - c.start} current={i === media.chapter} onPlay={() => media.seek(c.start)} />)}
+          </ol></section>
+        ) : next.length > 0 && (
+          <section aria-label="Up next"><h3>Up next</h3><ol className="media-tracks">
+            {next.map((k, i) => { const x = media.byKey.get(k); return <Track key={`${k}:${i}`} number={i + 1} title={x ? titleOf(x) : k.split('/').pop() ?? k} sub={x?.artist} length={x?.duration} onPlay={() => media.play(media.queue, media.queueAt + 1 + i)} />; })}
+          </ol></section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlayerBar({ media, large, onLarge }: { media: MediaState; large: boolean; onLarge: () => void }) {
   const p = media.playing!;
   const it = media.byKey.get(p.key);
   const after = media.queue.length - media.queueAt - 1;
@@ -501,8 +584,8 @@ function PlayerBar({ media }: { media: MediaState }) {
   const nextWords = here && media.chapter < ch.length - 1 ? 'Next chapter' : 'Next';
   const previousWords = here ? 'Previous chapter' : 'Previous';
   return (
-    <div className="media-player" role="region" aria-label="Player">
-      {p.kind === 'audio' && <Cover item={it} />}
+    <div className="media-player glass-over" role="region" aria-label="Player" data-film={p.kind === 'video' || undefined}>
+      {p.kind === 'audio' && <button type="button" className="media-player-cover" aria-label="Now Playing" aria-pressed={large} title={large ? 'Back to your library' : 'Show it large, with what comes next'} onClick={onLarge}><Cover item={it} /></button>}
       <div className="media-player-what">
         <span className="media-player-title">{p.title}</span>
         <span className="media-player-sub">{sub.filter(Boolean).join(' · ')}</span>

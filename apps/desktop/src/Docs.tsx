@@ -24,6 +24,7 @@ import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '.
 import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
+import { CarryOn } from './CarryOn';
 import { EmptyState } from './EmptyState';
 import { PagePreview } from './StartChoices';
 import { DOC_STARTS } from './starts';
@@ -42,13 +43,14 @@ import { DocsBar } from './DocsBar';
 import { ASK_HERE } from './AskBox';
 import { CommentComposer, CommentList, commentLine, useNoteComments } from './NoteComments';
 import { NoteHistory, dayOf } from './NoteHistory';
+import { ThroughTime } from './ThroughTime';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { FindMarks } from './doc-find';
 import { Footnote, FootnoteRef } from './note-kept';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
-import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
+import { isTemplate, acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
@@ -1127,7 +1129,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const canHistory = Boolean(own?.versions);
   useEffect(() => {
     if (!canHistory) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (isHistoryKey(e)) { e.preventDefault(); setHistory(true); } };
+    const onKey = (e: KeyboardEvent) => { if (isHistoryKey(e)) { e.preventDefault(); setHistory('time'); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [canHistory]);
@@ -1301,8 +1303,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   };
   filesIn.current = (files) => void addFiles(files);
 
-  // History, shown in place of the page; and the last restore, which can be undone.
-  const [history, setHistory] = useState(false);
+  // Earlier versions: the page slid back through time, or every version in a list; and the last restore, which can be undone.
+  const [history, setHistory] = useState<false | 'time' | 'list'>(false);
   const [restored, setRestored] = useState<{ was: string; label: string } | null>(null);
   useEffect(() => { setHistory(false); setRestored(null); }, [path]);
   const restore = (content: string, whenMs: number) => {
@@ -1414,11 +1416,14 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.
+    const action = { label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) };
+    const starts = DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }));
     return (
       <section className="doc-editor empty" aria-label="Document">
         {oneBar && <OneBarTools app="docs" first={{ label: 'New', name: 'New document', title: 'Start a new document (Ctrl+N)', icon: BAR_ICONS.write, run: () => newItemIn(docs, null, DEFAULT_FOLDER) }} />}
-        <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }}
-          starts={DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }))} />
+        {docs.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
+          ? <CarryOn notes={docs} label="No document open" action={action} starts={starts} />
+          : <EmptyState app="docs" label="No document open" title="No documents yet" line="Start a new one." action={action} starts={starts} />}
         <EditorContent editor={editor} hidden />
         {docs.justTrashed && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       </section>
@@ -1486,11 +1491,11 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} {...(barOwn ? { own: barOwn } : {})} extras={{
           font, onFont: setFont,
           ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onNext: nextCount } } : {}), ...(path ? { onGoal: () => setGoalOpen(true) } : {}),
-          ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
+          ...(inFrame && own ? { mode: history ? 'viewing' : mode, onMode: (m: DocMode) => { setHistory(false); setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           file: wholeDocument,
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),
-          ...(own?.versions ? { onHistory: () => setHistory(true) } : {}),
+          ...(own?.versions ? { onHistory: () => setHistory('time') } : {}),
           ...(own ? { onShare: (how: ShareHow) => void share(how) } : {}),
           outline: inFrame ? inspector.open && inspector.active === 'outline' : outlineOpen,
           onOutline: inFrame ? () => (inspector.open && inspector.active === 'outline' ? inspector.setOpen(false) : inspector.show('outline')) : toggleOutline,
@@ -1532,7 +1537,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
           </div>
         </PanelTab>
       )}
-      {history && path ? <NoteHistory path={path} text={docs.text} kind="docs" onRestore={restore} onClose={() => setHistory(false)} /> : (
+      {history === 'list' && path ? <NoteHistory path={path} text={docs.text} kind="docs" onRestore={restore} onClose={() => setHistory(false)} /> : (
         <div className="doc-body">
           {outlineOpen && !inFrame && (
             <nav className="doc-outline" aria-label="Outline">
@@ -1545,7 +1550,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             </nav>
           )}
           <div className="doc-scroll" ref={setScroller}>
-            {review && !kept && !showing && !busy && (
+            {review && !kept && !showing && !busy && !history && (
               <div ref={reviewBar} className="note-review doc-review" role="status">
                 <span className="review-dot" aria-hidden="true" />
                 <span className="note-review-text">{diff ? (() => { const c = diffCounts(diff); return wholeNew ? 'Mobius wrote this document in its last turn.' : `Mobius changed ${c.added + c.removed === 1 ? 'one line' : `${c.added + c.removed} lines`} here in its last turn.`; })() : 'Mobius changed this document in its last turn.'}<WhyThis conversation={review.conversation} /></span>
@@ -1557,17 +1562,18 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
             {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
             <div className="doc-sheet" data-new={wholeNew || undefined} data-beside={beside || undefined} data-comments={besideWide || undefined}>
-              <EditorContent editor={editor} className="doc-paper" onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
+              {history === 'time' && path && editor && <ThroughTime key={path} kind="docs" path={path} text={docs.text} editor={editor} over={section.current} onRestore={restore} onList={() => setHistory('list')} onClose={() => { setHistory(false); window.setTimeout(() => editor.commands.focus(undefined, { scrollIntoView: false })); }} onNote={setNote} />}
+              <EditorContent editor={editor} className="doc-paper" hidden={!!history} onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />
-              {besidePage}
+              {!history && besidePage}
               {oneBar && editor && !history && <DocBeside editor={editor} viewing={mode === 'viewing'} busy={!!composing || linking !== null} mod={docMod}
                 onLink={() => { if (editor.isActive('link')) editor.chain().focus().extendMarkRange('link').unsetLink().run(); else setLinking(''); }}
                 onComment={beside ? compose : undefined} onAsk={onAsk ? () => window.dispatchEvent(new Event(ASK_HERE)) : undefined} onFile={own?.attach ? () => picker.current?.click() : undefined} />}
-              {beside && (
+              {beside && !history && (
                 <DocMargin state={commentState} text={editor?.state.doc.textContent ?? ''} page={editor && !editor.isDestroyed ? editor.view.dom : null} composing={composing} active={activeComment}
                   onActive={setActiveComment} onClose={() => { setComposing(null); editor?.commands.focus(); }} onShow={revealQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
               )}
-              {margin && (
+              {margin && !history && (
                 <aside className="doc-margin" aria-label="Comments on this document">
                   <CommentList state={commentState} text={editor?.state.doc.textContent ?? ''} onShow={showQuote} {...(askAbout ? { onAsk: askAbout } : {})} />
                 </aside>

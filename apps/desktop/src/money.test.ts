@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, datesUnsure, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByDay, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -299,5 +299,15 @@ describe('A year, taxes and charges worth a look (round 3)', () => {
     expect(odd.map((o) => [o.txn.id, o.kind])).toEqual([['s3', 'rose'], ['g2', 'twice'], ['c4', 'bigger']]);
     expect(odd.find((o) => o.kind === 'bigger')!.why).toBe('19.8× the usual $4.80');
     expect(oddCharges({ ...book(), fine: ['g2'] }, txns, '2026-03-10').map((o) => o.txn.id)).toEqual(['s3', 'c4']);
+  });
+  it('adds a month up day by day to what the month spent, transfers and pay left out', () => {
+    const txns = [
+      tx('2026-02-02', 'Shop', -2000, { category: 'groceries' }), tx('2026-02-02', 'Acme', 90000, { category: 'salary' }),
+      tx('2026-02-10', 'Shop', 500, { category: 'groceries' }), tx('2026-02-11', 'Somebody', -700), tx('2026-02-12', 'Savings', -5000, { category: 'transfer' }), tx('2026-03-01', 'Shop', -100),
+    ];
+    const days = spendingByDay(starterBook(), txns, '2026-02');
+    expect(days).toHaveLength(28);
+    expect([days[0], days[1], days[9], days[27]]).toEqual([0, 2000, 1500, 2200]);
+    expect(days[27]).toBe(monthSummary(starterBook(), txns, '2026-02').spent);
   });
 });

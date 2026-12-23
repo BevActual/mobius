@@ -240,7 +240,7 @@ export function useShortcuts(w: WithOpening) {
   const inDocsList = [guest('pdf', pdfs, PDF_WORDS), guest('publish', publish, PUBLISH_WORDS)];
   return {
     closeSettings, toAddress, newTab, toggleSplit, toggleMini, keysReady, submit, exportWorkbook, sheetShares,
-    exportDeck, deckShares, createActions, createFor, createInList, inNotesList, formsGuest, inDocsList,
+    exportDeck, deckShares, createActions, createFor, createInList, guest, inNotesList, formsGuest, inDocsList,
   };
 }
 

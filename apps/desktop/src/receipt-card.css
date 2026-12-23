@@ -1,0 +1,30 @@
+/* A receipt let go on Money: the paper that goes to its payment, the payment's ring, and the card that says why. */
+.receipt-card { position: absolute; right: var(--sp-5); bottom: var(--sp-5); z-index: 5; box-sizing: border-box; width: 340px; max-width: calc(100% - 2 * var(--sp-5)); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; outline: none; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--lit-edge), var(--shadow-2); animation: receipt-card-in var(--dur-med) var(--ease) both; }
+.receipt-head b { display: block; font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.receipt-head span { color: var(--muted); font-size: var(--fs-sm); }
+.receipt-filed { display: flex; align-items: center; gap: var(--sp-1); margin: 0; font-size: var(--fs-sm); }
+.receipt-filed .money-select, .receipt-filed .money-select[data-empty] { font-weight: 600; font-style: normal; field-sizing: content; appearance: none; height: 28px; padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--sel); color: var(--ink); cursor: pointer; }
+.receipt-acts { display: flex; gap: var(--sp-2); }
+.receipt-which { list-style: none; margin: 0 -8px; padding: 0; }
+.receipt-which button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; padding: 4px 8px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.receipt-which button:hover { background: var(--sel); }
+.receipt-which button:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: -2px; }
+.receipt-which small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.receipt-which b { font-weight: 500; font-variant-numeric: tabular-nums; }
+@keyframes receipt-card-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+.receipt-paper { position: fixed; left: 50%; top: 45%; z-index: 6; box-sizing: border-box; width: 170px; min-height: 120px; max-height: 260px; margin: -90px 0 0 -85px; padding: 16px 14px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; rotate: -4deg; border-radius: 3px; background: #fffef8; color: #2a2723; font: 11px/1.3 var(--font-mono, monospace); box-shadow: var(--shadow-2); pointer-events: none; }
+.receipt-paper:has(img) { padding: 0; }
+.receipt-paper img { display: block; width: 100%; }
+.receipt-paper span { overflow: hidden; white-space: nowrap; }
+.receipt-paper i { height: 6px; border-radius: 3px; background: #e6e2d6; }
+.receipt-paper i:nth-child(odd) { width: 70%; }
+/* While its words are read, a light goes down it. */
+.receipt-paper[data-reading]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(91, 140, 255, 0.22), rgba(155, 107, 255, 0.22), transparent) no-repeat 0 0 / 100% 45%; animation: receipt-read var(--dur-loop) var(--ease) infinite; }
+@keyframes receipt-read { from { background-position: 0 -80%; } to { background-position: 0 180%; } }
+
+.money-table tr[data-found] { outline: 2px solid var(--app-money); outline-offset: -1px; border-radius: 12px; }
+.money-table[aria-label="Transactions"] tr[data-found] td:first-child { padding-left: var(--sp-2); }
+.money-view[data-dropping] { outline: 2px dashed var(--app-money); outline-offset: -6px; }
+@media (prefers-reduced-motion: reduce) { .receipt-card, .receipt-paper[data-reading]::after { animation: none; } }
+@media (forced-colors: active) { .receipt-card { border: 1px solid; } }
