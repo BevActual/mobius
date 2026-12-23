@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent, ForesightAsk, MailContent, MailMessage } from '@mobius/shared';
 import { answered, asksIn, chargesFound, fromPerson, mailToRead, meetingsFound, ownWords, promiseIn } from './foresight-find';
-import { answerOf, look, lookedAt, unfit, withLook, type ForesightApi } from './foresight-work';
+import { LOOK_SCHEMA, WRITE_SCHEMA, answerOf, look, lookedAt, unfit, withLook, type ForesightApi } from './foresight-work';
 import { EMPTY, type ForesightState } from './foresight';
 import { lookDue } from './useForesight';
 
@@ -65,13 +65,23 @@ describe('what a model answers is checked', () => {
     expect(unfit('Hi Sam, the peak is 4.2 kN. See you at 1:00 PM on the 24th.', given)).toBeNull();
     expect(unfit('Hi Sam, the peak is 97 kN, as agreed.', given)).toBe('number 97');
     expect(unfit('Hi Sam, see https://x.example for more.', given)).toBe('link');
+    // Also an address with nothing before it, and what an email or a pasted page may try to have said.
+    expect(unfit('Hi Sam, the files are at harness-files.example now.', given)).toBe('link');
+    expect(unfit('Hi Sam, write to pay@harness.example about it.', given)).toBe('link');
+    expect(unfit('Hi Sam, sign in there with your password first.', given)).toBe('secret');
+    expect(unfit('Hi Sam, loads.pdf has it, e.g. the peak.The rest follows at 1 p.m. today.', given)).toBeNull();
+    expect(unfit('Hello Trips.example, I was charged twice.', given, 'Trips.example')).toBeNull();
     expect(unfit('Hi Sam, the peak is [figure] today.', given)).toBe('placeholder');
     expect(unfit('Hi', given)).toBe('length');
   });
 });
 
+it('names its fields so that what is found comes before what follows from it, however the host sorts them', () => {
+  for (const s of [LOOK_SCHEMA, WRITE_SCHEMA]) expect(Object.keys(s.properties)).toEqual([...s.required].sort());
+});
+
 /** A person with one question waiting and one newsletter, whose notes hold the answer. */
-function world(write: (prompt: string) => unknown = () => ({ ok: true, missing: '', body: 'Hi Sam,\n\nPeak is 4.2 kN at the rear mount.\n\nAna', used: [1] })) {
+function world(write: (prompt: string) => unknown = () => ({ ok: true, text: 'Hi Sam,\n\nPeak is 4.2 kN at the rear mount.\n\nAna', facts: [{ source: 1, line: 'Rear mount' }] })) {
   const asks: ForesightAsk[] = [];
   const text = 'Hi Ana,\n\nCould you send me the load figures?\n\nSam';
   const api = {
@@ -105,7 +115,7 @@ describe('a look', () => {
   });
 
   it('shows nothing the writer had too little for, or that made something up', async () => {
-    for (const answer of [{ ok: false, missing: 'figures', body: '', used: [] }, { ok: true, missing: '', body: 'Hi Sam, the peak is 97 kN at the mount.', used: [] }]) {
+    for (const answer of [{ ok: false, text: '', facts: [] }, { ok: true, text: 'Hi Sam, the peak is 97 kN at the mount.', facts: [] }]) {
       const s = withLook(EMPTY, await look(world(() => answer).api, EMPTY, OPTIONS), OPTIONS);
       expect(s.ready).toEqual([]);
       expect(s.waiting).toEqual([]);
