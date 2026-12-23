@@ -28,6 +28,7 @@ pub mod reading;
 pub mod sheet_check;
 pub mod similar;
 pub mod sheets;
+pub mod workbook;
 pub mod skills;
 pub mod tasks;
 pub mod tasks_ical;

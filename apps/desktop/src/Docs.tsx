@@ -34,7 +34,8 @@ import type { NoteComment } from '@mobius/shared';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
-import { tidyMarkdown } from './note-insert';
+import { headingsOf, markdownOf, type PageHeading } from './editor-markdown';
+import { useWhenPaused } from './use-when-paused';
 import { fileAddress, fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
 import { chosenRange, markChosen } from './chosen-words';
 import { DocMargin } from './DocMargin';
@@ -77,7 +78,7 @@ import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import './docs-one.css';
-import { afterPaint, askingMobius } from './ui/frame';
+import { afterPaint, askingMobius, focusOpened } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
@@ -114,17 +115,6 @@ const ALIGN_WAYS: readonly { id: DocAlign | 'left'; label: string; icon: string 
 ];
 
 export const countWords = (text: string) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
-
-/** The headings of the document, for the outline. */
-function headingsOf(editor: Editor | null): { level: number; text: string; pos: number }[] {
-  if (!editor) return [];
-  const out: { level: number; text: string; pos: number }[] = [];
-  editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === 'heading') out.push({ level: Number(node.attrs.level) || 1, text: node.textContent, pos });
-    return node.type.name !== 'heading';
-  });
-  return out;
-}
 
 /** The paragraph styles, with the editor's own keys for each (Ctrl+Alt and a number, or C for code). */
 const STYLES = [
@@ -378,7 +368,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
     const alignNow = ALIGN_WAYS.find((w) => w.id === (state.align ?? 'left')) ?? ALIGN_WAYS[0]!;
     // A table of contents at the caret, made from the headings now; inserted again, it is up to date.
     const insertToc = () => {
-      const toc = tocMarkdown(headingsOf(editor));
+      const toc = tocMarkdown(headingsOf(editor.state.doc));
       if (!toc) { editor.commands.focus(); return; }
       editor.chain().focus().insertContent(toc, { contentType: 'markdown' }).run();
     };
@@ -398,7 +388,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       ...(extras.onFile ? [{ label: 'Insert a picture or file…', run: extras.onFile }] : []),
       { label: 'Insert a divider', run: run((c) => c.setHorizontalRule()) },
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
-      { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
+      { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor.state.doc).length < 2 },
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
@@ -979,7 +969,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     },
     onUpdate: ({ editor: e, transaction }) => {
       if (transaction.getMeta('mobius-load') || !transaction.docChanged) return; // only the editor's own additions: not an edit
-      const md = tidyMarkdown(e.getMarkdown());
+      const md = markdownOf(e);
       known.current = md;
       docs.edit(md);
     },
@@ -1039,9 +1029,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (opened && askingMobius()) return;
     // A new document: its title is chosen, so what is typed first names it.
     const at = untitledHeading(editor);
-    if (at) editor.chain().focus().setTextSelection(at).run();
-    else if (kept) editor.chain().focus(undefined, { scrollIntoView: false }).run();
-    else if (opened) editor.chain().focus('start', { scrollIntoView: false }).run();
+    if (at) { editor.commands.setTextSelection(at); focusOpened(editor, true); }
+    else if (opened) focusOpened(editor); // its cursor was placed above: where it was left, or at the start
     else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
     // Changed while the keyboard was elsewhere (asked from the Ask box): the cursor still waits where it was, not at the end.
     else if (!opened) editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))))).setMeta('mobius-load', true).setMeta('addToHistory', false));
@@ -1056,9 +1045,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const view = useEditorState({
     editor,
     selector: ({ editor: e }) => {
-      if (!e) return { outline: [] as ReturnType<typeof headingsOf>, chosen: '' };
+      if (!e) return { outline: [] as PageHeading[], chosen: '' };
       const { from, to, empty } = e.state.selection;
-      return { outline: headingsOf(e), chosen: empty ? '' : e.state.doc.textBetween(from, to, ' ') };
+      return { outline: headingsOf(e.state.doc), chosen: empty ? '' : e.state.doc.textBetween(from, to, ' ') };
     },
   }) ?? { outline: [], chosen: '' };
   const outline = view.outline;
@@ -1092,7 +1081,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     editor.on('selectionUpdate', keep);
     return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
   }, [scroller, editor, path]);
-  const stats = useMemo(() => docStats(docs.text), [docs.text]);
+  // Counted when typing rests, not on every key: a long document's count takes longer than the key does.
+  const counted = useWhenPaused(docs.text, docs.page?.path);
+  const stats = useMemo(() => docStats(counted), [counted]);
   const chosenWords = view.chosen ? countWords(view.chosen) : 0;
 
   const [count, setCount] = useState<CountShown>(readCount);
