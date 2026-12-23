@@ -1110,7 +1110,7 @@ test('with no designs at all, the empty page starts one itself: New design is ri
 test('the top bar’s tabs: Draw groups the picked layers, Prototype plays the design, Hand off exports the picked frame', async () => {
   await start();
   const bar = barTools(shell());
-  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off']);
+  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off', 'Website']);
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);

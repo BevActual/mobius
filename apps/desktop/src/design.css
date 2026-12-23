@@ -224,7 +224,7 @@
 .design-site-device { flex: none; margin: 0; }
 .design-site-device figcaption { height: var(--sp-8); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
 .design-site-device figcaption span { margin-left: var(--sp-1); font-weight: var(--fw-regular, 400); color: var(--muted); font-variant-numeric: tabular-nums; }
-.design-site-screen { overflow: hidden; border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-over, none); }
+.design-site-screen { overflow: hidden; border-radius: var(--radius-panel); background: var(--paper, var(--bg)); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
 .design-site-device[data-phone] .design-site-screen { border-radius: calc(var(--radius-panel) * 2); }
 .design-site-screen iframe { display: block; border: 0; transform-origin: 0 0; }
 .design-site-handle { flex: none; align-self: center; width: var(--sp-2); height: calc(var(--sp-8) * 1.5); margin-right: var(--sp-2); border-radius: var(--radius-small); background: var(--line); cursor: ew-resize; touch-action: none; }
