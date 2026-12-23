@@ -253,7 +253,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   controls that stand over a picture, a film or a scene wear `.glass-over`.
 - **Rounder than what is docked.** Groups in the bar are capsules; menus and pop-ups have `--radius-float`, and their rows
   sit inside that corner evenly.
-- **It turns solid** for anyone who asks for less transparency or more contrast. A web page is drawn by the system over
+- **It turns solid** for anyone who asks for less transparency or more contrast, and where there is no graphics card. A web page is drawn by the system over
   the window, so nothing over it can be glass, and in the Browser the page starts under the bar.
 - **Color is for finding things**: the left panel's tint, icons, folders, faces, what is picked. Never behind text you
   read for long. Text on a tint keeps 4.5:1.

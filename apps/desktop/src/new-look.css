@@ -241,6 +241,7 @@
 @media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { height: var(--bar-h); background: var(--page); } }
 /* Solid again for anyone who asks for less see-through or more contrast, and where the web view cannot blur. */
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-blur: none; } }
+:root:is([data-transparency="reduced"], [data-drawing="software"]) .app.app[data-one] { --glass: var(--raised); --glass-blur: none; }
 @media (prefers-contrast: more) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --lit-edge: inset 0 0 0 1px var(--ink); } }
 @media (forced-colors: active) { :is(.one-group, .one-history, .one-tray:has(button), .one-modes, .one-mode-now, .glass-over) { border: 1px solid CanvasText; } }
 @supports not (backdrop-filter: blur(1px)) { .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); } }
