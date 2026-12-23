@@ -247,8 +247,10 @@ async function main() {
       const pick = pool.find((r) => r.ms === median(pool.map((x) => x.ms))) ?? pool[0];
       const ok = right.length * 2 >= runs.length && right.length > 0;
       const wrong = runs.filter((r) => !r.ok).map(({ why, ms, answer, said }) => ({ why, ms, answer, said }));
+      // Each run by itself too, so a difference between two builds can be told from the spread within one.
+      const each = runs.map((r) => ({ ok: r.ok, ms: r.ms, model_rounds: r.model_rounds, tokens_in: r.tokens_in, tokens_cached: r.tokens_cached, tokens_out: r.tokens_out }));
       const { said: _, ...picked } = pick;
-      const result = { task: task.id, kind: task.kind, target_ms: task.target_ms, ...picked, ok, right: right.length, runs: runs.length, ...(wrong.length ? { wrong } : {}) };
+      const result = { task: task.id, kind: task.kind, target_ms: task.target_ms, ...picked, ok, right: right.length, runs: runs.length, each, ...(wrong.length ? { wrong } : {}) };
       result.score = scoreOf(task, result);
       results.push(result);
       const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
