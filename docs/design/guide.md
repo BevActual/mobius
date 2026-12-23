@@ -133,6 +133,9 @@ People move between pieces of work, not between apps, so what is open is one lis
 - **A row with a dashed edge and a dot** holds a change of Mobius's that waits for you.
 - **A space** is a named set of things with its own tabs, chats and rules for Mobius. "Everything" shows all of it. A
   space never hides work: search looks everywhere and says which space a result is in.
+- **Home in a space is its front page**: its name and how far it is, *Carry on* (what it holds, as cards that show what is
+  inside), *Needs you* beside *Coming up*, then links, threads and memory. Only what is the space's own is there; how much
+  waits elsewhere is said beside Show everything.
 
 ## The suite
 
@@ -617,6 +620,7 @@ Newest first. The full older pages are in [the archive](../archive/).
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
+| 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |
 | 22 Dec 2026 | Apps are in three families: Every day, Work, Studio | Browse and find, Write and plan, Create | Named for when they are used, so each has one obvious place |

@@ -255,8 +255,10 @@ export function SpaceTools({ project, onSettings, onOpenFiles, onOpenMemory, onO
   return (
     <span className="proj-head-actions">
       {project.list && (
-        <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
-          Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
+        <button type="button" className="link-btn proj-head-list" aria-label={`Tasks: ${project.list}${progress && progress.total > 0 ? `, ${progress.done} of ${progress.total} done` : ''}`} title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
+          {progress && progress.total > 0
+            ? <><span className="space-bar" aria-hidden="true"><span style={{ width: `${progress.percent}%` }} /></span>{progress.done} of {progress.total} done</>
+            : project.list}
         </button>
       )}
       <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
@@ -400,32 +402,8 @@ function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectI
   );
 }
 
-/** What the project's threads made or changed, newest first, each opening in its app. */
-function ProjectMade({ items, onOpenMade, onOpenFiles, quiet }: { items: readonly { path: string; app: AppId }[] | null; onOpenMade: (path: string) => void; onOpenFiles: () => void; quiet?: boolean }) {
-  if (quiet && (items ?? []).length === 0) return null;
-  return (
-    <Group label="Made in this space" heading="Made in this space" link={{ label: "Open the space's folder", run: onOpenFiles }}>
-      {items === null && <Loading label="Loading what this space made" />}
-      {items !== null && items.length === 0 && <p className="proj-empty">Nothing yet. What Mobius makes or changes in this space's threads shows here.</p>}
-      {items !== null && items.length > 0 && (
-        <ul className="proj-rows" role="list" aria-label="Made in this space">
-          {items.map(({ path, app }) => (
-            <li key={path}>
-              <button type="button" className="proj-row" onClick={() => onOpenMade(path)}>
-                <AppTile app={app} />
-                <span className="proj-row-text"><span className="proj-row-title">{madeTitle(path)}</span><span className="proj-row-sub">{appName(app)}</span></span>
-                <Chevron />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Group>
-  );
-}
-
 /** The paths the project's threads made, asked again when a thread grows, since a finished turn may have made something. */
-function useMade(project: ProjectInfo, conversations: readonly ConversationInfo[]) {
+export function useMade(project: ProjectInfo, conversations: readonly ConversationInfo[]) {
   const [made, setMade] = useState<string[] | null>(null);
   const growth = conversations.filter((c) => project.threads.includes(c.id)).reduce((n, c) => n + c.messages, 0);
   // The page is keyed by the project, so a new project starts from nothing; a thread that grows asks again.
@@ -491,17 +469,13 @@ interface SpacePageProps {
   onOpenThread: (conversation: string) => void;
   onNewThread: (project: string) => void;
   onOpenMemory: (project: ProjectInfo) => void;
-  onOpenFiles: (project: ProjectInfo) => void;
-  onOpenMade: (path: string) => void;
 }
 
 /** One project's page. On Home it is the overview of the space the window is in (`SpaceOverview`). */
-function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onOpenLink }: SpacePageProps) {
+function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenLink }: SpacePageProps) {
   // The page is lean: what waits, the threads, and what has something in it. The rest is in Space settings and Tasks.
-  const made = useMade(p, conversations);
   const now = Date.now();
   const threads = projectThreads(p, conversations);
-  const waiting = threads.filter((t) => (t.info?.waiting ?? 0) > 0);
   const sides = p.sides ?? [];
   const [threadMenu, setThreadMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
   // Opening the project brings back the pieces kept with it (keyed by project, so once each time it is opened).
@@ -509,21 +483,6 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
   return (
     <section className="skills-page project-page" aria-label={p.name}>
       <SpaceToolbar project={p} onNewThread={() => onNewThread(p.id)} />
-      {waiting.length > 0 && (
-        <Group label="Waiting on you" heading="Waiting on you" tone="attention">
-          <ul className="proj-rows" role="list">
-            {waiting.map((t) => (
-              <li key={t.id}>
-                <button type="button" className="proj-row" onClick={() => onOpenThread(t.id)}>
-                  <span className="proj-dot" aria-hidden="true" />
-                  <span className="proj-row-text"><span className="proj-row-title">{t.info?.title || 'A thread'}</span><span className="proj-row-sub">{t.info?.waiting === 1 ? '1 question' : `${t.info?.waiting} questions`}</span></span>
-                  <Chevron />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Group>
-      )}
       {(p.links ?? []).length > 0 && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
       <Group label="Chat and threads" heading="Threads">
         {threads.length === 0 && (
@@ -557,15 +516,14 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
         ]} />,
         document.body,
       )}
-      <ProjectMade items={made} onOpenMade={onOpenMade} onOpenFiles={() => onOpenFiles(p)} quiet />
       <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} quiet />
     </section>
   );
 }
 
 /**
- * The space the window is in, on Home: what waits on you there, its threads, and its links, what Mobius made and what
- * it remembers once there is any. Its name, goal, rules and tracking are not repeated here (Space settings, Tasks).
+ * The space the window is in, on Home: its links, its threads and what it remembers, once there is
+ * any. What it holds, what waits and what is coming up are above it (Desk.tsx, SpaceCards.tsx).
  */
 export function SpaceOverview(props: SpacePageProps) {
   return <OpenProject key={props.project.id} {...props} />;

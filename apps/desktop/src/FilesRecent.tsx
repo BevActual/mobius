@@ -41,7 +41,7 @@ export function FilesRecent({ onOpen, version }: { onOpen: (path: string) => voi
 }
 
 /** What is inside, small: the picture, the first lines, or the file's icon. */
-function Look({ path }: { path: string }) {
+export function Look({ path }: { path: string }) {
   const [peek, setPeek] = useState<FilePeek | null>(null);
   useEffect(() => {
     let live = true;

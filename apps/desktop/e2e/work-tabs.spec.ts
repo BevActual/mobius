@@ -1051,6 +1051,8 @@ test('Home shows the space the window is in: what it holds opens from there, and
   await side.getByRole('button', { name: 'Space: Everything' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
   await expect(home.getByRole('button', { name: 'Offsite plan, Docs' })).toBeVisible();
+  // Its card shows what is inside.
+  await expect(home.getByRole('region', { name: 'Carry on' })).toContainText('Three days in Lisbon');
   await shot('space-home');
   await home.getByRole('button', { name: 'Offsite plan, Docs' }).click();
   await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');

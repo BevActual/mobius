@@ -186,7 +186,8 @@ import type { SearchHit } from './settings/manifest';
 import { useSystemSearch } from './launcher-system';
 import { TasksGoal, TasksGoalOffer } from './tasks-goal';
 import { NewSpace, SpaceSettings } from './space-settings';
-import { spaceOnHome } from './projects-view';
+import { comingUp, spaceOnHome } from './projects-view';
+import { SpaceCards } from './SpaceCards';
 import { launcherFind, targetApp, targetLabel, targetOfRef, type HubTarget, type LauncherSources } from './search-hub';
 import { useTasks } from './useTasks';
 import { useCalendar } from './useCalendar';
@@ -3597,14 +3598,15 @@ export function App() {
                 {...(!movedSeen && projects.list.length > 0 ? { moved: { spaces: projects.list.length, onShow: () => chooseSpace(projects.list[0]!.id), onDismiss: seeMoved } } : {})}
                 {...(spaceInfo ? { space: {
                   info: spaceOnHome(spaceInfo, conversation.list, new Date()),
-                  onOpenThing: (id: string) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); },
+                  cards: <SpaceCards key={spaceInfo.id} project={spaceInfo} conversations={conversation.list}
+                    onOpenThing={(id) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); }}
+                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }} />,
+                  coming: comingUp(spaceInfo, tasks.all[spaceInfo.list ?? ''] ?? [], ahead.filter((e) => !calendar.hidden.has(e.calendar)), new Date()),
                   more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
                     onForget={(id) => void conversation.remove(id)}
                     onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
                     onNewThread={threadIn}
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
-                    onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
-                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
                     onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
                   tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
                     onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
