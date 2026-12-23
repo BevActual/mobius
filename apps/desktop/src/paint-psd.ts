@@ -1,9 +1,9 @@
 /**
- * Canvas's PSD import and export (docs/design/paint.md, round 6 and after): a Photoshop file opened as a picture with
+ * Paint's PSD import and export (docs/design/paint.md, round 6 and after): a Photoshop file opened as a picture with
  * its layers, and a picture saved as one. Names, opacity, hidden layers, blend modes, masks, clipping, groups and the
- * drop shadow and outline styles go both ways. Canvas's groups are one level deep, so a group inside a group comes in
+ * drop shadow and outline styles go both ways. Paint's groups are one level deep, so a group inside a group comes in
  * as part of the outer one (its visibility and opacity carried down into its layers). Text, adjustment and
- * smart-object layers come in as the pixels Photoshop saved for them; Canvas's adjustment layers are left out of a PSD
+ * smart-object layers come in as the pixels Photoshop saved for them; Paint's adjustment layers are left out of a PSD
  * (their look is in its flattened picture). Reading and writing are done by ag-psd (MIT), loaded only when used.
  */
 
@@ -61,7 +61,7 @@ export function styleOf(fx: LayerEffectsInfo | undefined): LayerStyle | null {
   return out.shadow || out.stroke ? out : null;
 }
 
-/** Canvas's style as Photoshop effects: the shadow down and to the right (light from the top left), the outline outside. */
+/** Paint's style as Photoshop effects: the shadow down and to the right (light from the top left), the outline outside. */
 export function effectsOf(style: LayerStyle | null | undefined): LayerEffectsInfo | undefined {
   if (!style || (!style.shadow && !style.stroke)) return undefined;
   const fx: LayerEffectsInfo = { scale: 1 };

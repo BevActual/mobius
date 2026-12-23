@@ -159,7 +159,8 @@ pub fn read_words(words: &[Word], pages: u32, by: &'static str) -> Read {
     Read { pages, lines, tables, fields, by }
 }
 
-const PICTURES: [&str; 8] = ["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp"];
+/// HEIC, as iPhones save photos, is read where Windows has its HEIF extension.
+const PICTURES: [&str; 10] = ["png", "jpg", "jpeg", "bmp", "gif", "tif", "tiff", "webp", "heic", "heif"];
 const MOST_BYTES: u64 = 64 * 1024 * 1024;
 const MOST_TEXT: usize = 60_000;
 

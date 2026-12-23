@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 const Svg = ({ d }: { d: string }) => <svg viewBox="0 0 16 16" aria-hidden="true"><path d={d} /></svg>;
 
 /**
- * The tool row's icons, for familiar actions (the panel look, docs/design/panel-look.md: icons for actions everyone
+ * The tool row's icons, for familiar actions (the panel look, docs/design/guide.md: icons for actions everyone
  * knows, words for modes and values). One set, so Reply or Export look the same in every app. Pass one as the `icon`
  * of an `IconButton`, with a label and keys so the tooltip names it ("Automation (A)").
  */

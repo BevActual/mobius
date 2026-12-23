@@ -46,11 +46,11 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": "files.write", "description": "Create a text file in the workspace, or replace one completely. A checkpoint is taken first so the person can undo it. Prefer files.edit for small changes to an existing file.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
-            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence. Defaults to false." } }, "required": ["path", "old", "new"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence that stands on its own: \"3 March\" leaves \"13 March\" as it is, and `left` in the answer lists those lines. Defaults to false." } }, "required": ["path", "old", "new"] } }),
         json!({ "name": "files.rename", "description": "Rename many files of one folder by a pattern, such as photos to Lisbon 01, Lisbon 02. The files are found and numbered here, in name order (IMG_9 before IMG_10), so there is no need to list them first or write out each name. Endings are kept; nothing is ever replaced. A checkpoint is taken first, so the person can undo it all. Answers every old and new name.", "capability": "files.write", "resource_arg": "folder",
             "input_schema": { "type": "object", "properties": { "folder": path("The folder the files are in, relative to the workspace, such as Lisbon trip."), "name": { "type": "string", "description": "The new name, such as \"Lisbon {n}\": {n} is the number (01, 02), {name} the old name without its ending." }, "match": { "type": "string", "description": "Which files, with * and ?, such as IMG_*.jpg. Leave out for every file in the folder." }, "start": { "type": "integer", "minimum": 0, "description": "The first number. Defaults to 1." } }, "required": ["folder", "name"] } }),
         json!({ "name": "files.move", "description": "Move or rename files and folders inside one folder of the workspace, all in one go (to tidy it: into folders by kind or date, or to names of their own; to give many files numbered names, files.rename does it in one short call). Paths are relative to that folder; folders are made as needed; nothing is ever replaced. A checkpoint is taken first, so the person sees every move and can undo them all. Answers what moved and `files`, how many files that is (counting those inside moved folders).", "capability": "files.write", "resource_arg": "folder",
-            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. Leave out with plan.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
+            "input_schema": { "type": "object", "properties": { "folder": path("The folder whose contents are moved, relative to the workspace, such as Downloads. Moves stay inside it."), "plan": { "type": "string", "enum": ["kind"], "description": "Instead of moves: \"kind\" tidies the folder by kind. The moves are worked out here (each loose file into a folder for its kind, such as Images or Invoices and quotes; nothing renamed; folders left as they are), with no listing first, and `lines` comes back to say what was done." }, "moves": { "type": "array", "maxItems": MAX_MOVES, "description": "Each move: from (where it is now) and to (where it goes, with its name), both relative to folder, such as {\"from\":\"IMG_2041.jpg\",\"to\":\"Photos/2026-11/IMG_2041.jpg\"}. To move only the files whose names hold a word, from can be a pattern and to the folder they go into, with no listing first: {\"from\":\"*receipt*\",\"to\":\"Receipts\"} (capitals don't matter); `stayed` in the answer names the files left where they were. Leave out with plan.", "items": { "type": "object", "properties": { "from": { "type": "string" }, "to": { "type": "string" } }, "required": ["from", "to"] } } }, "required": ["folder"] } }),
     ]
 }
 
@@ -828,12 +828,29 @@ impl Workspace {
         if *dir { json!({ "path": path, "name": name, "type": "folder", "modified": modified }) } else { json!({ "path": path, "name": name, "type": "file", "bytes": bytes, "modified": modified }) }
     }
 
+    /// The same, a document or a note with its title, which is what its app calls it: many are saved as Untitled.md.
+    fn titled_json(&self, found: &(String, bool, u64, u64)) -> Value {
+        use std::io::Read;
+        let mut item = Self::walked_json(found);
+        let path = &found.0;
+        if (path.starts_with("docs/") || path.starts_with("notes/")) && path.ends_with(".md") && let Ok(file) = self.inside(path) {
+            let mut start = Vec::new();
+            if fs::File::open(file).and_then(|f| f.take(4096).read_to_end(&mut start)).is_ok() {
+                let title = crate::notes::title_of(&String::from_utf8_lossy(&start), "");
+                if !title.is_empty() {
+                    item["title"] = json!(title);
+                }
+            }
+        }
+        item
+    }
+
     /// Files changed most lately anywhere in the workspace, newest first, as Finder's Recents and Explorer's Recent.
     pub fn recent(&self, most: usize) -> Res<Value> {
         let (mut all, _) = self.walk(MAX_WALK)?;
         all.retain(|e| !e.1);
         all.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0)));
-        Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(Self::walked_json).collect::<Vec<_>>() }))
+        Ok(json!({ "entries": all.iter().take(most.min(MAX_LIST)).map(|e| self.titled_json(e)).collect::<Vec<_>>() }))
     }
 
     /// Files and folders anywhere in the workspace whose name holds every word of `query` (any case), folders first.
@@ -1011,12 +1028,23 @@ impl Workspace {
         if self.inside(relative)?.exists() {
             return Ok(relative.to_owned());
         }
-        let (app, page) = relative.split_once('/').unwrap_or_default();
-        let placed = format!("{app}/{folder}/{page}");
-        if self.inside(&placed)?.exists() {
-            return Err(format!("there is already a page of that name at {placed}: read it first and write to that path to change it, or give the new one another name"));
+        // Asked to add to a note, a model may write a new one of that name beside it.
+        if let Some(there) = self.page_named(relative) {
+            return Err(format!("there is already a page of that name at {there}: to add to it or change it, use files.edit on that path; for another page, give it another name"));
         }
-        Ok(placed)
+        let (app, page) = relative.split_once('/').unwrap_or_default();
+        Ok(format!("{app}/{folder}/{page}"))
+    }
+
+    /// Where an app has a page of this file name already, in any of its folders.
+    fn page_named(&self, relative: &str) -> Option<String> {
+        let (app, page) = relative.split_once('/')?;
+        let mut folders: Vec<String> = fs::read_dir(self.inside(app).ok()?).ok()?.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect();
+        folders.sort();
+        folders.iter().find_map(|folder| {
+            let names = fs::read_dir(self.inside(&format!("{app}/{folder}")).ok()?).ok()?;
+            names.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).find(|n| n.to_lowercase() == page.to_lowercase()).map(|n| format!("{app}/{folder}/{n}"))
+        })
     }
 
     fn save(&self, relative: &str, content: &str, reason: &str) -> Res<Value> {
@@ -1169,26 +1197,28 @@ impl Workspace {
                 // differently (a paragraph wrapped in the file and copied as one line, or the other way round).
                 let loose = if exact == 0 { loose_find(&text, old) } else { Vec::new() };
                 let count = if exact > 0 { exact } else { loose.len() };
+                // "3 March" inside "13 March" is another date, not one more of the same.
+                let (whole, inside) = if exact > 0 { whole_matches(&text, old) } else { (Vec::new(), Vec::new()) };
+                if exact > 0 && whole.is_empty() && inside.iter().any(|(start, end)| cuts_number(&text, *start, *end)) {
+                    return Err(format!("that is only there inside a longer number: {}; give the whole number as old", lines_at(&text, &inside).join(" | ")));
+                }
+                let spared = all && !whole.is_empty() && !inside.is_empty();
                 match (count, all) {
                     (0, _) => return Err("the old text was not found; read the file again and copy it exactly".into()),
                     (n, false) if n > 1 => return Err(format!("the old text appears {n} times; include more around it so it is unique, or set replaceAll")),
                     _ => {}
                 }
                 let changed = if exact > 0 {
-                    if all { text.replace(old, new) } else { text.replacen(old, new, 1) }
+                    if spared { replace_at(&text, &whole, new) } else if all { text.replace(old, new) } else { text.replacen(old, new, 1) }
                 } else {
-                    let mut out = String::with_capacity(text.len());
-                    let mut at = 0;
-                    for (start, end) in loose.iter().take(if all { usize::MAX } else { 1 }) {
-                        out.push_str(&text[at..*start]);
-                        out.push_str(new);
-                        at = *end;
-                    }
-                    out.push_str(&text[at..]);
-                    out
+                    replace_at(&text, if all { &loose } else { &loose[..1] }, new)
                 };
                 let mut result = self.save(relative, &changed, &format!("before the assistant edited {relative}"))?;
-                result["replaced"] = json!(count);
+                result["replaced"] = json!(if spared { whole.len() } else { count });
+                if spared {
+                    result["left"] = json!(lines_at(&text, &inside));
+                    result["why_left"] = json!("these lines hold a different, longer number or word, not the old text; they are right as they are, so leave them");
+                }
                 Ok(result.to_string())
             }
             // The same steps as files.move, with the moves worked out from the pattern.
@@ -1211,6 +1241,8 @@ impl Workspace {
                     (None, Some(renames)) => renames,
                     (None, None) => args.get("moves").and_then(Value::as_array).filter(|m| !m.is_empty()).ok_or("moves must list at least one move, or plan must be \"kind\", or use files.rename")?,
                 };
+                let by_name = self.moves_by_name(folder, moves)?;
+                let moves = by_name.as_ref().unwrap_or(moves);
                 if moves.len() > MAX_MOVES {
                     return Err(format!("at most {MAX_MOVES} moves at once"));
                 }
@@ -1269,10 +1301,61 @@ impl Workspace {
                 if let Some(kinds) = &kinds {
                     result["lines"] = json!(kinds.lines(folder, files));
                 }
+                if by_name.is_some() {
+                    result["stayed"] = json!(self.loose_files(folder)?.into_iter().take(40).collect::<Vec<_>>());
+                }
                 Ok(result.to_string())
             }
             _ => Err("unknown tool".into()),
         }
+    }
+
+    /// The names of the files right inside `folder`, in the order a person reads them; hidden ones are left out.
+    fn loose_files(&self, folder: &str) -> Res<Vec<String>> {
+        let mut names: Vec<String> = fs::read_dir(self.inside(folder)?)
+            .map_err(|_| self.no_folder(folder))?
+            .filter_map(Result::ok)
+            .filter(|e| e.metadata().is_ok_and(|m| m.is_file()))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.'))
+            .collect();
+        names.sort_by(|a, b| natural_order(a, b));
+        Ok(names)
+    }
+
+    /// The moves with each pattern ("*receipt*" into Receipts) written out as the files it names; None when there is no
+    /// pattern among them.
+    fn moves_by_name(&self, folder: &str, moves: &[Value]) -> Res<Option<Vec<Value>>> {
+        let pattern = |m: &Value| m.get("from").and_then(Value::as_str).filter(|f| f.contains(['*', '?'])).map(str::to_owned);
+        if !moves.iter().any(|m| pattern(m).is_some()) {
+            return Ok(None);
+        }
+        let names = self.loose_files(folder)?;
+        let mut out: Vec<Value> = Vec::new();
+        for m in moves {
+            let Some(from) = pattern(m).filter(|f| !names.contains(f)) else {
+                out.push(m.clone());
+                continue;
+            };
+            if from.contains('/') {
+                return Err(format!("{from}: a pattern names files right inside folder; give the folder they are in as folder"));
+            }
+            // Into the folder named; a model may end it with the pattern again, or with *.
+            let to = m.get("to").and_then(Value::as_str).unwrap_or("").trim_matches('/');
+            let to = match to.rsplit_once('/') {
+                Some((dir, last)) if last.contains(['*', '?']) => dir,
+                _ => to,
+            };
+            if to.is_empty() || to.contains(['*', '?']) {
+                return Err(format!("{from}: to is the folder the files go into, such as Receipts"));
+            }
+            let found: Vec<&String> = names.iter().filter(|n| glob_matches(&from, n)).collect();
+            if found.is_empty() {
+                return Err(format!("no file there matches {from}; the files are: {}", names.iter().take(40).cloned().collect::<Vec<_>>().join(", ")));
+            }
+            out.extend(found.into_iter().map(|n| json!({ "from": n, "to": format!("{to}/{n}") })));
+        }
+        Ok(Some(out))
     }
 
     /// The moves of a numbered rename (`files.rename`; older conversations have it as `rename` in files.move): the folder's loose files that match, in natural name
@@ -1284,21 +1367,13 @@ impl Workspace {
         }
         let pattern = rename.get("match").and_then(Value::as_str).map(str::trim).filter(|m| !m.is_empty()).unwrap_or("*");
         let start = rename.get("start").and_then(Value::as_u64).unwrap_or(1);
-        let dir = self.inside(folder)?;
-        let mut names: Vec<String> = fs::read_dir(&dir)
-            .map_err(|_| self.no_folder(folder))?
-            .filter_map(Result::ok)
-            .filter(|e| e.metadata().is_ok_and(|m| m.is_file()))
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !n.starts_with('.') && glob_matches(pattern, n))
-            .collect();
+        let names: Vec<String> = self.loose_files(folder)?.into_iter().filter(|n| glob_matches(pattern, n)).collect();
         if names.is_empty() {
             return Err(format!("no files in that folder match {pattern}"));
         }
         if names.len() > MAX_MOVES {
             return Err(format!("{} files match: at most {MAX_MOVES} at once", names.len()));
         }
-        names.sort_by(|a, b| natural_order(a, b));
         let last = start + names.len() as u64 - 1;
         let width = last.to_string().len().max(2);
         let mut moves = Vec::with_capacity(names.len());
@@ -1503,6 +1578,54 @@ fn safe_name(relative: &str) -> String {
         .join("/")
 }
 
+/// Where `old` is in `text`, as `str::replace` finds it: on its own, and inside a longer number or word ("3 March" in
+/// "13 March"). Only scripts that put spaces between words have words to be inside of.
+fn whole_matches(text: &str, old: &str) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+    let letter = |c: char| c == '_' || (c.is_alphabetic() && c < '\u{590}');
+    let joined = |a: Option<char>, b: Option<char>| matches!((a, b), (Some(a), Some(b)) if (a.is_ascii_digit() && b.is_ascii_digit()) || (letter(a) && letter(b)));
+    text.match_indices(old).map(|(start, found)| (start, start + found.len())).partition(|(start, end)| {
+        !joined(text[..*start].chars().next_back(), old.chars().next()) && !joined(old.chars().next_back(), text[*end..].chars().next())
+    })
+}
+
+/// Whether changing `text[start..end]` would change part of a number, leaving its other digits.
+fn cuts_number(text: &str, start: usize, end: usize) -> bool {
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    (digit(text[..start].chars().next_back()) && digit(text[start..].chars().next())) || (digit(text[..end].chars().next_back()) && digit(text[end..].chars().next()))
+}
+
+/// The lines these places are on, cut short, at most five.
+fn lines_at(text: &str, places: &[(usize, usize)]) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for (start, _) in places {
+        let from = text[..*start].rfind('\n').map_or(0, |i| i + 1);
+        // A long line is shown from a little before the place, so the place itself is in view.
+        let line: String = text[from..].lines().next().unwrap_or("").to_owned();
+        let before = text[from..*start].chars().count().saturating_sub(60);
+        let shown: String = line.chars().skip(before).take(140).collect();
+        if !lines.contains(&shown) {
+            lines.push(shown);
+        }
+        if lines.len() == 5 {
+            break;
+        }
+    }
+    lines
+}
+
+/// `text` with each of these places (in order, none over another) replaced by `new`.
+fn replace_at(text: &str, places: &[(usize, usize)], new: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (start, end) in places {
+        out.push_str(&text[at..*start]);
+        out.push_str(new);
+        at = *end;
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
 fn loose_find(text: &str, old: &str) -> Vec<(usize, usize)> {
     let words: Vec<&str> = old.split_whitespace().collect();
     let Some(first) = words.first() else { return Vec::new() };
@@ -1636,6 +1759,12 @@ mod tests {
         assert_eq!(found["entries"].as_array().unwrap().len(), 1);
         let folders = ws.find_named("trip", 10).unwrap();
         assert_eq!(folders["entries"][0]["type"], "folder");
+        // A document in Recents comes with its title: its app names the file once, before there is one.
+        fs::create_dir_all(work.join("docs/Documents")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(work.join("docs/Documents/Untitled.md"), "# Q4 board update\n\nRevenue is up.").unwrap();
+        let first = ws.recent(10).unwrap()["entries"][0].clone();
+        assert_eq!((first["name"].as_str(), first["title"].as_str()), (Some("Untitled.md"), Some("Q4 board update")));
         assert_eq!(ws.find_named("  ", 10).unwrap()["entries"].as_array().unwrap().len(), 0);
     }
 
@@ -1926,6 +2055,54 @@ mod tests {
         assert_eq!(call(&ws, "files.read", json!({ "path": "a.txt" })).unwrap()["content"], "1 two two");
         assert_eq!(call(&ws, "files.edit", json!({ "path": "a.txt", "old": "two", "new": "2", "replaceAll": true })).unwrap()["replaced"], 2);
         assert_eq!(call(&ws, "files.read", json!({ "path": "a.txt" })).unwrap()["content"], "1 2 2");
+    }
+
+    #[test]
+    fn replacing_everywhere_leaves_longer_numbers_and_words_alone() {
+        let (_d, ws) = setup();
+        let edit = |old: &str, new: &str, all: bool| call(&ws, "files.edit", json!({ "path": "a.md", "old": old, "new": new, "replaceAll": all }));
+        call(&ws, "files.write", json!({ "path": "a.md", "content": "Out on 3 March.\nPreviews close on 13 March.\n\"For 3 March,\" said Ana.\n" })).unwrap();
+        let done = edit("3 March", "10 March", true).unwrap();
+        assert_eq!((done["replaced"].clone(), done["left"].clone()), (json!(2), json!(["Previews close on 13 March."])));
+        let text = "Out on 10 March.\nPreviews close on 13 March.\n\"For 10 March,\" said Ana.\n";
+        assert_eq!(call(&ws, "files.read", json!({ "path": "a.md" })).unwrap()["content"], text);
+        // Only inside a longer number: refused, whether once or everywhere.
+        assert!(edit("3 March", "9 March", false).unwrap_err().contains("13 March"));
+        assert!(edit("3 March", "9 March", true).is_err());
+        // The whole number is fine, and so is part of a word when that is all there is.
+        edit("13 March", "14 March", false).unwrap();
+        edit("eviews", "eview", false).unwrap();
+
+        call(&ws, "files.write", json!({ "path": "a.md", "content": "The cat is in category two. Cats: cat, cat.\n" })).unwrap();
+        let done = edit("cat", "dog", true).unwrap();
+        assert_eq!((done["replaced"].clone(), done["left"].as_array().unwrap().len()), (json!(3), 1));
+        assert_eq!(call(&ws, "files.read", json!({ "path": "a.md" })).unwrap()["content"], "The dog is in category two. Cats: dog, dog.\n");
+        // A script that writes words together has no longer word to be inside of.
+        call(&ws, "files.write", json!({ "path": "a.md", "content": "東京都と東京。\n" })).unwrap();
+        assert_eq!(edit("東京", "大阪", true).unwrap()["replaced"], 2);
+    }
+
+    #[test]
+    fn a_new_page_is_not_made_beside_one_of_its_name() {
+        let (_d, ws) = setup();
+        call(&ws, "files.write", json!({ "path": "notes/Home/Groceries.md", "content": "# Groceries\n- Eggs\n" })).unwrap();
+        let why = call(&ws, "files.write", json!({ "path": "notes/groceries.md", "content": "- Oat milk\n" })).unwrap_err();
+        assert!(why.contains("notes/Home/Groceries.md"), "{why}");
+        // Named with its folder, it is meant.
+        call(&ws, "files.write", json!({ "path": "notes/Work/Groceries.md", "content": "x" })).unwrap();
+    }
+
+    #[test]
+    fn files_move_by_a_word_in_their_names() {
+        let (_d, ws) = setup();
+        for f in ["Receipt Acme.pdf", "hotel receipt.pdf", "Boarding pass.pdf"] {
+            call(&ws, "files.write", json!({ "path": format!("Downloads/{f}"), "content": "x" })).unwrap();
+        }
+        let done = call(&ws, "files.move", json!({ "folder": "Downloads", "moves": [{ "from": "*receipt*", "to": "Receipts" }] })).unwrap();
+        assert_eq!((done["files"].clone(), done["stayed"].clone()), (json!(2), json!(["Boarding pass.pdf"])));
+        assert!(ws.root().join("Downloads/Receipts/hotel receipt.pdf").is_file());
+        let none = call(&ws, "files.move", json!({ "folder": "Downloads", "moves": [{ "from": "*invoice*", "to": "Invoices" }] })).unwrap_err();
+        assert!(none.contains("Boarding pass.pdf"), "{none}");
     }
 
     #[test]

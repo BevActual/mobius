@@ -94,8 +94,15 @@
 .ask-box-offers button, .ask-box-panel { height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); text-align: left; cursor: default; }
 .ask-box-offers button:hover, .ask-box-panel:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .ask-box-panel { width: 100%; margin-top: 6px; color: var(--muted); font-size: var(--fs-sm); }
+.ask-box-without { padding: 6px 12px 10px; outline: none; }
+.ask-box-without + .ask-box-foot { padding: 0 12px 8px; }
+.ask-box-without p { margin: 4px 0 0; }
 .ask-box-note { margin: 10px 12px 4px; color: var(--muted); font-size: var(--fs-sm); }
-.ask-box-turn { display: grid; gap: 12px; padding: 8px 8px 4px; }
+.ask-box-turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 8px 8px 4px; }
+/* The follow-up's field is as wide as the box's own field. */
+.ask-box-turn .ask-box-field { margin: 0 -8px; }
+.ask-box .messages-mobius-review { margin: 0; }
+.ask-box .messages-mobius-review-what { flex-basis: 100%; }
 .ask-box-asked { margin: 0; font-weight: var(--fw-semibold); }
 .ask-box-steps { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .ask-box-steps li { display: flex; align-items: center; gap: 10px; color: var(--muted); }

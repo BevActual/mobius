@@ -1114,6 +1114,11 @@ pub fn run() {
                         launcher::toggle(probe_window.app_handle());
                         serde_json::Value::Null
                     }
+                    // What happens to its window once it has gone unused for a while.
+                    "launcherUnused" => {
+                        launcher::unload(probe_window.app_handle());
+                        serde_json::Value::Null
+                    }
                     // Mobius's windows by name: which are on the screen, and which is in front.
                     "windows" => probe_window.app_handle().windows().iter().map(|(label, w)| (label.clone(), serde_json::json!({ "visible": w.is_visible().unwrap_or(false), "front": front::is(w) }))).collect::<serde_json::Map<_, _>>().into(),
                     "setSize" => {

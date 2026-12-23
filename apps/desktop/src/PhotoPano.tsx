@@ -82,7 +82,7 @@ const toUrl = (r: Result, crop: boolean): string => {
 };
 
 /**
- * Merge to Panorama (Lightroom's Photo Merge > Panorama): overlapping shots of a wide view, those taken in one sweep
+ * Merge to panorama (Lightroom's Photo Merge > Panorama): overlapping shots of a wide view, those taken in one sweep
  * around a photo picked to start with, joined left to right into one picture. Cylindrical suits a wide turn;
  * Perspective keeps every straight line straight. Auto crop trims the uneven edges. Merge saves it beside them.
  */
@@ -163,7 +163,7 @@ export function PanoSheet({ photos, list, at, onClose }: { photos: PhotosState; 
   };
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o && !working) onClose(); }} title="Merge to Panorama" wide className="photo-hdr-sheet photo-pano-sheet"
+    <Dialog open onOpenChange={(o) => { if (!o && !working) onClose(); }} title="Merge to panorama" wide className="photo-hdr-sheet photo-pano-sheet"
       description="Overlapping shots of a wide view, taken turning in one place, joined left to right into one picture."
       actions={<>
         <span className="photo-print-count" aria-live="polite">{working ?? (enough ? `${inOrder.length} shots` : `Choose at least ${MIN_PANO} shots`)}</span>

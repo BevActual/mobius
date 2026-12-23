@@ -47,7 +47,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 function file() { return path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas.json'); }
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { items: Item[] };
-const board = (): Locator => shell().getByRole('application', { name: 'Board' });
+const board = (): Locator => shell().getByRole('application', { name: 'Whiteboard' });
 const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
 /** The capsule beside what is chosen. */
 const chosen = (): Locator => board().getByRole('toolbar', { name: 'Chosen' });
@@ -67,7 +67,7 @@ async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Board');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Whiteboard');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
   if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
@@ -206,6 +206,13 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
   await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(change).toContainText('Mobius took away one item');
   await expect(board().getByLabel('Text: Must haves')).toBeHidden();
+  // Changed again since: putting it back would lose that too, so it says why and the change stays to decide on.
+  const asLeft = fs.readFileSync(file(), 'utf8');
+  fs.writeFileSync(file(), JSON.stringify({ ...JSON.parse(asLeft), later: true }));
+  await change.getByRole('button', { name: 'Discard' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Not discarded. This changed again after that turn' })).toBeVisible();
+  await expect(change).toBeVisible();
+  fs.writeFileSync(file(), asLeft);
   await change.getByRole('button', { name: 'Discard' }).click();
   await expect.poll(() => saved().items.map((x) => x.id)).toEqual(['t1', 's1', 's2', 'b1', 'a1']);
   await expect(board().getByLabel('Text: Must haves')).toBeVisible();
@@ -240,9 +247,9 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   await expect.poll(() => saved().items.find((x) => x.id === 's1')!.x).not.toBe(0);
   expect(saved().items.find((x) => x.id === 'b1')!.x).toBe(110);
 
-  // Right-click: Bring to Front, then Lock; a locked sticky cannot be deleted.
+  // Right-click: Bring to front, then Lock; a locked sticky cannot be deleted.
   await item(/^Sticky: Walkable/).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Bring to Front' }).click();
+  await shell().getByRole('menuitem', { name: 'Bring to front' }).click();
   await expect.poll(() => saved().items.filter((x) => x.type !== 'arrow').pop()!.id).toBe('s1');
   await item(/^Sticky: Walkable/).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Lock' }).click();

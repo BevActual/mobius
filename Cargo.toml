@@ -43,6 +43,13 @@ opt-level = 3
 # CAD's stress check adds up millions of numbers: unoptimised it takes minutes.
 [profile.dev.package.mobius-stress]
 opt-level = 3
+# Finding a photo's subject takes thirteen seconds unoptimised, and one here.
+[profile.dev.package.tract-core]
+opt-level = 3
+[profile.dev.package.tract-linalg]
+opt-level = 3
+[profile.dev.package.tract-data]
+opt-level = 3
 [profile.dev.package.realfft]
 opt-level = 3
 [profile.dev.package.rustfft]

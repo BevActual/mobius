@@ -207,7 +207,7 @@ export function useOpenApp(w: WithPanes) {
     if (isAvailable(id)) { setApp(id); setSettingsOpen(false); }
     else if (findApp(id)?.available) { setExtPlace('apps'); openStoreItem(id); setApp('skills'); setSettingsOpen(false); }
   }, []);
-  // An event's team call: Join Call opens Messages in its conversation and joins.
+  // An event's team call: Join call opens Messages in its conversation and joins.
   const joinTeamCall = useCallback((m: CalendarMeeting, name: string) => {
     openApp('messages');
     chat.choose({ account: m.account, channel: m.room });

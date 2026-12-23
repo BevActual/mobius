@@ -128,9 +128,9 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
       <div className="taken-care-foot">
         {working && <MobiusMark size={14} turning />}
         {problem ? <span role="alert">{problem}</span> : <span role="status">{said}</span>}
-        {(working || failed || made.length === 0) && <Button onClick={() => onOpen({ app: 'agent', conversation: job })}>Open Chat</Button>}
-        {!working && made.length > 0 && <Button disabled={undoing} onClick={() => void undo()}>{made.length > 1 ? 'Undo All' : 'Undo'}</Button>}
-        {!working && failed && <Button onClick={() => assignToMobius(takeCareAssignment(content))}>Try Again</Button>}
+        {(working || failed || made.length === 0) && <Button onClick={() => onOpen({ app: 'agent', conversation: job })}>Open chat</Button>}
+        {!working && made.length > 0 && <Button disabled={undoing} onClick={() => void undo()}>{made.length > 1 ? 'Undo all' : 'Undo'}</Button>}
+        {!working && failed && <Button onClick={() => assignToMobius(takeCareAssignment(content))}>Try again</Button>}
       </div>
     </section>
   );

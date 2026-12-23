@@ -10,7 +10,7 @@ import { filesTitle } from '../Files';
 import { kindInfo } from '../knowledge-page';
 import { albumTitle } from '../usePhotos';
 import { photoName } from '../photo-view';
-import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from '../work-tabs';
+import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, withoutLookedAt, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped, sentAway as workSentAway, backHome as workBackHome, awayShows as workAwayShows, awayTab as workAwayTab } from '../work-tabs';
 import { ALONE_APPS } from '../work-window';
 import { loadBar } from '../ui/toolbarTabs';
 import { channelLabel } from '../messages-view';
@@ -84,7 +84,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     if (settingsOpen || (app === 'browser' && !browserIsOpened)) return;
     const before = lastShown.current;
     lastShown.current = { app, ref: workRef };
-    setWork((w) => workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before));
+    setWork((w) => withoutLookedAt(workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before)));
     // Chosen in its app's own list while it is in a window of its own: that window comes forward, and it is put away here.
     if (workRef && (app === 'docs' || app === 'notes') && windowForwardNow.current(app, workRef)) {
       const path = (app === 'docs' ? docs : notes).page?.path;
@@ -123,7 +123,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   // Written in, the document the app opened on its own is the person's: its tab stays when another is chosen.
   const writing = (inDocs && docs.status === 'unsaved') || (inNotes && notes.status === 'unsaved') || (inCode && code.dirty) || (inSlides && slides.status === 'unsaved') || (inDesign && designs.status === 'unsaved') || (inCanvas && boards.status === 'unsaved') || (inPublish && publish.status === 'unsaved');
   useEffect(() => { if (writing && work.active && work.tabs.some((t) => t.id === work.active && t.passing)) setWork((w) => (w.active ? workSettled(w, w.active) : w)); }, [writing, work]);
-  // The tabs closed last, newest at the end, for Reopen Closed Tab.
+  // The tabs closed last, newest at the end, for Reopen closed tab.
   const [closedWork, setClosedWork] = useState<WorkItem[]>([]);
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
     // A page: the Browser shows it (opening its address again would make a second page).
@@ -202,7 +202,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
   const closeWork = (id: string) => {
     const gone = work.tabs.find((t) => t.id === id);
     if (gone?.away) void window.mobius.windows?.close?.(gone.away).catch(() => undefined);
-    // A page's tab closes the page, which the Browser keeps for its own Reopen Closed Tab.
+    // A page's tab closes the page, which the Browser keeps for its own Reopen closed tab.
     const page = gone ? workPageOf(gone) : null;
     if (page !== null) window.mobius.browser.close(page);
     else if (gone) setClosedWork((c) => [...c.slice(-9), gone]);

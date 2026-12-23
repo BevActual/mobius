@@ -658,13 +658,13 @@ pub struct Bridge {
     slides: mobius_workspace::notes::Notes,
     designs: mobius_workspace::notes::Notes,
     boards: mobius_workspace::notes::Notes,
-    /// Publish's publications: JSON files of pages and frames in `publish/<folder>/<name>.json`, pictures beside them.
+    /// Page layout's publications: JSON files of pages and frames in `publish/<folder>/<name>.json`, pictures beside them.
     publish: mobius_workspace::notes::Notes,
     /// Motion's compositions: JSON files of layers and keyframes in `motion/<folder>/<name>.json`, pictures beside them.
     motion: mobius_workspace::notes::Notes,
     /// Model's parts: JSON files of shapes in `cad/<folder>/<name>.json` (cad.rs builds them with Manifold), exports beside them.
     cad: mobius_workspace::notes::Notes,
-    /// Scene's 3D scenes: JSON files of objects, lights and cameras in `scene/<folder>/<name>.json`, pictures beside them.
+    /// 3D's 3D scenes: JSON files of objects, lights and cameras in `scene/<folder>/<name>.json`, pictures beside them.
     scene: mobius_workspace::notes::Notes,
     /// Rooms' homes: JSON files of walls, doors, windows and room names in `rooms/<folder>/<home>.json`, exports beside them.
     rooms: mobius_workspace::notes::Notes,
@@ -1852,8 +1852,19 @@ impl Bridge {
                 Err(message) => json!({ "ok": false, "message": message }),
             }),
             ("video", _) => Ok(self.video_call(method, args)),
+            // A sign-in code that came by email, for the page that asks for it (code_fill.rs).
+            ("mail", "codeFor") => Ok(self.code_for_page(arg(0).as_str().unwrap_or(""))),
+            ("mail", "fillCode") => Ok(match self.fill_code(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
+            // A call to someone, started in the computer's own app for calls.
+            ("contacts", "call") => Ok(match crate::open_elsewhere::call(arg(0).as_str().unwrap_or("")) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("contacts", _) => Ok(self.contacts_call(method, args)),
             ("calendar", _) => Ok(self.calendar_call(method, args)),
             ("messages", _) => Ok(self.messages_call(method, args)),

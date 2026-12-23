@@ -19,7 +19,7 @@ export interface FilesBarParts {
   chosen?: { count: number; entries: readonly MenuEntry[] } | null;
   /** The folders on the way here, each a button. */
   trail?: ReactNode;
-  /** Tools of the place itself: the Trash's Put Back and Empty, a synced folder's. */
+  /** Tools of the place itself: the Trash's Put back and Empty, a synced folder's. */
   own?: readonly BarTool[];
 }
 const LOOKS = [['list', 'List', 'M4 6h12M4 10h12M4 14h12'], ['grid', 'Grid', 'M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z'], ['columns', 'Columns', 'M3.5 4.5h13v11h-13zM8 4.5v11M12.5 4.5v11']] as const;

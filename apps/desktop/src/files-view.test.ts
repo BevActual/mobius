@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@mobius/shared';
-import { fileKind, folderNamed, sortEntries, typedFolderParts } from './files-view';
+import { fileKind, folderNamed, shownName, sortEntries, typedFolderParts, unusedFolder } from './files-view';
 
 const entries: FileEntry[] = [
   { name: 'b.md', type: 'file', bytes: 50, modified: 300 },
@@ -80,5 +80,26 @@ describe('Go to folder', () => {
     expect(folderNamed(['notes', 'Receipts'], 'Notes', shown)).toBe('notes');
     expect(folderNamed(['notes', 'Receipts'], 'receipts', shown)).toBe('Receipts');
     expect(folderNamed(['notes'], 'Mail', shown)).toBeNull();
+  });
+});
+
+describe('names where files from everywhere are listed', () => {
+  const called = (path: string, title?: string) => shownName({ path, name: path.slice(path.lastIndexOf('/') + 1), type: 'file', ...(title ? { title } : {}) });
+  it('calls a file what its app calls it', () => {
+    expect(called('docs/Documents/Untitled.md', 'Q4 board update')).toBe('Q4 board update');
+    expect(called('notes/Notes/Untitled.md')).toBe('Untitled');
+    expect(called('sheets/Board numbers/Sheet 1.csv')).toBe('Board numbers');
+    expect(called('sheets/Board numbers/Costs.csv')).toBe('Board numbers · Costs');
+    expect(called('designs/Designs/Poster.json')).toBe('Poster');
+  });
+  it('leaves every other file its whole name', () => {
+    expect(called('Reports/plan.md')).toBe('plan.md');
+    expect(called('code/site/package.json')).toBe('package.json');
+    expect(called('notes/Notes/Trip files/map.png')).toBe('map.png');
+  });
+  it('an app\'s folder with nothing in it is not shown, the person\'s own is', () => {
+    expect(unusedFolder({ name: 'cards', type: 'folder', items: 0 })).toBe(true);
+    expect(unusedFolder({ name: 'cards', type: 'folder', items: 1 })).toBe(false);
+    expect(unusedFolder({ name: 'Receipts', type: 'folder', items: 0 })).toBe(false);
   });
 });

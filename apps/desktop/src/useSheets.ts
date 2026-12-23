@@ -1,7 +1,8 @@
 import { freeName, type SheetStart } from './starts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
+import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type SheetsChanged, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { changedCells } from './sheets-view';
+import { withCells, withReached } from './sheets-change';
 
 const LAST_KEY = 'mobius.sheets.last';
 const FRESH_MS = 4000;
@@ -9,6 +10,7 @@ const FRESH_MS = 4000;
 const written = new Set<(got: SheetData) => void>();
 export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
 type Place = { workbook: string; sheet: string };
+const versionKey = (d: { workbook: string; sheet: string; version: string }) => JSON.stringify([d.workbook, d.sheet, d.version]);
 function remembered(): Place | null {
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(LAST_KEY) ?? 'null');
@@ -56,6 +58,38 @@ export function useSheets(active = true) {
     if (d) await open(d.workbook, d.sheet);
   }, [open]);
 
+  // Writes go one after another, each with the version the one before it left, so quick typing never trips over itself.
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
+    const next = chain.current.then(job, job);
+    chain.current = next.catch(() => undefined);
+    return next;
+  }, []);
+  // The changes this window made that it has not yet been told of.
+  const ours = useRef<string[]>([]);
+  /** Reads the open sheet again after a change to its workbook, unless this window made it and so has it. */
+  const readAgain = useCallback((change: SheetsChanged) => inTurn(async () => {
+    const d = live.current;
+    if (!api || !d || (change.workbook && change.workbook !== d.workbook)) return;
+    if (change.by === 'person' && change.workbook && change.sheet && change.version) {
+      // The news can come before the answer to the write itself; in turn, it is looked at after.
+      const at = ours.current.indexOf(versionKey({ workbook: change.workbook, sheet: change.sheet, version: change.version }));
+      if (at >= 0) { ours.current.splice(at, 1); return; }
+    }
+    const got = await api.read(d.workbook, d.sheet);
+    if (isNotesFailure(got)) { if (change.by !== 'person') void refresh(); return; }
+    // Another sheet may have opened while this one was read: its read is not put back over it.
+    const now = live.current;
+    if (!now || now.workbook !== d.workbook || now.sheet !== d.sheet) return;
+    live.current = got;
+    setData(got);
+    if (change.by === 'person' || change.by === 'undo') return;
+    const marked = changedCells(d.cells, got.cells);
+    if (marked.size === 0) return;
+    setFresh(marked);
+    window.setTimeout(() => setFresh(new Set()), FRESH_MS);
+  }), [api, refresh, inTurn]);
+
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
     if (!active) return undefined;
@@ -79,52 +113,23 @@ export function useSheets(active = true) {
         });
         return;
       }
-      const d = live.current;
-      if (!d || (change.workbook && change.workbook !== d.workbook)) return;
-      const before = d.cells;
-      void api.read(d.workbook, d.sheet).then((got) => {
-        if (isNotesFailure(got)) { if (change.by !== 'person') void refresh(); return; }
-        // Another sheet may have opened while this one was read: its read is not put back over it.
-        const now = live.current;
-        if (!now || now.workbook !== d.workbook || now.sheet !== d.sheet) return;
-        live.current = got;
-        setData(got);
-        if (change.by === 'person' || change.by === 'undo') return;
-        const marked = changedCells(before, got.cells);
-        if (marked.size === 0) return;
-        setFresh(marked);
-        window.setTimeout(() => setFresh(new Set()), FRESH_MS);
-      });
+      void readAgain(change);
     });
-  }, [active, api, refresh, open]);
+  }, [active, api, refresh, open, readAgain]);
 
-  // Writes go one after another, each with the version the one before it left, so quick typing never trips over itself.
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
-  const inTurn = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
-    const next = chain.current.then(job, job);
-    chain.current = next.catch(() => undefined);
-    return next;
-  }, []);
   const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
+
+  /** The answer to this window's own change. */
+  const putOurs = useCallback((got: SheetData) => { ours.current = [...ours.current.slice(-50), versionKey(got)]; put(got); }, [put]);
 
   /** Sets cells, shown at once; a sheet that changed elsewhere meanwhile is read again instead. */
   const set = useCallback(async (cells: CellChange[]) => {
     if (!api || !live.current || cells.length === 0) return false;
-    setData((cur) => {
-      if (!cur) return cur;
-      const grid = cur.cells.map((r) => [...r]);
-      for (const { row, col, text } of cells) {
-        while (grid.length <= row) grid.push([]);
-        const r = grid[row]!;
-        while (r.length <= col) r.push('');
-        r[col] = text;
-      }
-      return { ...cur, cells: grid };
-    });
+    setData((cur) => (cur ? { ...cur, cells: withCells(cur.cells, cells) } : cur));
     return inTurn(async () => {
-      const d = live.current;
+      let d = live.current;
       if (!d) return false;
-      let got = await api.set(d.workbook, d.sheet, cells, d.version);
+      let got = await api.set(d.workbook, d.sheet, cells, d.version, true);
       if (isNotesFailure(got) && got.conflict) {
         // The sheet changed elsewhere meanwhile (the same workbook open in another window, or Mobius): these cells are
         // values, not edits of what was there, so they go on top of that version instead of asking to make them again.
@@ -132,7 +137,8 @@ export function useSheets(active = true) {
         const still = live.current;
         if (!isNotesFailure(now) && still && still.workbook === d.workbook && still.sheet === d.sheet) {
           put(now);
-          got = await api.set(d.workbook, d.sheet, cells, now.version);
+          d = now;
+          got = await api.set(d.workbook, d.sheet, cells, now.version, true);
         }
       }
       if (isNotesFailure(got)) {
@@ -141,19 +147,19 @@ export function useSheets(active = true) {
         return false;
       }
       setMessage('');
-      put(got);
+      putOurs('rows' in got ? withReached(d, cells, got) : got);
       return true;
     });
-  }, [api, reload, inTurn, put]);
+  }, [api, reload, inTurn, put, putOurs]);
 
   const shift = useCallback(async (what: 'row' | 'column', at: number, insert: boolean) => inTurn(async () => {
     const d = live.current;
     if (!api || !d) return false;
     const got = await api.shift(d.workbook, d.sheet, what, at, insert);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    put(got);
+    putOurs(got);
     return true;
-  }), [api, inTurn, put]);
+  }), [api, inTurn, putOurs]);
 
   /** Adds, changes or removes charts on the open sheet (Insert › Chart and the Chart tab). */
   const setCharts = useCallback(async (charts: ChartChange[]) => inTurn(async () => {
@@ -161,9 +167,9 @@ export function useSheets(active = true) {
     if (!api?.charts || !d) return false;
     const got = await api.charts(d.workbook, d.sheet, charts);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    put(got);
+    putOurs(got);
     return true;
-  }), [api, inTurn, put]);
+  }), [api, inTurn, putOurs]);
 
   /** Adds, changes or removes conditional-formatting rules on the open sheet (Home › Rules). */
   const setRules = useCallback(async (rules: RuleChange[]) => inTurn(async () => {
@@ -171,9 +177,9 @@ export function useSheets(active = true) {
     if (!api?.rules || !d) return false;
     const got = await api.rules(d.workbook, d.sheet, rules);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    put(got);
+    putOurs(got);
     return true;
-  }), [api, inTurn, put]);
+  }), [api, inTurn, putOurs]);
 
   /** Names cells or ranges of the workbook (the Name box, Formulas › Name manager), or takes names away. */
   const setNames = useCallback(async (names: NameChange[]) => inTurn(async () => {
@@ -181,9 +187,9 @@ export function useSheets(active = true) {
     if (!api?.names || !d) return false;
     const got = await api.names(d.workbook, d.sheet, names);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    put(got);
+    putOurs(got);
     return true;
-  }), [api, inTurn, put]);
+  }), [api, inTurn, putOurs]);
 
   /** Every styled cell of the open sheet (Home › Font): what is left out is plain. */
   const setStyles = useCallback(async (styles: SheetStyles) => inTurn(async () => {
@@ -191,9 +197,9 @@ export function useSheets(active = true) {
     if (!api?.styles || !d) return false;
     const got = await api.styles(d.workbook, d.sheet, styles);
     if (isNotesFailure(got)) { setMessage(got.message); return false; }
-    put(got);
+    putOurs(got);
     return true;
-  }), [api, inTurn, put]);
+  }), [api, inTurn, putOurs]);
 
   /** How a sheet is shown, kept with its workbook (the sheet named, since the write may land after another opens). */
   const setView = useCallback((workbook: string, sheet: string, view: SheetView) => { void api?.view?.(workbook, sheet, view); }, [api]);

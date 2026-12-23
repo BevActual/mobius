@@ -52,6 +52,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 ![The Mail app in Mobius](../readme/apps/mail.png)
 
 - **Accounts** are on Mail's page in **Settings › Apps**, and sign in with an app password. Ready-made settings for iCloud, Fastmail, Gmail and Yahoo, or any provider by its IMAP and SMTP servers.
+- **New mail shows as it comes.** Mobius keeps a quiet connection open to each account's server, which says when a message arrives. A server that can't is read every five minutes, and **Check for mail** reads it now. What you send is put in the account's own Sent mailbox, so it is there on your phone too.
 - **The Mailboxes panel** holds New message, Search, your mailboxes (Inbox, Drafts, Flagged, Sent and Archive), Labels, and From Mobius. Flagged and Archive gather your flagged and archived mail.
 - **The list** shows each conversation in two lines: who it is from (with how many messages it holds) and the date, then the subject and its first words. Unread mail is in bold with a small dot. Hover a row for Done and Later. A short list ends with one line and New message.
 - **Split tabs:** the Inbox opens on Important, then your own splits, Waiting and Other (Tab and Shift+Tab move between them). **+** after the tabs makes a split of your own: a name and a search (`from:github.com`, `to:team@…`, `subject:invoice`). It gets a tab with its unread count, and what it finds leaves Important and Other; a message two splits find goes in the first. Right-click one to change or remove it. Up to eight, kept in your settings.
@@ -66,6 +67,7 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Keys:** the up and down arrows (or J and K) move through the list; E archives, R replies, Shift+R replies to all, F forwards, S flags, U marks it unread and H brings the message back later. C writes a new message and / goes to Search. G then a letter goes to a place: I Inbox, S Flagged, T Sent, D Drafts, E Done, H Later, W Waiting, # Trash. X chooses a conversation (or Ctrl+click, Shift+click for a run); with some chosen, E, #, S and U act on all of them. Menus and tooltips show each key. In Mail, C writes rather than turning on comments; find Comments with Ctrl+K.
 - **Email is shown safely:** no scripts, frames or style sheets from the web, and its pictures from the web wait until you press **Show pictures**, so the sender can't tell you opened it. **Always…** shows them every time for that sender, or for everyone at their domain; such a message then says so in a quiet line, with **Stop** to hide them again. Shown or not, tracking pixels (a hidden or 1×1 picture) never load. A link in a message opens in the Browser (with Ctrl, in the background), and keys like Ctrl+K still work after clicking in a message.
 - **Suggested replies** sit under the message with a colored edge, marked Mobius drafted this, until you choose **Edit and send** (it opens as your draft), **Discard** or **Try another**. **From Mobius › Suggested replies** in the Mailboxes panel lists the ones waiting. A reply you kept, here or with Keep all, waits under the message it answers with **Send** and **Edit**.
+- **A new number in a signature**: when someone in your contacts signs an email with a phone number that is not on their card, it shows under the email. **Add to card** adds it beside the ones already there, **Undo** takes it off, and **Not now** puts it aside on this computer. It is found here, without an AI model.
 - **Take care of this** (in the Mobius panel with an email open) does the whole job in one ask: to-dos go to Tasks with their due dates, a meeting it asks for goes in Calendar (at the time the email names if you are free, otherwise at a free time it picks), and a reply is suggested. Each waits for you. What it made then shows under the email itself, with the day the meeting falls on, and **Undo** there takes it back.
 - **Times and dates in an email** have a quiet line under them. Click one to see that part of your day, and add it to Calendar without leaving the email. The event keeps the email with it.
 - **Get to zero** (in the Mobius panel while no email is open) proposes a plan for the whole inbox, dashed until kept.
@@ -94,7 +96,7 @@ Everyone you know in one address book: the same one Mail offers names from and C
 
 - **People**: everyone, A to Z with a letter for each, and the chosen person's card beside the list: emails, phones,
   addresses, websites, birthday, groups and a note, with their photo. At the top are **Email**, **Call**, **Meet** (a new
-  event with them already invited) and **Website**, the time where they are when their phone number says, their coming
+  event with them already invited) and **Website** (Call opens the app your computer uses for calls, such as Phone Link), the time where they are when their phone number says, their coming
   **Meetings** and latest **Mail**. Someone with no photo has their initials on a color that is theirs in every app.
 - **Add** (Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
   save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
@@ -104,8 +106,8 @@ Everyone you know in one address book: the same one Mail offers names from and C
 - **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
   assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
   read them (NICKNAME, X-ANNIVERSARY, RELATED), so they show there too.
-- **From Mail** (shown when there is someone): people you have emailed at least twice who are on no card, most written
-  to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
+- **From Mail** (shown when there is someone): people you have emailed at least twice (once is enough while you have
+  fewer than 20 contacts) who are on no card, most written to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
   computer.
 - **Press and hold a name**, anywhere in Mobius, to see who it is: their card, next meeting and latest mail. Let go and
   it is gone. Slide onto **Email**, **Call** or **Meet** before letting go to do that. A first name works when only one
@@ -209,7 +211,8 @@ Your whole workspace as a drive.
   arrow keys move, Backspace (or Alt+Up) goes up a folder, and Back and Forward (Alt+Left, Alt+Right) walk the folders you visited.
 - **The bar** has **Add** (a new folder, or files from this computer), and what you can do with what is picked. The open
   folder's name and how many items it holds are at the top left; **Go to folder** is under the name. Back and Forward,
-  the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work.
+  the path, **Sort** and the ways to look (list, grid, columns) are over the files. Files opens with your recent work: each
+  as a picture of what is in it, under its own title.
 - **Search**, at the top of the Places panel, narrows the open folder by name; type a
   folder's path ("notes/Projects") and press Enter to go there. **Right-click** a row to open (Enter), rename (F2), copy its path
   (Ctrl+Shift+C), show it in Explorer, ask Mobius about it, or move it to the Trash (Delete).
@@ -228,11 +231,11 @@ Your whole workspace as a drive.
   "Plan - Copy (2).md"). Undo takes the copies away.
 - **Type a name** to go to it: the first letters typed within a second; the same letter again goes on to the next
   name that starts with it.
-- **Trash**, under Places, lists what you moved there, when, and where it was. **Put Back** (Ctrl+Backspace, or a
-  double-click) returns it to that folder; **Empty Trash** (Ctrl+Shift+Backspace) and **Delete Immediately** (right-click, or Delete) delete for good, and
+- **Trash**, under Places, lists what you moved there, when, and where it was. **Put back** (Ctrl+Backspace, or a
+  double-click) returns it to that folder; **Empty Trash** (Ctrl+Shift+Backspace) and **Delete immediately** (right-click, or Delete) delete for good, and
   always ask first. Mobius cannot empty the Trash. An app's own folder (notes/, docs/...) is never renamed or
   trashed from here.
-- **Date Modified** shows when each file and folder last changed. The agent's own `files.list` leaves dates out.
+- **Date modified** shows when each file and folder last changed. The agent's own `files.list` leaves dates out.
 - **The Places panel** has Workspace and Trash under Places, the workspace's folders (Notes, Docs, Sheets...) under Folders, a dot on
   a folder holding something new from Mobius until you look in it, and Made by Mobius under From Mobius.
 - **Made by Mobius** collects what Mobius created, dashed until you keep it, with a count of what is waiting.
@@ -251,7 +254,7 @@ Your whole workspace as a drive.
 - **Copy between a drive and the workspace** by dragging: a drive's file onto Workspace or a folder in the Places panel
   copies it there, and a workspace file onto a drive there copies it to the drive's top. Neither ever writes
   over a file already there. Double-click a drive's file to open a copy in its app (it lands in `workspace/Drives/`).
-- **Save Back to <drive>**: right-click a copy of a drive's file, once you've changed it, and it goes back over the
+- **Save back to <drive>**: right-click a copy of a drive's file, once you've changed it, and it goes back over the
   file it came from. Files does that only while the drive's file is still the version that was copied. If someone
   changed it there since, nothing is replaced and Files says so; copy it again to see their version.
 - **Delete** on a drive deletes from the server for good, after asking. If someone changed the file on the server
@@ -259,10 +262,10 @@ Your whole workspace as a drive.
   the Places panel to remove it: Files forgets its password, and everything on the server stays.
 - **Share a folder** with other people through your own Mobius server: right-click it and choose **Share…**. See
   [Sync and teams](../guide/sync-and-teams.md#share-a-folder).
-- **Sync a folder with a drive**: right-click a workspace folder and choose **Sync with a Drive…**, then the drive and
+- **Sync a folder with a drive**: right-click a workspace folder and choose **Sync with a drive…**, then the drive and
   the folder on it. From then on changes go both ways. When both sides changed a file, both are kept: yours as a
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
-  delete more than 10 files asks first. Right-click the folder for **Sync Now** and **Stop Syncing…**.
+  delete more than 10 files asks first. Right-click the folder for **Sync now** and **Stop syncing…**.
 
 ## Media
 
@@ -318,6 +321,11 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   and password into the page's form; with several sign-ins for the site, it asks which. It never presses Sign in for
   you, never fills a tab Mobius is using, and the password goes from the vault to the page without passing through
   Mobius's window. On a sign-in that asks for the email first, it fills that; click the key again on the password page.
+- **A code from your mail**: when a site emails you a code to sign in, **Fill 482 913** shows beside the address on the
+  page that asks for it. A click puts it in; you press Continue. While a page asks, Mobius reads your mail every 10
+  seconds or so instead of every 5 minutes. A code is only offered on the site that sent it, over https, for 10 minutes, so a page
+  pretending to be your bank never gets your bank's code. It is found on this computer, without an AI model, in the accounts
+  you have in Mail.
 - **Security check** (under **Keep safe** in the sidebar) lists the entries whose password is weak or used for more
   than one entry, the most serious first, and each entry's card says what was found. **Check for breaches** looks the
   passwords up in Have I Been Pwned's list of leaked passwords, only when you press it: Mobius sends just the first 5

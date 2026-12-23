@@ -41,7 +41,6 @@
 .scene-note { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4; }
 
 .scene-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; font-size: var(--fs-sm); }
-.scene-many { margin: 0; }
 .scene-group { display: grid; gap: 6px; }
 .scene-row > .scene-field { flex: 1 1 70px; }
 .scene-inspector .scene-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: none; }

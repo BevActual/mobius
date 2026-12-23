@@ -4,15 +4,13 @@ import type { Item } from './conversation';
 
 /** One line of what Mobius is doing for what was asked, in plain words. */
 export interface AskStep { id: string; text: string; state: 'done' | 'now' | 'failed' | 'next' }
-export interface AskTurn { asked: string; steps: AskStep[]; answer: string; problem: string | null; changed: boolean }
+export interface AskTurn { asked: string; steps: AskStep[]; answer: string; problem: string | null }
 
-const CHANGES = /(^|\.)(edit|write|create|append|insert|replace|reply|add|set|move|delete|draft|update)/;
 const short = (text: string) => { const line = text.trim().split('\n')[0] ?? ''; return line.length > 90 ? `${line.slice(0, 89)}…` : line; };
 
 /**
  * The last thing asked, as the Ask box shows it: its steps (the plan's, when Mobius made one; otherwise its tools, a
- * step for each run of the same one), then what it said. `changed` is whether it changed something, so the answer is
- * in the work itself and the box can get out of the way.
+ * step for each run of the same one), then what it said.
  */
 export function askTurn(items: readonly Item[], busy: boolean): AskTurn | null {
   let at = items.length - 1;
@@ -42,6 +40,5 @@ export function askTurn(items: readonly Item[], busy: boolean): AskTurn | null {
     asked: short(splitSteps(user.text).shown), steps: steps.slice(-6),
     answer: said?.kind === 'assistant' ? said.text : '',
     problem: error?.kind === 'error' ? error.text : null,
-    changed: turn.some((i) => i.kind === 'tool' && i.status === 'done' && CHANGES.test(i.name)),
   };
 }

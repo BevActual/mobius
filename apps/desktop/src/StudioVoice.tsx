@@ -9,7 +9,7 @@ const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1_000_000
 const gigabytes = (bytes: number) => (bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(1)} GB` : megabytes(bytes));
 
 /**
- * Change Voice (docs/design/voice-designer.md): which of the song's other audio clips to take the voice from, whether
+ * Change voice (docs/design/voice-designer.md): which of the song's other audio clips to take the voice from, whether
  * to move the take into that voice's range or by a set number of semitones, the voice changer's one-time set-up when it
  * isn't here yet, and that it is working. The design's warning shows each time, with no gate: what is made is the
  * person's responsibility (Andrew, 2026-11-29).
@@ -61,11 +61,11 @@ export function StudioVoice({ open, clipName, songPath, take, sources, onClose, 
   const failed = status?.state === 'failed';
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && !working) onClose(); }} title="Change Voice"
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !working) onClose(); }} title="Change voice"
       description={`“${clipName}” sung again in another voice, on a new track under it. The clip itself is muted. A voice on its own works best: separate the stems first.`}
       actions={<>
         <Button kind="quiet" disabled={working} onClick={onClose}>Cancel</Button>
-        <Button kind="primary" disabled={working || needsSetup || !voice} onClick={() => void changeIt()}>Change Voice</Button>
+        <Button kind="primary" disabled={working || needsSetup || !voice} onClick={() => void changeIt()}>Change voice</Button>
       </>}>
       {voice ? (
         <div className="studio-voice-fields">

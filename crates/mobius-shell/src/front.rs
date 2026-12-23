@@ -4,12 +4,32 @@
 //! Chromium's page inside the window, so Tauri's answer turns to no the moment the person types.
 
 #[cfg(windows)]
-pub use windows_front::{interface_has_keyboard, is, keyboard_back, page_has_keyboard, title_row_pressed, watch};
+pub use windows_front::{Behind, holds, interface_has_keyboard, is, keyboard_back, page_has_keyboard, title_row_pressed, watch};
 
 /// Whether `window` is the one in front.
 #[cfg(not(windows))]
 pub fn is(window: &tauri::Window) -> bool {
     window.is_focused().unwrap_or(false)
+}
+
+/// Whether `window`, or a window that belongs to it, is the one in front.
+#[cfg(not(windows))]
+pub fn holds(window: &tauri::Window) -> bool {
+    is(window)
+}
+
+/// The window that was in front before one of Mobius's opened over it. Only Windows needs to be told to go back there.
+#[cfg(not(windows))]
+#[derive(Clone, Copy)]
+pub struct Behind;
+
+#[cfg(not(windows))]
+impl Behind {
+    pub fn now() -> Self {
+        Self
+    }
+
+    pub fn to_front(self) {}
 }
 
 /// Calls `told` on the main thread each time `window` comes to the front (`true`) or goes behind another (`false`).
@@ -33,10 +53,34 @@ mod windows_front {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, WA_INACTIVE, WM_ACTIVATE, WM_NCDESTROY,
+        GA_ROOTOWNER, GetAncestor, GetForegroundWindow, IsChild, IsIconic, IsWindowVisible, PostMessageW, RegisterWindowMessageW, SetForegroundWindow, WA_INACTIVE, WM_ACTIVATE, WM_NCDESTROY,
         WM_SHOWWINDOW,
     };
     use windows::core::w;
+
+    /// The window that was in front before one of Mobius's opened over it. Hiding a window leaves it to Windows which one
+    /// comes forward, and sometimes none does: the keyboard then stays with the hidden window.
+    #[derive(Clone, Copy)]
+    pub struct Behind(isize);
+
+    impl Behind {
+        pub fn now() -> Self {
+            // SAFETY: only asks Windows which window is in front.
+            Self(unsafe { GetForegroundWindow() }.0 as isize)
+        }
+
+        /// Brings it forward again, if it is still there to be seen. To be called while Mobius's window is still in
+        /// front: Windows lets only the program in front choose the next one.
+        pub fn to_front(self) {
+            let window = HWND(self.0 as *mut _);
+            // SAFETY: asks Windows about a window, which may be gone, and to bring it forward.
+            unsafe {
+                if self.0 != 0 && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() {
+                    let _ = SetForegroundWindow(window);
+                }
+            }
+        }
+    }
 
     struct Watch {
         told: Box<dyn Fn(bool) + Send + Sync>,
@@ -116,6 +160,12 @@ mod windows_front {
 
     pub fn is(window: &tauri::Window) -> bool {
         handle(window).is_some_and(|window| in_front(HWND(window as *mut _)))
+    }
+
+    /// Whether Windows counts `window`, or a window that belongs to it, as the one in front, seen or not.
+    pub fn holds(window: &tauri::Window) -> bool {
+        // SAFETY: only asks Windows which window is in front, and whose it is.
+        handle(window).is_some_and(|window| unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) } == HWND(window as *mut _))
     }
 
     pub fn watch(window: &tauri::Window, told: impl Fn(bool) + Send + Sync + 'static) {

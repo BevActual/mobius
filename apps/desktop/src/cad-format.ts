@@ -132,7 +132,6 @@ const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder'
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
-export const OP_NAMES: Record<ShapeOp, string> = { add: 'Add', cut: 'Cut', keep: 'Keep' };
 
 const num = (v: unknown, fallback: number, lo = 0.01, hi = MAX_LEN): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
 const triple = (v: unknown, fallback: Vec3, lo: number, hi: number): Vec3 => {

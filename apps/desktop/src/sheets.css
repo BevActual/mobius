@@ -147,6 +147,9 @@
 .sheet-page .sheet-status b { color: var(--ink); font-weight: var(--fw-semibold); margin-left: var(--sp-1); }
 @container (max-width: 640px) { .sheet-status span:nth-child(n+3) { display: none; } }
 
+/* The rows of a long sheet that are out of view, as one empty strip as tall as they are (sheets-rows.ts). */
+.sheet-page .sheet-table .sheet-gap td { padding: 0; border: 0; background: none; }
+
 /* ---------- Loading ---------- */
 /* While a workbook is read: placeholder bars where the grid will be, never a spinner. They hold still. */
 .sheet-page .sheet-loading { flex: 1; display: grid; align-content: start; gap: 0; padding-top: var(--sheet-head-h); }

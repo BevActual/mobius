@@ -84,7 +84,7 @@ The top bar is changing from two rows to one, an app at a time: most apps have
   Solid/Lit, zoom) and tools about the whole item (Docs' Find and Share). `ToolbarControls` puts a group there with
   `place` (`mobius`, `view`, `end`); groups named Mobius, Show, Look or Zoom go there by themselves. A tab's few main
   tools (four or so, as Rooms' Select, Wall, Door, Window) show their name beside the icon; a row of many (Design's,
-  Canvas's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
+  Paint's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
   in the Inspector. When the row is short, tools fold into the ⋯ menu last first and less used first; Undo, the ⋯
   commands and the view switches never fold.
   At the trailing end one group, always last: the app's mode where it has one (Docs' "Suggesting", only while it is
@@ -140,23 +140,25 @@ People move between pieces of work, not between apps, so what is open is one lis
 ## The suite
 
 Wherever apps are listed they are in three families, in this order: **Every day** (Mail, Calendar, Messages, Contacts,
-Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Board, Money) and **Studio**
-(Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
+Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides, Database, Whiteboard, Money) and **Studio**
+(Photo, Paint, Design, Video, Music, 3D, CAD, Code). The smaller apps stand in the family of the app they are to
 become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
 
 ### Nothing open
 
 With nothing made yet, an app shows `EmptyState`: its icon, one line, one button, things to start from. With pages made
 and none open, Docs and Notes show **Carry on** (`CarryOn.tsx`): the latest six as small pictures with their names and when
-they changed, then what to start from, on one left edge. A locked note shows no words.
+they changed, then what to start from, on one left edge. A locked note shows no words. An app whose files are looked at
+rather than read (Whiteboard, Design, CAD, 3D) shows them all as a wall of pictures (`WorkWall.tsx`), New first.
 
 ### Apps that live in another
 
-Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in Code. The rule is one sentence:
+Knowledge and Cards live in Notes, PDF and Page layout in Docs, Forms and Dashboards in Database, notebooks in
+Code, typefaces in Design and animations in Video. The rule is one sentence:
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
 - **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
-  deck are together. Each row has its kind's gray icon and says what it is. Search, New (the arrow beside it) and the
+  deck are together. Each row has its kind's gray icon, or its picture, and says what it is. Search, New (the arrow beside it) and the
   Trash cover every kind (`guest-pages.ts`).
 - **One app.** Its icon, color and name at the left are the bigger app's. The line under the name says the folder and
   the kind ("Spanish · Study cards").
@@ -173,7 +175,7 @@ A family changes where things are, never how they work.
 | --- | --- | --- |
 | Documents | Docs, Notes, Sheets, Slides, Notebook, Knowledge, Database, Forms, PDF | The page in the middle, its list aside once one is open, tools above |
 | Triage | Mail, Messages, Calendar, Tasks, Contacts, Files, Reader | A list, what is chosen beside it, a short tool row |
-| Studio | Music, Photo, Canvas, Design, Video, Motion, Scene, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
+| Studio | Music, Photo, Paint, Design, Video, Motion, 3D, CAD, Rooms, Type, Code | The canvas as large as it can be, its list hidden while one is open, an inspector at the right, a timeline below |
 
 - The most important thing is at the top left. Nothing essential sits only along the window's bottom edge.
 - Show what most people need first, and put the rest one step away: under ⋯, a closed section, or a tab. The main
@@ -182,7 +184,7 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board and the
+good"). **Every app has it, on from the start, but Code with Terminal, 3D, CAD, Motion, Whiteboard and the
 Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
 tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
 it off the list above in the same change.
@@ -218,11 +220,11 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **As few as the work needs.** Files has Add. Docs has Add, Style and Review. Mail has Write, Reply, Done, Later and
   Delete. Don't fill the row because there is room.
 - **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill;
-  Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Canvas' Draw, Select, Adjust and Image; Design's Draw,
-  Prototype and Hand off; Code's Write, Changes and Run; Scene's Build, Look, Animate and Render; CAD's Shape, Check and Drawing. They are words, because they are places to work, not tools. Tools needed in every group stay
+  Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Paint's Draw, Select, Adjust and Image; Design's Draw,
+  Prototype and Hand off; Code's Write, Changes and Run; 3D's Build, Look, Animate and Render; CAD's Shape, Check and Drawing. They are words, because they are places to work, not tools. Tools needed in every group stay
   put (`fixed`). A tool's key goes to its group by itself.
 - **The words fit at 1317 wide.** Ten icons beside three or four groups are the most that do, so a group with more puts
-  the kin behind one icon (Design's Shape, Canvas' Selection). How the tool in hand works (a brush's size and color, a
+  the kin behind one icon (Design's Shape, Paint's Selection). How the tool in hand works (a brush's size and color, a
   song's tempo) stands over the work, not in the bar.
 - **When the window is small**, groups become one menu and the last tools stand behind a » at the end, which is only
   there while something didn't fit. Add, Undo and Ask never go.
@@ -261,8 +263,17 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   stay marked in the page while you type.
 - **While Mobius works**, the box shows its steps and Stop, and you can keep writing. When it needs a yes, Ask says so.
   When your typing pauses it, Ask says Paused and the box has Resume.
+- **When it is done**, the box keeps what Mobius said, with a field for a follow-up under it. Closed and opened again, it
+  is still there, until you ask something else, choose other words or open another item. When Mobius changed something,
+  Keep and Discard for all of it are under the answer too, since the box can lie over the change's own.
 - **What Mobius changed has a colored edge and one light tint**, with Keep and Discard: in a page, in a reply it wrote, in
   a list. Nothing else has that edge. The side panel is for longer talks.
+- **What Mobius made can be changed before it is kept.** The order is the same everywhere: Edit, Discard, Try another,
+  Keep. Edit is quiet and Keep is the only filled one. Edit opens the thing where it is shown, with the cursor in it;
+  there is no separate edit mode, and Keep keeps the person's version. What was typed stays if a pop-up is closed, except
+  in a one-line row, which has Cancel. Where the change is already in the work (a cell, a task), typing over it is the
+  edit and there is no button. Discard never takes away what the person typed outside the change, and where there is an
+  Undo it brings back their version.
 - **The message box on Home** keeps +, Show me first, talk, the microphone and Send. The rest is under +.
 
 ### Comments
@@ -331,8 +342,8 @@ Names in use (a panel not here is in the app's spec):
 
 | Where | Names |
 | --- | --- |
-| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Canvas), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
-| Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Canvas) |
+| Left | Mailboxes, Conversations, Calendars, Lists (Tasks), Notebooks, Documents, Workbooks, Decks, Tables, Places (Files), Address book, Vaults, Shelves (Media), Books (Money), Albums, Pictures (Paint), Layers and Assets (Design), Explorer (Code), Browser (Music, as in Live), Sections (Settings, fixed) |
+| Right | Outline, Comments, Details, Record, Inspector, Adjust, Format, Layers (Paint) |
 | Bottom | Timeline, Filmstrip, Mixer, Presenter notes, Query, Tests, Console |
 
 Daily apps are comfortable. The apps in `COMPACT_APPS` (`apps.ts`) start compact.
@@ -352,7 +363,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   is a full-strength ink ring, and links are ink and underlined, with a quiet blue (`--link`) kept only in long reading
   (Docs). The Mobius mark and what Mobius made (dashed until kept) are ink at rest. While Mobius works,
   `:root[data-mobius-working]` gives `--mobius` a soft color that goes slowly round the hues (stepped, 24 s a trip),
-  and the mark's three bands each take a hue a third of the way round from the last, moving together, so the color
+  and the mark has the app icon's colors, blue round to teal, each in its place, with one light that
   travels the loop. Waiting on you or paused, it rests. With Reduce Motion the color stays still. Errors, warnings and
   "needs you" keep their own colors.
 - **Controls and state are ink.** A primary button is ink, inverted. The chosen tool or a pressed button is ink on the
@@ -381,7 +392,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
 | A proposed value on a control | A dashed `--mobius` tick on the slider or field; the person's value stays ink |
 | A proposed region (mask, cut, range) | Dashed `--mobius` edge with a 45 degree hatch at 12 % `--mobius` |
 | Something Mobius made, waiting to be looked at | The gray Mobius mark in the row (Files, From Mobius) |
-| The Mobius mark | The trefoil in ink; its three bands go round the colors while Mobius works; a light tint while its panel is open |
+| The Mobius mark | The trefoil in ink; in the app icon's colors with one light travelling it while Mobius works; a light tint while its panel is open. Its shape never moves |
 | The app icon (taskbar, tray, installer) | The same three loops in glass on near-black, every color once round the loop. Large, the loops cross as one band; at 64 px and below they keep the mark's gaps, a little wider |
 | Mobius working | The dashed edge moves along its path; still with Reduce Motion |
 
@@ -483,6 +494,8 @@ moved on to [the new look](#the-new-look).
 - **One of a few values:** a pop-up button showing the value with chevrons. A segmented control only to switch views,
   and it looks one way everywhere: a gray track with the chosen view on paper (`ViewSwitch`). A pop-up in the tool row
   has no box, like the tools beside it.
+- **Along a range:** the shared `Slider`: a thin track, a round knob, its fill in ink from where the range starts. Where the
+  two ends mean a color (Warmth, from blue to amber), the track shows them instead of the fill (`tint`).
 - **On or off:** a switch at the trailing edge of its row, with no "On" or "Off" next to it.
 - **Settings rows:** grouped cards. Name and one gray line on the left, the control on the right, controls sharing one
   width.
@@ -509,6 +522,8 @@ moved on to [the new look](#the-new-look).
   changed marked, on a slider. A list of versions is the second way in, not the first.
 - **Something dropped goes to where it belongs** (`ReceiptCard.tsx`): Mobius does it, shows where it went and why, and
   offers Undo. When it is not sure it asks; it never guesses.
+- **What a page waits for comes to it** (`CodeButton` in `Browser.tsx`): one button beside the address that says exactly what it
+  will put in, only where it is sure it belongs. The person presses it, and presses the page's own button after.
 - **What goes together says so** (`GoesWith.tsx`): each thing by its app's tile, its name and one gray line, opening it.
 - Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").
@@ -551,8 +566,8 @@ moved on to [the new look](#the-new-look).
   Live bar changes that in one press.
 - **Results are real objects** (the task, the event, the draft), with Keep all or Discard per turn. Questions and
   approvals are buttons.
-- **A change Mobius made stays dashed where it happens**, with one floating **Why · Discard · Try another · Keep** bar
-  near it and the request in one line under it. Keep is in ink and is the primary action. No banners across the top
+- **A change Mobius made stays dashed where it happens**, with one floating **Why · Edit · Discard · Try another · Keep**
+  bar near it and the request in one line under it. Keep is in ink and is the primary action. No banners across the top
   and no second copy of the proposal elsewhere.
 - **The composer** has four controls: the plus button, Mode (Agent, Ask, Plan and the app's own), Permission (Ask each
   time, Review changes, Apply changes, Auto) and the model. What Mobius asks about each time, and what Auto and Run
@@ -564,10 +579,11 @@ moved on to [the new look](#the-new-look).
 ## Text, dates and numbers
 
 - Plain words in full sentences, using the names people see.
-- Case: menu commands are Title Case, as desktop menus are ("Move to Trash", "Bring to Front", "Close Other Tabs"):
-  the menu bar, ⋯ menus, right-click menus and the launcher's commands. Everything else is sentence case: buttons
-  ("Check for updates", "Add account…"), labels, titles, settings rows, help and messages. Names keep their capitals
-  (Store, Mobius, Google). An action that opens a dialog ends in one ellipsis character, "…", never three dots.
+- **Sentence case everywhere**: menus, right-click menus, Ctrl+K, tips, buttons, labels, titles and messages ("Move to
+  Trash", "Bring to front", "Close other tabs"). One tool's name shows on its tip, in a menu and in Ctrl+K, so it is
+  written one way. Names keep their capitals: apps, products, and places in Mobius (Trash, Inbox, Recently Deleted). So do
+  the names of devices, presets and settings on them in Music. `ui/wording.test.ts` checks the commands.
+- An action that opens a dialog ends in one ellipsis character, "…", never three dots.
 - Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.
@@ -593,6 +609,10 @@ moves.
   next keys never wait for it, and it takes no clicks on its way out.
 - Keep settles a proposal solid in place; Discard fades it out and the space closes.
 - Only one thing loops at a time: Mobius working, or the playhead.
+- **The logo keeps still.** It never turns, sways or swells: light and color move in it, and only while Mobius listens or
+  works.
+- What stays on screen while it changes, such as the Live bar, is one body: it stretches to its new size on a soft spring
+  with no bounce, what stays in it glides, and its words change through a short blur (`live-flow.ts`).
 - Hover and press change color only.
 - With Reduce Motion, slides and scales become a short fade and loops stop.
 
@@ -653,7 +673,7 @@ Before a pull request that changes a screen, look at it in light and dark, at fu
 7. Is what Mobius did visible, and can it be put back?
 8. Is any word, line or button there that could go?
 
-Some of it is checked by tests: `ui/guards.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
+Some of it is checked by tests: `ui/guards.test.ts`, `ui/wording.test.ts`, `style-names.test.ts`, `motion-css.test.ts` and `e2e/a11y.spec.ts`.
 A rule that a test can check should get one.
 
 ## What changed and why
@@ -662,10 +682,16 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 2026-12-23 | With no AI chosen, Home keeps the day and the apps and offers the choice as one card; the Ask box says the app works without one | The choice of a model filled Home and hid everything else | The apps work without an AI, and a new person should see that first |
+| 23 Dec 2026 | Mobius Live is one glass bar that changes shape, with the icon's colors along its edge; the logo keeps still and only its light moves (Andrew: "something more apple like", "more sleek", "Should the logo just be static", then "Yes, in the icon's colors") | A solid bar replaced by the next one, round gray buttons, and a logo that turned over and blinked | One calm thing to follow; color says how loud you are or how far the work is, and Live matches the icon |
 | 23 Dec 2026 | The mark has rounder loops, wider gaps and sits centered by eye; the app icon is that shape in glass, in every color (Andrew chose "Full spectrum") | Narrow loops, thin gaps, set high in its box; a flat white mark on violet | It stays clear when small, and the icon on the taskbar is as rich as the app |
+| 23 Dec 2026 | What Mobius made can be edited before it is kept (Andrew: "we have keep and discard but edit would actually be useful as well") | Keep or Discard; Edit in two places, each named its own way | A suggestion that is nearly right is changed, not thrown away |
+| 23 Dec 2026 | Every command is in sentence case | Title Case in menus, sentence case on buttons | The same tool stood in both, so its name was written two ways; nine labels in ten already had this one |
 | 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
+| 23 Dec 2026 | Canvas is called Paint, Board Whiteboard, Scene 3D, and Publish Page layout (Andrew: "Rename all four"). Ids, folders and file formats keep the old words, and search finds both | The old names | Canvas and Board sounded alike, Scene did not say 3D, Publish sounded like putting something online |
 | 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
+| 23 Dec 2026 | Typefaces are in Design and animations in Video (Andrew: "We will go with your recommendation") | An app each | A typeface is drawn for a design, an animation for a cut. Rooms stays its own app: CAD is parts, Rooms is a home |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |

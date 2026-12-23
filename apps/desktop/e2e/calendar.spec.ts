@@ -367,12 +367,21 @@ test('the agent suggests an event without asking, and it is added only when the 
   // Like every proposal: Discard declines it, Keep adds it.
   await page().getByRole('button', { name: /^Suggested: Gym/ }).click();
   await shell().getByRole('dialog', { name: 'Suggested: Gym' }).getByRole('button', { name: 'Discard' }).click();
+  // Edit opens its fields where it is shown; closing it loses nothing, and Keep adds your version.
   await ghost.click();
+  await prep.getByRole('button', { name: 'Edit' }).click();
+  await expect(prep.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await prep.getByRole('textbox', { name: 'Title' }).fill('Prep the slides');
+  await prep.getByRole('textbox', { name: 'Place' }).fill('Room 2');
+  await shell().keyboard.press('Escape');
+  await expect(prep).toHaveCount(0);
+  await ghost.click();
+  await expect(prep.getByRole('textbox', { name: 'Title' })).toHaveValue('Prep the slides');
   await prep.getByRole('button', { name: 'Keep' }).click();
   await expect(page().getByRole('button', { name: /^Suggested:/ })).toHaveCount(0);
-  await expect(page().getByRole('button', { name: new RegExp(`^Prep slides, ${span('10:00', '11:00')}, Calendar`) })).toBeVisible();
+  await expect(page().getByRole('button', { name: new RegExp(`^Prep the slides, ${span('10:00', '11:00')}`) })).toBeVisible();
   await expect(page().getByRole('button', { name: /Gym/ })).toHaveCount(0);
-  expect(fs.readFileSync(file('Calendar'), 'utf8')).toContain('SUMMARY:Prep slides');
+  expect(fs.readFileSync(file('Calendar'), 'utf8')).toMatch(/SUMMARY:Prep the slides[\s\S]*LOCATION:Room 2|LOCATION:Room 2[\s\S]*SUMMARY:Prep the slides/);
 });
 
 test('an event opens in a popover beside it, and the event picked out is duplicated, deleted and moved from the keys and its menu', async () => {
@@ -897,7 +906,7 @@ test('team calendars have their own section: made from its +, shared from their 
 
   // The person's own team calendar: who has it from its menu, as a shared folder; it is never renamed or deleted here.
   await teamSide.getByRole('button', { name: 'Calendar options for Team' }).click();
-  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Invite people…' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: 'Rename' })).toHaveCount(0);
@@ -918,15 +927,15 @@ test('team calendars have their own section: made from its +, shared from their 
 
   // One shared with the person: Leave asks first, then it goes.
   await teamSide.getByRole('button', { name: 'Calendar options for Holidays' }).click();
-  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toHaveCount(0);
+  await expect(shell().getByRole('menuitem', { name: 'Invite people…' })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team.png') }); }
-  await shell().getByRole('menuitem', { name: 'Leave Calendar…' }).click();
-  await shell().getByRole('alertdialog', { name: 'Leave “Holidays”?' }).getByRole('button', { name: 'Leave Calendar' }).click();
+  await shell().getByRole('menuitem', { name: 'Leave calendar…' }).click();
+  await shell().getByRole('alertdialog', { name: 'Leave “Holidays”?' }).getByRole('button', { name: 'Leave calendar' }).click();
   await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveCount(0);
   expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'On call', '#34c759'], ['leave', 's2']]);
 });
 
-test('a new event says who in the team is busy then, and Find a Time picks a time everyone invited is free', async () => {
+test('a new event says who in the team is busy then, and Find a time picks a time everyone invited is free', async () => {
   model = await startModel([]);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -960,7 +969,7 @@ test('a new event says who in the team is busy then, and Find a Time picks a tim
   await made.getByRole('combobox', { name: 'Invite' }).fill('Ben Okafor <ben@example.com>');
   await expect(made.getByRole('status')).toHaveText('Busy then: Ben Okafor');
 
-  await made.getByRole('button', { name: 'Find a Time…' }).click();
+  await made.getByRole('button', { name: 'Find a time…' }).click();
   const find = shell().getByRole('dialog', { name: 'Find a time' });
   // Tomorrow, so no time of it has gone by whenever this runs.
   await find.getByRole('button', { name: 'Day after' }).click();
@@ -1038,7 +1047,7 @@ test('a room the team books: marked Room, a time already booked is refused, and 
   expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'Van', '#0a84ff', true]]);
 });
 
-test('an event meets in a team conversation’s call, kept in its file, and Join Call opens Messages there and joins', async () => {
+test('an event meets in a team conversation’s call, kept in its file, and Join call opens Messages there and joins', async () => {
   const d = new Date();
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
   fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTART:${ics(day(d))}T100000\r\nDTEND:${ics(day(d))}T103000\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
@@ -1088,7 +1097,7 @@ test('an event meets in a team conversation’s call, kept in its file, and Join
   await edit();
   await expect(pop.getByRole('combobox', { name: 'Team call', exact: true })).toHaveText(/#general/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team-call.png') }); }
-  await pop.getByRole('button', { name: 'Join Call' }).click();
+  await pop.getByRole('button', { name: 'Join call' }).click();
   await expect(shell().getByRole('region', { name: 'Call in #general' })).toBeVisible();
   expect(await shell().evaluate(() => (window as unknown as { callAsked: unknown[][] }).callAsked)).toEqual([['callJoin', 'm', '!general:team.example']]);
 });

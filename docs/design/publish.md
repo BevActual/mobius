@@ -47,7 +47,7 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
 
 ## How it is built
 
-- **Store.** The Rust side is the same store as Board's (`Notes::in_folder(.., "publish").of_files("json", ..)`),
+- **Store.** The Rust side is the same store as Whiteboard's (`Notes::in_folder(.., "publish").of_files("json", ..)`),
   so listing, folders, saving with conflict checks, Trash and attached pictures are already there.
 - **Pages** are drawn as HTML at the zoom, a millimetre being 96/25.4 CSS pixels at 100%. Frames are placed absolutely
   on the page.

@@ -6,6 +6,7 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **Paste a picture** (Ctrl+V) and it goes on the slide. Something cut out of a photo stands whole on it.
 - **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
@@ -190,6 +191,10 @@ Your pictures, with edits you can always take back.
 
 ![The Photo app in Mobius](../readme/apps/photo.png)
 
+- **Lift the subject**: hold on the photo for a moment and the person, animal or thing in it comes up off its background.
+  Let go to **Copy subject** (then paste it in a slide, a board or a document), **Save as a picture** with nothing behind
+  it, or **Open in Paint**. A right-click on the photo has the same, as **Lift the subject**. It is found on your
+  computer, in about a second; nothing is sent anywhere, and the photo itself stays as it is.
 - **The bar** follows what is open. Over a photo it has five ways to edit, one at a time: **Adjust**, **Filters**, **Crop**,
   **Retouch** and **Fill**, then the tools of the one you are in (**Auto** in Adjust, **Rotate left** and **Flip** in Crop)
   and the few that are always there: **Compare**, **Copy edits** and **Paste edits**. **Revert to original** is under the photo's name. Over an album it has
@@ -201,7 +206,7 @@ Your pictures, with edits you can always take back.
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
-- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. Over
+- The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart albums** and **Albums**. Over
   an open photo stand the way back to its album and **Show original**; its size, date, stars, keywords and edits show along
   the foot of the page.
 - The albums stay at the left while a photo is open, on a neutral gray. **Ctrl+\** puts them away to give the photo the
@@ -210,8 +215,8 @@ Your pictures, with edits you can always take back.
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw
   file, which is often full size. Thumbnails always use that JPEG, so an album of raw files opens quickly.
-- **Smart Albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
-  Smart Albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
+- **Smart albums** gather photos from every album that match rules, as Lightroom's smart collections: click **+** beside
+  Smart albums, name it, and add rules (stars at least, flag, keyword, person, edited, raw file, a copy, year taken,
   taken in the last so many days, in album), matching all of them or any. The sheet counts the photos that match as you
   go. The album keeps itself up to date: rate a photo and it appears. Right-click one to edit or delete it; deleting a
   smart album never touches its photos. The rules are kept in `workspace/photos/.smart.json`.
@@ -227,7 +232,7 @@ Your pictures, with edits you can always take back.
   taken within a few seconds of the photo you're on are picked for you; click a shot to add or leave it out. **Auto
   align** lines up shots taken by hand. The preview follows your choice, and **Merge** saves `<name> HDR.png` beside
   the shots, which are never changed.
-- **Merge to Panorama…** (under the photo's or album's name) joins overlapping shots of a wide view, taken turning in one place,
+- **Merge to panorama…** (under the photo's or album's name) joins overlapping shots of a wide view, taken turning in one place,
   into one picture, left to right (2 to 12 shots, each sharing about a third with the next). The shots taken in one
   sweep around the photo you're on are picked for you. **Cylindrical** suits a wide turn, as the sides don't stretch;
   **Perspective** keeps straight lines straight for a narrower view. **Auto crop** trims the uneven edges. **Merge**
@@ -276,7 +281,7 @@ Your pictures, with edits you can always take back.
 - Edits are kept beside each photo in a small file, so every change can be put back. **Export** writes a new file next
   to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
   © Your name) with its place, size and opacity; leave the watermark empty for none.
-- **Edit in Canvas**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Canvas for
+- **Edit in Paint**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Paint for
   layers, painting and retouching. There, **Save back to Photo** (**Ctrl+S**), under the picture's name, keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
@@ -289,9 +294,9 @@ Your pictures, with edits you can always take back.
 **Kept in:** `workspace/photos/<album>/`, your original files untouched, with edits beside each in `<photo>.edits.json`
 and fills in the album's hidden `.layers` folder.
 
-## Canvas
+## Paint
 
-Canvas (called Paint before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
+Paint (called Canvas before) is for painting, drawing and editing pictures in layers. Photo stays the place for your
 library and for adjusting photos.
 
 - **Pictures** at the left lists your pictures, newest first. Each is an OpenRaster file (`.ora`) in
@@ -350,7 +355,7 @@ library and for adjusting photos.
   remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
-- **Mobius in Canvas**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
+- **Mobius in Paint**: ask Mobius (its panel opens beside the picture) to block in flats, add a title or warm the
   picture up. It reads what the picture is made of and adds new layers on top: shapes of flat color to paint over,
   text, or an adjustment. They show dashed in Layers until you **Keep** or **Discard** them, from the bar under the
   picture; nothing else in the picture changes.
@@ -392,13 +397,13 @@ library and for adjusting photos.
   Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
 - **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
-  a group becomes part of the outer one, as Canvas's groups are one level deep. Text, adjustment and smart-object
+  a group becomes part of the outer one, as Paint's groups are one level deep. Text, adjustment and smart-object
   layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens as a picture with one layer.
 - **Save as Photoshop (.psd)**, under the picture's name, saves the picture with the same layers, groups, masks, blends and styles in
   the workspace's **Exports** folder, for Photoshop, Krita, GIMP or Affinity. Adjustment layers are left out; their
   look is in the flattened picture the file opens with.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Export**, at the end of the bar, takes it out as a
-  picture; **Export as PNG** (or JPEG) **to Photo**, under its name, flattens the picture and puts it in Photo's **Canvas** album.
+  picture; **Export as PNG** (or JPEG) **to Photo**, under its name, flattens the picture and puts it in Photo's **Paint** album (**Canvas**, if you have that one from before).
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
   (**Ctrl+S**) keeps it beside that photo.
 
@@ -465,7 +470,7 @@ A studio for writing, recording and mixing songs.
   Workbench can't draw the Gate, Limiter, Beat Repeat or Chorus yet. Each one has a switch to turn it off, a grip to drag it along the
   chain (or move it with the arrow keys), and a button to remove it. They are saved in the song as `fx`.
 - **Sidechain**: a Compressor or Gate (and a song's own device with a compressor in it) has a Sidechain section, as in Live
-  (29.9.1). **Audio From** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
+  (29.9.1). **Audio from** picks another track whose level triggers it, so a kick can duck a bass or pad; **Gain** raises
   or lowers that level and **Dry/Wet** blends the ducking with the compressor's own. Automatic makeup is off while
   keyed. **Sidechain EQ**, with or without another track, lets only one band of what triggers it count (a type,
   Frequency, Q and, for a bell or shelf, a gain), so a gate opens on the kick but not the hats. Saved as the effect's
@@ -495,7 +500,7 @@ A studio for writing, recording and mixing songs.
   keyboard on and writes what you play into the chosen track as notes, as you play them; Record or Stop ends the take,
   and one Undo takes the take back. It records in the Arrange view for now. A chosen MIDI track is armed for its notes;
   an audio track records its input only once its **Arm** button (the dot by M and S) is on, so choosing one never opens
-  the computer's input (Live 12, 19.2). An audio track's **Monitor** (in its right-click menu and its Audio From menu)
+  the computer's input (Live 12, 19.2). An audio track's **Monitor** (in its right-click menu and its Audio from menu)
   says when you hear its input: **Auto** while it is armed; **In** always, armed or not, in place of its clips (to play
   a guitar through the track's effects); **Off** never, though an armed track still records (for when you listen
   through an interface). The track's header shows In or Off when it isn't on Auto.
@@ -517,7 +522,7 @@ A studio for writing, recording and mixing songs.
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
   a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
   with none, it stays where it is set. Moving an automated knob or fader by hand overrides its line, which grays with a
-  Re-enable button; the track menu's Re-Enable Automation brings back every line (Live 12, 25.4). Saved as each
+  Re-enable button; the track menu's Re-enable automation brings back every line (Live 12, 25.4). Saved as each
   track's `auto` and `autoOff`.
 - **Clip envelopes** (Live 12, 27): under a clip's notes and velocities, a lane moves that clip's Volume (a share of
   the track's), Pan (added to the track's), a send, or one of the track's effect settings (the setting itself, over its
@@ -800,11 +805,11 @@ Run commands in a folder of your workspace.
   place it prints (`src/app.ts:12:5`) opens that line in the editor.
 - When Mobius wants to run a command, it asks every time.
 
-## Board
+## Whiteboard
 
-A whiteboard for thinking out loud. (It was called Canvas before.)
+A board for thinking out loud. (It was called Board before.)
 
-![The Board app in Mobius](../readme/apps/canvas.png)
+![The Whiteboard app in Mobius](../readme/apps/canvas.png)
 
 - Stickies, shapes, text, sections, arrows, pen lines and pictures, on a board you pan and zoom. The tools are in the
   bar; how near you are is at the bottom left, with **Fit** to see the whole board.
@@ -834,14 +839,14 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
 
-## Publish
+## Page layout
 
-Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
+(It was called Publish before.) Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
 list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
   the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
-  page strip or the Publish menu.
+  page strip or the Page layout menu.
 - **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
   arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
   edges and the middle of the page. Sizes are in millimetres.
@@ -861,16 +866,16 @@ list, among the documents.
 - **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
   story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
   line apart, to line frames up by.
-- **Start from a template** (a flyer, newsletter or CV on the empty page, **All templates…** there, or **New from a template…** in the Publish menu): a flyer, a tri-fold
+- **Start from a template** (a flyer, newsletter or CV on the empty page, **All templates…** there, or **New from a template…** in the Page layout menu): a flyer, a tri-fold
   brochure, a zine, a newsletter or a CV, with frames placed, text styles to suit and words to write over.
-- **Lay out a doc…** (in the Publish menu, or from the templates) makes a new publication from a doc: its title across
+- **Lay out a doc…** (in the Page layout menu, or from the templates) makes a new publication from a doc: its title across
   the first page, its words in columns, each picture on a page of its own with the words carrying on under it, pages
   added until the words fit, and a master with page numbers.
 - **Fit the copy with Mobius**, beside words that don't fit, asks Mobius to rewrite the story shorter, keeping its
   headings and facts; the change comes back for you to keep or discard.
 - **Print or PDF…** first checks the pages: words that don't fit, picture frames with no picture or a picture too
   coarse for its size (under 150 dots an inch), text past the margins, and things at the page's edge that stop short
-  of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Publish menu
+  of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Page layout menu
   runs the check alone. Then every page prints at its size; choose Save as PDF in the print window for a PDF. With
   **Crop marks when printing** on (in Page setup), each page prints on a bigger sheet with its bleed and marks where to
   cut, as a print shop wants.
@@ -880,7 +885,8 @@ Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
 
 ## Motion
 
-Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers.
+Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers. Animations are listed
+in [Video](#video), under its projects: New animation is beside New project, and **Share** sends one to a project.
 
 - **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
   [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
@@ -1026,9 +1032,9 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 
-## Scene
+## 3D
 
-3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
+(It was called Scene before.) 3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
 through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in meters, z up.
 
 - **All scenes**, in the menu under the scene's name, shows every scene through its own camera, lit; the list at the left
@@ -1047,7 +1053,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **The view:** drag to turn it, right-drag to move it, the wheel to zoom. At its corner stand **Frame** what is chosen
   (F) or everything (Home), **View from** the front, right or top (1, 3, 7), and **Camera** (0) to look through the scene's
   camera, with the picture's 16:9 frame shown.
-- **Edit Mode** (Tab, or **Edit** in **Build**) changes the chosen shape's own corners, edges and faces, as Blender's
+- **Edit mode** (Tab, or **Edit** in **Build**) changes the chosen shape's own corners, edges and faces, as Blender's
   does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
   or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
   **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a meter);
@@ -1057,7 +1063,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
   their own though they lie flat together). The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
-- **Sculpt Mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
+- **Sculpt mode** (**Sculpt** in **Build**) shapes the chosen shape with brushes, like clay, as
   Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
   **More detail** cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
   Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
@@ -1070,7 +1076,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
   stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
-  Edit Mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+  Edit mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
 - **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
   **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
   Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
@@ -1106,7 +1112,7 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 ## Rooms
 
 Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in
-3D, a plan to print, and a Scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
+3D, a plan to print, and a 3D scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
 with a door and a window.
 
 - **Starting**: with no home yet, start from a furnished studio flat, one-bedroom flat or garden office.
@@ -1121,7 +1127,7 @@ with a door and a window.
   and bathroom pieces), then click where it goes. Near a wall it stands back against it, facing into the room; Alt
   puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
   sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
-  plan, the picture, glTF and Scene.
+  plan, the picture, glTF and 3D.
 - **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
@@ -1131,7 +1137,7 @@ with a door and a window.
   **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
   to turn round it, Shift or right-drag to move, the wheel to zoom.
 - **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the home in 3D, a
-  **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in Scene** makes a Scene of
+  **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in 3D** makes a 3D scene of
   the home to furnish, light and render.
 - **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom flat with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
@@ -1143,7 +1149,8 @@ with a door and a window.
 
 Your own typeface: draw its letters as outlines, space and kern them, and export a font that installs on Windows,
 macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface starts with a space and the letters
-H, O, n and o to build on.
+H, O, n and o to build on. Typefaces are listed in [Design](#design), beside your designs: New typeface is beside New
+design.
 
 - **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
   one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.

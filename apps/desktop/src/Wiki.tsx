@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isNotesFailure, type MemoryCategory, type MemoryItem, type NoteHit, type WikiChange, type WikiVersion } from '@mobius/shared';
+import { isNotesFailure, type MemoryItem, type WikiChange, type WikiVersion } from '@mobius/shared';
 import type { NotesState } from './useNotes';
-import type { Item } from './conversation';
-import { createPortal } from 'react-dom';
-import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { SharedMark, useFolderSharing, useSharedChanges, whenWords } from './folder-sharing';
-import { trashLeft } from './NotesSidebar';
+import { useSharedChanges, whenWords } from './folder-sharing';
 import { EmptyState } from './EmptyState';
-import { SideNew } from './SideNew';
 import { PanelTab, UndoToast } from './ui';
 import { linkedFrom } from './note-links';
 import { relativeTime } from './relative-time';
@@ -19,7 +14,7 @@ import { CONTENTS_FROM, DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, jo
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
-import { PAGE_TEMPLATES, firstMention, linkMention, pageGraph, recentChanges, templateText } from './knowledge-view';
+import { firstMention, linkMention, pageGraph, GRAPH, dotSize, recentChanges } from './knowledge-view';
 import './knowledge.css';
 
 /** Where the Wiki is: the changes waiting for it, a list or graph across its pages, or one of its pages. */
@@ -54,7 +49,7 @@ export function useLearnedMemory(): MemoryItem[] {
   return learned;
 }
 
-/** Suggested changes to this wiki: changes offered by people, your own wiki and Mobius, each Decline / Edit first / Keep, then Undo. */
+/** Suggested changes to this wiki: changes offered by people, your own wiki and Mobius, each Edit / Decline / Keep, then Undo. */
 export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
   const api = window.mobius.wiki;
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -108,8 +103,8 @@ export function SharedQueue({ incoming }: { incoming: WikiIncoming }) {
                     <span className="wiki-line-text">{c.text}</span>
                   </span>
                   <span className="wiki-line-actions" data-always>
+                    <button type="button" className="review-btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit</button>
                     <button type="button" className="review-btn" onClick={() => void decline(c)}>Decline</button>
-                    <button type="button" className="review-btn" onClick={() => setEditing({ id: c.id, text: c.text })}>Edit first</button>
                     <button type="button" className="review-btn" data-kind="keep" onClick={() => void keep(c)}>Keep</button>
                   </span>
                 </>
@@ -550,8 +545,8 @@ export function PageGraph({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: s
   const order = useMemo(() => graph.nodes.map((_, i) => i).sort((a, b) => graph.nodes[a]!.title.localeCompare(graph.nodes[b]!.title)), [graph]);
   const svg = useRef<SVGSVGElement>(null);
   const focusNode = (i: number) => svg.current?.querySelector<SVGGElement>(`g[data-node="${i}"]`)?.focus();
-  const W = 1000, H = 700;
-  const r = (deg: number) => 5 + Math.min(10, Math.sqrt(deg) * 3);
+  const { width: W, height: H } = GRAPH;
+  const r = dotSize;
   return (
     <section className="skills-page wiki-page kn-graph-page" aria-label="Graph">
       <header className="kn-head">
@@ -566,7 +561,7 @@ export function PageGraph({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: s
             return <line key={`${a}:${b}`} className="kn-graph-edge" data-near={(hot !== null && (a === hot || b === hot)) || undefined} x1={A.x * W} y1={A.y * H} x2={B.x * W} y2={B.y * H} />;
           })}
           {graph.nodes.map((n, i) => (
-            <g key={n.path} data-node={i} className="kn-graph-node" data-near={near.has(i) || undefined} data-current={wiki.page?.path === n.path || undefined}
+            <g key={n.path} data-node={i} className="kn-graph-node" data-group={n.group === undefined ? undefined : n.group % 8} data-near={near.has(i) || undefined} data-current={wiki.page?.path === n.path || undefined}
               role="button" tabIndex={order[0] === i ? 0 : -1} aria-label={`${n.title}, ${n.degree} ${n.degree === 1 ? 'link' : 'links'}`}
               transform={`translate(${n.x * W} ${n.y * H})`}
               onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(i)} onBlur={() => setHot(null)}

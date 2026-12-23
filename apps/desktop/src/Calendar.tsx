@@ -1,7 +1,7 @@
 import { showPiece } from './pieces';
 import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
 import { BIRTHDAYS } from './birthday-events';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboard, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarDraft, CalendarEvent, CalendarMeeting, CalendarPerson, CalendarSuggestion, RepeatScope } from '@mobius/shared';
 import { meetingKey, meetingOfKey, roomLabel, roomName, teamCallChoices, useTeamRooms, type TeamRoom } from './calendar-meeting';
@@ -12,7 +12,7 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
@@ -248,7 +248,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
         ...(menu.name === BIRTHDAYS ? DAY_ALERTS.map((a, i) => ({ label: a.value === null ? 'No reminder' : `Remind me ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}`, separated: i === 0, checked: calendar.birthdayAlert === a.value, run: () => { calendar.chooseBirthdayAlert(a.value); setMenu(null); } })) : []),
         ...(teamOf(menu.name) ? [
           ...sharing.entries(teamCalendarFolder(menu.name)),
-          ...(teamOf(menu.name)!.role !== 'owner' ? [{ label: 'Leave Calendar…', separated: true, run: () => { const t = teamOf(menu.name)!; setMenu(null); setLeaving({ id: t.id, name: t.name }); } }] : []),
+          ...(teamOf(menu.name)!.role !== 'owner' ? [{ label: 'Leave calendar…', separated: true, run: () => { const t = teamOf(menu.name)!; setMenu(null); setLeaving({ id: t.id, name: t.name }); } }] : []),
         ] : []),
         ...(calendar.ownCalendar(menu.name) && !teamOf(menu.name) ? [
           { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
@@ -262,7 +262,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
       {sharing.dialogs}
       {sharing.problem && <UndoToast text={sharing.problem} onDismiss={sharing.clearProblem} />}
       {makingTeam && <NewTeamCalendar taken={calendar.calendars} onClose={() => setMakingTeam(false)} onMade={(made) => { setMakingTeam(false); team.reload(); void sharing.reload(); void calendar.refresh(); setTold(`Made “${made.name}”`); }} />}
-      <Confirm open={!!leaving} title={`Leave “${leaving?.name ?? ''}”?`} description="It goes from this computer and your others. Someone in it can invite you again." action="Leave Calendar" onConfirm={() => void leave()} onCancel={() => setLeaving(null)} />
+      <Confirm open={!!leaving} title={`Leave “${leaving?.name ?? ''}”?`} description="It goes from this computer and your others. Someone in it can invite you again." action="Leave calendar" onConfirm={() => void leave()} onCancel={() => setLeaving(null)} />
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>
   );
@@ -986,7 +986,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(editing.invite ?? inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
-  // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a Time for all of them.
+  // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a time for all of them.
   const team = useTeamPeople();
   const invitedTeam = useMemo(() => (team ? teamInvited(team, parseInvitees(invite).map((p) => p.email)) : []), [team, invite]);
   const othersInvited = invitedTeam.filter((p) => p.id !== team?.me);
@@ -1172,7 +1172,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const joins = (joinAt || (original?.meeting && onJoinCall)) ? (
     <>
       {joinAt && <button type="button" className="btn primary cal-join" title={joinAt} onClick={() => void window.mobius.browser.open(joinAt)}>Join</button>}
-      {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join Call</button>}
+      {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join call</button>}
     </>
   ) : null;
   const goingAsk = you && (
@@ -1222,7 +1222,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
           return (
             <div className="cal-busy-line">
               {busyNow.length > 0 ? <span className="cal-busy-then" role="status">Busy then: {busyNow.join(', ')}</span> : othersInvited.length > 0 && othersBusy ? <span className="cal-busy-then" data-free role="status">Everyone invited is free then</span> : <span />}
-              <button type="button" className="cal-find-open" onClick={() => setFinding(true)}>Find a Time…</button>
+              <button type="button" className="cal-find-open" onClick={() => setFinding(true)}>Find a time…</button>
             </div>
           );
         })()}
@@ -1321,7 +1321,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         )}
       </form>
   );
-  // Find a Time sits outside the sheet's form, so its keys (Escape, Enter) stay its own.
+  // Find a time sits outside the sheet's form, so its keys (Escape, Enter) stay its own.
   const finder = finding && team ? (
     <FindTime people={invitedTeam} me={team.me} day={startDay} onClose={() => setFinding(false)}
       minutes={Math.max(15, Math.round((localDate(`${endDay}T${endTime}`).getTime() - localDate(`${startDay}T${startTime}`).getTime()) / 60_000) || 60)}
@@ -1349,15 +1349,59 @@ function suggestedWhen(s: CalendarSuggestion): string {
   return `${day(s.start)}, ${clock(s.start)}–${clock(s.end)}`;
 }
 
-/** What Mobius suggests, opened from its dashed event: why, then Keep (add it), Discard (decline it) or Try another. */
-function SuggestionPopover({ calendar, id, at, onClose }: { calendar: CalendarState; id: string; at: DOMRect; onClose: () => void }) {
+type EditedSuggestion = { title: string; start: string; end: string; location: string };
+const fieldsOf = (s: CalendarSuggestion): EditedSuggestion => ({ title: s.title, start: s.start, end: s.end || s.start, location: s.location });
+/** What was changed in a suggestion and not kept yet: closing its pop-up loses nothing. */
+const editedSuggestions = new Map<string, EditedSuggestion>();
+
+/** A suggestion's fields, open for changing where it is shown: its title, its times and its place. */
+function SuggestionFields({ value, allDay, onChange, onKeep }: { value: EditedSuggestion; allDay: boolean; onChange: (next: EditedSuggestion) => void; onKeep: () => void }) {
+  const title = useRef<HTMLInputElement>(null);
+  useEffect(() => { title.current?.focus(); title.current?.select(); }, []);
+  // The length stays as it was when the start moves, as in an event's own editor.
+  const startAt = (start: string) => {
+    const by = localDate(value.end).getTime() - localDate(value.start).getTime();
+    const end = new Date(localDate(start).getTime() + by);
+    onChange({ ...value, start, end: allDay ? isoDay(end) : isoTime(end) });
+  };
+  const endAt = (end: string) => onChange({ ...value, end: end < value.start ? value.start : end });
+  const enter = (e: ReactKeyboard<HTMLInputElement>) => { if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); onKeep(); } };
+  return (
+    <div className="cal-suggest-pop-fields">
+      <input ref={title} className="cal-editor-title" aria-label="Title" placeholder="New event" value={value.title} maxLength={200} onChange={(e) => onChange({ ...value, title: e.target.value })} onKeyDown={enter} />
+      <input className="cal-editor-place" aria-label="Place" placeholder="Add a place" value={value.location} maxLength={200} onChange={(e) => onChange({ ...value, location: e.target.value })} onKeyDown={enter} />
+      <div className="cal-editor-group">
+      <div className="cal-editor-row">
+        <span>Starts</span>
+        <DateField label="Start day" hideLabel short quick={DAY_PICKS} value={localDate(value.start)} onChange={(d) => { if (d) startAt(`${isoDay(d)}${value.start.slice(10)}`); }} />
+        {!allDay && <TimeField label="Start time" hideLabel placeholder="Time" value={minutesOf(value.start.slice(11, 16))} onChange={(m) => { if (m !== null) startAt(`${value.start.slice(0, 10)}T${fromMinutes(m % 1440)}`); }} />}
+      </div>
+      <div className="cal-editor-row">
+        <span>Ends</span>
+        <DateField label="End day" hideLabel short quick={DAY_PICKS} value={localDate(value.end)} onChange={(d) => { if (d) endAt(`${isoDay(d)}${value.end.slice(10)}`); }} />
+        {!allDay && <TimeField label="End time" hideLabel placeholder="Time" value={minutesOf(value.end.slice(11, 16))} from={value.start.slice(0, 10) === value.end.slice(0, 10) ? minutesOf(value.start.slice(11, 16)) : null} boxLength={false} onChange={(m) => {
+          if (m === null) return;
+          // Past midnight from the start: it ends the next day.
+          endAt(m >= 1440 ? `${isoDay(addDays(localDate(value.start), 1))}T${fromMinutes(m - 1440)}` : `${value.end.slice(0, 10)}T${fromMinutes(m)}`);
+        }} />}
+      </div>
+      </div>
+    </div>
+  );
+}
+
+/** What Mobius suggests, opened from its dashed event: why, then Edit (its fields, in place), Discard (decline it), Try another or Keep (add it, as you changed it). */
+function SuggestionPopover({ calendar, id, at, edit, onClose }: { calendar: CalendarState; id: string; at: DOMRect; /** Opened to be changed, from its menu. */ edit?: boolean | undefined; onClose: () => void }) {
   const s = calendar.suggestions.find((x) => x.id === id);
   const box = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
+  const [edited, setEdited] = useState<EditedSuggestion | null>(() => editedSuggestions.get(id) ?? (edit && s ? fieldsOf(s) : null));
+  const change = (next: EditedSuggestion) => { editedSuggestions.set(id, next); setEdited(next); };
   useEffect(() => { if (!s) onClose(); }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { box.current?.querySelector<HTMLElement>('button[data-kind="keep"]')?.focus(); }, [id]);
+  useEffect(() => { if (!edited) box.current?.querySelector<HTMLElement>('button[data-kind="keep"]')?.focus(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
+    // The day and time fields open their lists in a layer of their own, outside the box.
+    const away = (e: PointerEvent) => { const t = e.target as Element | null; if (!box.current?.contains(t) && !t?.closest?.('.ui-menu, .ui-menu-positioner, .ui-popover')) onClose(); };
     window.addEventListener('pointerdown', away, true);
     return () => window.removeEventListener('pointerdown', away, true);
   }, [onClose]);
@@ -1367,24 +1411,29 @@ function SuggestionPopover({ calendar, id, at, onClose }: { calendar: CalendarSt
     // Kept, the dashed ghost turns solid in place; declined, it fades out. Then the change is made.
     const ghosts = [...document.querySelectorAll<HTMLElement>(`.calendar-page .cal-event[data-suggestion="${CSS.escape(s.id)}"]`)];
     await Promise.all(ghosts.map((g) => (add ? settleBy(g, 'data-keeping') : settleGone(g))));
-    await (add ? calendar.accept(s.id) : calendar.decline(s.id));
+    await (add ? calendar.accept(s.id, edited ? { ...edited, title: edited.title.trim() || s.title, location: edited.location.trim() } : undefined) : calendar.decline(s.id));
+    editedSuggestions.delete(s.id);
     ghosts.forEach((g) => g.removeAttribute('data-keeping'));
     setBusy(false);
     onClose();
   };
   // Beside the event, on whichever side has room, and never off the window.
-  const width = 300;
+  const width = edited ? 340 : 300;
   const left = at.right + 10 + width < window.innerWidth ? at.right + 10 : Math.max(10, at.left - 10 - width);
-  const top = Math.max(10, Math.min(window.innerHeight - 200, at.top));
+  const top = Math.max(10, Math.min(window.innerHeight - (edited ? 330 : 200), at.top));
   return createPortal(
     <div ref={box} className="cal-suggest-pop" role="dialog" aria-label={`Suggested: ${s.title}`} style={{ left, top, width }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="cal-suggest-pop-head"><span className="review-dot" aria-hidden="true" /><span>Suggested by Mobius</span></div>
-      <b className="cal-suggest-pop-title">{s.title}</b>
-      <span className="cal-suggest-pop-when">{suggestedWhen(s)} · {s.calendar}</span>
+      {edited ? <SuggestionFields value={edited} allDay={s.allDay} onChange={change} onKeep={() => { if (!busy) void answer(true); }} /> : (
+        <>
+          <b className="cal-suggest-pop-title">{s.title}</b>
+          <span className="cal-suggest-pop-when">{suggestedWhen(s)} · {s.calendar}</span>
+        </>
+      )}
       {s.why && <p className="review-why">Why this: {s.why}</p>}
       <p className="cal-suggest-pop-note">Nothing is added until you keep it. Mobius never invites anyone.</p>
       <div className="cal-suggestion-actions" aria-busy={busy || undefined}>
-        <ReviewActions onKeep={() => answer(true)} onDiscard={() => answer(false)} keepTitle="Add it to your calendar" discardTitle="Decline it" />
+        <ReviewActions onEdit={edited ? undefined : () => change(fieldsOf(s))} onKeep={() => answer(true)} onDiscard={() => answer(false)} keepTitle="Add it to your calendar" discardTitle="Decline it" />
       </div>
     </div>,
     document.body,
@@ -1501,14 +1550,14 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     }
     return ok;
   };
-  const [asking, setAsking] = useState<{ id: string; at: DOMRect } | null>(null);
+  const [asking, setAsking] = useState<{ id: string; at: DOMRect; edit?: boolean } | null>(null);
   // The event picked out: the last one opened or clicked. Delete, Enter and Ctrl+D act on it, as in Calendar.
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   // A suggestion in the grid opens nothing to edit: it opens beside itself, to be kept or declined.
   const open = (event: Shown, at?: DOMRect, edit = false) => {
     setSelected(keyOf(event));
-    if (event.suggestion) setAsking({ id: event.suggestion.id, at: at ?? new DOMRect(window.innerWidth / 2, 120, 0, 0) });
+    if (event.suggestion) setAsking({ id: event.suggestion.id, at: at ?? new DOMRect(window.innerWidth / 2, 120, 0, 0), ...(edit ? { edit } : {}) });
     else setEditing({ event, ...(at ? { at } : {}), ...(edit ? { edit } : {}) });
   };
   const days = daysFor(calendar.mode, calendar.anchor);
@@ -1574,13 +1623,14 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
     setSelected(keyOf(event));
     const items: ContextMenuItem[] = event.suggestion
       ? [
+        { label: 'Edit', run: () => open(event, rectOf(keyOf(event)), true) },
         { label: 'Keep', run: () => void calendar.accept(event.suggestion!.id) },
         { label: 'Discard', run: () => void calendar.decline(event.suggestion!.id) },
       ]
       : [
         { action: 'open', label: movable(calendar, event) ? 'Open' : 'Show details', keys: 'Enter', run: () => open(event, rectOf(keyOf(event))) },
         { action: 'duplicate', keys: 'Ctrl+D', run: () => void duplicate(event) },
-        ...(event.meeting && onJoinCall ? [{ label: 'Join Call', run: () => onJoinCall(event.meeting!, roomName(rooms, event.meeting!)) }] : []),
+        ...(event.meeting && onJoinCall ? [{ label: 'Join call', run: () => onJoinCall(event.meeting!, roomName(rooms, event.meeting!)) }] : []),
         ...(onMeeting ? [{ label: 'Record meeting', run: () => onMeeting(event) }] : []),
         { label: 'Show day beside', run: () => showPiece('calendar.day', event.start.slice(0, 10) === isoDay(new Date()) ? 'today' : event.start.slice(0, 10)) },
         ...(movable(calendar, event) && !event.repeats
@@ -1718,7 +1768,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         <ToolbarControls label="Event">
           {barText(movable(calendar, pickedEvent) ? 'Open' : 'Details', 'Open the event (Enter)', () => open(pickedEvent, rectOf(keyOf(pickedEvent))))}
           {barText('Duplicate', 'Duplicate the event (Ctrl+D)', () => void duplicate(pickedEvent))}
-          {pickedEvent.meeting && onJoinCall && barText('Join Call', `Join the team call in ${roomLabel(rooms, pickedEvent.meeting)}`, () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)))}
+          {pickedEvent.meeting && onJoinCall && barText('Join call', `Join the team call in ${roomLabel(rooms, pickedEvent.meeting)}`, () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)))}
           {onMeeting && barText('Record meeting', 'A note for this meeting, listening', () => onMeeting(pickedEvent))}
           {movable(calendar, pickedEvent) && barText('Delete', 'Delete the event (Delete)', () => void removeEvent(pickedEvent))}
         </ToolbarControls>
@@ -1747,7 +1797,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => setMenu(null)} />, document.body)}
       {undoable && <UndoToast text={undoable.text} onUndo={() => void takeBack()} onDismiss={() => setUndoable(null)} />}
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
-      {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
+      {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} edit={asking.edit} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
       {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}

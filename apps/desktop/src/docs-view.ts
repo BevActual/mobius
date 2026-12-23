@@ -70,10 +70,18 @@ export function countLabel(shown: CountShown, stats: { words: number; characters
 /** A line or a block's words, as compared when Mobius's changes are found in the page: plain, single-spaced. */
 export const plainLine = (text: string) => readableText(text).replace(/\s+/g, ' ').trim();
 
+/** The words in each cell of a table's row, or null for any other line. The line under the headings has none. */
+export function tableCells(line: string): string[] | null {
+  const row = /^\s*\|(.*)\|\s*$/.exec(line)?.[1];
+  if (row === undefined) return null;
+  const cells = row.split(/(?<!\\)\|/).map((c) => c.trim());
+  return cells.every((c) => /^(?:-{2,}|:-+:?|-+:)$/.test(c)) ? [] : cells.map(plainLine);
+}
+
 /**
  * Where each of Mobius's changes sits in the page. `lines` is the comparison of the document before and now, `groups`
  * which change each line belongs to (changeGroups), and `blocks` the page's paragraphs, headings and list items, in
- * order, as plain words. Lines are matched to blocks in order; a line with no block of its own (a table row, a picture)
+ * order, as plain words. Lines are matched to blocks in order; a line with no block of its own (a picture)
  * is passed over, so a change there is shown without its marking rather than marking the wrong words.
  * Gives the blocks each change added, and where each change's note goes: before its first added block, else after the
  * last block before it, else before the first block after it (`block` -1: the top of the page).
@@ -83,6 +91,14 @@ export function placeChanges(lines: readonly { kind: 'same' | 'added' | 'removed
   let next = 0;
   lines.forEach((line, i) => {
     if (line.kind === 'removed') return;
+    // A table's row is one line of the document and a block for each cell: it sits at its first cell.
+    const cells = tableCells(line.text);
+    if (cells) {
+      if (cells.some(Boolean)) for (let b = next; b < Math.min(blocks.length, next + 60); b++) {
+        if (cells.every((c, k) => blocks[b + k] === c)) { at[i] = b; next = b + cells.length; return; }
+      }
+      return;
+    }
     const words = plainLine(line.text);
     if (!words) return;
     for (let b = next; b < Math.min(blocks.length, next + 60); b++) {

@@ -1,6 +1,5 @@
 import { formatWith, timeLabel as timeOf, weekStart as computerWeekStart } from './dates';
 import type { CalendarAnswer, CalendarDraft, CalendarEvent, CalendarPerson, RepeatScope } from '@mobius/shared';
-import { lengthLabel } from './ui/dateText';
 
 /** What the Calendar app shows: one day, a week (Monday first), or a month as whole weeks. */
 /** `agenda`: the coming weeks as a list, day by day, as Google's Schedule and Fantastical's list. */

@@ -34,6 +34,11 @@ test.afterEach(async () => {
   await fixture?.close();
 });
 
+/** The log without the addresses Chromium only keeps for later: a Report-To header in a reply (the update service's, since
+ * 23 December 2026) names where to send reports, and the log lists it with the uploads so far. One with any upload stays. */
+const withoutUnusedReporting = (text: string) =>
+  text.replace(/"failed":\{"reports":\d+,"uploads":0\},"priority":\d+,"successful":\{"reports":\d+,"uploads":0\},"url":"[^"]*"/g, '"url":""');
+
 /** Every host a Chromium network log shows being contacted: the address of each request and the host of each lookup
  * and connection. Read loosely, so a log cut short at shutdown still counts; addresses that are only named (inside a
  * response's headers, such as a Content-Security-Policy listing Google's image hosts) are not contacts. */
@@ -76,7 +81,7 @@ test('a fresh profile contacts only the page and the security services', { tag: 
   await mobius.close({ keepUserData: false });
   mobius = undefined;
   await expect.poll(() => fs.existsSync(log) && fs.statSync(log).size > 0, { timeout: 15_000 }).toBe(true);
-  const text = fs.readFileSync(log, 'utf8');
+  const text = withoutUnusedReporting(fs.readFileSync(log, 'utf8'));
   const hosts = hostsInNetLog(text);
   console.log(`[e2e privacy] hosts a fresh profile contacted: ${hosts.join(', ') || '(none)'}`);
   const local = new URL(fixture.origin).hostname;

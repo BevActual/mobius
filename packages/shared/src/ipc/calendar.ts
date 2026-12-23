@@ -141,6 +141,8 @@ export interface CalendarBridge {
     importCards(book: string, text: string): Promise<{ book: string; added: string[]; skipped: number; unreadable: number } | NotesFailure>;
     /** Saves the chosen cards as one `.vcf` in Exports. */
     exportCards(name: string, which: [book: string, id: string][]): Promise<{ path: string; count: number } | NotesFailure>;
+    /** Starts a call in the computer's own app for calls. The number is digits, with a plus in front or not. */
+    call(number: string): Promise<{ ok: true } | NotesFailure>;
     accounts(): Promise<ContactAccount[] | NotesFailure>;
     /** Signs in, finds the address books, and syncs each with a folder of its own (shown in Files' sync too). */
     connect(account: { name: string; server: string; username: string; password: string }): Promise<{ id: string; name: string; books: string[] } | NotesFailure>;
@@ -175,7 +177,8 @@ export interface CalendarBridge {
     remove(calendar: string, id: string, occurrence?: string, scope?: RepeatScope): Promise<{ calendar: string; removed: string } | NotesFailure>;
     sources(): Promise<CalendarSource[] | NotesFailure>;
     suggestions(): Promise<CalendarSuggestion[] | NotesFailure>;
-    accept(id: string): Promise<CalendarEvent | NotesFailure>;
+    /** Adds a suggestion, with what the person changed in it first. */
+    accept(id: string, edited?: Pick<CalendarDraft, 'title' | 'start' | 'end' | 'location' | 'notes'>): Promise<CalendarEvent | NotesFailure>;
     decline(id: string): Promise<{ declined: string } | NotesFailure>;
     accounts(): Promise<CalendarAccount[] | NotesFailure>;
     subscribe(name: string, link: string): Promise<{ id: string; name: string } | NotesFailure>;

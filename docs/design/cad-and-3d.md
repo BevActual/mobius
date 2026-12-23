@@ -100,7 +100,7 @@ it; glTF (`.glb`) goes in and out so any 3D tool opens what it makes.
    editing; modifiers (subdivision surface, mirror, array, solidify, bevel, boolean).
 3. **Sculpting.** Brushes (draw, clay, smooth, grab, crease, inflate) with dynamic detail, symmetry, masks.
 4. **Materials and textures.** PBR materials (colour, metal, roughness, normal, emission) with a node editor, UV
-   unwrapping, texture painting (Canvas's brushes on the model).
+   unwrapping, texture painting (Paint's brushes on the model).
 5. **Animation.** Keyframes and a timeline with curves, armatures with automatic weights, shape keys; Motion's easing.
 6. **Rendering.** Real-time for previews; a path tracer on the GPU (Rust, `wgpu`) for final pictures and films, with
    denoising; films go to Video.

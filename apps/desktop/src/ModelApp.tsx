@@ -6,7 +6,7 @@ import { EmptyState } from './EmptyState';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import {
   MAX_COMPONENTS, MAX_SHAPES, MODEL_IDEAS, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, mm, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
   type Component, type EdgePick, type StressSetup, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
@@ -21,7 +21,7 @@ import { StressPanel, type StressPick } from './CadStress';
 import { bendScale, checkedOf, checkedPart, faceOf, facesFrom, newStress, pushOf, readStress, stressMesh, three, type StressAnswer } from './cad-stress';
 import type { SheetStart } from './starts';
 import { CadBar, type CadPart } from './CadBar';
-import { dimsOf, drawDims, onScreen, type DimId } from './cad-dims';
+import { drawDims, onScreen, type DimId } from './cad-dims';
 import { alongLine, drawPulls, keepThrough, levelsFor, pulledTo, pullTo, type DrawnPull, type Pull } from './cad-pull';
 import { facesOf } from './cad-picked';
 import { CadShapes, CadSizes } from './CadShapes';

@@ -114,8 +114,8 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
         { label: 'New table…', run: () => setMakingTable(m.db) },
         { label: 'Import a CSV file…', run: () => { if (db.open !== m.db) void choose(m.db).then(() => file.current?.click()); else file.current?.click(); } },
         db.list.find((d) => d.name === m.db)?.list
-          ? { label: 'Keep as a Plain Database', separated: true, run: () => void db.setKind(m.db, false) }
-          : { label: 'Keep as a List for a Team', separated: true, run: () => void db.setKind(m.db, true) },
+          ? { label: 'Keep as a plain database', separated: true, run: () => void db.setKind(m.db, false) }
+          : { label: 'Keep as a list for a team', separated: true, run: () => void db.setKind(m.db, true) },
         ...(db.list.find((d) => d.name === m.db)?.list ? shareEntries(m.db) : []),
         { label: 'Delete database…', keys: 'Delete', danger: true, separated: true, run: () => setDeleting({ db: m.db }) },
       ];

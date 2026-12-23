@@ -14,7 +14,7 @@ const song = (): Song => ({
 } as unknown as Song);
 
 describe('Arrange time commands', () => {
-  it('Insert Silence cuts what it lands in and moves everything after it later', () => {
+  it('Insert silence cuts what it lands in and moves everything after it later', () => {
     const s = song();
     expect(insertSilence(s, 4, 8)).toBe(true);
     const c = s.tracks[0]!.clips;
@@ -27,7 +27,7 @@ describe('Arrange time commands', () => {
     expect(s.tracks[0]!.auto!.pan!.map((p) => p.beat)).toEqual([14, 26]);
   });
 
-  it('Delete Time takes the stretch out and closes the gap', () => {
+  it('Delete time takes the stretch out and closes the gap', () => {
     const s = song();
     expect(deleteTime(s, 8, 16)).toBe(true);
     const c = s.tracks[0]!.clips;
@@ -41,7 +41,7 @@ describe('Arrange time commands', () => {
     expect(deleteTime(s, 4, 4)).toBe(false);
   });
 
-  it('Duplicate Time plays the stretch twice, clips cut at its edges and automation copied', () => {
+  it('Duplicate time plays the stretch twice, clips cut at its edges and automation copied', () => {
     const s = song();
     expect(duplicateTime(s, 4, 8)).toBe(true);
     const c = s.tracks[0]!.clips;
@@ -53,7 +53,7 @@ describe('Arrange time commands', () => {
     expect(s.locators!.map((l) => l.beat)).toEqual([0, 12, 20]);
   });
 
-  it('Cut Time takes a stretch out and Paste Time puts it back in elsewhere, clips and automation with it', () => {
+  it('Cut time takes a stretch out and Paste time puts it back in elsewhere, clips and automation with it', () => {
     const s = song();
     const piece = cutTime(s, 16, 20);
     expect(piece).not.toBeNull();
@@ -71,7 +71,7 @@ describe('Arrange time commands', () => {
     expect(s.locators!.map((l) => l.beat)).toEqual([4, 12]);
   });
 
-  it('Copy Time leaves the song as it is, cuts clips at its edges, and pastes on tracks still there', () => {
+  it('Copy time leaves the song as it is, cuts clips at its edges, and pastes on tracks still there', () => {
     const s = song();
     const before = structuredClone(s);
     const piece = copyTime(s, 4, 8)!;

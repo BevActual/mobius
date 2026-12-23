@@ -11,7 +11,9 @@ A deck is Markdown (`slides-format.ts`). What travels to and from a PowerPoint f
 | Rectangles, ellipses, lines | Built: as Slides shapes, with their fill (a gradient gives its first colour), a line's colour and direction, and their words; the file's theme colours are worked out | Built |
 | Tables | Built (20 rows of 10) | Built |
 | Clips | Built: a clip inside the file | Built |
-| Pictures | Built: the first on a slide is the slide's own picture (laid out beside the words); every other comes in as a Picture box where it was | Built: the slide's own picture, and each Picture box whole inside its box |
+| Pictures | Built: the first on a slide is the slide's own picture (laid out beside the words); every other comes in as a Picture box where it was. A cropped picture, or one smaller than a tenth of the slide, is always a box, with its crop | Built: the slide's own picture, and each Picture box inside its box, with its crop |
+| Grouped shapes | Built: each comes in where it is on the slide, with its words; the group itself is not kept | - |
+| Line breaks in words | Built | Built |
 | Charts | Later | As a picture |
 | Other shapes (arrows, stars, freeform) | A filled one comes in as a rectangle; an unfilled one with words as a text box | - |
 | Background pictures | Built: a slide's picture background (its own, its layout's or its master's) comes in behind the slide as `<!-- background: link -->` | Built: as the slide's background, cropped to fill it |

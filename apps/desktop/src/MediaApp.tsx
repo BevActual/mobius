@@ -8,10 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { EmptyState } from './EmptyState';
 import { MediaArt } from './MediaArt';
 import type { MediaPlace, MediaState } from './media-state';
-import {
-  addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf,
-  type Album, type Library, type MediaItem, type Podcast, type Shelf,
-} from './media-format';
+import { addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf, type Album, type Library, type MediaItem, type Shelf } from './media-format';
 import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, OneBarTools, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, useOneBar, type MenuEntry } from './ui';
 import './media-app.css';
 
@@ -541,7 +538,7 @@ function NowPlaying({ media, onClose }: { media: MediaState; onClose: () => void
   const next = media.queue.slice(media.queueAt + 1, media.queueAt + 31);
   const name = it ? artName(it) : media.playing!.title;
   return (
-    <div ref={at} className="media-now" role="region" aria-label="Now Playing" tabIndex={-1} data-paused={media.paused || undefined} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <div ref={at} className="media-now" role="region" aria-label="Now playing" tabIndex={-1} data-paused={media.paused || undefined} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <span className="media-now-back" aria-hidden="true">{url ? <img src={url} alt="" /> : <MediaArt name={name} />}</span>
       <div className="media-now-in" data-list={media.chapters.length > 0 || next.length > 0 || undefined}>
         <div className="media-now-what">
@@ -585,7 +582,7 @@ function PlayerBar({ media, large, onLarge }: { media: MediaState; large: boolea
   const previousWords = here ? 'Previous chapter' : 'Previous';
   return (
     <div className="media-player glass-over" role="region" aria-label="Player" data-film={p.kind === 'video' || undefined}>
-      {p.kind === 'audio' && <button type="button" className="media-player-cover" aria-label="Now Playing" aria-pressed={large} title={large ? 'Back to your library' : 'Show it large, with what comes next'} onClick={onLarge}><Cover item={it} /></button>}
+      {p.kind === 'audio' && <button type="button" className="media-player-cover" aria-label="Now playing" aria-pressed={large} title={large ? 'Back to your library' : 'Show it large, with what comes next'} onClick={onLarge}><Cover item={it} /></button>}
       <div className="media-player-what">
         <span className="media-player-title">{p.title}</span>
         <span className="media-player-sub">{sub.filter(Boolean).join(' · ')}</span>

@@ -124,6 +124,14 @@
 .cal-suggest-pop-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--mobius); }
 .cal-suggest-pop-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
 .cal-suggest-pop-when { color: var(--muted); font-size: var(--fs-xs); }
+.cal-suggest-pop-fields { display: flex; flex-direction: column; gap: 6px; margin: 2px 0; }
+.cal-suggest-pop-fields > input { padding: 4px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: inherit; }
+.cal-suggest-pop-fields > input.cal-editor-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.cal-suggest-pop-fields > input:focus-visible { outline: none !important; box-shadow: none !important; border-bottom-color: var(--accent); }
+.cal-suggest-pop-fields .cal-editor-group { margin-top: 4px; }
+.cal-suggest-pop-fields .cal-editor-group > .cal-editor-row { display: flex; align-items: center; gap: 6px; }
+.cal-suggest-pop-fields .cal-editor-group > .cal-editor-row > span { width: 44px; }
+.cal-suggest-pop-fields .cal-editor-row > .ui-time-field { flex-basis: 118px; }
 .cal-suggest-pop .review-why { margin: 4px 0 0; }
 .cal-suggest-pop-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
 .cal-suggest-pop .cal-suggestion-actions { margin-top: 6px; display: flex; gap: 4px; justify-content: flex-end; }
@@ -203,7 +211,6 @@
 .calendar-row .cal-lock { margin-left: auto; }
 .cal-dock svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .cal-from-mobius { display: inline-grid; place-items: center; color: var(--mobius); }
-.cal-to-review { padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--mobius); white-space: nowrap; align-self: center; }
 /* The all-day row: each item reads whole, on up to two lines, two a day, then "+N more". */
 /* Up to two lines each, so a title reads whole; three a day, then "+N more". */
 .calendar-page .cal-all-day-cell .cal-event b, .calendar-page .cal-all-day-cell .cal-task span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }

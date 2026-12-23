@@ -156,10 +156,6 @@
 
 /* The timeline: the shapes as steps along the bottom of the view, with the marker after the last one built. */
 /* A narrow view: the steps as their marks alone (names in their tooltips), so every step stays in sight. */
-@container (max-width: 560px) {
-  .cad-step { gap: 0; padding: 0 5px; }
-  .cad-step > span:last-child { display: none; }
-}
 
 /* The Inspector: the name as a title, then one size or place to a line, its number at the right. */
 .cad-inspector { gap: 16px; padding: 14px; }

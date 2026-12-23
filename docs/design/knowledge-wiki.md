@@ -95,7 +95,7 @@ it; "Veltro" links to "Lithium-ion cells".
 ## What Mobius does in Knowledge
 
 - **Drafts pages**, dashed in the panel under **From Mobius**: a person you have mailed five times, a project's
-  company, a topic you asked about twice. Keep, Edit first or Discard, as everywhere.
+  company, a topic you asked about twice. Edit, Discard or Keep, as everywhere.
 - **Keeps pages true.** "Check against sources" re-reads a page's sources and newer mail and notes, and offers fixes
   as dashed lines with the new source. A page shows "Checked 2 Dec" or "3 facts may be stale".
 - **Answers from the wiki first**, then your apps, then the web, and says which ("from your wiki · Sam Okafor").
@@ -115,10 +115,10 @@ it; "Veltro" links to "Lithium-ion cells".
 
 ## A team's wiki
 
-A section of Knowledge is a folder, so it is shared like any folder (its "…" menu: Share…, Invite People…, People…,
+A section of Knowledge is a folder, so it is shared like any folder (its "…" menu: Share…, Invite people…, People…,
 Activity…), and a shared section is a team's wiki. In one, Recent changes names who changed each page last ("Team ·
 Ann · 10:06 AM"), and a page says it under its text ("Last changed by Ann · Yesterday, 9:12 AM"), both read from the
-folder's activity on its server (the last 30 days). A page's Version History… lists every kept version by who made it.
+folder's activity on its server (the last 30 days). A page's Version history… lists every kept version by who made it.
 Later: a watch list (tell me when this page changes), a section's own front page, and who is reading a page now.
 
 ## Rounds

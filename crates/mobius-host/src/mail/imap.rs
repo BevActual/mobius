@@ -149,7 +149,7 @@ pub trait Stream: Read + Write + Send {}
 impl<T: Read + Write + Send> Stream for T {}
 
 pub struct Imap {
-    reader: BufReader<Box<dyn Stream>>,
+    pub(super) reader: BufReader<Box<dyn Stream>>,
     tag: u32,
 }
 
@@ -226,7 +226,7 @@ impl Imap {
         }
     }
 
-    fn send(&mut self, command: &str) -> Res<String> {
+    pub(super) fn send(&mut self, command: &str) -> Res<String> {
         self.tag += 1;
         let tag = format!("m{}", self.tag);
         let stream = self.reader.get_mut();
@@ -236,7 +236,7 @@ impl Imap {
     }
 
     /// The untagged lines of the answer, once the server says the command went through.
-    fn finish(&mut self, tag: &str) -> Res<Vec<Vec<u8>>> {
+    pub(super) fn finish(&mut self, tag: &str) -> Res<Vec<Vec<u8>>> {
         let mut lines = Vec::new();
         loop {
             let line = self.line()?;
@@ -252,7 +252,7 @@ impl Imap {
         }
     }
 
-    fn run(&mut self, command: &str) -> Res<Vec<Vec<u8>>> {
+    pub(super) fn run(&mut self, command: &str) -> Res<Vec<Vec<u8>>> {
         let tag = self.send(command)?;
         self.finish(&tag)
     }

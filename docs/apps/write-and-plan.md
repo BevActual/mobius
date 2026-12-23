@@ -29,9 +29,9 @@ Quick pages, saved as you type.
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
-- **In a window of its own**: **Open in New Window**, under the note's name, opens the note with only its tools around it.
+- **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.
   Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
-  **Move to Main Window**, and the note is back in the main one.
+  **Move to main window**, and the note is back in the main one.
 
 **Kept in:** `workspace/notes/<notebook>/`, each page a Markdown file that opens in any editor.
 
@@ -54,7 +54,9 @@ Longer documents, with an outline and comments.
   a table, a line and more. **Style** (Aa) has headings, bold, italic, lists, checklists, alignment, fonts and colors.
   **Review** has suggestions, comments and find. At the right are comments, **Ask** and **Share**.
 - **Choose some words** and their own tools appear beside them: bold, color, link, **Comment** and **Ask**. A picture has
-  Describe, Caption and Replace; a table has its rows and columns.
+  **Crop** (or double-click it), its place and its size, then Describe, Caption and Replace; a table has its rows and
+  columns. A crop never cuts the file: **Whole picture** brings the rest back. Drag a corner to size a picture, and
+  choose **Right, words beside it** in its place to have the text run next to it.
 - **The document's name** at the top left is its menu: rename, duplicate, move, page setup, versions, open a Word file.
 - **Ctrl+K** finds every tool by name, such as "footnote", and runs it where the cursor is.
 - **Outline** is a panel in the [inspector](../getting-started/tour.md#the-inspector) (under the document's name): the document's headings, the one you are reading marked.
@@ -86,7 +88,8 @@ Longer documents, with an outline and comments.
   margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
   first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
   same paper, numbers and title. It applies to every document on this computer.
-- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
+- **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word. Pictures
+  keep their crop, their size and the words beside them both ways.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯, or Ctrl+Alt+Shift+H) lets you slide the document back through time. The page shows itself
@@ -94,9 +97,9 @@ Longer documents, with an outline and comments.
   only that; **Go back to here** puts the whole document back, and **Undo** in the note at the foot takes it back
   again. **List** shows every version, compared line by line. Escape returns to the page. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
-- **In a window of its own**: **Open in New Window**, under the document's name, opens the document with only its tools around it.
+- **In a window of its own**: **Open in new window**, under the document's name, opens the document with only its tools around it.
   Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
-  **Move to Main Window**, and the document is back in the main one.
+  **Move to main window**, and the document is back in the main one.
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
@@ -267,6 +270,8 @@ Spreadsheets with formulas.
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
 - **Excel files**: **Open an Excel file…** under the workbook's name, and **Export as Excel (.xlsx)** in **Share**.
+  An Excel table comes in as cells, with the formulas that name its columns pointing at them. Dates, money and
+  percentages you typed go out as numbers Excel can sort and add up.
 - **Select cells** and the top of the Mobius panel shows their sum, average and count.
 - **Analyze** mode (**Analyze…** in the Mobius panel, or the composer's Mode menu while you are in Sheets) answers with charts and tables and never
   changes a cell.
@@ -308,10 +313,10 @@ Deleting asks first, as it can't be undone. Database is compact, like the other 
 ![The Database app in Mobius](../readme/apps/database.png)
 
 A database can be kept as a **list**, for a team: tick "A list a team can edit together" when you make it, or choose
-**Keep as a List for a Team** in a database's menu. A list is stored so that people sharing its folder can change it
+**Keep as a list for a team** in a database's menu. A list is stored so that people sharing its folder can change it
 at the same time: different rows, and different cells of one row, all stay. Name it `Team/Leads` to make it inside a
 folder, then share that folder from Files. A list holds plain tables (no views or triggers) of up to 20,000 rows;
-**Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
+**Keep as a plain database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
 one step. How it works: [Lists](../design/lists.md).
 
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
@@ -510,7 +515,7 @@ Projects is no longer an app: each project is a **space**, chosen at the top of 
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
-- **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+- **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
@@ -537,7 +542,8 @@ the notebook with the project's name. What Mobius remembers about you is in Sett
 **New page** is in the arrow beside **New note**. The **⋯** beside a section holds what looks across every page: **Recent
 changes**, **Graph of the pages**, **Open a page at random**, **Wanted pages**, and the pages by kind (People,
 Organizations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
-list.
+list. In the
+graph, pages that lead to one another share a color; rest on one to light up what it links to.
 
 Right-click a page in the list (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
 follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in Notes'
