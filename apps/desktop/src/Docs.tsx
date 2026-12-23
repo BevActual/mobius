@@ -35,7 +35,7 @@ import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from '
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { tidyMarkdown } from './note-insert';
-import { fileAddress, fileMarkdown, noteImage, ownMarked, readFile } from './note-files';
+import { fileAddress, fileMarkdown, ownMarked, readFile } from './note-files';
 import { chosenRange, markChosen } from './chosen-words';
 import { DocMargin } from './DocMargin';
 import { DocBeside } from './DocBeside';
@@ -69,6 +69,7 @@ import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { goalShare, MOST_GOAL, setWordGoal, wordGoal } from './doc-goal';
 import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
+import { chosenPicture, docImage, DocPictureInLine, DocPictureLook, PICTURE_PLACES, PICTURE_WIDTHS, placedLook } from './doc-picture';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
 import { DocSectionBreak, type SectionLook } from './doc-section';
@@ -76,6 +77,7 @@ import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
+import './doc-picture.css';
 import './docs-one.css';
 import { afterPaint, askingMobius } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
@@ -324,7 +326,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       look: { color: (e.getAttributes('wordsLook').color as string | null) ?? null, font: (e.getAttributes('wordsLook').font as string | null) ?? null, size: (e.getAttributes('wordsLook').size as number | null) ?? null },
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
-      image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
+      image: e.isActive('image'), picture: chosenPicture(e.state), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
       align: alignAt(e),
       empty: e.state.selection.empty,
       suggestions: countSuggestions(e.state.doc),
@@ -628,6 +630,11 @@ function Toolbar({ editor, onTool, busy, extras, trailing, own, inFrame, flush =
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
               onBlur={(e) => { const alt = e.currentTarget.value.trim(); if (alt !== state.alt) editor.chain().updateAttributes('image', { alt }).run(); }} />
           </label>
+          {text('Crop', 'Choose the part of the picture that shows (double-click it)', run((c) => c.startCrop()))}
+          <Menu label="Picture size" entries={PICTURE_WIDTHS.map((w) => ({ label: w.label, checked: state.picture?.width === w.width, run: run((c) => c.setPictureLook({ width: w.width })) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="How wide the picture is on the page">Size</button>} />
+          <Menu label="Picture place" entries={PICTURE_PLACES.map((p) => ({ label: p.label, checked: state.picture?.place === p.place, run: run((c) => c.setPictureLook(placedLook(state.picture, p.place))) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="Where the picture stands, and whether words run beside it">Place</button>} />
           {text('Remove picture', 'Take the picture out of the document', run((c) => c.deleteSelection()), { danger: true })}
         </ToolbarControls>
       )}
@@ -808,7 +815,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const isWiki = docs.kind === 'wiki';
   const notebooksNow = useRef(docs.notebooks);
   notebooksNow.current = docs.notebooks;
-  const image = useMemo(() => noteImage(() => pathNow.current ?? undefined, 'docs'), []);
+  const image = useMemo(() => docImage(() => pathNow.current ?? undefined), []);
   const commentState = useNoteComments(own ? path ?? undefined : undefined, 'docs');
   // Whether comments stand in the margin, and those there now, for the page's own click.
   const oneNow = useRef(false);
@@ -876,6 +883,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       Markdown.configure({ marked: ownMarked() }),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Write here…') }),
       image,
+      // How a picture is shown: its width, crop and place, on a comment line above it (doc-picture.ts).
+      DocPictureLook,
+      DocPictureInLine,
       commentMarks,
       changeMarks,
       FindMarks,

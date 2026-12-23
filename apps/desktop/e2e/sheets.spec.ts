@@ -443,6 +443,25 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
 });
 
+test('an Excel file with a table opens with its sums, its colors, and a dropdown whose choices are on another sheet', async () => {
+  await start();
+  const chooser = shell().waitForEvent('filechooser');
+  await runTool(shell(), 'Open an Excel file…');
+  await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'trip-table.xlsx'));
+  // The table's columns, which its formulas name, are cells here.
+  await expect(cell('D2')).toHaveText('480');
+  await expect(cell('H1')).toHaveText('1,173');
+  await cell('E4').click();
+  await shell().keyboard.press('Alt+ArrowDown');
+  await expect(shell().getByRole('menu', { name: 'Choices for E4' }).getByRole('menuitem', { name: 'Cy, the third' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-table.png') });
+  await shell().keyboard.press('Escape');
+  await barShare(shell()).click();
+  await shell().getByRole('menuitem', { name: 'Export as Excel' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/trip-table.xlsx' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) fs.copyFileSync(path.join(userData, 'workspace', 'Exports', 'trip-table.xlsx'), path.join(process.env.MOBIUS_SCREENS, 'trip-table.xlsx'));
+});
+
 test('money functions work a loan out, and Goal seek finds what can be borrowed; Keep writes it and Undo takes it back', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   fs.writeFileSync(path.join(book, 'Budget.csv'), 'Loan,Value\nRate,5%\nYears,30\nAmount,200000\nPayment,"=ROUND(-PMT(B2/12,B3*12,B4),2)"\nPaid in all,=B5*B3*12\nReturn,"=ROUND(IRR(C7:F7),4)",-1000,300,400,500\n');

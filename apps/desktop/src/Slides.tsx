@@ -271,7 +271,7 @@ function boxInside(box: Box): ReactNode {
   if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
   if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
-  if (box.kind === 'picture') return box.src ? <SlideBoxPicture link={box.src} /> : null;
+  if (box.kind === 'picture') return box.src ? <SlideBoxPicture box={box} link={box.src} /> : null;
   return box.kind !== 'line' && box.text ? <span className="slide-box-text"><Marked text={box.text} /></span> : null;
 }
 /** Words with `**bold**` and `*italic*` marks, drawn bold and italic with the marks taken out. */
@@ -297,8 +297,20 @@ function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: strin
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
-function SlideBoxPicture({ link }: { link: string }) {
+function SlideBoxPicture({ box, link }: { box: Box; link: string }) {
   const src = usePicture(link);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  if (src && box.crop) {
+    // The part kept, as large as it fits in the box.
+    const [l, t, r, b] = box.crop, kept = { x: (100 - l - r) / 100, y: (100 - t - b) / 100 };
+    const aspect = size ? (size.w * kept.x) / (size.h * kept.y) : 1, wide = aspect > (box.w * 16) / (box.h * 9);
+    return (
+      <span className="slide-box-cropped" style={{ aspectRatio: aspect, ...(wide ? { width: '100%' } : { height: '100%' }), ...(size ? {} : { visibility: 'hidden' }) }}>
+        <img src={src} alt="" draggable={false} onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth || 1, h: e.currentTarget.naturalHeight || 1 })}
+          style={{ width: `${100 / kept.x}%`, height: `${100 / kept.y}%`, left: `${-l / kept.x}%`, top: `${-t / kept.y}%` }} />
+      </span>
+    );
+  }
   return src ? <img className="slide-box-picture" src={src} alt="" draggable={false} /> : <span className="slide-box-picture missing" aria-hidden="true" />;
 }
 

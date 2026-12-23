@@ -1011,12 +1011,7 @@ impl Sheets {
                 rows.truncate(rows.len() * 9 / 10);
                 cut = true;
             }
-            self.store(&workbook, &chosen, &rows)?;
-            // Sheets keeps the look of a cell without its number format, which belongs to the column (below).
-            let plain = crate::xlsx::Look::default();
-            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), l)| *r < MAX_ROWS && *c < MAX_COLS && (crate::xlsx::Look { num: None, ..(*l).clone() }) != plain).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
             // Excel formats numbers cell by cell, Sheets by column: a column takes the format most of its numbers have.
-            let mut view = serde_json::Map::new();
             let mut formats = serde_json::Map::new();
             for c in 0..rows.iter().map(Vec::len).max().unwrap_or(0).min(MAX_COLS) {
                 let numbers = rows.iter().filter(|row| row.get(c).is_some_and(|v| v.starts_with('=') || v.trim().parse::<f64>().is_ok())).count();
@@ -1025,6 +1020,21 @@ impl Sheets {
                     formats.insert(c.to_string(), json!(f));
                 }
             }
+            // Money or a percentage in a column of another kind says so in the cell, and so does another country's
+            // money: without this a share among sums would read 0.12, and euros would show as dollars.
+            for ((r, c), look) in &looks {
+                let Some(num) = look.num.as_deref().filter(|n| formats.get(&c.to_string()).and_then(Value::as_str) != Some(*n)) else { continue };
+                if let Some(cell) = rows.get_mut(*r).and_then(|row| row.get_mut(*c)) {
+                    if let Some(typed) = crate::xlsx::typed_as(cell, num) {
+                        *cell = typed;
+                    }
+                }
+            }
+            self.store(&workbook, &chosen, &rows)?;
+            // Sheets keeps the look of a cell without its number format, which belongs to the column (below).
+            let plain = crate::xlsx::Look::default();
+            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), l)| *r < MAX_ROWS && *c < MAX_COLS && (crate::xlsx::Look { num: None, ..(*l).clone() }) != plain).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            let mut view = serde_json::Map::new();
             if !formats.is_empty() {
                 view.insert("formats".into(), Value::Object(formats));
             }
@@ -1560,6 +1570,17 @@ mod tests {
         assert_eq!(styles["A3"]["pick"], json!(["Booked", "Waiting"]));
         // Excel has no checkbox to go with: the box is left behind, its value kept.
         assert!(styles.get("B2").is_none());
+    }
+
+    #[test]
+    fn money_shares_and_dates_mixed_in_a_column_come_back_from_excel_as_they_were() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Hotel", "B1": "€1,200.50", "A2": "Deposit", "B2": "12%", "A3": "Due", "B3": "2026-12-06", "A4": "Nights", "B4": "3", "A5": "Zip", "B5": "01234" } })).unwrap();
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let (name, sheet) = (made["name"].as_str().unwrap(), "Sheet 1");
+        assert_eq!(s.load(name, sheet).unwrap().0, s.load("Trip", sheet).unwrap().0);
     }
 
     #[test]
