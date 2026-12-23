@@ -30,10 +30,9 @@ export function cameraFrame(lens: number, w: number, h: number): { fov: number; 
   return { fov: 2 * Math.atan((Math.tan(half) * h) / Math.max(1, fw)), frame: { x: (w - fw) / 2, y: (h - fh) / 2, w: fw, h: fh } };
 }
 
-/** The view through a camera object: from where it stands, the way it looks. */
-export function throughCamera(o: SceneObject): Camera {
+/** The view through a camera object: from where it stands, the way it looks; `dist` is how far off the view turns about, once it is turned. */
+export function throughCamera(o: SceneObject, dist = 10): Camera {
   const d = lookOf(o);
-  const dist = 10;
   return { yaw: Math.atan2(-d[1], -d[0]), pitch: Math.asin(Math.max(-1, Math.min(1, -d[2]))), dist, target: [o.at[0] + d[0] * dist, o.at[1] + d[1] * dist, o.at[2] + d[2] * dist] };
 }
 

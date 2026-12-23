@@ -356,7 +356,13 @@ function OpenScene({ scene, listPanels = NO_LISTS, onAsk, onAll }: SceneProps & 
 
   const size = () => { const el = canvas.current; return { w: el?.clientWidth || 1, h: el?.clientHeight || 1 }; };
   const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
-  const viewCam = camObject ? throughCamera(camObject) : cam;
+  // Turned from there, the view goes round what the camera looks at, near or far.
+  const reach = useMemo(() => {
+    if (!camObject || !doc) return 10;
+    const hit = pickObject(doc.objects.filter((o) => o.kind !== 'light' && o.kind !== 'camera'), geometry, { o: camObject.at, d: lookOf(camObject) });
+    return camObject.camera?.focus ?? (hit ? Math.max(0.2, hit.t) : 10);
+  }, [camObject, doc, geometry]);
+  const viewCam = camObject ? throughCamera(camObject, reach) : cam;
   const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
   const viewFov = camFrame ? camFrame.fov : FOV;
 
