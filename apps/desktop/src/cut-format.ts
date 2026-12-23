@@ -13,7 +13,10 @@
  * - `fadeIn` / `fadeOut` from and to black, in seconds,
  * - `dissolve`: seconds over which it comes in through the shot before (a cross dissolve; that shot plays on past its
  *   end meanwhile, where its clip has more, or holds its last frame),
- * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l),
+ *   `between` makes that time another way of giving way (video-between.ts): a wipe, a push, a zoom through, light…,
+ * - its color `grade` (video-grade.ts): warmth, tint, a wheel each for shadows, midtones and highlights, a vignette and grain,
+ * - `titleAt` (top, middle, bottom) and `titleSize` (s, m, l), `titleUnder` (a smaller line under the title), `titleStyle`,
+ *   `titleIn` (how it comes in) and `titleColor` (video-title.ts),
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
@@ -30,9 +33,13 @@
  *   has the picture that far in at `at` seconds of its clip, with that part of it in the middle,
  * - the cut's `captions`: words shown at the bottom of the picture from `at` to `end` seconds of the film, each
  *   `{"id":"c1","at":1.5,"end":4,"text":"Welcome to the terrace."}` (as an .srt file has them), drawn into the film,
+ * - the cut's `bars`: true for black bars above and below, the wide picture of the cinema (2.39 to 1),
  * - the cut's `size`: the export's height in lines (720, 1080 or 2160; 1080 when left out).
  */
 import { framingAt, readPoints, type MovePoint } from './cut-points';
+import { gradeFilter, readGrade, type Grade } from './video-grade';
+import type { TitleIn, TitleStyle } from './video-title';
+import type { Between } from './video-between';
 
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
@@ -57,6 +64,11 @@ export interface Shot {
   move?: Move;
   /** A move of its own, in place of `move`. */
   points?: MovePoint[];
+  grade?: Grade;
+  /** How the shot before gives way over the `dissolve` seconds, when not by dissolving. */
+  between?: Between;
+  /** A smaller line under the title, how the words are set and come in, and the style's own color. */
+  titleUnder?: string; titleStyle?: TitleStyle; titleIn?: TitleIn; titleColor?: string;
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
@@ -66,7 +78,7 @@ export interface Sound { id: string; clip: string; at: number; in: number; out: 
 export type Place = 'full' | 'tl' | 'tr' | 'bl' | 'br';
 /** A clip over the shots (the second picture track): its clip from `in` to `out` seconds, starting `at` seconds in. */
 export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number }
-export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize }
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize; bars?: boolean }
 export const MAX_SOUNDS = 50;
 export const MAX_OVERLAYS = 50;
 export const PLACES: readonly { id: Place; name: string }[] = [
@@ -79,6 +91,9 @@ export const LOOKS: readonly { id: Look | ''; name: string }[] = [
 ];
 export const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
 export const SHAPES: readonly { id: Shape | ''; name: string }[] = [{ id: '', name: 'As shot' }, { id: '16:9', name: 'Wide 16:9' }, { id: '9:16', name: 'Tall 9:16' }, { id: '1:1', name: 'Square 1:1' }];
+const BETWEEN_IDS: readonly string[] = ['wipe', 'push', 'zoom', 'iris', 'blur', 'light', 'white', 'black'];
+const STYLE_IDS: readonly string[] = ['cinema', 'story', 'name', 'poster', 'outline', 'glow'];
+const IN_IDS: readonly string[] = ['fade', 'rise', 'spread', 'focus', 'type'];
 const LOOK_IDS: readonly string[] = ['bw', 'warm', 'cool', 'vivid', 'faded'];
 /** Colours a title card can take: near black first, as most films use. */
 export const CARD_COLOURS: readonly { value: string; name: string }[] = [
@@ -99,6 +114,15 @@ const clampNum = (v: unknown, lo: number, hi: number): number | undefined => (ty
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const secs = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : fallback);
+
+/** What a card and a clip's shot both have beside their title and their start. */
+function readDressing(shot: Shot, o: Record<string, unknown>): void {
+  if (shot.dissolve && typeof o.between === 'string' && BETWEEN_IDS.includes(o.between)) shot.between = o.between as Between;
+  if (typeof o.titleUnder === 'string' && o.titleUnder) shot.titleUnder = o.titleUnder.slice(0, 200);
+  if (typeof o.titleStyle === 'string' && STYLE_IDS.includes(o.titleStyle)) shot.titleStyle = o.titleStyle as TitleStyle;
+  if (typeof o.titleIn === 'string' && IN_IDS.includes(o.titleIn)) shot.titleIn = o.titleIn as TitleIn;
+  if (typeof o.titleColor === 'string' && HEX.test(o.titleColor)) shot.titleColor = o.titleColor.toLowerCase();
+}
 
 export function parseCut(text: string | null): Cut {
   let raw: unknown = {};
@@ -124,6 +148,7 @@ export function parseCut(text: string | null): Cut {
       if (dv) card_.dissolve = dv;
       if (o.titleAt === 'top' || o.titleAt === 'middle') card_.titleAt = o.titleAt;
       if (o.titleSize === 's' || o.titleSize === 'l') card_.titleSize = o.titleSize;
+      readDressing(card_, o);
       return [card_];
     }
     const shot: Shot = { id, clip: (o.clip as string).slice(0, 200), in: start, out: Math.round(end * 100) / 100, title };
@@ -142,6 +167,9 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    readDressing(shot, o);
+    const grade = readGrade(o.grade);
+    if (grade) shot.grade = grade;
     const points = readPoints(o.points);
     if (points.length) shot.points = points;
     else if (typeof o.move === 'string' && MOVE_IDS.includes(o.move)) shot.move = o.move as Move;
@@ -189,6 +217,7 @@ export function parseCut(text: string | null): Cut {
   if (captions.length) cut.captions = captions;
   const size = obj(raw).size;
   if (size === 720 || size === 2160) cut.size = size;
+  if (obj(raw).bars === true) cut.bars = true;
   return cut;
 }
 
@@ -200,13 +229,16 @@ export function writeCut(cut: Cut): string {
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
     ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}), ...(s.dissolve ? { dissolve: s.dissolve } : {}),
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
+    ...(s.dissolve && s.between ? { between: s.between } : {}), ...(s.titleUnder ? { titleUnder: s.titleUnder } : {}),
+    ...(s.title || s.titleUnder ? { ...(s.titleStyle ? { titleStyle: s.titleStyle } : {}), ...(s.titleIn ? { titleIn: s.titleIn } : {}), ...(s.titleColor ? { titleColor: s.titleColor } : {}) } : {}),
+    ...(!isCard(s) && s.grade ? { grade: s.grade } : {}),
     ...(isCard(s) ? {} : s.points?.length ? { points: s.points } : s.move ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
   const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume })}`).join(',\n')}\n  ]` : '';
   const captions = cut.captions?.length ? `,\n  "captions": [\n${cut.captions.map((c) => `    ${JSON.stringify({ id: c.id, at: c.at, end: c.end, text: c.text })}`).join(',\n')}\n  ]` : '';
-  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${sounds}${overlays}${captions}`;
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${cut.bars ? ',\n  "bars": true' : ''}${sounds}${overlays}${captions}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
@@ -234,6 +266,8 @@ export function lookFilter(s: Shot): string {
   if (a && a.brightness !== 100) parts.push(`brightness(${a.brightness / 100})`);
   if (a && a.contrast !== 100) parts.push(`contrast(${a.contrast / 100})`);
   if (a && a.saturation !== 100) parts.push(`saturate(${a.saturation / 100})`);
+  const grade = gradeFilter(s.grade);
+  if (grade) parts.push(grade);
   return parts.length ? parts.join(' ') : 'none';
 }
 

@@ -22,8 +22,8 @@
 /* The frame is a container too, so a title sized in cqh is a share of the picture, as the exported film draws it. */
 .video-frame { position: relative; width: min(100cqw, 100cqh * var(--ar)); height: min(100cqh, 100cqw / var(--ar)); background: var(--film-matte); container-type: size; }
 .video-player { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
-/* Sized with the picture, as the export draws it (7.5% of its height). */
-.video-title { position: absolute; left: 0; right: 0; bottom: 18%; text-align: center; color: var(--film-text); font-size: 7.5cqh; font-weight: 700; letter-spacing: -0.01em; text-shadow: 0 var(--sp-1) var(--sp-3) var(--film-shadow); pointer-events: none; }
+/* The title's words for a screen reader and for finding: what is seen is drawn (video-title.ts), as the exported film has it. */
+.video-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; pointer-events: none; }
 .video-empty { position: absolute; margin: 0; padding: var(--sp-5); text-align: center; color: var(--muted); font-size: var(--fs-md); }
 .video-elsewhere { display: grid; justify-items: center; gap: var(--sp-3); max-width: 30rem; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--panel) 88%, transparent); }
 .video-elsewhere p { margin: 0; }
@@ -145,9 +145,9 @@
 }
 
 
-/* Fades: black over the picture, the title fading with it. Titles sit where the shot says (their top edge near that line). */
+/* Fades: black over the picture. What is drawn over the picture (corners and grain, titles, a transition, the cinema's bars) covers it whole. */
 .video-fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
-.video-dissolve { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.video-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* A clip over the shots: the whole picture (on black, as large as fits), or a third of the width in a corner. */
 .video-overlay { position: absolute; pointer-events: none; }
 .video-overlay[data-place='full'] { inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
@@ -157,14 +157,11 @@
 .video-overlay[data-place='bl'] { bottom: 5cqh; left: 5cqh; }
 .video-overlay[data-place='br'] { bottom: 5cqh; right: 5cqh; }
 .video-overlay[hidden] { display: none; }
-.video-frame .video-title { bottom: auto; transform: translateY(-80%); }
-.video-frame .video-title[data-at='middle'] { transform: translateY(-50%); }
-.video-frame .video-title[data-at='top'] { transform: translateY(-20%); }
 
 /* The inspector's sliders and choices: a label, the slider, the value at the right. */
 .video-field select { width: 100%; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-md); box-shadow: inset 0 0 0 var(--hairline-w) var(--line); }
 select.video-text { padding-right: var(--sp-1); }
-.video-slider { display: grid; grid-template-columns: 5.5em 1fr 3.5em; align-items: center; gap: var(--sp-2); grid-column: 1 / -1; }
+.video-slider { display: grid; grid-template-columns: 6.5em 1fr 3.2em; align-items: center; gap: var(--sp-2); grid-column: 1 / -1; }
 .video-slider input[type='range'] { height: auto; padding: 0; box-shadow: none; background: none; accent-color: var(--ink); }
 .video-slider output { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
 .video-looks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
@@ -176,7 +173,6 @@ select.video-text { padding-right: var(--sp-1); }
 
 /* Title cards: a colour in place of a clip, its title over it. */
 .video-frame .video-card { position: absolute; inset: 0; }
-.video-frame .video-title[data-card] { text-shadow: none; }
 .video-shot-card { flex: 1; min-width: 0; align-self: center; padding: 0 var(--sp-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: var(--fw-semibold); text-align: center; }
 .video-shot[data-card] .video-shot-film { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 14%, transparent); }
 .video-card-colours { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-bottom: var(--sp-2); }
@@ -275,3 +271,23 @@ select.video-text { padding-right: var(--sp-1); }
 .video-look[data-shape="16:9"]::before { width: 16px; height: 9px; }
 .video-look[data-shape="9:16"]::before { width: 9px; height: 14px; }
 .video-look[data-shape="1:1"]::before { width: 11px; height: 11px; }
+
+/* A transition or a title style, drawn on the film's own shots. */
+.video-looks:has([data-painted]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-2); }
+.video-look[data-painted] { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); height: auto; padding: 0; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); font-size: var(--fs-xs); text-align: center; }
+.video-small { display: block; width: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius-control); }
+.video-look[data-painted][aria-checked="true"] { background: none; color: var(--ink); font-weight: var(--fw-semibold); }
+.video-look[data-painted][aria-checked="true"] .video-small { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* The other shots, one row that scrolls sideways. */
+.video-match { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: thin; padding-bottom: var(--sp-1); }
+.video-match .video-look { flex: none; width: 84px; }
+.video-match .video-look:not([style])::before { background: var(--soft); }
+.video-match .video-look:hover:not(:disabled) { background: none; }
+.video-match .video-look:hover:not(:disabled)::before { outline: 2px solid var(--line); outline-offset: 2px; }
+.video-match .video-look[data-busy]::before { animation: video-matching calc(var(--dur-loop) / 2) var(--ease) infinite alternate; }
+@keyframes video-matching { to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .video-match .video-look[data-busy]::before { animation: none; } }
+.video-wheel { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); min-width: 0; }
+.video-wheel .colour-wheel { width: 100%; }
+.video-wheel input[type='range'] { width: 100%; max-width: 76px; accent-color: var(--ink); }
+.video-check { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }

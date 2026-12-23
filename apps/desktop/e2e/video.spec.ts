@@ -39,12 +39,13 @@ const timeline = (): Locator => shell().getByRole('listbox', { name: 'Timeline' 
 /** Goes to one of Video's ways to work on the film: Cut, Look, Titles or Sound. */
 const videoPart = (name: string) => shell().getByRole('radiogroup', { name: 'Edit' }).getByRole('radio', { name, exact: true }).click();
 
-async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}): Promise<void> {
+async function start(replies: ModelReply[] = [], options: Parameters<typeof startModel>[1] = {}, clips?: Record<string, Buffer>): Promise<void> {
   model = await startModel(replies, options);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar, as on a laptop; a narrow window moves controls into the ⋯ menu.
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  if (clips) await clipsHere(clips);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
   await shell().keyboard.press('Enter');
@@ -398,14 +399,14 @@ test('a cross dissolve: set on a shot after the first, saved, and played as the 
   await videoPart('Look');
   await expect(inspector.getByRole('combobox', { name: 'Fade in' })).toBeVisible();
   // The first shot has nothing before it to dissolve from.
-  await expect(inspector.getByRole('combobox', { name: 'Dissolve from the shot before' })).toHaveCount(0);
+  await expect(inspector.getByRole('radiogroup', { name: 'Transition' })).toHaveCount(0);
   await timeline().getByRole('option', { name: /^Shot 2: title card/ }).click();
-  await inspector.getByRole('combobox', { name: 'Dissolve from the shot before' }).selectOption('1');
+  await inspector.getByRole('radiogroup', { name: 'Transition' }).getByRole('radio', { name: 'Dissolve' }).click();
   await expect.poll(() => (saved().shots[1] as Record<string, unknown>).dissolve).toBe(1);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-dissolve.png') }); }
 
   // Played from the start, the last frame of shot 1 lies over shot 2 and fades away.
-  const layer = shell().locator('.video-frame .video-dissolve');
+  const layer = shell().locator('.video-frame [data-between]');
   const transport = shell().getByRole('toolbar', { name: 'Transport' });
   await transport.getByRole('button', { name: 'Previous edit' }).click();
   await transport.getByRole('button', { name: 'Previous edit' }).click();
@@ -413,7 +414,7 @@ test('a cross dissolve: set on a shot after the first, saved, and played as the 
   await expect(shell().locator('.video-frame .video-title')).toHaveText('One');
   await transport.getByRole('button', { name: 'Play' }).click();
   await expect(shell().locator('.video-frame .video-title')).toHaveText('Two', { timeout: 3000 });
-  await expect.poll(() => layer.evaluate((el) => el.getAnimations().length)).toBe(1);
+  await expect(layer).toHaveCSS('opacity', '1');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(250); await shell().locator('.video-frame').screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-dissolve-playing.png') }); }
   await expect.poll(() => layer.evaluate((el) => getComputedStyle(el).opacity), { timeout: 3000 }).toBe('0');
 
@@ -662,4 +663,91 @@ test('a shot moves by points of its own: zoomed and placed at the playhead, by h
   await move.getByRole('radio', { name: 'None' }).click();
   await expect.poll(() => points().length).toBe(0);
   await expect(block.locator('.video-shot-point')).toHaveCount(0);
+});
+
+/** Clips played outside the shell: what the shell's media address would give, given to the page's own fetch. */
+async function clipsHere(files: Record<string, Buffer>): Promise<void> {
+  await shell().evaluate((all) => {
+    const real = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, name = decodeURIComponent(address.split('/').pop() ?? '');
+      if (!address.startsWith('media:') || !all[name]) return real(input, init);
+      return Promise.resolve(new Response(Uint8Array.from(atob(all[name]!), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'video/webm' } }));
+    };
+  }, Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.toString('base64')])));
+}
+
+test('color: a film look, a wheel, another shot matched, and the exported picture has it', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start([], {}, { 'terrace.webm': BARS, 'sunset.webm': BARS });
+  const panel = shell().getByRole('region', { name: 'Shot' }), viewer = shell().getByLabel('Viewer');
+  type Colored = { shots: { grade?: Record<string, unknown>; adjust?: Record<string, number>; look?: string }[] };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Colored;
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await videoPart('Look');
+  await panel.getByRole('radiogroup', { name: 'Look' }).getByRole('radio', { name: 'Blue night' }).click();
+  await expect.poll(() => file().shots[0]!.grade?.temp).toBe(-40);
+  await expect(viewer).toHaveCSS('filter', /url\(.*#video-grade-/);
+  await expect(panel.getByRole('radio', { name: 'Blue night' })).toHaveAttribute('aria-checked', 'true');
+
+  // A wheel turned by the keyboard: the shadows a little towards red, over the look's blue.
+  const shadows = panel.getByRole('slider', { name: 'Shadows color' });
+  await shadows.press('ArrowUp');
+  await expect.poll(() => (file().shots[0]!.grade?.shadows as { s: number }).s).toBe(47);
+  await panel.getByRole('slider', { name: 'Shadows brightness' }).fill('10');
+  await expect.poll(() => (file().shots[0]!.grade?.shadows as { l: number }).l).toBe(10);
+
+  // The other shot takes on this one's light and color.
+  await timeline().getByRole('option', { name: /^Shot 2: terrace\.webm/ }).click();
+  const match = panel.getByRole('button', { name: 'Match Shot 1' });
+  await expect(match).toBeEnabled({ timeout: 15_000 });
+  await match.click();
+  await expect.poll(() => Object.keys(file().shots[1]!.grade ?? {}).length).toBeGreaterThan(1);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-color.png') }); }
+
+  // The still frame saved is what the viewer shows: drawn by the canvas with the same filter, not as it was shot.
+  const picture = async () => {
+    fs.rmSync(path.join(project(), 'Exports'), { recursive: true, force: true });
+    await shell().getByRole('button', { name: 'Save still frame' }).click();
+    const dir = path.join(project(), 'Exports');
+    await expect.poll(() => (fs.existsSync(dir) ? fs.readdirSync(dir).length : 0)).toBe(1);
+    const png = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]!)).toString('base64');
+    return shell().evaluate(async (data) => {
+      const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+      const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d')!; g.drawImage(img, 0, 0, 1, 1);
+      return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }, png);
+  };
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).dblclick();
+  const blue = await picture();
+  await panel.getByRole('button', { name: 'Reset look' }).click();
+  await expect.poll(() => file().shots[0]!.grade).toBeUndefined();
+  const plain = await picture();
+  expect(blue[2]! - blue[0]!).toBeGreaterThan(plain[2]! - plain[0]! + 15);
+});
+
+test('a title set in a style, coming in word by word, a second line, a wipe and the cinema\u2019s bars', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 2, title: 'One' }, { id: 'c2', card: '#c2410c', in: 0, out: 3, title: 'Two' }] }));
+  await start();
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await timeline().getByRole('option', { name: /^Shot 2: title card/ }).click();
+  await videoPart('Titles');
+  await panel.getByRole('textbox', { name: 'Title', exact: true }).fill('The long way home');
+  await panel.getByRole('textbox', { name: 'Second line' }).fill('A film by nobody');
+  await panel.getByRole('radiogroup', { name: 'Title style' }).getByRole('radio', { name: 'Poster' }).click();
+  await panel.getByRole('radiogroup', { name: 'Title color' }).getByRole('radio', { name: 'Amber' }).click();
+  await panel.getByRole('combobox', { name: 'How the title comes in' }).selectOption('rise');
+  await videoPart('Look');
+  await panel.getByRole('radiogroup', { name: 'Transition' }).getByRole('radio', { name: 'Wipe' }).click();
+  await panel.getByRole('slider', { name: 'Transition length' }).fill('0.8');
+  await expect.poll(() => saved().shots[1] as unknown).toEqual({ id: 'c2', card: '#c2410c', in: 0, out: 3, title: 'The long way home', dissolve: 0.8, between: 'wipe', titleUnder: 'A film by nobody', titleStyle: 'poster', titleIn: 'rise', titleColor: '#ffb000' });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-transitions.png') }); }
+  await videoPart('Titles');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-titles.png') }); }
+  await videoPart('Cut');
+  await shell().keyboard.press('Escape');
+  await shell().getByRole('checkbox', { name: 'Cinema bars' }).check();
+  await expect.poll(() => (saved() as unknown as { bars?: boolean }).bars).toBe(true);
+  await expect(shell().locator('.video-frame .video-title')).toContainText('A film by nobody');
 });
