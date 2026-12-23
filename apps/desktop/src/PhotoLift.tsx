@@ -60,7 +60,7 @@ async function liftFrom(pic: HTMLCanvasElement, find: Find): Promise<Lifted | nu
 const blobOf = (c: HTMLCanvasElement) => new Promise<Blob>((done, failed) => c.toBlob((b) => (b ? done(b) : failed(new Error('The picture could not be made.'))), 'image/png'));
 
 /**
- * Lifting the subject out of the open photo: hold on the photo (or choose Lift the subject) and it comes up off its
+ * Lifting the subject out of the open photo: hold on the photo (or choose Lift the Subject) and it comes up off its
  * background, to copy, save or go on with in Canvas. `draw` is the photo as it shows, at most that large.
  */
 export function usePhotoLift({ photo, stamp, off, draw, find, say, onSave, onCanvas }: {
@@ -147,8 +147,8 @@ export function usePhotoLift({ photo, stamp, off, draw, find, say, onSave, onCan
   };
   const entries: MenuEntry[] = [
     // The picture is promised to the clipboard, which takes it only while the click is fresh.
-    { label: 'Copy subject', run: act('Copying…', async (got) => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': full(got).then(blobOf) })]); return 'Subject copied, ready to paste.'; }) },
-    { label: 'Save as a picture', run: act('Saving…', async (got) => { await onSave((await full(got)).toDataURL('image/png').replace(/^data:[^,]*,/, '')); return ''; }) },
+    { label: 'Copy Subject', run: act('Copying…', async (got) => { await navigator.clipboard.write([new ClipboardItem({ 'image/png': full(got).then(blobOf) })]); return 'Subject copied, ready to paste.'; }) },
+    { label: 'Save as a Picture', run: act('Saving…', async (got) => { await onSave((await full(got)).toDataURL('image/png').replace(/^data:[^,]*,/, '')); return ''; }) },
     ...(onCanvas ? [{ label: 'Open in Canvas', run: act('Opening in Canvas…', async (got) => { await onCanvas(await full(got)); return ''; }) }] : []),
   ];
   return {
