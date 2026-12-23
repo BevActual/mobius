@@ -388,6 +388,14 @@
 .app[data-one] .browser-chrome .address:has(.address-reader) .address-rest { padding-right: calc(var(--control-h) * 2 + var(--sp-1)); }
 .app[data-one] .browser-chrome .address-reader:is(:hover, [aria-pressed="true"]) { color: var(--ink); }
 .app[data-one] .browser-chrome .address:has(.address-reader) .address-zoom { right: calc(var(--control-h) * 2 + 4px); }
+/* The shield, before the star (and before Reader where that is in the address too). */
+.browser-chrome .address-ads { position: absolute; right: calc(var(--control-h) + 2px); top: 50%; transform: translateY(-50%); width: var(--control-h); height: var(--control-h); background: none; color: var(--muted); }
+.browser-chrome .address-ads:is(:hover, [data-off]) { color: var(--ink); }
+.browser-chrome .address:has(.address-ads) .address-rest { padding-right: calc(var(--control-h) * 2 + var(--sp-1)); }
+.browser-chrome .address:has(.address-ads) .address-zoom { right: calc(var(--control-h) * 2 + 4px); }
+.app[data-one] .browser-chrome .address:has(.address-reader) .address-ads { right: calc(var(--control-h) * 2 + 2px); }
+.app[data-one] .browser-chrome .address:has(.address-reader):has(.address-ads) .address-rest { padding-right: calc(var(--control-h) * 3 + var(--sp-1)); }
+.app[data-one] .browser-chrome .address:has(.address-reader):has(.address-ads) .address-zoom { right: calc(var(--control-h) * 3 + 4px); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] { background: var(--pick); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab[aria-current="page"] .tab-main { color: var(--ink); }
 .app[data-one] .ui-dock[data-dock="left"] .browser-side .tab { border-radius: 9px; }

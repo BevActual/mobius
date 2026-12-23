@@ -23,6 +23,11 @@ A full web browser, with Mobius able to read and work on pages for you.
 - Pages are shown by Chromium (CEF) on Windows, or by the system web view in a build without it.
 - **Your main browser**: **Settings › Browser › Default browser** makes links from other programs open in Mobius. **Bring
   over from another browser**, under Bookmarks there, copies bookmarks and history from Chrome, Edge or Brave.
+- **Block ads and trackers** (off until you turn it on, in **Settings › Browser › Privacy**): pages load without adverts and
+  without what follows you from site to site. The shield beside the address says how many were left out; press it to
+  allow them on a site that needs them, and again to block them. What to block comes from EasyList and EasyPrivacy,
+  which Mobius fetches from their makers every few days while this is on; the matching happens on your computer. The
+  empty space an advert leaves can stay, and what a site's background worker loads is not blocked.
 - **Extensions**: add Chrome extensions, such as Bitwarden or 1Password, from the Chrome Web Store. Their buttons sit in
   the toolbar.
 - **Private tabs** (Ctrl+Shift+N, or right-click a tab) keep no history, and forget their cookies when the last one
