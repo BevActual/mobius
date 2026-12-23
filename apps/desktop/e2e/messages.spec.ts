@@ -187,6 +187,42 @@ test('"@Mobius" from the person’s own Send asks Mobius after the message goes:
   expect(await shell().evaluate(() => (window as unknown as { undone: string[][] }).undone)).toEqual([['notes/Launch plan.md']]);
 });
 
+test('a message that asks for a time shows whether you are free then, and puts the reply in the box without sending it', async () => {
+  const next = new Date(Date.now() + 86_400_000);
+  const day = `${next.getFullYear()}${String(next.getMonth() + 1).padStart(2, '0')}${String(next.getDate()).padStart(2, '0')}`;
+  const folder = path.join(userData, 'workspace', 'calendar');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'Work.ics'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${day}T100000\r\nDTEND:${day}T110000\r\nSUMMARY:Design review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start([]);
+  await shell().evaluate(() => {
+    const sent: string[] = [];
+    (window as unknown as { sentMessages: string[] }).sentMessages = sent;
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'w', service: 'slack', name: 'Northway', status: 'ready' }],
+      channels: async () => [{ id: 'priya', account: 'w', name: 'Priya Nair', kind: 'direct', unread: 0, mentions: 0, last: Date.now() }],
+      history: async () => [{ id: 'm1', channel: 'priya', author: { id: 'priya', name: 'Priya Nair' }, text: 'Can you do 30 minutes tomorrow at 10:30am?', at: Date.now() - 60_000 }],
+      send: async (_a, _c, text) => { sent.push(text); return { id: 's1', channel: 'priya', author: { id: 'me', name: 'Me', me: true }, text, at: Date.now() }; },
+      markRead: async () => undefined,
+      onChanged: () => () => undefined,
+    };
+  });
+  await openMessages();
+  await shell().getByRole('complementary', { name: 'Conversations' }).getByRole('button', { name: /^Priya Nair/ }).click();
+  await shell().getByRole('log').getByRole('button', { name: 'tomorrow at 10:30am' }).click();
+  const card = shell().getByRole('dialog', { name: 'Time for Priya Nair' });
+  await expect(card.getByRole('status')).toContainText(/Free at 11:00.* instead/);
+  await expect(card.getByRole('status')).toContainText('Design review is on at 10:30');
+  // Held in Calendar, and let go again.
+  await card.getByRole('button', { name: 'Hold it' }).click();
+  await expect(card.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await card.getByRole('button', { name: 'Undo' }).click();
+  await expect(card.getByRole('button', { name: 'Hold it' })).toBeVisible();
+  await card.getByRole('button', { name: /^Reply/ }).click();
+  await expect(card).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Message Priya Nair' })).toHaveValue(/^I can’t do 10:30.*How about 11:00.*\?$/);
+  expect(await shell().evaluate(() => (window as unknown as { sentMessages: string[] }).sentMessages)).toEqual([]);
+});
+
 test('a Matrix room this device cannot read yet shows one line instead of its messages', async () => {
   await start();
   await shell().evaluate(() => {

@@ -293,7 +293,7 @@ export function timeWords(seconds: number | undefined): string {
 export function leftWords(place: Place | undefined): string {
   if (!place?.length || place.done || place.at < 5) return '';
   const left = Math.max(0, place.length - place.at);
-  return left >= 3600 ? `${Math.floor(left / 3600)} h ${Math.round((left % 3600) / 60)} min left` : `${Math.max(1, Math.round(left / 60))} min left`;
+  return left >= 3600 ? `${Math.floor(Math.round(left / 60) / 60)} h${Math.round(left / 60) % 60 ? ` ${Math.round(left / 60) % 60} min` : ''} left` : `${Math.max(1, Math.round(left / 60))} min left`;
 }
 
 // ---- podcasts -------------------------------------------------------------------------------------------------------

@@ -144,9 +144,15 @@ Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides,
 (Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
 become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
 
+### Nothing open
+
+With nothing made yet, an app shows `EmptyState`: its icon, one line, one button, things to start from. With pages made
+and none open, Docs and Notes show **Carry on** (`CarryOn.tsx`): the latest six as small pictures with their names and when
+they changed, then what to start from, on one left edge. A locked note shows no words.
+
 ### Apps that live in another
 
-Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database. The rule is one sentence:
+Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in Code. The rule is one sentence:
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
 - **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
@@ -489,6 +495,20 @@ moved on to [the new look](#the-new-look).
 
 ## Lists, grids and empty states
 
+- **The content comes first** (Andrew, 23 December 2026: "Our other apps need modernization as well"). A page opens on
+  one clear thing, large: the month's spending in Money, the person in Contacts, the film in Media. Color comes from the
+  content, never from decoration. Space and size set parts apart; a box or a line is the last resort.
+- **A thing opens to be read, then changed.** An event, a contact or a sign-in opens as a page about it, not as a form.
+  Pressing a part changes that part, and Edit (Enter) opens all of them.
+- **A person has one face everywhere** (`Face.tsx`): their photo from Contacts, else their initials on a color worked out
+  from their name. Do not draw initials another way.
+- **Press and hold a name to look** (`Peek.tsx`). It works on any name in the page's text and on every `Face`. A quick
+  press still does what it did. Put `data-no-peek` on a surface where holding already means something.
+- **The past is shown in the thing itself** (`ThroughTime.tsx`): earlier versions are the page as it was, with what
+  changed marked, on a slider. A list of versions is the second way in, not the first.
+- **Something dropped goes to where it belongs** (`ReceiptCard.tsx`): Mobius does it, shows where it went and why, and
+  offers Undo. When it is not sure it asks; it never guesses.
+- **What goes together says so** (`GoesWith.tsx`): each thing by its app's tile, its name and one gray line, opening it.
 - Section headers in a panel are sentence case, small, semibold and gray ("Notebooks"). No all-caps, except
   parameter labels in a pro app's panels ("DECAY").
 - Rows of a fixed kind (mailboxes, settings sections) have one outline glyph. Rows of the person's content have a
@@ -641,8 +661,9 @@ Newest first. The full older pages are in [the archive](../archive/).
 
 | Date | Now | Before | Why |
 | --- | --- | --- | --- |
+| 23 Dec 2026 | Media, Money, Contacts, Messages, Tasks, Passwords and Calendar open on one clear thing, with color from the content (Andrew: "Our other apps need modernization as well") | Tables, boxes and forms from the first line | What matters is seen first; the rest is one press away |
 | 23 Dec 2026 | The bar's tools, menus and pop-ups are glass over the work (Andrew: "Lets keep going into that hig liquid glass design") | A solid band across the page, with a line under it | The work runs the full height of the window, and it is plain what is a control and what is yours |
-| 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
+| 23 Dec 2026 | Knowledge and Cards are in Notes, PDF and Publish in Docs, Forms in Database, notebooks in Code (Andrew: "Yes, all five", "Yes, as drawn") | An app each | Fewer places to look: a thing is found beside the work it belongs to |
 | 23 Dec 2026 | Home in a space is a front page: cards, then what needs you beside what is coming up | The hello, then one long column that repeated what waits | A project is a place to pick up work, seen at a glance |
 | 22 Dec 2026 | The new look's bar is icons alone, with no More; each tool is beside what it changes (Andrew: "we should go icons alone") | Words under the icons, and More with every tool | Calmer, and tools are found where they are used, or by name with Ctrl+K |
 | 22 Dec 2026 | The left panel is the same grey in every app, with open apps on one row (Andrew: "Lets go ahead with the redesign and organization") | A tint of the open app's color; icons on as many rows as they needed | One window, not thirty; with 11 apps open the icons took three rows and pushed the app's own list down |

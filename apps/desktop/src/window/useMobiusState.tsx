@@ -90,19 +90,22 @@ export function useMobiusState(w: WithOpenApp) {
   }, []);
   const trayNow = { ...trayShown(conversation.list, finishedAway), live: liveOn };
   const trayKey = JSON.stringify(trayNow);
-  useEffect(() => { void window.mobius.tray?.set(JSON.parse(trayKey) as TrayShown).catch(() => undefined); }, [trayKey]);
+  // The tray is the main window's: a work window neither draws it nor answers it.
+  useEffect(() => { if (!WORK_WINDOW) void window.mobius.tray?.set(JSON.parse(trayKey) as TrayShown).catch(() => undefined); }, [trayKey]);
   const selectConversation = conversation.select;
-  useEffect(() => window.mobius.tray?.onOpenConversation((id) => { openApp('agent'); selectConversation(id); }), [openApp, selectConversation]);
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.tray)?.onOpenConversation((id) => { openApp('agent'); selectConversation(id); }), [openApp, selectConversation]);
   const workingNow = useRef<string[]>([]);
   workingNow.current = conversation.list.filter((c) => c.activity === 'working').map((c) => c.id);
-  useEffect(() => window.mobius.tray?.onStopAll(() => { for (const id of workingNow.current) void window.mobius.agent.cancel(id); }), []);
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.tray)?.onStopAll(() => { for (const id of workingNow.current) void window.mobius.agent.cancel(id); }), []);
   // The tray's Quit while Mobius is working asks first: quitting would stop that work part way.
   const [quitAsk, setQuitAsk] = useState(0);
-  useEffect(() => window.mobius.tray?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
+  useEffect(() => (WORK_WINDOW ? undefined : window.mobius.tray)?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
   const workingTitles = conversation.list.filter((c) => c.activity === 'working').map((c) => c.title || 'Untitled');
   // Quitting: write what is still being typed first, then let Mobius go (it waits up to 3 s for this).
   // The window's view state copy (open tabs, layout) is written too, so it carries over to another web engine.
   useEffect(() => window.mobius.tray?.onQuitting(() => { void Promise.allSettled([saveAll(), WORK_WINDOW ? Promise.resolve() : saveViewStateNow()]).finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
+  // A work window closing: what is still being typed is written, then it goes.
+  useEffect(() => (WORK_WINDOW ? window.mobius.windows?.onClosing?.(() => { void saveAll().finally(() => void window.mobius.windows?.leave?.().catch(() => undefined)); }) : undefined), []);
   const activity = activityOf(conversation.state);
   // While Mobius works, its colour moves (tokens.css :root[data-mobius-working]); waiting on you or paused, it rests.
   const mobiusWorking = !!activity && !activity.needsYou && !activity.paused;

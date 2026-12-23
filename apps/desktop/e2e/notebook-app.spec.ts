@@ -286,3 +286,21 @@ test('Find and replace renames a word in every cell at once, goes to a cell, and
   await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').click();
   await expect(cell(3)).toBeFocused();
 });
+
+test('notebooks are listed in Code under its files: one opens in place, a file brings Code back, and a new one starts there', async () => {
+  await start();
+  const side = shell().getByRole('complementary', { name: 'Explorer' });
+  await expect(side.getByRole('list', { name: 'Notebooks' }).getByRole('button', { name: 'Sales' })).toHaveAttribute('aria-current', 'page');
+  // A project, made from the list while a notebook shows, opens in Code.
+  await side.getByRole('button', { name: 'New project' }).click();
+  await side.getByRole('textbox', { name: 'Project name' }).fill('household');
+  await shell().keyboard.press('Enter');
+  await expect(view()).toHaveCount(0);
+  await expect(shell().getByRole('region', { name: 'Code', exact: true }).or(shell().locator('.code-editor')).first()).toBeVisible();
+  // And back: the list stays, with the notebook in it.
+  await side.getByRole('list', { name: 'Notebooks' }).getByRole('button', { name: 'Sales' }).click();
+  await expect(view()).toBeVisible();
+  await side.getByRole('button', { name: 'New notebook' }).click();
+  await expect(side.getByRole('list', { name: 'Notebooks' }).getByRole('listitem')).toHaveCount(2);
+  await shot('05-in-code.png');
+});

@@ -1165,6 +1165,11 @@ impl Bridge {
             space_emit("mobius:messages-changed", json!({ "account": account, "channel": null }));
             Ok(())
         }));
+        // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
+        let gathered = bridge.notes.gather_loose().len();
+        if gathered > 0 {
+            eprintln!("[notes] {gathered} pages beside the notebooks moved into Notes");
+        }
         bridge.watch_code();
         // The first checkpoint of a session is slow (every file is looked at); done now, while the window loads, the
         // first turn's checkpoint only has to save. Counted as a mark, so what waits for marks (Remove all data among
@@ -1604,6 +1609,14 @@ impl Bridge {
                     Err(message) => json!({ "ok": false, "message": message }),
                 },
                 _ => json!({ "ok": false, "message": "a book, a year and its transactions are needed" }),
+            }),
+            // A receipt dropped on Money: its words, read on this computer, before anything is kept.
+            ("money", "readReceipt") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(name), Some(data)) => match mobius_workspace::photos::base64_decode(data).map_err(|e| e.to_string()).and_then(|bytes| mobius_workspace::reading::read_bytes(name, &bytes, None)) {
+                    Ok(read) => json!({ "lines": read.lines.iter().take(400).map(|l| l.text()).collect::<Vec<_>>() }),
+                    Err(message) => json!({ "ok": false, "message": message }),
+                },
+                _ => json!({ "ok": false, "message": "a file's name and its data are needed" }),
             }),
             ("money", _) => Ok(self.notes_call(&self.money, "mobius:money-changed", method, args)),
             // Forms: the answers, one CSV beside the form (`<form> files/answers.csv`), read and written whole.

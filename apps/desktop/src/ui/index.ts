@@ -52,7 +52,7 @@ export { PadGrid, type Pad } from './Pads';
 export { TOOL_ICONS, ToolGroup, type ToolIconName } from './ToolIcons';
 export { KeyHintBar, type KeyHint } from './KeyHintBar';
 export { FilterBar, PreviewStrip, pickTag, filterCount, type FilterGroup, type TagPicks } from './Browse';
-export { Popover, PopoverTitle, PopoverLink, ChoiceMenu, type Choice } from './Popover';
+export { Popover, AnchoredPopover, PopoverTitle, PopoverLink, ChoiceMenu, type Choice } from './Popover';
 export { Dialog, Confirm } from './Dialog';
 export { ContentTabs, tabId, type TabItem } from './Tabs';
 export { NumberField, Readout, LetterToggle, Transport, TapTempo, tapTempo, LevelMeter, GainReductionMeter, TRANSPORT_ICONS, levelPosition, decibelLabel, barsLabel, clockLabel, type NumberFieldProps, type LevelFeed, type LevelMeterProps, type ReductionFeed } from './Pro';

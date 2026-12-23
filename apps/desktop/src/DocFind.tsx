@@ -29,7 +29,8 @@ export function DocFind({ editor, replacing, focusToken, onClose }: { editor: Ed
   useEffect(() => { setFind(editor, query, matchCase); setDone(null); }, [editor, query, matchCase]);
   useEffect(() => () => clearFind(editor), [editor]);
   const found = useEditorState({ editor, selector: ({ editor: e }) => { const s = e ? findState(e) : undefined; return { count: s?.matches.length ?? 0, current: s?.current ?? 0 }; } }) ?? { count: 0, current: 0 };
-  const close = () => { onClose(); editor.commands.focus(undefined, { scrollIntoView: false }); };
+  // At once, not a frame later as the editor's own focus command does: a key pressed straight after Esc is the page's.
+  const close = () => { onClose(); editor.view.focus(); };
   const keys = (e: React.KeyboardEvent, enter: () => void) => {
     if (e.key === 'Enter') { e.preventDefault(); enter(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }

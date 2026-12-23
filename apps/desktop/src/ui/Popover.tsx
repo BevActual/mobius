@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Popover as BasePopover } from '@base-ui/react/popover';
-import { useCallback, useId, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { growFrom } from '../motion';
 import { KeyCaps } from './Tooltip';
 
@@ -42,6 +42,23 @@ export function Popover({ label, trigger, children, side = 'bottom', align = 'st
           <BasePopover.Popup ref={grow} className={className ? `ui-popover glass ${className}` : 'ui-popover glass'} aria-label={label}>
             {children}
           </BasePopover.Popup>
+        </BasePopover.Positioner>
+      </BasePopover.Portal>
+    </BasePopover.Root>
+  );
+}
+
+/** A popover opened from words rather than a button (a time in an email): it stands under `where` and is open until closed. */
+export function AnchoredPopover({ label, where, onClose, children, className }: { label: string; where: () => DOMRect; onClose: () => void; children: ReactNode; className?: string }) {
+  const grow = useGrow();
+  // The panel itself takes the keyboard, not its first field: Tab goes in, Escape closes.
+  const panel = useRef<HTMLDivElement | null>(null);
+  const hold = useCallback((node: HTMLDivElement | null) => { panel.current = node; grow(node); }, [grow]);
+  return (
+    <BasePopover.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <BasePopover.Portal>
+        <BasePopover.Positioner className="ui-menu-positioner" anchor={{ getBoundingClientRect: where }} side="bottom" align="start" sideOffset={8} collisionPadding={8}>
+          <BasePopover.Popup ref={hold} initialFocus={panel} className={className ? `ui-popover glass ${className}` : 'ui-popover glass'} aria-label={label}>{children}</BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>
     </BasePopover.Root>

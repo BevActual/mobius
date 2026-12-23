@@ -217,3 +217,27 @@ export function yearsOn(date: string, now: Date): number | null {
   if (!m || days === null) return null;
   return new Date(now.getTime() + days * 86_400_000).getFullYear() - Number(m[1]);
 }
+
+/** Countries that keep one time, by their calling code. One with several (+1, +7, +61) is left out rather than guessed. */
+const ZONES: Record<string, string> = {
+  20: 'Africa/Cairo', 27: 'Africa/Johannesburg', 30: 'Europe/Athens', 31: 'Europe/Amsterdam', 32: 'Europe/Brussels', 33: 'Europe/Paris', 34: 'Europe/Madrid', 36: 'Europe/Budapest', 39: 'Europe/Rome',
+  40: 'Europe/Bucharest', 41: 'Europe/Zurich', 43: 'Europe/Vienna', 44: 'Europe/London', 45: 'Europe/Copenhagen', 46: 'Europe/Stockholm', 47: 'Europe/Oslo', 48: 'Europe/Warsaw', 49: 'Europe/Berlin',
+  63: 'Asia/Manila', 65: 'Asia/Singapore', 66: 'Asia/Bangkok', 81: 'Asia/Tokyo', 82: 'Asia/Seoul', 84: 'Asia/Ho_Chi_Minh', 86: 'Asia/Shanghai', 90: 'Europe/Istanbul', 91: 'Asia/Kolkata', 92: 'Asia/Karachi',
+  233: 'Africa/Accra', 234: 'Africa/Lagos', 254: 'Africa/Nairobi', 353: 'Europe/Dublin', 358: 'Europe/Helsinki', 420: 'Europe/Prague', 852: 'Asia/Hong_Kong', 971: 'Asia/Dubai', 972: 'Asia/Jerusalem',
+};
+/**
+ * What time it is where someone's phone is from, when that is not the time here: "6:30 AM", with the weekday when it is
+ * another day there. Null when the number does not say, or the time is the same.
+ */
+export function timeThere(phones: readonly { value: string }[], now: Date): string | null {
+  for (const { value } of phones) {
+    const digits = /^\s*(?:\+|00)([\d\s().-]+)$/.exec(value)?.[1]?.replace(/\D/g, '') ?? '';
+    const zone = ZONES[digits.slice(0, 3)] ?? ZONES[digits.slice(0, 2)];
+    if (!zone) continue;
+    const say = (timeZone?: string) => now.toLocaleString('en-CA', { hour12: false, weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) });
+    if (say(zone) === say()) return null;
+    const otherDay = now.toLocaleDateString('en-CA', { timeZone: zone }) !== now.toLocaleDateString('en-CA');
+    return now.toLocaleTimeString(undefined, { timeZone: zone, hour: 'numeric', minute: '2-digit', ...(otherDay ? { weekday: 'long' } : {}) });
+  }
+  return null;
+}

@@ -50,6 +50,9 @@ import { CalendarBar, CalendarOver } from './CalendarBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { onPrintKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useOneBar, useToolbarTabs, ViewSwitch } from './ui';
+import { GoesWith } from './GoesWith';
+import { EventCard, type EventField } from './EventCard';
+import type { HubTarget } from './search-hub';
 import { isMeeting } from './meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
 import { useFolderSharing } from './folder-sharing';
@@ -293,10 +296,14 @@ function EventSearch({ calendar, query }: { calendar: CalendarState; query: stri
 
 /** What the editor opens with: an event to change, or the start (and, swept out, the end) of a new one. */
 type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay: boolean }) & {
+  /** Whom a new event starts with invited ("Mei Tanaka <mei@...>"). */
+  invite?: string;
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
   at?: DOMRect;
   /** Moved to the inspector's Event panel, for a longer edit: there it has room, and Save and Cancel. */
   docked?: boolean;
+  /** Edit was pressed: its fields open at once, not the card to read. */
+  edit?: boolean;
 };
 /** A new event's place on the grid while its editor is open, so the time it will take is drawn there. */
 type Pending = { start: string; end: string };
@@ -962,7 +969,7 @@ function RepeatScopeDialog({ asking, onDone }: { asking: Asking | null; onDone: 
   );
 }
 
-function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall }: { calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
+function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock, onPerson, askScope, me = [], rooms = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Team conversations an event's call can be in. */ rooms?: readonly TeamRoom[]; /** Joins an event's team call (opens Messages). */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; editing: Editing; /** The person's own addresses, to answer an invitation they are on. */ me?: readonly string[]; onClose: () => void; onDeleted?: (event: CalendarEvent, scope: RepeatScope) => void; /** Which times of a repeating event a change or a deletion is for. */ askScope?: AskScope; onMeeting?: (event: CalendarEvent) => void; /** Moves the editor to the Event panel, keeping what was typed. */ onDock?: () => void; /** Shows someone on the event in the Person panel. */ onPerson?: (person: CalendarPerson) => void }) {
   const original = 'event' in editing ? editing.event : null;
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
@@ -977,7 +984,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const [where, setWhere] = useState(original?.location ?? '');
   const [notes, setNotes] = useState(original?.notes ?? '');
   // Who is invited: names from the address book as one is typed, as in Mail's To.
-  const [invite, setInvite] = useState(inviteText(original?.attendees));
+  const [invite, setInvite] = useState(editing.invite ?? inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
   // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a Time for all of them.
   const team = useTeamPeople();
@@ -1080,6 +1087,11 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // window. A press anywhere else closes it, keeping what was typed, as Calendar's popover does.
   const at = editing.docked ? undefined : editing.at;
   const docked = editing.docked === true;
+  // An event opens to be read (EventCard.tsx); pressing a part of it, or Edit, opens the fields here.
+  const [toRead, setToRead] = useState(editing.edit !== true);
+  const reading = toRead && original !== null && !docked;
+  const startOn = useRef<EventField | null>(null);
+  const edit = (f?: EventField) => { startOn.current = f ?? null; setToRead(false); };
   // Moved to the Event panel: bring that panel forward (its tab is added by now, as a child's effects run first).
   const showTab = useShowPanelTab();
   useEffect(() => { if (docked) showTab('event'); }, [docked, showTab]);
@@ -1104,9 +1116,15 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
     // Level with the top of the event (or the middle of a short one), kept off the popover's rounded corners.
     const arrow = Math.max(18, Math.min(height - 18, at.top + Math.min(at.height, 36) / 2 - top));
     setPlace({ left, top, side, arrow });
-  }, [at]);
-  // The title takes the keys once the editor can be seen: a popover is hidden until it has its place.
-  useEffect(() => { if (!at || place) field.current?.focus(); }, [at, place !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, reading]);
+  // The title takes the keys once the editor can be seen: a popover is hidden until it has its place. An event opened to
+  // read takes them itself, so Escape and Enter work; a part of it that was pressed takes them once it can be changed.
+  useEffect(() => {
+    if (at && !place) return;
+    if (reading) sheet.current?.focus();
+    else if (startOn.current) sheet.current?.querySelector<HTMLElement>(`[aria-label="${startOn.current}"]`)?.focus();
+    else field.current?.focus();
+  }, [at, place !== null, reading]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useRef({ save, busy, changed: () => false as boolean });
   live.current = {
     save, busy,
@@ -1151,13 +1169,31 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const joinAt = meetingLink(`${where}\n${notes}`);
   // Record meeting is for a meeting: a timed event with people invited or a place to be.
   const meeting = original != null && onMeeting !== undefined && isMeeting(original);
+  const joins = (joinAt || (original?.meeting && onJoinCall)) ? (
+    <>
+      {joinAt && <button type="button" className="btn primary cal-join" title={joinAt} onClick={() => void window.mobius.browser.open(joinAt)}>Join</button>}
+      {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join Call</button>}
+    </>
+  ) : null;
+  const goingAsk = you && (
+    <>
+      {original?.organizer && <p className="cal-going-from">Invitation from {original.organizer.name || original.organizer.email}</p>}
+      <div className="cal-going" role="group" aria-label="Going?">
+        <span aria-hidden="true">Going?</span>
+        {/* aria-disabled, not disabled, while it is kept: a disabled button would drop the keyboard's focus. */}
+        {GOING.map((g) => <button key={g.status} type="button" className="cal-going-btn" aria-pressed={going === g.status} aria-disabled={busy || undefined} onClick={() => void answer(g.status)}>{g.label}</button>)}
+      </div>
+    </>
+  );
+  const goesWith = original?.with && original.with.length > 0 && onOpen ? <GoesWith list={original.with} onOpen={(t) => { if (autosave) closeKeeping(); else onClose(); onOpen(t); }} /> : null;
   const form = (
       <form
         ref={sheet} className="cal-editor" data-pop={at ? true : undefined} data-side={place?.side ?? undefined}
         style={at ? { left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? undefined : 'hidden', ['--arrow' as string]: `${place?.arrow ?? 0}px` } : undefined}
-        role={docked ? 'form' : 'dialog'} aria-modal={docked ? undefined : true} data-docked={docked || undefined} aria-label={locked ? 'Event' : original ? 'Edit event' : 'New event'} onSubmit={(e) => void save(e)}
+        role={docked ? 'form' : 'dialog'} aria-modal={docked ? undefined : true} data-docked={docked || undefined} data-reading={reading || undefined} tabIndex={reading ? -1 : undefined} aria-label={reading || locked ? 'Event' : original ? 'Edit event' : 'New event'} onSubmit={(e) => void save(e)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') { e.stopPropagation(); if (autosave) closeKeeping(); else onClose(); return; }
+          if (reading) { if (e.key === 'Enter' && e.target === e.currentTarget && !locked) { e.preventDefault(); edit(); } return; }
           // The popover has no Save: Enter in a line of text keeps the change, as a click elsewhere does. A day or time
           // field takes its own Enter, to read what was typed.
           if (at && e.key === 'Enter' && !e.defaultPrevented && (e.target as HTMLElement).matches('input:not([type="checkbox"])')) {
@@ -1166,12 +1202,16 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
           }
         }}
       >
+        {reading ? (
+          <EventCard event={original} color={calendarColor(calendar.calendars, original.calendar)} join={joins} going={goingAsk} withThis={goesWith}
+            repeats={!original.repeats ? undefined : isRule(repeat) ? ruleWords(repeat) : REPEAT_OPTIONS.find((o) => o.id !== '' && o.id === repeat)?.name ?? 'Repeats'} alert={alert === null ? undefined : alertLabel(alert, allDay)}
+            onEdit={locked ? undefined : edit} onPerson={onPerson} />
+        ) : (
         <fieldset className="cal-editor-fields" disabled={locked}>
         <input ref={field} className="cal-editor-title" aria-label="Title" placeholder="New event" value={title} maxLength={200} required onChange={(e) => setTitle(e.target.value)} />
         <span className="cal-editor-where">
           <input className="cal-editor-place" aria-label="Place" placeholder="Add a place" value={where} maxLength={200} onChange={(e) => setWhere(e.target.value)} />
-          {joinAt && <button type="button" className="btn primary cal-join" title={joinAt} onClick={() => void window.mobius.browser.open(joinAt)}>Join</button>}
-          {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join Call</button>}
+          {joins}
         </span>
         <input className="cal-editor-place" aria-label="Invite" placeholder="Invite people" list="cal-invite-people" autoComplete="off" value={invite} maxLength={2000} onChange={(e) => setInvite(e.target.value)} />
         <datalist id="cal-invite-people">{invitePeople.map((v) => <option key={v} value={v} />)}</datalist>
@@ -1191,16 +1231,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
             {original!.attendees!.map((p) => <li key={p.email}>{onPerson ? <button type="button" className="cal-invitee" title={`About ${p.name || p.email}`} onClick={() => onPerson(p)}>{p.name || p.email}</button> : (p.name || p.email)}{answerWord(p.status) && <span> · {answerWord(p.status)}</span>}</li>)}
           </ul>
         )}
-        {you && (
-          <>
-            {original?.organizer && <p className="cal-going-from">Invitation from {original.organizer.name || original.organizer.email}</p>}
-            <div className="cal-going" role="group" aria-label="Going?">
-              <span aria-hidden="true">Going?</span>
-              {/* aria-disabled, not disabled, while it is kept: a disabled button would drop the keyboard's focus. */}
-              {GOING.map((g) => <button key={g.status} type="button" className="cal-going-btn" aria-pressed={going === g.status} aria-disabled={busy || undefined} onClick={() => void answer(g.status)}>{g.label}</button>)}
-            </div>
-          </>
-        )}
+        {goingAsk}
         <div className="cal-editor-group">
           <Switch className="cal-editor-row cal-editor-check" label="All day" checked={allDay} onChange={(on) => { setAllDay(on); if (alert !== null && on !== allDay) setAlert(null); }} />
           <div className="cal-editor-row">
@@ -1248,17 +1279,21 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         </div>
         <textarea aria-label="Notes" placeholder="Notes" value={notes} maxLength={4000} rows={3} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
+        )}
+        {!reading && goesWith}
         {original?.clash !== undefined && <p className="cal-clash" role="alert">Double-booked: {original.calendar} was booked first for “{original.clash}”. Move this booking to another time.</p>}
         {locked && <p className="cal-editor-note">From {original.calendar}, a subscribed calendar: it can be read here but not changed.</p>}
         {calendar.message && <p className="tasks-message" role="alert">{calendar.message}</p>}
         {/* The popover keeps changes as they are made (a click elsewhere or Enter), and Escape takes them back: it needs
             no Cancel or Save, only Delete, as plain red words at its foot. */}
-        {at ? (
+        {at || reading ? (
         <div className="cal-pop-foot">
           {original && !locked && <button type="button" className="cal-pop-delete" disabled={busy} onClick={() => void removeIt()}>Delete event</button>}
           <span className="spacer" />
           {meeting && <button type="button" className="btn cal-meeting" title="Open a note for this meeting and write down what is said" onClick={() => { onClose(); onMeeting?.(original!); }}>Record meeting</button>}
-          {onDock && <button type="button" className="cal-dock" title="Edit this event in the Event panel, with more room" onClick={onDock}>More options<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>}
+          {reading && !locked && <button type="button" className="btn cal-edit" title="Change this event (Enter)" onClick={() => edit()}>Edit</button>}
+          {reading && !at && <button type="button" className="btn" onClick={onClose}>Close</button>}
+          {!reading && onDock && <button type="button" className="cal-dock" title="Edit this event in the Event panel, with more room" onClick={onDock}>More options<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg></button>}
         </div>
         ) : (
         docked ? (
@@ -1429,7 +1464,10 @@ const barText = (label: string, title: string, onClick: () => void) => (
   <button type="button" className="strip-btn bar-text-btn" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function CalendarPage({ calendar, newToken = 0, review = null, working = false, onMeeting, show = null, me = [], onJoinCall }: { calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
+/** The last Meet that opened an event, so coming back to Calendar does not open it again. */
+let metFor = 0;
+
+export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen }: { /** Someone to invite to a new event, from Contacts. */ meetWith?: { who: string; n: number }; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -1468,10 +1506,10 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   // A suggestion in the grid opens nothing to edit: it opens beside itself, to be kept or declined.
-  const open = (event: Shown, at?: DOMRect) => {
+  const open = (event: Shown, at?: DOMRect, edit = false) => {
     setSelected(keyOf(event));
     if (event.suggestion) setAsking({ id: event.suggestion.id, at: at ?? new DOMRect(window.innerWidth / 2, 120, 0, 0) });
-    else setEditing({ event, ...(at ? { at } : {}) });
+    else setEditing({ event, ...(at ? { at } : {}), ...(edit ? { edit } : {}) });
   };
   const days = daysFor(calendar.mode, calendar.anchor);
   const writable = calendar.calendars.filter((c) => !calendar.readOnly(c));
@@ -1488,6 +1526,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
   useEffect(() => { if (newToken) create(); }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Meet, pressed in Contacts: a new event with them already invited.
+  useEffect(() => { if (meetWith?.who && metFor !== meetWith.n) { metFor = meetWith.n; setEditing({ start: newStart(calendar.anchor), allDay: false, invite: meetWith.who }); } }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Open the event asked for once its day has been read.
   const shownFor = useRef(0);
   useEffect(() => {
@@ -1649,7 +1689,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       {one ? (
         <>
           <CalendarBar onAdd={() => setQuick(true)} onAddDetails={create} picked={pickedEvent && !pickedEvent.suggestion ? {
-            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent))), onDuplicate: () => void duplicate(pickedEvent),
+            readOnly: !movable(calendar, pickedEvent), onOpen: () => open(pickedEvent, rectOf(keyOf(pickedEvent)), movable(calendar, pickedEvent)), onDuplicate: () => void duplicate(pickedEvent),
             calendars: movable(calendar, pickedEvent) && !pickedEvent.repeats ? writable.filter((c) => c !== pickedEvent.calendar) : [], onMove: (to) => void moveTo(pickedEvent, to),
             onRecord: onMeeting ? () => onMeeting(pickedEvent) : null, onDelete: () => void removeEvent(pickedEvent),
             call: pickedEvent.meeting && onJoinCall ? { room: roomLabel(rooms, pickedEvent.meeting), run: () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)) } : null,
@@ -1709,7 +1749,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       {/* Closing one suggestion never closes the next: its answer can finish after another was opened. */}
       {asking && <SuggestionPopover key={asking.id} calendar={calendar} id={asking.id} at={asking.at} onClose={() => { const id = asking.id; setAsking((a) => (a?.id === id ? null : a)); }} />}
       {scopeDialog}
-      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
+      {editing && <EventEditor key={'event' in editing ? editing.event.id + editing.event.start : editing.start} calendar={calendar} me={me} editing={editing} onClose={() => setEditing(null)} onDeleted={deleted} askScope={askScope} onMeeting={onMeeting} rooms={rooms} {...(onJoinCall ? { onJoinCall } : {})} {...(onOpen ? { onOpen } : {})} onDock={() => setEditing((e) => (e ? { ...e, docked: true } : e))} onPerson={setPerson} />}
       {/* Person: only once someone invited is picked (from their name on the event), so an event's page stands alone. */}
       {person && <PanelTab id="person" name="Person" shown><ContactPanel person={person} empty="Pick someone invited to an event to see who they are." onOpenEvent={(event) => setEditing({ event })} /></PanelTab>}
     </section>

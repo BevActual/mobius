@@ -21,13 +21,17 @@ Quick pages, saved as you type.
   **Summarize and make tasks** puts the ask in Mobius's box: a summary and the actions in the note, and each action in
   Tasks, waiting for your Keep like any change. Only the words are kept, never the sound. The menu under
   the app's name, **Notes**, opens Version history, reads the note aloud and shows the Markdown file itself.
-- **History** (Notes menu › Version history…) lists earlier versions by day, compares one with the page now, and **Restore** puts it back (and can be
+- **History** (Notes menu › Version history…) lets you slide the note back through time, with what changed at each
+  moment marked in it. **List** shows the versions by day, compares one with the page now, and **Restore** puts it back (and can be
   undone the same way).
 - **Share** copies the page, exports it as a web page or Markdown, or prints it.
 - **Assign to Mobius**, in a page's menu in the Notebooks panel (right-click), hands the note to Mobius: it works on it
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
+- **In a window of its own**: **Open in New Window**, under the note's name, opens the note with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to Main Window**, and the note is back in the main one.
 
 **Kept in:** `workspace/notes/<notebook>/`, each page a Markdown file that opens in any editor.
 
@@ -85,8 +89,14 @@ Longer documents, with an outline and comments.
 - **Word files**: **Open a Word file…** and Share's **Export as Word (.docx)** go to and from Microsoft Word.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
-- **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
+- **Earlier versions** (in ⋯, or Ctrl+Alt+Shift+H) lets you slide the document back through time. The page shows itself
+  as it was, with what changed at that moment marked, and says whether it was you or Mobius. **Copy this part** takes
+  only that; **Go back to here** puts the whole document back, and **Undo** in the note at the foot takes it back
+  again. **List** shows every version, compared line by line. Escape returns to the page. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
+- **In a window of its own**: **Open in New Window**, under the document's name, opens the document with only its tools around it.
+  Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
+  **Move to Main Window**, and the document is back in the main one.
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
@@ -159,10 +169,13 @@ Your calendars by day, week or month.
   rather than over it; a task due only on a day waits
   in the all-day row. A repeating task shows a small repeat mark, and ticking it moves it on to its next day, as in
   Tasks.
-- **An event** opens beside itself when clicked; a click elsewhere or Enter keeps a change, and Escape takes it back.
-  **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
+- **An event** opens beside itself when clicked, to be read: when it is and how soon, **Join** for a call, what it goes
+  with, who is coming and its notes. Click any part to change it, or press **Edit** (Enter). A click elsewhere or Enter
+  then keeps a change, and Escape takes it back. **More options** moves it to the Event panel on the right, which keeps each change as you make it (Saved shows
   once it is kept, and Done closes it). A repeating event keeps a Save button there, as each change asks which times
   it is for.
+- **Goes with this** on an event lists the email it came from and the task and document made for it. Each opens where it
+  lives. It is kept in the calendar's own file; a Microsoft calendar does not keep it, and an invitation does not carry it.
 - **Alert** in an event's details: none, at the time, or minutes, an hour or a day before (an all-day event: 9:00 on
   the day or the day before). It is kept in the calendar file as a standard alarm, so other calendar apps ring it too.
   When it comes, a pill at the foot of the window says so, with **Open**.
@@ -313,7 +326,8 @@ separate tool that asks like any change, and **Keep** or **Discard** applies to 
 ## Notebook
 
 Pages of notes, code and what the code gives back: tables, charts, figures and numbers, kept under each cell. A
-notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here.
+notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here. Notebooks are in Code's Explorer, under the
+files.
 
 - **Starting**: with no notebook yet, start from how savings grow, a list summed up or paying off a loan; **Run all** works
   each out and draws it. They need Python and nothing else.
@@ -357,7 +371,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   something could not be told for sure (dates that read either way round, a row left out), the choices are open under it;
   otherwise they wait behind **Something wrong? Change how it is read**. With no book yet, **Bring in a bank file…** makes one. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
   bringing in an overlapping file adds only what is new. A file can start a new account.
-- **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
+- **Transactions**: a month at a time (‹ ›), newest first and by day. At the top is what you have spent so far, drawn
+  against the month before, where it went, and what is coming up. **Find** searches every
   month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
   has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Add** takes a bank file or one
@@ -366,6 +381,10 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
   book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
   payment with a receipt.
+- **A receipt finds its payment**: drop a photo or PDF of a receipt on Money (or **+**, **Receipt…**). Mobius reads it on
+  this computer, finds the payment with the same amount, shop and day, keeps the receipt with it and files it. The card
+  says why it is that one, and **Undo** puts it back. When two fit it asks which, and when none does it offers to add
+  the payment. Photos are read by Windows; elsewhere you choose the payment.
 - **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
   what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
   **+ Category** adds one.
