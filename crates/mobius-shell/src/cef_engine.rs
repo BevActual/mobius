@@ -557,7 +557,8 @@ mod chromium {
             tab: String,
         }
         impl FocusHandler {
-            fn on_got_focus(&self, _browser: Option<&mut cef::Browser>) {
+            fn on_got_focus(&self, browser: Option<&mut cef::Browser>) {
+                crate::front::page_has_keyboard(browser.and_then(|b| b.host()).map(|host| host.window_handle().0 as isize));
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
                     if let Some(b) = shared.links.tabs() {
