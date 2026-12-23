@@ -176,8 +176,8 @@ A family changes where things are, never how they work.
 ## The new look
 
 Andrew chose this direction on 22 December 2026 and approved the version with icons alone the same day ("Sure sounds
-good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board, the Store and
-the Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
+good"). **Every app has it, on from the start, but Code with Terminal, Scene, CAD, Motion, Board and the
+Research page.** View › New look turns it off. Where it is on the rules here replace "two rows" and "Toolbars and
 tabs". Those named are still on tabs, and split view shows two rows whatever is in it. An app moves by drawing `OneBarTools` and adding its name to `NEW_LOOK_APPS` (`new-look.ts`); take
 it off the list above in the same change.
 
