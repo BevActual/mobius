@@ -67,6 +67,8 @@
 .slides-page .slide-face :is(input, textarea)::placeholder { color: currentColor; opacity: 0.35; }
 /* Empty fields keep their place but show their hint only under the pointer or while typing, so the slide reads as it plays. */
 .slides-page .slides-canvas:not(:hover):not(:focus-within) .slide-face :is(input, textarea):placeholder-shown::placeholder { opacity: 0; }
+/* A slide with nothing on it yet says where its title and bullets go. */
+.slides-page .slides-canvas[data-bare]:not(:hover):not(:focus-within) .slide-face :is(.slide-title, .slide-bullets-edit):placeholder-shown::placeholder { opacity: 0.35; }
 .slides-page .slide-face textarea.slide-title { field-sizing: content; min-height: 1.1em; }
 .slides-page .slide-face, .slide-play .slide-face, .slides-layout-face .slide-face { justify-content: safe center; }
 

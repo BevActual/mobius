@@ -134,14 +134,36 @@ test('slides are picked, moved and duplicated from the navigator by key, and Und
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toBe(DECK);
   // Undo puts the pick back on the slide first picked (slide 2); a new slide from a layout comes in after it.
   await runTool(shell(), 'Section');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
-  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- style: dark -->\n### Part 2\n## Section title');
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/---\n\n<!-- style: dark -->\n$/);
   // Delete is one click because Undo brings the slide back.
   await nav().getByRole('button', { name: /^Slide 3: / }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Delete slide' }).click();
   await expect(nav().getByRole('button')).toHaveCount(2);
   await shell().keyboard.press('Control+z');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
+});
+
+test('a new deck says where words go, takes its name from its first slide, and a layout keeps the words', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('New deck');
+  await shell().getByRole('option', { name: /^New deck(?! of)/ }).first().click();
+  const made = () => path.join(userData, 'workspace', 'slides', 'Presentations', 'Untitled deck.md');
+  await expect.poll(() => fs.existsSync(made())).toBe(true);
+  // Nothing made up is in the file, so nothing can be left in and played.
+  expect(fs.readFileSync(made(), 'utf8')).toBe('<!-- slide -->\n');
+  const title = page().getByRole('textbox', { name: 'Title' });
+  await expect(title).toHaveValue('');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: `${process.env.MOBIUS_SCREENS}/slides-new-deck.png` });
+  await title.fill('Q4 results');
+  await page().getByRole('textbox', { name: 'Bullets, one a line' }).fill('Up 12%');
+  await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('## Q4 results\n- Up 12%\n');
+  await expect(shell().getByRole('button', { name: /^Q4 results/ }).first()).toBeVisible();
+  await shell().getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Section', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(made(), 'utf8')).toBe('<!-- style: dark -->\n## Q4 results\n- Up 12%\n');
+  await shell().getByRole('button', { name: 'All decks' }).click();
+  await expect(shell().getByRole('button', { name: /^Q4 results.*Edited/ })).toBeVisible();
 });
 
 test('slides Mobius adds are marked in the navigator until kept', async () => {
@@ -229,7 +251,7 @@ test('the top bar: a slide of each layout in Add, the Format panel, and style, t
   await runTool(shell(), 'Dark style on every slide');
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).not.toContain('style: warm');
   await runTool(shell(), 'Section');
-  await expect(nav().getByRole('button', { name: /^Slide 3: Section title/ })).toBeVisible();
+  await expect(nav().getByRole('button', { name: /^Slide 3: Untitled/ })).toBeVisible();
   await runTool(shell(), 'Play from the start');
   await expect(shell().getByRole('dialog', { name: /^Playing slide 1 of 3/ })).toBeVisible();
   await shell().keyboard.press('Escape');

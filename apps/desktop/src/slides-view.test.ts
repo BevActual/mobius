@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAYOUTS, clock, dropIndex, jumpTarget, layoutOf, moveSlide, movedTo, playOrder, showSlideWith, slideWith, takeWantedSlide, talkMinutes } from './slides-view';
+import { LAYOUTS, clock, dropIndex, jumpTarget, laidOut, layoutOf, moveSlide, movedTo, playOrder, showSlideWith, slideWith, takeWantedSlide, talkMinutes } from './slides-view';
 import { blankSlide, parseDeck, writeDeck } from './slides-format';
 
 describe('moveSlide', () => {
@@ -64,10 +64,17 @@ describe('talkMinutes', () => {
 
 describe('layoutOf', () => {
   it('reads each layout back from the slide it makes', () => {
-    for (const l of LAYOUTS) expect(layoutOf(l.make())).toBe(l.id);
+    for (const l of LAYOUTS) expect(layoutOf(l.show())).toBe(l.id);
+    // With no words yet, Title and bullets is as blank as Blank.
+    for (const l of LAYOUTS) expect(layoutOf(l.make())).toBe(l.id === 'bullets' ? 'blank' : l.id);
+  });
+  it('changes the style of a slide and keeps its words', () => {
+    const slide = { ...blankSlide(), title: 'Q4', bullets: ['Up 12%'], notes: 'Say why' };
+    expect(laidOut(slide, LAYOUTS[2]!)).toEqual({ ...slide, style: 'dark' });
+    expect(laidOut(slide, LAYOUTS[4]!)).toEqual({ ...blankSlide(), notes: 'Say why' });
   });
   it('matches none when a slide has body text and no bullets', () => {
-    expect(layoutOf({ ...LAYOUTS[0]!.make(), text: 'A paragraph' })).toBeNull();
+    expect(layoutOf({ ...LAYOUTS[0]!.show(), text: 'A paragraph' })).toBeNull();
   });
 });
 

@@ -17,7 +17,7 @@ import { WorkWall } from './WorkWall';
 import { fillTemplate } from './docs-view';
 import { DECK_STARTS } from './starts';
 import { CHART_TYPES, PALETTES, SLIDE_FONTS, SLIDE_STYLES, TRANSITIONS, blankSlide, defaultTheme, parseTheme, VIDEO_TYPES, type DeckTheme, chartTable, tableChart, MAX_TABLE_COLS, MAX_TABLE_ROWS, reshapeTable, tableText, textTable, type TableData, type Box, type BoxKind, type ChartData, type ChartType, type Transition, changedSlides, parseDeck, writeDeck, writeSlide, type Slide, type SlideStyle } from './slides-format';
-import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
+import { ALIGNS, alignBoxes, distributeBoxes, type AlignHow, LAYOUTS, snapBox, clock, layoutOf, playOrder, dropIndex, jumpTarget, laidOut, moveSlide, movedTo, talkMinutes, takeWantedSlide, onSlideWanted, type Layout } from './slides-view';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
@@ -771,8 +771,8 @@ function SlidesFormat({ slides, at, current, change, toggleSkip, adding, onRepla
             <div className="slides-section-title">Layout</div>
             <div className="slides-layout-grid">
               {LAYOUTS.map((l) => (
-                <button key={l.id} type="button" className="slides-layout-pick" aria-pressed={layoutOf(current) === l.id} title={`Start slide ${at + 1} again as ${l.name}`} onClick={() => change({ ...l.make(), skip: current.skip, transition: current.transition, picture: current.picture })}>
-                  <span className="slides-layout-face"><SlideFace slide={l.make()} /></span>
+                <button key={l.id} type="button" className="slides-layout-pick" aria-pressed={layoutOf(current) === l.id} title={l.id === 'blank' ? `Take the words off slide ${at + 1}` : `Give slide ${at + 1} the ${l.name} look, with its words kept`} onClick={() => change(laidOut(current, l))}>
+                  <span className="slides-layout-face" aria-hidden="true"><SlideFace slide={l.show()} /></span>
                   <span>{l.name}</span>
                 </button>
               ))}
@@ -1062,13 +1062,16 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     return files.find((f) => f.type.startsWith('image/'));
   };
   const toggleSkip = (i = at) => { if (i === at) change({ skip: !current.skip }); else save(slides.map((s, j) => (j === i ? { ...s, skip: !s.skip } : s))); };
-  const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.select(), 0); };
+  // A deck with nothing on its one slide yet takes the title straight away.
+  const nothingYet = slides.length === 1 && layoutOf(current) === 'blank' && !current.picture && current.boxes.length === 0;
+  useEffect(() => { if (path && deck.page && nothingYet) titleRef.current?.focus(); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickLayout = (l: Layout) => { insert(l.make()); window.setTimeout(() => titleRef.current?.focus(), 0); };
   const themeEntries: MenuEntry[] = [
     ...PALETTES.map((p) => ({ label: PALETTE_NAMES[p], checked: deckTheme.palette === p, run: () => setTheme({ palette: p }) })),
     ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} headings`, checked: deckTheme.heading === f, separated: i === 0, run: () => setTheme({ heading: f }) })),
     ...SLIDE_FONTS.map((f, i) => ({ label: `${FONT_NAMES[f]} body`, checked: deckTheme.body === f, separated: i === 0, run: () => setTheme({ body: f }) })),
   ];
-  const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.make()} /></span>, run: () => pickLayout(l) }));
+  const layoutEntries: MenuEntry[] = LAYOUTS.map((l) => ({ label: l.name, icon: <span className="slides-layout-icon" aria-hidden="true"><SlideFace slide={l.show()} /></span>, run: () => pickLayout(l) }));
 
   // What the agent's last turn changed, dashed in the navigator until kept or discarded.
   const [changed, setChanged] = useState<Set<number>>(new Set());
@@ -1514,7 +1517,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         <main className="slides-main">
           {one && notices}
           <div className="slides-stage">
-            <div className="slides-canvas" data-proposed={proposing && changed.has(at) ? true : undefined}
+            <div className="slides-canvas" data-bare={!(current.kicker || current.title || current.text || current.bullets.length || current.picture || current.background || current.boxes.length) || undefined} data-proposed={proposing && changed.has(at) ? true : undefined}
               onPointerDown={(e) => { if (pickedBox !== null && !(e.target as Element).closest('.slide-box')) pickBox(null); }}
               data-dropping={dropPicture || undefined}
               onDragOver={(e) => { if (canPicture && dragFrom === null && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropPicture(true); } }}
@@ -1523,7 +1526,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
               onPaste={(e) => { const f = pictureIn(e.clipboardData?.items); if (f) { e.preventDefault(); void addPicture(f); } }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDraft(null); }}>
               <SlideGlow slide={current} />
               <SlideFace slide={current} boxes={<EditBoxes boxes={current.boxes} picked={pickedBox} group={boxGroup} onPick={pickBox} onToggle={toggleBox} editing={editingBox} onEdit={editBox} commit={setBoxes} onCell={setTableCell} />}>
-                <input className="slide-kicker" aria-label="Kicker" placeholder="Kicker" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
+                <input className="slide-kicker" aria-label="Small heading" placeholder="Small heading" value={current.kicker} onChange={(e) => change({ kicker: e.target.value }, 'kicker')} />
                 <textarea ref={titleRef} className="slide-title" aria-label="Title" placeholder="Title" rows={1} value={current.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, ' ') }, 'title')} />
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>

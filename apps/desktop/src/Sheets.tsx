@@ -1196,22 +1196,25 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
     void apply(got.changes);
   };
   // Charts: a block with names along its first row and column and numbers in the rest.
-  const canChartSel = sheets.canChart && sel.r1 > sel.r0 && sel.c1 > sel.c0;
+  // With one cell chosen, the table it is in is the block; its row of totals stays out, as it would dwarf the rest.
+  const around = rangeSize(sel) === 1 ? regionAround(data.cells, focus.r, focus.c) : null;
+  const toChart = around ? { ...around, r1: around.r1 === footerAt && around.r1 - around.r0 > 1 ? around.r1 - 1 : around.r1 } : sel;
+  const canChartSel = sheets.canChart && toChart.r1 > toChart.r0 && toChart.c1 > toChart.c0 && chartData(rangeName(toChart), data.values) !== null;
   const chart = chosenChart ? data.charts?.find((c) => c.at === chosenChart) ?? null : null;
   const addChart = (kind: SheetChart['kind']) => {
     if (!canChartSel) return;
     const taken = new Set((data.charts ?? []).map((c) => c.at));
-    let r = sel.r0;
+    let r = toChart.r0;
     while (taken.has(cellName(r, used.cols + 1))) r++;
     const at = cellName(r, used.cols + 1);
-    void sheets.setCharts([{ at, kind, range: rangeName(sel) }]).then((ok) => { if (ok) setChosenChart(at); });
+    void sheets.setCharts([{ at, kind, range: rangeName(toChart) }]).then((ok) => { if (ok) setChosenChart(at); });
   };
   const changeChart = (change: { kind?: SheetChart['kind']; range?: string }) => {
     if (!chart) return;
     void sheets.setCharts([{ at: chart.at, kind: change.kind ?? chart.kind, range: change.range ?? chart.range, ...(chart.title ? { title: chart.title } : {}) }]);
   };
   // The one-row bar's lists (SheetsBar.tsx).
-  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose a block of cells first' }), run: () => addChart(k.id) })) : [];
+  const addPicture: MenuEntry[] = sheets.canChart ? CHART_KINDS.map((k) => ({ label: `${k.label} chart`, disabled: !canChartSel, ...(canChartSel ? {} : { detail: 'Choose cells with numbers first' }), run: () => addChart(k.id) })) : [];
   const adds: MenuEntry[] = [
     ...addPicture,
     { label: 'PivotTable…', run: () => setPivotOpen(true) },
@@ -1270,7 +1273,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           kinds: CHART_KINDS.map((k) => ({ label: k.label, checked: chart.kind === k.id, run: () => changeChart({ kind: k.id }) })),
           cells: [
             { label: `Show ${chart.range}`, run: () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } } },
-            { label: `Draw ${rangeName(sel)} instead`, disabled: !canChartSel || rangeName(sel) === chart.range, run: () => changeChart({ range: rangeName(sel) }) },
+            { label: `Draw ${rangeName(toChart)} instead`, disabled: !canChartSel || rangeName(toChart) === chart.range, run: () => changeChart({ range: rangeName(toChart) }) },
           ],
           remove: () => { void sheets.setCharts([{ at: chart.at, remove: true }]); setChosenChart(null); },
         } : null}
@@ -1336,7 +1339,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
       </ToolbarControls>
       {sheets.canChart && (
         <ToolbarControls label="Chart" tab="insert">
-          {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(`${k.label} chart`, canChartSel ? `A ${k.label.toLowerCase()} chart of ${rangeName(sel)}` : 'Choose a block of cells first: names in the first row and column, numbers in the rest', () => addChart(k.id), { disabled: !canChartSel })}</ToolbarItem>)}
+          {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(`${k.label} chart`, canChartSel ? `A ${k.label.toLowerCase()} chart of ${rangeName(toChart)}` : 'Choose a block of cells first: names in the first row and column, numbers in the rest', () => addChart(k.id), { disabled: !canChartSel })}</ToolbarItem>)}
         </ToolbarControls>
       )}
       {/* Formulas: AutoSum, the function library, and checking for errors. */}
@@ -1387,7 +1390,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
             {CHART_KINDS.map((k) => <ToolbarItem key={k.id}>{toolText(k.label, `Draw it as a ${k.label.toLowerCase()} chart`, () => changeChart({ kind: k.id }), { pressed: chart.kind === k.id })}</ToolbarItem>)}
           </ToolbarControls>
           <ToolbarControls label="Chart data" tab="chart">
-            {toolText(`Draws ${chart.range}`, canChartSel ? `Draw ${rangeName(sel)} instead` : 'Choose another block of cells to draw them instead', () => changeChart({ range: rangeName(sel) }), { disabled: !canChartSel || rangeName(sel) === chart.range })}
+            {toolText(`Draws ${chart.range}`, canChartSel ? `Draw ${rangeName(toChart)} instead` : 'Choose another block of cells to draw them instead', () => changeChart({ range: rangeName(toChart) }), { disabled: !canChartSel || rangeName(toChart) === chart.range })}
             {toolText('Show cells', 'Choose the cells it draws', () => { const g = parseRange(chart.range); if (g) { setChosenChart(null); grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); } })}
           </ToolbarControls>
           <ToolbarControls label="Remove" tab="chart">
@@ -1744,7 +1747,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
           <button type="button" className="selection-btn" title="Copy the chosen cells (Ctrl+C)" onClick={back(() => copyRange(sel))}>Copy</button>
           {canQuick && <button type="button" className="selection-btn" title="Add them up, the total going under them" onClick={back(() => quick('SUM'))}>Sum</button>}
           <button type="button" className="selection-btn" title={`Sort by ${columnName(focus.c)}, smallest first`} onClick={back(() => sortBy(focus.c, true))}>Sort</button>
-          {canChartSel && <button type="button" className="selection-btn" title={`A column chart of ${rangeName(sel)}`} onClick={() => addChart('column')}>Chart</button>}
+          {canChartSel && <button type="button" className="selection-btn" title={`A column chart of ${rangeName(toChart)}`} onClick={() => addChart('column')}>Chart</button>}
           <button type="button" className="selection-btn" title="Clear the chosen cells (Delete)" onClick={back(() => clearRange(sel))}>Clear</button>
           {onAsk && <button type="button" className="selection-btn" data-action="ask" title="Ask Mobius about these cells (Ctrl+Shift+J)" onClick={onAsk}>Ask Mobius</button>}
         </CellSelectionBar>

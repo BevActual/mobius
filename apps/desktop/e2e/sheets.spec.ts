@@ -187,6 +187,15 @@ test('a table is typed with Tab and Enter in a new workbook straight away, and t
   expect(fs.existsSync(book('Workbook'))).toBe(false);
 });
 
+test('a chart is made of the table the chosen cell is in, its total left out', async () => {
+  await start();
+  await cell('B3').click();
+  await barTools(shell()).getByRole('button', { name: 'Add' }).click();
+  await shell().getByRole('menuitem', { name: /^Column chart/ }).click();
+  const charts = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.charts.json');
+  await expect.poll(() => (fs.existsSync(charts) ? JSON.parse(fs.readFileSync(charts, 'utf8'))[0]?.range : null)).toBe('A1:D4');
+});
+
 test('Discard takes out only what Mobius changed, and what was typed since stays', async () => {
   await start([
     callsTool('sheets-write', { workbook: 'Offsite budget', sheet: 'Budget', cells: { E1: 'Per person', E2: '9', E3: '8' } }),
