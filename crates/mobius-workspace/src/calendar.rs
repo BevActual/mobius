@@ -1066,7 +1066,7 @@ pub fn tool_descriptions() -> Vec<Value> {
 
 fn tool_list() -> Vec<Value> {
     let when = "A day as YYYY-MM-DD for an all-day event, or a local time as YYYY-MM-DDTHH:MM.";
-    let weekday = json!({ "type": "string", "description": "The weekday the person said, if they said one, such as Tuesday: a start on another day is refused, with the right date." });
+    let weekday = json!({ "type": "string", "description": "The weekday of start, such as Tuesday: the one the person said, if they said one. A start on another day is refused, with the right date." });
     let with = json!({ "type": "array", "description": "What the event goes with, shown on it so the person can open each: the email it came from, a document or task made for it. Only things that exist; they are added to what is there.",
         "items": { "type": "object", "properties": {
             "kind": { "type": "string", "enum": ["mail", "task", "doc", "note"] },
@@ -1083,7 +1083,7 @@ fn tool_list() -> Vec<Value> {
                 "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" }, "with": with,
-                "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start"] } }),
+                "repeat": { "type": "string", "description": "How it repeats, if it does: daily, weekdays, weekly, biweekly, monthly or yearly; or a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270301 (FREQ, INTERVAL, BYDAY for weekly, and COUNT or UNTIL)." } }, "required": ["calendar", "title", "start", "weekday"] } }),
         json!({ "name": "calendar.suggest", "capability": "calendar.suggest",
             "description": "Suggest an event for the person to add to their calendar or decline, with why. Use this, not calendar.add, for anything they did not ask for outright: a reminder before a deadline, time to prepare, a free hour for a task. It shows dashed in their calendar and nothing is added until they choose Add. Never suggest inviting anyone.",
             "input_schema": { "type": "object", "properties": {
@@ -1091,7 +1091,7 @@ fn tool_list() -> Vec<Value> {
                 "title": { "type": "string" }, "weekday": weekday, "start": { "type": "string", "description": when },
                 "end": { "type": "string", "description": format!("{when} Leave out for an hour (or the one day).") },
                 "location": { "type": "string" }, "notes": { "type": "string" },
-                "why": { "type": "string", "description": "One short sentence the person reads: why this, and why then." } }, "required": ["title", "start", "why"] } }),
+                "why": { "type": "string", "description": "One short sentence the person reads: why this, and why then." } }, "required": ["title", "start", "weekday", "why"] } }),
         json!({ "name": "calendar.free", "capability": "calendar.read",
             "description": "Find times when the person is free, and the people named are too (from the calendars they share), for a meeting of a given length. Weekdays, in working hours, from now on: the first free time of each morning and each afternoon (from 13:00). For afternoons only, set dayStart to 13:00; for mornings only, dayEnd to 12:00. Then offer the best two or three with calendar.suggest; to invite, draft an email with mail.draft.",
             "input_schema": { "type": "object", "properties": {
