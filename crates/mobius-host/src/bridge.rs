@@ -9,6 +9,7 @@ mod browser;
 mod code;
 mod conversations;
 mod documents;
+mod foresight;
 mod media;
 mod models;
 mod people;
@@ -1925,6 +1926,7 @@ impl Bridge {
                 Ok(self.mcp_server.set(flag("enabled"), flag("allowChanges"), port))
             }
             ("agent", _) => self.agent_call(method, args),
+            ("foresight", _) => self.foresight_call(method, args),
             ("usage", "query") => {
                 let range = arg(0);
                 let day = |k: &str| range.get(k).and_then(Value::as_str).filter(|d| crate::usage::is_day(d)).map(str::to_owned);

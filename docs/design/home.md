@@ -7,14 +7,16 @@ me, and what is on today. Everything else comes under those, and each thing is s
 
 1. **The greeting and the date.** With nothing waiting, a few words on what the apps hold ("12 unread"), or "Nothing
    waiting for you".
-2. **Needs you.** Chats with a question or an approval (**Allow** in the row), work that finished in the background
+2. **Foresight.** What Mobius has ready before being asked, with Edit, Discard and Keep ([Foresight](foresight.md)).
+   There only when something is ready.
+3. **Needs you.** Chats with a question or an approval (**Allow** in the row), work that finished in the background
    (**Keep all** or **Done**), jobs from the server, apps Mobius changed while you were away, suggested replies, sent
    mail with no answer, invitations, mail to answer, updates due, and what Mobius learned.
-3. **Today.** What is left of the day on the calendar, then tasks due or late.
-4. **Working.** What Mobius is doing now, with Stop. The list beside the message box ("Also running") does not repeat
+4. **Today.** What is left of the day on the calendar, then tasks due or late.
+5. **Working.** What Mobius is doing now, with Stop. The list beside the message box ("Also running") does not repeat
    it on Home; it still shows in every other place.
-5. **Notices.** Connect your mail and calendar, and other one-time notes.
-6. **In your apps, Continue, Next.** What is open, what was last open, and what is scheduled. A page listed under
+6. **Notices.** Connect your mail and calendar, and other one-time notes.
+7. **In your apps, Continue, Next.** What is open, what was last open, and what is scheduled. A page listed under
    Continue is not listed under In your apps too.
 
 In a space, Home is the space's: its things and threads come first, and the calendar and the other apps wait in
