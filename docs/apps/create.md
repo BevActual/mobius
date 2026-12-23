@@ -922,6 +922,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   overlaps): a cut takes away from the shapes before it. Drag a row to change the order; right-click it to hide,
   duplicate, move or delete it.
 - **The chosen shape** is blue in the view, with its sizes beside it: click one and type over it.
+- **Pull a face to size it:** each face of the chosen shape turned to you has a round handle. Drag it and the shape grows
+  that way, in whole millimeters (Alt for tenths), while the face across from it stays put; a round side grows all round.
+  Near the end of another shape it comes **level** with it. A size made from one named size changes the named size, and
+  everything made from it follows. A hole that went right through still does when the shape gets taller, by hand or by typing.
+  Escape while you pull lets go; the arrow keys on a handle go a millimeter at a time (Shift for ten, Alt for a tenth).
 - **Going back:** the line after the last row marks how far the part is built (Fusion's and Onshape's history). Drag it
   up, use its arrow keys, Home and End, or double-click a row, to see the part as it was there and change that shape; a
   new shape goes in at the line. **Build all** brings every shape back. Only the view rolls back: the file, export and
