@@ -701,7 +701,7 @@ test('a notebook is renamed and a note moved with links following them, and a de
   await side().getByRole('button', { name: 'Groceries', exact: true }).click({ button: 'right' });
   await shell().getByRole('menu', { name: 'Groceries' }).getByRole('menuitem', { name: 'Move to Work' }).click();
   await expect.poll(() => fs.existsSync(file('Work', 'Groceries.md'))).toBe(true);
-  expect(onDisk('Work', 'Plan.md')).toBe('# Plan\n\nShopping: [the list](Groceries.md)\n');
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nShopping: [the list](Groceries.md)\n');
   await expect(side().getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Groceries', exact: true })).toBeVisible();
   await expect(text().locator('h1')).toHaveText('Groceries');
   // Delete goes to the Trash, and Put back brings the note back where it was, open.
