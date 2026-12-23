@@ -866,7 +866,7 @@ impl Workspace {
         }).collect();
         found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
         let most = most.min(MAX_LIST);
-        Ok(json!({ "entries": found.iter().take(most).map(|e| self.titled_json(e)).collect::<Vec<_>>(), "truncated": found.len() > most }))
+        Ok(json!({ "entries": found.iter().take(most).map(|e| Self::walked_json(e)).collect::<Vec<_>>(), "truncated": found.len() > most }))
     }
 
     /// A name free in `folder` for `name`: itself, else "name 2.ext", "name 3.ext", as Finder numbers them.
@@ -1653,10 +1653,11 @@ mod tests {
         assert_eq!(found["entries"].as_array().unwrap().len(), 1);
         let folders = ws.find_named("trip", 10).unwrap();
         assert_eq!(folders["entries"][0]["type"], "folder");
-        // A document is listed with its title: its app names the file once, before there is one.
+        // A document in Recents comes with its title: its app names the file once, before there is one.
         fs::create_dir_all(work.join("docs/Documents")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(work.join("docs/Documents/Untitled.md"), "# Q4 board update\n\nRevenue is up.").unwrap();
-        let first = ws.find_named("untitled", 10).unwrap()["entries"][0].clone();
+        let first = ws.recent(10).unwrap()["entries"][0].clone();
         assert_eq!((first["name"].as_str(), first["title"].as_str()), (Some("Untitled.md"), Some("Q4 board update")));
         assert_eq!(ws.find_named("  ", 10).unwrap()["entries"].as_array().unwrap().len(), 0);
     }

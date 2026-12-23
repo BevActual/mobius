@@ -1079,7 +1079,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   if (files.place.kind === 'recent' || files.place.kind === 'tag' || files.searching) {
     const listing = files.place.kind === 'recent' || files.place.kind === 'tag';
     const q = listing ? files.query.trim().toLowerCase() : '';
-    const list = (files.found ?? []).filter((e) => !q || `${shownName(e)}\n${e.name}`.toLowerCase().includes(q));
+    // Recents calls work as its app does; what was searched for or tagged is shown by the name it was found by.
+    const called = (e: FoundEntry) => (files.place.kind === 'recent' ? shownName(e) : e.name);
+    const list = (files.found ?? []).filter((e) => !q || `${called(e)}\n${e.name}`.toLowerCase().includes(q));
     const label = files.place.kind === 'recent' ? 'Recents' : files.place.kind === 'tag' ? `Tagged ${tagOf(files.place.colour).name}` : 'Found everywhere';
     const foundMenu = (e: FoundEntry): MenuEntry[] => [
       { label: 'Open', keys: 'Enter', run: () => open(e.path, e.type) },
@@ -1118,10 +1120,10 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
               else if (ev.key === 'Enter') { const e = list.find((x) => x.path === selected); if (e) { ev.preventDefault(); open(e.path, e.type); } }
             }}>
               {list.map((e, i) => (
-                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={shownName(e)}
+                <div key={e.path} role="row" tabIndex={selected === e.path || (!selected && i === 0) ? 0 : -1} data-path={e.path} aria-selected={selected === e.path} className="files-row" aria-label={called(e)}
                   title={e.path} onClick={() => setSelected(e.path)} onDoubleClick={() => open(e.path, e.type)}
                   onContextMenu={(ev) => { ev.preventDefault(); setSelected(e.path); setFoundAt({ entry: e, x: ev.clientX, y: ev.clientY }); }}>
-                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{shownName(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
+                  <span role="gridcell" className="files-cell files-name"><FileIcon path={e.path} type={e.type} /><span className="files-label">{called(e)}</span><TagDots tags={files.tags[e.path]?.tags} /></span>
                   <span role="gridcell" className="files-cell files-date">{e.modified ? relativeTime(e.modified, Date.now()) : '—'}</span>
                   <span role="gridcell" className="files-cell files-where"><button type="button" className="files-where-link" title="Show in its folder" onClick={(ev) => { ev.stopPropagation(); files.reveal(e.path); }}>{placeName(parentOf(e.path))}</button></span>
                   <span role="gridcell" className="files-cell files-size">{e.type === 'folder' ? '—' : size(e.bytes)}</span>
@@ -1131,7 +1133,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
             </div>
           </div>
         )}
-        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={shownName(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
+        {foundAt && <PointMenu x={foundAt.x} y={foundAt.y} label={called(foundAt.entry)} entries={foundMenu(foundAt.entry)} onClose={() => setFoundAt(null)} />}
       </section>
     );
   }

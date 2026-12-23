@@ -214,7 +214,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
       <section className="ct-view" aria-label="Contacts">
         {toolbar}
         {fromMail > 0
-          ? <EmptyState app="contacts" title="No contacts yet" line={`Mail knows ${fromMail === 1 ? 'someone' : `${fromMail} people`} you write to. Add the ones you want to keep.`} action={{ label: 'Add people from Mail', run: () => c.setPlace('suggested') }} also={{ label: 'New contact', run: startNew }} />
+          ? <EmptyState app="contacts" title="No contacts yet" line={fromMail === 1 ? 'Mail knows someone you write to. Start with them.' : `Mail knows ${fromMail} people you write to. Add the ones you want to keep.`} action={{ label: 'Add people from Mail', run: () => c.setPlace('suggested') }} also={{ label: 'New contact', run: startNew }} />
           : <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />}
         {c.message && <p className="ct-toast" role="status">{c.message}</p>}
       </section>
