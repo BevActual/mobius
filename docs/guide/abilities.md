@@ -14,12 +14,13 @@ with a count: **Apps**, **Skills** and **Connectors**. **New skill** sits at the
 A new install starts with the everyday apps, **Notes, Tasks, Calendar, Mail, Docs and Browser**, plus Mobius's own
 apps, which are always there.
 
-**Store › Apps** shows every app as a card, grouped by what it is for: its icon, its name and one line on what it does.
-An app you have says **Added**, with **Open**. **Remove** in its **⋯** menu (or a right-click) takes it off
+**Store › Apps** lists every app in its family (**Every day**, **Work**, **Studio**): its icon, its name and what it is for.
+An app you have has **Open**. **Remove** in its **⋯** menu (or a right-click) takes it off
 the launcher and All apps, but **keeps its files**. **Undo** puts it straight back. An app you don't have yet has
 **Add**.
 
-Click a card to open the app's own page. The page shows what the app is for and what it can reach, such as the accounts
+Click an app to open its own page. The page shows what the app is for, the smaller apps that stand inside it (Cards and
+Knowledge in Notes, PDF and Publish in Docs) and what it can reach, such as the accounts
 you add in Settings › Accounts. It also has **Open** or **Add**. For Mail, Calendar, Messages and Browser, it has a link
 to **Adjust in Settings** as well. Opening an app you have not added yet takes you to its page here.
 

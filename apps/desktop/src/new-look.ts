@@ -9,10 +9,10 @@ const KEY = 'mobius.look.new';
 const CHANGED = 'mobius:new-look';
 
 /** The apps that have the new look when it is on. */
-export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent', 'browser', 'reader', 'photo', 'tasks', 'contacts', 'calendar', 'notes', 'passwords', 'money', 'cards', 'forms', 'media', 'pdf', 'notebook', 'sheets', 'slides', 'wiki', 'database', 'studio', 'video', 'canvas', 'design', 'code', 'scene', 'cad', 'board']);
+export const NEW_LOOK_APPS: ReadonlySet<string> = new Set(['docs', 'mail', 'messages', 'files', 'agent', 'browser', 'reader', 'photo', 'tasks', 'contacts', 'calendar', 'notes', 'passwords', 'money', 'cards', 'forms', 'media', 'pdf', 'notebook', 'sheets', 'slides', 'wiki', 'database', 'studio', 'video', 'canvas', 'design', 'code', 'publish', 'views', 'type', 'rooms', 'skills', 'scene', 'cad', 'board', 'terminal']);
 
 /** Those with nothing of their own to undo: their bar has no Undo and Redo. */
-export const NO_UNDO_APPS: ReadonlySet<string> = new Set(['mail', 'messages', 'files', 'agent', 'browser', 'reader', 'passwords', 'media']);
+export const NO_UNDO_APPS: ReadonlySet<string> = new Set(['mail', 'messages', 'files', 'agent', 'browser', 'reader', 'passwords', 'media', 'skills', 'terminal']);
 
 export function newLookOn(): boolean {
   try { return localStorage.getItem(KEY) !== '0'; } catch { return true; }

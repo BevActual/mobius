@@ -1,7 +1,8 @@
 import type { PageStart } from './starts';
 import { fillTemplate, isTemplate } from './docs-view';
 import { createdOf, sortPages, type NoteSort } from './note-sort';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { onCommand } from './commands';
 import type { DeletedNote, NoteHit, NotePage } from '@mobius/shared';
 import { hasTag, onShowTag, tagCounts } from './note-tags';
@@ -14,8 +15,9 @@ import { SharedMark, useFolderSharing } from './folder-sharing';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { showPiece } from './pieces';
 import { assignEntries, pageAssignment } from './assign';
-import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch } from './ui';
+import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch, UndoToast } from './ui';
 import { NoteAttachments } from './NoteAttachments';
+import { foldersWith, makeGuest, type Guest, type ListedPage } from './guest-pages';
 import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from './notes-smart';
 
 /** Notebooks and their pages, newest first, with search. Creating asks for a name inline, never in a dialog. */
@@ -69,7 +71,8 @@ export const NOTES_WORDS: SidebarWords = { app: 'Notes', group: 'notebook', grou
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** How long something stays in the Trash before it goes for good (30 days, as moves.rs keeps it). */
 export function trashLeft(deletedMs: number, now: number): string {
-  const days = Math.ceil((deletedMs + 30 * 86_400_000 - now) / 86_400_000);
+  // Never more than 30: the list's clock moves once a minute, so something can be deleted after it.
+  const days = Math.min(30, Math.ceil((deletedMs + 30 * 86_400_000 - now) / 86_400_000));
   return days <= 1 ? 'Goes today' : `${days} days left`;
 }
 
@@ -97,8 +100,17 @@ export function useOnlySpace(): [boolean, (on: boolean) => void] {
   return [only, (on) => { try { window.localStorage.setItem(ONLY_KEY, on ? '1' : '0'); } catch { /* kept while open */ } setOnly(on); window.dispatchEvent(new Event(ONLY_EVENT)); }];
 }
 
-export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited', space = null, inside }: { /** What the open one holds, listed after the folders (Board's sections). */ inside?: ReactNode; /** The space the window is in (docs/design/spaces.md): the list can be narrowed to what the space holds, and a page's menu adds it to the space or takes it out. */ space?: ListSpace | null; /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
+const NO_GUESTS: readonly Guest[] = [];
+export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited', space = null, guests = NO_GUESTS, waiting, icon, onHost, inside }: { /** What the open one holds, listed after the folders (Board's sections). */ inside?: ReactNode; /** Places where something from Mobius waits, listed below everything else. */ waiting?: ComponentProps<typeof FromMobius>['waiting']; /** Things of other apps kept in this list (guest-pages.ts); `icon` then marks the app's own pages, and `onHost` brings the app itself on screen when one of its pages is chosen from a guest's. */ guests?: readonly Guest[]; icon?: ReactNode; onHost?: () => void; /** The space the window is in (docs/design/spaces.md): the list can be narrowed to what the space holds, and a page's menu adds it to the space or takes it out. */ space?: ListSpace | null; /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
   const [query, setQuery] = useState('');
+  /** The guest on screen; none when the app itself is. */
+  const visiting = guests.find((g) => g.showing);
+  const openPage = (pg: ListedPage) => {
+    if (pg.from) { pg.from.enter(); void pg.from.state.open(pg.path, pg.title); return; }
+    if (visiting) onHost?.();
+    void notes.open(pg.path, pg.title);
+  };
+  const isOpen = (path: string, from?: Guest) => (from ? from.showing && (from.current === undefined ? from.state.page?.path : from.current) === path : !visiting && notes.page?.path === path);
   const [only, setOnly] = useOnlySpace();
   const narrowed = space !== null && only;
   const [tag, setTag] = useState<string | null>(null);
@@ -121,7 +133,9 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const pinnedPages = useMemo(() => sortPages(allPages.filter((pg) => pinned?.has(pg.path)), sort), [allPages, pinned, sort]);
   // Each notebook's notes in the order chosen in View (Sort notes by …), pinned ones first.
   const sorted = useMemo(() => new Map(notes.notebooks.map((nb) => [nb.name, sort === 'edited' && !pinned?.size ? nb.pages : sortPages(nb.pages, sort, pinned)])), [notes.notebooks, sort, pinned]);
-  const pagesOf = (nb: { name: string; pages: NotePage[] }) => sorted.get(nb.name) ?? nb.pages;
+  const folders = useMemo(() => foldersWith(notes.notebooks, guests), [notes.notebooks, guests]);
+  const mixed = useMemo(() => new Map(folders.filter((f) => f.pages.some((pg) => pg.from)).map((f) => [f.name, sortPages(f.pages, sort, pinned)])), [folders, sort, pinned]);
+  const pagesOf = (nb: { name: string; pages: ListedPage[] }): ListedPage[] => mixed.get(nb.name) ?? sorted.get(nb.name) ?? nb.pages;
   const inSpace = useMemo(() => (space ? allPages.filter((pg) => space.holds(pg.path)).sort((a, b) => b.modified - a.modified) : []), [space, allPages]);
   const tagged = useMemo(() => (tag ? allPages.filter((pg) => hasTag(pg.tags, tag)).sort((a, b) => b.modified - a.modified) : []), [tag, allPages]);
   // Smart folders (Notes): saved searches that fill themselves, listed above Tags.
@@ -153,17 +167,17 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const [trashOpen, setTrashOpen] = useState(false);
   const [closedSections, setClosedSections] = useState<Set<string>>(new Set());
   const toggleSection = (name: string) => setClosedSections((s) => { const n = new Set(s); if (n.has(name)) n.delete(name); else n.add(name); return n; });
-  const [hits, setHits] = useState<NoteHit[] | null>(null);
+  const [hits, setHits] = useState<(NoteHit & { from?: Guest })[] | null>(null);
   const [naming, setNaming] = useState(false);
   // The menus' New notebook opens the same naming field.
   useEffect(() => onCommand(words === NOTES_WORDS ? 'new-notebook' : 'new-folder', () => setNaming(true)), [words]);
   const [name, setName] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; page: NotePage; row?: HTMLElement } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; page: ListedPage; row?: HTMLElement } | null>(null);
   // A notebook's own menu (Rename, Move to Trash), the notebook being renamed, and one thing in the Trash's menu.
   const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
-  const [trashMenu, setTrashMenu] = useState<{ x: number; y: number; item: DeletedNote } | null>(null);
+  const [trashMenu, setTrashMenu] = useState<{ x: number; y: number; item: DeletedNote; state: NotesState } | null>(null);
   const [emptying, setEmptying] = useState(false);
   const atFocus = () => { const r = (document.activeElement as HTMLElement | null)?.getBoundingClientRect(); return { x: r ? r.left + 24 : 80, y: r ? r.bottom : 80 }; };
   const rename = async (event: FormEvent) => {
@@ -172,8 +186,39 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     const to = renaming.to.trim();
     if (!to || to === renaming.from || (await notes.renameNotebook(renaming.from, to))) setRenaming(null);
   };
+  const ownBook = (name: string) => notes.notebooks.some((nb) => nb.name === name);
+  /** A guest's page can move among its own folders and be deleted, unless it belongs to something else. */
+  const guestMenu = (pg: ListedPage, g: Guest, row: HTMLElement | undefined): object[] => [
+    ...(g.fixed?.(pg.path) ? [] : [
+      ...(g.state.move ? g.state.notebooks.filter((f) => f.name !== pg.path.split('/')[0] && !g.fixed?.(`${f.name}/`)).map((f, i) => ({ action: 'move', label: `Move to ${f.name}`, separated: i === 0, run: () => void g.state.move?.(pg.path, f.name) })) : []),
+      g.state.trash
+        ? { action: 'delete', label: 'Move to Trash', keys: 'Del', danger: true, separated: true, run: () => toTrash(pg, row ?? null) }
+        : { action: 'delete', label: `Delete ${g.words.item}…`, danger: true, run: () => setConfirming(pg.path) },
+    ]),
+    ...(g.folder ? sharing.fileEntries(`${g.folder}/${pg.path}`) : []),
+  ];
   const bookActions = notes.renameNotebook !== undefined || notes.trashNotebook !== undefined;
-  const openNotebook = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
+  const openNotebook = (visiting && !visiting.apart ? visiting.state : notes).page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
+  /** The guests with a folder of this name, for its menu and its New. */
+  const guestsIn = (name: string) => guests.filter((g) => (g.folders ?? []).some((f) => f.name === name && f.pages.some((pg) => pg.path.startsWith(`${name}/`))));
+  const guestEntries = (name: string) => guestsIn(name).flatMap((g) => [...(g.folderMenu?.(name) ?? []), ...(g.folder ? sharing.entries(`${g.folder}/${name}`).map((e, i) => ({ ...e, separated: i === 0 })) : [])]);
+  /** A list's thing into the Trash, and focus to the row after it (or before), so the keyboard stays in the list. */
+  const toTrash = (pg: ListedPage, row: HTMLElement | null) => {
+    const li = row?.closest('li');
+    const near = (li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector<HTMLElement>('.list-row');
+    void (pg.from?.state ?? notes).trash?.(pg.path).then(() => requestAnimationFrame(() => near?.focus()));
+  };
+  const canTrash = (pg: ListedPage) => (pg.from?.state ?? notes).trash !== undefined && !pg.from?.fixed?.(pg.path);
+  // The Trash holds what was deleted here of every kind; each goes back to where it came from.
+  const trashed = [notes, ...guests.map((g) => g.state)].flatMap((state) => (state.trashed ?? []).map((item) => ({ item, state }))).sort((a, b) => b.item.deletedMs - a.item.deletedMs);
+  // An app shows the Undo of its own page; this list shows it while that app is not the one on screen.
+  const undo = [{ state: notes, off: visiting !== undefined }, ...guests.map((g) => ({ state: g.state, off: !g.showing || g.current === null }))].find((x) => x.off && x.state.justTrashed)?.state;
+  /** A new page of the app's own in `name`, made when only a guest has a folder called that. */
+  const newIn = async (name: string | undefined) => {
+    if (visiting) onHost?.();
+    if (name && !notes.notebooks.some((nb) => nb.name === name)) { const made = await notes.createNotebook(name); if (made) await notes.createPage(made); return; }
+    newItemIn(notes, name, words.defaultGroup);
+  };
   // Long notebooks are drawn in part, and more as the list is scrolled; the open page is always drawn.
   const [rows, setRows] = useState(() => firstFrameRows(words === NOTES_WORDS));
   const more = useCallback(() => setRows((n) => n + MORE_ROWS), []);
@@ -184,28 +229,28 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     const t = window.setTimeout(fill, FILL_LATER);
     return () => window.clearTimeout(t);
   }, [fill]);
-  const drawn = (pages: NotePage[]) => {
-    const open = notes.page ? pages.findIndex((pg) => pg.path === notes.page?.path) : -1;
+  const drawn = (pages: ListedPage[]) => {
+    const open = pages.findIndex((pg) => isOpen(pg.path, pg.from));
     return pages.slice(0, Math.max(rows, open + 1));
   };
 
   useEffect(() => {
     if (!query.trim()) { setHits(null); return; }
     let live = true;
-    const t = window.setTimeout(() => void notes.search(query).then((h) => { if (live) setHits(h); }), 150);
+    const t = window.setTimeout(() => void Promise.all([notes.search(query), ...guests.map((g) => g.state.search(query).then((h) => h.map((hit) => ({ ...hit, from: g }))))]).then((all) => { if (live) setHits(all.flat()); }), 150);
     return () => { live = false; window.clearTimeout(t); };
-  }, [query, notes.search, notes.notebooks]);
+  }, [query, notes.search, folders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const made = await notes.createNotebook(name.trim() || cap(words.group));
     if (made) { setNaming(false); setName(''); await notes.createPage(made); }
   };
-  const newItem = () => newItemIn(notes, openNotebook, words.defaultGroup);
+  const newItem = () => void newIn(openNotebook);
 
 
   /** One page in the list: its title, then when it was edited and how it starts; Pin on hover. `where` names its notebook. */
-  const pageRow = (pg: NotePage, where?: string, key = pg.path) => {
+  const pageRow = (pg: ListedPage, where?: string, key = pg.path) => {
     // Listed by when they were made, a row shows that date; otherwise its last edit.
     const made = sort === 'created';
     const date = made ? createdOf(pg) : pg.modified;
@@ -214,38 +259,43 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
     // line of how it starts, so every note is one height; other apps (Design, Canvas, Research) are one line unless
     // there is a notebook or a start to show.
     const notesRow = words === NOTES_WORDS;
-    const second = [where, pg.preview].filter(Boolean).join(' · ');
+    const second = [where, pg.from ? cap(pg.from.words.item) : pg.preview].filter(Boolean).join(' · ');
     return (
-      <SidebarRow key={key} label={pg.title} sub={notesRow ? (second || '\u00a0') : second || undefined}
+      <SidebarRow key={pg.from ? `${pg.from.app}:${key}` : key} label={pg.as ?? pg.title} icon={pg.mark ?? pg.from?.icon ?? (guests.length ? icon : undefined)} sub={notesRow ? (second || '\u00a0') : (pg.from ? where : second) || undefined}
         title={when ? `${made ? 'Created' : 'Edited'} ${when}` : undefined}
         tipAt={notesRow && date > 0 ? 'end' : undefined}
-        current={notes.page?.path === pg.path} proposed={changed?.has(pg.path) === true}
-        onSelect={() => void notes.open(pg.path, pg.title)}
+        current={isOpen(pg.path, pg.from)} proposed={(pg.from ? pg.from.changed : changed)?.has(pg.path) === true}
+        onSelect={() => openPage(pg)}
         onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, page: pg, row: e.currentTarget }); }}
+        onKeyDown={canTrash(pg) ? (e) => { if (e.key === 'Delete') { e.preventDefault(); toTrash(pg, e.currentTarget); } } : undefined}
         trail={<>
-          {date > 0 && <span className="note-side-when" aria-hidden="true">{listDate(date, now)}</span>}
-          {onPin && <button type="button" className="note-delete note-pin" aria-pressed={pinned?.has(pg.path) ?? false} aria-label={pinned?.has(pg.path) ? `Unpin ${pg.title}` : `Pin ${pg.title}`} title={pinned?.has(pg.path) ? 'Unpin' : 'Pin'} onClick={() => onPin(pg.path, pg.title)}>
+          {pg.from?.count?.(pg.path) ? <span className="note-side-when" title={`${pg.from.count(pg.path)} to study today`}>{pg.from.count(pg.path)}</span>
+            : date > 0 && <span className="note-side-when" aria-hidden="true">{listDate(date, now)}</span>}
+          {onPin && !pg.from && <button type="button" className="note-delete note-pin" aria-pressed={pinned?.has(pg.path) ?? false} aria-label={pinned?.has(pg.path) ? `Unpin ${pg.title}` : `Pin ${pg.title}`} title={pinned?.has(pg.path) ? 'Unpin' : 'Pin'} onClick={() => onPin(pg.path, pg.title)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6M8 3v6l-3 4h10l-3-4V3M10 13v4" /></svg>
           </button>}
           {/* Delete is in the row's menu, not on hover; choosing it asks once more, here in the row. It goes away when
               focus moves to something else, not when the closing menu leaves focus nowhere. */}
           {confirming === pg.path && (
-            <button type="button" autoFocus className="note-delete confirm" aria-label={`Confirm delete ${pg.title}`} onClick={() => { setConfirming(null); void notes.remove(pg.path); }} onBlur={(e) => { const to = e.relatedTarget as Node | null; if (to && !e.currentTarget.parentElement?.contains(to)) setConfirming(null); }} onKeyDown={(e) => { if (e.key === 'Escape') setConfirming(null); }}>Delete</button>
+            <button type="button" autoFocus className="note-delete confirm" aria-label={`Confirm delete ${pg.title}`} onClick={() => { setConfirming(null); void (pg.from?.state ?? notes).remove(pg.path); }} onBlur={(e) => { const to = e.relatedTarget as Node | null; if (to && !e.currentTarget.parentElement?.contains(to)) setConfirming(null); }} onKeyDown={(e) => { if (e.key === 'Escape') setConfirming(null); }}>Delete</button>
           )}
         </>} />
     );
   };
+  /** The guest whose section this is, when the app has no folder of that name itself. */
+  const apart = (nb: { name: string; own: boolean }) => (nb.own ? undefined : guestsIn(nb.name).find((g) => g.apart));
   /** A folding section of the list (Pinned, Tags, a notebook); folded ones stay folded while the app is open. */
   const fold = (name: string) => ({ foldable: true, open: !closedSections.has(name), onToggle: () => toggleSection(name) });
   // The button that attaches or floats the list sits beside the first section's name, as in every app.
-  const first = pinnedPages.length > 0 ? 'Pinned' : notes.notebooks[0]?.name;
+  const first = pinnedPages.length > 0 ? 'Pinned' : folders[0]?.name;
   const lead = (name: string) => (name === first ? pin : null);
 
   return (
     <AppSidebar label={LIST_NAME[words.app] ?? words.groups} className="notes-side" data-app={words === NOTES_WORDS ? 'notes' : undefined}>
       {/* New first, then Search, then the places: one order in every app. New goes in the folder that is open (or the first). */}
       {(openNotebook || words.defaultGroup) && (
-        <SideNew item={words.item} onNew={newItem} title={openNotebook ? `New ${words.item} in ${openNotebook}` : `New ${words.item}`} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
+        <SideNew item={words.item} onNew={newItem} title={openNotebook ? `New ${words.item} in ${openNotebook}` : `New ${words.item}`} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})}
+          {...(guests.length ? { others: guests.map((g) => ({ label: `New ${g.words.item}`, icon: g.icon, run: () => void makeGuest(g, openNotebook) })) } : {})} />
       )}
       <SidebarSearch label={`Search ${words.app.toLowerCase()}`} value={query} onChange={(q) => { setQuery(q); if (q) setOpenSmart(null); }} />
       {saving && (
@@ -254,6 +304,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           <button type="submit" className="btn primary">Save</button>
         </form>
       )}
+      {guests.map((g) => (g.making ? <Fragment key={g.app}>{g.making}</Fragment> : null))}
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
           <input autoFocus aria-label={`${cap(words.group)} name`} placeholder={`${cap(words.group)} name`} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
@@ -286,7 +337,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
         <SidebarSection title="Results" action={saveButton(parseSmart(query))}>
           {hits.length === 0 && <li className="side-empty">No {words.items} match.</li>}
           {hits.map((hit) => (
-            <SidebarRow key={hit.path} label={hit.title} sub={`${hit.notebook}${hit.line ? ` — ${hit.line}` : ''}`} current={notes.page?.path === hit.path} onSelect={() => void notes.open(hit.path, hit.title)} />
+            <SidebarRow key={`${hit.from?.app ?? ''}:${hit.path}`} label={hit.title} icon={hit.from?.icon ?? (guests.length ? icon : undefined)} sub={`${hit.notebook}${hit.line ? ` — ${hit.line}` : ''}`} current={isOpen(hit.path, hit.from)} onSelect={() => openPage({ path: hit.path, title: hit.title, modified: 0, ...(hit.from ? { from: hit.from } : {}) })} />
           ))}
         </SidebarSection>
       ) : smartFolder ? (
@@ -307,7 +358,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           {!notes.loaded && notes.available && (
             <ul className="notes-loading" aria-label={`Reading ${words.items}`}><li /><li /><li /></ul>
           )}
-          {(notes.loaded || !notes.available) && notes.notebooks.length === 0 && !naming && (
+          {(notes.loaded || !notes.available) && folders.length === 0 && !naming && (
             <div className="side-empty notes-empty">
               <p>No {words.items} yet.</p>
             </div>
@@ -317,17 +368,18 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
               {pinnedPages.map((pg) => pageRow(pg, pg.notebook, `pin:${pg.path}`))}
             </SidebarSection>
           )}
-          {notes.notebooks.map((nb) => (
+          {folders.map((nb) => (
             <SidebarSection key={nb.name} title={nb.name} {...fold(`notebook:${nb.name}`)} action={<>
               {synced?.(nb.name)}
               {folder && sharing.sharedAt(`${folder}/${nb.name}`) && <SharedMark share={sharing.sharedAt(`${folder}/${nb.name}`)!} />}
               {lead(nb.name)}
-              {bookActions && (
-                <button type="button" className="strip-btn" aria-label={`${cap(words.group)} options for ${nb.name}`} title={`${cap(words.group)} options`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBookMenu({ x: r.left, y: r.bottom, name: nb.name }); }}>
+              {guestsIn(nb.name).map((g) => { const share = g.folder && sharing.sharedAt(`${g.folder}/${nb.name}`); return share ? <SharedMark key={g.app} share={share} /> : null; })}
+              {((bookActions && nb.own) || guestEntries(nb.name).length > 0) && (
+                <button type="button" className="strip-btn" aria-label={`${cap(nb.own ? words.group : guestsIn(nb.name)[0]!.words.group)} options for ${nb.name}`} title={`${cap(nb.own ? words.group : guestsIn(nb.name)[0]!.words.group)} options`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBookMenu({ x: r.left, y: r.bottom, name: nb.name }); }}>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" /></svg>
                 </button>
               )}
-              <button type="button" className="strip-btn" aria-label={`New ${words.item} in ${nb.name}`} title={`New ${words.item}`} onClick={() => void notes.createPage(nb.name)}>
+              <button type="button" className="strip-btn" aria-label={`New ${apart(nb)?.words.item ?? words.item} in ${nb.name}`} title={`New ${apart(nb)?.words.item ?? words.item}`} onClick={() => { const g = apart(nb); void (g ? makeGuest(g, nb.name) : newIn(nb.name)); }}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg>
               </button>
             </>}>
@@ -368,28 +420,31 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
               ))}
             </SidebarSection>
           )}
-          {notes.trashed.length > 0 && (
+          {trashed.length > 0 && (
             <SidebarSection title="Trash" foldable open={trashOpen} onToggle={setTrashOpen} action={emptying ? (
-              <button type="button" autoFocus className="note-delete confirm" aria-label="Confirm empty Trash" onClick={() => { setEmptying(false); void notes.forget(null); }} onBlur={() => setEmptying(false)} onKeyDown={(e) => { if (e.key === 'Escape') setEmptying(false); }}>Empty</button>
+              <button type="button" autoFocus className="note-delete confirm" aria-label="Confirm empty Trash" onClick={() => { setEmptying(false); for (const state of new Set(trashed.map((t) => t.state))) void state.forget(null); }} onBlur={() => setEmptying(false)} onKeyDown={(e) => { if (e.key === 'Escape') setEmptying(false); }}>Empty</button>
             ) : (
               <button type="button" className="strip-btn" aria-label="Empty Trash" title="Empty Trash" onClick={() => setEmptying(true)}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6" /></svg>
               </button>
             )}>
-              {notes.trashed.map((item) => (
+              {trashed.map(({ item, state }) => (
                 <SidebarRow key={item.id} label={item.title}
                   sub={`${item.kind === 'notebook' ? `${cap(words.group)}, ${item.pages === 1 ? `1 ${words.item}` : `${item.pages ?? 0} ${words.items}`}` : `From ${item.from.split('/')[0]}`} · ${trashLeft(item.deletedMs, now)}`}
-                  onSelect={() => setTrashMenu({ ...atFocus(), item })}
-                  onContextMenu={(e) => { e.preventDefault(); setTrashMenu({ x: e.clientX, y: e.clientY, item }); }} />
+                  onSelect={() => setTrashMenu({ ...atFocus(), item, state })}
+                  onContextMenu={(e) => { e.preventDefault(); setTrashMenu({ x: e.clientX, y: e.clientY, item, state }); }} />
               ))}
             </SidebarSection>
           )}
-          <FromMobius items={notes.notebooks.flatMap((nb) => nb.pages.filter((pg) => changed?.has(pg.path)).map((pg) => ({ key: pg.path, name: pg.title, where: nb.name, current: notes.page?.path === pg.path, onOpen: () => void notes.open(pg.path, pg.title) })))} />
+          <FromMobius waiting={waiting ?? []} items={folders.flatMap((nb) => nb.pages.filter((pg) => (pg.from ? pg.from.changed : changed)?.has(pg.path)).map((pg) => ({ key: `${pg.from?.app ?? ''}:${pg.path}`, name: pg.as ?? pg.title, where: nb.name, current: isOpen(pg.path, pg.from), onOpen: () => openPage(pg) })))} />
         </>
       )}
       {menu && (
-        <ContextMenu x={menu.x} y={menu.y} label={menu.page.title} onClose={() => setMenu(null)} items={([
-          { action: 'open', run: () => void notes.open(menu.page.path, menu.page.title) },
+        <ContextMenu x={menu.x} y={menu.y} label={menu.page.title} onClose={() => setMenu(null)} items={(menu.page.from ? [
+          { action: 'open', run: () => openPage(menu.page) },
+          ...guestMenu(menu.page, menu.page.from, menu.row),
+        ] as ContextMenuItem[] : [
+          { action: 'open', run: () => openPage(menu.page) },
           ...(onPin ? [{ action: pinned?.has(menu.page.path) ? 'unpin' : 'pin', run: () => onPin(menu.page.path, menu.page.title) }] : []),
           // Pieces (docs/design/pieces.md): the note beside whatever app is open, until it is put away.
           ...(notes.kind === 'notes' || notes.kind === 'docs' ? [{ label: 'Show beside', run: () => showPiece(notes.kind === 'docs' ? 'docs.page' : 'notes.page', menu.page.path, 'you', menu.page.title) }] : []),
@@ -401,23 +456,25 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           ...(notes.move ? notes.notebooks.filter((nb) => nb.name !== menu.page.path.split('/')[0]).map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void notes.move?.(menu.page.path, nb.name) })) : []),
           ...(folder ? sharing.fileEntries(`${folder}/${menu.page.path}`) : []),
           notes.trash
-            ? { action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder && sharing.fileEntries(`${folder}/${menu.page.path}`).length), run: () => void notes.trash?.(menu.page.path) }
+            ? { action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder && sharing.fileEntries(`${folder}/${menu.page.path}`).length), run: () => toTrash(menu.page, menu.row ?? null) }
             : { action: 'delete', label: `Delete ${words.item}…`, danger: true, run: () => setConfirming(menu.page.path) },
         ] as ContextMenuItem[])} />
       )}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={([
-          ...(notes.renameNotebook ? [{ action: 'rename', label: 'Rename', run: () => setRenaming({ from: bookMenu.name, to: bookMenu.name }) }] : []),
-          ...(folder ? sharing.entries(`${folder}/${bookMenu.name}`) : []),
-          ...(notes.trashNotebook ? [{ action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder), run: () => void notes.trashNotebook?.(bookMenu.name) }] : []),
+          ...(notes.renameNotebook && ownBook(bookMenu.name) ? [{ action: 'rename', label: 'Rename', run: () => setRenaming({ from: bookMenu.name, to: bookMenu.name }) }] : []),
+          ...(folder && ownBook(bookMenu.name) ? sharing.entries(`${folder}/${bookMenu.name}`) : []),
+          ...guestEntries(bookMenu.name).map((e, i) => ({ ...e, ...(i === 0 && ownBook(bookMenu.name) ? { separated: true } : {}) })),
+          ...(notes.trashNotebook && ownBook(bookMenu.name) ? [{ action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder), run: () => void notes.trashNotebook?.(bookMenu.name) }] : []),
         ] as ContextMenuItem[])} />
       )}
+      {undo && createPortal(<UndoToast text={undo.justTrashed!.text} onUndo={() => void undo.restore(undo.justTrashed!.id)} onDismiss={undo.clearJustTrashed} />, document.body)}
       {folder && sharing.problem && <p className="field-error" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
       {folder && sharing.dialogs}
       {trashMenu && (
         <ContextMenu x={trashMenu.x} y={trashMenu.y} label={trashMenu.item.title} onClose={() => setTrashMenu(null)} items={([
-          { action: 'undo', label: 'Put back', run: () => void notes.restore(trashMenu.item.id) },
-          { action: 'delete', label: 'Delete forever', danger: true, run: () => void notes.forget(trashMenu.item.id) },
+          { action: 'undo', label: 'Put back', run: () => void trashMenu.state.restore(trashMenu.item.id) },
+          { action: 'delete', label: 'Delete forever', danger: true, run: () => void trashMenu.state.forget(trashMenu.item.id) },
         ] as ContextMenuItem[])} />
       )}
       {notes.kind === 'notes' && <NoteAttachments open={attachments} notebooks={notes.notebooks} onClose={() => setAttachments(false)} onOpen={(path, title) => void notes.open(path, title)} />}

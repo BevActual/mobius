@@ -22,6 +22,7 @@ const PROJECTS: ProjectInfo[] = [
     id: 'p1', name: 'Kestrel P2 build',
     rules: { notes: 'act', sheets: 'act', mail: 'ask' },
     threads: ['main:p2-plan', 'main:p2-cells'],
+    items: [{ id: 'i1', app: 'slides', ref: '{"app":"slides","path":"P2 build kickoff.md","title":"P2 build kickoff"}', label: 'P2 build kickoff' }],
     status: 'started', target: (() => { const d = new Date(now + 9 * 24 * hour); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })(), list: 'P2 build',
     updates: [{ id: 'u1', at: now - 6 * 24 * hour, health: 'on_track', text: 'Frame welded and checked. Cell quotes are in from two suppliers; we pick one this week.', status: 'started', done: 2, total: 8 }],
     sides: [{ conversation: 'scout:p2-sled', parent: 'main:p2-plan', bot: 'scout', botName: 'Scout', ask: 'Find a sled slot on Friday', report: 'Northfield has the long sled free Friday 08:00 to 12:00. I held it until tomorrow noon.' }],

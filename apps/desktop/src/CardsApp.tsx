@@ -5,7 +5,8 @@
  * cloze blanks, pictures), Progress shows what is coming. Mobius makes cards from a page in Notes, Docs or Knowledge.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NotesSidebar, newItemIn, startPage, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
+import { CARDS_WORDS } from './guest-words';
 import { EmptyState } from './EmptyState';
 import { CardPreview } from './StartChoices';
 import { CARD_STARTS } from './starts';
@@ -20,11 +21,6 @@ import {
 } from './cards-format';
 import { RATING_WORDS, RETENTION, preview, waitWords, type Rating } from './fsrs';
 import './cards-app.css';
-
-export const CARDS_WORDS: SidebarWords = {
-  app: 'Cards', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', defaultGroup: 'Cards',
-  about: 'A deck is its cards; each review is kept beside it, and each card comes back just before you would forget it.',
-};
 
 export function CardsSidebar(props: { decks: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { decks, ...rest } = props;

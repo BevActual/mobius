@@ -23,6 +23,9 @@ const APPS: Array<[string, string, string, string]> = [
   ['PDF', 'pdf', 'Flat lease', 'Page 1 of 2'],
 ];
 
+/** Kept in a bigger app's list, under its icon. */
+const IN: Record<string, string> = { cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database' };
+
 let fixture: Fixture;
 let model: ModelFixture;
 let mobius: Launched | undefined;
@@ -56,7 +59,7 @@ test('the sample content opens in each app that would otherwise start blank', as
 
   for (const [name, id, sample, shows] of APPS) {
     await goTo(shell, name);
-    await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', id);
+    await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', IN[id] ?? id);
     await shell.getByText(sample, { exact: true }).first().click();
     await expect(shell.getByText(shows).first(), `${name} shows ${sample}`).toBeVisible({ timeout: 10_000 });
   }

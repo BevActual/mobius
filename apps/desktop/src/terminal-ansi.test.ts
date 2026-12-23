@@ -6,7 +6,7 @@ describe('colors in what was printed', () => {
   it('styles runs of text and drops the codes', () => {
     const runs = ansiRuns('a \x1b[1;31mred\x1b[0m b \x1b[38;5;208mo\x1b[38;2;1;2;3mx\x1b[39m');
     expect(runs.map((r) => r.text)).toEqual(['a ', 'red', ' b ', 'o', 'x']);
-    expect(runs[1]!.style).toEqual({ bold: true, fg: '#c50f1f' });
+    expect(runs[1]!.style).toEqual({ bold: true, fg: '#ff6961' });
     expect(runs[3]!.style.fg).toBe(color256(208));
     expect(runs[4]!.style.fg).toBe('#010203');
   });
@@ -20,7 +20,7 @@ describe('colors in what was printed', () => {
     expect(plainText('\x1b]0;title\x07hi\x1b[2Jthere\x1b[?25l')).toBe('hithere');
   });
   it('the 256 colors: the table, the cube and the grays', () => {
-    expect(color256(1)).toBe('#c50f1f');
+    expect(color256(1)).toBe('#ff6961');
     expect(color256(16)).toBe('#000000');
     expect(color256(231)).toBe('#ffffff');
     expect(color256(232)).toBe('#080808');

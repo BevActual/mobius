@@ -21,6 +21,9 @@ const APPS: Array<[string, string]> = [
   ['Notebook', 'notebook'], ['Publish', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['Scene', 'scene'], ['CAD', 'cad'],
 ];
 
+/** Kept in a bigger app's list, under its icon. */
+const IN: Record<string, string> = { wiki: 'notes', cards: 'notes', pdf: 'docs', publish: 'docs', forms: 'database', views: 'database', terminal: 'code' };
+
 const SONG = { version: 1, tempo: 112, key: 'A minor', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [57, 60, 64, 67].map((pitch, i) => ({ pitch, start: i * 2, length: 2, velocity: 0.7 })) }] };
 
 /** A little of everything, so the pictures show apps in use rather than only their empty states. */
@@ -68,7 +71,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
       await shell.keyboard.press('Control+k');
       await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
       await shell.keyboard.press('Enter');
-      await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', id);
+      await expect(shell.locator('.app'), `${name} opens`).toHaveAttribute('data-app', IN[id] ?? id);
     };
     // Every app, with Mobius pinned beside it.
     for (const [name, id] of APPS) {

@@ -7,7 +7,7 @@
 .cards-page { width: 100%; max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) 80px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-4); }
 .cards-faint { color: var(--muted); }
 
-.cards-study { outline: none; align-items: stretch; }
+.cards-page.cards-study, .cards-page.cards-study:focus-visible { outline: none !important; align-items: stretch; }
 .cards-counts { display: flex; justify-content: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cards-counts strong { color: var(--ink); font-weight: 600; }
 .cards-card { min-height: 280px; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-5); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel); box-shadow: var(--shadow-2); }

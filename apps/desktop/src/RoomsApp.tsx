@@ -13,7 +13,7 @@ import { SvgPreview } from './StartChoices';
 import { HOME_STARTS } from './home-starts';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, Menu, OneBarEnd, OneBarTools, OneTool, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useToolbarTabs, type MenuEntry } from './ui';
 import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
 import {
   EPS, FOOT, ROOMS_UNITS_KEY, areaWords, arcPath, readRoomsUnits, roomsUnits, setRoomsUnits, type RoomsUnits, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, type Room,
@@ -44,6 +44,8 @@ const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactN
 ];
 const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
 function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
+const SOFA = <path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.500M16 15v1.500" />;
+const LEVELS = <path d="m10 3.500 7 3.500-7 3.500L3 7zM3 10.500l7 3.500 7-3.500M3 13.500l7 3.500 7-3.500" />;
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
 
 /** The plan on screen: `k` pixels a metre, the page's origin at (x, y) pixels. */
@@ -107,6 +109,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const path = notes.page?.path ?? null;
   const parsed = useMemo(() => (notes.page ? parseHome(notes.text) : null), [notes.page, notes.text]);
   const home = parsed && 'home' in parsed ? parsed.home : null;
+  const one = useOneBar();
   const [levelId, setLevelId] = useState<string | null>(null);
   const level = home?.levels.find((l) => l.id === levelId) ?? home?.levels[0];
   const [tool, setTool] = useState<Tool>('select');
@@ -554,12 +557,15 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   }
   if (!home || !shown || !level) return <section className="rooms-view" aria-label="Rooms"><p className="rooms-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This home could not be read.'}</p></section>;
 
-  const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
+  const saves: MenuEntry[] = [
     { label: 'Save the plan (SVG)', run: savePlan },
     { label: 'Save a picture', run: savePicture },
     { label: 'Export for other 3D apps (glTF)', run: saveGltf },
     { label: 'Open in Scene', disabled: !window.mobius.scene, run: () => void openInScene() },
+  ];
+  const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
+    ...saves,
     { label: 'Add a level', run: addLevel, separated: true },
     { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
     { label: units === 'metric' ? 'Show feet and inches' : 'Show meters', run: () => setUnits(units === 'metric' ? 'imperial' : 'metric') },
@@ -574,22 +580,38 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   })();
   const ink = 'var(--rooms-wall)';
   const levels = [...home.levels].sort((a, b) => a.z - b.z);
+  const pickTool = (id: Tool) => { setTool(id); setChain(null); setTyped(''); setHover(null); };
+  const chooseShow = (s: 'plan' | '3d') => { setShow(s); setChain(null); setHover(null); };
+  const furniture: MenuEntry[] = FURNITURE_GROUPS.flatMap((g, gi) => FURNITURE_KINDS.filter((kd) => FURNITURE[kd].group === g).map((kd, i) => ({ label: FURNITURE[kd].name, detail: i === 0 ? g : undefined, separated: i === 0 && gi > 0, run: () => { setPlacing(kd); pickTool('furniture'); } })));
+  const levelRows: MenuEntry[] = [...levels.map((l) => ({ label: l.name, checked: l.id === level.id, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }];
   return (
     <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      {one && <>
+        <OneBarTools app="rooms" name={menu} modes={{ label: 'Show', now: show, choose: (s) => chooseShow(s as 'plan' | '3d'), items: [{ id: 'plan', label: 'Plan' }, { id: '3d', label: '3D' }] }}
+          groups={show === 'plan' ? [
+            [
+              ...TOOLS.map((t) => ({ label: t.label, title: t.title, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => pickTool(t.id) })),
+              { label: 'Furniture', title: 'Put furniture in a room: choose a piece, then click where it goes (U)', icon: <Icon>{SOFA}</Icon>, pressed: tool === 'furniture', menu: furniture },
+            ],
+            [{ label: 'Level', name: `Level: ${level.name}`, title: `The level on the plan: ${level.name}`, icon: <Icon>{LEVELS}</Icon>, menu: levelRows }],
+          ] : []} />
+        <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: save the plan, a picture or the home in 3D', icon: BAR_ICONS.share, menu: saves }} /></OneBarEnd>
+      </>}
+      {!one && <>
       <RoomsTabs />
       <ToolbarControls label="Draw">
         {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => { setTool(t.id); setChain(null); setTyped(''); setHover(null); }}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
+          <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => pickTool(t.id)}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
         ))}
-        <Menu label="Furniture" entries={FURNITURE_GROUPS.flatMap((g, gi) => FURNITURE_KINDS.filter((kd) => FURNITURE[kd].group === g).map((kd, i) => ({ label: FURNITURE[kd].name, detail: i === 0 ? g : undefined, separated: i === 0 && gi > 0, run: () => { setPlacing(kd); setTool('furniture'); setChain(null); setTyped(''); setHover(null); } })))}
-          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Put furniture in a room: choose a piece, then click where it goes (U)" aria-pressed={tool === 'furniture'} disabled={show !== 'plan'}><Icon><path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.5M16 15v1.5" /></Icon><span>Furniture</span></button>} />
+        <Menu label="Furniture" entries={furniture}
+          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Put furniture in a room: choose a piece, then click where it goes (U)" aria-pressed={tool === 'furniture'} disabled={show !== 'plan'}><Icon>{SOFA}</Icon><span>Furniture</span></button>} />
       </ToolbarControls>
       <ToolbarControls label="Show">
-        <Segmented label="Show" value={show} onChange={(s) => { setShow(s); setChain(null); setHover(null); }} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
+        <Segmented label="Show" value={show} onChange={chooseShow} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
       </ToolbarControls>
       <ToolbarControls label="Level">
-        <Menu label="Level" entries={[...levels.map((l) => ({ label: l.name, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }]}
+        <Menu label="Level" entries={levelRows}
           trigger={<button type="button" className="strip-btn bar-text-btn" title="The level shown on the plan">{level.name} ▾</button>} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
@@ -602,6 +624,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
         <button type="button" className="strip-btn bar-text-btn" title="Make a Scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in Scene</button>
       </ToolbarControls>
       <AppMenu label="Rooms" entries={menu} />
+      </>}
       <div className="rooms-body">
         {show === 'plan' ? (
           <div className="rooms-stage" data-tool={tool} data-gesture={gesture?.moved ? gesture.kind : undefined}>
@@ -664,7 +687,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               })()}
             </svg>
             <div className="rooms-status" aria-live="polite">
-              <span>{summaryOf(shown)}</span>
+              <span>{home.levels.length > 1 ? `${level.name} · ` : ''}{summaryOf(shown)}</span>
               {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} ${roomsUnits() === 'imperial' ? 'ft' : 'm'}, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
               {tool === 'furniture' && <span className="rooms-tip" role="status">Click where the {FURNITURE[placing].name.toLowerCase()} goes: near a wall it stands back against it (Alt: just where you click)</span>}
@@ -877,7 +900,7 @@ function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel }: {
           {rooms.map((r, i) => <div key={i}><dt>{r.label?.name ?? 'Room'}</dt><dd>{areaWords(r.area)}</dd></div>)}
         </dl>
       )}
-      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. The Make tab saves a plan, a picture or glTF, or opens the home in Scene.</p>
+      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. Share saves a plan, a picture or glTF, or opens the home in Scene.</p>
     </div>
   );
 }

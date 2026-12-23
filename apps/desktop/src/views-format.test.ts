@@ -68,8 +68,8 @@ describe('views', () => {
     expect([...changedTiles(before, after)]).toEqual(['t2', 't6']);
     expect(removedTiles(before, after).map((t) => t.id)).toEqual(['t4']);
     expect([...changedTiles(null, after)]).toHaveLength(after.tiles.length);
-    expect(viewReviewText(2, 1)).toBe('Mobius changed 2 tiles here, dashed, and took away one.');
-    expect(viewReviewText(1, 0)).toBe('Mobius changed one tile here, dashed.');
+    expect(viewReviewText(2, 1)).toBe('Mobius changed 2 tiles here, marked at the left edge, and took away one.');
+    expect(viewReviewText(1, 0)).toBe('Mobius changed one tile here, marked at the left edge.');
     expect(viewReviewText(0, 3)).toBe('Mobius took away 3 tiles here.');
   });
 });

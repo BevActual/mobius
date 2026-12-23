@@ -296,7 +296,7 @@ test('a table is shaped without code: columns, conditions, sums, a board, export
 
   // Views: a Table tile shows a table's rows and how many, live, and opens the table.
   await shell.getByRole('complementary', { name: 'Tables' }).getByRole('button', { name: 'New dashboard' }).first().click();
-  await shell.getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Add tile' }).click();
+  await shell.getByRole('button', { name: 'Add tile', exact: true }).click();
   await shell.getByRole('menuitem', { name: 'Table' }).click();
   const tile = shell.getByRole('listitem', { name: /^Trips: 1 row$/ });
   await expect(tile).toContainText('Lisbon');
@@ -422,7 +422,7 @@ test('Calendar shows rows on their days and a card dragged to another day moves 
   await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('');
   await shell.getByRole('radio', { name: 'Data' }).click();
   await expect(grid.getByRole('row')).toHaveCount(6);
-  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('2027-01-07 09:30');
+  await expect(grid.getByRole('row', { name: /Porto/ })).toContainText('Jan 7, 2027, 9:30');
   await expect(grid.getByRole('row', { name: /Évora/ })).toContainText('5');
 });
 

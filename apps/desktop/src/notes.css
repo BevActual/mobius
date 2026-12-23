@@ -333,3 +333,10 @@
 .selection-marks svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .app[data-one] .stage .note-editor { padding-top: var(--bar-h); }
 .app[data-one] .stage .note-editor .note-page { padding-top: 28px; }
+/* A list that keeps several kinds of thing (guest-pages.ts) marks each row with its kind, in the row's own ink. */
+.ui-dock[data-dock="left"] .list-row > svg.side-kind { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .62; }
+.ui-dock[data-dock="left"] .list-row[aria-current="page"] > svg.side-kind { opacity: 1; }
+.side-new[data-others] { display: flex; align-items: center; }
+.side-new[data-others] > .side-new-row { flex: 1; min-width: 0; }
+.side-new-others { flex: none; margin-right: 2px; }
+.side-new-others svg { width: 12px !important; height: 12px !important; }

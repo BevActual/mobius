@@ -8,7 +8,9 @@ Quick pages, saved as you type.
 
 - **With no notes yet**, Notes offers a meeting, a trip and a recipe to start from, each shown as the page it makes.
 - **The Notebooks panel** lists each notebook, folding away, newest pages first, each page as its title with when it was edited at the end (the time today, the weekday this week, the date before that) and a gray line of how it starts, with search, **Pinned** pages at the top,
-  **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write.
+  **New notebook** under the notebooks and a **Tags** section built from every `#tag` you write. [Study cards](#cards) and
+  [Knowledge pages](#knowledge) are in the same list, a deck in the notebook of the same name; the arrow beside **New
+  note** makes one.
 - **Formatted as you write**: headings, lists, checklists you tick, tables, pictures, links between notes, and
   recordings (up to ten minutes). The bar has three things: **Add** (a picture or file, a table, a divider, a link, a clipped
   web page, Dictate, Record a meeting), **Style** (Title, Heading, Subheading, Body, Mono, Quote, bold and the other
@@ -230,7 +232,8 @@ Spreadsheets with formulas.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
   across sheets, with a hint for the function you are in.
 - Columns size themselves to fit, and a first row of words over numbers reads as a header. A last row that adds up
-  the rows above reads as the total, in bold with a rule above it.
+  the rows above reads as the total. Both take a light green wash as wide as the table, and a column of numbers has
+  its name at the right, over them.
 - Each column letter has a menu (hover it for the chevron) to sort by that column, add or delete columns and fit the
   width. Sorting keeps the header and total rows where they are.
 - **Number formats**: show a column's numbers as Number (1,234.50), Currency or Percentage from **Number format** or the
@@ -271,6 +274,11 @@ count under it. How it shows (**Data**, **Board**, **Gallery**, **Calendar**, **
 chosen over the table, beside the filter and the saved views. **Add** in the bar makes a row, a column or a table, or
 imports a CSV file, and **Share** saves the table as Excel or CSV.
 
+- **Values are drawn by what they hold.** A column of states (such as *Ordered*, *In transit*, *Received*) shows each as
+  a pill in the color of what it means, and a date reads *Dec 17*; hold the pointer on one for the date as it is kept.
+  **Board** opens grouped by the states, each lane in its color, and **Calendar** colors each card the same way. Only the
+  drawing changes: the database keeps the values as they are. To choose the names and colors yourself, right-click the
+  column's heading and choose **Make a pick list**.
 - **Data** shows the rows, 100 to a page. The line under the rows says which rows these are, with arrows to the next
   and previous pages. Click a column's heading to sort by it (again for high to low, a third time for no order), and
   type in **Filter rows** over the table to keep the rows where any column holds those words.
@@ -390,7 +398,8 @@ transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which
 ## Cards
 
 Flashcards that come back just before you would forget them. Each card's next review is worked out by FSRS, the open
-spaced-repetition scheduler Anki now uses (Mobius's own code, from the published formulas).
+spaced-repetition scheduler Anki now uses (Mobius's own code, from the published formulas). Decks are in Notes' list, with
+how many cards are due.
 
 - **Starting**: with no deck yet, three small ones (first Spanish words, world capitals, the human body) are a click away.
 - **Study**: today's cards one at a time: cards forgotten earlier first, then those due, then new ones (20 a day unless
@@ -417,7 +426,7 @@ never lost when cards change) and pictures in the same folder. See the agent gui
 ## Forms
 
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
-read every answer in one place. Nothing is collected over the internet by itself.
+read every answer in one place. Nothing is collected over the internet by itself. Forms are in Database's Tables list.
 
 - **Starting**: with no form yet, start from an event sign-up, feedback or meeting times.
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
@@ -455,7 +464,8 @@ per question, headed by its title; columns for renamed questions are kept, so no
 
 ## PDF
 
-Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere.
+Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere. PDFs are in Docs' list,
+among the documents.
 
 - **Print** (Ctrl+P, or under the PDF's name): every page on a sheet its own size, with your marks and answers on it.
 - **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
@@ -491,8 +501,9 @@ under Projects in Knowledge keep their names.
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).
-- **Home in a space** shows what it holds, what waits on you, its **threads** (move a conversation in and the space's
-  rules count in it; right-click and **Remove from space** to take it out), its links, what its threads made, and its
+- **Home in a space** is its front page: what it holds and what Mobius made in it, as cards that show what is inside, then
+  what needs you beside what is coming up, its links, its **threads** (move a conversation in and the space's
+  rules count in it; right-click and **Remove from space** to take it out), and its
   memory (what Mobius proposes waits dashed until kept). Its ⋯ shows the folder in Files, opens the memory page in
   Knowledge, and keeps the pieces beside the work with the space.
 - **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
@@ -505,23 +516,29 @@ The timeline across projects and Mobius drafting an update went with the app.
 
 ## Knowledge
 
-What Mobius knows: your private **How I work** page, grouped by kind with what Mobius learned waiting on top, and
-shared pages such as each project's memory, listed by folder in the Knowledge panel. Lines offered to a shared page wait under
-**Suggested changes**. See [Memory and Knowledge](../guide/memory-and-knowledge.md).
+Pages about the people, projects and topics you work with, which you and Mobius keep together. They stand in Notes'
+list, among your notebooks: **Pages** first, then Projects and any other section. A project's page stands as **Memory** in
+the notebook with the project's name. What Mobius remembers about you is in Settings. See
+[Memory and Knowledge](../guide/memory-and-knowledge.md).
 
-Right-click a page in the panel (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
-follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in the panel's
+**New page** is in the arrow beside **New note**. The **⋯** beside a section holds what looks across every page: **Recent
+changes**, **Graph of the pages**, **Open a page at random**, **Wanted pages**, and the pages by kind (People,
+Organizations and the rest). Lines offered to a page wait under **From Mobius**, **Suggested changes**, at the foot of the
+list.
+
+Right-click a page in the list (or press Shift+F10 on it) to open it, **Move to** another folder (links to it
+follow), or **Move to Trash** (Delete does the same). A project's memory page (in Projects) stays with its project and is not moved or deleted from here. Undo takes the delete back. Deleted pages wait in Notes'
 **Trash** for 30 days, where you can **Put back** a page or **Delete forever**, and Empty Trash clears them all.
 
 A page about one thing (a person, organization, project, place, topic or thing) has an **info box** beside its
 text, as on Wikipedia: its kind, the facts at a glance, and the other names it goes by. Add one with **Add**,
 **Info box**, or start a page from the Person, Organization, Place or Topic template. The pencil edits
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
-which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organizations and the rest.
+which Obsidian reads as the page's properties. A section's **⋯** lists your People, Organizations and the rest.
 
 Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
 on Wikipedia, and clicking it writes the page. **Add a link…** also offers **New page** for a
-name no page has yet. **Wanted pages** in the panel lists every page your pages link to that is not written yet, with
+name no page has yet. **Wanted pages** lists every page your pages link to that is not written yet, with
 the pages that link to it, and **Write it** makes one. **Linked from** under a page and the **Links here** panel show
 what links to it.
 
@@ -532,16 +549,15 @@ source and look for anything newer. It corrects what changed, citing the newer s
 confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
 as everywhere.
 
-**From Mobius** in the panel holds pages Mobius drafted about the people, organizations, projects and places that
+**New pages**, under From Mobius at the foot of the list, holds pages Mobius drafted about the people, organizations, projects and places that
 keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
 has a colored edge until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
 Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
 
-**General knowledge from Wikipedia**: type a topic, place or person under From Mobius and choose **Draft from
+**General knowledge from Wikipedia**: type a topic, place or person in New pages and choose **Draft from
 Wikipedia**, or **From Wikipedia** beside a wanted page. Mobius reads the article when you ask (nothing is downloaded
 ahead), writes a short page marked `about: general` with its info box, cites the article on every fact and credits it
-under CC BY-SA. It waits under From Mobius like any draft.
+under CC BY-SA. It waits in New pages like any draft.
 
-
-![The Knowledge app in Mobius](../readme/apps/knowledge.png)
+![A Knowledge page in Mobius](../readme/apps/knowledge.png)

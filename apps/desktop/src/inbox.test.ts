@@ -21,7 +21,7 @@ describe('the Inbox across apps', () => {
     expect(items.map((i) => [i.kind, i.name, i.text])).toEqual([
       ['task', 'Pay rent', 'Overdue · Home'], ['task', 'Call Bo', 'Due today · Home'],
       ['invite', 'Planning', 'Invitation from Sam'], ['reply', 'Quote', 'Needs a reply to Ana'],
-      ['update', 'Offsite', 'No update yet'], ['suggested', '1 suggested change', 'Waiting to be kept in Knowledge'],
+      ['update', 'Offsite', 'No update yet'], ['suggested', '1 suggested change', 'Waiting to be kept in Notes'],
     ]);
     expect(inboxItems(empty, now)).toEqual([]);
   });

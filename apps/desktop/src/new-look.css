@@ -199,6 +199,7 @@
 .app[data-one] .task[data-proposed] { outline: 0; }
 .app[data-one] :is(.note-row, .list-row, .files-row)[data-proposed], .app[data-one] .task[data-proposed] > .task-line { outline: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
 .app[data-one] :is(.wiki-page .kn-group[data-waiting] .wiki-lines, .wiki-page .wiki-ask, .wiki-page .kn-changes) { outline: 0; border-radius: 10px; background: linear-gradient(#7480ff, #7480ff) left / 4px 100% no-repeat, var(--changed); }
+.app[data-one] .stage .wiki-page.skills-page { padding-top: calc(var(--bar-h) + var(--sp-4)); }
 .app[data-one] .wiki-page .wiki-line[data-proposed] { background: none; padding-left: 16px; }
 .app[data-one] .kn-draft { border: 0; background: linear-gradient(#7480ff, #7480ff) left / 3px 100% no-repeat, var(--changed); }
 .app[data-one] .wiki-doc[data-draft] .doc-sheet > .doc-paper { outline: 0; }

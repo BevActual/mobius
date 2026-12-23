@@ -3154,6 +3154,8 @@ test('a picked note has its own pitch bend, slide and pressure, drawn under the 
   await openNotes('Keys');
   const roll = shell().getByRole('grid', { name: 'Notes of Keys' });
   // Off until asked for, so the roll keeps its height; then it waits for one note.
+  // This narrow, Mobius's panel lies over the end of the Clip bar: put it away first.
+  await shell().getByRole('button', { name: 'Close Mobius' }).first().click();
   await shell().getByRole('button', { name: 'Expression', exact: true }).click();
   await expect(shell().getByRole('group', { name: 'Note expression' })).toContainText('Pick one note');
   await roll.getByLabel('C4 at beat 1, 4 beats').click();

@@ -1,5 +1,5 @@
 import type { MakeArrange } from './studio-make';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Confirm, CONTENT_COLORS, Dot, FilterBar, Menu, PreviewStrip, SidebarSearch, type TagPicks } from './ui';
 import { ContextMenu } from './ContextMenu';
@@ -7,6 +7,7 @@ import { CATEGORIES, collect, DEVICE_KIND, DEVICES_CHANGED, LIBRARY, loadSavedDe
 import { previewSound } from './studio-engine';
 import { SAMPLE_DRAG, sampleName } from './StudioSample';
 import { StudioMake } from './StudioMake';
+import { Mark, markOfItem, type MarkKind } from './StudioMarks';
 import { LIBRARY_DRAG } from './studio-device-drops';
 import { starterNotes } from './studio-clips';
 import { KIT_DEFAULTS } from './song-format';
@@ -20,6 +21,8 @@ const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', clips: 'Clip', midi: 'MIDI Effect', effects: 'Effect', devices: 'Device' };
 /** Collections by name: the first is Favourites, as in Live; the rest go by their colour. */
 const collectionName = (i: number) => (i === 0 ? 'Favorites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
+/** The library's places, each with the picture its kind has in the list. */
+const PLACE_MARKS: Record<LibraryCategory, MarkKind> = { all: 'all', sounds: 'sound', drums: 'drums', instruments: 'keys', clips: 'clip', midi: 'midi', effects: 'effect', devices: 'device' };
 const STORE = 'mobius.music.collections';
 const PLACE = 'mobius.music.browser-place';
 const PREVIEW = 'mobius.music.preview';
@@ -205,14 +208,14 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
           <p className="studio-browser-title">Collections</p>
           <ul>{COLLECTION_COLORS.map((c, i) => row(`c${i + 1}`, <><Dot color={c} /><span>{collectionName(i)}</span></>, `${collectionName(i)} (collection ${i + 1})`, counts[i]))}</ul>
           <p className="studio-browser-title">Library</p>
-          <ul>{CATEGORIES.map((c) => row(c.id, <span>{c.name}</span>, c.name))}</ul>
+          <ul>{CATEGORIES.map((c) => row(c.id, <><Mark kind={PLACE_MARKS[c.id]} /><span>{c.name}</span></>, c.name))}</ul>
           <p className="studio-browser-title">Places</p>
           <ul>
-            {songs && row('songs', <span>Songs</span>, 'Songs')}
-            {templates && row('templates', <span>Templates</span>, 'Song templates', templates.items.length)}
-            {row('samples', <span>Samples</span>, 'Samples in this song')}
-            {row('make', <span>Make</span>, 'Make a sound from words')}
-            {plugins && row('plugins', <span>Plug-ins</span>, 'Plug-ins on this computer', plugins.all.length)}
+            {songs && row('songs', <><Mark kind="songs" /><span>Songs</span></>, 'Songs')}
+            {templates && row('templates', <><Mark kind="template" /><span>Templates</span></>, 'Song templates', templates.items.length)}
+            {row('samples', <><Mark kind="audio" /><span>Samples</span></>, 'Samples in this song')}
+            {row('make', <><Mark kind="make" /><span>Make</span></>, 'Make a sound from words')}
+            {plugins && row('plugins', <><Mark kind="plugin" /><span>Plug-ins</span></>, 'Plug-ins on this computer', plugins.all.length)}
           </ul>
         </nav>
         {place === 'plugins' && plugins ? (
@@ -305,6 +308,7 @@ export function StudioLibrary({ songKey, songTime, target, onUse, songs, songPat
                   onDragStart={(e) => { e.dataTransfer.setData(LIBRARY_DRAG, it.id); e.dataTransfer.effectAllowed = 'copy'; }}
                   onClick={() => choose(it, preview.on)} onDoubleClick={() => onUse(it)} onKeyDown={(e) => onKey(e, it)}
                   onContextMenu={it.device ? (e) => { e.preventDefault(); setDeviceMenu({ x: e.clientX, y: e.clientY, it }); } : undefined}>
+                  {(() => { const m = markOfItem(it); return <span className="studio-library-mark" style={{ '--tc': `var(--c-${m.color})` } as CSSProperties}><Mark kind={m.kind} /></span>; })()}
                   <span className="studio-library-name">{it.name}</span>
                   <span className="studio-library-dots">{(collections[it.id] ?? []).slice(0, 3).map((k) => <Dot key={k} color={COLLECTION_COLORS[k - 1]!} />)}</span>
                   <span className="studio-library-kind">{it.device ? DEVICE_KIND(it.device) : KIND[it.category]}</span>

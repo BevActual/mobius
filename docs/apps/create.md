@@ -6,6 +6,8 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
+  what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
@@ -162,6 +164,9 @@ Frames on a canvas, as in Sketch and Figma.
 - **More fills**: **Add fill** under a shape's Fill paints another color over its own (a see-through one tints it);
   each has its own row, with − to take it off.
 - **Picture fit**: an image's **Fit** is Fill, cropped (the default), Fit, all of it (room left around it), or Stretch.
+- **Colors on this page** (in the inspector, with nothing picked) lists every color the page is drawn with and how many layers
+  show it. Click one to pick those layers; its plus makes it a color style that they all follow from then on. In Layers,
+  each shape and picture shows itself in small.
 - **Modes** (light and dark): with nothing picked, **Add dark mode** under Color styles gives every color style a
   second color, one swatch per mode. A frame's **Mode** (its inspector) picks which colors it shows, so one screen
   and its components can be seen in both without a second copy. **Add mode** adds more (a high-contrast one, say);
@@ -190,7 +195,7 @@ Your pictures, with edits you can always take back.
   each of them; **Esc** picks none. Rest the pointer on an icon for its name and keys. Which photos show, their order and
   their size stand over the album. **Export**, at the right, asks for the format and size, set as they were last time;
   Enter saves.
-- **Albums** are folders in `workspace/photos/`, shown as a grid. Your original files are never changed. The slider in
+- **Albums** are folders in `workspace/photos/`, shown as a grid. The list shows each with its first photo. Your original files are never changed. The slider in
   the toolbar (or **−** and **+**) makes the pictures bigger or smaller. Right-click a picture to open, rename (**F2**),
   export, move it to another album or delete it; you can also drag it onto an album in the Albums panel. Right-click an
   album to rename or delete it.
@@ -414,8 +419,9 @@ A studio for writing, recording and mixing songs.
   launches its whole row, and a scene's name is yours to type. The squares under the grid stop a track, or every clip.
   Right-click a clip to duplicate it into the slot below or delete it (Ctrl+D and Delete work on the chosen clip).
   Clips are saved in the song as each track's `slots`, and scene names as `scenes`.
-- **Tracks** are numbered rows in compact sizes: the number in the track's color, the name and instrument on the left,
-  the notes as solid clips in the track's color along the bars. The whole song fits across the window; Ctrl and the
+- **Tracks** are rows: a small picture of what plays each one in the track's color, its name and instrument on the left,
+  the notes as solid clips in the track's color along the bars. The rows share the height there is, so a song of a few
+  tracks fills the page and a long list stays small. In Session each clip shows its notes under its name. The whole song fits across the window; Ctrl and the
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
@@ -538,12 +544,18 @@ Cut footage into a short film.
 
 - **Projects** in the Videos panel, each with its footage. Add footage with + beside Footage or by dropping files on the
   window, then add a clip to the cut or drag it into the timeline.
-- **The timeline** shows each shot as a numbered filmstrip. Trim from either end, split, duplicate, move and remove shots.
+- **The timeline** shows each shot as a numbered filmstrip, with what is heard in it drawn along its foot, so a pause is
+  a gap you can see. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
+- **Cut the pauses**, in **Cut**, finds every stretch where nobody is speaking, takes it out, and closes the film up. A
+  breath is left at each side of the words, and captions, sounds and clips over the shots stay on their moments. With a
+  shot chosen it does that shot; with none, every shot whose sound is on. A shot nobody speaks in is left alone. It
+  listens on this computer and nothing is sent, and one Undo brings it all back.
 - **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
   picture and the timeline's zoom.
 - **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
-  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades.
+  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades, each
+  shown on the chosen shot's own picture.
   **Titles** has titles, title cards and captions. **Sound** has music, sounds and how loud a shot is. Duplicating and
   removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
@@ -776,7 +788,10 @@ Run commands in a folder of your workspace.
 
 ![The Terminal app in Mobius](../readme/apps/terminal.png)
 
-- `cd` never goes past the workspace.
+- **Shell** and **Commands**, in the bar, are the two ways to work. Shell has real terminals, one to a tab; **+** opens
+  another, or lets you pick which shell when the computer has several. In Commands each command and what it printed is a
+  block of its own, red when it failed, with Copy, Run again and Ask Mobius on it.
+- In Commands, `cd` never goes past the workspace.
 - Long-running commands are listed in the Sessions panel so you can come back to them.
 - What a command prints shows as it comes. **Stop**, or Ctrl+C on the prompt, stops it.
 - In Code, the terminal is a bottom panel: **Ctrl+`** shows and hides it, it starts in the open project's folder, and a
@@ -796,9 +811,14 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
   **Tidy up** lines them up in a grid.
 - **Mobius…** beside a note gives more ideas like it, says it shorter, or takes any question about it. With several
   chosen it sorts them into themes or sums them up in one note.
+- **Sketch it, and hold still.** With the pen, draw a rough box, oval or diamond and keep the pen still at the end: it
+  becomes the real shape. A line from one note to another becomes an arrow that stays joined to both, and a loop around
+  some notes a section that holds them. Let go without waiting and it stays as you drew it.
+- **Paste a list** from anywhere and each line is a note. A list with headings becomes a section for each heading, and
+  cells copied from a sheet a section for each column.
 - **On this board**, in the left panel, lists the board's sections and how much is in each. Click one to go to it.
 - **Add a layout…**, under the board's name, puts in a ready-made one: Kanban, retro, mind map and more.
-- Copy items between boards.
+- Copy items between boards, or into any other app as words.
 - **Vote** in the bar is dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are
   kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear
   votes starts again.
@@ -812,7 +832,8 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 ## Publish
 
-Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter.
+Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
+list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
   the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
@@ -902,6 +923,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   overlaps): a cut takes away from the shapes before it. Drag a row to change the order; right-click it to hide,
   duplicate, move or delete it.
 - **The chosen shape** is blue in the view, with its sizes beside it: click one and type over it.
+- **Pull a face to size it:** each face of the chosen shape turned to you has a round handle. Drag it and the shape grows
+  that way, in whole millimeters (Alt for tenths), while the face across from it stays put; a round side grows all round.
+  Near the end of another shape it comes **level** with it. A size made from one named size changes the named size, and
+  everything made from it follows. A hole that went right through still does when the shape gets taller, by hand or by typing.
+  Escape while you pull lets go; the arrow keys on a handle go a millimeter at a time (Shift for ten, Alt for a tenth).
 - **Going back:** the line after the last row marks how far the part is built (Fusion's and Onshape's history). Drag it
   up, use its arrow keys, Home and End, or double-click a row, to see the part as it was there and change that shape; a
   new shape goes in at the line. **Build all** brings every shape back. Only the view rolls back: the file, export and
@@ -1069,10 +1095,10 @@ with a door and a window.
 - **Plan and 3D**: the plan shows walls, door swings, window panes, rooms with names and areas, and wall lengths.
   **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
   to turn round it, Shift or right-drag to move, the wheel to zoom.
-- **Save** (the Make tab): **Plan (SVG)** at 1:50 for printing or other apps, a **Picture** of the home in 3D, a
+- **Share** (at the end of the bar): **Save the plan (SVG)** at 1:50 for printing or other apps, **Save a picture** of the home in 3D, a
   **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in Scene** makes a Scene of
   the home to furnish, light and render.
-- **Rooms with Mobius…** (**With Mobius…** in the toolbar): say what to draw or change ("a two-bedroom flat with an
+- **Rooms with Mobius…** (under the home's name): say what to draw or change ("a two-bedroom flat with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
@@ -1103,14 +1129,14 @@ H, O, n and o to build on.
   š… about 180) from their letter and accent, each accent centred over the letter (a cedilla under it, an ogonek at
   its foot); move one under Parts. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
   use dotless ı.
-- **Export** writes `<family>.ttf` beside the typeface (TrueType, with kerning as GPOS and a kern table). **Export
-  font (.otf)** in the Type menu writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.
-  **Install** puts the font in your fonts on Windows (for you, no administrator needed) so every app can use it at
+- **Share**, at the end of the bar, holds what takes the font out. **Export font (.ttf)** writes `<family>.ttf` beside the
+  typeface (TrueType, with kerning as GPOS and a kern table). **Export font (.otf)** writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.
+  **Install font** puts it in your fonts on Windows (for you, no administrator needed) so every app can use it at
   once; installing again replaces the version before. On macOS and Linux, open the exported file to install it.
-- **Export UFO** (the Type menu) writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, with parts as
+- **Export UFO** writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, with parts as
   components, and **Bring in a UFO…** reads one (components that only move a glyph stay parts; scaled ones are drawn
   in; kerning groups spread to pairs).
-- **Type with Mobius…** (**With Mobius…** in the toolbar): "draw the rest of the lower case in this style", "add
+- **Type with Mobius…** (under the typeface's name): "draw the rest of the lower case in this style", "add
   kerning for the common pairs"; what Mobius draws waits for you to keep.
 - Typefaces are `type/<folder>/<family>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/type.md](../agent/type.md)). Later: variable fonts, and an icon font from Design's icons ([new-apps.md](../design/new-apps.md)).

@@ -29,7 +29,7 @@ import { FilesPage } from '../Files';
 import { MailActions } from '../MailPlan';
 import { SpaceOverview, memoryPage, SpaceTools, SideThreads } from '../Projects';
 import { FromMobius } from '../KnowledgeDrafts';
-import { HowIWork, SharedQueue, WantedPages, KindPages, RecentChanges, PageGraph, WikiPage } from '../Wiki';
+import { SharedQueue, WantedPages, KindPages, RecentChanges, PageGraph, WikiPage } from '../Wiki';
 import { expandSlash } from '../skill-format';
 import { changeTarget } from '../actions';
 import { Desk } from '../Desk';
@@ -42,7 +42,8 @@ import { restOfToday, deskAppRows } from '../desk-apps';
 import { ContactsView } from '../ContactsApp';
 import { smartView } from '../tasks-view';
 import { TasksGoal, TasksGoalOffer } from '../tasks-goal';
-import { spaceOnHome } from '../projects-view';
+import { spaceOnHome, comingUp } from '../projects-view';
+import { SpaceCards } from '../SpaceCards';
 import { NoteEditor } from '../NoteEditor';
 import { notebookText } from './parts';
 import type { WithRequests } from './useRequests';
@@ -60,10 +61,10 @@ export function paneContentOf(w: WithRequests) {
     codeTaskRows, onStartTask, codeTaskWhy, onDraftReply, calendar, chat, sheets, sheetShares, askHereNow, eventToken,
     showEvent, myAddresses, joinTeamCall, recordMeeting, inAgents, agentView, botIds, bots, setAgentView, setSideMode,
     inChanges, review, inActivity, activityFeed, spaceChat, cardsDue, changed, activity, taskProgress, launch,
-    movedSeen, chooseSpace, seeMoved, goToWork, threadIn, setSpaceSheet, homeView, learnedMemory, ahead, handoffs,
-    savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards, debugTest, inMail, triageMail, handBack,
-    saveSettings, setSetup, focusToken, talkToken, incoming, openSettings, closeSettings, preferences, reloadSettings,
-    inBrowser, inSheets, inPhoto, inVideo, inCode,
+    movedSeen, chooseSpace, seeMoved, goToWork, ahead, threadIn, setSpaceSheet, homeView, learnedMemory,
+    openRemembered, handoffs, savingAbility, setToast, codeReview, sendAsked, driveTasks, pieceCards, debugTest,
+    inMail, triageMail, handBack, saveSettings, setSetup, focusToken, talkToken, incoming, openSettings, closeSettings,
+    preferences, reloadSettings, inBrowser, inSheets, inPhoto, inVideo, inCode,
   } = w;
   /** What one pane draws for an app. Each app is on screen at most once, so its state is never split in two. */
   const paneContent = (id: AppId): ReactNode => {
@@ -107,13 +108,14 @@ export function paneContentOf(w: WithRequests) {
       case 'database':
         return <DatabasePage db={databases} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
       case 'wiki':
-        if (wikiPlace.kind === 'mine') return <HowIWork asking={conversation.state.items} onAnswer={(id, approve) => void conversation.answer(id, approve, 'once')} />;
         if (wikiPlace.kind === 'shared') return <SharedQueue incoming={wikiIncoming} />;
         if (wikiPlace.kind === 'drafts') return <FromMobius wiki={wiki} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, false)} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
         if (wikiPlace.kind === 'wanted') return <WantedPages wiki={wiki} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, false)} onOpen={() => setWikiPlace({ kind: 'page' })} />;
         if (wikiPlace.kind === 'of') return <KindPages wiki={wiki} of={wikiPlace.of} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
         if (wikiPlace.kind === 'recent') return <RecentChanges wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
         if (wikiPlace.kind === 'graph') return <PageGraph wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
+        // With no page open: the pages, newest first, rather than an empty editor.
+        if (!wiki.page) return <RecentChanges wiki={wiki} onOpen={(path, title) => { setWikiPlace({ kind: 'page' }); void wiki.open(path, title); }} />;
         return <WikiPage wiki={wiki} autoFocus={app === 'wiki'} busy={conversation.state.busy} onAsk={(prompt) => askWiki(prompt, true)} />;
       case 'reader':
         return <ReaderPage reading={reading} onAsk={startWithMobius} tab={active ? { url: active.url, title: active.title } : null} review={reading.page && liveMarks.reading.has(reading.page.path) ? { conversation: conversation.state.conversation } : null} />;
@@ -288,14 +290,15 @@ export function paneContentOf(w: WithRequests) {
                 {...(!movedSeen && projects.list.length > 0 ? { moved: { spaces: projects.list.length, onShow: () => chooseSpace(projects.list[0]!.id), onDismiss: seeMoved } } : {})}
                 {...(spaceInfo ? { space: {
                   info: spaceOnHome(spaceInfo, conversation.list, new Date()),
-                  onOpenThing: (id: string) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); },
+                  cards: <SpaceCards key={spaceInfo.id} project={spaceInfo} conversations={conversation.list}
+                    onOpenThing={(id) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); }}
+                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }} />,
+                  coming: comingUp(spaceInfo, tasks.all[spaceInfo.list ?? ''] ?? [], ahead.filter((e) => !calendar.hidden.has(e.calendar)), new Date()),
                   more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
                     onForget={(id) => void conversation.remove(id)}
                     onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
                     onNewThread={threadIn}
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
-                    onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
-                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
                     onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
                   tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
                     onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
@@ -311,7 +314,7 @@ export function paneContentOf(w: WithRequests) {
                     // An update due: its Tasks list, where Details posts one; a space without a list shows its Home.
                     else if (item.project) { const p = projects.list.find((x) => x.id === item.project); if (p?.list) openTarget({ app: 'tasks', list: p.list }); else if (p) chooseSpace(p.id); }
                     else if (item.kind === 'suggested') { setWikiPlace({ kind: 'shared' }); openApp('wiki'); }
-                    else if (item.kind === 'learned') { setWikiPlace({ kind: 'mine' }); openApp('wiki'); }
+                    else if (item.kind === 'learned') openRemembered();
                   },
                   onDone: async (item) => (item.task ? tasks.complete(item.task.list, item.task.task) : true),
                 }}

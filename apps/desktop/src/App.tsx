@@ -4,7 +4,7 @@ import { PointRing } from './PointRing';
 import { describeCombo, MAIN_BOT_ID, FIXED_KEYS } from '@mobius/shared';
 import { noteForSource, citeWhenOpen, pageForSource, listForSource } from './note-sources';
 import { ClaimSources } from './RichText';
-import { appName, COMPACT_APPS, type AppId, recentItems } from './apps';
+import { appName, homeApp, COMPACT_APPS, type AppId, recentItems } from './apps';
 import { hereOf } from './surface';
 import { ChatPanel } from './ChatPanel';
 import { HomeBar } from './HomeBar';
@@ -61,7 +61,7 @@ import { TRY_ANOTHER_ASK, TryAnotherContext, TurnRunningContext } from './Review
 import { ShortcutSheet } from './ShortcutSheet';
 import { shortcutSheet } from './shortcut-sheet';
 
-import { moreEntries, WORK_WINDOW, ALONE, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
+import { moreEntries, WORK_WINDOW, ALONE, KIND_NAME, CORE_LABEL, ViewTools, withAppMenu, entryItems, MobiusButton, NO_PANELS } from './window/parts';
 import { useAppData } from './window/useAppData';
 import { usePanes } from './window/usePanes';
 import { useOpenApp } from './window/useOpenApp';
@@ -114,19 +114,20 @@ export function App() {
     closeWorkBut, chooseSpace, setWorkGroup, space, spaceKept, goToWork, spaceNow, closedWork, reopenWork,
     workInWindow, workToMain, tucked, setListAsked, bindings, inAgents, waitingTotal, launcherOpen, openLauncher,
     inFiles, files, inNotes, inCode, settingsTitle, shownAgent, agentSchedulesList, inActivity, activityFeed, inAgent,
-    inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar, inTasks, inSkills, extPlace, skills, inStudio,
-    songs, inDatabase, databases, inBrowser, barOffer, setTaking, setNotNow, menuContext, sheetOwn, commenting,
-    openComments, openSuggestions, setCommenting, agentView, setAgentView, setSideMode, setAgentRun, bringing,
-    toggleMobius, layout, inSlides, inCanvas, boards, inChanges, threadIn, split, mobiusHere, splitDrag, share,
-    settingsPanels, settingHit, settingsSection, setSettingsSection, setSettingHit, settingsSlot, setSettingsTitle,
-    focused, panes, setFocused, choosePane, swapPanes, closePane, shownPieces, withOwnList, paneContent, setSplitDrag,
-    setShare, toast, settingsChanged, setSettingsChanged, askHere, closeAskHere, setAskHere, reminding, alerting,
-    setReminding, starting, setAlerting, setStarting, recordMeeting, rightDock, resizer, learnOpen, closeLearn,
-    openSettingHit, rightFromEdge, setPeeked, sheetOpen, setSheetOpen, hubOpen, closeHub, setExtPlace, ownApps,
-    hubStatus, createActions, commentDoc, commentThreads, commentFocus, closeLauncher, launcherAgain, newTab, launch,
-    waiting, launcherHome, launcherWidgetRows, launcherTasks, onStartTask, taskInCode, launcherAbout, showPage,
-    clipboardHistory, systemSearch, findTool, launcherScope, launcherRecentIn, launcherMakeIn, allCommands, setup,
-    finishSetup, quitAsk, workingTitles, setQuitAsk, spaceSheet, makeSpace,
+    inWiki, wikiPlace, filed, inCards, cardsDue, decks, inMessages, chatSpaceSetup, chat, inSheets, sheets, inCalendar,
+    inTasks, inSkills, extPlace, skills, inStudio, songs, inDatabase, databases, inBrowser, barOffer, setTaking,
+    setNotNow, menuContext, sheetOwn, commenting, openComments, openSuggestions, setCommenting, agentView,
+    setAgentView, setSideMode, setAgentRun, bringing, toggleMobius, layout, inSlides, inCanvas, boards, inChanges,
+    threadIn, split, mobiusHere, splitDrag, share, settingsPanels, settingHit, settingsSection, setSettingsSection,
+    setSettingHit, settingsSlot, setSettingsTitle, focused, panes, setFocused, choosePane, swapPanes, closePane,
+    shownPieces, withOwnList, paneContent, setSplitDrag, setShare, toast, settingsChanged, setSettingsChanged, askHere,
+    closeAskHere, setAskHere, reminding, alerting, setReminding, starting, setAlerting, setStarting, recordMeeting,
+    rightDock, resizer, learnOpen, closeLearn, openSettingHit, rightFromEdge, setPeeked, sheetOpen, setSheetOpen,
+    hubOpen, closeHub, setExtPlace, ownApps, hubStatus, createActions, commentDoc, commentThreads, commentFocus,
+    closeLauncher, launcherAgain, newTab, launch, waiting, launcherHome, launcherWidgetRows, launcherTasks,
+    onStartTask, taskInCode, launcherAbout, showPage, clipboardHistory, systemSearch, findTool, launcherScope,
+    launcherRecentIn, launcherMakeIn, allCommands, setup, finishSetup, quitAsk, workingTitles, setQuitAsk, spaceSheet,
+    makeSpace,
   } = w;
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
@@ -243,7 +244,7 @@ export function App() {
     <AppFrame
       openRight={openRight}
       mobiusAsked={`${focusToken}:${incoming?.token ?? 0}:${lastWaiting.current}`}
-      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app, 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
+      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
@@ -275,7 +276,7 @@ export function App() {
         ) : undefined,
         // A window that holds one document lists no open work.
         work: ALONE ? undefined : {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(t.away ? { away: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(homeApp(t.app as AppId)), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(t.away ? { away: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={homeApp(t.app as AppId)}>{APP_ICONS[homeApp(t.app as AppId)]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
@@ -306,7 +307,7 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
+          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -325,6 +326,8 @@ export function App() {
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
+          : inWiki && wikiPlace.kind === 'page' && wiki.page ? `${wiki.page.path.split('/')[0]} · Knowledge`
+          : filed[app]?.page && homeApp(app) !== app ? `${filed[app]!.page!.path.split('/')[0]} · ${inCards && cardsDue?.of.get(decks.page?.path ?? '') ? `${cardsDue.of.get(decks.page!.path)} to study` : KIND_NAME[app] ?? appName(app)}` // Folded into another app: its folder and what it is
           : inReader && reading.page ? readerSub(reading.text) // Reader: the site the article came from
           : inMail ? (mail.accounts.length === 0 ? 'No account yet' : mail.counts.all === 0 ? 'Nothing unread' : `${mail.counts.all} unread`)
           : inMessages && !chatSpaceSetup && chat.account && chat.channel ? `${chat.account.name} · ${chat.teams.has(chat.account.id) ? 'Team' : SERVICE_NAMES[chat.account.service]}` // Messages: the account it is in (a team's own chat: Team)
@@ -390,6 +393,8 @@ export function App() {
               {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'voice' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
               onClose={() => { setSettingsSection(undefined); setSettingHit(null); closeSettings(); }}
               onOpenApp={(id) => { setSettingsSection(undefined); closeSettings(); openApp(id); }}
+              asking={conversation.state.items}
+              onAnswer={(id, approve) => void conversation.answer(id, approve, 'once')}
               sidebar={settingsSlot}
               onTitle={setSettingsTitle}
               settings={settings}

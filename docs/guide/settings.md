@@ -34,7 +34,7 @@ AI models and keys. **Tell me when it needs you** also stays with you, so Mobius
 | **AI model** | Which model answers, and what to use when it can't. Leads to **AI services**, **Models on this computer** and **Usage** | [AI models and services](models-and-gateways.md) |
 | **What Mobius can do** | The permission, what Mobius may do in each app, using other programs, always-allowed actions, the activity log. Leads to **Schedules** | [Working with Mobius](working-with-mobius.md#permission) |
 | **Voice** | How Mobius hears you, and how it sounds | [Voice](voice.md) |
-| **What Mobius remembers** | Short facts it keeps between conversations, with Forget | [Memory and Knowledge](memory-and-knowledge.md) |
+| **What Mobius remembers** | Short facts it keeps between conversations, to keep, change, share or forget | [Memory and Knowledge](memory-and-knowledge.md) |
 | **Accounts** | Every account Mobius signs in to, one row each | [Accounts](#accounts) |
 | **Apps** | One page for each app you added: its options, its accounts, and what Mobius may do in it. Leads to the **Store** | [Apps](../apps/README.md) |
 | **Browser** | Making Mobius your default browser, bringing bookmarks and history over, privacy, downloads, sites, history | [Browser](../apps/browse-and-find.md#browser) |

@@ -1,5 +1,5 @@
 import { FromMobius } from './FromMobius';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { onCommand, sendCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -7,6 +7,7 @@ import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type Workboo
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
 import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './db-look';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
@@ -14,6 +15,8 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
 import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
+import { GuestList } from './GuestList';
+import { makeGuest, type Guest } from './guest-pages';
 import './database.css';
 import { afterPaint } from './ui/frame';
 
@@ -53,8 +56,9 @@ type Asking = { db: string; table?: string };
 /** Dashboards (the `views` mode, folded into Database): dashboards of live tiles, listed under the databases. */
 export interface SidebarViews { pages: readonly { path: string; title: string }[]; current: string | null; changed?: ReadonlySet<string>; onOpen: (path: string, title: string) => void; onNew: () => void }
 
-export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
+export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: { /** Forms, kept here with the answers they gather (guest-pages.ts). */ forms?: Guest; db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
   const choose = (name: string, table?: string) => { onDatabase?.(); return db.choose(name, table); };
+  const [formFolder, setFormFolder] = useState(false);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [asList, setAsList] = useState(false);
@@ -137,8 +141,12 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   return (
     <aside className="side db-side" aria-label="Tables">
       {/* In Views, and with the one-row bar, the list holds its own New row (else the frame gives Database's); then the search every app's list has. */}
-      {views && onDatabase ? <SideNew item="view" onNew={views.onNew} /> : one && <SideNew item="database" onNew={() => setNaming(true)} />}
-      <SidebarSearch label={views ? 'Search databases, tables and views' : 'Search databases and tables'} value={query} onChange={setQuery} />
+      {(one || onDatabase) && <SideNew item="database" onNew={() => { onDatabase?.(); setNaming(true); }} others={[
+        ...(forms ? [{ label: 'New form', icon: forms.icon, run: () => void makeGuest(forms, forms.showing ? forms.state.page?.path.split('/')[0] : null) }] : []),
+        ...(views ? [{ label: 'New dashboard', icon: <ViewIcon />, run: views.onNew }] : []),
+        ...(forms ? [{ label: 'New folder for forms…', icon: BAR_ICONS.newFolder, separated: true, run: () => setFormFolder(true) }] : []),
+      ]} />}
+      <SidebarSearch label={views ? 'Search databases, forms and dashboards' : 'Search databases and tables'} value={query} onChange={setQuery} />
       <div className="side-head">
         <span className="side-title">Databases</span>
         <span className="side-actions">
@@ -179,7 +187,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
         {shownDbs.map((d) => (
           <li key={d.name} className="db-item">
             <div className="db-line">
-              <button type="button" className="note-row db-row" aria-current={db.open === d.name && !db.table ? 'page' : undefined} data-open={db.open === d.name || undefined} data-changed={changed?.has(d.name) || undefined}
+              <button type="button" className="note-row db-row" aria-current={!onDatabase && db.open === d.name && !db.table ? 'page' : undefined} data-open={db.open === d.name || undefined} data-changed={changed?.has(d.name) || undefined}
                 onClick={() => void choose(d.name)} onContextMenu={(e) => openMenu(e, { db: d.name })} onKeyDown={(e) => menuKey(e, { db: d.name })}>
                 {d.list ? <ListIcon /> : <DbIcon />}
                 <span className="db-name">{databaseLabel(d.name)}</span>{d.list && <span className="db-kind">List</span>}
@@ -208,7 +216,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
                       </form>
                     ) : (
                       <div className="db-line">
-                        <button type="button" className="db-table" aria-current={db.table === t.name ? 'page' : undefined} title={t.columns.map((c) => `${c.name} ${c.type}`.trim()).join(', ')}
+                        <button type="button" className="db-table" aria-current={!onDatabase && db.table === t.name ? 'page' : undefined} title={t.columns.map((c) => `${c.name} ${c.type}`.trim()).join(', ')}
                           onClick={() => void choose(d.name, t.name)} onContextMenu={(e) => openMenu(e, { db: d.name, table: t.name })} onKeyDown={(e) => menuKey(e, { db: d.name, table: t.name })}>
                           <TableIcon />
                           <span className="db-name">{t.name}</span><span className="db-count">{t.rows < 0 ? '' : t.rows.toLocaleString()}</span>
@@ -227,6 +235,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
           </li>
         ))}
       </ul>
+      {forms && <GuestList guest={forms} title="Forms" query={query} naming={formFolder} onNamed={() => setFormFolder(false)} />}
       {views && (
         <>
           <div className="side-head">
@@ -336,8 +345,9 @@ interface GridHead {
   adding: ReactNode;
 }
 
-function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [], raw }: { /** What a statement gave, as the database says it: an empty cell reads NULL. */ raw?: boolean; columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
+function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], links = [], looks = [], raw }: { /** How each column's values are drawn (db-look.ts); without it, as they are. */ looks?: readonly ColumnLook[]; /** What a statement gave, as the database says it: an empty cell reads NULL. */ raw?: boolean; columns: string[]; rows: DbCell[][]; sort?: Browse['sort']; onSort?: (column: string) => void; edit?: GridEdit; head?: GridHead; foot?: ReactNode; /** Each column's choices, for a pick-list column. */ choices?: readonly (readonly DbChoice[] | undefined)[]; /** Each link column's table and row names. */ links?: readonly (GridLink | undefined)[] }) {
   const decimals = columns.map((_, j) => columnDecimals(rows, j));
+  const numbers = columns.map((_, j) => rows.some((r) => typeof r[j] === 'number'));
   const table = useRef<HTMLTableElement>(null);
   // The active cell takes focus when it moves, and again when typing into it ends, if the grid had it.
   const key = edit ? `${edit.active.row}:${edit.active.col}:${edit.editing ? 1 : 0}` : '';
@@ -347,13 +357,13 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="db-grid-wrap">
-      <table ref={table} className="db-grid" aria-label="Rows" role={edit ? 'grid' : undefined} data-editable={edit ? true : undefined} onKeyDown={edit?.onKey}
+      <table ref={table} className="db-grid" data-looks={looks.length > 0 || undefined} aria-label="Rows" role={edit ? 'grid' : undefined} data-editable={edit ? true : undefined} onKeyDown={edit?.onKey}
         onPaste={edit?.paste ? (e) => { if (edit.editing || (e.target as HTMLElement).tagName === 'INPUT') return; const text = e.clipboardData.getData('text/plain'); if (text) { e.preventDefault(); edit.paste!(text); } } : undefined}>
         <thead>
           <tr>{columns.map((c, i) => {
             const by = sort?.column === c ? (sort.desc ? 'descending' : 'ascending') : undefined;
             return (
-              <th key={i} scope="col" aria-sort={onSort ? (by ?? 'none') : undefined} onContextMenu={head ? (e) => head.menu(e, c) : undefined}>
+              <th key={i} scope="col" data-look={looks[i]?.look} data-number={numbers[i] || undefined} aria-sort={onSort ? (by ?? 'none') : undefined} onContextMenu={head ? (e) => head.menu(e, c) : undefined}>
                 {head?.renaming === c ? (
                   <form className="db-col-form" onSubmit={(e) => { e.preventDefault(); head.rename(c, String(new FormData(e.currentTarget).get('name') ?? '')); }}>
                     <input autoFocus name="name" aria-label={`New name for ${c}`} defaultValue={c} maxLength={60} onFocus={(e) => e.currentTarget.select()}
@@ -376,7 +386,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
               const typing = edit?.editing?.row === i && edit.editing.col === j;
               const active = edit?.active.row === i && edit.active.col === j;
               return (
-                <td key={j} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} aria-label={v === null && !raw && !typing ? 'Empty' : undefined} title={typeof v === 'string' && v.length > 40 ? v.slice(0, 2000) : undefined}
+                <td key={j} data-look={looks[j]?.look} data-kind={v === null ? 'null' : typeof v} data-editing={typing || undefined} data-active={active || undefined} aria-label={v === null && !raw && !typing ? 'Empty' : undefined} title={typeof v === 'string' && (v.length > 40 || looks[j]?.look === 'date') ? v.slice(0, 2000) : undefined}
                   tabIndex={edit ? (active ? 0 : -1) : undefined}
                   onMouseDown={edit && !typing ? () => edit.setActive({ row: i, col: j }) : undefined}
                   onDoubleClick={edit && !typing ? () => edit.setEditing({ row: i, col: j }) : undefined}
@@ -395,7 +405,7 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
                     // Finished from the keyboard, the cell keeps focus, so the keys go on working in the grid.
                     if (byKey) afterPaint(() => table.current?.querySelector<HTMLElement>('td[tabindex="0"]')?.focus());
                     if (text !== null) void edit.save(i, j, text);
-                  }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(choices[j], v); return c ? <ChoiceChip choice={c} /> : raw && v === null ? 'NULL' : showCellIn(v, decimals[j] ?? 0); })()}
+                  }} /> : links[j] ? <LinkCell link={links[j]!} v={v} /> : (() => { const c = choiceOf(looks[j]?.states ?? choices[j], v); return c ? <ChoiceChip choice={c} /> : raw && v === null ? 'NULL' : looks[j] ? wordsIn(v, looks[j]) : showCellIn(v, decimals[j] ?? 0); })()}
                 </td>
               );
             })}</tr>
@@ -701,7 +711,7 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
           <LinkDialog column={linking} tables={otherTables} onClose={() => setLinking(null)}
             onDone={(to) => { const c = linking; setLinking(null); void db.setLink(c, to); }} />
         )}
-        {r?.ok && <Grid choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
+        {r?.ok && <Grid looks={looksOf(columns, types, rows)} choices={choices} links={links} columns={columns} rows={rows} sort={db.browse.sort} onSort={(c) => db.setBrowse({ sort: nextSort(db.browse.sort, c) })} edit={edit} head={head}
           foot={summarised && (shown > 0 || db.browse.page > 0) ? <SummaryRow db={db} columns={columns} numeric={numeric} /> : undefined} />}
         {r?.ok && shown === 0 && db.browse.page === 0 && (
           <div className="db-empty">
@@ -842,6 +852,22 @@ function SummaryRow({ db, columns, numeric }: { db: DatabasesState; columns: rea
 }
 
 /** Board: the table's rows as cards in lanes, one lane for each value of a column; dragging a card to a lane sets it. */
+/** What a card says of its row under the title: states and dates as they are, other values after their column's name. */
+function CardFields({ columns, looks, row, fields }: { columns: readonly string[]; looks: readonly ColumnLook[]; row: readonly DbCell[]; fields: readonly number[] }) {
+  const has = fields.filter((j) => row[j] !== null && row[j] !== undefined && row[j] !== '');
+  const marks = has.filter((j) => looks[j]?.look === 'state' || looks[j]?.look === 'date');
+  return (
+    <>
+      {has.filter((j) => !marks.includes(j)).map((j) => <span key={j} className="db-card-field"><span>{columns[j]}</span> <span>{wordsIn(row[j]!, looks[j])}</span></span>)}
+      {marks.length > 0 && (
+        <span className="db-card-marks">
+          {marks.map((j) => { const c = choiceOf(looks[j]?.states, row[j]!); return c ? <ChoiceChip key={j} choice={c} /> : <span key={j} className="db-card-date" title={`${columns[j]}: ${editText(row[j]!)}`}>{wordsIn(row[j]!, looks[j])}</span>; })}
+        </span>
+      )}
+    </>
+  );
+}
+
 function BoardView({ db }: { db: DatabasesState }) {
   const [got, setGot] = useState<DbResult | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; row: number } | null>(null);
@@ -859,7 +885,10 @@ function BoardView({ db }: { db: DatabasesState }) {
   const [known, setKnown] = useState<{ group: string; values: DbCell[] } | null>(null);
   // With no group picked, a pick-list column groups the board, as Airtable's Kanban does with a single select.
   const pickList = types.find((t) => t.choices?.length)?.name ?? null;
-  const shownGroup = got?.ok ? (db.prefs.group && got.columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? boardGroupFor(types, got.rows.map((r) => r.slice(1)))) : null;
+  // Else a column of states does, and only then the first whose values repeat.
+  const states = got?.ok ? stateColumn(looksOf(got.columns.slice(1), types, got.rows.map((r) => r.slice(1)))) : -1;
+  const byState = got?.ok && states >= 0 ? got.columns[states + 1]! : null;
+  const shownGroup = got?.ok ? (db.prefs.group && got.columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? byState ?? boardGroupFor(types, got.rows.map((r) => r.slice(1)))) : null;
   useEffect(() => {
     const api = window.mobius.databases;
     if (!api || !db.open || !db.table || !shownGroup) return undefined;
@@ -873,13 +902,15 @@ function BoardView({ db }: { db: DatabasesState }) {
   const columns = got.columns.slice(1);
   const rows = got.rows.map((r) => r.slice(1));
   const rowid = (i: number) => Number(got.rows[i]?.[0]);
-  const group = db.prefs.group && columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? boardGroupFor(types, rows);
+  const group = db.prefs.group && columns.includes(db.prefs.group) ? db.prefs.group : pickList ?? byState ?? boardGroupFor(types, rows);
+  const looks = looksOf(columns, types, rows);
   const g = group ? columns.indexOf(group) : -1;
   const laneChoices = group ? types.find((t) => t.name === group)?.choices : undefined;
-  const lanes = g >= 0 ? boardLanes(rows, g, [...(laneChoices ?? []).map((c) => c.name), ...(known?.group === group ? known.values : [])], laneChoices?.map((c) => c.name)) : [];
+  const lanes = g >= 0 ? boardLanes(rows, g, [...(laneChoices ?? []).map((c) => c.name), ...(known?.group === group ? known.values : [])], (laneChoices ?? looks[g]?.states)?.map((c) => c.name)) : [];
   // A card's title is its first text column (not the key, not the grouping); a few more fields go under it.
-  const titleCol = columns.findIndex((c, j) => j !== g && !/^id$/i.test(c) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === c)?.type ?? ''));
-  const extra = columns.map((_, j) => j).filter((j) => j !== g && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 3);
+  const titleCol = titleColumn(columns, types, [g]);
+  const extra = columns.map((_, j) => j).filter((j) => j !== g && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 4);
+  const toneOf = (v: DbCell) => { const c = choiceOf(looks[g]?.states ?? laneChoices, v); return c ? ({ '--choice': choiceColour(c.colour) } as CSSProperties) : undefined; };
   const laneName = (v: DbCell) => (v === null ? 'Empty' : showCell(v));
   const move = (i: number, to: DbCell) => { if (group && rows[i] && rows[i]![g] !== to) void db.setCell(rowid(i), group, rows[i]![g] ?? null, to); };
   const addCard = async (to: DbCell) => {
@@ -900,11 +931,11 @@ function BoardView({ db }: { db: DatabasesState }) {
       <div className="db-board" aria-label="Board">
         {lanes.length === 0 && <div className="db-empty"><p>{rows.length === 0 ? 'No rows yet.' : 'Pick a column to group by.'}</p></div>}
         {lanes.map((lane, li) => (
-          <section key={li} className="db-lane" aria-label={`${laneName(lane.value)}, ${lane.rows.length}`} data-over={over === li || undefined}
+          <section key={li} className="db-lane" data-tone={toneOf(lane.value) ? true : undefined} style={toneOf(lane.value)} aria-label={`${laneName(lane.value)}, ${lane.rows.length}`} data-over={over === li || undefined}
             onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-mobius-row')) { e.preventDefault(); setOver(li); } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
             onDrop={(e) => { e.preventDefault(); setOver(null); const i = Number(e.dataTransfer.getData('application/x-mobius-row')); if (Number.isInteger(i)) move(i, lane.value); }}>
-            <header className="db-lane-head">{(() => { const c = choiceOf(laneChoices, lane.value); return c ? <span className="db-lane-name"><ChoiceChip choice={c} /></span> : <span className="db-lane-name" data-empty={lane.value === null || undefined}>{laneName(lane.value)}</span>; })()}<span className="db-count">{lane.rows.length}</span></header>
+            <header className="db-lane-head">{(() => { const c = choiceOf(looks[g]?.states ?? laneChoices, lane.value); return c ? <span className="db-lane-name"><ChoiceChip choice={c} /></span> : <span className="db-lane-name" data-empty={lane.value === null || undefined}>{laneName(lane.value)}</span>; })()}<span className="db-count">{lane.rows.length}</span></header>
             <ul className="db-cards">
               {lane.rows.map((i) => (
                 <li key={rowid(i)}>
@@ -913,9 +944,7 @@ function BoardView({ db }: { db: DatabasesState }) {
                     onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, row: i }); }}
                     onKeyDown={(e) => { if ((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') { e.preventDefault(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ x: b.left + 8, y: b.bottom, row: i }); } }}>
                     <span className="db-card-title">{titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) || 'Untitled' : `Row ${i + 1}`}</span>
-                    {extra.map((j) => (rows[i]![j] === null || rows[i]![j] === '' ? null : (
-                      <span key={j} className="db-card-field"><span>{columns[j]}</span> {(() => { const c = choiceOf(types.find((t) => t.name === columns[j])?.choices, rows[i]![j] ?? null); return c ? <ChoiceChip choice={c} /> : showCell(rows[i]![j] ?? null); })()}</span>
-                    )))}
+                    <CardFields columns={columns} looks={looks} row={rows[i]!} fields={extra} />
                   </button>
                 </li>
               ))}
@@ -1098,8 +1127,9 @@ function GalleryView({ db }: { db: DatabasesState }) {
   if (!got) return <><DbTools db={db}><Conditions db={db} columns={names} /></DbTools><Loading /></>;
   if (!got.ok) return <><DbTools db={db} /><p className="db-error" role="alert">This table can’t be shown as a gallery: {got.message}</p></>;
   const c = cover ? columns.indexOf(cover) : -1;
-  const titleCol = columns.findIndex((x, j) => j !== c && !/^id$/i.test(x) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === x)?.type ?? ''));
-  const extra = columns.map((_, j) => j).filter((j) => j !== c && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 4);
+  const titleCol = titleColumn(columns, types, [c]);
+  const looks = looksOf(columns, types, rows);
+  const extra = columns.map((_, j) => j).filter((j) => j !== c && j !== titleCol && !/^id$/i.test(columns[j]!)).slice(0, 5);
   const title = (i: number) => (titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) : '') || 'Untitled';
   const urls = covers.key === coverKey ? covers.urls : {};
   const typeOf = (x: string) => types.find((t) => t.name === x)?.type ?? '';
@@ -1130,9 +1160,7 @@ function GalleryView({ db }: { db: DatabasesState }) {
                 <button type="button" className="db-gallery-card" aria-label={title(i)} onClick={() => setOpen(rowid(i))}>
                   {cover && <span className="db-gallery-cover" data-empty={!url || undefined}>{url ? <img src={url} alt="" draggable={false} /> : null}</span>}
                   <span className="db-card-title">{title(i)}</span>
-                  {extra.map((j) => (r[j] === null || r[j] === '' ? null : (
-                    <span key={j} className="db-card-field"><span>{columns[j]}</span> {(() => { const ch = choiceOf(types.find((t) => t.name === columns[j])?.choices, r[j] ?? null); return ch ? <ChoiceChip choice={ch} /> : showCell(r[j] ?? null); })()}</span>
-                  )))}
+                  <CardFields columns={columns} looks={looks} row={r} fields={extra} />
                 </button>
               </li>
             );
@@ -1174,7 +1202,11 @@ function CalendarView({ db }: { db: DatabasesState }) {
   const rowid = (i: number) => Number(got.rows[i]?.[0]);
   const dateCol = db.prefs.dateCol && columns.includes(db.prefs.dateCol) ? db.prefs.dateCol : calendarColumnFor(types, rows);
   const d = dateCol ? columns.indexOf(dateCol) : -1;
-  const titleCol = columns.findIndex((c, j) => j !== d && !/^id$/i.test(c) && !/int|real|floa|doub|num|dec/i.test(types.find((t) => t.name === c)?.type ?? ''));
+  const titleCol = titleColumn(columns, types, [d]);
+  // A row's state, when the table has one, colors its card.
+  const looks = looksOf(columns, types, rows);
+  const s = stateColumn(looks);
+  const toneOf = (i: number) => { const c = s >= 0 ? choiceOf(looks[s]!.states, rows[i]![s] ?? null) : null; return c ? { name: c.name, style: { '--choice': choiceColour(c.colour) } as CSSProperties } : null; };
   const title = (i: number) => (titleCol >= 0 ? showCell(rows[i]![titleCol] ?? null) : '') || 'Untitled';
   const byDay = new Map<string, number[]>();
   let undated = 0;
@@ -1223,7 +1255,7 @@ function CalendarView({ db }: { db: DatabasesState }) {
                   <ul className="db-cal-cards">
                     {here.map((i) => (
                       <li key={rowid(i)}>
-                        <button type="button" className="db-cal-card" draggable title={title(i)}
+                        <button type="button" className="db-cal-card" draggable data-tone={toneOf(i) ? true : undefined} style={toneOf(i)?.style} title={[title(i), toneOf(i)?.name].filter(Boolean).join(', ')}
                           onDragStart={(e) => { e.dataTransfer.setData('application/x-mobius-row', String(i)); e.dataTransfer.effectAllowed = 'move'; }}>{title(i)}</button>
                       </li>
                     ))}

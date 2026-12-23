@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, barTools, runTool } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Pt = [number, number] | [number, number, string];
@@ -53,7 +53,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const face = () => JSON.parse(fs.readFileSync(faceFile(), 'utf8')) as Face;
 const view = (): Locator => shell().getByRole('region', { name: 'Type: Harbour' });
-const tools = () => shell().getByRole('group', { name: 'Add' });
+const tools = () => barTools(shell());
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -89,7 +89,7 @@ test('a glyph is drawn with the pen, points are nudged, and the test line is set
   // A letter not drawn yet is added from its faint tile, then drawn with the pen.
   await view().getByRole('button', { name: 'Add I', exact: true }).click();
   await expect.poll(() => face().glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O', 'I']);
-  await tools().getByRole('radio', { name: 'Pen' }).click();
+  await tools().getByRole('button', { name: 'Pen' }).click();
   for (const [x, y] of [[100, 0], [300, 0], [300, 700], [100, 700], [100, 0]] as const) {
     const [sx, sy] = await onScreen(x, y);
     await shell().mouse.click(sx, sy);
@@ -105,7 +105,7 @@ test('a glyph is drawn with the pen, points are nudged, and the test line is set
 
   // Select a point of H and nudge it ten units left.
   await view().getByRole('button', { name: 'Glyph H', exact: true }).click();
-  await tools().getByRole('radio', { name: 'Select' }).click();
+  await tools().getByRole('button', { name: 'Select' }).click();
   const [hx, hy] = await onScreen(80, 0);
   await shell().mouse.click(hx, hy);
   await shell().keyboard.press('Shift+ArrowLeft');
@@ -131,7 +131,7 @@ test('pairs are kerned, the font is exported and installs, and a UFO goes out an
   await shot('04-kerning.png');
 
   // Export writes a TrueType font beside the typeface, and the browser's font checker takes it.
-  await tools().getByRole('button', { name: /Export/ }).click();
+  await runTool(shell(), 'Export font (.ttf)');
   await expect(view().getByRole('status')).toContainText('Harbour Sans.ttf');
   const ttf = fs.readFileSync(path.join(beside(), 'Harbour Sans.ttf'));
   expect(ttf.readUInt32BE(0)).toBe(0x00010000);
@@ -139,14 +139,12 @@ test('pairs are kerned, the font is exported and installs, and a UFO goes out an
   expect(loads).toBe('ok');
 
   // UFO out, then that UFO back in as a typeface of its own.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Export UFO' }).click();
+  await runTool(shell(), 'Export UFO');
   await expect(view().getByRole('status')).toContainText('Harbour Sans.ufo');
   const ufo = path.join(beside(), 'Harbour Sans.ufo');
   expect(fs.readdirSync(path.join(ufo, 'glyphs')).sort()).toEqual(['H_.glif', 'O_.glif', 'contents.plist', 'space.glif']);
   fs.cpSync(ufo, path.join(ufoCopy, 'Harbour Sans.ufo'), { recursive: true });
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Bring in a UFO…' }).click();
+  await runTool(shell(), 'Bring in a UFO…');
   const brought = path.join(folder(), 'Harbour Sans.json');
   // The file is made with the starter in it first, then the UFO's face is saved over it: wait for that, not just the file.
   const glyphsBack = () => (fs.existsSync(brought) ? (JSON.parse(fs.readFileSync(brought, 'utf8')) as Face).glyphs.map((g) => g.name) : []);
@@ -161,8 +159,7 @@ test('accented letters are built from a letter and its accent, follow them, and 
   f.glyphs.push({ name: 'acute', chars: '\u00b4', advance: 300, contours: [[[100, 0], [200, 0], [250, 150], [150, 150]]] });
   fs.writeFileSync(faceFile(), JSON.stringify(f));
   await start();
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Accented letters…' }).click();
+  await runTool(shell(), 'Accented letters…');
   const dialog = shell().getByRole('dialog', { name: 'Accented letters' });
   await expect(dialog.getByRole('status')).toHaveText('1 can be made now');
   await expect(dialog.getByLabel('Can be made')).toHaveText('\u00d3');
@@ -180,8 +177,7 @@ test('accented letters are built from a letter and its accent, follow them, and 
   await shot('07-parts.png');
 
   // .otf: PostScript outlines, which the browser's font checker takes.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
-  await shell().getByRole('menuitem', { name: 'Export font (.otf)' }).click();
+  await runTool(shell(), 'Export font (.otf)');
   await expect(view().getByRole('status')).toContainText('Harbour Sans.otf');
   const otf = fs.readFileSync(path.join(beside(), 'Harbour Sans.otf'));
   expect(otf.toString('latin1', 0, 4)).toBe('OTTO');

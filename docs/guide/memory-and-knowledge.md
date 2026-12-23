@@ -11,25 +11,26 @@ your team. You can always see, correct and forget what it remembers.
 - Remembering and forgetting are tools like any other and follow your [permission](working-with-mobius.md#permission).
   By default Mobius asks before it remembers something ("Mobius would like to remember…").
 
-## How I work
+## What Mobius remembers
 
-The **Knowledge** app opens on **How I work**, the page only you and your Mobius see. It shows what Mobius remembers,
-grouped as About you, Preferences, Projects, People and Learned skills.
+**Settings › What Mobius remembers** shows every fact, grouped as About you, Preferences, Projects, People and Learned
+skills. Only you and your Mobius see it. It used to be the How I work page in Knowledge, and Ctrl+K still finds it by
+that name.
 
-- Something Mobius learned waits at the top under **Waiting for you**, drawn **dashed**, until you **Keep** it, or say
-  **Not true** and it is forgotten.
+- Something Mobius learned waits at the top, marked as Mobius's, until you **Keep** it, or say **Not true** and it is
+  forgotten. What it would like to remember waits there too.
 - Point at a line (or reach it with Tab) to **Edit**, **Forget** or **Share** it. On a line, Enter edits it and Delete
   forgets it (for what Mobius learned, Enter keeps it and Delete says Not true). Add a line, with its kind, in the row
-  at the foot of the page, or with the **+** beside a section's name.
-- **Settings › What Mobius remembers** lists the same facts with **Forget**.
+  at the foot of the list, or with the **+** beside a section's name.
 
-## Shared knowledge
+## Knowledge pages
 
-Knowledge also keeps pages that are shared, such as a project's memory page. Changes to them are offered rather than
-written straight in: a line from How I work you chose to share, a line Mobius proposes, or one from someone else. Each
+Knowledge is the pages you, Mobius and the people you share with write together, such as a project's memory page. They
+stand in [Notes](../apps/write-and-plan.md#knowledge)' list, among your notebooks. Changes to them are offered rather than
+written straight in: a remembered line you chose to share, a line Mobius proposes, or one from someone else. Each
 waits under **Suggested changes** with **Decline**, **Edit first** and **Keep**, and either answer can be undone.
 
-Pages are Markdown files in `workspace/wiki/`, listed in the Knowledge panel under their folder: **Pages**, **Projects** and
+Pages are Markdown files in `workspace/wiki/`, listed in Notes under their folder: **Pages**, **Projects** and
 **Shared**. Their earlier versions come from the workspace checkpoints. The **Versions** button (the clock at the end
 of the page's toolbar) lists them by day and shows what putting one back would change, line by line: what comes back
 in green, what goes in red. **Put this version back** restores it, and **Undo** in the line that appears brings the
@@ -37,7 +38,8 @@ page back as it was.
 
 ## Project memory
 
-Each [space](../apps/write-and-plan.md#spaces-was-projects) has its own memory page in Knowledge. What Mobius proposes in a
+Each [space](../apps/write-and-plan.md#spaces-was-projects) has its own memory page. It stands as **Memory** in the notebook with the space's name, or
+under Projects in Notes' list when there is no such notebook. What Mobius proposes in a
 project's threads waits dashed in the project until you keep it.
 
 ## Searching past conversations

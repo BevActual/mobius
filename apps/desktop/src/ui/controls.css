@@ -139,7 +139,7 @@
 .ui-segment svg { width: var(--sp-4); height: var(--sp-4); }
 .ui-segment:has(.ui-segment-icon):not(:has(.ui-segment-icon + *)) { padding: 0 var(--sp-2); }
 
-/* Slider: the name, a grey track with an ink fill from the origin, a slim ink tick, and the value. */
+/* Slider: the name, a grey track with an ink fill from the origin, a round knob, and the value. */
 .ui-slider {
   display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 10fr) minmax(min-content, 3fr); align-items: center;
   gap: 0 var(--sp-2); min-height: var(--row-h); font-size: var(--fs-md); color: var(--ink);
@@ -159,8 +159,8 @@
 .ui-track {
   -webkit-appearance: none; appearance: none; width: 100%; height: var(--hit-min); margin: 0;
   background: transparent; cursor: default;
-  /* The tick's centre travels from half a hit square in to half a hit square from the end; the grey track spans just
-     that travel, so its ends, the zero point and the tick's extremes are the same places, and the fill follows. */
+  /* The knob's centre travels from half a hit square in to half a hit square from the end; the grey track spans just
+     that travel, so its ends, the zero point and the knob's extremes are the same places, and the fill follows. */
   --track-start: calc(var(--hit-min) / 2);
   --track-end: calc(100% - var(--hit-min) / 2);
   --fill-from: calc(var(--hit-min) / 2 + (100% - var(--hit-min)) * var(--from, 0));
@@ -175,28 +175,28 @@
   height: var(--track-h); border-radius: var(--radius-pill);
   background: linear-gradient(to right, transparent var(--track-start), var(--line) var(--track-start), var(--line) var(--fill-from), var(--ink) var(--fill-from), var(--ink) var(--fill-to), var(--line) var(--fill-to), var(--line) var(--track-end), transparent var(--track-end));
 }
-/* The thumb is a slim ink tick inside a hit square (a transparent border takes the pointer); keyboard focus rings it. */
+/* A track that says what its ends do (Warmth from blue to amber): its colors in place of the fill. */
+.ui-track[data-tinted]::-webkit-slider-runnable-track { background: var(--tinted) var(--track-start) 0 / calc(100% - var(--hit-min)) 100% no-repeat; }
+.ui-track[data-tinted]::-moz-range-track { background: var(--tinted) var(--track-start) 0 / calc(100% - var(--hit-min)) 100% no-repeat; }
+/* The thumb is a round knob drawn in the middle of its hit square; keyboard focus rings it. */
 .ui-track::-webkit-slider-thumb {
   -webkit-appearance: none; box-sizing: border-box; width: var(--hit-min); height: var(--hit-min);
   margin-top: calc((var(--track-h) - var(--hit-min)) / 2);
-  border: solid transparent; border-width: calc((var(--hit-min) - var(--tick-h)) / 2) calc((var(--hit-min) - var(--tick-w)) / 2);
-  border-radius: var(--radius-control); background: var(--ink); background-clip: content-box;
+  border: 0; border-radius: 50%; background: radial-gradient(circle, var(--knob) calc(var(--knob-r) * 0.94), var(--knob-edge) var(--knob-r), var(--knob-shade) calc(var(--knob-r) * 1.12), transparent calc(var(--knob-r) * 1.4));
 }
 .ui-track::-moz-range-thumb {
   box-sizing: border-box; width: var(--hit-min); height: var(--hit-min);
-  border: solid transparent; border-width: calc((var(--hit-min) - var(--tick-h)) / 2) calc((var(--hit-min) - var(--tick-w)) / 2);
-  border-radius: var(--radius-control); background: var(--ink); background-clip: content-box;
+  border: 0; border-radius: 50%; background: radial-gradient(circle, var(--knob) calc(var(--knob-r) * 0.94), var(--knob-edge) var(--knob-r), var(--knob-shade) calc(var(--knob-r) * 1.12), transparent calc(var(--knob-r) * 1.4));
 }
 .ui-track:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 var(--focus-w) var(--ink); }
 .ui-track:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 var(--focus-w) var(--ink); }
-/* In a parameter cell the track is a hairline pair and the tick shorter, under the large value. */
+/* In a parameter cell the track is a hairline pair and the knob smaller, under the large value. */
+.ui-track[data-thin] { --knob-r: var(--knob-r-thin); }
 .ui-track[data-thin]::-webkit-slider-runnable-track { height: var(--progress-h); }
 .ui-track[data-thin]::-moz-range-track { height: var(--progress-h); }
 .ui-track[data-thin]::-webkit-slider-thumb {
   margin-top: calc((var(--progress-h) - var(--hit-min)) / 2);
-  border-width: calc((var(--hit-min) - var(--sp-3)) / 2) calc((var(--hit-min) - var(--progress-h)) / 2);
 }
-.ui-track[data-thin]::-moz-range-thumb { border-width: calc((var(--hit-min) - var(--sp-3)) / 2) calc((var(--hit-min) - var(--progress-h)) / 2); }
 
 /* Parameter cell: a small all-caps label, the value large in mono with its unit, and a thin slider under it. */
 .ui-param-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); }
