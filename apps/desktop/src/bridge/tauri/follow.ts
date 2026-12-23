@@ -1,0 +1,15 @@
+import { call } from './calls';
+import type { FollowBridge } from '@mobius/shared';
+
+const refused = () => ({ ok: false as const, message: 'That is not available here.' });
+
+export function followCalls(): FollowBridge {
+  return {
+    follow: {
+      find: (path, before, after) => call('follow', 'find', [path, before, after], refused),
+      keep: (target, edited) => call('follow', 'keep', edited ? [target, edited.old, edited.words] : [target], refused),
+      undo: (target) => call('follow', 'undo', [target], refused),
+      note: (draft) => call('follow', 'note', [draft], refused),
+    },
+  };
+}

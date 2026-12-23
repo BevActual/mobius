@@ -1,3 +1,4 @@
+import { changeOnce } from './change-once';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DeletedNote, type NoteHit, type Notebook } from '@mobius/shared';
 import { copyTitle, liveTitle, nearestPage, onPageChanged, retitled, type SaveStatus } from './notes-state';
@@ -124,13 +125,14 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       setMessage(result.conflict ? '' : result.message);
       return false;
     }
+    if (lockNow.current?.path !== p.path) changeOnce.saved(`${kind}/${p.path}`, sent);
     setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: result.modified } : cur));
     // Typing went on while saving: keep it marked as edited, the next timer saves it.
     setStatus(live.current.text === sent ? 'saved' : 'unsaved');
     // A save that failed before said why in the status line; now that one went through, that is no longer true.
     setMessage('');
     return true;
-  }, [api]);
+  }, [api, kind]);
   const save = useCallback((force = false): Promise<boolean> => {
     const next = saving.current.then(() => saveNow(force), () => saveNow(force));
     saving.current = next.catch(() => false);
@@ -197,6 +199,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     }
     setPage({ path, title, base: got.modified });
     setText(words);
+    // Read from the file, whoever wrote it: what the person changes is counted from here (Change it once).
+    changeOnce.read(`${kind}/${path}`, words);
     setAsRead(words);
     setStatus('saved');
     setMessage('');

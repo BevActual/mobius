@@ -17,6 +17,7 @@ import { mediaCalls } from './tauri/media';
 import { recorderCalls } from './tauri/recorder';
 import { codeCalls } from './tauri/code';
 import { projectsCalls } from './tauri/projects';
+import { followCalls } from './tauri/follow';
 import { foresightCalls } from './tauri/foresight';
 
 /**
@@ -44,6 +45,7 @@ export function createTauriBridge(): MobiusBridge {
     ...recorderCalls(),
     ...codeCalls(),
     ...projectsCalls(),
+    ...followCalls(),
     ...foresightCalls(),
   };
 }

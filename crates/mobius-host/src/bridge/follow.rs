@@ -1,0 +1,84 @@
+//! Change it once: where the old date, price or name still is after the person changed it on a page, and each of those
+//! places written when they keep it (crates/mobius-workspace/src/follow.rs does the finding). Only the window asks:
+//! Mobius has no tool for it, and a note to someone is left as a draft.
+use super::*;
+use mobius_workspace::follow::{self, Everything, Letter, Writers};
+
+/// How many sent messages are read for who was told the old one, and how far back.
+const SENT_READ: usize = 80;
+const SENT_DAYS: i64 = 60;
+
+impl Bridge {
+    pub(super) fn follow_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let result = match method {
+            "find" => match (text(0), text(1), text(2)) {
+                (Some(path), Some(before), Some(after)) => Ok(json!({ "ok": true, "changes": self.follow_find(path, before, after) })),
+                _ => Err("a page, and what it said before and after, are needed".to_owned()),
+            },
+            // One place written. With the person's own words (Edit), those go in place of the ones offered. The answer
+            // has what puts it back.
+            "keep" => args.first().ok_or_else(|| "a place is needed".to_owned()).and_then(|target| {
+                let target = match (text(1), text(2)) { (Some(old), Some(words)) => follow::with_words(target, old, words)?, _ => target.clone() };
+                self.follow_write(&target)?;
+                Ok(json!({ "ok": true, "undo": follow::reversed(&target) }))
+            }),
+            "undo" => args.first().ok_or_else(|| "a place is needed".to_owned()).and_then(|target| self.follow_write(target)).map(|()| json!({ "ok": true })),
+            // The note to the people who still have the old one: a draft, never sent from here.
+            "note" => args.first().ok_or_else(|| "a message is needed".to_owned()).and_then(|draft| self.mail.save_draft(draft, "you")).inspect(|_| (self.emit)("mobius:mail-changed", json!({ "by": "person" }))),
+            _ => Err("unknown".to_owned()),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    fn follow_find(&self, path: &str, before: &str, after: &str) -> Value {
+        let today = chrono::Local::now().date_naive();
+        // Nothing changed that can be followed: the mail and the files are not read at all.
+        if follow::changes(path, before, after, today).is_empty() {
+            return json!([]);
+        }
+        let letter = |v: &Value, to: Vec<String>, body: &str, day| Letter { id: v["id"].as_str().unwrap_or("").to_owned(), subject: v["subject"].as_str().unwrap_or("").to_owned(), to, body: body.to_owned(), day };
+        let drafts: Vec<Letter> = self.mail.drafts().as_array().into_iter().flatten().map(|d| letter(d, Vec::new(), d["body"].as_str().unwrap_or(""), None)).collect();
+        let oldest = chrono::Utc::now().timestamp_millis() - SENT_DAYS * 86_400_000;
+        let sent: Vec<Letter> = self
+            .mail
+            .list("sent", "all", "", SENT_READ)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|m| m["dateMs"].as_i64().is_some_and(|d| d >= oldest))
+            .filter_map(|m| {
+                let read = self.mail.read(m["id"].as_str()?, false).ok()?;
+                let to = m["to"].as_array()?.iter().filter_map(|p| p["email"].as_str().map(str::to_owned)).collect();
+                Some(letter(m, to, read["text"].as_str()?, m["dateMs"].as_i64().and_then(follow::day_of)))
+            })
+            .collect();
+        let workspace = self.data_dir.join("workspace");
+        follow::find(&Everything { workspace: &workspace, calendar: &self.calendar, tasks: &self.tasks, sheets: &self.sheets, drafts: &drafts, sent: &sent, today }, path, before, after)
+    }
+
+    fn follow_write(&self, target: &Value) -> Result<(), String> {
+        // The app the place is in reads it again as it does for a change made in another program, so a page that is
+        // open shows it.
+        let by = "another app";
+        if target["in"] == "draft" {
+            let id = target["id"].as_str().ok_or("That draft is gone.")?;
+            let drafts = self.mail.drafts();
+            let mut draft = drafts.as_array().into_iter().flatten().find(|d| d["id"] == id).cloned().ok_or("That draft is gone.")?;
+            let line = target["line"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+            draft["body"] = json!(follow::swap_line(draft["body"].as_str().unwrap_or(""), line, target["expect"].as_str().unwrap_or(""), target["changed"].as_str().unwrap_or(""))?);
+            let whose = draft["by"].as_str().unwrap_or("you").to_owned();
+            self.mail.save_draft(&draft, &whose)?;
+            (self.emit)("mobius:mail-changed", json!({ "by": by }));
+            return Ok(());
+        }
+        follow::apply(&Writers { docs: &self.docs, notes: &self.notes, slides: &self.slides, calendar: &self.calendar, tasks: &self.tasks, sheets: &self.sheets }, target)?;
+        match target["in"].as_str() {
+            Some("page") => (self.emit)(&format!("mobius:{}-changed", target["folder"].as_str().unwrap_or("docs")), json!({ "path": target["path"], "by": by })),
+            Some("cell") => (self.emit)("mobius:sheets-changed", json!({ "workbook": target["workbook"], "by": by })),
+            Some("task") => (self.emit)("mobius:tasks-changed", json!({ "list": target["list"], "by": by })),
+            _ => (self.emit)("mobius:calendar-changed", json!({ "calendar": target["calendar"], "by": by })),
+        }
+        Ok(())
+    }
+}
