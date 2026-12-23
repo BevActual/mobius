@@ -823,6 +823,37 @@ test("words take a font, a size and a color from the toolbar, kept in the file a
   await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
 });
 
+for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as const) { // Docs counts the title's word too
+  test(`choosing words in ${app} keeps every step when the page is drawn again in between`, async () => {
+    fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
+    model = await startModel([]);
+    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+    await shell().getByRole('button', { name: 'Steps', exact: true }).first().click();
+    const text = shell().locator('.ProseMirror[contenteditable="true"]').first();
+    await text.getByText('We go.').click();
+    await shell().keyboard.press('End');
+    await expect(text).toContainText(`${words - 1} words`);
+    // The browser tells of a new selection a moment after making it, on a busy computer a long moment: held back here
+    // until the count of what was typed has come in and the page was drawn again.
+    await shell().evaluate(() => {
+      const hold = (e: Event) => e.stopImmediatePropagation();
+      window.addEventListener('selectionchange', hold, true);
+      (window as unknown as { letGo: () => void }).letGo = () => window.removeEventListener('selectionchange', hold, true);
+    });
+    await shell().keyboard.type(' arrive');
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect(text).toContainText(`${words} words`);
+    await shell().evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect.poll(() => shell().evaluate(() => window.getSelection()?.toString())).toBe('ve');
+  });
+}
+
 test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
   for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
@@ -1191,4 +1222,19 @@ test('a document slides back through time in its own page: what changed is marke
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+
+  // Ctrl+Z does the same, exactly, straight after going back; Ctrl+Y goes back again.
+  await expect(slider).toHaveCount(0);
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(page()).toBeFocused();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+  await shell().keyboard.press('Control+z');
+  await expect(page()).toContainText('Lunch is paid for.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+  await expect(shell().getByRole('status').filter({ hasText: 'Restored the version from' })).toHaveCount(0);
+  await shell().keyboard.press('Control+y');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
 });

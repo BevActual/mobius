@@ -61,10 +61,10 @@ pub fn fill(window: Window, script: &str) -> tauri::Result<Window> {
             page.window_in_front(&shown);
         }
     });
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::Resized(size) = event {
-            surface.fit(size.to_logical(1.0));
-        }
+    window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Resized(size) => surface.fit(size.to_logical(1.0)),
+        tauri::WindowEvent::Moved(_) => surface.moved(),
+        _ => {}
     });
     Ok(window)
 }
@@ -114,6 +114,15 @@ impl Surface {
             }
             #[cfg(windows)]
             Surface::Chromium(engine, label) => engine.fit_window(label),
+        }
+    }
+
+    /// The window moved: its pages are told, on Windows. A system web view follows its window.
+    pub fn moved(&self) {
+        #[cfg(windows)]
+        {
+            let Surface::Chromium(engine, label) = self;
+            engine.window_moved(label);
         }
     }
 

@@ -9,6 +9,7 @@ import { placeChanges, tableCells } from './docs-view';
 import './change-blocks.css';
 import { afterPaint } from './ui/frame';
 import { collapseSlot, settleEdge, settleGone } from './settle';
+import { redrawMarks } from './editor-steady';
 import { noteDiscard } from './review-learn';
 import { MARK_PATHS } from './MobiusMark';
 
@@ -205,7 +206,7 @@ export const changeBlocks = (look: () => ChangeView | null) => Extension.create(
  */
 export function useTallChanges(editor: Editor | null, scroller: HTMLElement | null, key: string, changesNow: MutableRefObject<ChangeView | null>, lines: readonly DiffLine[] | null): MutableRefObject<ReadonlySet<number>> {
   const tallGroups = useRef<ReadonlySet<number>>(new Set());
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(changeKey, true)); }, [editor, key, lines]);
+  useEffect(() => { redrawMarks(editor, changeKey); }, [editor, key, lines]);
   useEffect(() => {
     if (!key || !editor || !scroller) { tallGroups.current = new Set(); return undefined; }
     const measure = () => {
@@ -223,7 +224,7 @@ export function useTallChanges(editor: Editor | null, scroller: HTMLElement | nu
       if (tall.size === was.size && [...tall].every((g) => was.has(g))) return;
       tallGroups.current = tall;
       if (changesNow.current) changesNow.current = { ...changesNow.current, tall };
-      editor.view.dispatch(editor.state.tr.setMeta(changeKey, true));
+      redrawMarks(editor, changeKey);
     };
     // A pinned bar waits at its change's end until the top of the change has come up into the view.
     const unpin = () => {
