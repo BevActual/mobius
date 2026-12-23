@@ -891,3 +891,11 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-swatch { position: absolute; z-index: 2; height: 3px; padding: 0; border: 0; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); cursor: pointer; }
 .code-page .ed-swatch:hover { height: 5px; }
 .code-page .ed-colour-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ---- On the one-row bar: the debugger's buttons over the editor, Save at the bar's end while there is something to save. */
+.code-debug-over { flex: none; display: flex; justify-content: center; min-height: 44px; align-items: center; background: var(--page); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.btn.code-save { height: 30px; padding: 0 var(--sp-3); margin-right: var(--sp-1); border-radius: 9px; }
+.app[data-one] .code-page .code-tabs { background: var(--page); border-bottom-color: color-mix(in srgb, var(--ink) 8%, transparent); }
+.code-row-hint { flex: none; padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.app[data-one] .stage .code-page { padding-top: var(--bar-h); }
+.app[data-one] .code-side :is(.code-file[aria-current="page"], .code-git-changes .code-git-change[aria-current]) { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }

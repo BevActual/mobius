@@ -576,7 +576,12 @@ A code editor for projects in your workspace.
 
 ![The Code app in Mobius](../readme/apps/code.png)
 
-- **The Explorer panel** lists your **Projects** as rows, then **Changes** (the branch, each changed file, and quiet **Commit…** and **Push**), then the open project's **Files** as a tree.
+- The top bar has **Write**, **Changes** and **Run**, each with its own tools and its own list at the left. **Write** has the
+  project's files as a tree, with the changed ones above it, and Search and Problems. **Changes** has the branch, each changed file,
+  **Commit…** and **Push**, and Compare, History, Pull requests and Local history. **Run** has the project's tasks, and Tests,
+  Debug, Console and Preview. **Run…**, **Split** and **Terminal** are there in all three.
+- **The open file's name** in the bar opens its menu: your other projects, **Revert** and **Close file**, and the panels. A row of
+  tabs shows once a second file is open, and **Save** at the right while something is not saved.
 - **Projects** keep their files as a tree. Files Mobius changed in its last turn have the same dot as in every app.
 - **The editor** types like a text field and reads like code, as in Xcode: the current line is lit, brackets and quotes
   close themselves, Tab and Shift+Tab indent, Ctrl+/ comments lines (in a block comment for CSS, HTML and Markdown), Ctrl+F finds and Ctrl+G goes to a line. Every
@@ -624,15 +629,15 @@ A code editor for projects in your workspace.
 - **Vim**: **Vim keys**, under **Options** in the status line, turns on Vim's keys: Normal, Insert, Visual and Visual line modes; counts; h j k l,
   w b e, 0 ^ $, gg G, f t %, { }; the d c y > < operators and dd cc yy; x p P r J ~ o O; u and Ctrl+R; `.` for the last
   change; / ? n N * #; and :w and :<line>. The mode shows in the status line, and Ctrl shortcuts still work.
-- **Several folders open together**: the folder button beside **Files** (or **Add folder to this project…** in the Code
-  menu) opens another project or folder with this one, such as a website and its API. The file list, tabs, Open a file
+- **Several folders open together**: the folder button beside **Files** (or **Add folder to this project…** under
+  the file's name) opens another project or folder with this one, such as a website and its API. The file list, tabs, Open a file
   (Ctrl+P) and Search cover them all, the split can hold a file of each, and Go to definition opens a file in another
   folder. Git, tests and the console are those of the folder whose file is showing. Mobius is told which folders are open
   together, with each one's own rules. **×** beside a folder's name takes it out; nothing on disk changes.
 - **Options**, at the end of the status line, holds the editor's switches in one list, in the words Settings uses:
   Vim keys, suggestions, word wrap, the minimap, line blame, formatting on save and the rest.
-- **The + beside Projects** opens a folder, clones a repository, opens a folder on another computer or starts a new
-  project. The **Tests** panel comes up when a run starts, or from the Run tab.
+- **Add** (the +) in the bar makes a file, opens a folder, clones a repository, opens a folder on another computer or starts a
+  new project. The **Tests** panel comes up when a run starts, or from **Run**.
 - **Minimap**: a file longer than its view is drawn small beside the editor. Click to go there, or drag the shaded part to
   scroll. Turn it off under **Options** in the status line or in Settings, Code.
 - **Notebooks**: a `.ipynb` file opens as cells. Code cells run in the notebook's own Python (the project's `.venv`, or
@@ -673,7 +678,7 @@ A code editor for projects in your workspace.
   why (the commit's subject), or that it is not committed yet; **Line blame** under **Options** turns it off. A click on it,
   or **File history** in the editor's menu, opens History on the open file (its commits, followed across renames) with
   that commit open; **Branch** shows every commit again.
-- **Run a task** (Ctrl+Shift+B, the Code menu, or **Tasks…** in the Console) lists what the project names: its
+- **Run a task** (Ctrl+Shift+B, **Run…** in the bar, the list at the left in **Run**, or **Tasks…** in the Console) lists what the project names: its
   package.json scripts (with npm, pnpm, yarn or bun, from its lock file), Cargo's build, run, test, check and clippy,
   and its Makefile's targets, the one run last first; anything else typed runs as typed. A script that keeps running
   (dev, start, serve, watch) starts beside the Console with Stop. Places a tool prints in the Console or Tests output
@@ -706,13 +711,13 @@ A code editor for projects in your workspace.
   last commit has it. **+** stages a file for the next commit and **−** takes it out again (**Stage all**, **Unstage
   all**); with anything staged, Commit takes only that. Clicking a changed file opens it in **Compare**: the last
   commit on the left and now on the right, each change with **Put back**, and **Stage** to put only that change in the
-  next commit (**Unstage** takes it out; a new file is staged whole). **Compare** on the file's bar turns it on
+  next commit (**Unstage** takes it out; a new file is staged whole). **Compare** in the bar turns it on
   and off (Esc goes back to editing). **Amend last commit…** (in the ⋯ menu) adds what is staged to the last commit;
   leave the message empty to keep its own, or stage nothing to change only the message. **Merge** on a branch in the branch list merges it into the current one; when
   files conflict, a banner says so with **Finish merge** and **Abort**, and a file in conflict opens to each conflict
   with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. **Rebase** on a branch (it asks
   once) makes the current branch's commits again after that branch's; its conflicts are settled the same way, one commit
-  at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in View) lists
+  at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in **Changes**) lists
   the branch's latest 300 commits, with lines beside them that show where branches left and came back, and the branches
   and tags on each. One opens to its message and files, with **Revert** to undo it in a new commit, **Switch to** a branch
   on it, and **New branch here…** to start one from it. **Commits on** has **All branches** (the remotes' too, as last
@@ -725,8 +730,8 @@ A code editor for projects in your workspace.
   Results are grouped by file; a click goes to the place. **Replace all** (it asks once) changes every match. Mobius
   searches the same way with `code.search` before it reads or changes code.
 - **Debug** runs the open file's program and stops at its breakpoints: click a line number (or F9) to set one, then
-  **Debug** on the file's bar (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
-  into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit on the bar. The **Debug** panel shows Variables (open one to
+  **Debug** in **Run** (F5). The program's line is tinted where it stopped; Continue (F5), Step over (F10), Step
+  into (F11), Step out (Shift+F11) and Stop (Shift+F5) sit over the file. The **Debug** panel shows Variables (open one to
   see inside), the Call stack (a frame goes to its line) and every breakpoint; the **Debug console** shows what the
   program prints and evaluates an expression where it stopped. JavaScript and TypeScript run in this computer's Node
   with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust

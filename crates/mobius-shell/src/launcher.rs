@@ -44,8 +44,8 @@ fn build(app: &AppHandle) -> tauri::Result<Window> {
         .visible(false))?;
     // Clicking anywhere else puts it away, as a menu does.
     let hidden = window.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::Focused(false) = event {
+    crate::front::watch(&window, move |front| {
+        if !front {
             let _ = hidden.hide();
         }
     });
