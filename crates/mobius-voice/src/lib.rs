@@ -239,6 +239,12 @@ pub fn speaking_threads(cores: usize) -> i32 {
     i32::try_from((cores / 2).clamp(1, 8)).unwrap_or(1)
 }
 
+/// Threads for Mobius's own voice: as for speaking, or as many as `asked` (MOBIUS_VOICE_THREADS), which
+/// scripts/voice-pace.mjs sets to compare them on one computer.
+fn nano_threads(cores: usize, asked: Option<&str>) -> usize {
+    asked.and_then(|n| n.parse().ok()).filter(|n| (1..=64).contains(n)).unwrap_or_else(|| usize::try_from(speaking_threads(cores)).unwrap_or(1))
+}
+
 /// Whisper's language: a two-letter code, or English when none is given. Anything else is refused rather than passed
 /// to the model.
 pub fn language(asked: Option<&str>) -> Result<String, String> {
@@ -625,7 +631,7 @@ impl Listener {
                     };
                     Mouth::Supertonic(files.clone(), OfflineTts::create(&config).ok_or(failed)?)
                 }
-                Voice::Nano(files, _) => Mouth::Nano(Box::new(nano::Nano::load(files, usize::try_from(speaking_threads(self.cores)).unwrap_or(1)).map_err(|_| failed.to_owned())?)),
+                Voice::Nano(files, _) => Mouth::Nano(Box::new(nano::Nano::load(files, nano_threads(self.cores, std::env::var("MOBIUS_VOICE_THREADS").ok().as_deref())).map_err(|_| failed.to_owned())?)),
             });
         }
         self.mouth.as_ref().ok_or_else(|| "The voice could not be loaded.".to_owned())
@@ -824,6 +830,11 @@ mod tests {
     #[test]
     fn speaking_uses_half_the_cores_up_to_eight() {
         assert_eq!([1, 2, 8, 16, 24, 32].map(speaking_threads), [1, 1, 4, 8, 8, 8]);
+    }
+
+    #[test]
+    fn a_threads_test_can_ask_for_its_own_number() {
+        assert_eq!([None, Some("4"), Some("0"), Some("many")].map(|asked| nano_threads(24, asked)), [8, 4, 8, 8]);
     }
 
     #[test]
