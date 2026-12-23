@@ -76,12 +76,20 @@ export function fluidDots(s: FluidState, count = 180): TrefoilDot[] {
   });
 }
 
-/** Mobius's colors round the band, as in the Live bar's light: blue, violet, pink, coral and back, with no seam. */
-const HUES = [258, 282, 312, 345, 382, 345, 312, 282];
-export function fluidHue(u: number): number {
-  const f = (((u % 1) + 1) % 1) * HUES.length;
+/**
+ * Mobius's colors, once round the loop with no seam, as in the app icon: blue, violet, pink, orange, gold, green, teal
+ * and back. Each is a hue (rising all the way round), a lightness and a chroma, evenly spaced. The Live bar's light has
+ * the same run (--live-colors in live.css).
+ */
+const SPECTRUM = [[258, 0.64, 0.24], [295, 0.62, 0.28], [330, 0.67, 0.28], [375, 0.68, 0.24], [410, 0.77, 0.18], [445, 0.86, 0.18], [505, 0.82, 0.2], [555, 0.8, 0.15], [590, 0.74, 0.16], [618, 0.64, 0.24]] as const;
+
+/** The color at `u` round the loop, as lit as `level` (0..1). On a light page the palest ones are deeper, to stay clear. */
+export function fluidColor(u: number, level: number, dark: boolean): string {
+  // A third of the way on, so each lobe has the color it has in the icon.
+  const f = ((((u + 1 / 3) % 1) + 1) % 1) * (SPECTRUM.length - 1);
   const i = Math.floor(f);
-  const e = f - i;
-  const [a, b] = [HUES[i % HUES.length]!, HUES[(i + 1) % HUES.length]!];
-  return (a + (b - a) * (e * e * (3 - 2 * e))) % 360;
+  const [a, b] = [SPECTRUM[i]!, SPECTRUM[i + 1]!];
+  const [hue, light, chroma] = [0, 1, 2].map((k) => a[k]! + (b[k]! - a[k]!) * (f - i)) as [number, number, number];
+  const full = dark ? light : 0.6 + (light - 0.6) * 0.8;
+  return `oklch(${(full - 0.11 * (1 - level)).toFixed(3)} ${(chroma * (0.72 + 0.28 * level)).toFixed(3)} ${(hue % 360).toFixed(1)})`;
 }

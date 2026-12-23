@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { BAND, type TrefoilDot, type TrefoilMode } from './trefoil';
-import { fluidDots, fluidHue, fluidStart, fluidStep, type FluidState } from './trefoilFluid';
+import { fluidColor, fluidDots, fluidStart, fluidStep, type FluidState } from './trefoilFluid';
 import { drawFluidBand, inkAt, lightnessOf, pageBehind, rgbOf } from './trefoilDraw';
 import { CHARACTER_SIZE, bodyOf, colourOf, dotLevel, faceDots, showsFace, type CharacterColour, type CharacterState, type MatrixMode } from './dotPatterns';
 
@@ -170,7 +170,7 @@ export function LivingTrefoil({ mode, voice, at, className }: LivingTrefoilProps
     const colorOf = (d: TrefoilDot) => {
       const flat = inkAt([ink[0], ink[1], ink[2]], page, d.level);
       if (s.color < 0.01) return flat;
-      const lit = `oklch(${((dark ? 0.55 : 0.5) + 0.25 * d.level).toFixed(3)} ${(0.11 + 0.065 * d.level).toFixed(3)} ${fluidHue(d.u).toFixed(1)})`;
+      const lit = fluidColor(d.u, d.level, dark);
       return s.color > 0.99 ? lit : `color-mix(in oklab, ${lit} ${(s.color * 100).toFixed(1)}%, ${flat})`;
     };
     drawFluidBand(ctx, fluidDots(s), { cx: w / 2, cy: h / 2, scale: half * 0.8, band: half * 0.8 * BAND }, colorOf, { gloss: s.color, glow: s.color * (dark ? 0.5 : 0.34) * (0.6 + 0.6 * s.voice) });

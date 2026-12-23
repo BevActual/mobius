@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { spring } from './live-flow';
-import { fluidDots, fluidHue, fluidLight, fluidStart, fluidStep, type FluidState } from './ui/trefoilFluid';
+import { fluidColor, fluidDots, fluidLight, fluidStart, fluidStep, type FluidState } from './ui/trefoilFluid';
 
 const run = (s: FluidState, mode: FluidState['mode'], seconds: number, voice = 0) => {
   let now = s;
@@ -53,6 +53,7 @@ describe('the living mark', () => {
   it('has one light and one seamless run of color', () => {
     expect(fluidLight(0.3, 0.3)).toBe(1);
     expect(fluidLight(0.8, 0.3)).toBeLessThan(0.01);
-    expect(Math.abs(fluidHue(0.9999) - fluidHue(0))).toBeLessThan(1);
+    const parts = (u: number) => fluidColor(u, 1, true).match(/[\d.]+/g)!.map(Number);
+    parts(0.9999).forEach((n, i) => expect(Math.abs(n - parts(0)[i]!)).toBeLessThan(0.5));
   });
 });
