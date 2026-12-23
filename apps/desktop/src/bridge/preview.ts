@@ -319,7 +319,7 @@ Object.assign(ANSWERS, {
 });
 
 /** The Browser's settings in the preview, with ads and trackers blocked so that the shield beside the address shows. */
-const BROWSER_SETTINGS: BrowserSettings = { blockThirdPartyCookies: false, blockAds: true, adsAllowedOn: [], httpsOnly: false, clearOnExit: false, downloadFolder: null, askWhereToSave: false, defaultZoom: 1, spellcheck: true, spellcheckLanguages: [] };
+const BROWSER_SETTINGS: BrowserSettings = { blockThirdPartyCookies: false, blockAds: true, adsAllowedOn: [], httpsOnly: false, clearOnExit: false, downloadFolder: null, askWhereToSave: false, defaultZoom: 1, spellcheck: true, spellcheckLanguages: [], restTabs: true };
 let adsHere = false;
 const adBlocking = (): AdBlocking => ({ on: BROWSER_SETTINGS.blockAds, site: 'wikipedia.org', offHere: adsHere, blocked: adsHere ? 0 : 14, ready: true, problem: null });
 Object.assign(ANSWERS, {
