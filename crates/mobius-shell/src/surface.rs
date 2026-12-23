@@ -55,10 +55,16 @@ pub fn fill(window: Window, script: &str) -> tauri::Result<Window> {
         let _ = window.close();
         return Err(tauri::Error::WindowNotFound);
     };
-    window.on_window_event(move |event| match event {
-        tauri::WindowEvent::Resized(size) => surface.fit(size.to_logical(1.0)),
-        tauri::WindowEvent::Focused(true) => surface.window_focused(),
-        _ => {}
+    let (page, shown) = (surface.clone(), window.clone());
+    crate::front::watch(&window, move |front| {
+        if front {
+            page.window_in_front(&shown);
+        }
+    });
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Resized(size) = event {
+            surface.fit(size.to_logical(1.0));
+        }
     });
     Ok(window)
 }
@@ -134,10 +140,14 @@ impl Surface {
         }
     }
 
-    /// The window itself took the keyboard: Chromium's page is told so. A system web view sees to this by itself.
-    pub fn window_focused(&self) {
+    /// The window came to the front: the page inside it that had the keyboard gets it back, or else the interface gets
+    /// it. A system web view sees to this by itself.
+    #[cfg_attr(not(windows), allow(unused_variables, clippy::unused_self))]
+    pub fn window_in_front(&self, window: &tauri::Window) {
         #[cfg(windows)]
-        self.focus();
+        if !crate::front::keyboard_back(window) {
+            self.focus();
+        }
     }
 
     /// Dark, light or (`None`) as the system is. A system web view follows its window.

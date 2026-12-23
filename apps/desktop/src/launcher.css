@@ -51,6 +51,8 @@
 /* The launcher keeps one height while it is open, so the field never moves as results come and go. */
 .launcher { height: min(calc(var(--sp-8) * 17.5), 76vh); }
 .launcher[data-inline] { height: calc(var(--sp-8) * 17.5); }
+/* The launcher's own window is all launcher: it fills it, and the window has the edge and the shadow. */
+.launcher-window .launcher[data-inline] { width: 100vw; height: 100vh; border: 0; border-radius: 0; box-shadow: none; }
 .launcher .launcher-list { flex: 1; min-height: 0; }
 /* Section labels in sentence case, as every other list. */
 .launcher .launcher-heading { text-transform: none; letter-spacing: 0; }
