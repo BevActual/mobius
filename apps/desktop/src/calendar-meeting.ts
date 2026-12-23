@@ -5,7 +5,7 @@ import { teamName } from './messages-team';
 
 /**
  * An event's team call (docs/design/calendar.md, "Team calls"): the team conversation it meets in, kept on the event
- * as `X-MOBIUS-MEETING`. Join Call opens Messages there and joins.
+ * as `X-MOBIUS-MEETING`. Join call opens Messages there and joins.
  */
 
 /** A team conversation an event's call can be in, as Messages lists it. */

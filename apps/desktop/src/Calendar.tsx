@@ -248,7 +248,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
         ...(menu.name === BIRTHDAYS ? DAY_ALERTS.map((a, i) => ({ label: a.value === null ? 'No reminder' : `Remind me ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}`, separated: i === 0, checked: calendar.birthdayAlert === a.value, run: () => { calendar.chooseBirthdayAlert(a.value); setMenu(null); } })) : []),
         ...(teamOf(menu.name) ? [
           ...sharing.entries(teamCalendarFolder(menu.name)),
-          ...(teamOf(menu.name)!.role !== 'owner' ? [{ label: 'Leave Calendar…', separated: true, run: () => { const t = teamOf(menu.name)!; setMenu(null); setLeaving({ id: t.id, name: t.name }); } }] : []),
+          ...(teamOf(menu.name)!.role !== 'owner' ? [{ label: 'Leave calendar…', separated: true, run: () => { const t = teamOf(menu.name)!; setMenu(null); setLeaving({ id: t.id, name: t.name }); } }] : []),
         ] : []),
         ...(calendar.ownCalendar(menu.name) && !teamOf(menu.name) ? [
           { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
@@ -262,7 +262,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
       {sharing.dialogs}
       {sharing.problem && <UndoToast text={sharing.problem} onDismiss={sharing.clearProblem} />}
       {makingTeam && <NewTeamCalendar taken={calendar.calendars} onClose={() => setMakingTeam(false)} onMade={(made) => { setMakingTeam(false); team.reload(); void sharing.reload(); void calendar.refresh(); setTold(`Made “${made.name}”`); }} />}
-      <Confirm open={!!leaving} title={`Leave “${leaving?.name ?? ''}”?`} description="It goes from this computer and your others. Someone in it can invite you again." action="Leave Calendar" onConfirm={() => void leave()} onCancel={() => setLeaving(null)} />
+      <Confirm open={!!leaving} title={`Leave “${leaving?.name ?? ''}”?`} description="It goes from this computer and your others. Someone in it can invite you again." action="Leave calendar" onConfirm={() => void leave()} onCancel={() => setLeaving(null)} />
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>
   );
@@ -986,7 +986,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(editing.invite ?? inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
-  // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a Time for all of them.
+  // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a time for all of them.
   const team = useTeamPeople();
   const invitedTeam = useMemo(() => (team ? teamInvited(team, parseInvitees(invite).map((p) => p.email)) : []), [team, invite]);
   const othersInvited = invitedTeam.filter((p) => p.id !== team?.me);
@@ -1172,7 +1172,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const joins = (joinAt || (original?.meeting && onJoinCall)) ? (
     <>
       {joinAt && <button type="button" className="btn primary cal-join" title={joinAt} onClick={() => void window.mobius.browser.open(joinAt)}>Join</button>}
-      {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join Call</button>}
+      {original?.meeting && onJoinCall && <button type="button" className="btn primary cal-join" title={`Join the team call in ${roomLabel(rooms, original.meeting)}`} onClick={() => { onClose(); onJoinCall(original.meeting!, roomName(rooms, original.meeting!)); }}>Join call</button>}
     </>
   ) : null;
   const goingAsk = you && (
@@ -1222,7 +1222,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
           return (
             <div className="cal-busy-line">
               {busyNow.length > 0 ? <span className="cal-busy-then" role="status">Busy then: {busyNow.join(', ')}</span> : othersInvited.length > 0 && othersBusy ? <span className="cal-busy-then" data-free role="status">Everyone invited is free then</span> : <span />}
-              <button type="button" className="cal-find-open" onClick={() => setFinding(true)}>Find a Time…</button>
+              <button type="button" className="cal-find-open" onClick={() => setFinding(true)}>Find a time…</button>
             </div>
           );
         })()}
@@ -1321,7 +1321,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         )}
       </form>
   );
-  // Find a Time sits outside the sheet's form, so its keys (Escape, Enter) stay its own.
+  // Find a time sits outside the sheet's form, so its keys (Escape, Enter) stay its own.
   const finder = finding && team ? (
     <FindTime people={invitedTeam} me={team.me} day={startDay} onClose={() => setFinding(false)}
       minutes={Math.max(15, Math.round((localDate(`${endDay}T${endTime}`).getTime() - localDate(`${startDay}T${startTime}`).getTime()) / 60_000) || 60)}
@@ -1580,7 +1580,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
       : [
         { action: 'open', label: movable(calendar, event) ? 'Open' : 'Show details', keys: 'Enter', run: () => open(event, rectOf(keyOf(event))) },
         { action: 'duplicate', keys: 'Ctrl+D', run: () => void duplicate(event) },
-        ...(event.meeting && onJoinCall ? [{ label: 'Join Call', run: () => onJoinCall(event.meeting!, roomName(rooms, event.meeting!)) }] : []),
+        ...(event.meeting && onJoinCall ? [{ label: 'Join call', run: () => onJoinCall(event.meeting!, roomName(rooms, event.meeting!)) }] : []),
         ...(onMeeting ? [{ label: 'Record meeting', run: () => onMeeting(event) }] : []),
         { label: 'Show day beside', run: () => showPiece('calendar.day', event.start.slice(0, 10) === isoDay(new Date()) ? 'today' : event.start.slice(0, 10)) },
         ...(movable(calendar, event) && !event.repeats
@@ -1718,7 +1718,7 @@ export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, 
         <ToolbarControls label="Event">
           {barText(movable(calendar, pickedEvent) ? 'Open' : 'Details', 'Open the event (Enter)', () => open(pickedEvent, rectOf(keyOf(pickedEvent))))}
           {barText('Duplicate', 'Duplicate the event (Ctrl+D)', () => void duplicate(pickedEvent))}
-          {pickedEvent.meeting && onJoinCall && barText('Join Call', `Join the team call in ${roomLabel(rooms, pickedEvent.meeting)}`, () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)))}
+          {pickedEvent.meeting && onJoinCall && barText('Join call', `Join the team call in ${roomLabel(rooms, pickedEvent.meeting)}`, () => onJoinCall(pickedEvent.meeting!, roomName(rooms, pickedEvent.meeting!)))}
           {onMeeting && barText('Record meeting', 'A note for this meeting, listening', () => onMeeting(pickedEvent))}
           {movable(calendar, pickedEvent) && barText('Delete', 'Delete the event (Delete)', () => void removeEvent(pickedEvent))}
         </ToolbarControls>

@@ -146,7 +146,7 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
             {editing ? (
               <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
             ) : (
-              <button type="button" className="btn" onClick={() => setEditing(steps)}>Edit Plan</button>
+              <button type="button" className="btn" onClick={() => setEditing(steps)}>Edit plan</button>
             )}
             {onDrive && <button type="button" className="btn" disabled={driving || kept.length === 0} title="Put the steps in Tasks, to do them yourself" onClick={() => void drive()}>I’ll Drive</button>}
             <button type="button" className="btn primary" disabled={kept.length === 0} onClick={() => onStart(startMessage(kept, edited))}>Start</button>
@@ -155,10 +155,10 @@ function PlanCard({ item, proposal, busy, onStart, onDrive, onStop }: {
       )}
       {working && (
         <footer className="plan-foot">
-          <p className="plan-note">Stop anytime: finished steps stay. Take Over stops Mobius and puts the steps left in Tasks for you.</p>
+          <p className="plan-note">Stop anytime: finished steps stay. Take over stops Mobius and puts the steps left in Tasks for you.</p>
           {problem && <p className="plan-note" role="alert">{problem}</p>}
           <div className="plan-actions">
-            {onDrive && <button type="button" className="btn" disabled={driving} onClick={() => void takeOver()}>Take Over</button>}
+            {onDrive && <button type="button" className="btn" disabled={driving} onClick={() => void takeOver()}>Take over</button>}
             <button type="button" className="btn primary" aria-label="Stop the plan" onClick={onStop}>Stop</button>
           </div>
         </footer>

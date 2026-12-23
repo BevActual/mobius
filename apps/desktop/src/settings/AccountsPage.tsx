@@ -140,7 +140,7 @@ function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; 
   return createPortal(
     <div className="cal-modal-layer">
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) cancel(); }}>
-        <div className="cal-editor acct-sheet" role="dialog" aria-modal="true" aria-label="Add Account" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (other) setOther(false); else cancel(); } }}>
+        <div className="cal-editor acct-sheet" role="dialog" aria-modal="true" aria-label="Add account" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (other) setOther(false); else cancel(); } }}>
           <h2 className="cal-editor-heading">{other ? 'Other account' : 'Add account'}</h2>
           {waiting ? (
             <p className="cal-editor-note">Finish signing in on {waiting}’s page. Mobius turns the account on for Calendar and Files when you’re done.</p>

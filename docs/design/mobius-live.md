@@ -21,6 +21,11 @@ replaces the small working pill in the title row.
 
 - **The mark** shows what is happening: it listens (and follows your voice), works, waits for you, or stops. Pressing
   it opens the conversation.
+- **Glass, with one light** (live.css). The bar is glass over the work, its buttons plain icons. Mobius's colors run along
+  its edge from the mark, never behind the words, and says one thing: how loud you are while you talk, how far the work is
+  while Mobius works, all the way as it answers. There is none while it only listens or waits on you. Over other programs
+  the bar is solid, because its window can't show what lies behind it; that window is cut to the bar's round ends.
+- **Where it works.** The step has its app's icon beside it when it is in one of Mobius's apps.
 - **One thing at a time.** The bar is as wide as what it says, and says one thing. In order: Mobius asking for your mouse
   or keyboard, or using it; your control; Auto's countdown; what you just said, for three and a half seconds, so you
   see it was heard right; what Mobius is saying; the step it is on ("Adding the event", 2 of 4); Listening. With the
@@ -41,6 +46,19 @@ replaces the small working pill in the title row.
 Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
 speaks.
 
+## How it moves
+
+The bar is one body that changes shape, never one bar replaced by another (`live-flow.ts`).
+
+- The glass stretches or closes to its new size on a soft spring, in half a second. The logo and the buttons that stay
+  glide to their new places.
+- The old words blur away and the new ones come into focus once there is glass under them. The question before sending
+  grows out of the bar and closes back into it.
+- The logo keeps its shape: only light moves in it, in the app icon's colors. It brightens with your voice, one light
+  travels it while Mobius works, and it is the plain logo again when the work is done or Mobius waits for you
+  (`ui/trefoilFluid.ts`).
+- In a window of its own the bar keeps its size and only the words change. With Reduce Motion there is one short fade.
+
 ## Built and next
 
 1. Built: the Live bar, the shared Live state (live-state.ts), and the panel staying while Live is on.
@@ -50,8 +68,8 @@ speaks.
    window never takes the keyboard (Mobius may be typing in the program in front), and moving the pointer onto it
    does not count as taking over.
 3. Built: the bar over other programs rests. After 8 seconds in which Mobius only listens (it isn't working,
-   speaking, hearing you or waiting on you), it shrinks to the mark alone, a small tab at the right edge of the screen
-   a third of the way down. It comes back as the bar as soon as something happens, or when the mark is pressed. While
+   speaking, hearing you or waiting on you), it shrinks to the mark alone, a round button near the right edge of the
+   screen, a third of the way down. It comes back as the bar as soon as something happens, or when the mark is pressed. While
    a program is full screen (a film, a game, a slideshow, as Windows tells apps that would show a notification), the
    bar or mark is put out of the way. It still shows when something waits on you: an OK, Auto's countdown, or your
    mouse or keyboard.

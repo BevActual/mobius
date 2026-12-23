@@ -3,7 +3,7 @@ import { CLIP_BARS, MAX_SCENES, barBeats, type Clip, type Song, type SongNote } 
 /**
  * Recording into Session slots, as Live does (Live 12 manual, 19.3.2 "Recording Into Session Slots" and 19.3.3
  * "Overdub Recording MIDI Patterns"): an armed track's empty slot gets a Clip Record button; recording runs until the
- * clip's Launch button is pressed, when it goes straight into loop playback. Session Record records into a slot of the
+ * clip's Launch button is pressed, when it goes straight into loop playback. Session record records into a slot of the
  * armed track, or, on a clip it is playing, overdubs: what is played is added into the looping clip, and pressing it
  * again goes back to playback. An armed audio track records its input into a slot the same way (19.3.2): the take
  * becomes an audio clip there, warped at the song's tempo, and loops from when its slot was launched.
@@ -70,7 +70,7 @@ export function finishSessionTake(song: Song, take: SessionTake, played: number)
 }
 
 /**
- * Where Session Record records (19.3.2, 19.3.3) on the armed track: overdubbing the clip it is playing, else into the
+ * Where Session record records (19.3.2, 19.3.3) on the armed track: overdubbing the clip it is playing, else into the
  * chosen slot when empty, else its first empty slot (a new scene's when every scene has a clip). Null when the track
  * can't record notes, or every scene there can be is full.
  */

@@ -84,7 +84,7 @@ test('at a 1317 px window the View tab keeps Tabs Top, Left and Off clear of the
   await open('Rooms', 'Flat', 'tabs');
   await resizeWindow(mobius!.app, 1317, 777);
   await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
-  const off = shell().getByRole('button', { name: 'No Tabs' });
+  const off = shell().getByRole('button', { name: 'No tabs' });
   await expect(off).toBeVisible();
   // Nothing at the row's end sits over Off: the end of the row starts after it.
   const end = (await shell().locator('.context-strip .strip-right').boundingBox())!;

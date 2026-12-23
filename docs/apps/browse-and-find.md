@@ -231,11 +231,11 @@ Your whole workspace as a drive.
   "Plan - Copy (2).md"). Undo takes the copies away.
 - **Type a name** to go to it: the first letters typed within a second; the same letter again goes on to the next
   name that starts with it.
-- **Trash**, under Places, lists what you moved there, when, and where it was. **Put Back** (Ctrl+Backspace, or a
-  double-click) returns it to that folder; **Empty Trash** (Ctrl+Shift+Backspace) and **Delete Immediately** (right-click, or Delete) delete for good, and
+- **Trash**, under Places, lists what you moved there, when, and where it was. **Put back** (Ctrl+Backspace, or a
+  double-click) returns it to that folder; **Empty Trash** (Ctrl+Shift+Backspace) and **Delete immediately** (right-click, or Delete) delete for good, and
   always ask first. Mobius cannot empty the Trash. An app's own folder (notes/, docs/...) is never renamed or
   trashed from here.
-- **Date Modified** shows when each file and folder last changed. The agent's own `files.list` leaves dates out.
+- **Date modified** shows when each file and folder last changed. The agent's own `files.list` leaves dates out.
 - **The Places panel** has Workspace and Trash under Places, the workspace's folders (Notes, Docs, Sheets...) under Folders, a dot on
   a folder holding something new from Mobius until you look in it, and Made by Mobius under From Mobius.
 - **Made by Mobius** collects what Mobius created, dashed until you keep it, with a count of what is waiting.
@@ -254,7 +254,7 @@ Your whole workspace as a drive.
 - **Copy between a drive and the workspace** by dragging: a drive's file onto Workspace or a folder in the Places panel
   copies it there, and a workspace file onto a drive there copies it to the drive's top. Neither ever writes
   over a file already there. Double-click a drive's file to open a copy in its app (it lands in `workspace/Drives/`).
-- **Save Back to <drive>**: right-click a copy of a drive's file, once you've changed it, and it goes back over the
+- **Save back to <drive>**: right-click a copy of a drive's file, once you've changed it, and it goes back over the
   file it came from. Files does that only while the drive's file is still the version that was copied. If someone
   changed it there since, nothing is replaced and Files says so; copy it again to see their version.
 - **Delete** on a drive deletes from the server for good, after asking. If someone changed the file on the server
@@ -262,10 +262,10 @@ Your whole workspace as a drive.
   the Places panel to remove it: Files forgets its password, and everything on the server stays.
 - **Share a folder** with other people through your own Mobius server: right-click it and choose **Share…**. See
   [Sync and teams](../guide/sync-and-teams.md#share-a-folder).
-- **Sync a folder with a drive**: right-click a workspace folder and choose **Sync with a Drive…**, then the drive and
+- **Sync a folder with a drive**: right-click a workspace folder and choose **Sync with a drive…**, then the drive and
   the folder on it. From then on changes go both ways. When both sides changed a file, both are kept: yours as a
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
-  delete more than 10 files asks first. Right-click the folder for **Sync Now** and **Stop Syncing…**.
+  delete more than 10 files asks first. Right-click the folder for **Sync now** and **Stop syncing…**.
 
 ## Media
 

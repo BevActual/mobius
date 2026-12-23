@@ -4511,6 +4511,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "tokio",
+ "tract-linalg",
  "tract-onnx",
  "trash",
  "ureq",
@@ -8488,6 +8489,7 @@ dependencies = [
  "minijinja",
  "num-traits",
  "pastey",
+ "rayon",
  "tract-data",
  "walkdir",
 ]

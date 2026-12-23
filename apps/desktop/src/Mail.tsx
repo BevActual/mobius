@@ -539,7 +539,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
-          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete Draft</button>}
+          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete draft</button>}
         </div>
       )}
       {snippetsAt && <SnippetsMenu x={snippetsAt.x} y={snippetsAt.y} body={d.body} onPut={putSnippet} onManage={(start) => setManaging({ start })} onClose={() => setSnippetsAt(null)} />}
@@ -684,7 +684,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
     <div className="mail-tools" role="toolbar" aria-label="Message">
       <ToolGroup label="Reply">
         <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => mail.reply(content)} />
-        <IconButton label="Reply All" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
+        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
         <IconButton label="Forward" keys="F" icon={TOOL_ICONS.forward} onClick={() => mail.forward(content)} />
       </ToolGroup>
       <ToolGroup label="Listen">
@@ -707,7 +707,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
         <AppMenu label="Message" entries={[
           { label: 'Show beside', run: () => showPiece('mail.thread', content.id, 'you', content.subject || '(no subject)') },
           { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(content) },
-          { label: 'Mark as Unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
+          { label: 'Mark as unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
           ...moveItems(mail, content.id, content.category, () => void mail.read(content.id)),
           // Shell: Assign to Mobius (assign.ts).
           ...(row?.box !== 'sent' ? assignEntries(() => mailAssignment(content), () => rowFor(content.id)) : []),
@@ -1094,13 +1094,13 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     { label: 'Open', run: () => void mail.read(m.id) },
     // Pieces (docs/design/pieces.md): the conversation beside whatever app is open.
     { label: 'Show beside', run: () => showPiece('mail.thread', m.id, 'you', m.subject || '(no subject)') },
-    { label: m.seen ? 'Mark as Unread' : 'Mark as Read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
+    { label: m.seen ? 'Mark as unread' : 'Mark as read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
     { label: m.flagged ? 'Unflag' : 'Flag', run: () => void mail.flag(m.id, 'flagged', !m.flagged) },
     m.trashed ? { label: 'Move to Inbox', run: () => void outOfList(m.id, () => mail.trash(m.id, false)) } : m.archived ? { label: 'Move to Inbox', run: () => void mail.archive(m.id, false) } : { label: 'Done', keys: 'E', run: () => void outOfList(m.id, () => mail.archive(m.id)) },
     ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
-    ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox Now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
+    ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
-    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a Rule from This…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
+    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a rule from this…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
     ...(m.box === 'inbox' ? assignEntries(() => mailAssignment(m), () => rowFor(m.id)) : []),
   ];
@@ -1437,7 +1437,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (start) => setRules({ start }))} />}
       {waitMenu && <PointMenu x={waitMenu.x} y={waitMenu.y} label={`${waitMenu.f.subject || 'Message'} menu`} onClose={() => setWaitMenu(null)} entries={[
         ...(waitMenu.f.sentId ? [{ label: 'Open', run: () => void mail.read(waitMenu.f.sentId!) }] : []),
-        { label: 'Stop Waiting for a Reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
+        { label: 'Stop waiting for a reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
       ]} />}
       {mail.undo && (mail.undo.until ? <SendCountdown key={mail.undo.until} text={mail.undo.text} until={mail.undo.until} onUndo={() => void mail.undo?.run()} onDismiss={mail.clearUndo} /> : <UndoToast text={mail.undo.text} onUndo={() => undoing(mail.undo?.run, true, true)} onDismiss={mail.clearUndo} />)}
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}

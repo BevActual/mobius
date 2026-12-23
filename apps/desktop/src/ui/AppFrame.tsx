@@ -613,9 +613,9 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             {toolbar.work && (
               <div className="bar-view-group" role="group" aria-label="Work tabs" data-name="Work tabs" data-priority="keep">
                 <span className="bar-view-label" aria-hidden="true">Tabs</span>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on Top" aria-pressed={prefs.work && prefs.workAt === 'top'} title="A tab for each thing open, in a row above the title" onClick={() => setPref({ work: true, workAt: 'top' })}>Top</button>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on the Left" aria-pressed={prefs.work && prefs.workAt === 'left'} title="A tab for each thing open, in a list at the left that its button shows and hides" onClick={() => setPref({ work: true, workAt: 'left', side: true })}>Left</button>
-                <button type="button" className="strip-btn bar-text-btn" aria-label="No Tabs" aria-pressed={!prefs.work} title="No tabs for what is open: the title names it" onClick={() => setPref({ work: false })}>Off</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on top" aria-pressed={prefs.work && prefs.workAt === 'top'} title="A tab for each thing open, in a row above the title" onClick={() => setPref({ work: true, workAt: 'top' })}>Top</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on the left" aria-pressed={prefs.work && prefs.workAt === 'left'} title="A tab for each thing open, in a list at the left that its button shows and hides" onClick={() => setPref({ work: true, workAt: 'left', side: true })}>Left</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="No tabs" aria-pressed={!prefs.work} title="No tabs for what is open: the title names it" onClick={() => setPref({ work: false })}>Off</button>
               </div>
             )}
           </div>,

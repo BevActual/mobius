@@ -544,3 +544,8 @@
 /* Double-clicking around a photo opens it or zooms in; it never selects the pictures, which would wash them out. */
 :is(.photo-page .photo-grid, .photo-page .photo-stage, .photo-filmstrip) { user-select: none; }
 .photo-page .photo-stage :is(input, textarea) { user-select: text; }
+
+/* The subject lifted out of the photo (PhotoLift.tsx): the rest steps back, and it comes up toward you with a light rim. */
+.photo-lift { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: color-mix(in srgb, var(--page) 62%, transparent); animation: app-in var(--dur-med) var(--ease); }
+.photo-lift > img { position: absolute; transform: scale(1.025); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 5px rgb(255 255 255 / 0.85)) drop-shadow(0 14px 22px rgb(0 0 0 / 0.35)); animation: photo-lift var(--dur-med) var(--ease); }
+@keyframes photo-lift { from { transform: none; filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 0 rgb(255 255 255 / 0)) drop-shadow(0 0 0 rgb(0 0 0 / 0)); } }

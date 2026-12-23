@@ -51,7 +51,7 @@ export function forwarded(m: MailContent): string {
   return `\n\n${head.join('\n')}\n\n${m.text.replace(/\s+$/, '')}`;
 }
 
-/** Everyone on a message except you, for Reply All: the sender in To, the rest in Cc. */
+/** Everyone on a message except you, for Reply all: the sender in To, the rest in Cc. */
 export function replyAllTo(m: MailContent, mine: readonly string[]): { to: string; cc: string } {
   const me = new Set(mine.map((e) => e.toLowerCase()));
   const seen = new Set<string>();
@@ -180,8 +180,8 @@ export function useMail() {
   }, [setPrefs]);
   useEffect(() => api?.onChanged(() => void refresh()), [api, refresh]);
 
-  // Counts Flag and Mark as Unread / Read. A message opening shows as read only if neither came while it opened:
-  // Mark as Unread pressed then is the person's last word, and the open must not paint it read again.
+  // Counts Flag and Mark as unread / Read. A message opening shows as read only if neither came while it opened:
+  // Mark as unread pressed then is the person's last word, and the open must not paint it read again.
   const marking = useRef(0);
   const read = useCallback(async (id: string) => {
     const before = marking.current;
@@ -212,7 +212,7 @@ export function useMail() {
 
   const removeAccount = useCallback(async (id: string) => { await api?.removeAccount(id); setOpen(null); await refresh(); }, [api, refresh]);
   const sort = useCallback(async (id: string, category: MailCategory) => { await api?.sort(id, category); await refresh(); }, [api, refresh]);
-  /** Flag, or Mark as Unread / Read: shown at once, then kept. */
+  /** Flag, or Mark as unread / Read: shown at once, then kept. */
   const flag = useCallback(async (id: string, which: 'flagged' | 'seen', on: boolean) => {
     marking.current += 1;
     // A read of the list already under way began before this mark: dropped, so it cannot paint the old state back

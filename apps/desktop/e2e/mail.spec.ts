@@ -212,7 +212,7 @@ test('Mobius drafts a reply without sending it; the person opens it as a draft a
   expect(servers.sent[0]).toContain('two vegetarians');
 });
 
-test('the message toolbar: Reply All quotes the message, Flag files it under Flagged, Done under Done and back', async () => {
+test('the message toolbar: Reply all quotes the message, Flag files it under Flagged, Done under Done and back', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });
   const tools = barTools(shell());
@@ -224,7 +224,7 @@ test('the message toolbar: Reply All quotes the message, Flag files it under Fla
     if (!Array.isArray(accounts)) throw new Error('no accounts');
     await window.mobius.preferences.set({ mailSignatures: { [accounts[0]!.id]: 'Ana\nNorthway' } });
   });
-  // Reply All starts above the quoted message, with the cursor there.
+  // Reply all starts above the quoted message, with the cursor there.
   await runTool(shell(), 'Reply all');
   const compose = page().getByRole('form', { name: 'Reply' });
   await expect(compose.getByRole('combobox', { name: 'To' })).toHaveValue('rui@example.com');
@@ -254,7 +254,7 @@ test('the message toolbar: Reply All quotes the message, Flag files it under Fla
   // The less used actions are under the email’s own ⋯.
   await list.getByRole('option').first().click();
   await runTool(shell(), 'Mark as unread');
-  // Mark as Unread closes the message, so a failure below is about what the list shows, not which row ran.
+  // Mark as unread closes the message, so a failure below is about what the list shows, not which row ran.
   await expect(tools.getByRole('button', { name: 'Reply', exact: true })).toHaveCount(0);
   await expect(list.locator('.mail-row[data-unread]')).toHaveCount(1);
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { UpdateInfo } from '@mobius/shared';
 
-/** What Software Update says when the app has no updater (the preview, or an older shell). */
+/** What Software update says when the app has no updater (the preview, or an older shell). */
 export const UPDATES_OFF: UpdateInfo = { state: 'off', status: 'Updates are not available here.', current: '' };
 
-/** The reply is Software Update's state, or nothing: never a failure taken for a state. */
+/** The reply is Software update's state, or nothing: never a failure taken for a state. */
 export function asUpdateInfo(value: unknown): UpdateInfo | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Record<string, unknown>;
@@ -20,7 +20,7 @@ export function asUpdateInfo(value: unknown): UpdateInfo | null {
   };
 }
 
-/** Software Update as it is now, kept as it changes. */
+/** Software update as it is now, kept as it changes. */
 export function useUpdates() {
   const api = window.mobius.updates;
   const [info, setInfo] = useState<UpdateInfo>(UPDATES_OFF);

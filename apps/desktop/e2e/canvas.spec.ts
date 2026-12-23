@@ -240,9 +240,9 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   await expect.poll(() => saved().items.find((x) => x.id === 's1')!.x).not.toBe(0);
   expect(saved().items.find((x) => x.id === 'b1')!.x).toBe(110);
 
-  // Right-click: Bring to Front, then Lock; a locked sticky cannot be deleted.
+  // Right-click: Bring to front, then Lock; a locked sticky cannot be deleted.
   await item(/^Sticky: Walkable/).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Bring to Front' }).click();
+  await shell().getByRole('menuitem', { name: 'Bring to front' }).click();
   await expect.poll(() => saved().items.filter((x) => x.type !== 'arrow').pop()!.id).toBe('s1');
   await item(/^Sticky: Walkable/).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Lock' }).click();
