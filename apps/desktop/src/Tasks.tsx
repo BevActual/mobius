@@ -503,7 +503,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 9v5M10 6.4v.2" /></svg>
           </button>
         </span>
-        {menu && <PointMenu x={menu.x} y={menu.y} label={task.text} entries={menuItems} onClose={() => { setMenu(null); line.current?.focus(); }} />}
+        {menu && <PointMenu x={menu.x} y={menu.y} label={task.text} entries={menuItems} onClose={(elsewhere) => { setMenu(null); if (!elsewhere) line.current?.focus(); }} />}
       </div>
       {subtasks.length > 0 && (
         <ul className="task-items task-subtasks" role="list" aria-label={`Subtasks of ${task.text}`}>

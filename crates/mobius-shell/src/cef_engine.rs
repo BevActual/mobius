@@ -1065,7 +1065,7 @@ mod chromium {
         again.ui(move || {
             use windows::Win32::Foundation::HWND;
             use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
-            use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SetWindowPos, ShowWindow};
+            use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsWindowVisible, SW_HIDE, SW_SHOW, SWP_NOACTIVATE, SetWindowPos, ShowWindow};
             let shown = lock(&shared.shown).clone();
             let (zoom, scale) = (*lock(&shared.zoom), (shared.scale)());
             let holes: Vec<Bounds> = shown.iter().map(|(_, b)| *b).collect();
@@ -1078,6 +1078,8 @@ mod chromium {
                     Some(b) => {
                         let to_pixels = |v: i32| (f64::from(v) * zoom * scale).round() as i32;
                         // SAFETY: `handle` is the window CEF made for this tab; the calls only move and show it.
+                        let was_shown = unsafe { IsWindowVisible(handle) }.as_bool();
+                        // SAFETY: as above.
                         unsafe {
                             // On top: the interface's own view fills the window and would otherwise hide the page.
                             let _ = SetWindowPos(handle, Some(HWND_TOP), to_pixels(b.x), to_pixels(b.y), to_pixels(b.width), to_pixels(b.height), SWP_NOACTIVATE);
@@ -1088,12 +1090,31 @@ mod chromium {
                             let _ = ShowWindow(handle, SW_SHOW);
                         }
                         host.was_resized();
+                        // Mobius's window may have moved while this page was out of sight.
+                        if !was_shown {
+                            host.notify_move_or_resize_started();
+                        }
                     }
                     // SAFETY: as above.
                     _ => unsafe {
                         let _ = ShowWindow(handle, SW_HIDE);
                     },
                 }
+            }
+        });
+    }
+
+    /// Tells the pages of a window that it moved. Windows says so only to the window itself, not to what is inside it:
+    /// a page would go on believing it is where it was, and open its own menus and lists there.
+    pub fn moved(shared: &Arc<Shared>, label: &str) {
+        let shown: Vec<String> = if label == "main" { lock(&shared.shown).iter().map(|(id, _)| id.clone()).collect() } else { Vec::new() };
+        let pages: Vec<cef::Browser> = {
+            let tabs = lock(&shared.tabs);
+            shown.iter().filter_map(|id| tabs.get(id)?.browser.clone()).chain(interface::browser(shared, label)).collect()
+        };
+        shared.ui(move || {
+            for host in pages.iter().filter_map(|b| b.host()) {
+                host.notify_move_or_resize_started();
             }
         });
     }
@@ -1793,6 +1814,9 @@ impl CefEngine {
     }
     pub fn fit_window(&self, label: &str) {
         interface::fit(&self.shared, label);
+    }
+    pub fn window_moved(&self, label: &str) {
+        chromium::moved(&self.shared, label);
     }
     pub fn zoom_window(&self, label: &str, factor: f64) {
         interface::zoom(&self.shared, label, factor);

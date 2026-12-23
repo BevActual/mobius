@@ -727,6 +727,16 @@ test('History shows what the page was, compared with now, and Restore puts it ba
   await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam.\n');
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam. Book the sled.\n');
+
+  // From the slider, straight after going back, Ctrl+Z brings the newer words back too.
+  await notesMenu('Version history…');
+  await expect(bar.getByRole('slider', { name: 'Moment' })).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(text()).toBeFocused();
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam.\n');
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam. Book the sled.\n');
 });
 
 // A four-pixel PNG.

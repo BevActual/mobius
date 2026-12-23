@@ -140,7 +140,9 @@ export const TASKS = [
     target_ms: 1500,
     seed(ws) { write(ws, 'calendar/Calendar.ics', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nEND:VCALENDAR\r\n'); },
     check(ws, answer, today) {
-      const days = comingDays(today, 2);
+      // The coming Tuesday; the one after it too, only when the coming one is a day or two away.
+      const [first, second] = comingDays(today, 2);
+      const days = [0, 1].includes(today.getDay()) ? [first, second] : [first];
       const e = events(ws).find((x) => /dentist/i.test(x.summary));
       if (!e) return ok(false, 'no dentist event');
       return ok(days.includes(e.date) && e.hour === 15, `the dentist event is ${e.date} ${e.hour ?? 'all day'}h, not Tuesday ${days[0]} 15h`);

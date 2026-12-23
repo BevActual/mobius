@@ -1027,7 +1027,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
   {share.length > 0 && <OneBarEnd last><OneTool align="end" tool={{ label: 'Share', title: 'Share: copy the link, save or print', icon: BAR_ICONS.share, menu: share }} /></OneBarEnd>}
   <ToolbarControls label="Browser" {...(one ? { tab: ONE_BAR } : {})}>
   <PageMenuLayer />
-  <div className="strip-middle browser-chrome">
+  <div className="strip-middle browser-chrome" data-tauri-drag-region>
         <div className="cap-group">
           <button type="button" className="strip-btn" aria-label="Back" title="Back (Alt+Left)" disabled={!active?.canGoBack} onClick={() => active && window.mobius.browser.back(active.id)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 6 10l6 6" /></svg>
