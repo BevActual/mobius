@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, withoutUnused, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -444,5 +444,18 @@ describe('work tabs', () => {
     s = withPages(s, both);
     expect(s.tabs.filter((t) => t.pinned).map((t) => t.label)).toEqual(['News today']);
     expect(withPages(s, both)).toBe(s);
+  });
+});
+
+describe('the empty page the Browser begins with', () => {
+  const page = (url: string, more: object = {}) => ({ id: url || 'new', url, ...more });
+  it('is left out while it is all the Browser holds', () => {
+    expect(withoutUnused([page('')])).toEqual([]);
+    expect(withoutUnused([page('about:blank')])).toEqual([]);
+  });
+  it('stays beside other pages, or once pinned', () => {
+    expect(withoutUnused([page(''), page('https://a.example/')])).toHaveLength(2);
+    expect(withoutUnused([page('https://a.example/')])).toHaveLength(1);
+    expect(withoutUnused([page('', { pinned: true })])).toHaveLength(1);
   });
 });

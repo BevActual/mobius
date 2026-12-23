@@ -3,13 +3,14 @@ import { useRef, useEffect, useState } from 'react';
 import { type AppId, appName, findApp } from '../apps';
 import { mailPlace } from '../Mail';
 import { databasePlace } from '../Database';
+import { setupOpens } from '../setup-steps';
 import { hostOf } from '../browser-view';
 import { abilitiesTitle } from '../Extensions';
 import { filesTitle } from '../Files';
 import { kindInfo } from '../knowledge-page';
 import { albumTitle } from '../usePhotos';
 import { photoName } from '../photo-view';
-import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped } from '../work-tabs';
+import { pageRef as workPageRef, type WorkItem, showing as workShowing, pagesKept as workPagesKept, withPages as workWithPages, withoutUnused, PREVIEW_APPS as workPreviewApps, settled as workSettled, pageOf as workPageOf, closed as workClosed, closedBut as workClosedBut, inSpace as workInSpace, projectOf as workProjectOf, stepped as workStepped } from '../work-tabs';
 import { loadBar } from '../ui/toolbarTabs';
 import { channelLabel } from '../messages-view';
 import { smartName } from '../tasks-view';
@@ -27,7 +28,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     inPhoto, photos, inPaint, paint, inDesign, designs, inCanvas, boards, inViews, views, inResearch, research,
     askingResearch, inReader, reading, inDatabase, databases, inTerminal, terminal, inCode, code, inMail, mail,
     inMessages, chatSpaceSetup, chat, inTasks, inCalendar, inFiles, files, inWiki, wikiPlace, wiki, docs, notes, tasks,
-    setWork, browser, work, inPublish, openApp,
+    setWork, browser, work, inPublish, openApp, preferences, settings,
   } = w;
   // The apps whose one file fills the window: its name is where you are, and it has a tab of its own to go back to.
   const filed: Partial<Record<AppId, typeof publish>> = { publish, motion, cad, scene: scenes, rooms: homes, notebook: nbooks, money: books, forms: formsList, cards: decks, type: faces, pdf: pdfs };
@@ -55,17 +56,23 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
     const pages = tab.app === 'docs' ? docs.notebooks : tab.app === 'notes' ? notes.notebooks : tab.app === 'slides' ? slides.notebooks : tab.app === 'design' ? designs.notebooks : tab.app === 'board' ? boards.notebooks : filed[tab.app as AppId]?.notebooks ?? null;
     return !!pages && typeof ref.path === 'string' && pages.some((nb) => nb.pages.some((pg) => pg.path === ref.path));
   };
+  // The Browser always holds a page, an empty one to begin with: until the Browser has been opened, that one is no work
+  // of the person's and has no tab. Setup covers the window, so what shows under it has not been opened.
+  const browserOpened = useRef(false);
+  if (app === 'browser' && preferences.loaded && settings !== null && !setupOpens({ loaded: true, setupDone: preferences.value.setupDone === true }, settings)) browserOpened.current = true;
+  const browserIsOpened = browserOpened.current;
   const lastShown = useRef<{ app: string; ref: string | undefined }>({ app: '', ref: undefined });
   useEffect(() => {
-    if (settingsOpen) return;
+    if (settingsOpen || (app === 'browser' && !browserIsOpened)) return;
     const before = lastShown.current;
     lastShown.current = { app, ref: workRef };
     setWork((w) => workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before));
-  }, [app, workLabel, workRef, settingsOpen]);
+  }, [app, workLabel, workRef, settingsOpen, browserIsOpened]);
   // The Browser's pages are work tabs too: each page open has one, named as the page is. The Browser gives its pages
   // new ids each time Mobius starts, so the tabs kept from last time wait until the pages are read, and a page that
   // comes back at the address it had takes its tab's name (until it loads), space and pin.
-  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}\u0000${t.pinned ? 1 : 0}`).join('\u0001');
+  const listedPages = browserIsOpened ? browser.tabs : withoutUnused(browser.tabs);
+  const pagesKey = listedPages.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}\u0000${t.pinned ? 1 : 0}`).join('\u0001');
   const pagesBefore = useRef<ReturnType<typeof workPagesKept> | null | undefined>(undefined);
   useEffect(() => {
     if (browser.tabs.length === 0 && pagesBefore.current === undefined) return;
@@ -75,7 +82,7 @@ export function useWorkTabs(w: WithMobiusState, later: Later) {
       window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
     }
     const before = pagesBefore.current ?? undefined;
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url, ...(t.pinned ? { pinned: true } : {}) })), before));
+    setWork((w) => workWithPages(w, listedPages.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url, ...(t.pinned ? { pinned: true } : {}) })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A page opened from a new tab's message box takes that tab's place in the list, once that page's own tab is there.
   // Only that page: the Browser may first show the page it had before (the PC check, 15 December 2026).
