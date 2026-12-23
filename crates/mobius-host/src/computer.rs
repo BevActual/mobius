@@ -1573,6 +1573,15 @@ pub fn windows_text(windows: &[Window]) -> String {
     out
 }
 
+/// A field whose text is never read: marked as a password, or, since some programs don't mark theirs, named like one or
+/// showing only dots.
+pub fn secret(control: &Control) -> bool {
+    const NAMES: [&str; 11] = ["password", "passwort", "passcode", "passphrase", "pin", "cvv", "cvc", "secret", "token", "2fa", "otp"];
+    let name = control.name.to_lowercase();
+    let dots = control.value.as_deref().map(str::trim).is_some_and(|v| !v.is_empty() && v.chars().all(|c| matches!(c, '•' | '●' | '*' | '∙' | '·')));
+    control.password || (matches!(control.role.as_str(), "edit" | "document" | "combo box") && (dots || name.split(|c: char| !c.is_alphanumeric()).any(|word| NAMES.contains(&word))))
+}
+
 /// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
 fn control_line(c: &Control, place: bool) -> String {
     let mut line = "  ".repeat(usize::from(c.depth.min(30)));
@@ -1580,7 +1589,7 @@ fn control_line(c: &Control, place: bool) -> String {
     if !c.name.trim().is_empty() {
         line.push_str(&format!(" \"{}\"", cut(&c.name)));
     }
-    if c.password {
+    if secret(c) {
         line.push_str(" (password field, not read)");
     } else if let Some(value) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
         line.push_str(&format!(" = \"{}\"", cut(value)));

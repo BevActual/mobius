@@ -38,7 +38,7 @@ export function endsWatching(said: string): 'done' | 'cancel' | null {
 const NOT_THE_JOB = '.live-bar, .live-mark, .dock.right, .meant-ring, .point-ring';
 const PRESSED = 'button, a[href], input, select, textarea, [contenteditable="true"], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="row"], [role="gridcell"], [role="treeitem"], [data-point], tr, li';
 const short = (text: string, n = 80) => { const flat = text.replace(/\s+/g, ' ').trim(); return flat.length > n ? `${flat.slice(0, n - 1)}…` : flat; };
-const isPassword = (el: Element) => el instanceof HTMLInputElement && (el.type === 'password' || /password|one-time-code|cc-/.test(el.autocomplete));
+const isPassword = (el: Element) => el instanceof HTMLInputElement && (el.type === 'password' || /password|one-time-code|cc-/.test(el.autocomplete) || /\b(?:password|passcode|passphrase|pin|cvv|cvc|secret|token)\b/i.test(nameOf(el)));
 
 /** A press in Mobius, in words; null when it is not part of the job or on nothing with a name. */
 export function pressed(target: Element | null): string | null {

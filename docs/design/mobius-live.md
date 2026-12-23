@@ -89,6 +89,8 @@ next time you only ask for it (Andrew, 2026-12-23: "Build both, pointing first")
   is read once you leave it. Only keys that do something (Enter, Tab, Esc, Delete, F1 to F12, or a letter with Ctrl, Alt or
   the Windows key) are steps.
 - **Never a password.** Not in another program, not in a page, and nothing done in Mobius's Passwords is told at all.
+  Some programs don't mark their password fields, so one named like a password, a PIN or a token, or showing only dots, is
+  left out too. A field with none of these signs can't be told apart.
 - **What you say is part of it.** "This number changes every week" goes beside the step it was said at.
 - **Other programs only with "Let Mobius use this computer" on.** Without it the bar reads "Watching you in Mobius" and says
   why.

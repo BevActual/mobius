@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::computer::{Computer, Control, Hand, Target, Window};
+use crate::computer::{Computer, Control, Hand, Target, Window, secret};
 
 /// The most steps kept: longer than this is more than one job.
 const MOST: usize = 60;
@@ -169,7 +169,7 @@ impl Steps {
                 }
                 let how = if *right { "Right-clicked" } else { "Clicked" };
                 let what = match on {
-                    Some(c) if c.password => format!("{how} the password field (the person types passwords themselves)"),
+                    Some(c) if secret(&c) => format!("{how} the password field (the person types passwords themselves)"),
                     Some(c) if !c.name.trim().is_empty() => format!("{how} {} \"{}\"", c.role, short(&c.name)),
                     Some(c) => format!("{how} {} with no name, at {},{} on the screen", c.role, at.0, at.1),
                     None => format!("{how} at {},{} on the screen", at.0, at.1),
@@ -189,7 +189,7 @@ impl Steps {
 
     /// Remember the field the keyboard went to, to see later what was typed there.
     fn field_now(&mut self, computer: &dyn Computer, window: Window) {
-        self.field = computer.focused(window.id).filter(|c| !c.password && matches!(c.role.as_str(), "edit" | "document" | "combo box")).map(|control| Field { window, control });
+        self.field = computer.focused(window.id).filter(|c| !secret(c) && matches!(c.role.as_str(), "edit" | "document" | "combo box")).map(|control| Field { window, control });
     }
 
     /// What was typed in the field since it got the keyboard, as one step.
@@ -199,7 +199,7 @@ impl Steps {
         // The field itself, found again where it was: the keyboard may have gone elsewhere already.
         let (x, y, w, h) = was.bounds;
         let now = computer.focused(field.window.id).filter(|c| c.bounds == was.bounds && c.name == was.name).or_else(|| computer.find(field.window.id, &Target::Point { x: x + w / 2, y: y + h / 2 }).ok());
-        let Some(now) = now.filter(|c| !c.password && c.role == was.role && c.name == was.name) else { return };
+        let Some(now) = now.filter(|c| !secret(c) && c.role == was.role && c.name == was.name) else { return };
         let (before, after) = (was.value.as_deref().unwrap_or_default().trim(), now.value.as_deref().unwrap_or_default().trim());
         if before == after {
             return;
@@ -346,6 +346,17 @@ mod tests {
         shop.click(210, "");
         shop.does(Hand::Click { at: (210, 10), window: 7, right: false, double: true });
         assert_eq!(told(&watching.stop()), ["Double-clicked button \"Save\""]);
+    }
+
+    #[test]
+    fn a_password_field_its_program_does_not_mark_is_still_not_read() {
+        let field = |name: &str, value: &str| Control { depth: 0, role: "edit".into(), name: name.into(), value: Some(value.into()), bounds: (0, 0, 1, 1), enabled: true, focused: true, password: false };
+        for (name, value) in [("Password:", "hunter2"), ("Enter your PIN", "1234"), ("", "••••••"), ("Code", "****")] {
+            assert!(secret(&field(name, value)), "{name} {value}");
+        }
+        for (name, value) in [("Shipping", "Pinewood"), ("Amount", "42.50"), ("Rating", ""), ("Notes", "* one")] {
+            assert!(!secret(&field(name, value)), "{name} {value}");
+        }
     }
 
     #[test]
