@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { barNow, dropBar, findTools, foldFrom, onBar, onceEach, setBar } from './one-bar';
-import { tileGoes, tileMoves, tileName, tilesOf } from './work-tiles';
+import { tileGoes, tileMoves, tileName, tilesInRow, tilesOf } from './work-tiles';
 
 const run = () => undefined;
 const groups = [
@@ -75,5 +75,13 @@ describe('open work as app icons', () => {
     expect(after('Mail', 0)).toBe('Mail Docs Browser: dabc');
     expect(after('Browser', 0)).toBe('Browser Docs Mail: bacd');
     expect(tileMoves(mixed, tilesOf(mixed), 'Docs', 0)).toEqual([]);
+  });
+  it('keeps to one row, with the app showing always on it', () => {
+    const many = tilesOf(['Docs', 'Mail', 'Files', 'Tasks', 'Notes'].map((app) => ({ id: app, label: app, app })));
+    const row = (places: number, active: string) => { const { shown, rest } = tilesInRow(many, places, active); return `${shown.map((t) => t.app).join(' ')} +${rest.map((t) => t.app).join(' ')}`; };
+    expect(row(5, 'Docs')).toBe('Docs Mail Files Tasks Notes +');
+    expect(row(4, 'Docs')).toBe('Docs Mail Files +Tasks Notes');
+    expect(row(4, 'Notes')).toBe('Docs Mail Notes +Files Tasks');
+    expect(row(1, 'Tasks')).toBe('Tasks +Docs Mail Files Notes');
   });
 });
