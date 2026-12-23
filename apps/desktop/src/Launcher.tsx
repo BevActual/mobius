@@ -696,6 +696,9 @@ export function Launcher({
       id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
     })) : [];
     const exactly = (row: LauncherItem) => row.label.toLowerCase() === q;
+    // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
+    // of opening it again.
+    const foundRows = findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow);
     return [
       ...(inlineAnswer && inlineAnswer.question === typed
         ? [
@@ -752,6 +755,9 @@ export function Launcher({
       ...appRows.filter((a) => named(a.label)),
       ...here.filter((t) => named(t.label)).map(toolRow),
       ...settingRows.filter(exactly),
+      // So does something of the person's own by its whole name: a note called "Launch day" is not under the setting that
+      // has "launch" in it.
+      ...foundRows.filter(exactly),
       ...appRows.filter((a) => !named(a.label)),
       // The rest of the open app's tools come before Settings: "Comments" in Mail is the tool, not the setting that shares its name.
       ...here.filter((t) => !named(t.label)).map(toolRow),
@@ -766,9 +772,7 @@ export function Launcher({
         ...findSystemCommands(system.commands, typed).map<LauncherItem>((c) => ({ id: `sys-cmd-${c.id}`, kind: 'system', label: c.name, detail: 'Command', run: () => system.run(c.id) })),
       ] : []),
       ...(system && disk && disk.text === typed ? disk.files.slice(0, 8).map<LauncherItem>((f) => ({ id: `disk-${f.path}`, kind: 'disk', label: f.name, detail: folderOf(f.path), run: () => system.openFile?.(f.path) })) : []),
-      // A page from the Browser's history that is open as a tab is found once, as the tab: Enter goes to it instead
-      // of opening it again.
-      ...findNow(typed).filter((item) => !(item.app === 'browser' && item.id.startsWith('p:') && tabs.some((tab) => tab.url === item.id.slice(2)))).slice(0, 8).map<LauncherItem>(itemRow),
+      ...foundRows.filter((r) => !exactly(r)),
       ...tabs.filter((tab) => has(`${tab.title} ${tab.url}`)).map<LauncherItem>((tab) => ({
         id: `tab-${tab.id}`,
         kind: 'tab',

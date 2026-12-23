@@ -27,6 +27,7 @@ import type { SearchHit } from '../settings/manifest';
 import { setupOpens } from '../setup-steps';
 import { WORK_WINDOW } from './parts';
 import type { WithSidePanels } from './useSidePanels';
+import { NOT_DISCARDED } from '../discard-file';
 
 export function useAsking(w: WithSidePanels) {
   const {
@@ -41,7 +42,13 @@ export function useAsking(w: WithSidePanels) {
   const [settingsChanged, setSettingsChanged] = useState<readonly SettingByMobius[] | null>(null);
   useEffect(() => window.mobius.settingsByMobius?.onChanged((changes) => { if (changes.length > 0) setSettingsChanged(changes); }), []);
   useEffect(() => { if (!settingsChanged) return undefined; const t = window.setTimeout(() => setSettingsChanged(null), 12_000); return () => window.clearTimeout(t); }, [settingsChanged]);
-  useEffect(() => { if (!toast) return undefined; const t = window.setTimeout(() => setToast(null), 2600); return () => window.clearTimeout(t); }, [toast]);
+  // A few words go quickly; a sentence stays long enough to be read.
+  useEffect(() => { if (!toast) return undefined; const t = window.setTimeout(() => setToast(null), Math.max(2600, toast.length * 70)); return () => window.clearTimeout(t); }, [toast]);
+  useEffect(() => {
+    const say = (e: Event) => setToast((e as CustomEvent<string>).detail);
+    window.addEventListener(NOT_DISCARDED, say);
+    return () => window.removeEventListener(NOT_DISCARDED, say);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Chats live on items: opening a note, document, sheet or list shows its own chat; elsewhere, the general one. Not
   // while the Agent page is on screen (alone or in split view), where the person picks the chat. Not
   // while the open chat's changes wait for Keep: going to look at them must not take them away.

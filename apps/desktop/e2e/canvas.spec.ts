@@ -206,6 +206,13 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
   await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(change).toContainText('Mobius took away one item');
   await expect(board().getByLabel('Text: Must haves')).toBeHidden();
+  // Changed again since: putting it back would lose that too, so it says why and the change stays to decide on.
+  const asLeft = fs.readFileSync(file(), 'utf8');
+  fs.writeFileSync(file(), JSON.stringify({ ...JSON.parse(asLeft), later: true }));
+  await change.getByRole('button', { name: 'Discard' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Not discarded. This changed again after that turn' })).toBeVisible();
+  await expect(change).toBeVisible();
+  fs.writeFileSync(file(), asLeft);
   await change.getByRole('button', { name: 'Discard' }).click();
   await expect.poll(() => saved().items.map((x) => x.id)).toEqual(['t1', 's1', 's2', 'b1', 'a1']);
   await expect(board().getByLabel('Text: Must haves')).toBeVisible();

@@ -27,6 +27,7 @@ import { PrintSheet, type DrawPhoto } from './PhotoPrint';
 import { HdrSheet } from './PhotoHdr';
 import { PanoSheet } from './PhotoPano';
 import { DupesSheet } from './PhotoDupes';
+import { discardFiles } from './discard-file';
 import './photo.css';
 
 /** Holding the backslash key also shows the original, as in Lightroom; M is Photos' key. */
@@ -1618,7 +1619,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   };
   const discard = async () => {
     if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    await discardFiles(review.conversation, [file]);
     await photos.reload();
   };
 

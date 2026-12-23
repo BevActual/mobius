@@ -261,7 +261,10 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
 
 test('with no AI, Home shows your apps and offers the choice in place, and the Ask box says the app works without one', async () => {
   model = await startModel([says(['Configured.'])]);
-  mobius = await launch(fixture.origin + '/', { openMobius: false });
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
+  fs.mkdirSync(path.join(userData, 'workspace', 'notes'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Launch day.md'), '# Launch day\n\nBring the banner.\n');
+  mobius = await launch(fixture.origin + '/', { openMobius: false, userData });
   const { shell } = mobius;
   await goButton(shell).click();
   const launcher = shell.getByRole('dialog', { name: 'Launcher' });
@@ -269,6 +272,10 @@ test('with no AI, Home shows your apps and offers the choice in place, and the A
   // A setting called exactly what was typed comes before an app that only has the word among its others (Money).
   await find.fill('accounts');
   await expect(launcher.getByRole('option').first()).toContainText('Settings');
+  // A note's whole name comes before the settings that only share a word with it.
+  await find.fill('Launch day');
+  await expect(launcher.getByRole('option', { selected: true })).toContainText('Launch day');
+  await expect(launcher.getByRole('option', { selected: true })).toContainText('Note');
   await find.fill('Home');
   await shell.keyboard.press('Enter');
   const apps = shell.getByRole('group', { name: 'Open an app' });

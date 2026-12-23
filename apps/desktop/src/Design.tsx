@@ -39,6 +39,7 @@ import { onFindKey } from './ui/find-box';
 import { findText, replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
+import { discardFiles } from './discard-file';
 import './design.css';
 
 /** Another design shared as a library: where it is, its name, and what it holds. */
@@ -194,7 +195,7 @@ function useDesignReview(review: { conversation: string } | null | undefined, fi
   };
   const discard = async () => {
     if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    await discardFiles(review.conversation, [file]);
   };
   return { before, keep, discard };
 }
