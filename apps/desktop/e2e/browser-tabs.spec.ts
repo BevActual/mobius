@@ -216,6 +216,8 @@ test('Air Traffic Control: a site set to open in a space sends its new tabs ther
   // Back in Personal, a link to the site opened in a new tab goes to Work, and Work shows.
   await shell().keyboard.press('Control+Alt+ArrowLeft');
   await expect(shell().locator('.space-name', { hasText: 'Personal' })).toBeVisible();
+  // The space's name shows at once; its tab comes forward a moment later, and would do so over a page opened before.
+  await expect(shell().locator('.tab[aria-current="page"] .tab-title')).toHaveText('Fixture home');
   await shell().evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
   await expect(shell().locator('.space-name', { hasText: 'Work' })).toBeVisible();
   await expect(titles()).toHaveText(['Second page', 'Fixture home']);

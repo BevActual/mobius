@@ -299,6 +299,39 @@ test('a file dragged onto a folder moves into it with Undo, and Cut and Paste mo
   expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Plan.md'), 'utf8')).toBe('# Plan\n');
 });
 
+test('a listing that comes late does not hide a file made since', async () => {
+  const work = path.join(userData, 'workspace', 'notes', 'Work');
+  fs.writeFileSync(path.join(work, 'Budget.md'), '# Budget\n');
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  const row = (name: string) => page.getByRole('row', { name, exact: true });
+  await row('Budget.md').click();
+  await row('Plan.md').click({ modifiers: ['Control'] });
+  await expect(page.locator('[role=row][aria-selected="true"]')).toHaveCount(2);
+  // The folder is listed after each copy: the first listing's answer, with one copy in it, comes last.
+  await shell().evaluate(() => {
+    const files = window.mobius.files!;
+    const list = files.list.bind(files);
+    let first = true;
+    files.list = async (folder) => {
+      const slow = first;
+      first = false;
+      const got = await list(folder);
+      if (slow) { await new Promise((r) => setTimeout(r, 1500)); document.body.dataset.lateListing = 'here'; }
+      return got;
+    };
+  });
+  await row('Plan.md').press('Control+d');
+  await expect(row('Plan - Copy.md')).toBeVisible();
+  await expect(shell().locator('body[data-late-listing]')).toBeAttached();
+  await shell().waitForTimeout(200);
+  await expect(row('Budget - Copy.md')).toBeVisible();
+  await expect(row('Plan - Copy.md')).toBeVisible();
+});
+
 test('several files are picked with Ctrl, Shift and Ctrl+A; Duplicate, Copy and Paste make copies; Delete trashes all with one Undo', async () => {
   const work = path.join(userData, 'workspace', 'notes', 'Work');
   fs.writeFileSync(path.join(work, 'Budget.md'), '# Budget\n');

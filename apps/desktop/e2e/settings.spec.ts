@@ -591,8 +591,10 @@ test("the voice box: a voice described, tuned, saved under a name, and back with
   await expect(voice('Walter')).toBeChecked();
   await expect(box()).toHaveCount(0);
   await page().getByRole('button', { name: 'Fine-tune' }).click();
+  // The wizard is already lower than Walter, so the press is what is waited for, not any low pitch.
+  const made = (saved().speakTune as Record<string, number>).pitch!;
   await box().getByRole('slider', { name: 'Pitch', exact: true }).press('ArrowLeft');
-  await expect.poll(() => (saved().speakTune as Record<string, number>).pitch).toBeLessThan(0);
+  await expect.poll(() => (saved().speakTune as Record<string, number>).pitch).toBeLessThan(made);
   const tune = saved().speakTune;
   // Another voice starts as it was made, and the tuning can be put back.
   await voice('Claire').check();
