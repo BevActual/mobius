@@ -395,12 +395,12 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   // test, so a change that showed late says where the time went.
   let heard = '';
   const said: string[] = [];
-  // An app that ends in the middle of a test shows only as "the page has been closed": its exit code and its last words
-  // say whether it crashed (0xC0000005 and the like) or quit.
+  // An app that crashes in the middle of a test shows only as "the page has been closed", and one that crashes as it
+  // quits does not show at all: its exit code (0xC0000005 and the like) and its last words say so.
   let closed = false;
   const title = test.info().titlePath.slice(1).join(' › ');
   child.once('exit', (code) => {
-    if (!closed) console.log(`[e2e ended] ${title}: the app ended by itself, code ${code === null ? 'none' : `0x${(code >>> 0).toString(16)}`}; it last said:\n${said.join('\n')}`);
+    if (code !== null && (code !== 0 || !closed)) console.log(`[e2e ended] ${title}: the app ended ${closed ? 'as it was closed' : 'by itself'} with code 0x${(code >>> 0).toString(16)}; it last said:\n${said.join('\n')}`);
   });
   child.stderr?.on('data', (chunk: Buffer) => {
     if (shellLog !== null) fs.writeSync(shellLog, chunk);

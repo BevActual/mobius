@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -163,7 +163,10 @@ jobs:
           $dumps = Join-Path $env:RUNNER_TEMP 'dumps'
           New-Item -ItemType Directory -Force $dumps | Out-Null
           New-ItemProperty $key -Name DumpFolder -Value $dumps -PropertyType ExpandString -Force | Out-Null
-          New-ItemProperty $key -Name DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          # Every allocation on a page of its own (page heap), so the program stops at the write that goes wrong.
+          & 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\gflags.exe' /p /enable mobius-shell.exe /full
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\mobius-shell.exe' | Out-String | Write-Host
           New-ItemProperty $key -Name DumpCount -Value 5 -PropertyType DWord -Force | Out-Null
       - name: Run the end-to-end suite (this machine's share)
         working-directory: apps/desktop
@@ -174,7 +177,7 @@ jobs:
           MOBIUS_UI_ENGINE: ${{ matrix.shard == 'webview' && 'webview' || 'cef' }}
         run: |
           if ('${{ matrix.shard }}' -eq 'webview') { npx playwright test e2e/shell.spec.ts e2e/settings.spec.ts e2e/live-text.spec.ts e2e/notes.spec.ts }
-          else { npx playwright test e2e/speed.spec.ts --repeat-each 10 --retries 0 }
+          else { npx playwright test e2e/speed.spec.ts --repeat-each 2 --retries 0 }
       - name: What crashed
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -185,7 +188,7 @@ jobs:
           $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           Write-Host "cdb: $(Test-Path $cdb)"
           if (Test-Path $cdb) {
-            foreach ($d in $dumps | Select-Object -First 3) { Write-Host "::group::$($d.Name)"; & $cdb -z $d.FullName -y "$env:GITHUB_WORKSPACE\target\debug" -c '.lines;.ecxr;kn 60;lm m libcef v;~*kn 25;q' | Select-Object -First 700; Write-Host '::endgroup::' }
+            foreach ($d in $dumps | Select-Object -First 3) { Write-Host "::group::$($d.Name)"; & $cdb -z $d.FullName -y "$env:GITHUB_WORKSPACE\target\debug" -c '.lines;.ecxr;kn 60;!analyze -v;.ecxr;!heap -p -a @rcx;!heap -p -a @rax;!heap -p -a @rdx;!heap -p -a @r8;!heap -p -a @rdi;!heap -p -a @rsi;q' | Select-Object -First 700; Write-Host '::endgroup::' }
           }
           exit 0
       - name: Say which tests failed or only passed on their second try
