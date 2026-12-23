@@ -220,4 +220,8 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await people().getByRole('option', { name: /Priya Raman/ }).click();
   await app().getByRole('article', { name: 'Priya Raman' }).getByRole('button', { name: 'Dev Raman' }).click();
   await expect(app().getByRole('article', { name: 'Dev Raman' })).toContainText('dev.raman@mail.example');
+
+  // Meet starts an event with them already invited.
+  await app().getByRole('button', { name: 'Meet with Dev Raman' }).click();
+  await expect(shell().getByRole('combobox', { name: 'Invite' })).toHaveValue(/dev\.raman@mail\.example/);
 });

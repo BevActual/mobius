@@ -492,6 +492,7 @@ export function App() {
     return () => { on = false; };
   }, [calendarKey, calendarFiles]);
   const [eventToken, setEventToken] = useState(0);
+  const [meetWith, setMeetWith] = useState({ who: '', n: 0 });
   // An event to open in Calendar, from the Inbox's Answer: its id and day, and a count so the same one opens again.
   const [showEvent, setShowEvent] = useState<{ id: string; date: string; n: number } | null>(null);
   // A saved shortcut on a key Mobius keeps for itself (Little Mobius was Ctrl+Shift+M) goes back to its usual keys.
@@ -3506,7 +3507,7 @@ export function App() {
           void conversation.send(prompt, [noteContext({ path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' })]);
         }} />;
       case 'contacts':
-        return <ContactsView c={contacts} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
+        return <ContactsView c={contacts} onMeet={(who) => { openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
       case 'pdf':
         return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
@@ -3563,7 +3564,7 @@ export function App() {
       case 'sheets':
         return <SheetGrid sheets={sheets} share={sheetShares} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
-        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
+        return <CalendarPage onOpen={openTarget} calendar={calendar} newToken={eventToken} meetWith={meetWith} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
         // Agents app (marked): while the sidebar is on Agents, the main area is the chosen agent's page.
         if (inAgents) {

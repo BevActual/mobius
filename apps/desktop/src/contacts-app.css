@@ -72,6 +72,32 @@
 .ct-suggest-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: var(--hairline-w) solid var(--hairline); }
 .ct-nickname { margin-top: 0; }
 
+/* ---- A person as a poster: their colour (or their photo, out of focus) across the card, their name large, and what you
+   do with them one press away. */
+.ct-card { max-width: none; margin: 0; padding: 0; gap: 0; }
+.ct-poster { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-6) var(--sp-5) var(--sp-5); text-align: center; color: #fff;
+  background: radial-gradient(120% 90% at 20% 0%, oklch(0.62 0.13 calc(var(--hue) + 25)), transparent 70%), linear-gradient(170deg, oklch(0.55 0.13 var(--hue)), oklch(0.4 0.11 calc(var(--hue) - 30))); }
+.ct-poster-photo { position: absolute; inset: -40px; z-index: -1; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(32px) brightness(0.6) saturate(1.3); }
+.ct-poster .ct-avatar { margin-bottom: var(--sp-3); box-shadow: 0 0 0 3px rgb(255 255 255 / 0.35), 0 12px 32px rgb(0 0 0 / 0.22); }
+.ct-poster h2 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.ct-poster p { margin: 0; font-size: var(--fs-md); color: rgb(255 255 255 / 0.9); }
+.ct-poster .ct-there { font-size: var(--fs-sm); }
+.ct-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-4); margin-top: var(--sp-4); }
+.ct-act { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 56px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
+.ct-act i { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgb(255 255 255 / 0.2); box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.5), inset 0 0 0 0.5px rgb(255 255 255 / 0.18); transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.ct-act:hover i { background: rgb(255 255 255 / 0.34); }
+.ct-act:active i { transform: scale(0.94); }
+.ct-act:focus-visible { outline: none; }
+.ct-act:focus-visible i { outline: 2px solid #fff; outline-offset: 2px; }
+.ct-act svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ct-about { box-sizing: border-box; width: 100%; max-width: 640px; margin: 0 auto; padding: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
+.ct-bday { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.ct-bday svg { width: 22px; height: 22px; fill: none; stroke: var(--chart-pink); stroke-width: 1.5; stroke-linejoin: round; }
+.ct-bday b { font-weight: 600; }
+.ct-about .ct-fields { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-4) var(--sp-5); }
+.ct-about .ct-fields > div { display: block; min-width: 0; }
+.ct-about .ct-fields dt { padding: 0 0 1px; }
+
 /* ---- The new look (new-look.css): the people and the open card stand side by side with a hairline between them, and
    both run up under the bar. */
 .app[data-one] .ct-body { gap: 0; }
@@ -82,3 +108,12 @@
 .ct-lately { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-3); }
 .ct-lately > .ct-with { min-width: 0; padding: var(--sp-3) var(--sp-2); border-radius: 14px; background: color-mix(in srgb, var(--soft) 45%, transparent); }
 .ct-lately h3 { padding: 0 var(--sp-2); }
+
+/* The poster runs up under the bar; the list and every other page keep clear of it. */
+.app.app.app[data-one][data-app="contacts"] :is(.stage, .ui-panels-content) { padding-top: 0; }
+.app[data-one] .ct-list { padding-top: var(--bar-h); }
+.app[data-one] :is(.ct-pane > :not(.ct-card), .ct-suggest, .ct-dupes) { padding-top: calc(var(--bar-h) + var(--sp-3)); }
+.app[data-one] .ct-poster { padding-top: calc(var(--bar-h) + var(--sp-2)); }
+.app[data-one][data-app="contacts"] :is(.stage, .ui-panels-content):has(.ct-view[data-poster])::before { background: none; }
+.app[data-one][data-app="contacts"]:has(.ct-view[data-poster]) .window-btn { color: #fff; }
+.app[data-one] .ct-letter { top: 0; }

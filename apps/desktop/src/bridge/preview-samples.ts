@@ -330,7 +330,7 @@ function phoneStand(): Part {
 
 type Person = { id: string; name: string; email: string; phone: string; org: string; title: string; birthday?: string; city?: string; groups: string[]; note?: string; nickname?: string };
 const PEOPLE: Person[] = [
-  { id: 'priya-nair', name: 'Priya Nair', email: 'priya@northway.example', phone: '+1 415 555 0142', org: 'Northway', title: 'Programme lead', birthday: '1988-03-14', city: 'San Francisco', groups: ['Work', 'Kestrel'] },
+  { id: 'priya-nair', name: 'Priya Nair', email: 'priya@northway.example', phone: '+1 415 555 0142', org: 'Northway', title: 'Program lead', birthday: '1988-03-14', city: 'San Francisco', groups: ['Work', 'Kestrel'] },
   { id: 'sam-okafor', name: 'Sam Okafor', email: 'sam@northway.example', phone: '+1 415 555 0178', org: 'Northway', title: 'Test engineer', groups: ['Work', 'Kestrel'], note: 'Runs the sled tests. Prefers calls before 10.' },
   { id: 'lena-fischer', name: 'Lena Fischer', email: 'lena.fischer@veltro.example', phone: '+49 30 5550 1123', org: 'Veltro Cells', title: 'Account manager', city: 'Berlin', groups: ['Suppliers'] },
   { id: 'diego-alvarez', name: 'Diego Alvarez', email: 'diego@axion.example', phone: '+1 312 555 0190', org: 'Axion Motors', title: 'Sales engineer', groups: ['Suppliers'] },

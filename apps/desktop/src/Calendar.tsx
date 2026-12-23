@@ -295,6 +295,8 @@ function EventSearch({ calendar, query }: { calendar: CalendarState; query: stri
 
 /** What the editor opens with: an event to change, or the start (and, swept out, the end) of a new one. */
 type Editing = ({ event: CalendarEvent } | { start: string; end?: string; allDay: boolean }) & {
+  /** Whom a new event starts with invited ("Mei Tanaka <mei@...>"). */
+  invite?: string;
   /** Where it was opened from: the editor opens beside it, as Calendar's popover does. Without it, a sheet in the middle. */
   at?: DOMRect;
   /** Moved to the inspector's Event panel, for a longer edit: there it has room, and Save and Cancel. */
@@ -979,7 +981,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const [where, setWhere] = useState(original?.location ?? '');
   const [notes, setNotes] = useState(original?.notes ?? '');
   // Who is invited: names from the address book as one is typed, as in Mail's To.
-  const [invite, setInvite] = useState(inviteText(original?.attendees));
+  const [invite, setInvite] = useState(editing.invite ?? inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
   // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a Time for all of them.
   const team = useTeamPeople();
@@ -1432,7 +1434,10 @@ const barText = (label: string, title: string, onClick: () => void) => (
   <button type="button" className="strip-btn bar-text-btn" title={title} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function CalendarPage({ calendar, newToken = 0, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen }: { /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
+/** The last Meet that opened an event, so coming back to Calendar does not open it again. */
+let metFor = 0;
+
+export function CalendarPage({ calendar, newToken = 0, meetWith, review = null, working = false, onMeeting, show = null, me = [], onJoinCall, onOpen }: { /** Someone to invite to a new event, from Contacts. */ meetWith?: { who: string; n: number }; /** Opens what an event goes with. */ onOpen?: (t: HubTarget) => void; calendar: CalendarState; /** Joins an event's team call: opens Messages there. */ onJoinCall?: (meeting: CalendarMeeting, name: string) => void; newToken?: number; /** An event to open, by its id and day (from the Inbox's Answer); n changes to open it again. */ show?: { id: string; date: string; n: number } | null; /** The person's own addresses, to answer invitations they are on. */ me?: readonly string[]; /** Record an event's meeting: a note for it, listening. */ onMeeting?: (event: CalendarEvent) => void; /** Mobius's last turn changed these calendars, and it waits to be kept. */ review?: CalendarReview | null; /** Mobius's turn is still running: its changes are drawn as they come, and Keep waits for the end. */ working?: boolean }) {
   const one = useOneBar();
   const rooms = useTeamRooms();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -1491,6 +1496,8 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   }, [calendar.mode, firstDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => setEditing({ start: newStart(calendar.anchor), allDay: false });
   useEffect(() => { if (newToken) create(); }, [newToken]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Meet, pressed in Contacts: a new event with them already invited.
+  useEffect(() => { if (meetWith?.who && metFor !== meetWith.n) { metFor = meetWith.n; setEditing({ start: newStart(calendar.anchor), allDay: false, invite: meetWith.who }); } }, [meetWith?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // Open the event asked for once its day has been read.
   const shownFor = useRef(0);
   useEffect(() => {
