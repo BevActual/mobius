@@ -112,24 +112,42 @@ fn come_forward(app: &AppHandle) {
     }
 }
 
+/// How long the list of screens and windows waits for their small pictures. What has none by then is listed without.
+#[cfg(windows)]
+const PICTURES: Duration = Duration::from_millis(1500);
+
+/// A small picture of each of these, as an address for an image. A window draws its own, and one whose program has
+/// stopped answering would never finish, so they are drawn on a thread of their own that is waited for only so long.
+#[cfg(windows)]
+fn pictures(of: Vec<watch::Source>) -> Vec<Option<String>> {
+    use base64::Engine;
+    let mut out = vec![None; of.len()];
+    let (send, drawn) = std::sync::mpsc::channel();
+    let until = Instant::now() + PICTURES;
+    let started = std::thread::Builder::new().name("recorder-pictures".into()).spawn(move || {
+        for (i, source) in of.into_iter().enumerate() {
+            let picture = watch::small_picture(source, 320, 200)
+                .and_then(|(w, h, rgba)| mobius_host::computer::png(&rgba, w, h).ok())
+                .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
+            // Nobody waits any more: the rest need not be drawn.
+            if Instant::now() > until || send.send((i, picture)).is_err() {
+                return;
+            }
+        }
+    });
+    if started.is_ok() {
+        while let Ok((i, picture)) = drawn.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            out[i] = picture;
+        }
+    }
+    out
+}
+
 /// The screens and windows that can be recorded, each with a small picture of it as it is now.
 #[cfg(windows)]
 fn sources() -> Value {
-    use base64::Engine;
-    let picture = |source| {
-        watch::small_picture(source, 320, 200)
-            .and_then(|(w, h, rgba)| mobius_host::computer::png(&rgba, w, h).ok())
-            .map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
-    };
-    let screens: Vec<Value> = watch::screens()
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            json!({ "id": format!("screen:{}:0", s.number), "name": format!("Screen {}", i + 1), "main": s.primary,
-                "width": s.area.right - s.area.left, "height": s.area.bottom - s.area.top, "picture": picture(watch::Source::Screen(s.number)) })
-        })
-        .collect();
-    let windows: Vec<Value> = crate::computer::win::windows()
+    let screens = watch::screens();
+    let windows: Vec<_> = crate::computer::win::windows()
         .unwrap_or_default()
         .into_iter()
         .filter(|w| !w.minimized)
@@ -137,8 +155,21 @@ fn sources() -> Value {
         .filter_map(|w| {
             let source = watch::Source::Window(usize::try_from(w.id).ok()?);
             let area = source.area()?;
-            Some(json!({ "id": format!("window:{}:0", w.id), "name": w.title, "app": w.app, "width": area.right - area.left, "height": area.bottom - area.top, "picture": picture(source) }))
+            Some((w, source, area))
         })
+        .collect();
+    let mut pictures = pictures(screens.iter().map(|s| watch::Source::Screen(s.number)).chain(windows.iter().map(|(_, source, _)| *source)).collect()).into_iter();
+    let screens: Vec<Value> = screens
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({ "id": format!("screen:{}:0", s.number), "name": format!("Screen {}", i + 1), "main": s.primary,
+                "width": s.area.right - s.area.left, "height": s.area.bottom - s.area.top, "picture": pictures.next().flatten() })
+        })
+        .collect();
+    let windows: Vec<Value> = windows
+        .iter()
+        .map(|(w, _, area)| json!({ "id": format!("window:{}:0", w.id), "name": w.title, "app": w.app, "width": area.right - area.left, "height": area.bottom - area.top, "picture": pictures.next().flatten() }))
         .collect();
     json!({ "ok": true, "screens": screens, "windows": windows })
 }

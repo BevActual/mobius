@@ -16,7 +16,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, GetWindowRect, IsIconic, IsWindow, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowDisplayAffinity, SetWindowsHookExW,
+    CallNextHookEx, DispatchMessageW, GA_ROOT, GetAncestor, GetMessageW, GetWindowRect, IsHungAppWindow, IsIconic, IsWindow, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowDisplayAffinity, SetWindowsHookExW,
     TranslateMessage, UnhookWindowsHookEx, WDA_EXCLUDEFROMCAPTURE, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_QUIT, WM_RBUTTONDOWN, WindowFromPoint,
 };
 use windows::core::PCWSTR;
@@ -235,6 +235,11 @@ pub fn small_picture(source: Source, widest: i32, tallest: i32) -> Option<(u32, 
         let mut whole = None;
         if let Source::Window(handle) = source {
             let handle = HWND(handle as _);
+            // It draws itself when asked, and one whose program has stopped answering would be waited for.
+            if IsHungAppWindow(handle).as_bool() {
+                ReleaseDC(None, screen);
+                return None;
+            }
             // The window draws itself with its see-through edge, so that is measured too.
             let mut outer = RECT::default();
             if GetWindowRect(handle, &mut outer).is_ok() && (1..=16_384).contains(&(outer.right - outer.left)) && (1..=16_384).contains(&(outer.bottom - outer.top)) {

@@ -435,8 +435,9 @@ wrap_permission_handler! {
         }
         fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
             if let Some(callback) = callback {
-                // The screen only just after the person pressed Record or Screenshot, and once for each press: with no
-                // picker of Chromium's to ask them, any script in the page could otherwise watch the screen.
+                // The screen only just after the person pressed Record or Screenshot, and once for each press.
+                // Chromium shows no picker here, so this refuses a request that Recorder did not prepare. It is no
+                // guard against a script in Mobius's own page, which can call `recording.allow` itself.
                 let screen = sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE as u32 | sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE as u32;
                 if ours(requesting_origin) && (requested_permissions & screen == 0 || crate::recorder::leave_to_record()) { callback.cont(requested_permissions) } else { callback.cancel() }
             }
