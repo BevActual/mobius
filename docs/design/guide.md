@@ -194,8 +194,13 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   that people don't recognize without its word is the wrong icon, or belongs in a menu.
 - **As few as the work needs.** Files has Add. Docs has Add, Style and Review. Mail has Write, Reply, Done, Later and
   Delete. Don't fill the row because there is room.
-- **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill. They
-  are words, because they are places to work, not tools. Tools needed in every group stay put (`fixed`).
+- **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill;
+  Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Canvas' Draw, Select, Adjust and Image; Design's Draw,
+  Prototype and Hand off. They are words, because they are places to work, not tools. Tools needed in every group stay
+  put (`fixed`). A tool's key goes to its group by itself.
+- **The words fit at 1317 wide.** Ten icons beside three or four groups are the most that do, so a group with more puts
+  the kin behind one icon (Design's Shape, Canvas' Selection). How the tool in hand works (a brush's size and color, a
+  song's tempo) stands over the work, not in the bar.
 - **When the window is small**, groups become one menu and the last tools stand behind a » at the end, which is only
   there while something didn't fit. Add, Undo and Ask never go.
 - **The bar doesn't jump.** It changes with what is open, never with where the cursor is.

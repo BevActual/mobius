@@ -321,7 +321,7 @@ test('a conversation of three or more starts with a one-line summary, asked of t
 });
 
 test('an agent that looks out for mail from someone starts on its own when it comes, and its result lands in the Inbox', async () => {
-  await start(Array.from({ length: 6 }, () => says(['Filed it in Documents and added a task to pay it by Friday.'])));
+  await start(Array.from({ length: 6 }, () => says(['It is due on Friday.'])));
   await shell().evaluate(() => window.mobius.preferences.set({ notifyFinished: false }));
   const made = await shell().evaluate(() => window.mobius.bots.create({ name: 'Invoices', instructions: 'File each invoice and add a task to pay it.', model: '', mailFrom: 'acme' }));
   expect(made.ok).toBe(true);

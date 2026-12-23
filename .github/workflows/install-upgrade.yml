@@ -6,10 +6,11 @@
 #
 #   1. The older version: installed silently, started, a few tabs opened, quit as the tray's Quit does (--quit).
 #   2. The newer installer over it: exit code 0, the uninstall entry and the program both carry the new version.
-#   3. The new version started on WebView2, then on Chromium (MOBIUS_UI_ENGINE=cef): the same tabs, in the same
-#      place, each time.
-#   4. Again with Mobius running: the older version put back, started, and the newer installer run while it is open;
-#      with Chromium, once more with one of Chromium's own tooltips showing (it must quit within the installer's 5 s).
+#   3. The new version started: the same tabs, in the same place. Versions up to 0.1.44 could draw the window with
+#      WebView2; from one of those, the older version is used that way with that choice saved, so this also covers a
+#      person who had chosen it.
+#   4. Again with Mobius running: the older version put back, started, and the newer installer run while it is open,
+#      then once more with one of Chromium's own tooltips showing (it must quit within the installer's 5 s).
 #   5. Uninstalled: the entry and the program are gone.
 #
 # Not covered: the in-app updater's own check and download (off here through MOBIUS_NO_UPDATES), and a real GPU.
@@ -21,16 +22,11 @@ on:
       from:
         description: 'The release a person has now (a published tag)'
         required: true
-        default: 'v0.1.36'
+        default: 'v0.1.44'
       to:
         description: 'The release to update to (its tag; a draft release is fine)'
         required: true
-      chromium:
-        description: 'Also start the new version on Chromium (step 3)'
-        type: boolean
-        default: true
-  # Its own changes, and the installer's: the last two published releases, so the steps themselves are tried (no
-  # Chromium window before 0.1.38).
+  # Its own changes, and the installer's: the last two published releases, so the steps themselves are tried.
   pull_request:
     paths:
       - .github/workflows/install-upgrade.yml
@@ -46,8 +42,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      FROM: ${{ inputs.from || 'v0.1.35' }}
-      TO: ${{ inputs.to || 'v0.1.36' }}
+      ASKED_FROM: ${{ inputs.from }}
+      ASKED_TO: ${{ inputs.to }}
       GH_TOKEN: ${{ github.token }}
       MOBIUS_NO_UPDATES: '1'
     steps:
@@ -64,7 +60,14 @@ jobs:
           $shots = Join-Path $env:RUNNER_TEMP 'shots'
           New-Item -ItemType Directory -Force $shots | Out-Null
           "SHOTS=$shots" >> $env:GITHUB_ENV
-          foreach ($tag in $env:FROM, $env:TO) {
+          # On a pull request nobody names them: the last two published releases.
+          $published = @(gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '.[].tagName' |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v', '') } -Descending)
+          $from = if ($env:ASKED_FROM) { $env:ASKED_FROM } else { $published[1] }
+          $to = if ($env:ASKED_TO) { $env:ASKED_TO } else { $published[0] }
+          Write-Host "From $from to $to"
+          "FROM=$from", "TO=$to" >> $env:GITHUB_ENV
+          foreach ($tag in $from, $to) {
             $dir = Join-Path $env:RUNNER_TEMP $tag
             gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $dir
             if ($LASTEXITCODE -ne 0) { throw "No installer on release $tag" }
@@ -72,8 +75,6 @@ jobs:
           }
       - name: Steps 1 to 5
         shell: pwsh
-        env:
-          CHROMIUM: ${{ github.event_name == 'workflow_dispatch' && inputs.chromium }}
         run: |
           $ErrorActionPreference = 'Stop'
           $port = 9555
@@ -98,11 +99,14 @@ jobs:
             $want = (Version $tag) -replace '-.*$', ''
             if (-not $file.StartsWith($want)) { throw "${label}: the program is $file, not $(Version $tag)" }
           }
+          function HasWebView2($tag) { [version]((Version $tag) -replace '-.*$', '') -lt [version]'0.1.45' }
+          $older = if (HasWebView2 $env:FROM) { 'webview2' } else { 'chromium' }
           function Start-Mobius($engine) {
-            # One debugging port, on the engine the window is in (Chromium also runs for the Browser's tabs).
+            # One debugging port, on the engine the window is in (up to 0.1.44 that could be WebView2, with
+            # Chromium beside it for the Browser's tabs).
             foreach ($name in 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', 'MOBIUS_REMOTE_DEBUGGING_PORT', 'MOBIUS_UI_ENGINE') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
-            if ($engine -eq 'cef') { $env:MOBIUS_UI_ENGINE = 'cef'; $env:MOBIUS_REMOTE_DEBUGGING_PORT = "$port" }
-            else { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"; $env:MOBIUS_UI_ENGINE = 'webview' }
+            if ($engine -eq 'webview2') { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"; $env:MOBIUS_UI_ENGINE = 'webview' }
+            else { $env:MOBIUS_REMOTE_DEBUGGING_PORT = "$port" }
             Start-Process -FilePath (Program) | Out-Null
           }
           function Quit-Mobius($label) {
@@ -123,13 +127,12 @@ jobs:
             if (Test-Path $exe) { throw "${label}: the program is still there" }
           }
           # Releases up to 0.1.36 move the New tab to the end of the list on a restart (fixed in #1672), so the older
-          # version is checked for the same tabs in any order, and so is the newer one on a pull request (0.1.35 to
-          # 0.1.36). A hand run checks the new version's order too.
+          # version is checked for the same tabs in any order.
           function Window($job, $label, $engine, $order = 'kept', $save = 'no') {
             $a = @('scripts/install-upgrade.mjs', $job, '--port', "$port", '--shot', (Join-Path $env:SHOTS "$label.png"), '--label', $label)
             if ($job -eq 'make') { $a += @('--out', (Join-Path $env:RUNNER_TEMP 'tabs.json')) } else { $a += @('--expect', (Join-Path $env:RUNNER_TEMP 'tabs.json')) }
             if ($engine) { $a += @('--engine', $engine) }
-            if ($order -eq 'any' -or $env:GITHUB_EVENT_NAME -eq 'pull_request') { $a += @('--order', 'any') }
+            if ($order -eq 'any') { $a += @('--order', 'any') }
             if ($save -eq 'yes') { $a += @('--save', 'yes') }
             node @a
             if ($LASTEXITCODE -ne 0) { throw "${label}: the window check failed" }
@@ -137,54 +140,51 @@ jobs:
 
           Write-Host '--- 1. The older version, with a few tabs'
           Install $env:FROM '1-install'
-          Start-Mobius 'webview'
-          Window 'make' '1-tabs-made'
+          Start-Mobius $older
+          Window 'make' '1-tabs-made' $older
           Quit-Mobius '1-quit'
+          # What Settings saved for a person who chose WebView2: a version without it must open its window all the same.
+          $choice = Join-Path $env:APPDATA 'app.mobius.shell\ui-engine'
+          if (-not (HasWebView2 $env:TO)) { Set-Content $choice 'webview' -NoNewline }
 
           Write-Host '--- 2. The newer installer over it'
           Install $env:TO '2-update'
 
-          Write-Host '--- 3. The new version on WebView2, then on Chromium'
-          Start-Mobius 'webview'
-          Window 'check' '3-webview' 'webview2'
-          Quit-Mobius '3-webview-quit'
-          if ($env:CHROMIUM -eq 'true') {
-            Start-Mobius 'cef'
-            Window 'check' '3-chromium' 'chromium'
-            Quit-Mobius '3-chromium-quit'
-          }
+          Write-Host '--- 3. The new version'
+          Start-Mobius 'chromium'
+          Window 'check' '3-new' 'chromium'
+          Quit-Mobius '3-quit'
+          if (-not (HasWebView2 $env:TO) -and (Test-Path $choice)) { throw '3: the old choice of WebView2 is still there' }
 
           Write-Host '--- 4. Updating while Mobius is open'
           Uninstall '4-uninstall'
           Install $env:FROM '4-older-again'
-          Start-Mobius 'webview'
+          Start-Mobius $older
           # What the older version shows (its own order) is what the update while it is open must keep.
-          Window 'check' '4-older-open' 'webview2' 'any' 'yes'
+          Window 'check' '4-older-open' $older 'any' 'yes'
           Install $env:TO '4-update-while-open'
           if (Running) { throw '4: Mobius was still running after the installer finished' }
-          Start-Mobius 'webview'
-          Window 'check' '4-after' 'webview2'
+          Start-Mobius 'chromium'
+          Window 'check' '4-after' 'chromium'
           Quit-Mobius '4-quit'
 
-          # With Chromium drawing the window: the update while one of its own tooltips shows (quitting then once hung:
-          # #1682). The installer asks Mobius to quit and stops it after five seconds, so it must be gone well before.
-          if ($env:CHROMIUM -eq 'true') {
-            Start-Mobius 'cef'
-            Window 'check' '4-chromium-open' 'chromium'
-            Window 'tooltip' '4-tooltip'
-            $t = Get-Date
-            $p = Start-Process -FilePath (Setup $env:TO) -ArgumentList '/S' -PassThru
-            $null = $p.Handle  # kept, so ExitCode can be read once it ends
-            while ((Running) -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
-            $gone = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
-            $p.WaitForExit()
-            Write-Host "4-update-with-tooltip: Mobius gone after $gone s; installer exit $($p.ExitCode)"
-            if ($p.ExitCode -ne 0) { throw "4-update-with-tooltip: the installer exited with $($p.ExitCode)" }
-            if ($gone -ge 4.5) { throw "4-update-with-tooltip: Mobius took $gone s to quit, so the installer had to stop it" }
-            Start-Mobius 'cef'
-            Window 'check' '4-chromium-after' 'chromium'
-            Quit-Mobius '4-chromium-quit'
-          }
+          # The update while one of Chromium's own tooltips shows (quitting then once hung: #1682). The installer
+          # asks Mobius to quit and stops it after five seconds, so it must be gone well before.
+          Start-Mobius 'chromium'
+          Window 'check' '4-chromium-open' 'chromium'
+          Window 'tooltip' '4-tooltip'
+          $t = Get-Date
+          $p = Start-Process -FilePath (Setup $env:TO) -ArgumentList '/S' -PassThru
+          $null = $p.Handle  # kept, so ExitCode can be read once it ends
+          while ((Running) -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
+          $gone = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
+          $p.WaitForExit()
+          Write-Host "4-update-with-tooltip: Mobius gone after $gone s; installer exit $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "4-update-with-tooltip: the installer exited with $($p.ExitCode)" }
+          if ($gone -ge 4.5) { throw "4-update-with-tooltip: Mobius took $gone s to quit, so the installer had to stop it" }
+          Start-Mobius 'chromium'
+          Window 'check' '4-chromium-after' 'chromium'
+          Quit-Mobius '4-chromium-quit'
 
           Write-Host '--- 5. Uninstall'
           Uninstall '5-uninstall'

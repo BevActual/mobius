@@ -41,11 +41,12 @@ Frames on a canvas, as in Sketch and Figma.
 
 - Design opens on the design you had open last (or the newest one). **New design** is at the top of the Designs panel
   (Ctrl+N).
-- The tools and zoom sit in the window's toolbar. Draw with a tool (**V** move, **F** frame, **R** rectangle,
+- The top bar has **Draw**, **Prototype** and **Hand off**, each with its own tools; the shapes are behind one **Shape**
+  icon, and the zoom is at the canvas' corner. Draw with a tool (**V** move, **F** frame, **R** rectangle,
   **O** oval, **L** line, **T** text) or click one to add it. Hold Shift while drawing a line to keep it flat, upright
   or at 45°. A line's **Stroke** in the inspector sets its colour and width, arrowheads at the end or both ends, and
   solid or dashed.
-- **Images**: paste a picture, drop one on a frame, or use the toolbar's **Image** button (Ctrl+Shift+K). It fills its
+- **Images**: paste a picture, drop one on a frame, or use **Image** in the bar (Ctrl+Shift+K). It fills its
   box and is cropped to it, and takes a corner radius like a rectangle. Pictures are kept beside the design, in
   `<design> files/`.
 - **SVG** comes in as layers you can change: paste SVG text (an icon site's Copy SVG), or drop or pick an `.svg` file.
@@ -122,7 +123,7 @@ Frames on a canvas, as in Sketch and Figma.
 - **Big designs**: a design can hold up to 16 MB (200 frames of up to 2,000 layers). On a page of more than 12 frames,
   frames far from the view are drawn without their layers, frames seen from far out (under 30%) are one picture each
   until something in them is picked, and the layer list shows a frame's layers when its arrow opens it.
-- **Version history** (the clock in the toolbar): a version is kept every few minutes as you work and before Mobius
+- **Version history** (the clock in **Hand off**, or under the design's name): a version is kept every few minutes as you work and before Mobius
   changes the design. **Save version** names the design as it is now, and a name keeps a version for good; double-click
   an autosave (or **Name it**) to name it. Picking a version shows its frames and what restoring it would change
   ("1 layer comes back"); **Restore this version** is an edit like any other, so Undo puts the design back. Versions
@@ -269,7 +270,7 @@ Your pictures, with edits you can always take back.
   to the photo. It asks for the export settings first: format, size, quality, and a text **Watermark** (such as
   © Your name) with its place, size and opacity; leave the watermark empty for none.
 - **Edit in Canvas**, under the photo's name (**Ctrl+E**), opens the photo, as it shows with its edits, as a new picture in Canvas for
-  layers, painting and retouching. There, **Canvas › Save back to Photo** (**Ctrl+S**) keeps the result beside the photo
+  layers, painting and retouching. There, **Save back to Photo** (**Ctrl+S**), under the picture's name, keeps the result beside the photo
   as `<name>-edit.png`; saving again writes over that file. The photo itself never changes.
 - **Fill** changes part of a photo with your [Images model](../guide/models-and-gateways.md#a-model-for-each-job)
   (GPT Image, or a picture model through OpenRouter): paint over the part, say what goes there (or leave it empty to
@@ -290,9 +291,13 @@ library and for adjusting photos.
   `workspace/paint/`, a format Krita, MyPaint and GIMP also open. Click **+** (or press **Ctrl+N**) for a new picture:
   pick a size or type your own, up to 8192 pixels a side. A new picture has white **Paper** with an empty layer on top.
   Right-click a picture to rename (**F2**) or delete it; a deleted one waits in `paint/.deleted/`.
-- The tools are in the window's toolbar: **Move**, **Select**, **Magic wand**, **Brush** (**B**), **Eraser** (**E**),
-  **Clone stamp**, **Healing brush**, **Gradient**, **Text**, **Eyedropper** (**I**, or hold Alt while painting) and **Hand** (**H**, or hold Space). **[** and **]** change the brush's size. Next to the tools are
-  the brush, the colour and sliders for **Size** and **Opacity**.
+- The top bar has four places to work, each with its own tools. **Draw**: **Brush** (**B**), **Eraser** (**E**),
+  **Smudge**, **Liquify**, **Retouch** (the **Healing brush** and the **Clone stamp**), **Gradient**, **Paint bucket**, **Text** and
+  **Eyedropper** (**I**, or hold Alt while painting). **Select**: picking a part, moving it, filling it, cutting it out.
+  **Adjust**: filters, adjustment layers and clipping. **Image**: turning, flipping, sizing and animation. A tool's key
+  goes to its place by itself; hold Space to move the picture about (or **H** for the hand).
+- Over the picture stand the settings of the tool in hand: the brush, the color, and sliders for **Size** (or **[** and
+  **]**) and **Opacity**. The zoom is at their right.
 - **Brush** opens the brushes: Round, Pencil, Ink pen, Marker, Soft round, Airbrush, Chalk, Spatter and Pixel, each with a
   sample stroke. Under them are the chosen brush's settings: **Flow** (each dab's strength), **Hardness**, **Spacing**,
   **Size jitter**, **Scatter**, **Grain** (a dry, papery edge) and **Smoothing**, which lets the line trail the pen to
@@ -301,40 +306,40 @@ library and for adjusting photos.
 - **Colour** opens the colour picker: drag in the square for saturation and brightness and along the strip for hue (the
   arrow keys work on both), or type a hex colour. Under them are the colours you painted with most recently, then
   swatches.
-- **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape in the toolbar), and the **Magic wand**
+- **Select** (**M**) draws a rectangle, an ellipse or a lasso (pick the shape over the picture), and the **Magic wand**
   (**W**) selects the colour you click on the marked layer, within its **Tolerance** (all of that colour when
   **Contiguous** is off). Hold Shift to add to the selection, Alt to take away, and both to keep only the overlap; a
   click without a drag lets go of it. While something is selected, painting, filling and the gradient keep inside it.
-  **Canvas ›** has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
-  selection** (**Ctrl+Shift+I**), **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
+  **Selection**, in the bar, has **Select all** (**Ctrl+A**), **Deselect** (**Ctrl+D**), **Reselect** (**Ctrl+Shift+D**), **Invert
+  selection** (**Ctrl+Shift+I**); beside it are **Fill with colour** (**Alt+Backspace**), **Clear selection** (**Delete**) and
   **Layer via copy** (**Ctrl+J**).
 - **Move** (**V**) drags the selected pixels, or the whole layer when nothing is selected; the arrow keys nudge them a
   pixel (ten with Shift). **Free transform** (**Ctrl+T**) puts handles round them: drag a corner to scale (Shift to
   change the proportions), an edge to stretch, inside to move and outside to turn (Shift for 15° steps). **Enter** or
-  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Canvas ›** also flips them and turns them
+  **Apply** puts them down; **Escape** or **Cancel** leaves them as they were. **Image** also flips them and turns them
   a quarter.
 - **Gradient** (**G**) fades the colour out along the line you drag.
 - **Text** (**T**): click on the picture and type; Ctrl+Enter or Escape (or a click elsewhere) keeps it as a text layer
-  named by its words. The toolbar sets the font (Sans, Serif, Mono, Hand), size, bold and alignment, and the colour is
+  named by its words. The row over the picture sets the font (Sans, Serif, Mono, Hand), size, bold and alignment, and the colour is
   the brush's. Click the words again with the Text tool to change them, and drag them with **Move**: a text layer stays
   words, so it can be changed any time. To paint on it, right-click it in Layers and choose **Turn into pixels**. Text
   layers keep their words in the `.ora` file; other apps see their pixels.
 - **Healing brush** (**J**): paint over a mark (a spot, a stray line); when you let go, what you painted is filled
   from the nearby patch that looks most like its surroundings, its colour matched to what is around the mark.
-- **Symmetry**: with the brush or eraser, the toolbar's symmetry choice paints each stroke again mirrored left and
+- **Symmetry**: with the brush or eraser, **Guides**, over the picture, can paint each stroke again mirrored left and
   right, top and bottom, four ways, or turned round the centre 6 or 8 ways. Faint dashed lines show the axes.
-- **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in the toolbar. Faint lines fan out
+- **Perspective**: with the brush or eraser, choose 1-, 2- or 3-point perspective in **Guides**. Faint lines fan out
   of each vanishing point; drag a point (its round handle) to place it, even past the picture's edge. With **Snap to
   lines** on, a stroke keeps to the guide nearest the way it first goes: towards a point, or (in 1- and 2-point)
   straight across or up, as with a ruler. Both are remembered for the next picture.
 - **Smudge** (**R**): drag through the paint to pull its colour along, as a finger through wet paint; it thins out the
   further it goes. The brush's size and hardness shape it, and its opacity is how strongly it pulls.
-- **Filters**: **Canvas › Blur…**, **Sharpen…** and **Add noise…** change the marked layer (inside the selection, when
+- **Filters**: **Blur…**, **Sharpen…**, **Add noise…** and more, under **Filters** in **Adjust**, change the marked layer (inside the selection, when
   there is one). The bar under the picture sets how much, shown as you drag; **Apply** (Enter) keeps it as one step,
   **Cancel** (Esc) puts the layer back.
 - **Clone stamp** (**S**): Alt-click where to copy from, then paint: the brush paints a copy of the layer from there,
   keeping the same distance for later strokes until you Alt-click again.
-- **Generative fill**: select a part, then **Canvas › Generative fill…** and say what goes there (or leave it empty to
+- **Generative fill**: select a part, then **Generative fill…** in the bar and say what goes there (or leave it empty to
   remove what is there). The Images model you chose in Settings (as for Photo's Fill) makes it, and it comes in as a
   new layer, inside the selection only, named for what you asked. **Keep** it, **Discard** it, or **Try another**,
   which asks again and puts the new one in its place. Kept, it is an ordinary layer to mask, move or undo.
@@ -351,19 +356,19 @@ library and for adjusting photos.
   the eraser shows it again (fill, clear and the gradient work on it too), and click the layer's own picture to paint on
   it again. Right-click to turn the mask off, apply it to the pixels, or delete it. Masks are kept in the `.ora` file
   beside their layer; other apps open the layer without it.
-- **Adjustment layers**: **New adjustment layer** in Layers (or the Canvas menu) adds a layer that changes the layers
+- **Adjustment layers**: **New adjustment layer** in Layers (or in **Adjust**) adds a layer that changes the layers
   below it with Photo's sliders (Exposure, Contrast, Highlights, Shadows, Warmth, Tint, Saturation); they show in Layers
   when it is marked. It has no pixels of its own, only a mask (from the selection, when there is one): painting on it
   paints the mask, so the brush takes the change away there and the eraser brings it back. Its opacity sets how strong
   the change is. In the `.ora` file it is an empty layer with the settings beside it.
-- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, the Canvas menu or right-click a layer) shows a layer only
+- **Clipping masks**: **Clip to layer below** (**Ctrl+Alt+G**, in **Adjust**, or right-click a layer) shows a layer only
   where the layer under it has pixels; an adjustment layer clipped this way changes only that layer. Clipped layers sit
   in from the left with a hooked arrow; the same keys release them.
-- **Canvas › Crop to selection** cuts the picture to the selection's box. **Canvas size…** gives the picture more or
+- **Crop to selection**, in **Select**, cuts the picture to the selection's box. **Canvas size…**, under the picture's name, gives the picture more or
   less room, kept where the anchor says, and **Image size…** scales it (tick **Keep pixels sharp** to scale pixel art
   without blurring it). Each is one step to undo.
 - For pixel art, the **Pixel** brush paints whole, solid square pixels (the eraser follows it), and from 8× zoom a
-  pixel grid shows over the picture; **Canvas › Pixel grid** turns it off or on again. A small picture opens zoomed in
+  pixel grid shows over the picture; **Image › Pixel grid** turns it off or on again. A small picture opens zoomed in
   by a whole step (2×, 3×, 4×… up to 32×), so its pixels stay square.
 - Scroll to move around the picture, and hold Ctrl while scrolling to zoom at the pointer. **Ctrl+0** fits the picture
   to the window, and **Ctrl+1** shows it at actual size. **Ctrl+Z** undoes a stroke or a layer change, and
@@ -372,21 +377,21 @@ library and for adjusting photos.
   (**Ctrl+Shift+N**), duplicate, move up or down, or delete a layer. Hide one with its eye, and double-click it to
   rename it. Right-click a layer to lock it. Under the list are the marked layer's **Opacity** and **Blend** mode, such
   as Multiply or Screen.
-- **Animation frames**: **Canvas › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
+- **Animation frames**: **Image › Animation frames** makes each layer a frame, bottom first, like flipbook pages. A
   strip along the foot shows the frames: click one to draw on it, or press **+** for a new frame after it. The frames
   either side show faint behind it (**onion skin**: earlier ones red, later ones green; up to 3 each way, or off).
   **Play** runs them at the **Speed** set (1 to 24 frames a second). The bottom layer stays under every frame as the
-  **Background** (untick it to make it a frame too), and hidden layers are left out. **Canvas › Export animation to
-  Photo** saves an animated PNG, which plays wherever pictures show.
-- **Canvas › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
+  **Background** (untick it to make it a frame too), and hidden layers are left out. **Export animation to
+  Photo**, under the picture's name, saves an animated PNG, which plays wherever pictures show.
+- **Add › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
   opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
   a group becomes part of the outer one, as Canvas's groups are one level deep. Text, adjustment and smart-object
   layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens as a picture with one layer.
-- **Canvas › Save as Photoshop (.psd)** saves the picture with the same layers, groups, masks, blends and styles in
+- **Save as Photoshop (.psd)**, under the picture's name, saves the picture with the same layers, groups, masks, blends and styles in
   the workspace's **Exports** folder, for Photoshop, Krita, GIMP or Affinity. Adjustment layers are left out; their
   look is in the flattened picture the file opens with.
-- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Canvas › Export as
-  PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Canvas** album.
+- The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Export**, at the end of the bar, takes it out as a
+  picture; **Export as PNG** (or JPEG) **to Photo**, under its name, flattens the picture and puts it in Photo's **Canvas** album.
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
   (**Ctrl+S**) keeps it beside that photo.
 
@@ -399,9 +404,10 @@ A studio for writing, recording and mixing songs.
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
   track of it to the open song. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
-- **The toolbar** holds the song's name, its key (change it there) and whether it is saved, then Play (Space), Stop
-  (twice, or Enter, to go back to the start), Record (F9), Loop (L) and the metronome (K), the position and tempo in mono figures, the computer keyboard, and the Session and Arrange switch. Every song is in 4 / 4 for now.
-- **Two views**, switched in the toolbar. **Arrange** is the song from start to end, as below. **Session** is a grid
+- **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
+  and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
+  meter and key stand over the tracks, to read and to change, with the metronome (K).
+- **Two views**, switched in the top bar. **Arrange** is the song from start to end, as below. **Session** is a grid
   of clips, a column per track and a row per scene. Click an empty slot to make a clip there; its notes open in the
   bottom area, where Clip length sets how long it goes round (1 to 16 bars). Press a clip's triangle to launch it: it
   starts on the next bar and loops until the track is stopped or another of its clips is launched. A scene's triangle
@@ -413,7 +419,7 @@ A studio for writing, recording and mixing songs.
   scroll wheel zoom in. Hover a track for Mute and Solo, or right-click its header to edit the notes (Enter),
   duplicate (Ctrl+D), mute (M), solo (S) or delete it (Delete); the keys work on the chosen track. Deleting says what
   went, with Undo. **Add track** after the last track adds one from the same sounds.
-- **A part from Mobius** is drawn dashed and unfilled until you keep it. Keep, Discard and Try another are in
+- **A part from Mobius** has a colored edge and a light tint until you keep it. Keep, Discard and Try another are in
   the bar above the tracks. The panel on the right is always Mobius.
 - **The bottom area** shows the chosen track: its notes or its devices. **Shift+Tab** switches between them (or pick
   Notes or Devices at the left of its bar), double-clicking a clip opens the notes and double-clicking a track's header
@@ -474,7 +480,7 @@ A studio for writing, recording and mixing songs.
   click a step to switch it on or off (Shift+click for an accent), drag across to paint, and pick the bar beside it. Under it, the **velocity lane** has one bar
   per note: drag up for louder, down for softer. The notes and devices are the bottom panel (Clip or Devices, Shift+Tab
   switches): drag its edge, or press Up and Down on it, for more room; double-click it for the usual size.
-- **The computer keyboard** plays the chosen track: turn it on with the keys button in the toolbar. A S D F G H J K
+- **The computer keyboard** plays the chosen track: turn it on with the keys button in the top bar. A S D F G H J K
   play the white keys from C and W E T Y U the black ones; Z and X move down or up an octave and C and V make it
   softer or louder (the octave and velocity show beside the button). On a drums track, A S D F G H are the drums from the
   top. The keys you hold light up on the notes editor's keyboard. **Record** (the dot after Stop, or F9) plays from the playhead with the computer
@@ -498,7 +504,7 @@ A studio for writing, recording and mixing songs.
   sound plays, pressure swells it and slide below the middle darkens its tone. Plug-in instruments get it as each
   note's own expression (CLAP note expressions; VST3 note expression and polyphonic pressure), so instruments that
   support MPE bend, press and brighten each note on its own.
-- **Automation** (the line button in the toolbar, or A): a line under each track in the Arrange view. Its name (Volume
+- **Automation** (the line button in the top bar, in Arrange, or A): a line under each track in the Arrange view. Its name (Volume
   at first) chooses the setting it moves: Volume, Pan, a send, or a setting of one of the track's effects (EQ bands, delay time,
   feedback and mix, compressor makeup, reverb mix, and the newer effects' main settings). Click the line to add a point and drag to place it, drag
   a point to move it, double-click it (or Delete) to take it out. With points, the setting follows the line as it plays;
@@ -511,7 +517,7 @@ A studio for writing, recording and mixing songs.
   name chooses the setting. **Unlink** (in the same menu, 27.3) gives the envelope a loop of its own, with a Loop start
   and Loop end in beats from the clip's start, so a 3-beat sweep can drift across a 4-beat clip. Saved as the clip's
   `envelopes` and `unlinked`.
-- **Export as WAV** (the arrow button in the toolbar, or Ctrl+Shift+E): plays the whole song into a file, every track
+- **Export as WAV** (**Export** at the end of the top bar, or Ctrl+Shift+E): plays the whole song into a file, every track
   through its sound, devices, pan and volume line, plus two seconds for echoes to ring out. 44.1 kHz stereo, saved in
   the workspace's `Exports` folder (Show in folder opens it), never over an earlier export.
 - **Loop**: drag along the top of the ruler to loop some bars. Right-click the ruler (or press its top twice quickly)
@@ -534,19 +540,23 @@ Cut footage into a short film.
   window, then add a clip to the cut or drag it into the timeline.
 - **The timeline** shows each shot as a numbered filmstrip. Trim from either end, split, duplicate, move and remove shots.
   Right-click a shot for its menu, or a clip in Footage to add it or show its folder.
-- **The viewer** plays the shots in order, and full screen with F. Undo, split, duplicate, remove, zoom and Export sit
-  in the toolbar.
+- **The viewer** plays the shots in order, and full screen with F. Beside its buttons are saving the frame as a
+  picture and the timeline's zoom.
+- **The top bar** has four ways to work on the film, each with its own tools and its own part of the Shot panel. **Cut**
+  splits, trims and orders the shots, and sets the film's shape and export size. **Look** has color, movement and fades.
+  **Titles** has titles, title cards and captions. **Sound** has music, sounds and how loud a shot is. Duplicating and
+  removing the chosen shot are there in all four, and **Export** is at the end.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
-- **Move**, in the Shot panel, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
+- **Move**, in **Look**, pushes in, pulls out or pans over a shot. **Your own** sets the move by points: go to a
   moment, zoom, and place the picture with the sliders, or scroll and drag in the viewer. The picture glides from point
   to point; one point alone reframes the whole shot, to fill a tall film with a wide clip, say. The points show as
   diamonds on the chosen shot, and stay on their moments when it is trimmed, split or sped up.
-- **Over the shots**, a second picture track: with no shot chosen, the Film panel puts a clip over the shots at the
+- **Over the shots**, a second picture track: with no shot chosen, **Cut** puts a clip over the shots at the
   playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
   picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
   it a volume. The export draws it the same way, under the shot's title.
-- **Captions**, in the Film panel with no shot chosen. **Write captions** listens to the shots and sounds and puts what is
+- **Captions**, in **Titles**. **Write captions** listens to the shots and sounds and puts what is
   said at the moment it is said; one Undo takes them all back. The listener chosen in Settings, Voice does it: on this
   computer (free, and nothing is sent), or a service, which the panel names first as it gets the film's sound and may
   charge. Listening on this computer writes English. Or add captions at the playhead, or bring in an `.srt`; change the

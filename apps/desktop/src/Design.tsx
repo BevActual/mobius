@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { newestPage } from './useNotes';
-import { Checkbox, PanelLayout, ToolbarControls, useListAside, useToolbarTabs, type PanelSpec } from './ui';
+import { Checkbox, PanelLayout, ToolbarControls, useListAside, useOneBar, useToolbarTabs, BAR_ICONS, type PanelSpec } from './ui';
+import { DesignBar, type DesignPart } from './DesignBar';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
@@ -404,6 +405,8 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  */
 export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, onAskMobius }: { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
   const aside = useListAside(listPanels);
+  const newLook = useOneBar();
+  const [part, setPart] = useState<DesignPart>('draw');
   /** The design an edit here just made, with its text: read back without parsing it again (a big design takes long). */
   const made = useRef<{ text: string; doc: DesignDoc } | null>(null);
   const parsed = useMemo(() => (designs.page ? (made.current?.text === designs.text ? { doc: made.current.doc } : parseDesign(designs.text)) : null), [designs.page, designs.text]);
@@ -1564,6 +1567,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   }} />
                 </section>
               )}
+              {newLook && part === 'prototype' && <p className="design-hint">Pick a layer, then set where it goes on a click under Prototype here.</p>}
+              {newLook && part === 'handoff' && <p className="design-hint">Pick a frame to export it or take it into Code, or a layer to read its sizes and CSS.</p>}
               <div className="design-panel-title">Colour styles</div>
               {doc.styles.length === 0 && <p className="design-hint">None yet. A style is a named colour layers can use, so changing it changes them all.</p>}
               {doc.modes && doc.modes.length > 1 && (
@@ -1908,8 +1913,36 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   // The frames picked (not layers in them): what Hand off exports.
   const pickedFrames = selected.filter((id) => doc.frames.some((f) => f.id === id));
   const oneFrame = one !== null && pickedFrames.includes(one);
+  const noFrames = doc.frames.length === 0;
+  const zoomTools = <>
+    <button type="button" className="strip-btn design-tool" aria-label="Zoom out" title="Zoom out (Ctrl+−)" onClick={() => zoomTo(zoom * 0.8)}><Icon d="M5 10h10" /></button>
+    <button type="button" className="design-zoom" aria-label="Zoom" title="Actual size (Shift+0)" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+    <button type="button" className="strip-btn design-tool" aria-label="Zoom in" title="Zoom in (Ctrl+=)" onClick={() => zoomTo(zoom * 1.25)}><Icon d="M5 10h10M10 5v10" /></button>
+    <button type="button" className="strip-btn design-tool" aria-label="Fit" title="Fit everything (Shift+1)" onClick={fit}><Icon d={ICON.fit} /></button>
+  </>;
   return (
     <section className="design-page" aria-label="Design">
+      {newLook ? <DesignBar part={part} onPart={setPart} grouped={!!pickedGroup(doc)} view={[{ label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', run: () => setRulers((r) => !r) }, { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) }, { label: 'Zoom to fit', keys: 'Shift+1', run: fit }, { label: 'Actual size', keys: 'Shift+0', run: () => zoomTo(1) }]}
+        draw={[
+          { label: 'Move', title: 'Move (V)', icon: <Icon d={ICON.move} />, pressed: tool === 'move', run: () => setTool('move') },
+          { label: 'Frame', title: 'Frame (F): click to add one, or press F and drag on the canvas', icon: <Icon d={ICON.frame} />, pressed: tool === 'frame', run: () => add('frame') },
+          { label: 'Pen', title: 'Pen (P): click to add points, drag for curves', icon: <Icon d={ICON.pen} />, pressed: tool === 'pen', disabled: noFrames, run: () => setTool('pen') },
+          { label: 'Text', title: 'Text (T): click to add one, or press T and drag', icon: <Icon d={ICON.text} />, pressed: tool === 'text', disabled: noFrames, run: () => add('text') },
+          { label: 'Image', title: 'Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() },
+          { label: 'Comment', title: 'Comment (C): click where it should go', icon: <Icon d={ICON.comment} />, pressed: tool === 'comment', run: () => setTool(tool === 'comment' ? 'move' : 'comment') },
+        ]}
+        shapes={([['rect', 'Rectangle', 'R'], ['ellipse', 'Ellipse', 'O'], ['polygon', 'Polygon'], ['star', 'Star'], ['line', 'Line', 'L']] as const).map(([id, label, keys]) => ({ label, icon: <Icon d={ICON[id]} />, disabled: noFrames, checked: tool === id, ...(keys ? { keys } : {}), run: () => (id === 'polygon' || id === 'star' ? setTool(id) : add(id)) }))}
+        act={{ group: { run: pickedGroup(doc) ? ungroupPicked : groupPicked, off: !pickedGroup(doc) && picked.length === 0 }, mask: { run: maskPicked, off: picked.length < 2 && !pickedGroup(doc) },
+          component: { run: createComponent, off: !picked.some((x) => x.node.type !== 'instance') }, present: { run: present, off: !presentStart() },
+          react: { run: () => { if (one) void asReact(one, 'copy'); }, off: !oneFrame }, code: { run: () => { if (one) void asReact(one, 'code'); }, off: !oneFrame || !onOpenInCode } }}
+        arrange={[{ label: 'Bring to front', keys: 'Ctrl+Alt+]', disabled: picked.length === 0, run: () => arrange('front') }, { label: 'Send to back', keys: 'Ctrl+Alt+[', disabled: picked.length === 0, run: () => arrange('back') }]}
+        versions={window.mobius.designs?.versions ? { run: () => setVersionsOpen((o) => !o), on: versionsOpen } : null}
+        add={[{ label: 'Frame', keys: 'F', icon: <Icon d={ICON.frame} />, run: () => add('frame') }, { label: 'Page', icon: BAR_ICONS.snippet, run: () => { let made = ''; change((d) => { made = addPage(d); }); setPageId(made); } },
+          { label: 'Picture…', keys: 'Ctrl+Shift+K', icon: <Icon d={ICON.image} />, disabled: noFrames, run: () => pickFile.current?.click() }, { label: 'React component…', separated: true, run: () => reactFile.current?.click() }]}
+        name={[{ label: 'Find and replace…', keys: 'Ctrl+F', disabled: noFrames, run: () => setFindOpen(true) }, ...(window.mobius.designs?.versions ? [{ label: 'Version history', run: () => setVersionsOpen(true) }] : [])]}
+        share={[{ label: 'Export frame as PNG', disabled: !oneFrame, run: () => { if (one) void exportPng(one, 'png'); } }, { label: 'Export frame as SVG', disabled: !oneFrame, run: () => { if (one) void exportAs('svg', [one]); } },
+          { label: pickedFrames.length ? 'Export picked frames as PDF' : 'Export page as PDF', disabled: shownFrames.length === 0, run: () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name) },
+          { label: 'Copy frame as React', separated: true, disabled: !oneFrame, run: () => { if (one) void asReact(one, 'copy'); } }]} /> : <>
       <DesignTabs />
       {/* Draw: the tools, how the picked layers sit, and the zoom. */}
       <ToolbarControls label="Designs">
@@ -1928,8 +1961,6 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'text'} aria-label="Text" title="Text (T): click to add one, or press T and drag" disabled={doc.frames.length === 0} onClick={() => add('text')}><Icon d={ICON.text} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'comment'} aria-label="Comment" title="Comment (C): click where it should go" onClick={() => setTool(tool === 'comment' ? 'move' : 'comment')}><Icon d={ICON.comment} /></button>
         <button type="button" className="strip-btn design-tool" aria-label="Image" title="Image (Ctrl+Shift+K): pick a picture, or paste or drop one on a frame" disabled={doc.frames.length === 0} onClick={() => pickFile.current?.click()}><Icon d={ICON.image} /></button>
-        <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
-        <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
       </ToolbarControls>
       <ToolbarControls label="Arrange">
         {pickedGroup(doc)
@@ -1941,10 +1972,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         {barText('Make component', 'The picked layers become a component (Ctrl+Alt+K)', createComponent, !picked.some((x) => x.node.type !== 'instance'))}
       </ToolbarControls>
       <ToolbarControls label="Zoom">
-        <button type="button" className="strip-btn design-tool" aria-label="Zoom out" title="Zoom out (Ctrl+−)" onClick={() => zoomTo(zoom * 0.8)}><Icon d="M5 10h10" /></button>
-        <button type="button" className="design-zoom" aria-label="Zoom" title="Actual size (Shift+0)" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
-        <button type="button" className="strip-btn design-tool" aria-label="Zoom in" title="Zoom in (Ctrl+=)" onClick={() => zoomTo(zoom * 1.25)}><Icon d="M5 10h10M10 5v10" /></button>
-        <button type="button" className="strip-btn design-tool" aria-label="Fit" title="Fit everything (Shift+1)" onClick={fit}><Icon d={ICON.fit} /></button>
+        {zoomTools}
       </ToolbarControls>
       {/* Prototype: play the design; a layer's link and transition are set in its panel. */}
       <ToolbarControls label="Play" tab="prototype">
@@ -1968,10 +1996,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           {barText('Version history', 'Version history: name this version, look back at earlier ones and restore one', () => setVersionsOpen((o) => !o), false, versionsOpen)}
         </ToolbarControls>
       )}
+      </>}
       <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
       <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
       <PanelLayout app="design" mode="edit" panels={[...aside.panels, layersPanel, assets, ...panels]}>
       <div className="design-body">
+        {newLook && <div className="design-zoom-over" role="group" aria-label="Zoom">{zoomTools}</div>}
         <div
           className="design-view"
           ref={view}

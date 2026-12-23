@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barTools, launch, resizeWindow, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 const HOME = {
@@ -45,7 +45,7 @@ const saved = (): typeof HOME => {
 };
 const canvas = (): Locator => shell().getByRole('application', { name: 'Canvas' });
 /** A tab of the top bar. */
-const designTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
+const designTab = (name: string) => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name, exact: true }).click();
 const inspector = (): Locator => shell().getByRole('region', { name: 'Inspector', exact: true });
 
 async function start(replies: ModelReply[] = [], list = true): Promise<void> {
@@ -58,8 +58,8 @@ async function start(replies: ModelReply[] = [], list = true): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Design');
   await shell().keyboard.press('Enter');
   if (!list) return;
-  // A design is open already, so the list of designs has stepped aside: Designs in the tool row brings it back.
-  await shell().getByRole('button', { name: 'Designs', exact: true }).click();
+  // A design is open already, so the list of designs has stepped aside: its name's menu brings it back.
+  await runTool(shell(), 'Designs');
   await shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
 }
@@ -71,7 +71,7 @@ test('a design open has the room: the list of designs steps aside, and Designs b
   await expect(list).toBeHidden();
   // Layers has the left dock to itself; the canvas is as wide as before, since the two shared that dock.
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio.png') }); }
-  await shell().getByRole('button', { name: 'Designs', exact: true }).click();
+  await runTool(shell(), 'Designs');
   await expect(list).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers with list', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio-list.png') }); }
 });
@@ -86,11 +86,11 @@ test('a design is frames of layers: selected, changed in the inspector, added an
   await expect.poll(() => saved().frames[0]!.children[0]).toMatchObject({ text: 'Porto offsite', y: 120 });
   await expect(canvas().getByLabel('Text Title')).toHaveText('Porto offsite');
 
-  await shell().getByRole('group', { name: 'Tools', exact: true }).getByRole('button', { name: 'Ellipse' }).click();
+  await runTool(shell(), 'Ellipse');
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['text', 'rect', 'ellipse']);
   await inspector().getByRole('button', { name: 'Delete layer' }).click();
   await expect.poll(() => saved().frames[0]!.children).toHaveLength(2);
-  await shell().getByRole('group', { name: 'Tools', exact: true }).getByRole('button', { name: 'Frame' }).click();
+  await runTool(shell(), 'Frame');
   await expect.poll(() => saved().frames.map((f) => [f.name, f.x])).toEqual([['Home', 0], ['Frame 2', 473]]);
 });
 
@@ -210,7 +210,7 @@ test('a line is drawn with L and given an arrow, and a picture is added and kept
   // The toolbar's Image button picks a picture; it lands in the frame and is kept in "Home files".
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4EaABRAwQCgAljgUBqTNxyAAAAABJRU5ErkJggg==', 'base64');
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('group', { name: 'Tools', exact: true }).getByRole('button', { name: 'Image' }).click();
+  await runTool(shell(), 'Image');
   await (await chooser).setFiles({ name: 'beach.png', mimeType: 'image/png', buffer: png });
   await expect(tree.getByRole('button', { name: 'beach', exact: true })).toBeVisible();
   await expect.poll(() => (saved().frames[0]!.children[3] as { type?: string; src?: string } | undefined)?.src).toBe('Home%20files/beach.png');
@@ -686,11 +686,8 @@ test('Assets places a copy of a component and puts a colour style on what is pic
   await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
   await inspector().getByRole('button', { name: 'Create component' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance']);
-  // Assets is a left panel, shown from the Panels menu.
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Assets' }).click();
-  await designTab('Draw');
+  // Assets is a left panel, shown from the menu under the design's name.
+  await runTool(shell(), 'Assets');
   const assets = shell().getByRole('region', { name: 'Assets', exact: true });
   await assets.getByRole('button', { name: 'Place Card' }).click();
   await expect.poll(() => saved().frames[0]!.children.map((c) => c.type)).toEqual(['instance', 'instance']);
@@ -709,10 +706,7 @@ test('a design shared as a library offers its components to another, which takes
   ] });
   fs.writeFileSync(lib, kit(8));
   await start();
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Assets' }).click();
-  await designTab('Draw');
+  await runTool(shell(), 'Assets');
   const assets = shell().getByRole('region', { name: 'Assets', exact: true });
   // Kit is a library, so its Button is offered here; placing it brings the component in on a Library page.
   await assets.getByRole('button', { name: 'Place Button from Kit' }).click();
@@ -863,7 +857,7 @@ test('SVG pasted as text, or picked as a file, comes in as path layers in a grou
   await expect.poll(() => paths().map((p) => [p.w, p.h, p.fill, p.closed])).toEqual([[80, 80, '#ff3b30', true], [40, 40, '#ff3b30', true]]);
   // An SVG file picked from Image comes in the same way, named after the file.
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('group', { name: 'Tools', exact: true }).getByRole('button', { name: 'Image' }).click();
+  await runTool(shell(), 'Image');
   await (await chooser).setFiles({ name: 'arrow.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg width="40" height="20"><polyline points="0,10 30,10" stroke="#000" stroke-width="2"/><polygon points="30,0 40,10 30,20"/></svg>') });
   await expect(tree.getByRole('button', { name: 'arrow', exact: true })).toBeVisible();
   await expect.poll(() => paths().length).toBe(4);
@@ -1023,7 +1017,7 @@ test('a React component pasted as code becomes a frame of layers; a screenshot g
   await tree.getByRole('button', { name: 'Card', exact: true }).click();
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4EaABRAwQCgAljgUBqTNxyAAAAABJRU5ErkJggg==', 'base64');
   const chooser = shell().waitForEvent('filechooser');
-  await shell().getByRole('group', { name: 'Tools', exact: true }).getByRole('button', { name: 'Image' }).click();
+  await runTool(shell(), 'Image');
   await (await chooser).setFiles({ name: 'screenshot.png', mimeType: 'image/png', buffer: png });
   await expect(inspector().getByRole('button', { name: 'Rebuild as layers' })).toBeVisible();
   await inspector().getByRole('button', { name: 'Rebuild as layers' }).click();
@@ -1082,37 +1076,37 @@ test('with no designs at all, the empty page starts one itself: New design is ri
 
 test('the top bar’s tabs: Draw groups the picked layers, Prototype plays the design, Hand off exports the picked frame', async () => {
   await start();
-  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
-  await expect(tabs.locator('.bar-tab-label')).toHaveText(['Draw', 'Prototype', 'Hand off', 'View']);
-  const bar = shell().locator('.context-strip');
+  const bar = barTools(shell());
+  await expect(shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio')).toHaveText(['Draw', 'Prototype', 'Hand off']);
   const shot = async (name: string) => {
     if (!process.env.MOBIUS_SCREENS) return;
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `design-${name}.png`) });
   };
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
-  const arrange = bar.getByRole('group', { name: 'Arrange' });
   // Draw: Group waits for picked layers, then groups them; Ungroup takes its place.
-  await expect(arrange.getByRole('button', { name: 'Group', exact: true })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Group', exact: true })).toBeDisabled();
   await tree.getByRole('button', { name: 'Title', exact: true }).click();
   await tree.getByRole('button', { name: 'Card', exact: true }).click({ modifiers: ['Shift'] });
   await shot('draw');
-  await arrange.getByRole('button', { name: 'Group', exact: true }).click();
+  await bar.getByRole('button', { name: 'Group', exact: true }).click();
   await expect.poll(() => (saved().frames[0] as { groups?: unknown }).groups).toEqual([{ id: 'g4', name: 'Group 1' }]);
-  await expect(arrange.getByRole('button', { name: 'Ungroup' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Ungroup' })).toBeVisible();
   // Prototype: Present plays the design.
   await designTab('Prototype');
-  await expect(bar.getByRole('group', { name: 'Tools', exact: true })).toBeHidden();
+  await expect(bar.getByRole('button', { name: 'Frame', exact: true })).toBeHidden();
   await shot('prototype');
   await bar.getByRole('button', { name: 'Present', exact: true }).click();
   await expect(shell().getByRole('dialog', { name: 'Present' })).toBeVisible();
   await shell().keyboard.press('Escape');
   // Hand off: the exports wait for a picked frame.
   await designTab('Hand off');
-  const exports = bar.getByRole('group', { name: 'Export' });
-  await expect(exports.getByRole('button', { name: 'PNG' })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Copy as React' })).toBeDisabled();
   await tree.getByRole('button', { name: 'Home', exact: true }).click();
-  await expect(exports.getByRole('button', { name: 'PNG' })).toBeEnabled();
+  await expect(bar.getByRole('button', { name: 'Copy as React' })).toBeEnabled();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Export frame as PNG' })).toBeEnabled();
+  await shell().keyboard.press('Escape');
   await shot('handoff');
 });
 test('stars and polygons, corners one by one, a layer’s look copied, comments on the canvas, and hover links and frames that go on by themselves', async () => {
@@ -1123,7 +1117,6 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
     await shell().waitForTimeout(400);
     await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `design-${name}.png`) });
   };
-  const tools = shell().getByRole('group', { name: 'Tools', exact: true });
   const tree = shell().getByRole('tree', { name: 'Frames and layers' });
   const home = await canvas().getByLabel('Frame Home').boundingBox();
   const at = (fx: number, fy: number) => ({ x: home!.x + home!.width * fx, y: home!.y + home!.height * fy });
@@ -1131,14 +1124,14 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
   const layers = () => saved().frames[0]!.children as unknown as { id: string; type: string; name: string; fill: string; shape?: unknown; points?: unknown[]; corners?: number[]; link?: string; trigger?: string }[];
 
   // A star drawn with a click; its points can be changed after.
-  await tools.getByRole('button', { name: 'Star' }).click();
+  await runTool(shell(), 'Star');
   const p = at(0.3, 0.7);
   await shell().mouse.click(p.x, p.y);
   await expect.poll(() => layers().at(-1)).toMatchObject({ type: 'path', name: 'Star', shape: { sides: 5, inner: 0.38 } });
   await inspector().getByRole('textbox', { name: 'Points', exact: true }).fill('6');
   await inspector().getByRole('textbox', { name: 'Points', exact: true }).press('Enter');
   await expect.poll(() => layers().at(-1)?.points?.length).toBe(12);
-  await tools.getByRole('button', { name: 'Polygon' }).click();
+  await runTool(shell(), 'Polygon');
   const q = at(0.7, 0.7);
   await shell().mouse.click(q.x, q.y);
   await expect.poll(() => layers().at(-1)).toMatchObject({ name: 'Polygon', shape: { sides: 3 } });
@@ -1166,7 +1159,7 @@ test('stars and polygons, corners one by one, a layer’s look copied, comments 
 
   // A comment pinned on the frame, then resolved.
   await shell().keyboard.press('Escape');
-  await tools.getByRole('button', { name: 'Comment' }).click();
+  await runTool(shell(), 'Comment');
   const c = at(0.8, 0.12);
   await shell().mouse.click(c.x, c.y);
   await shell().getByRole('dialog', { name: 'New comment' }).getByRole('textbox', { name: 'Comment' }).fill('Bigger title?');
@@ -1262,7 +1255,7 @@ test('smart animate moves a layer of the same name from one frame to the next; t
 test('Find and replace changes a word in every text layer at once, shows where it is, and Undo puts it back', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...DARK, frames: DARK.frames.map((f, i) => (i ? { ...f, name: 'Night' } : f)) }));
   await start();
-  await shell().getByRole('button', { name: 'Find and replace', exact: true }).click();
+  await runTool(shell(), 'Find and replace…');
   const dialog = shell().getByRole('dialog', { name: 'Find and replace' });
   await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('lisbon');
   await expect(dialog.getByRole('status')).toHaveText('2 matches in 2 layers');
@@ -1281,7 +1274,7 @@ test('Find and replace changes a word in every text layer at once, shows where i
   await expect.poll(() => saved().frames.map((f) => f.children[0]!.text)).toEqual(['Lisbon offsite', 'Lisbon offsite']);
 
   // A row in the list picks the layer where it was found.
-  await shell().getByRole('button', { name: 'Find and replace', exact: true }).click();
+  await runTool(shell(), 'Find and replace…');
   await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('offsite');
   await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').last().click();
   await expect(inspector().getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Lisbon offsite');

@@ -65,7 +65,7 @@ node scripts/task-speed/compare.mjs <results.json> [more results.json ...]
   the model once with `--setup` (opens the test copy's window; close it when done). It uses his Claude plan, so each
   run needs his own yes in the Launch thread.
 
-Options: `--exe` (the program, default `target/release/mobius-shell`), `--engine webview|cef`, `--bridge` (the dev
+Options: `--exe` (the program, default `target/release/mobius-shell`), `--bridge` (the dev
 bridge, no window; how the suite is checked in the cloud), `--only <ids>`, `--extra` (the web task), `--repeat <n>`
 (median of n runs; use 3 for A/Bs), `--timeout <s>`, `--out <file>`. Results go to `task-speed-<release>[-<variant>].json`
 in the data folder, with every message, call and result of each wrong run under `wrong`; save them in `mobius-moments\scratch\task-speed\` on the PC next to the bench results.
@@ -153,3 +153,21 @@ by an earlier run is not comparable with a new one; `compare.mjs` scores every r
 
 The server held 65,536 tokens while Mobius planned for 128,000. After a first reply, a server on this computer is now
 asked how much its model holds (`/props` of llama.cpp, `max_model_len` of vLLM, `context_length` of Ollama).
+
+## Round 6: answers that were not true (0.1.45 build in progress)
+
+Twenty-three recorded runs of `doc-summary` on the PC (Qwen3.5 9B, main ac835c02): 2 read the review, then answered "I've
+created the summary note" without calling a tool that writes. Of the first 20, 9 wrote the note straight into `notes/`,
+where Notes does not show it (it lists pages in a notebook), which the check did not notice.
+
+- The engine compares the last answer with what the turn did. One that says something was made or changed, when no tool
+  that changes anything worked since the person's message, goes back to the model once with that said
+  (`crates/mobius-agent/src/claims.rs`). English only, and quiet when in doubt: not after a question about earlier work,
+  not in Ask or a plan, not when any change worked. The note to the model is added at the end of the request, so a model
+  on this computer does not read the rest again.
+- `files.write` puts a new page given no folder in the one its app starts with (`notes/Notes`, `docs/Documents`,
+  `slides/Presentations`) and says where. It never replaces a page of that name there.
+- A path that is not there is answered with the nearest file by name ("Offsite" for `Offsite plan.md`). Two of three runs
+  of `chain` guessed the path first, then searched.
+- `notes.search` says that the first note is there whole, as two of three runs of `chain` read it again.
+- The suite's checks for a new note count only one that Notes shows.

@@ -28,27 +28,25 @@ mod menu;
 mod profiles;
 mod updater;
 mod toast;
-#[cfg(windows)]
-mod cdp;
 mod engine;
+#[cfg(not(windows))]
+mod web_view_engine;
 mod surface;
 #[cfg(target_os = "linux")]
 mod linux_page;
 #[cfg(target_os = "linux")]
 mod linux_views;
-#[cfg(all(feature = "cef", windows))]
+#[cfg(windows)]
 mod cef_engine;
 mod cef_prefs;
 mod cef_settings;
 mod link_times;
-#[cfg(any(test, all(feature = "cef", windows)))]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod gpu_watch;
 mod hang_watch;
-#[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
-mod engine_starts;
+mod chromium_start;
 mod mp4_writer;
 mod ui_ipc;
-mod ui_engine;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -57,8 +55,11 @@ use mobius_host::{Bridge, CoreProcess, Options, Status};
 use serde_json::Value;
 use mobius_browser::tabs::Browser;
 use mobius_host::bridge::Dialogs;
+#[cfg(not(windows))]
 use tauri::webview::WebviewBuilder;
-use tauri::{Emitter, Listener, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder, WindowEvent};
+#[cfg(not(windows))]
+use tauri::{LogicalPosition, WebviewUrl};
+use tauri::{Emitter, Listener, LogicalSize, Manager, WindowBuilder, WindowEvent};
 
 /// Opening and showing files uses the system's own programs. Choosing a file is not native yet.
 /// Global shortcuts through the system registration; a combination another program has is simply refused.
@@ -243,8 +244,6 @@ struct Shell {
     bridge: Arc<Bridge>,
     /// Where Little Mobius keeps its place on the screen between openings.
     mini_place: PathBuf,
-    /// The open profile's data folder.
-    data_dir: PathBuf,
     /// The interface's view state, copied out of the web view's storage so it carries over to another engine.
     ui_state: PathBuf,
     /// What the tray shows now, so a change only redraws what changed.
@@ -258,56 +257,13 @@ struct Shell {
 }
 
 /// Linux: where every web view keeps its storage (the interface's saved state, pages' cookies), inside Mobius's own
-/// data folder, so separate data folders stay separate and Remove all data takes it too. Windows keeps WebView2's
-/// folder as it was for a person's own Mobius, so nobody loses their sign-ins or open tabs; a test copy (MOBIUS_TEST
-/// with its own MOBIUS_USER_DATA) gets one inside its own folder, so it can never write over the open tabs, recent
-/// items or chosen space of the Mobius installed on the same computer.
-#[cfg(any(target_os = "linux", windows))]
+/// data folder, so separate data folders stay separate and Remove all data takes it too.
+#[cfg(target_os = "linux")]
 static WEB_DATA: OnceLock<PathBuf> = OnceLock::new();
 
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(target_os = "linux")]
 pub(crate) fn web_data() -> Option<PathBuf> {
     WEB_DATA.get().cloned()
-}
-
-/// Windows: the browser arguments every web view is made with, when `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` asks for
-/// more (the end-to-end tests' debugging port). Newer WebView2 runtimes (156) take the arguments the app passes
-/// instead of that variable, so they are joined here to the ones Tauri passes by default: its features turned off
-/// (one `--disable-features`, merged) and autoplay. Every view must use the same arguments, or WebView2 refuses it.
-#[cfg(windows)]
-pub(crate) fn webview2_args() -> Option<String> {
-    let extra = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok().filter(|v| !v.trim().is_empty())?;
-    Some(joined_webview2_args(&extra))
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-fn joined_webview2_args(extra: &str) -> String {
-    let mut features: Vec<String> = ["msWebOOUI", "msPdfOOUI", "msSmartScreenProtection"].map(String::from).to_vec();
-    let mut rest = vec!["--autoplay-policy=no-user-gesture-required".to_owned()];
-    for arg in extra.split_whitespace() {
-        match arg.strip_prefix("--disable-features=") {
-            Some(list) => {
-                for feature in list.split(',').filter(|f| !f.is_empty()) {
-                    if !features.iter().any(|f| f == feature) {
-                        features.push(feature.to_owned());
-                    }
-                }
-            }
-            None if !rest.iter().any(|r| r == arg) => rest.push(arg.to_owned()),
-            None => {}
-        }
-    }
-    format!("--disable-features={} {}", features.join(","), rest.join(" "))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_tests_webview2_arguments_join_the_ones_tauri_passes() {
-        let joined = super::joined_webview2_args("--remote-debugging-port=9400 --disable-features=msSmartScreenProtection,msEdgeSafety --use-fake-ui-for-media-stream");
-        assert_eq!(joined, "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeSafety --autoplay-policy=no-user-gesture-required --remote-debugging-port=9400 --use-fake-ui-for-media-stream");
-        assert_eq!(joined.matches("--disable-features").count(), 1, "one list, or WebView2 keeps only the last");
-    }
 }
 
 /// Little Mobius: a small window that keeps the agent at hand over other apps. It shows the same interface, which sees
@@ -680,27 +636,11 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     if namespace == "windows" {
         return work_window::call(&app, &label, &method, &args, &shell.system_script);
     }
-    // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
-    // Settings › System: which engine draws Mobius's own window, from the next start.
+    // Whether Chromium draws with the GPU this start: without it no H.264 picture shows. Null before it starts, and on
+    // macOS and Linux.
     if namespace == "uiEngine" {
         return match method.as_str() {
-            "get" => Ok(ui_engine::describe(&shell.data_dir)),
-            "set" => {
-                let engine = match args.first().and_then(Value::as_str) {
-                    Some("chromium") => Some(ui_engine::Engine::Chromium),
-                    Some("webview") => Some(ui_engine::Engine::WebView),
-                    Some("auto") => None,
-                    _ => return Err(serde_json::json!({ "kind": "invalid", "message": "chromium, webview or auto." })),
-                };
-                let result = match engine {
-                    Some(engine) => ui_engine::set_choice(&shell.data_dir, engine),
-                    None => match std::fs::remove_file(shell.data_dir.join(ui_engine::CHOICE)) {
-                        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-                        _ => Ok(()),
-                    },
-                };
-                result.map(|()| ui_engine::describe(&shell.data_dir)).map_err(|e| serde_json::json!({ "kind": "invalid", "message": e.to_string() }))
-            }
+            "get" => Ok(serde_json::json!({ "gpu": gpu_watch::drawing() })),
             _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not an engine call." })),
         };
     }
@@ -717,6 +657,7 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
     if namespace == "uiState" {
         return ui_state(&method, &args, &shell.ui_state);
     }
+    // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
     if namespace == "startup" {
         return Ok(match method.as_str() {
             "set" => {
@@ -781,28 +722,19 @@ fn keep_tabs(notify: mobius_browser::tabs::Notify, file: Option<PathBuf>) -> mob
     })
 }
 
-/// Chromium when it was built in (feature `cef`), unless `MOBIUS_ENGINE=webview` asks for the system web view or
-/// Chromium kept ending Mobius as it started (`engine_starts`).
-fn choose_engine(window: &tauri::Window, data_dir: &std::path::Path) -> Arc<dyn engine::PageEngine> {
-    #[cfg(all(feature = "cef", windows))]
-    if engine_starts::keeps_failing(&data_dir.join("chromium"), &window.app_handle().package_info().version.to_string()) {
-        eprintln!("[browser] Chromium kept ending Mobius as it started; using the system web view");
-    } else if !std::env::var("MOBIUS_ENGINE").is_ok_and(|v| v == "webview") {
-        let handle = window.hwnd().map(|h| h.0 as isize);
-        // Chromium starts on the main thread, when the Browser first shows a page (not with Mobius).
-        let app = window.app_handle().clone();
-        let on_main = move |work: Box<dyn FnOnce() + Send>| {
-            let _ = app.run_on_main_thread(work);
-        };
-        // The scale is read on Chromium's own thread. It must not ask the window through Tauri: that waits for the main
-        // thread, and when the main thread is waiting on Chromium's (a message to a page's window) neither moves again.
-        match handle.map(|h| cef_engine::CefEngine::new(h, &data_dir.join("chromium"), &window.app_handle().package_info().version.to_string(), move || cef_engine::window_scale(h), on_main)) {
-            Ok(Some(engine)) => return engine,
-            _ => eprintln!("[browser] Chromium could not start; using the system web view"),
-        }
-    }
-    let _ = data_dir;
-    engine::WebViewEngine::new(window.clone())
+/// Chromium for this window and the Browser's pages, started when the window's interface is first drawn. None when its
+/// folder in the profile can't be made.
+#[cfg(windows)]
+fn chromium(window: &tauri::Window, data_dir: &std::path::Path) -> Option<Arc<cef_engine::CefEngine>> {
+    let handle = window.hwnd().ok()?.0 as isize;
+    // Chromium starts on the main thread.
+    let app = window.app_handle().clone();
+    let on_main = move |work: Box<dyn FnOnce() + Send>| {
+        let _ = app.run_on_main_thread(work);
+    };
+    // The scale is read on Chromium's own thread. It must not ask the window through Tauri: that waits for the main
+    // thread, and when the main thread is waiting on Chromium's (a message to a page's window) neither moves again.
+    cef_engine::CefEngine::new(handle, &data_dir.join("chromium"), move || cef_engine::window_scale(handle), on_main)
 }
 
 /// Whether a theme chosen in settings is a dark one; `None` follows the system. Cool dark is a dark theme and Mid grey
@@ -820,7 +752,7 @@ struct Engines(Arc<dyn engine::PageEngine>);
 /// Starts Mobius: the window, the core, and (when Chromium starts it again) one of Chromium's helper processes.
 pub fn run() {
     // Chromium starts this program again for its helper processes; they do their work and leave.
-    #[cfg(all(feature = "cef", windows))]
+    #[cfg(windows)]
     if let Some(code) = cef_engine::run_helper_process() {
         std::process::exit(code);
     }
@@ -874,8 +806,12 @@ pub fn run() {
             // and the same on one computer.
             let data_dir = profiles::Profiles::read(&base_dir).folder(&base_dir);
             std::fs::create_dir_all(&data_dir)?;
-            // Chromium or the system web view for Mobius's own window, chosen once, before it is built.
-            ui_engine::settle(&data_dir);
+            // Chromium kept ending Mobius as it started: say so, and start nothing until the person has chosen.
+            #[cfg(windows)]
+            if chromium_start::keeps_failing(&data_dir, &app.package_info().version.to_string()) {
+                chromium_start::say_it_failed(app.handle(), &data_dir);
+                return Ok(());
+            }
             let handle = app.handle().clone();
             let slot: Arc<OnceLock<Arc<Bridge>>> = Arc::new(OnceLock::new());
             let (status_slot, note_slot, request_slot) = (slot.clone(), slot.clone(), slot.clone());
@@ -947,7 +883,7 @@ pub fn run() {
                 let main = app.handle().clone();
                 hang_watch::start(move |work| { let _ = main.run_on_main_thread(work); }, &data_dir);
             }
-            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), ui_state: data_dir.join("ui-state.json"), data_dir: data_dir.clone(), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
+            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
             // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
@@ -991,30 +927,38 @@ pub fn run() {
             if maximised {
                 let _ = window.maximize();
             }
-            let scale = window.scale_factor()?;
-            let size = window.inner_size()?.to_logical::<f64>(scale);
             #[cfg(target_os = "linux")]
             let _ = WEB_DATA.set(data_dir.join("webview"));
+            // Chromium draws the window and the Browser's pages.
             #[cfg(windows)]
-            if test_mode {
-                let _ = WEB_DATA.set(data_dir.join("webview"));
-            }
-            let web = choose_engine(&window, &data_dir);
-            // Chromium draws the window when this start asks for that; otherwise the system web view does.
-            let interface = match surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) {
-                Some(surface) => surface,
-                None => {
-                    // Files dragged in from outside go to the page itself: on Windows, Tauri's own handling keeps them from it.
-                    let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script).disable_drag_drop_handler();
-                    #[cfg(windows)]
-                    let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
-                    #[cfg(any(target_os = "linux", windows))]
-                    let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
-                    let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
-                    #[cfg(target_os = "linux")]
-                    linux_views::place(&interface, 0.0, 0.0, size.width, size.height);
-                    surface::Surface::WebView(interface)
-                }
+            let (web, interface) = {
+                let Some(web) = chromium(&window, &data_dir) else {
+                    let _ = window.hide();
+                    chromium_start::say_it_failed(&handle, &data_dir);
+                    return Ok(());
+                };
+                let web: Arc<dyn engine::PageEngine> = web;
+                let Some(interface) = surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) else {
+                    // Managed, so that what did start of it is shut down as Mobius ends.
+                    app.manage(Engines(web));
+                    let _ = window.hide();
+                    chromium_start::say_it_failed(&handle, &data_dir);
+                    return Ok(());
+                };
+                (web, interface)
+            };
+            #[cfg(not(windows))]
+            let (web, interface) = {
+                let web: Arc<dyn engine::PageEngine> = web_view_engine::WebViewEngine::new(window.clone());
+                let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+                // Files dragged in from outside go to the page itself.
+                let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script).disable_drag_drop_handler();
+                #[cfg(target_os = "linux")]
+                let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
+                let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
+                #[cfg(target_os = "linux")]
+                linux_views::place(&interface, 0.0, 0.0, size.width, size.height);
+                (web, surface::Surface::WebView(interface))
             };
             bridge.set_engine(web.name());
             let engine_slot: Arc<OnceLock<Arc<dyn engine::PageEngine>>> = Arc::new(OnceLock::new());
@@ -1318,7 +1262,7 @@ mod holder_tests {
 /// What CEF's bootstrap program (installed as mobius-shell.exe) calls once it has loaded this library: the sandbox it
 /// made comes in, and Mobius starts as the plain program would, with its pages in that sandbox. The other arguments
 /// (the instance, command line and show state) are the ones Windows gave the bootstrap; Mobius reads its own.
-#[cfg(all(feature = "cef", windows))]
+#[cfg(windows)]
 #[allow(non_snake_case)]
 #[unsafe(no_mangle)]
 pub extern "system" fn RunWinMain(_instance: *mut std::ffi::c_void, _command_line: *mut u16, _show: i32, sandbox_info: *mut std::ffi::c_void, _version: *mut std::ffi::c_void) -> i32 {

@@ -19,7 +19,7 @@ const event = (summary, start) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVEN
 const done = {
   answer: () => '18% of 2,450 is 441.',
   'note-find': () => 'Northwind Packaging: 0161 496 0732 (Ruth Okafor).',
-  'note-new': (ws) => { add(ws, 'notes/Launch checklist.md', '# Launch checklist\n\n- Test\n- Store page\n- Price\n- Announce\n- Watch reviews\n'); return 'Done.'; },
+  'note-new': (ws) => { add(ws, 'notes/Notes/Launch checklist.md', '# Launch checklist\n\n- Test\n- Store page\n- Price\n- Announce\n- Watch reviews\n'); return 'Done.'; },
   'task-add': (ws) => { add(ws, 'tasks/Inbox.md', `- [ ] Call the bank (due ${friday})\n`); return 'Added.'; },
   'tasks-from-note': (ws) => { add(ws, 'tasks/Inbox.md', '- [ ] Priya: send the budget to finance\n- [ ] Order new chairs\n- [ ] Book the venue for March\n'); return 'Added 3.'; },
   'event-add': (ws) => { fs.writeFileSync(path.join(ws, 'calendar', 'Calendar.ics'), event('Dentist', `${tuesday.replace(/-/g, '')}T150000`)); return 'Added.'; },
