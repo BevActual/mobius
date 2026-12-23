@@ -515,9 +515,13 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       // late, after the page was read again and typed in (an Undo names no page, and its word can come after the
       // reload it caused): the file is then still the one the page has, and asking would stop their saves for nothing.
       if ((action === 'ask' || action === 'check') && p) {
-        void saving.current.then(() => api.read(p.path)).then((got) => {
+        let baseThen = p.base;
+        void saving.current.then(() => { baseThen = live.current.page?.base ?? baseThen; return api.read(p.path); }).then((got) => {
           const now = live.current;
           if (now.page?.path !== p.path) return;
+          // Saved again while it was read: what was read is older than this window's own save, which was itself refused
+          // had the page changed elsewhere. Nothing is to be asked.
+          if (now.page.base !== baseThen) return;
           if (!isNotesFailure(got) && got.modified === now.page.base) return;
           if (now.status === 'saved') void load(p.path, p.title, true).then(() => setReloads((n) => n + 1));
           else if (now.status !== 'saving') setStatus('conflict');

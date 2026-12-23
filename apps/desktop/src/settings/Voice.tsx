@@ -254,6 +254,24 @@ function DeviceModelSetup({ model, name }: { model: DeviceModel; name: string })
   );
 }
 
+/** Listening back that is on but can't run says why, with the way to fix it: it hears each line with Moonshine, and only
+ * while Moonshine is the listener here, so a second listener never takes memory (`set_check` in voice_local.rs). */
+function ListenBackNeeds({ listener, onListener }: { listener: PreferencesSettings['listenModel']; onListener: () => void }) {
+  const [moonshine] = useDeviceModel('moonshine');
+  const [chosen] = useDeviceModel(listener);
+  if (!moonshine || !chosen) return null;
+  if (moonshine.state !== 'ready') {
+    return (
+      <>
+        <p className="srow-note" role="note">Not listening back yet. It needs Moonshine, which also writes down what you say.</p>
+        <DeviceModelSetup model="moonshine" name="Moonshine" />
+      </>
+    );
+  }
+  if (listener === 'moonshine' || chosen.state !== 'ready') return null;
+  return <p className="srow-note" role="note">Not listening back while {listenerName(listener)} is the listener, to save memory. <button type="button" className="link-btn" onClick={onListener}>Listen with Moonshine</button></p>;
+}
+
 /** A choice of several, as a pop-up. */
 function PopUp<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<{ id: T; label: string }>; onChange: (value: T) => void }) {
   return (
@@ -504,8 +522,9 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           </Row>
           )}
           {tunable && (
-            <Row path={path('speak-check')} title="Listen back before speaking" description="Mobius listens to each line before playing it and reads it again if a word came out wrong. Uses Moonshine, when Mobius listens on this computer with it; a corrected line takes a second or two longer." highlight={highlight === 'speak-check'}>
+            <Row path={path('speak-check')} title="Listen back before speaking" description="Mobius listens to each line before playing it and reads it again if a word came out wrong. A corrected line takes a second or two longer." highlight={highlight === 'speak-check'}>
             <Toggle label="Listen back before speaking" checked={preferences.speakCheck ?? true} onChange={(speakCheck) => set({ speakCheck })} />
+            {(preferences.speakCheck ?? true) && <ListenBackNeeds listener={preferences.listenModel} onListener={() => set({ listenModel: 'moonshine' })} />}
           </Row>
           )}
           <Row path={path('speak-say-as')} title="Say words as" description="Names and words the voice gets wrong, with how to say them (Nguyen as Win). Used whatever voice speaks." highlight={highlight === 'speak-say-as'}>

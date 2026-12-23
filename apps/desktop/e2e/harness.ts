@@ -385,11 +385,25 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   // The host's own word on a step that took a second or more ("[slow] changes lastTurn: 2400 ms"), shown with the
   // test, so a change that showed late says where the time went.
   let heard = '';
+  const said: string[] = [];
+  // An app that crashes in the middle of a test shows only as "the page has been closed", and one that crashes as it
+  // quits would not show at all: its exit code (0xC0000005 and the like) and its last words say so, and `close` fails.
+  let closed = false;
+  let crashed = '';
+  const title = test.info().titlePath.slice(1).join(' › ');
+  child.once('exit', (code) => {
+    if (code === null || (code === 0 && closed)) return;
+    const hex = `0x${(code >>> 0).toString(16)}`;
+    if (process.platform === 'win32' && code >>> 0 >= 0xc0000000) crashed = hex;
+    console.log(`[e2e ended] ${title}: the app ended ${closed ? 'as it was closed' : 'by itself'} with code ${hex}; it last said:\n${said.join('\n')}`);
+  });
   child.stderr?.on('data', (chunk: Buffer) => {
     if (shellLog !== null) fs.writeSync(shellLog, chunk);
     heard += chunk.toString();
     const lines = heard.split('\n');
     heard = lines.pop() ?? '';
+    said.push(...lines);
+    said.splice(0, said.length - 15);
     for (const line of lines) if (line.startsWith('[slow]') || line.startsWith('[peek]') || line.startsWith('[terminal]')) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
   });
   let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | null = null;
@@ -444,6 +458,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     userData,
     close: async (closeOptions = {}) => {
       const closing = Date.now();
+      closed = true;
       // Ask the shell to end itself first, so what the page stored (its saved choices) is written out as in a normal quit.
       // The app can end before the page answers this call, and then the answer never comes: wait for it a moment at
       // most, then watch the process itself.
@@ -474,6 +489,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
         removeTestData(userData);
       }
       phase("close", closing);
+      if (crashed) throw new Error(`Mobius crashed (${crashed}); its last words are in the log above`);
       return !killed;
     },
   };
