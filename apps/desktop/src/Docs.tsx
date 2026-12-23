@@ -3,7 +3,7 @@ import { notePlace, placeOf } from './doc-places';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from './web-link';
 import { createPortal } from 'react-dom';
-import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
@@ -36,6 +36,7 @@ import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, useTurnSaid, why
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
 import { headingsOf, markdownOf, type PageHeading } from './editor-markdown';
+import { redrawMarks, useSteadyEditor } from './editor-steady';
 import { useWhenPaused } from './use-when-paused';
 import { fileAddress, fileMarkdown, ownMarked, readFile } from './note-files';
 import { chosenRange, markChosen } from './chosen-words';
@@ -850,7 +851,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     const end = e.view.coordsAtPos(to);
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
-  const editor = useEditor({
+  const editor = useSteadyEditor({
     // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
     // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
     injectCSS: false,
@@ -1052,7 +1053,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     liveLink.to(path && placed.current === path ? `docs/${path}` : null);
   }, [editor, liveLink, path, docs.text]);
   const quoteKey = quotesNow.current.join('\u0000');
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, true)); }, [editor, quoteKey]);
+  useEffect(() => { redrawMarks(editor, commentKey); }, [editor, quoteKey]);
   const view = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -1109,7 +1110,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const edited = relativeTime(modified, Math.max(now, modified));
   metaNow.current = inFrame && path ? { text: edited ? `Edited ${edited.charAt(0).toLowerCase()}${edited.slice(1)}` : '', count: countLabel(count, stats, chosenWords, goal), next: COUNT_NEXT[count], onCount: nextCount, ...(goal && count === 'words' ? { goal: goalShare(stats.words, goal) } : {}) } : null;
   const metaText = metaNow.current ? `${metaNow.current.text}|${metaNow.current.count}|${metaNow.current.goal ?? ''}` : '';
-  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(metaKey, true)); }, [editor, metaText]);
+  useEffect(() => { redrawMarks(editor, metaKey); }, [editor, metaText]);
   const outlineFrom = outline.length > 0 && outline[0]!.level === 1 && outline[0]!.pos === 0 ? 1 : 0;
   const outlineNow = useRef(outline);
   outlineNow.current = outline;
