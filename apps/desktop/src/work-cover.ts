@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /** The apps whose files are drawn as pictures by work-cover-draw.ts. */
 export type CoverKind = 'designs' | 'boards' | 'cad' | 'scene';
+/** The files drawn as pictures wherever they are, by file-cover.ts, with their whole path. */
+export type FileCover = 'picture' | 'pdf' | 'video';
 
 interface Cover { modified: number; url: string | null }
 /** Pictures drawn this session, the least lately used first. `url` null: nothing in the file to show. */
@@ -25,7 +27,7 @@ function keep(key: string, cover: Cover) {
 }
 
 /** A file's picture, drawn once it is in view and again when the file changes; undefined until there is one, null when there is nothing to show. */
-export function useCover(kind: CoverKind, path: string, modified: number): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
+export function useCover(kind: CoverKind | FileCover, path: string, modified: number): { ref: RefObject<HTMLSpanElement | null>; url: string | null | undefined } {
   const ref = useRef<HTMLSpanElement>(null);
   const key = `${kind}/${path}`;
   const [seen, setSeen] = useState(false);
@@ -44,8 +46,10 @@ export function useCover(kind: CoverKind, path: string, modified: number): { ref
     const timer = window.setTimeout(() => {
       void inLine(async () => {
         if (!live || drawn.get(key)?.modified === modified) return;
-        const { drawCover } = await import('./work-cover-draw');
-        keep(key, { modified, url: await drawCover(kind, path).catch(() => null) });
+        const draw = kind === 'picture' || kind === 'pdf' || kind === 'video'
+          ? import('./file-cover').then((m) => m.drawFile(kind, path))
+          : import('./work-cover-draw').then((m) => m.drawCover(kind, path));
+        keep(key, { modified, url: await draw.catch(() => null) });
       }).then(() => { if (live) again((n) => n + 1); });
     }, had ? REST_MS : 0);
     return () => { live = false; window.clearTimeout(timer); };

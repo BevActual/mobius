@@ -113,5 +113,6 @@
 .app[data-one] :is(.ct-pane > :not(.ct-card), .ct-suggest, .ct-dupes) { padding-top: calc(var(--bar-h) + var(--sp-3)); }
 .app[data-one] .ct-poster { padding-top: calc(var(--bar-h) + var(--sp-2)); }
 .app[data-one][data-app="contacts"] :is(.stage, .ui-panels-content):has(.ct-view[data-poster])::before { background: none; }
-.app[data-one][data-app="contacts"]:has(.ct-view[data-poster]) .window-btn { color: #fff; }
+/* White over the picture; with Mobius's panel beside it, the window's buttons stand over the panel instead. */
+.app[data-one][data-app="contacts"]:has(.ct-view[data-poster]):not(:has(.dock:is(.right, .inspector):not([data-floating], [hidden]))) .window-btn { color: #fff; }
 .app[data-one] .ct-letter { top: 0; }

@@ -91,6 +91,8 @@ describe('names where files from everywhere are listed', () => {
     expect(called('sheets/Board numbers/Sheet 1.csv')).toBe('Board numbers');
     expect(called('sheets/Board numbers/Costs.csv')).toBe('Board numbers · Costs');
     expect(called('designs/Designs/Poster.json')).toBe('Poster');
+    expect(called('video/The Last Cape/cut.json')).toBe('The Last Cape');
+    expect(called('video/The Last Cape/Reef.mp4')).toBe('Reef.mp4');
   });
   it('leaves every other file its whole name', () => {
     expect(called('Reports/plan.md')).toBe('plan.md');

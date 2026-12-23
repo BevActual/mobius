@@ -18,11 +18,9 @@
 /* Under an email: what Mobius made of it, the event with its day beside the smaller things. */
 .taken-care { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-4) 0; }
 .taken-care-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--sp-3); align-items: start; }
-.taken-care-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: var(--hairline-w, 1px) solid var(--line); border-radius: 16px; background: var(--raised); animation: taken-care-in var(--dur-slow) var(--ease) backwards; animation-delay: calc(var(--n, 0) * var(--dur-fast)); }
+.taken-care-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: var(--hairline-w, 1px) solid var(--line); border-radius: 16px; background: var(--raised); }
 .taken-care-card .with-row { padding: 0; border-top: 0; }
 .taken-care-card[data-event] { grid-row: span 3; }
-@keyframes taken-care-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 .taken-care-foot { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; color: var(--muted); font-size: var(--fs-sm); }
 .taken-care-foot > span { flex: 1; }
 .taken-care-foot > span[role="alert"] { color: var(--danger); }
-@media (prefers-reduced-motion: reduce) { .taken-care-card { animation: none; } }

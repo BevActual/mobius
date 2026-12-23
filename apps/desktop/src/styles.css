@@ -588,7 +588,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .task-items { list-style: none; margin: 0; padding: 0; }
 .task { display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2); border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-radius: var(--radius-small); transition: background var(--dur-slow) var(--ease); }
 .task:hover { background: color-mix(in srgb, var(--soft) 50%, transparent); }
-.task[data-fresh] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .task-check { flex: none; width: 18px; height: 18px; margin-top: 6px; padding: 0; display: grid; place-items: center; border: 1.5px solid var(--line-strong); border-radius: var(--radius-small); background: transparent; color: transparent; }
 .task-check svg { width: 12px; height: 12px; stroke-width: 2; }
 .task-check:hover:not(:disabled) { border-color: var(--accent); background: transparent; }
@@ -995,7 +994,6 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .task-check.ghost { margin-top: 0; }
 .task-check svg { width: 11px; height: 11px; stroke-width: 2.4; }
 .task { border-radius: var(--radius-control); }
-.task[data-fresh] { background: var(--wash); }
 /* Search filters: the chosen one carries the accent, like every other current place. */
 /* A page or list the agent changed in its last turn. */
 .changed-mark { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--mobius); }
@@ -1156,9 +1154,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .cal-event[data-compact] { flex-direction: row; gap: 4px; padding: 1px 6px; }
 .cal-event:hover { background: color-mix(in srgb, var(--event) 26%, var(--bg)); }
 .cal-event:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 3; }
-.cal-event[data-fresh] { animation: cal-fresh var(--dur-slow) var(--ease) 2; box-shadow: 0 0 0 2px var(--accent); }
 @keyframes cal-fresh { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 40%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .cal-event[data-fresh] { animation: none; } }
 .cal-month { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cal-month-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .cal-month-head span { padding: 6px 8px; font-size: var(--fs-sm); color: var(--muted); }

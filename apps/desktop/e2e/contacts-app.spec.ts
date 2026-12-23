@@ -174,6 +174,7 @@ test('a nickname, an anniversary and related people are kept, and people you wri
       { email: 'lena.ortiz@studio.example', name: '', count: 3, lastMs: Date.now() - 3 * 86_400_000 },
       { email: 'once@x.example', name: 'Once', count: 1, lastMs: Date.now() },
     ];
+    mail.onChanged = (listener) => { (window as unknown as { mailChanged: () => void }).mailChanged = () => listener({ by: 'you' }); return () => undefined; };
   });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
@@ -209,6 +210,13 @@ test('a nickname, an anniversary and related people are kept, and people you wri
   await expect(list.getByRole('listitem')).toHaveCount(3);
   await expect(list).toContainText('dev.raman@mail.example · written to 6 times');
   await expect(list).toContainText('once@x.example · written to once');
+  // Someone written to while Contacts is open is offered too, once Mail says it changed.
+  await shell().evaluate(() => {
+    const mail = window.mobius.mail!, before = mail.correspondents!;
+    mail.correspondents = async () => [...((await before()) as { email: string; name: string; count: number; lastMs: number }[]), { email: 'new@y.example', name: 'Newly Met', count: 1, lastMs: Date.now() }];
+    (window as unknown as { mailChanged: () => void }).mailChanged();
+  });
+  await list.getByRole('button', { name: 'Not now: Newly Met' }).click({ timeout: 10_000 });
   await list.getByRole('button', { name: 'Not now: Once' }).click();
   await shot('contacts-from-mail.png');
   await list.getByRole('button', { name: 'Not now: Lena Ortiz' }).click();
@@ -277,4 +285,22 @@ test('Call hands the number to the computer’s own app for calls, from a card a
   await expect(act).toHaveAttribute('data-on', 'true');
   await shell().mouse.up();
   await expect.poll(called).toBe('tel:+447700900123');
+});
+
+test('Mobius can be asked about the person whose card is open, and is told of the card but not the phone number', async () => {
+  await start();
+  await people().getByRole('option', { name: /Priya Raman/ }).click();
+  // The window's buttons are white over the picture, never over Mobius's panel, where they could not be seen.
+  const white = () => shell().getByRole('button', { name: 'Minimize' }).evaluate((b) => getComputedStyle(b).color === 'rgb(255, 255, 255)');
+  expect(await white()).toBe(false);
+  // The panel is open at first: Ask closes it, then opens its own box.
+  await shell().locator('.one-ask').click();
+  await expect(shell().locator('.one-ask')).toHaveAccessibleName('Ask Mobius');
+  await expect.poll(white).toBe(true);
+  await shell().locator('.one-ask').click();
+  await expect(shell().getByRole('button', { name: 'Catch me up on Priya Raman' }).first()).toBeVisible();
+  await shot('contacts-ask.png');
+  await shell().getByRole('button', { name: 'Catch me up on Priya Raman' }).first().click();
+  await expect.poll(() => JSON.stringify(model!.requests)).toContain('priya@northway.example (work)');
+  expect(JSON.stringify(model!.requests)).not.toContain('7700 900123');
 });

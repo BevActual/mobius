@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type Contact, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents, setBirthdayAlert } from './birthday-events';
-import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, onCalendarColors, onCalendarPrefs, setCalendarColor, type CalendarMode } from './calendar-view';
+import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, keyOf, onCalendarColors, onCalendarPrefs, setCalendarColor, suggestedId, type CalendarMode } from './calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
 /** Whether tasks with a due date are shown on their days, per device; shown unless turned off. */
 const TASKS_KEY = 'mobius.calendar.tasks';
 /** A task from Tasks with a due date, shown on its day. */
 export interface DueTask { list: string; task: TaskItem }
-const FRESH_MS = 4000;
 function rememberedMode(): CalendarMode {
   try {
     const v = window.localStorage.getItem(MODE_KEY);
@@ -39,8 +38,8 @@ export function useCalendar() {
   const [view, setView] = useState(0);
   useEffect(() => onCalendarPrefs(() => setView((n) => n + 1)), []);
   const [message, setMessage] = useState('');
-  // Events the agent just added or changed, marked for a moment so its work is visible without moving focus.
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  // The times of events (keyOf) Mobius last put on the days shown, to be seen arriving (arrive.ts).
+  const [made, setMade] = useState<ReadonlySet<string>>(new Set());
   const [showTasks, setShowTasks] = useState(() => { try { return window.localStorage.getItem(TASKS_KEY) !== 'off'; } catch { return true; } });
   const toggleTasks = useCallback(() => setShowTasks((on) => { try { window.localStorage.setItem(TASKS_KEY, on ? 'off' : 'on'); } catch { /* Not kept. */ } return !on; }), []);
   const [due, setDue] = useState<DueTask[]>([]);
@@ -58,13 +57,15 @@ export function useCalendar() {
     const load = () => { void loadPeople(); };
     return contactsApi.onChanged(load);
   }, [contactsApi]); // eslint-disable-line react-hooks/exhaustive-deps
-  const live = useRef({ mode, anchor, events });
-  live.current = { mode, anchor, events };
+  const live = useRef({ mode, anchor, events, suggestions });
+  live.current = { mode, anchor, events, suggestions };
+  /** The days `events` are of. */
+  const daysRead = useRef('');
 
   // Only the newest read may set the events: an add reads the old days, then going to the new event's day reads again,
   // and the first answer can arrive last.
   const reads = useRef(0);
-  const refresh = useCallback(async () => {
+  const read = useCallback(async (byMobius: boolean) => {
     if (!api) return [];
     const mine = ++reads.current;
     const days = daysFor(live.current.mode, live.current.anchor, true);
@@ -76,9 +77,19 @@ export function useCalendar() {
     if (!isNotesFailure(where)) setSources(where);
     if (!isNotesFailure(kept)) setAccounts(kept);
     if (isNotesFailure(got)) { setMessage(got.message); return live.current.events; }
-    if (mine === reads.current) setEvents(got);
+    if (mine !== reads.current) return got;
+    const shown = `${isoDay(days[0]!)} ${isoDay(days[days.length - 1]!)}`;
+    // Other days than before: everything on them is new here, and none of it was just made.
+    if (byMobius && daysRead.current === shown) {
+      const keys = (events: readonly CalendarEvent[], waiting: readonly CalendarSuggestion[]) => [...events.map(keyOf), ...waiting.map((s) => keyOf({ id: suggestedId(s.id), start: s.start }))];
+      const had = new Set(keys(live.current.events, live.current.suggestions));
+      setMade(new Set(keys(got, isNotesFailure(waiting) ? [] : waiting).filter((k) => !had.has(k))));
+    }
+    daysRead.current = shown;
+    setEvents(got);
     return got;
   }, [api, loadPeople]);
+  const refresh = useCallback(() => read(false), [read]);
 
   useEffect(() => { void refresh(); }, [mode, anchor, refresh, view]);
 
@@ -101,16 +112,7 @@ export function useCalendar() {
     if (result && isNotesFailure(result) && !result.conflict) setMessage(result.message);
     await loadDue();
   }, [tasksApi, loadDue]);
-  useEffect(() => api?.onChanged((change) => {
-    const before = new Set(live.current.events.map((e) => `${e.id}|${e.start}|${e.end}|${e.title}`));
-    void refresh().then((after) => {
-      if (change.by === 'person' || change.by === 'undo') return;
-      const marked = after.filter((e) => !before.has(`${e.id}|${e.start}|${e.end}|${e.title}`)).map((e) => e.id);
-      if (marked.length === 0) return;
-      setFresh(new Set(marked));
-      window.setTimeout(() => setFresh(new Set()), FRESH_MS);
-    });
-  }), [api, refresh]);
+  useEffect(() => api?.onChanged((change) => { void read(change.by !== 'person' && change.by !== 'undo'); }), [api, read]);
   // An account added, removed or refreshed in Settings › Calendar: read the calendars again.
   useEffect(() => {
     const again = () => { void refresh(); };
@@ -192,7 +194,7 @@ export function useCalendar() {
   const range = daysFor(mode, anchor, true);
   const birthdays = contactsApi && people.length ? birthdayEvents(people, isoDay(range[0]!), isoDay(range[range.length - 1]!), birthdayAlerting) : [];
   const shown = [...events, ...birthdays].filter((e) => !hidden.has(e.calendar));
-  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask, hasBirthdays: contactsApi !== undefined, birthdayAlert: birthdayAlerting, chooseBirthdayAlert, birthdaysName: BIRTHDAYS };
+  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, made, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask, hasBirthdays: contactsApi !== undefined, birthdayAlert: birthdayAlerting, chooseBirthdayAlert, birthdaysName: BIRTHDAYS };
 }
 
 export type CalendarState = ReturnType<typeof useCalendar>;

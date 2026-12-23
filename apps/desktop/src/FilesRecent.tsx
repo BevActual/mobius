@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FilePeek, FoundEntry } from '@mobius/shared';
 import { appName } from './apps';
 import { agoLabel } from './desk-view';
@@ -7,7 +7,9 @@ import { FileIcon } from './file-icons';
 import { RichText } from './RichText';
 import { shownName } from './files-view';
 import { parseCsv } from './sheets-view';
-import { useCover, type CoverKind } from './work-cover';
+import { isLockedNote } from './note-lock';
+import { DeckCover } from './Slides';
+import { useCover, type CoverKind, type FileCover } from './work-cover';
 
 /**
  * The top of the workspace in Files, on the one-row bar: what was worked on last as cards that show what is inside, so
@@ -46,35 +48,51 @@ export function FilesRecent({ onOpen, version }: { onOpen: (path: string) => voi
 /** The apps' own files that are drawn as pictures (work-cover-draw.ts), by the folder they are in. */
 const DRAWN: Record<string, CoverKind> = { designs: 'designs', boards: 'boards', cad: 'cad', scene: 'scene' };
 
+/** A picture, a PDF and a film, wherever they are. */
+const WHOLE: readonly [RegExp, FileCover][] = [[/\.(png|jpe?g|gif|webp|svg|bmp|ora)$/i, 'picture'], [/\.pdf$/i, 'pdf'], [/\.(mp4|webm|mov|m4v)$/i, 'video']];
+
 /** What is inside, small: the work itself drawn, the picture, the first lines, or the file's icon. */
-export function Look({ path, modified = 0 }: { path: string; modified?: number }) {
-  const at = path.indexOf('/'), kind = DRAWN[path.slice(0, Math.max(0, at))];
+export function Look({ path, modified: changed }: { path: string; /** When it last changed; not known, it is drawn afresh each time it comes on screen. */ modified?: number }) {
+  const [now] = useState(() => Date.now());
+  const modified = changed ?? now;
+  const at = path.indexOf('/'), top = path.slice(0, Math.max(0, at)), kind = DRAWN[top];
   if (kind && /\.json$/i.test(path)) return <Drawn kind={kind} path={path} inside={path.slice(at + 1)} modified={modified} />;
-  return <Peeked path={path} />;
+  const whole = WHOLE.find(([like]) => like.test(path))?.[1];
+  if (whole) return <Drawn kind={whole} path={path} inside={path} modified={modified} />;
+  return <Peeked path={path} modified={modified} deck={top === 'slides' && /\.md$/i.test(path)} />;
 }
 
-function Drawn({ kind, path, inside, modified }: { kind: CoverKind; path: string; inside: string; modified: number }) {
+function Drawn({ kind, path, inside, modified }: { kind: CoverKind | FileCover; path: string; inside: string; modified: number }) {
   const { ref, url } = useCover(kind, inside, modified);
   return <span ref={ref} className="files-recent-look" data-kind={kind} aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : <FileIcon path={path} type="file" />}</span>;
 }
 
-function Peeked({ path }: { path: string }) {
+/** Read once it is on screen, so a long folder reads only what is looked at. */
+function Peeked({ path, modified, deck }: { path: string; modified: number; deck: boolean }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(false);
   const [peek, setPeek] = useState<FilePeek | null>(null);
   useEffect(() => {
+    if (seen || !box.current) return undefined;
+    if (typeof IntersectionObserver === 'undefined') { setSeen(true); return undefined; }
+    const watch = new IntersectionObserver((items) => { if (items.some((i) => i.isIntersecting)) setSeen(true); });
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [seen]);
+  useEffect(() => {
+    if (!seen || deck) return undefined;
     let live = true;
     void window.mobius.files?.peek?.(path).then((got) => { if (live) setPeek(got); }).catch(() => undefined);
     return () => { live = false; };
-  }, [path]);
-  return (
-    <span className="files-recent-look" aria-hidden="true">
-      {peek?.kind === 'image' ? <img src={peek.src} alt="" draggable={false} />
-        : peek?.kind === 'text' && /\.csv$/i.test(path) && peek.text.trim() ? <Cells path={path} text={peek.text} />
-        // Data an app keeps (a song, a room) says nothing as text: its app's icon does.
-        : /\.json$/i.test(path) && appOf(path) ? <FileIcon path={path} type="file" />
-        : peek?.kind === 'text' && peek.text.trim() ? <span className="files-recent-page">{peek.markdown ? <RichText text={peek.text.slice(0, 700)} /> : peek.text.slice(0, 700)}</span>
-        : <FileIcon path={path} type="file" />}
-    </span>
-  );
+  }, [path, seen, deck, modified]);
+  return <span ref={box} className="files-recent-look" data-kind={deck ? 'deck' : undefined} aria-hidden="true">{deck ? seen && <DeckCover path={path.slice(path.indexOf('/') + 1)} modified={modified} /> : inside(path, peek)}</span>;
+}
+
+function inside(path: string, peek: FilePeek | null): ReactNode {
+  // Data an app keeps (a song, a room) says nothing as text, and a locked note keeps its words to itself: their icon stands for them.
+  if (peek?.kind !== 'text' || !peek.text.trim() || (/\.json$/i.test(path) && appOf(path)) || isLockedNote(peek.text)) return <FileIcon path={path} type="file" />;
+  if (/\.csv$/i.test(path)) return <Cells path={path} text={peek.text} />;
+  return <span className="files-recent-page">{peek.markdown ? <RichText text={peek.text.slice(0, 700)} /> : peek.text.slice(0, 700)}</span>;
 }
 
 /** A sheet's first cells: what they show, not the formulas behind them. */

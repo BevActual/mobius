@@ -1392,7 +1392,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
           <div role="listbox" aria-label={mailPlace(v)} className="mail-list">
             {drafts.map((d) => (
               <button key={d.id} type="button" role="option" aria-selected={mail.editing?.id === d.id} className="mail-row" data-suggested={d.by === 'mobius' || undefined} onClick={() => { mail.setOpen(null); mail.setEditing(d); }}>
-                <span className="mail-row-who">{d.by === 'mobius' && <MobiusMark size={12} className="mail-row-mark" label="From Mobius" />}{d.to ? `To ${nameFor(d.to, mail.messages)}` : 'No one yet'}</span>
+                <span className="mail-row-who">{d.by === 'mobius' && <MobiusMark size={12} className="mail-row-mark" label="From Mobius" />}{d.to ? `To ${d.toName ?? nameFor(d.to, mail.messages)}` : 'No one yet'}</span>
                 <span className="mail-row-what"><span className="mail-row-subject">{d.subject || '(no subject)'}</span><span className="mail-row-preview">{d.body.slice(0, 160)}</span></span>
                 <span className="mail-row-end"><span className="mail-when">{when(d.updatedMs)}</span></span>
               </button>

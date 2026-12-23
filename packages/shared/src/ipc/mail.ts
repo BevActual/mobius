@@ -22,7 +22,7 @@ export interface MailDraft {
   /** Send later: when it goes, as you scheduled it. */
   sendAtMs?: number | null;
   /** Remind if no reply: once sent, when to remind you unless someone it went to has answered (null: no reminder). */
-  remindMs?: number | null; id: string; account: string; to: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number; /** Files attached, sent with it. */ files?: { name: string; size: number }[]; /** On the first save only: the message forwarded, whose files the draft takes. */ forwardOf?: string }
+  remindMs?: number | null; id: string; account: string; to: string; /** What the first person it goes to calls themselves, when Mail knows. */ toName?: string; cc: string; subject: string; body: string; replyTo: string | null; by: 'you' | 'mobius'; why: string; updatedMs: number; /** Files attached, sent with it. */ files?: { name: string; size: number }[]; /** On the first save only: the message forwarded, whose files the draft takes. */ forwardOf?: string }
 /** A sent message waiting on an answer (Remind if no reply). `due`: its time came with no answer. */
 export interface MailFollowUp { messageId: string; /** Its copy in Sent here, once Sent has it. */ sentId: string | null; account: string; to: string[]; subject: string; sentMs: number; remindMs: number; replyId: string | null; repliedMs: number | null; status: 'waiting' | 'due' | 'replied' }
 export interface MailAccount { id: string; name: string; email: string; lastSyncMs: number; problem: string | null }

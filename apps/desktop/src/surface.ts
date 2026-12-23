@@ -15,7 +15,7 @@ export interface Suggestion {
   /** What is sent. */
   prompt: string;
   /** What it needs attached first. */
-  attach?: 'page' | 'note' | 'tasks' | 'sheet' | 'mail' | 'chat' | 'code' | 'photo' | 'cut' | 'album' | 'picture';
+  attach?: 'page' | 'note' | 'tasks' | 'sheet' | 'mail' | 'chat' | 'code' | 'photo' | 'cut' | 'album' | 'picture' | 'person' | 'library';
   /** For a starter: the words put in the box for the person to finish, instead of the prompt itself. What they type
    * after them goes on the end of the prompt, which is sent behind Details. */
   box?: string;
@@ -68,6 +68,10 @@ export interface SurfaceState {
   code?: { title: string; source: string; text: string; failing: boolean } | null;
   /** The email open in Mail, if any. */
   mail?: { id: string; title: string; text: string } | null;
+  /** The person whose card is open in Contacts: `text` is what of the card goes along. */
+  person?: { key: string; name: string; text: string } | null;
+  /** Media's library when it has something in it: its files, one a line, and what is playing. */
+  library?: { text: string } | null;
   /** The conversation open in Messages: its recent messages as an attachment, and what Catch me up asks of it. */
   chat?: { id: string; title: string; item: ContextItem; catchUp: string } | null;
   /** The folder open in Files, relative to the workspace ('' is the workspace itself), if a folder is open there. */
@@ -342,6 +346,24 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
         { label: 'What is coming up?', prompt: 'Look at my calendar for the next seven days and tell me what to prepare for. Where it would help, suggest time to prepare.' },
         { label: 'Plan my week', prompt: 'Look at my calendar and my tasks and suggest when to do the most important tasks this week.' },
       ];
+    case 'contacts': {
+      if (!state.person) return [{ label: 'Who have I lost touch with?', prompt: 'Look with contacts.search at who is in my contacts and with mail.search at my mail, and name up to five people I used to write with and have not heard from in months: who each one is, and what we last wrote about. Leave out companies and newsletters. Change nothing and send nothing.' }];
+      // A company's card, or a one-word name, is called by its whole name.
+      const name = state.person.name;
+      return [
+        { label: `Catch me up on ${name}`, prompt: 'Catch me up on the person whose contact card is attached, from my own things: search my mail for their address with mail.search and read the newest that matter, and look at my calendar for when we last met and when we meet next. Say in a few short lines what is going on between us, what I owe them and what they owe me, with the date of each. When there is nothing, say so.', attach: 'person' },
+        { label: 'Write an email', box: `Write an email to ${name} about `, prompt: `Suggest an email with mail.draft to ${name}, at the address on their attached contact card, in my voice. Do not send it. It is about `, attach: 'person' },
+        { label: 'Prepare me to meet', prompt: 'Find my next meeting with the person whose contact card is attached in my calendar, and prepare me for it in a few lines: when and where, what we last wrote about in my mail, what is still open between us, and two or three things worth raising. When no meeting is planned, say so and give me the rest.', attach: 'person' },
+      ];
+    }
+    case 'media':
+      return state.library
+        ? [
+            { label: 'What should I finish?', prompt: 'From the attached library, tell me what I started and did not finish, most worth going back to first, with how much is left of each. Change nothing.', attach: 'library' },
+            { label: 'Pick something for tonight', prompt: 'Pick three things to watch tonight from the attached library, films or the next episode of a show I am in the middle of, and say in one line each why. Only what is in the library. Change nothing.', attach: 'library' },
+            { label: 'Make a playlist for…', box: 'Make a playlist for ', prompt: 'Make a new playlist in media/library.json from what is in the attached library, using its keys exactly and changing nothing else in the file. It is for ', attach: 'library' },
+          ]
+        : [];
     case 'agent':
       return [
         { label: 'Plan my day', prompt: PLAN_MY_DAY, reads: planMyDayReads, finishes: true, tools: PLAN_MY_DAY_TOOLS },
@@ -387,6 +409,16 @@ export function mailItem(mail: { id: string; title: string; text: string }): Con
   return { kind: 'file', title: mail.title, source: `mail:${mail.id}`, text: mail.text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
 }
 
+/** The open person's card as an attachment. */
+export function personItem(person: { key: string; name: string; text: string }): ContextItem {
+  return { kind: 'file', title: person.name, source: `contacts/${person.key}`, text: person.text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
+}
+
+/** Media's library as an attachment. */
+export function libraryItem(library: { text: string }): ContextItem {
+  return { kind: 'file', title: 'Media library', source: 'media/library.json', text: library.text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
+}
+
 /** The open sheet as an attachment. */
 export function sheetItem(sheet: { title: string; source: string; text: string }): ContextItem {
   return { kind: 'file', title: sheet.title, source: sheet.source, text: sheet.text.slice(0, MAX_CONTEXT_ITEM_CHARS) };
@@ -427,6 +459,8 @@ export function hereOf(s: SurfaceState | undefined): Here | null {
   if (s.picture) return { key: `picture:${s.picture.source}`, label: bare(s.picture.title), what: 'this picture', item: sheetItem(s.picture) };
   if (s.cut) return { key: `cut:${s.cut.source}`, label: bare(s.cut.title), what: 'this cut', item: sheetItem(s.cut) };
   if (s.code) return { key: `code:${s.code.source}`, label: s.code.title, what: 'this file', item: sheetItem(s.code) };
+  if (s.person) return { key: `person:${s.person.key}`, label: s.person.name, what: 'this person', item: personItem(s.person) };
+  if (s.library) return { key: 'media:library', label: 'Media library', what: 'your library', item: libraryItem(s.library) };
   if (s.chat) return { key: `chat:${s.chat.id}`, label: s.chat.title, what: 'this conversation', item: s.chat.item };
   // Not the browser's page: a page can be long and is not yours, so it goes only when asked for (Add context › This page).
   return null;
@@ -440,8 +474,8 @@ export function withSelection(item: ContextItem, selection: string | null): Cont
   return { ...item, text: `${line}\n\n${item.text}`.slice(0, MAX_CONTEXT_ITEM_CHARS) };
 }
 
-const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Whiteboard', views: 'Dashboards', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
-const WORD_KIND: Record<string, string> = { notes: 'Note', docs: 'Doc', slides: 'Deck', designs: 'Design', studio: 'Song', boards: 'Board', views: 'View', research: 'Report', reading: 'Article', databases: 'Database', terminal: 'Terminal', sheets: 'Sheet', photos: 'Photo', video: 'Cut', code: 'File' };
+const WORD_APP: Record<string, string> = { contacts: 'Contacts', media: 'Media', notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Whiteboard', views: 'Dashboards', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
+const WORD_KIND: Record<string, string> = { contacts: 'Person', media: 'Library', notes: 'Note', docs: 'Doc', slides: 'Deck', designs: 'Design', studio: 'Song', boards: 'Board', views: 'View', research: 'Report', reading: 'Article', databases: 'Database', terminal: 'Terminal', sheets: 'Sheet', photos: 'Photo', video: 'Cut', code: 'File' };
 
 /**
  * What an attached item is, in the words its chip uses everywhere (the message box and the sent message say the

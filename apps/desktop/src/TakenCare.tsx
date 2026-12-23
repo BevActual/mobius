@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isNotesFailure, type CalendarEvent, type MailContent } from '@mobius/shared';
+import { arrive } from './arrive';
 import { assignToMobius, takeCareAssignment } from './assign';
 import { calendarColor, clock, eventsOn, isoDay, localDate } from './calendar-view';
 import { formatWith } from './dates';
@@ -28,7 +29,7 @@ function useJob(item: string): string | null {
   return job;
 }
 
-function EventCard({ made, n, onOpen }: { made: MadeEvent; n: number; onOpen: Open }) {
+function EventCard({ made, arriving, onOpen }: { made: MadeEvent; /** It is being made now, not read back later. */ arriving: boolean; onOpen: Open }) {
   const day = made.start.slice(0, 10);
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
   const [calendars, setCalendars] = useState<string[]>([]);
@@ -45,25 +46,26 @@ function EventCard({ made, n, onOpen }: { made: MadeEvent; n: number; onOpen: Op
     const off = api.onChanged(read);
     return () => { live = false; off(); };
   }, [day]);
-  const now = events?.find((e) => e.id === made.id);
-  // Taken out or moved to another day since: nothing to show here.
-  if (events && !now && !made.suggested) return null;
+  // Its id comes with the finished answer; until then it is the one with its name at its time.
+  const now = events?.find((e) => (made.id ? e.id === made.id : e.title === made.title && e.start === made.start));
+  // Taken out or moved to another day since: nothing to show here. (Just made, the day may be read before it is in it.)
+  if (events && !now && !made.suggested && !arriving) return null;
   const shown = now ?? { id: made.id || 'new', calendar: made.calendar, title: made.title, start: made.start, end: made.start, allDay: !made.start.includes('T'), location: '', notes: '', repeats: false };
   const date = formatWith(localDate(day), { weekday: 'long', month: 'short', day: 'numeric' });
   const when = shown.allDay ? date : `${date}, ${clock(shown.start)}${shown.end > shown.start ? ` to ${clock(shown.end)}` : ''}`;
   return (
-    <div className="taken-care-card" data-event style={{ ['--n' as string]: n }}>
+    <div className="taken-care-card" data-event>
       <WithRow app="calendar" title={shown.title} line={made.suggested ? `Suggested: ${when}` : when} onOpen={() => onOpen({ app: 'calendar', date: day, ...(now ? { event: now.id } : {}) })} />
-      {now && !now.allDay && <DaySlice day={localDate(isoDay(localDate(day)))} others={events!.filter((e) => e.id !== now.id)} mine={now} color={(e) => calendarColor(calendars, e.calendar)} />}
+      {now && !now.allDay && <DaySlice day={localDate(isoDay(localDate(day)))} others={events!.filter((e) => e.id !== now.id)} mine={now} color={(e) => calendarColor(calendars, e.calendar)} arriving={arriving} />}
     </div>
   );
 }
 
-function TaskCard({ made, n, onOpen }: { made: Extract<Made, { kind: 'task' }>; n: number; onOpen: Open }) {
+function TaskCard({ made, onOpen }: { made: Extract<Made, { kind: 'task' }>; onOpen: Open }) {
   const id = taskId(made.list, made.text);
   const task = useTaskNow(id);
   if (task === null) return null;
-  return <div className="taken-care-card" style={{ ['--n' as string]: n }}><WithRow app="tasks" title={made.text} line={taskLine(id, task)} done={task?.done === true} onOpen={() => onOpen(targetOf({ kind: 'task', id, title: made.text })!)} /></div>;
+  return <div className="taken-care-card"><WithRow app="tasks" title={made.text} line={taskLine(id, task)} done={task?.done === true} onOpen={() => onOpen(targetOf({ kind: 'task', id, title: made.text })!)} /></div>;
 }
 
 /**
@@ -101,6 +103,16 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
       if (n.method === 'agent.event' && n.params.conversation === job && ['tool_result', 'done', 'failed', 'cancelled'].includes(n.params.event.kind)) void read();
     });
   }, [job, read]);
+  // Each card is seen arriving as it is made; those of a job from before are simply there.
+  const cards = useRef<HTMLDivElement>(null);
+  const stood = useRef<ReadonlySet<Element> | null>(null);
+  useLayoutEffect(() => {
+    if (!job || (busy === null && !started)) { stood.current = null; return; }
+    const now = [...(cards.current?.children ?? [])];
+    const before = stood.current;
+    stood.current = new Set(now);
+    if (before || started) arrive(now.filter((el) => !before?.has(el)), 'card');
+  });
   if (!job) {
     return content.id.split('/')[1] === 'sent' ? null : (
       <div className="taken-care"><div className="taken-care-foot"><Button icon={<MobiusMark size={14} />} title="Mobius adds what this email asks for to your calendar, tasks and docs. Nothing is sent." onClick={() => assignToMobius(takeCareAssignment(content))}>Take care of this</Button></div></div>
@@ -119,10 +131,10 @@ export function TakenCare({ content, onOpen }: { content: MailContent; onOpen: O
   return (
     <section className="taken-care" aria-label="What Mobius made from this email">
       {made.length > 0 && (
-        <div className="taken-care-cards">
-          {made.map((m, n) => m.kind === 'event' ? <EventCard key={`event ${m.id}${m.start}`} made={m} n={n} onOpen={onOpen} />
-            : m.kind === 'task' ? <TaskCard key={`task ${m.list}/${m.text}`} made={m} n={n} onOpen={onOpen} />
-              : <div key={m.path} className="taken-care-card" style={{ ['--n' as string]: n }}><WithRow app={m.kind === 'doc' ? 'docs' : 'notes'} title={m.title} line={m.kind === 'doc' ? 'Document' : 'Note'} onOpen={() => onOpen(targetOf({ kind: m.kind, id: m.path, title: m.title })!)} /></div>)}
+        <div ref={cards} className="taken-care-cards">
+          {made.map((m) => m.kind === 'event' ? <EventCard key={`event ${m.title} ${m.start}`} made={m} arriving={working || started} onOpen={onOpen} />
+            : m.kind === 'task' ? <TaskCard key={`task ${m.list}/${m.text}`} made={m} onOpen={onOpen} />
+              : <div key={m.path} className="taken-care-card"><WithRow app={m.kind === 'doc' ? 'docs' : 'notes'} title={m.title} line={m.kind === 'doc' ? 'Document' : 'Note'} onOpen={() => onOpen(targetOf({ kind: m.kind, id: m.path, title: m.title })!)} /></div>)}
         </div>
       )}
       <div className="taken-care-foot">
