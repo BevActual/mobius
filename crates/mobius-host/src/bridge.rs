@@ -1165,6 +1165,11 @@ impl Bridge {
             space_emit("mobius:messages-changed", json!({ "account": account, "channel": null }));
             Ok(())
         }));
+        // Before the window lists the notes: pages written beside the notebooks, where Notes does not look.
+        let gathered = bridge.notes.gather_loose().len();
+        if gathered > 0 {
+            eprintln!("[notes] {gathered} pages beside the notebooks moved into Notes");
+        }
         bridge.watch_code();
         // The first checkpoint of a session is slow (every file is looked at); done now, while the window loads, the
         // first turn's checkpoint only has to save. Counted as a mark, so what waits for marks (Remove all data among
