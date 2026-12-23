@@ -64,9 +64,9 @@ test('another agent can read the workspace over MCP once allowed, and change fil
 
   await page().getByRole('switch', { name: 'Let them change files' }).click();
   await expect(page().getByRole('switch', { name: 'Let them change files' })).toBeChecked();
-  const wrote = await mcp(url, token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'files.write', arguments: { path: 'notes/from-claude.md', content: '# Hi\n' } } });
+  const wrote = await mcp(url, token, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'files.write', arguments: { path: 'notes/Notes/from-claude.md', content: '# Hi\n' } } });
   expect(wrote.json.result.isError).toBe(false);
-  expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'from-claude.md'), 'utf8')).toBe('# Hi\n');
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'notes', 'Notes', 'from-claude.md'), 'utf8')).toBe('# Hi\n');
 
   // Turning it off closes the door.
   await page().getByRole('switch', { name: 'Let other apps use Mobius' }).click();
