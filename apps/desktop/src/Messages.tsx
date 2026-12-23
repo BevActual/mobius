@@ -1,5 +1,5 @@
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { AppSidebar, Avatar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { AppSidebar, BAR_ICONS, OneBarEnd, OneBarTools, OneTool, useOneBar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
 import { TeamChatAdd } from './messages-team';
@@ -15,11 +15,12 @@ import { useSpace } from './useSpace';
 import { ContactPanel } from './ContactPanel';
 import { messagePieces, plainText, type TextPiece } from './messages-text';
 import { complete, completingAt, emojiFor, peopleFor } from './messages-complete';
+import { Face, hueOf } from './Face';
 import './messages.css';
 
 /** A conversation's leading slot: a # for a channel, the person's initials for a direct message or group. */
 function ConversationLead({ name, kind }: { name: string; kind: 'channel' | 'direct' | 'group' }) {
-  return <span className="msg-lead" aria-hidden="true">{kind !== 'direct' ? <svg viewBox="0 0 16 16"><path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 6h10.5M2.5 10H13" /></svg> : <Avatar name={name} size="chip" />}</span>;
+  return <span className="msg-lead" aria-hidden="true">{kind !== 'direct' ? <svg viewBox="0 0 16 16"><path d="M6 2.5 4.5 13.5M11.5 2.5 10 13.5M3 6h10.5M2.5 10H13" /></svg> : <Face name={name} size={18} />}</span>;
 }
 
 const RAIL_KEY = 'mobius.messages.rail';
@@ -210,7 +211,7 @@ function ThreadLink({ m, onOpen }: { m: ChatMessage; onOpen: () => void }) {
   const who = (m.repliers ?? []).slice(0, 3);
   return (
     <button type="button" className="messages-thread" onClick={onOpen}>
-      {who.length > 0 && <span className="messages-thread-who" aria-hidden="true">{who.map((r) => <Avatar key={r.name} name={r.name} size="chip" />)}</span>}
+      {who.length > 0 && <span className="messages-thread-who" aria-hidden="true">{who.map((r) => <Face key={r.name} name={r.name} size={20} />)}</span>}
       <span className="messages-thread-count">{n} {n === 1 ? 'reply' : 'replies'}</span>
       {m.lastReply !== undefined && <span className="messages-thread-last">{lastReplyLabel(m.lastReply)}</span>}
     </button>
@@ -326,7 +327,7 @@ function MessageFile({ file }: { file: ChatFile }) {
   );
 }
 
-function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false }: { label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
+function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, found = null, earlier, working, workingAtEnd = false, beginning }: { /** What stands over the first message. */ beginning?: ReactNode; label: string; list: readonly ChatMessage[]; onThread?: (id: string) => void; actions?: MessageActions; /** Messages that asked Mobius, still being worked on: a line under each. */ working?: ReadonlySet<string>; /** Mobius is working on an answer for this thread: a line at its end. */ workingAtEnd?: boolean; /** Shows who wrote a run in the Person panel. */ onPerson?: (author: ChatMessage['author']) => void; newFrom?: string | null; /** The message Find is on, brought into view. */ found?: string | null; /** Older messages: read when the log is scrolled to its top. */ earlier?: { more: boolean; reading: boolean; read: () => void } }) {
   const log = useRef<HTMLDivElement>(null);
   const grouped = useMemo(() => runs(list), [list]);
   const me = useMemo(() => myName(list), [list]);
@@ -358,6 +359,7 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
           <button type="button" className="btn" disabled={earlier.reading} onClick={earlier.read}>{earlier.reading ? 'Reading earlier messages…' : 'Show earlier messages'}</button>
         </div>
       )}
+      {grouped.length > 0 && !earlier?.more && beginning}
       {grouped.length === 0 && !workingAtEnd && <p className="messages-none">No messages here yet.</p>}
       {grouped.map((run, i) => {
         const isNew = newFrom !== null && run.messages.some((m) => m.id === newFrom);
@@ -369,14 +371,15 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
         )}
         {isNew && run.messages[0]!.id === newFrom && <div className="messages-new" role="separator" aria-label="New messages"><span>New</span></div>}
         <article className="messages-run" data-me={run.author.me || undefined} data-mention={!run.author.me && run.messages.some((m) => mentionParts(m.text, me).mine) ? true : undefined}>
-          <header>{onPerson && !run.author.me ? <button type="button" className="messages-author" title={`About ${run.author.name}`} onClick={() => onPerson(run.author)}><strong>{run.author.name}</strong></button> : <strong>{run.author.name}</strong>} <time dateTime={new Date(run.at).toISOString()}>{timeLabel(new Date(run.at))}</time></header>
+          {!run.author.me && <Face name={run.author.name} size={32} className="messages-face" />}
+          <header style={{ '--hue': hueOf(run.author.name) } as CSSProperties}>{onPerson && !run.author.me ? <button type="button" className="messages-author" title={`About ${run.author.name}`} onClick={() => onPerson(run.author)}><strong>{run.author.name}</strong></button> : <strong>{run.author.name}</strong>} <time dateTime={new Date(run.at).toISOString()}>{timeLabel(new Date(run.at))}</time></header>
           {run.messages.map((m, j) => (
             <Fragment key={m.id}>
             {isNew && j > 0 && m.id === newFrom && <div className="messages-new" role="separator" aria-label="New messages"><span>New</span></div>}
             <div className="messages-one" data-id={m.id} data-found={found === m.id || undefined} data-mobius={m.mobius ? true : undefined}>
               {/* Mobius's answer to an "@Mobius", posted as the person who asked: said so, in Mobius's dashed edge. */}
               {m.mobius && <span className="messages-mobius-by"><MobiusMark size={12} />Mobius{m.author.me ? '' : ` for ${m.author.name}`}</span>}
-              {m.file ? <MessageFile file={m.file} /> : <div className="messages-text"><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
+              {m.file ? <MessageFile file={m.file} /> : <div className="messages-text" data-emoji={onlyEmoji(m.text) || undefined}><MessageText text={m.text} me={m.author.me ? null : me} />{m.edited && <span className="messages-edited"> (edited)</span>}</div>}
               {m.mobius && m.author.me && m.mobius.changed > 0 && <MobiusAnswerReview conversation={m.mobius.conversation} />}
               {(m.reactions?.length ?? 0) > 0 && (
                 <ul className="messages-reactions" aria-label="Reactions">{m.reactions!.map((r) => (
@@ -398,6 +401,20 @@ function MessageLog({ label, list, onThread, onPerson, newFrom = null, actions, 
         );
       })}
       {workingAtEnd && <MobiusWorking />}
+    </div>
+  );
+}
+
+/** Up to three emoji and nothing else: shown large, without a bubble. */
+const onlyEmoji = (text: string) => /^(?:\s*(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})[\p{Emoji_Modifier}\u200d\ufe0f\p{Extended_Pictographic}]*){1,3}\s*$/u.test(text);
+
+/** Where a conversation begins: whose it is, large, over its first message. */
+function Beginning({ name, kind, on, people }: { name: string; kind: 'channel' | 'direct' | 'group'; on: string; people: readonly string[] }) {
+  return (
+    <div className="messages-beginning" aria-hidden="true">
+      {kind === 'direct' ? <Face name={name} size={64} /> : <span className="messages-faces">{people.slice(0, 4).map((n) => <Face key={n} name={n} size={44} />)}</span>}
+      <strong>{kind === 'channel' ? `#${name.replace(/^#/, '')}` : name}</strong>
+      <span>{on}</span>
     </div>
   );
 }
@@ -471,7 +488,7 @@ function Compose({ label, reset, onSend, onFiles, people = [], editing = null, o
   // @people and :emoji: suggestions for what is just before the caret.
   const at = completingAt(value, caret);
   const choices = !at || dismissed === value ? [] : at.kind === 'person'
-    ? peopleFor(at.query, people).map((p) => ({ key: p, label: p, put: `@${p}`, lead: <Avatar name={p} size="chip" /> }))
+    ? peopleFor(at.query, people).map((p) => ({ key: p, label: p, put: `@${p}`, lead: <Face name={p} size={18} /> }))
     : emojiFor(at.query).map((e) => ({ key: e.name, label: `:${e.name}:`, put: e.emoji, lead: <span className="messages-suggest-emoji" aria-hidden="true">{e.emoji}</span> }));
   const chosen = Math.min(pick, Math.max(0, choices.length - 1));
   useEffect(() => setPick(0), [at?.kind, at?.query]);
@@ -761,7 +778,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
           <>
             <FindText.Provider value={finding ? findText.trim().toLowerCase() : ''}>
               <Files.Provider value={fileOps}>
-              <MessageLog label={name} list={messages.messages} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
+              <MessageLog label={name} list={messages.messages} beginning={<Beginning name={name} kind={channel.kind} on={`${account.name} · ${SERVICE_NAMES[account.service] ?? account.service}`} people={people} />} onThread={messages.openThread} onPerson={setPerson} working={workingUnder} newFrom={firstUnread(messages.messages, messages.unreadAtOpen)} actions={actions} found={foundAt >= 0 ? found[foundAt] : null} earlier={{ more: messages.more, reading: messages.reading, read: () => void messages.earlier() }} />
               </Files.Provider>
             </FindText.Provider>
             {messages.message && <p className="tasks-message" role="alert">{messages.message}</p>}

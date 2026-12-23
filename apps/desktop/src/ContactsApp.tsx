@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEv
 import { isNotesFailure, type CalendarEvent, type Contact, type ContactDraft, type ContactValue, type MailMessage } from '@mobius/shared';
 import type { ContactsState } from './contacts-state';
 import {
-  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, initialsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
+  birthdaysSoon, birthdayWords, changedFields, daysToBirthday, draftOf, duplicates, groupsOf, keeperOf, keyOf, letterOf, nameFromEmail, shownIn, subOf, suggestionsFrom, timeThere, turning, yearsOn,
   type Correspondent,
 } from './contacts-logic';
 import { useMeetingsWith } from './ContactPanel';
@@ -16,6 +16,7 @@ import { localDate } from './calendar-view';
 import { EmptyState } from './EmptyState';
 import { onNewKey } from './ui/find-box';
 import { AppSidebar, Button, Confirm, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarUndoFrom, useOneBar, type MenuEntry } from './ui';
+import { Face, hueOf } from './Face';
 import { ContactsBar } from './ContactsBar';
 import './contacts-app.css';
 
@@ -89,17 +90,8 @@ function NameDialog({ open, title, field, action, onClose, onDone }: { open: boo
   );
 }
 
-/** The colour someone keeps everywhere in Contacts, from their name. */
-const hueOf = (name: string) => [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-
 /** A round mark: the card's photo, else the name's initials on a colour of its own. */
-function Avatar({ c, size = 32 }: { c: Pick<Contact, 'name' | 'photo'>; size?: number }) {
-  const hue = hueOf(c.name);
-  const [broken, setBroken] = useState('');
-  return c.photo && broken !== c.photo
-    ? <img className="ct-avatar" src={c.photo} alt="" width={size} height={size} onError={() => setBroken(c.photo)} />
-    : <span className="ct-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.38, background: `oklch(0.9 0.05 ${hue})`, color: `oklch(0.38 0.08 ${hue})` }}>{initialsOf(c.name)}</span>;
-}
+const Avatar = ({ c, size }: { c: Pick<Contact, 'name' | 'photo'>; size?: number }) => <Face name={c.name} photo={c.photo} size={size} className="ct-avatar" />;
 
 export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   /** Starts an event with someone already invited. */ onMeet?: (invite: string) => void;
