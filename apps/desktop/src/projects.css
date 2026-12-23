@@ -6,15 +6,8 @@
 .project-page { gap: var(--sp-5); }
 /* The page scrolls; its parts keep their height rather than shrinking to fit. */
 .project-page > * { flex-shrink: 0; }
-.proj-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-height: 32px; }
-.proj-summary { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-md); }
 .proj-head-actions { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
-.proj-head-note { flex-basis: 100%; margin: 0; }
 .proj-more svg { fill: currentColor; stroke: none; }
-.proj-name-field { flex: 1; min-width: 180px; height: 32px; padding: 0 10px; border: 0.5px solid var(--hairline); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-xl); font-weight: 600; }
-.proj-name-field:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.proj-confirm { padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-sheet); background: var(--field); }
-.proj-confirm-text { flex: 1 1 320px; margin: 0; font-size: var(--fs-md); line-height: 1.45; }
 
 .proj-group { display: grid; gap: 6px; }
 .proj-group-head { display: flex; align-items: baseline; gap: var(--sp-2); padding: 0; }
@@ -38,8 +31,6 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-empty { margin: 0; padding: 12px 0; color: var(--muted); font-size: var(--fs-md); }
 .proj-chevron { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.7; }
 .proj-glyph { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-/* What waits on you is Mobius asking: its one dot is Mobius's colour. */
-.proj-dot { width: 8px; height: 8px; margin: 0 7px; flex: none; border-radius: 50%; background: var(--mobius); }
 
 /* A bot's side thread sits under the thread it was asked from. */
 .proj-row.project-side { padding-left: 38px; }
@@ -63,9 +54,6 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-rules .popup { margin-left: auto; }
 .proj-rules .proj-row::before { left: 0; }
 
-/* The sidebar: each project with the Projects glyph, in the row's own ink. */
-.proj-side-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-
 /* A project thread's side threads: bots asked to do something, and what they reported back. */
 .side-threads { display: grid; gap: var(--sp-2); margin: var(--sp-2) var(--sp-3) 0; }
 .side-thread { display: grid; gap: 4px; padding: 6px 10px; border-radius: var(--radius-panel); background: var(--wash); font-size: var(--fs-sm); }
@@ -76,10 +64,6 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .side-thread-ask { display: flex; gap: 6px; }
 .side-thread-ask input { flex: 1; padding: 6px 10px; border: 1px solid var(--hairline); border-radius: var(--radius-panel); background: var(--field); color: inherit; font: inherit; }
 
-/* An empty list: one plain line and its New action. */
-.proj-empty-new { display: flex; align-items: center; gap: var(--sp-3); }
-.proj-empty-new > span { flex: 1; }
-
 /* Loading: quiet placeholder bars in the list's place. They never animate: only Mobius working loops. */
 .proj-loading { display: grid; gap: var(--sp-2); padding: 14px; }
 .proj-loading > span { display: block; height: 10px; border-radius: var(--radius-small); background: var(--sel); }
@@ -87,76 +71,20 @@ button.proj-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -
 .proj-loading > span:nth-child(3) { width: 48%; }
 
 /* Status, target day and progress under the project's line, as Linear's project properties: quiet chips set in place. */
-.proj-props { flex-basis: 100%; display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
 .proj-prop { position: relative; display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); cursor: default; }
 .proj-prop:hover, .proj-prop:focus-within { background: var(--sel); }
 .proj-prop:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.proj-prop > svg:not(.proj-status-icon) { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.proj-target[data-late] { color: var(--danger); }
-.proj-target-field { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: default; }
-.proj-target:has(.proj-target-field:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+.proj-prop > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .proj-clear, .proj-more { padding: 0 var(--sp-1); }
-.proj-progress { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.proj-progress-bar { position: relative; display: block; width: 96px; height: 4px; border-radius: 2px; background: var(--sel); overflow: hidden; }
-.proj-progress-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--ink); border-radius: 2px; }
-.proj-progress-text { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.proj-status-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.proj-status-icon[data-status="started"], .proj-status-icon[data-status="completed"] { stroke: var(--ink); }
-.proj-status-icon .fill { fill: var(--ink); stroke: none; }
-.proj-status-icon[data-status="completed"] .on-fill { stroke: var(--paper); stroke-width: 1.7; }
-
-/* Project updates (Linear's): health as a dot, the latest update first, what changed since the last one in grey. */
-.proj-health-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #3a9a5b; }
-.proj-health-dot[data-health="at_risk"] { background: var(--warning); }
-.proj-health-dot[data-health="off_track"] { background: var(--danger); }
-.proj-health { text-decoration: none; }
-.proj-update { padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); }
-.proj-update:first-of-type { border-top: 0; }
-.proj-update-head { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-md); }
-.proj-update-when { color: var(--muted); font-size: var(--fs-sm); }
-.proj-update-head .spacer, .proj-update-bar .spacer { flex: 1; }
-.proj-update-text { margin: var(--sp-1) 0 0; white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.5; }
-.proj-update-changes { margin: var(--sp-2) 0 0; padding: 0 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
-.proj-update-due { margin: 0; padding: var(--sp-2) 0; color: var(--warning); font-size: var(--fs-sm); }
-.proj-update-more { margin: var(--sp-1) 0; }
-.proj-update-form { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; }
-.proj-health-pick { display: flex; gap: var(--sp-1); }
-.proj-health-pick [aria-checked="true"] { background: var(--sel); }
-.proj-update-field { width: 100%; box-sizing: border-box; resize: vertical; min-height: 88px; padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: 1.5; }
-.proj-update-field:focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
-/* What Mobius drafted is dashed until kept, as everywhere Mobius proposes. */
-.proj-update-draft { padding: var(--sp-2); border-radius: var(--radius-panel); outline: 1px dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
-.proj-update-draft[aria-busy="true"] .proj-update-text { color: var(--muted); }
-.proj-update-who { display: inline-flex; align-items: center; gap: 6px; }
-.proj-update-bar { display: flex; align-items: center; gap: var(--sp-2); }
-.proj-write-mobius { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.proj-write-mobius svg { flex: none; }
-
-/* Apps lead, Projects round: priority, description, milestones, links and the timeline. */
-.proj-prop > svg.proj-priority-icon, .proj-priority-icon { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
-.proj-priority-icon .fill { fill: var(--ink); stroke: none; }
-.proj-priority-icon .dim { fill: var(--line); stroke: none; }
-.proj-priority-icon[data-priority="urgent"] .fill { fill: var(--danger); }
-.proj-priority-icon .on-fill { stroke: var(--paper); stroke-width: 1.8; }
 
 .proj-about-field { width: 100%; min-height: 3em; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-md); line-height: var(--lh-body, 1.5); resize: none; }
 .proj-about-field::placeholder { color: var(--faint); }
 .proj-about-field:focus-visible { outline: none; box-shadow: inset 0 -1px 0 var(--line); }
 
-.proj-milestone { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-list); padding: 2px 0; border-bottom: var(--hairline-w) solid var(--line-soft); }
-.proj-milestone:last-child { border-bottom: 0; }
-.proj-milestone-check { flex: none; width: 15px; height: 15px; margin: 0 var(--sp-1); accent-color: var(--ink); }
 .proj-milestone-name { flex: 1; min-width: 0; font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.proj-milestone[data-done] .proj-milestone-name { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
 .proj-milestone-name input { width: 100%; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; }
 .proj-add-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; }
 .proj-add-row input { min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
 .proj-add-row input:first-child { flex: 1; }
 .proj-link { display: flex; align-items: center; gap: var(--sp-1); }
 .proj-link > .proj-row { flex: 1; min-width: 0; }
-
-/* A milestone's tasks: those under the heading of its name in the project's list. */
-.proj-milestone-tasks { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.proj-milestone-tasks .proj-progress-bar { width: 48px; }
-.proj-milestone-tasks[data-all] { color: var(--ink); }
-.proj-from-headings { align-self: flex-start; margin-top: var(--sp-1); }

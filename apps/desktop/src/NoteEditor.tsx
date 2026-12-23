@@ -8,7 +8,7 @@ import { newItemIn, startPage } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId, useDiscardTurn } from './ReviewStrip';
 import { readBefore } from './readBefore';
 import { useLanded } from './landed';
-import { useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ListenButton, Menu, PanelTab, PointMenu, type MenuEntry, ToolbarControls, ToolbarUndoFrom, UndoToast, useInspector, useOneBar, useToolbarTabs } from './ui';
 import { NoteMarks, NotesBar } from './NotesBar';

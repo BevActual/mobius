@@ -7,11 +7,6 @@ import { PDFDocument, degrees } from 'pdf-lib';
 const load = (bytes: Uint8Array) => PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false });
 const out = (doc: PDFDocument) => doc.save({ useObjectStreams: true });
 
-/** How many pages it has. */
-export async function pageCount(bytes: Uint8Array): Promise<number> {
-  return (await load(bytes)).getPageCount();
-}
-
 /**
  * The pages in a new order: `order` holds each page's index (from 0) as it was, where it now goes. Pages left out are
  * removed; a page named twice is there twice.

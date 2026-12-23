@@ -174,8 +174,8 @@
 
 /* Lists in a row (saved conversations, memories, mail accounts) read as plain rows with hairlines, as Mail's list. */
 .settings-page :is(.slist, .memory-list) { border: 0; border-radius: 0; background: transparent; gap: 0; padding: 0; }
-.settings-page :is(.slist-item, .memory-item) { border: 0; border-radius: 0; background: transparent; padding: 8px 0; box-shadow: none; }
-.settings-page :is(.slist-item, .memory-item) + :is(.slist-item, .memory-item) { border-top: var(--hairline-w) solid var(--line); }
+.settings-page .slist-item { border: 0; border-radius: 0; background: transparent; padding: 8px 0; box-shadow: none; }
+.settings-page .slist-item + .slist-item { border-top: var(--hairline-w) solid var(--line); }
 /* An empty list's line reads as help under the name, at the left. */
 .settings-page .settings-card .srow-body:has(> .srow-empty) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
 .settings-page .settings-card .srow-body > .srow-empty { margin: 0; text-align: left; color: var(--muted); font-size: var(--fs-xs); }
@@ -254,7 +254,6 @@
    shared with the Add Account sheet, which opens over Settings. The page's card steps aside, so each kind is its own card under a small grey heading, as the other groups. */
 .settings-page .settings-group .settings-card:has(> .conn) { border: 0; border-radius: 0; background: transparent; overflow: visible; }
 .settings-page .conn { display: grid; gap: var(--sp-5); }
-.settings-page .conn-top { display: flex; }
 .settings-page .conn-group-title { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
 :is(.settings-page, .acct-sheet) .conn-list { margin: 0; padding: 0; list-style: none; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--raised, var(--paper)); overflow: hidden; }
 :is(.settings-page, .acct-sheet) .conn-row { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-height: 52px; padding: 8px var(--sp-2) 8px var(--sp-4); }
@@ -269,16 +268,9 @@
 :is(.settings-page, .acct-sheet) .conn-main { flex: 1 1 auto; min-width: 0; display: grid; }
 :is(.settings-page, .acct-sheet) .conn-account { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 :is(.settings-page, .acct-sheet) .conn-service { font-size: var(--fs-xs); color: var(--muted); }
-.settings-page .conn-state { flex: none; max-width: 260px; display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
-.settings-page .conn-state.field-error { color: var(--ink); }
 :is(.settings-page, .acct-sheet) .conn-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
-.settings-page .conn-more { flex: none; }
-.settings-page .conn-more-glyph { width: 16px; height: 16px; fill: currentColor; }
-.settings-page .conn-confirm { display: inline-flex; gap: var(--sp-1); }
 .settings-page .conn-foot { margin: 0; color: var(--muted); }
 .settings-page .conn-empty { min-height: 40px; }
-.settings-page .conn-add { padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
-.settings-page .conn-add:hover, .settings-page .conn-add:focus-visible { color: var(--ink); }
 .settings-page .conn-find { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h); padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--radius-control); background: none; font: inherit; color: var(--ink); cursor: pointer; }
 .settings-page .conn-find:hover, .settings-page .conn-find:focus-visible { background: var(--soft); }
 .settings-page .conn-find span { color: var(--muted); }
@@ -344,9 +336,9 @@
    when the pointer is on the row or the keyboard is in it, as in System Settings and Linear, so a long list reads as
    its items rather than a column of Remove. A row asking to confirm keeps its buttons, and so does a touch screen. */
 @media (hover: hover) {
-  .settings-page :is(.slist-item, .memory-item, .clist-item) > .btn:not(.danger) { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-  .settings-page :is(.slist-item, .memory-item, .clist-item):is(:hover, :focus-within) > .btn,
-  .settings-page :is(.slist-item, .memory-item, .clist-item):has(> .btn.danger) > .btn { opacity: 1; }
+  .settings-page :is(.slist-item, .clist-item) > .btn:not(.danger) { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .settings-page :is(.slist-item, .clist-item):is(:hover, :focus-within) > .btn,
+  .settings-page :is(.slist-item, .clist-item):has(> .btn.danger) > .btn { opacity: 1; }
 }
 
 /* The voice box: what you ask for at the top, choices and sliders named down the left, and a name to keep it at the end. */

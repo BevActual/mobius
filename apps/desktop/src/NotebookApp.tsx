@@ -4,7 +4,7 @@
  * in the person's own Python or Node.js (Mobius installs nothing), in the notebook's folder, so files beside it can be
  * read; SQL cells (`%%sql <database>`) read the person's databases, and `%%sql sheet:<workbook>` a workbook's sheets. A table can be shown as a chart.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
 import { NotesSidebar, newItemIn, startPage } from './NotesSidebar';
 import { NOTEBOOK_WORDS } from './guest-words';

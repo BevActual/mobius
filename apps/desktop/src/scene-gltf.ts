@@ -8,7 +8,7 @@
  */
 import { shapeOf } from './scene-modifiers';
 import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
-import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, geometryOf, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 

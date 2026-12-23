@@ -6,7 +6,7 @@ import { EmptyState } from './EmptyState';
 import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, PointMenu, Segmented, Slider, Switch, ToolbarControls, ToolbarUndoFrom, useContextualTab, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { SceneBar, type SceneHand, type ScenePart } from './SceneBar';
 import { SceneObjects } from './SceneObjects';
 import { SCENE_MATERIALS, isMaterial, sizeOf, sizeWords, sized, stageOf } from './scene-materials';

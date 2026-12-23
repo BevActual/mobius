@@ -100,6 +100,11 @@
 .cal-editor .cal-editor-place { background: transparent !important; padding-left: 0 !important; color: var(--muted) !important; min-height: 24px !important; }
 .cal-editor .cal-editor-title { background: transparent !important; padding-left: 0 !important; font-size: var(--fs-xl) !important; border-radius: 0 !important; border-bottom: 1px solid var(--line) !important; }
 .cal-editor .cal-editor-title:focus-visible, .cal-editor .cal-editor-place:focus-visible { outline: none; border-bottom-color: var(--accent) !important; }
+/* A new event's title that says when: what it will be called, and the way back to the words as typed. */
+.cal-editor .cal-editor-said { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.cal-editor-said > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-editor-keep { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: default; }
+.cal-editor-keep:hover { text-decoration: underline; }
 .cal-editor .cal-editor-place { border-radius: 0 !important; border-bottom: 1px solid transparent !important; }
 .cal-editor-group { display: flex; flex-direction: column; border-radius: var(--radius-group); background: var(--field); }
 .cal-editor-group > .cal-editor-row { min-height: var(--row-list); padding: 4px 10px; }
@@ -211,7 +216,6 @@
 .calendar-row .cal-lock { margin-left: auto; }
 .cal-dock svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .cal-from-mobius { display: inline-grid; place-items: center; color: var(--mobius); }
-.cal-to-review { padding-right: var(--sp-2); font-size: var(--fs-sm); color: var(--mobius); white-space: nowrap; align-self: center; }
 /* The all-day row: each item reads whole, on up to two lines, two a day, then "+N more". */
 /* Up to two lines each, so a title reads whole; three a day, then "+N more". */
 .calendar-page .cal-all-day-cell .cal-event b, .calendar-page .cal-all-day-cell .cal-task span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }

@@ -346,7 +346,7 @@ test('Mobius beside the page is a panel of its own on the frame, a gap and its o
         const edge = card.getBoundingClientRect().left;
         const visible = (width: string, color: string) => parseFloat(width) > 0 && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(color);
         const found: string[] = [];
-        // Panels on the frame (docs/design/panel-look.md): the panel's own edge is its one line, a gap from the page.
+        // Panels on the frame (docs/design/guide.md): the panel's own edge is its one line, a gap from the page.
         const dock = card.closest('.dock.right')!;
         // A hairline is 1px, but Chromium draws a border in whole device pixels and reports what it drew: 0.8px at 125%
         // display scaling, 0.67px at 150%. Any width is an edge; none is the fault.

@@ -54,18 +54,6 @@ export interface HubResult {
   target: HubTarget;
 }
 
-export const FILTERS: { id: HubFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'conversation', label: 'Conversations' },
-  { id: 'note', label: 'Notes' },
-  { id: 'doc', label: 'Docs' },
-  { id: 'sheet', label: 'Sheets' },
-  { id: 'made', label: 'Made' },
-  { id: 'mail', label: 'Mail' },
-  { id: 'task', label: 'Tasks' },
-  { id: 'page', label: 'Pages' },
-];
-
 export interface HubSources {
   conversations: ConversationInfo[];
   /** Notes search hits for the query (empty query: none). */

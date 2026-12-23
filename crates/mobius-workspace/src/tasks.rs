@@ -1074,7 +1074,7 @@ impl Tasks {
         if near.is_empty() {
             return format!("{why}; no open task in any list is like it");
         }
-        format!("{why}; the open tasks most like it: {}", near.into_iter().take(5).map(|(_, t)| t).collect::<Vec<_>>().join(", "))
+        format!("{why}; call it again with the right list and the exact words, no need to ask when one is clearly meant. The open tasks most like it: {}", near.into_iter().take(5).map(|(_, t)| t).collect::<Vec<_>>().join(", "))
     }
 
     pub fn run(&self, tool: &str, args: &Value) -> Res<String> {

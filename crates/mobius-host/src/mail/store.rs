@@ -301,7 +301,14 @@ struct Saved {
     /// The person's rules, run in this order on new mail (rules.rs).
     #[serde(default)]
     rules: Vec<super::rules::Rule>,
+    /// Which reading of messages the short lines in the list were made by ([`PREVIEWS`]).
+    #[serde(default)]
+    previews: u32,
 }
+
+/// Goes up when a message's short line is read from it in a better way, so the ones kept are read again once. 1: an
+/// HTML message's blocks no longer run into each other.
+const PREVIEWS: u32 = 1;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct PlanUndo {
@@ -769,6 +776,22 @@ fn triage(m: &Message) -> &'static str {
     }
 }
 
+/// What people call themselves in the mail they sent, by address: for a message that was written to a bare address.
+fn own_names(messages: &[Message]) -> HashMap<String, String> {
+    let mut by: HashMap<String, (i64, &str)> = HashMap::new();
+    for m in messages.iter().filter(|m| m.mailbox != "sent") {
+        let name = m.from.name.trim();
+        if name.is_empty() || name.contains('@') {
+            continue;
+        }
+        let e = by.entry(m.from.email.trim().to_lowercase()).or_insert((m.date_ms, name));
+        if m.date_ms > e.0 {
+            *e = (m.date_ms, name);
+        }
+    }
+    by.into_iter().map(|(email, (_, name))| (email, name.to_owned())).collect()
+}
+
 fn shown_name(p: &Person) -> String {
     if p.name.trim().is_empty() { p.email.clone() } else { p.name.clone() }
 }
@@ -1153,6 +1176,38 @@ impl Mail {
                 let _ = std::fs::rename(&temp, self.dir.join("mail.json"));
             }
         }
+    }
+
+    /// Reads the short line of every message kept here again, once, after the way of reading them changed. True when any
+    /// is different now.
+    pub fn previews_again(&self) -> bool {
+        let ids: Vec<String> = {
+            let saved = self.lock();
+            if saved.previews >= PREVIEWS {
+                return false;
+            }
+            saved.messages.iter().map(|m| m.id.clone()).collect()
+        };
+        // The files are read without holding the mailbox: Mail stays usable meanwhile.
+        let read: HashMap<String, String> = ids
+            .into_iter()
+            .filter_map(|id| {
+                let raw = std::fs::read(self.file_of(&id)?).ok()?;
+                let words = words_of(&MessageParser::default().parse(&raw)?);
+                Some((id, preview_of(&words)))
+            })
+            .collect();
+        let mut saved = self.lock();
+        let mut changed = false;
+        for m in &mut saved.messages {
+            if let Some(line) = read.get(&m.id).filter(|line| **line != m.preview) {
+                m.preview.clone_from(line);
+                changed = true;
+            }
+        }
+        saved.previews = PREVIEWS;
+        self.save(&saved);
+        changed
     }
 
     fn file_of(&self, id: &str) -> Option<PathBuf> {
@@ -1634,10 +1689,19 @@ impl Mail {
             .filter(|m| search.matches(m))
             .collect();
         found.sort_by_key(|m| std::cmp::Reverse(m.date_ms));
-        json!(found.into_iter().take(limit).collect::<Vec<_>>())
+        let mut found: Vec<Message> = found.into_iter().take(limit).cloned().collect();
+        if found.iter().any(|m| m.to.iter().any(|p| p.name.is_empty())) {
+            let names = own_names(&saved.messages);
+            for p in found.iter_mut().flat_map(|m| m.to.iter_mut().chain(&mut m.cc)).filter(|p| p.name.is_empty()) {
+                if let Some(name) = names.get(&p.email.trim().to_lowercase()) {
+                    p.name.clone_from(name);
+                }
+            }
+        }
+        json!(found)
     }
 
-/// The people you write to, from Sent (To and Cc), most written to first: each one's address, the name they were
+    /// The people you write to, from Sent (To and Cc), most written to first: each one's address, the name they were
     /// last written to by, how many messages and when last. Your own addresses are left out. For Contacts' suggestions.
     pub fn correspondents(&self, limit: usize) -> Value {
         let saved = self.lock();
@@ -1661,6 +1725,10 @@ impl Mail {
                 }
             }
         }
+        let names = own_names(&saved.messages);
+        for (key, e) in by.iter_mut().filter(|(_, e)| e.1.is_empty()) {
+            e.1 = names.get(key).cloned().unwrap_or_default();
+        }
         let mut list: Vec<(String, String, usize, i64)> = by.into_values().collect();
         list.sort_by(|a, b| b.2.cmp(&a.2).then(b.3.cmp(&a.3)));
         json!(list.into_iter().take(limit).map(|(email, name, count, last)| json!({ "email": email, "name": name, "count": count, "lastMs": last })).collect::<Vec<_>>())
@@ -1683,6 +1751,17 @@ impl Mail {
             out["invite"] = invite;
         }
         let entry = self.lock().messages.iter().find(|m| m.id == id).cloned();
+        let bare = |p: &Value| p["name"].as_str() == Some("");
+        if ["to", "cc"].iter().any(|k| out[*k].as_array().is_some_and(|l| l.iter().any(bare))) {
+            let names = own_names(&self.lock().messages);
+            for k in ["to", "cc"] {
+                for p in out[k].as_array_mut().into_iter().flatten().filter(|p| bare(p)) {
+                    if let Some(name) = p["email"].as_str().and_then(|e| names.get(&e.trim().to_lowercase())) {
+                        p["name"] = json!(name);
+                    }
+                }
+            }
+        }
         if let Some(m) = &entry {
             out["category"] = json!(m.category);
             if mark && !m.seen {
@@ -2684,6 +2763,40 @@ mod tests {
         assert_eq!(list.len(), 2, "{people}");
         assert_eq!((list[0]["email"].as_str(), list[0]["name"].as_str(), list[0]["count"].as_u64()), (Some("rui@example.com"), Some("Rui Almeida"), Some(2)));
         assert_eq!(list[1]["name"], "Priya Nair");
+    }
+
+    #[test]
+    fn someone_written_to_by_address_alone_has_the_name_they_write_under() {
+        let (mail, _dir) = local_mail();
+        arrives(&mail, 7, "From: Harlow Dental <desk@harlow.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Your cleaning\r\nMessage-ID: <h1@harlow.example>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\n\r\nReply C to confirm.\r\n");
+        let d = mail.save_draft(&json!({ "to": "desk@harlow.example", "subject": "Re: Your cleaning", "body": "C" }), "you").unwrap();
+        mail.send(d["id"].as_str().unwrap()).unwrap();
+        assert_eq!(mail.correspondents(10)[0]["name"], "Harlow Dental");
+        let sent = mail.list("sent", "all", "", 10);
+        assert_eq!(sent[0]["to"][0]["name"], "Harlow Dental", "{sent}");
+        let read = mail.read(sent[0]["id"].as_str().unwrap(), false).unwrap();
+        assert_eq!(read["to"][0]["name"], "Harlow Dental", "{read}");
+        assert_eq!(read["to"][0]["email"], "desk@harlow.example");
+    }
+
+    #[test]
+    fn short_lines_made_the_old_way_are_read_again_once() {
+        let (mail, _dir) = local_mail();
+        let raw = "From: Air <a@air.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Booked\r\nMessage-ID: <b1@air.example>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nContent-Type: text/html\r\n\r\n<h1>You are booked</h1><p>Confirmation HX4K2P</p>\r\n";
+        arrives(&mail, 7, raw);
+        let id = mail.lock().messages.iter().find(|m| m.subject == "Booked").unwrap().id.clone();
+        let file = mail.file_of(&id).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, raw).unwrap();
+        let line = |mail: &Mail| mail.lock().messages.iter().find(|m| m.id == id).unwrap().preview.clone();
+        {
+            let mut saved = mail.lock();
+            saved.previews = 0;
+            saved.messages.iter_mut().find(|m| m.id == id).unwrap().preview = "You are bookedConfirmation HX4K2P".into();
+        }
+        assert!(mail.previews_again());
+        assert_eq!(line(&mail), "You are booked Confirmation HX4K2P");
+        assert!(!mail.previews_again(), "read once");
     }
 
     #[test]

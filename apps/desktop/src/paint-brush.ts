@@ -39,8 +39,6 @@ export function loadBrush(settings: BrushSettings, color: string, erase: boolean
 /** The dab width at a pen's pressure, as the brush says (a mouse presses fully). */
 export const widthAt = (s: BrushSettings, size: number, pressure: number, pen: boolean): number =>
   (pen && s.pressureSize ? size * (0.2 + 0.8 * Math.min(1, Math.max(0, pressure))) : size);
-/** The spacing the brush asks for, as dabsAlong takes it. */
-export const brushSpacing = (s: BrushSettings): number => s.spacing;
 export { spacingFor };
 
 /**
