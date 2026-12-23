@@ -7,7 +7,7 @@ import { useUndo } from './useUndo';
 import { useUndoKeys } from './undo-keys';
 import type { NotesState } from './useNotes';
 import { onPrintKey } from './ui/find-box';
-import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
+import { AppMenu, BAR_ICONS, Button, Dialog, OneBarTools, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useOneBar, useShowPanelTab, type BarTool, type MenuEntry } from './ui';
 import {
   MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
@@ -213,6 +213,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   const [check, setCheck] = useState<{ issues: Issue[]; thenPrint: boolean } | null>(null);
   const [layingOut, setLayingOut] = useState(false);
   const [picking, setPicking] = useState(false);
+  const one = useOneBar();
   const showPanel = useShowPanelTab();
   /** The master being changed, if one is: the desk shows it in place of the pages. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -632,9 +633,31 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     );
   };
 
+  const drawing: BarTool[] = TOOLS.map((t) => ({ label: t.label, title: `${t.label} (${t.key.toUpperCase()})`, icon: <Icon>{t.icon}</Icon>, pressed: tool === t.id, run: () => setTool(t.id) }));
+  const looks: BarTool[] = [
+    { label: 'Text styles…', title: 'Text styles: body text and headings in every story', icon: BAR_ICONS.style, run: () => setStylesOpen(true) },
+    { label: 'Baseline grid', title: 'Baseline grid: lines a body-text line apart', icon: <Icon><path d="M3.5 5h13M3.5 8.3h13M3.5 11.700h13M3.5 15h13" /></Icon>, pressed: grid, run: () => setGrid((g) => !g) },
+  ];
+  const whole: BarTool[] = [
+    { label: 'Page setup…', title: 'Page setup: the paper, facing pages and margins', icon: <Icon><rect x="4.5" y="3" width="11" height="14" rx="1" /><path d="M7 5.500h6v9H7z" strokeDasharray="1.500 1.500" /></Icon>, run: () => setSettingUp(true) },
+    { label: 'Print or PDF…', title: 'Print or save as PDF', icon: <Icon><path d="M6 7.500v-4h8v4M6 13.500H4v-6h12v6h-2M6 11.500h8v5H6z" /></Icon>, run: print },
+  ];
+  const asRows = (tools: readonly BarTool[]): MenuEntry[] => tools.map((t) => ({ label: t.label, run: t.run! }));
+  const zoomTools = <>
+    <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10" /></Icon></button>
+    <span className="pub-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
+    <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
+  </>;
+
   return (
     <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined} style={vars}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      {one ? <>
+        <OneBarTools app="publish" groups={[drawing, looks, whole]} name={fileEntries}
+          add={[{ label: 'Page', run: () => addPageAfter() }, { label: 'Page number', run: addNumber }]}
+          tools={[{ label: 'Frames', entries: asRows(drawing) }, { label: 'Text', entries: asRows(looks) }]} />
+        <div className="pub-zooms glass-over" role="group" aria-label="Zoom">{zoomTools}</div>
+      </> : <>
       <ToolbarControls label="Tools">
         {TOOLS.map((t) => (
           <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><Icon>{t.icon}</Icon></button>
@@ -650,12 +673,9 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         <button type="button" className="strip-btn bar-text-btn" title="The look of body text and headings in every story" onClick={() => setStylesOpen(true)}>Text styles…</button>
         <button type="button" className="strip-btn bar-text-btn" title="Lines a body-text line apart, to line things up by" aria-pressed={grid} onClick={() => setGrid((g) => !g)}>Baseline grid</button>
       </ToolbarControls>
-      <ToolbarControls label="Zoom">
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10" /></Icon></button>
-        <span className="pub-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
-      </ToolbarControls>
+      <ToolbarControls label="Zoom">{zoomTools}</ToolbarControls>
       <AppMenu label="Publish" entries={fileEntries} />
+      </>}
 
       <nav className="pub-pages" aria-label="Pages">
         {pub.pages.map((pg, i) => (

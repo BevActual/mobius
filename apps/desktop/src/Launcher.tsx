@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Reorder } from 'motion/react';
 import { popOut } from './motion';
 import type { BrowserTabState } from '@mobius/shared';
-import { APPS, DEFAULT_APPS, appName, isAvailable, isInstalled, isListed, recentApps, recentItems, type AppId, type RecentItem } from './apps';
+import { APPS, DEFAULT_APPS, appName, isAvailable, isInstalled, isListed, recentApps, recentItems, wordsOf, type AppId, type RecentItem } from './apps';
 import { APP_ICONS, OWN_ICONS } from './Rail';
 import { relativeTime } from './relative-time';
 import { quickAnswer } from './quick-answers';
@@ -631,7 +631,7 @@ export function Launcher({
     }
     if (view === 'apps') {
       return [
-        ...everyApp().filter((id) => has(`${appName(id)} ${APPS.find((a) => a.id === id)?.also ?? ''}`)).map<LauncherItem>((id) => {
+        ...everyApp().filter((id) => has(wordsOf(APPS.find((a) => a.id === id)!))).map<LauncherItem>((id) => {
           const at = pins.indexOf(id);
           return { id: `grid-${id}`, kind: 'grid', app: id, label: appName(id), waiting: waiting[id] ?? 0, detail: at >= 0 && at < 9 ? `Ctrl+${at + 1}` : undefined, run: () => onOpenApp(id) };
         }),
@@ -683,7 +683,7 @@ export function Launcher({
         label: app.name,
         waiting: waiting[app.id] ?? 0,
         // An app not added yet is found too: choosing it opens Abilities to add it.
-        detail: !app.available ? 'Not built yet' : !isInstalled(app.id) ? 'Add from Store' : pins.indexOf(app.id) >= 0 && pins.indexOf(app.id) < 9 ? `Ctrl+${pins.indexOf(app.id) + 1}` : undefined,
+        detail: !app.available ? 'Not built yet' : !isInstalled(app.id) ? 'Add from Store' : app.modeOf ? `In ${appName(app.modeOf)}` : pins.indexOf(app.id) >= 0 && pins.indexOf(app.id) < 9 ? `Ctrl+${pins.indexOf(app.id) + 1}` : undefined,
         disabled: !app.available,
         run: () => onOpenApp(app.id),
       }));

@@ -16,7 +16,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'contacts', name: 'Contacts', available: true, group: 'Every day', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
   { id: 'tasks', name: 'Tasks', available: true, group: 'Every day' },
   { id: 'notes', name: 'Notes', available: true, group: 'Every day' },
-  { id: 'cards', name: 'Cards', available: true, group: 'Every day', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
+  { id: 'cards', name: 'Cards', available: true, group: 'Every day', modeOf: 'notes', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
   { id: 'files', name: 'Files', available: true, group: 'Every day', also: 'Drive Made by Mobius Artifacts' },
   { id: 'browser', name: 'Browser', available: true, group: 'Every day' },
   { id: 'reader', name: 'Reader', available: true, group: 'Every day', modeOf: 'browser', also: 'Read later Reading list Articles' },
@@ -24,12 +24,12 @@ export const APPS: readonly AppInfo[] = [
   { id: 'media', name: 'Media', available: true, group: 'Every day', also: 'Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen' },
   { id: 'docs', name: 'Docs', available: true, group: 'Work' },
   { id: 'research', name: 'Research', available: true, group: 'Work', modeOf: 'docs', also: 'Deep research Reports Sources' },
-  { id: 'pdf', name: 'PDF', available: true, group: 'Work', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
-  { id: 'publish', name: 'Publish', available: true, group: 'Work', also: 'Layout Page layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF' },
+  { id: 'pdf', name: 'PDF', available: true, group: 'Work', modeOf: 'docs', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
+  { id: 'publish', name: 'Publish', available: true, group: 'Work', modeOf: 'docs', also: 'Layout Page layout InDesign Publisher Brochure Flyer Zine Magazine Newsletter Booklet Poster Print PDF' },
   { id: 'sheets', name: 'Sheets', available: true, group: 'Work' },
   { id: 'slides', name: 'Slides', available: true, group: 'Work' },
   { id: 'database', name: 'Database', available: true, group: 'Work' },
-  { id: 'forms', name: 'Forms', available: true, group: 'Work', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
+  { id: 'forms', name: 'Forms', available: true, group: 'Work', modeOf: 'database', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
   { id: 'views', name: 'Dashboards', available: true, group: 'Work', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
   { id: 'wiki', name: 'Knowledge', available: true, group: 'Work', also: 'Wiki How I work Memory Journey What Mobius knows' },
   { id: 'board', name: 'Board', available: true, group: 'Work', also: 'Whiteboard Boards Stickies Sticky notes Diagram Mind map' },
@@ -56,6 +56,10 @@ export const APPS: readonly AppInfo[] = [
 export const COMPACT_APPS: ReadonlySet<AppId> = new Set<AppId>(['studio', 'video', 'code', 'database', 'sheets']);
 
 export const findApp = (id: string): AppInfo | undefined => APPS.find((app) => app.id === id);
+/** The app a thing is found in: the bigger one it was folded into (a PDF is in Docs), or its own. */
+export const homeApp = (id: AppId): AppId => findApp(id)?.modeOf ?? id;
+/** Every word an app is found by, those of what is folded into it too: "flashcards" finds Notes. */
+export const wordsOf = (app: AppInfo): string => [app, ...APPS.filter((a) => a.modeOf === app.id)].map((a) => `${a.name} ${a.also ?? ''}`).join(' ').trim();
 
 /** Always there: Home (the agent) and Mobius's own apps. Every other app is added from Abilities. */
 export const CORE_APPS: readonly AppId[] = ['agent', 'skills', 'files', 'views'];
@@ -66,12 +70,13 @@ let installed: ReadonlySet<string> | null = null;
 export function setInstalledApps(list: readonly string[] | null | undefined): void {
   installed = Array.isArray(list) ? new Set(list) : null;
 }
+/** Whether the added apps have this one. One added before it was folded in (Terminal, Cards) brings its app with it. */
+export const isAdded = (id: string, list: ReadonlySet<string>): boolean => list.has(id) || APPS.some((a) => a.modeOf === id && list.has(a.id));
 /** Whether an app is added (or one that is always there). */
 export const isInstalled = (id: string): boolean => {
   const mode = findApp(id)?.modeOf;
   if (mode) return isInstalled(mode);
-  // Terminal is Code's now, and Views Database's: one added before it was folded in brings its app with it.
-  return installed === null || installed.has(id) || (id === 'code' && installed.has('terminal')) || (id === 'database' && installed.has('views')) || (CORE_APPS as readonly string[]).includes(id);
+  return installed === null || (CORE_APPS as readonly string[]).includes(id) || isAdded(id, installed);
 };
 /** Listed as an app of its own (not a mode folded into another). */
 export const isListed = (app: AppInfo): boolean => !app.modeOf;
@@ -94,7 +99,8 @@ export function recentApps(limit = 4): AppId[] {
     return [];
   }
 }
-export function noteOpened(id: AppId): void {
+export function noteOpened(opened: AppId): void {
+  const id = homeApp(opened);
   if (!isAvailable(id)) return;
   try { window.localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentApps(8).filter((other) => other !== id)])); } catch { /* Not kept. */ }
 }

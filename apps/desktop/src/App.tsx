@@ -13,7 +13,7 @@ import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './not
 import { ClaimSources } from './RichText';
 import { commentsOutline } from './NoteComments';
 import { rememberTitles } from './ReviewStrip';
-import { appName, askAbout, findApp, isAvailable, isInstalled, isListed, setInstalledApps, type AppId, noteOpened, noteRecentItem, recentItems, APPS, COMPACT_APPS } from './apps';
+import { appName, askAbout, findApp, homeApp, isAvailable, isInstalled, isListed, setInstalledApps, type AppId, noteOpened, noteRecentItem, recentItems, APPS, COMPACT_APPS } from './apps';
 import { databaseOutline, DEBUG_TEST, isStarter, noteContext, sheetItem, suggestionsFor, tasksContext, type SurfaceState } from './surface';
 import { trayShown, type TrayShown } from './tray';
 import { ChatPanel } from './ChatPanel';
@@ -140,6 +140,11 @@ import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } f
 import { useSame } from './use-same';
 import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
+import { type Guest } from './guest-pages';
+import { CARDS_WORDS } from './CardsApp';
+import { FORMS_WORDS } from './FormsApp';
+import { PDF_WORDS } from './PdfApp';
+import { PUBLISH_WORDS } from './Publish';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
 import { useContacts } from './contacts-state';
@@ -294,12 +299,16 @@ async function albumSheet(read: (path: string) => Promise<unknown> | undefined, 
  * panel's header. Home's list is named for what it shows: chats, agents or activity.
  */
 const NO_PANELS: readonly PanelSpec[] = [];
+/** A kind of thing in a list that keeps several kinds: its app's glyph, in the row's ink. */
+const sideIcon = (id: AppId) => <svg className="side-kind" viewBox="0 0 20 20" aria-hidden="true">{id === 'pdf' ? <path d="M5 2.500h7l3.500 3.500v11.500H5zM12 2.500V6h3.500M8 14.500c3-1.200 3.200-5.500 2-5.500s0 4 3 4.500" /> : id === 'publish' ? <><rect x="3.500" y="4" width="13" height="12.500" rx="1.500" /><path d="M3.500 8h13M8.500 8v8.500" /></> : APP_ICONS[id]}</svg>;
 const OWN_LIST: Partial<Record<AppId, string>> = {
-  agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
-  reader: 'Library', research: 'Reports', wiki: 'Knowledge', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', type: 'Typefaces', pdf: 'PDFs', media: 'Shelves', passwords: 'Vaults',
+  agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', cards: 'Notebooks', docs: 'Documents', pdf: 'Documents', publish: 'Documents', files: 'Places',
+  reader: 'Library', research: 'Reports', wiki: 'Knowledge', views: 'Tables',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', forms: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
+/** What a thing kept in another app's list is, said after its folder in the bar. */
+const KIND_NAME: Partial<Record<AppId, string>> = { cards: 'Study cards', pdf: 'PDF', publish: 'Page layout', forms: 'Form' };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
 const LIST_HANDED: readonly AppId[] = ['design', 'slides', 'research', 'tasks', 'video', 'code', 'studio', 'database', 'messages', 'photo', 'canvas'];
 
@@ -418,16 +427,16 @@ export function App() {
   const homes = useNotes('rooms', used('rooms'));
   const nbooks = useNotes('notebooks', used('notebook'));
   const books = useNotes('money', used('money'));
-  const formsList = useNotes('forms', used('forms'));
-  const decks = useNotes('cards', used('cards'));
-  const cardsDue = useCardsDue(decks.notebooks, used('cards'));
+  const formsList = useNotes('forms', used('forms') || used('database') || used('views')); // Database's list has them too.
+  const decks = useNotes('cards', used('cards') || used('notes')); // Notes' list has the decks too.
+  const cardsDue = useCardsDue(decks.notebooks, used('cards') || used('notes'));
   const faces = useNotes('type', used('type'));
   const pdfs = useNotes('pdf', used('pdf'));
   const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
-  const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
+  const views = useNotes('views', used('views') || used('database') || used('forms')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
   // Changes are named by the pages' titles as they are now, not the file names they were made with.
@@ -441,7 +450,7 @@ export function App() {
   const learnedMemory = useLearnedMemory();
   const projects = useProjects();
   const [wikiPlace, setWikiPlace] = useState<WikiPlace>({ kind: 'mine' });
-  const databases = useDatabases(used('database') || used('views'));
+  const databases = useDatabases(used('database') || used('views') || used('forms'));
   const terminal = useTerminal();
   const review = useReview(conversation.list, conversation.state.busy);
   const files = useFiles(conversation.state.conversation, conversation.state.busy);
@@ -2246,6 +2255,11 @@ export function App() {
   newIn.current = createFor;
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
   const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  // Study cards in Notes' list, PDFs and page layouts in Docs' (guest-pages.ts): each keeps its own screen and tools.
+  const guest = (id: AppId, state: typeof decks, words: Guest['words'], more: Partial<Guest> = {}): Guest => ({ app: id, state, words, icon: sideIcon(id), showing: app === id, enter: () => openApp(id), ...more });
+  const inNotesList = [guest('cards', decks, CARDS_WORDS, { count: (path) => cardsDue?.of.get(path) })];
+  const formsGuest = guest('forms', formsList, FORMS_WORDS);
+  const inDocsList = [guest('pdf', pdfs, PDF_WORDS), guest('publish', publish, PUBLISH_WORDS)];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -2285,7 +2299,8 @@ export function App() {
             />
           );
         case 'notes':
-          return <NotesSidebar folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
+        case 'cards':
+          return <NotesSidebar guests={inNotesList} icon={sideIcon('notes')} onHost={() => openApp('notes')} folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
         case 'files':
           return <FilesSidebar files={files} pin={null} />;
         case 'mail':
@@ -2293,7 +2308,9 @@ export function App() {
         case 'messages':
           return <MessagesSidebar messages={chat} pin={null} />;
         case 'docs':
-          return <DocsSidebar space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={startsFor('docs')} onStart={startWithMobius} />;
+        case 'pdf':
+        case 'publish':
+          return <DocsSidebar guests={inDocsList} icon={sideIcon('docs')} onHost={() => openApp('docs')} space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={startsFor('docs')} onStart={startWithMobius} />;
         case 'calendar':
           return <CalendarSidebar calendar={calendar} pin={null} changed={liveMarks.calendars} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} onNew={createFor('calendar')!.run} starts={startsFor('calendar')} onStart={startWithMobius} />;
         case 'tasks':
@@ -2312,8 +2329,9 @@ export function App() {
           return <TerminalSidebar term={terminal} pin={null} />
         case 'database':
         case 'views':
+        case 'forms':
           // Views are Database's pages (fold-in): dashboards listed under the databases.
-          return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} onDatabase={inViews ? () => openApp('database') : undefined}
+          return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} forms={formsGuest} onDatabase={inViews || inForms ? () => openApp('database') : undefined}
             views={{ pages: views.notebooks.flatMap((nb) => nb.pages), current: inViews ? (views.page?.path ?? null) : null, changed: viewMarks, onOpen: (path, title) => { openApp('views'); void views.open(path, title); }, onNew: () => { openApp('views'); newView(views); } }} />
         case 'wiki':
           return <WikiSidebar wiki={wiki} place={wikiPlace} onPlace={setWikiPlace} incoming={wikiIncoming} pin={null} />
@@ -2324,8 +2342,6 @@ export function App() {
           return <ResearchSidebar research={research} pin={null} changed={liveMarks.research} starts={startsFor('research')} onStart={startWithMobius} />
         case 'board':
           return <CanvasSidebar boards={boards} pin={null} changed={liveMarks.boards} starts={startsFor('board')} onStart={startWithMobius} />
-        case 'publish':
-          return <PublishSidebar publish={publish} pin={null} starts={startsFor('publish')} onStart={startWithMobius} />
         case 'motion':
           return <MotionSidebar motion={motion} pin={null} starts={startsFor('motion')} onStart={startWithMobius} />
         case 'cad':
@@ -2340,16 +2356,10 @@ export function App() {
           return <MediaSidebar media={media} />;
         case 'passwords':
           return <PasswordsSidebar pw={pw} />;
-        case 'cards':
-          return <CardsSidebar decks={decks} pin={null} starts={startsFor('cards')} onStart={startWithMobius} />;
         case 'type':
           return <TypeSidebar faces={faces} pin={null} starts={startsFor('type')} onStart={startWithMobius} />;
-        case 'pdf':
-          return <PdfSidebar pdfs={pdfs} pin={null} />;
         case 'contacts':
           return <ContactsSidebar c={contacts} />;
-        case 'forms':
-          return <FormsSidebar forms={formsList} pin={null} starts={startsFor('forms')} onStart={startWithMobius} />;
         case 'money':
           return <MoneySidebar books={books} pin={null} starts={startsFor('money')} onStart={startWithMobius} />;
         case 'code':
@@ -2538,7 +2548,7 @@ export function App() {
   const listFor = (id: AppId): readonly PanelSpec[] => (settingsOpen ? NO_PANELS : ownListPanels[id] ?? NO_PANELS);
   const withOwnList = (id: AppId, content: ReactNode): ReactNode => {
     const panels = ownListPanels[id];
-    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={id} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
+    return panels && !LIST_HANDED.includes(id) ? <PanelLayout app={homeApp(id)} panels={settingsOpen ? NO_PANELS : panels} away={settingsOpen}>{content}</PanelLayout> : content;
   };
   // A short message about something done without the agent, such as a task made from a selection.
   const [toast, setToast] = useState<string | null>(null);
@@ -3817,7 +3827,7 @@ export function App() {
     <AppFrame
       openRight={openRight}
       mobiusAsked={`${focusToken}:${incoming?.token ?? 0}:${lastWaiting.current}`}
-      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app, 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
+      data={{ 'data-keys-ready': keysReady || undefined, 'data-platform': window.mobius.platform, 'data-app': app === 'reader' ? app : homeApp(app), 'data-density': COMPACT_APPS.has(app) && !settingsOpen ? 'compact' : undefined, 'data-settings': settingsOpen || undefined, 'data-chat': rightOpen ? 'open' : 'closed' }}
       toolbar={{
         app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
@@ -3847,7 +3857,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(homeApp(t.app as AppId)), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), tile: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={homeApp(t.app as AppId)}>{APP_ICONS[homeApp(t.app as AppId)]}</svg>, icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
@@ -3878,7 +3888,7 @@ export function App() {
         },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
-          <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
+          <GoButton app={settingsOpen ? 'settings' : homeApp(app)} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} {...(onOneBar ? { menu: [...moreEntries(fileMenu.items), ...menus.filter((m) => m.id === 'view' || m.id === 'window').flatMap((m) => moreEntries(m.items).map((e, i) => ({ ...e, ...(i === 0 ? { separated: true } : {}) })))] } : {})} />
         </>,
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
@@ -3895,6 +3905,7 @@ export function App() {
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
           : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
+          : filed[app]?.page && homeApp(app) !== app ? `${filed[app]!.page!.path.split('/')[0]} · ${inCards && cardsDue?.of.get(decks.page?.path ?? '') ? `${cardsDue.of.get(decks.page!.path)} to study` : KIND_NAME[app] ?? appName(app)}` // Folded into another app: its folder and what it is
           : inReader && reading.page ? readerSub(reading.text) // Reader: the site the article came from
           : inMail ? (mail.accounts.length === 0 ? 'No account yet' : mail.counts.all === 0 ? 'Nothing unread' : `${mail.counts.all} unread`)
           : inMessages && !chatSpaceSetup && chat.account && chat.channel ? `${chat.account.name} · ${chat.teams.has(chat.account.id) ? 'Team' : SERVICE_NAMES[chat.account.service]}` // Messages: the account it is in (a team's own chat: Team)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { UndoToast } from './ui';
+import { BAR_ICONS, OneBarTools, useOneBar, type BarTool, type MenuEntry, UndoToast } from './ui';
 import { EmptyState } from './EmptyState';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -123,6 +123,7 @@ interface Props {
 
 /** One view: its tiles in a grid, each live from its app. Edit rearranges them; Mobius's changes come dashed. */
 export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases = [] }: Props) {
+  const one = useOneBar();
   const schedules = useSchedules();
   const pinned = usePinnedView();
   const parsed = useMemo(() => (views.page ? parseView(views.text) : null), [views.page, views.text]);
@@ -204,10 +205,16 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
     return items;
   };
 
+  const tiles: MenuEntry[] = TILE_KINDS.map((k) => ({ label: k.name === 'Next' ? 'Next on a schedule' : k.name, run: () => add(k.kind) }));
+  const onHome = pinned === views.page.path;
+  const pinTool: BarTool = { label: onHome ? 'Pinned to Home' : 'Pin to Home', title: onHome ? 'Take this dashboard off Home' : 'Pin to Home: show this dashboard at the top of Home', icon: BAR_ICONS.pin, pressed: onHome, run: () => setPinnedViewPath(onHome ? null : views.page!.path) };
   const anyChange = proposed.size > 0 || gone.length > 0;
   return (
     <section className="views-page" aria-label={views.page.title} data-editing={editing || undefined}>
-      <div className="views-bar" role="toolbar" aria-label="View">
+      {one ? <OneBarTools app="views" tools={[{ label: 'Dashboard', entries: [...tiles, { label: 'Move and remove tiles', run: () => setEditing((e) => !e) }, { label: pinTool.label, run: pinTool.run! }] }]} groups={[
+        [{ label: 'Add tile', icon: BAR_ICONS.add, menu: tiles }],
+        [...(view.tiles.length > 0 ? [{ label: editing ? 'Done' : 'Edit', title: editing ? 'Done' : 'Edit: move and remove tiles', icon: editing ? BAR_ICONS.tick : BAR_ICONS.write, pressed: editing, run: () => setEditing((e) => !e) }] : []), pinTool],
+      ]} /> : (<div className="views-bar" role="toolbar" aria-label="View">
         <span className="views-bar-gap" />
         <button type="button" className="btn" aria-pressed={pinned === views.page.path} title={pinned === views.page.path ? 'Take this view off Home' : 'Show this view on Home, at the top'} onClick={() => setPinnedViewPath(pinned === views.page!.path ? null : views.page!.path)}>{pinned === views.page.path ? 'Pinned to Home' : 'Pin to Home'}</button>
         <div className="views-add">
@@ -223,7 +230,7 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
           )}
         </div>
         {view.tiles.length > 0 && <button type="button" className={editing ? 'btn primary' : 'btn'} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>}
-      </div>
+      </div>)}
       {views.message && <p className="views-message" role="alert">{views.message}</p>}
       <div className="views-scroll">
       {view.tiles.length === 0 ? (

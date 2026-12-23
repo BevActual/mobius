@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { ConnectorStatus } from '@mobius/shared';
 import { BringInDialog, InstallDialog } from './Skills';
 import type { SkillsState } from './useSkills';
-import { APPS, CORE_APPS, isInstalled, isListed, withApp, type AppId, type AppInfo } from './apps';
+import { APPS, CORE_APPS, isAdded, isInstalled, isListed, withApp, wordsOf, type AppId, type AppInfo } from './apps';
 import { APP_ICONS } from './Rail';
 import { usePreferences } from './usePreferences';
 import { ContextMenu } from './ContextMenu';
@@ -108,7 +108,7 @@ export const openStoreItem = (id: AppId | null): void => storeItem.set(id);
 
 const matches = (q: string, ...words: (string | undefined)[]) => { const t = q.trim().toLowerCase(); return t === '' || words.some((w) => w?.toLowerCase().includes(t)); };
 /** Whether an app is found by the search: by its name, its other names or what it is for. */
-export const appMatches = (q: string, app: AppInfo) => matches(q, app.name, app.also, APP_PURPOSE[app.id]);
+export const appMatches = (q: string, app: AppInfo) => matches(q, wordsOf(app), APP_PURPOSE[app.id]);
 
 /** The apps the library lists: every app that can be added, leaving out Mobius's own apps, which are always there. */
 const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as readonly string[]).includes(a.id));
@@ -127,7 +127,7 @@ const STORE_APPS = [...LIBRARY, ...ALWAYS].filter((a) => STORE_GROUP[a.id]);
 function useInstalled(): { installed: AppInfo[]; available: AppInfo[]; change: (id: AppId, add: boolean) => Promise<boolean> } {
   const preferences = usePreferences();
   const list = preferences.value.installedApps;
-  const added = (a: AppInfo) => (Array.isArray(list) ? list.includes(a.id) : isInstalled(a.id));
+  const added = (a: AppInfo) => (Array.isArray(list) ? isAdded(a.id, new Set(list)) : isInstalled(a.id));
   const change = async (id: AppId, add: boolean) => {
     try { await preferences.set({ installedApps: withApp(id, add) }); return true; } catch { return false; }
   };
