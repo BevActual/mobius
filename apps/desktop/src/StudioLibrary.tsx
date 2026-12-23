@@ -48,8 +48,11 @@ function audition(item: LibraryItem, key: string, db: number) {
   }
   if (!item.instrument) return;
   const root = 48 + Math.max(0, ROOTS.indexOf(key.split(' ')[0] ?? 'C'));
-  const notes = item.instrument === 'drums' ? [36, 42, 38, 42] : item.instrument === 'bass' ? [root - 12, root - 5, root] : [root, root + 7, root + 12];
-  notes.forEach((p, i) => window.setTimeout(() => previewSound({ instrument: item.instrument!, sound: item.sound, kit: item.kit }, p, gain, item.instrument === 'pad' ? 0.6 : 0.3), i * 180));
+  // A recorded instrument is heard where it plays best, each note long enough to know it by.
+  const real = item.recorded;
+  const low = real ? (real.name === 'tuba' || real.name === 'concert-drums' ? root - 12 : real.name === 'violins' ? root + 12 : root) : root;
+  const notes = real?.name === 'concert-drums' ? [36, 41, 49, 53] : real ? [low, low + 7, low + 12] : item.instrument === 'drums' ? [36, 42, 38, 42] : item.instrument === 'bass' ? [root - 12, root - 5, root] : [root, root + 7, root + 12];
+  notes.forEach((p, i) => window.setTimeout(() => previewSound({ instrument: item.instrument!, sound: item.sound, kit: item.kit, recorded: real }, p, gain, real ? 0.9 : item.instrument === 'pad' ? 0.6 : 0.3), i * (real ? 420 : 180)));
 }
 
 /** Where the Browser is: a Library category, a collection (by its key, 1 to 7), or the Songs place. */

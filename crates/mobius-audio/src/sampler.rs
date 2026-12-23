@@ -192,9 +192,37 @@ pub struct Sampler {
     env: Adsr,
     /// Grain mode's settings.
     grain: Option<GrainSettings>,
+    /// A recorded instrument's tone: the cutoff of a gentle low-pass, in Hz; none leaves the sound as it is.
+    tone: Option<f64>,
 }
 
 impl Sampler {
+    /// One note of a recorded instrument ([`crate::recorded`]): `root` its true pitch and its gain, its stretch of the
+    /// sound in seconds and where a held note goes back to, and its `tone` from 0 (dark) to 1 (as it is).
+    #[must_use]
+    pub(crate) fn recorded(sound: &Arc<Sound>, (root, gain): (f64, f64), (start, end): (f64, f64), loop_start: Option<f64>, env: Adsr, tone: f64) -> Sampler {
+        let length = sound.left.len() as f64;
+        let at = |s: f64| (s * sound.rate).round().clamp(0.0, length);
+        Sampler {
+            sound: Arc::clone(sound),
+            oneshot: false,
+            slices: Vec::new(),
+            poly: true,
+            thru: false,
+            root,
+            gain,
+            start: at(start),
+            end: at(end),
+            loop_start: loop_start.map(at),
+            gate: false,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            env,
+            grain: None,
+            tone: (tone < 0.999).then(|| 300.0 * 60f64.powf(tone)),
+        }
+    }
+
     /// `settings` playing `sound`, with a Classic note shaped by `env`.
     #[must_use]
     pub fn new(settings: &SamplerSound, sound: Arc<Sound>, env: Adsr) -> Sampler {
@@ -231,6 +259,7 @@ impl Sampler {
             fade_out: settings.fade_out.max(0.0),
             env,
             grain: (settings.mode.as_deref() == Some("grain")).then(|| settings.grain.unwrap_or_default().clamped()),
+            tone: None,
         }
     }
 
@@ -265,6 +294,12 @@ impl Sampler {
         Some(v)
     }
 
+    /// A recorded instrument's note of `pitch`, which need not be a whole one, at `level`, held `seconds`.
+    #[must_use]
+    pub(crate) fn note_at(&self, pitch: f64, level: f64, seconds: f64) -> SampleVoice {
+        self.note(0, pitch, level, seconds)
+    }
+
     /// A note of `pitch` (moved by `tune` semitones) at `velocity`, held `seconds`.
     #[must_use]
     pub fn note(&self, pitch: u8, tune: f64, velocity: f64, seconds: f64) -> SampleVoice {
@@ -289,6 +324,7 @@ impl Sampler {
             sides: (1.0, 1.0),
             choked: None,
             expr: None,
+            toned: [0.0; 4],
         }
     }
 }
@@ -306,6 +342,8 @@ impl std::fmt::Debug for Sampler {
 #[derive(Debug, Clone, Default)]
 pub struct Samplers {
     pub track: Option<Sampler>,
+    /// A recorded instrument's notes.
+    pub recorded: Option<crate::recorded::Recorded>,
     pub pads: Vec<(u8, Sampler)>,
 }
 
@@ -315,13 +353,16 @@ impl Samplers {
         let made = |settings: &SamplerSound, env| sounds.get(&settings.file).map(|sound| Sampler::new(settings, Arc::clone(sound), env));
         if let Some(settings) = crate::song::Song::sampler_of(track) {
             let env = track.sound.map_or_else(Adsr::default, |s| Adsr { attack: s.attack, decay: s.decay, sustain: s.sustain, release: s.release });
-            return Samplers { track: made(settings, env), pads: Vec::new() };
+            return Samplers { track: made(settings, env), ..Samplers::default() };
+        }
+        if track.instrument == crate::song::Instrument::Recorded && !crate::song::Song::is_audio(track) && crate::song::Song::plugin_of(track).is_none() {
+            return Samplers { recorded: Some(crate::recorded::Recorded::new(&track.recorded.clone().unwrap_or_default())), ..Samplers::default() };
         }
         if track.instrument != crate::song::Instrument::Drums {
             return Samplers::default();
         }
         let pads = track.pads.iter().filter_map(|(pitch, pad)| Some((pitch.parse().ok()?, made(pad.sample.as_ref()?, Adsr::default())?))).collect();
-        Samplers { track: None, pads }
+        Samplers { pads, ..Samplers::default() }
     }
 
     /// A note of `pitch` on the track, if a sample plays it, panned and at the level its pad gives: a sampler track's
@@ -330,6 +371,9 @@ impl Samplers {
     pub fn note(&self, pitch: u8, velocity: f64, seconds: f64, kit_tune: f64, pad: Option<&crate::song::Pad>) -> Option<SampleVoice> {
         if let Some(s) = &self.track {
             return if s.slicing() { s.slice_note(pitch, velocity, seconds) } else { Some(s.note(pitch, 0.0, velocity, seconds)) };
+        }
+        if let Some(r) = &self.recorded {
+            return r.note(pitch, velocity, seconds);
         }
         let (_, s) = self.pads.iter().find(|(p, _)| *p == pitch)?;
         let (tune, level, pan) = pad.map_or((0.0, 1.0, 0.0), |p| (p.tune, p.level, p.pan));
@@ -367,6 +411,8 @@ pub struct SampleVoice {
     cloud: Option<Cloud>,
     /// Its own expression, when it has lines or follows a keyboard.
     expr: Option<Box<SampleExpr>>,
+    /// Its sampler's tone filter's two stages, left and right.
+    toned: [f32; 4],
 }
 
 /// A sampler note's own expression (MPE, Live 12's Note Expression), as a synth note has it: its lines, or where a
@@ -498,6 +544,8 @@ impl SampleVoice {
         let (sl, sr) = (&sound.left, &sound.right);
         // File frames each output frame: the note's step, and the file's rate against the output's.
         let advance = self.step * sound.rate / rate;
+        // A recorded instrument's tone, two gentle stages.
+        let dark = self.sampler.tone.map(|hz| (1.0 - (-std::f64::consts::TAU * (hz / rate).min(0.45)).exp()) as f32);
         for (n, (l, r)) in left.iter_mut().zip(right.iter_mut()).enumerate() {
             if self.done {
                 return;
@@ -529,6 +577,17 @@ impl SampleVoice {
             let (x, y) = (sl[i] + (sl[j] - sl[i]) * t, sr[i] + (sr[j] - sr[i]) * t);
             let (x, y) = match self.expr.as_deref_mut() {
                 Some(e) => e.tone(x, y, tone),
+                None => (x, y),
+            };
+            let (x, y) = match dark {
+                Some(a) => {
+                    let t = &mut self.toned;
+                    t[0] += a * (x - t[0]);
+                    t[1] += a * (t[0] - t[1]);
+                    t[2] += a * (y - t[2]);
+                    t[3] += a * (t[2] - t[3]);
+                    (t[1], t[3])
+                }
                 None => (x, y),
             };
             *l += x * g * self.sides.0;
@@ -781,7 +840,7 @@ mod tests {
         let ramp = Arc::new(Sound { rate: 48_000.0, right: ramp.clone(), left: ramp });
         let s = Sampler::new(&settings(r#"{"file":"a.wav","mode":"slice","slices":[0.5,0.0,0.25,0.75,2.0]}"#), Arc::clone(&ramp), Adsr::default());
         assert!(s.slicing() && s.monophonic());
-        let samplers = Samplers { track: Some(s), pads: Vec::new() };
+        let samplers = Samplers { track: Some(s), ..Samplers::default() };
         // C1 is the first slice, D1 the third; a note below C1 or past the slices plays nothing (2.0 is past the end).
         let mut first = samplers.note(36, 1.0, 1.0, 0.0, None).unwrap();
         let out = play(&mut first, 24_000);

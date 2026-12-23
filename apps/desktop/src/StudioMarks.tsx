@@ -1,10 +1,10 @@
 import type { Track, Instrument } from './song-format';
-import { INSTRUMENT_NAMES } from './song-format';
+import { instrumentName, recordedOf, type RecordedName } from './song-format';
 import type { LibraryItem } from './studio-library';
 
 /* What makes a sound, drawn: Music's tracks and its Browser show the same small picture for the same kind of thing. */
 
-export type MarkKind = 'keys' | 'electric' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'wavetable' | 'fm' | 'device'
+export type MarkKind = 'keys' | 'electric' | 'bass' | 'pad' | 'lead' | 'drums' | 'string' | 'mallet' | 'wavetable' | 'fm' | 'device' | 'violin' | 'horn' | 'timpani'
   | 'audio' | 'sampler' | 'plugin' | 'clip' | 'midi' | 'effect' | 'sound' | 'all' | 'songs' | 'template' | 'make';
 
 const DRAWN: Record<MarkKind, string> = {
@@ -15,6 +15,9 @@ const DRAWN: Record<MarkKind, string> = {
   lead: 'M2 11 6.2 4.5V11l4.3-6.5V11L14 5.5',
   drums: 'M2.5 6.5a5.5 2.3 0 0 0 11 0 5.5 2.3 0 0 0-11 0zM2.5 6.5V11c0 1.3 2.5 2.3 5.5 2.3s5.5-1 5.5-2.3V6.5M9.5 5.8 13.5 2',
   string: 'M13.5 2.5 8.6 7.4M9.6 9.8c1-2.4-1-4.4-3.4-3.4-.7 1.2-3.7.8-3.7 3.8a3.3 3.3 0 0 0 3.3 3.3c3 0 2.6-3 3.8-3.7z',
+  violin: 'M13.8 2.2 9.2 6.8M8.6 6.1c-1.3-1.1-2.9-.6-3.2.7-.2.9-.5 1-1.3 1.3-1.8.6-2 2.9-.7 4.2s3.6 1.1 4.2-.7c.3-.8.4-1.1 1.3-1.3 1.3-.3 1.8-1.9.7-3.2M4.7 11.3l3-3',
+  horn: 'M2 6.5h6.2c1.8 0 3.3-1.2 5.3-3.5v8c-2-2.3-3.5-3.5-5.3-3.5M4.5 6.5v2.7a2 2 0 0 0 4 0V6.5M2 5.4v2.2',
+  timpani: 'M2 5.5h12M2.5 5.5c0 4.3 2.3 6.5 5.5 6.5s5.5-2.2 5.5-6.5M5 11.5 4 14M11 11.5l1 2.5M6 5l4.5-3',
   mallet: 'M3 13V6M6.3 13V4.8M9.7 13V6M13 13V7.2M2 9.3h12',
   wavetable: 'M2 11.5c1.6 0 1.6-7 3.2-7s1.6 7 3.2 7 1.6-7 3.2-7S13 8 14 8',
   fm: 'M5 8a2 2 0 1 0 0-.01M9.5 4.5h3.5v7H9.5M7 8h6',
@@ -36,16 +39,18 @@ export function Mark({ kind }: { kind: MarkKind }) {
   return <svg className="studio-mark" viewBox="0 0 16 16" aria-hidden="true"><path d={DRAWN[kind]} /></svg>;
 }
 
-const markOfInstrument = (i: Instrument): MarkKind => (i === 'piano' ? 'keys' : i);
+const markOfInstrument = (i: Exclude<Instrument, 'recorded'>): MarkKind => (i === 'piano' ? 'keys' : i);
+const RECORDED_MARKS: Record<RecordedName, MarkKind> = { strings: 'violin', violins: 'violin', cellos: 'violin', 'short-strings': 'violin', brass: 'horn', horns: 'horn', trombones: 'horn', tuba: 'horn', piano: 'keys', 'concert-drums': 'timpani' };
+const markFor = (t: Pick<Track, 'instrument' | 'recorded'>): MarkKind => (t.instrument === 'recorded' ? RECORDED_MARKS[recordedOf(t)!.name] : markOfInstrument(t.instrument));
 
 /** A track's picture: what plays it. */
-export function markOf(t: Pick<Track, 'kind' | 'instrument'>): MarkKind {
-  return t.kind ?? markOfInstrument(t.instrument);
+export function markOf(t: Pick<Track, 'kind' | 'instrument' | 'recorded'>): MarkKind {
+  return t.kind ?? markFor(t);
 }
 
 /** What plays a track, in words. */
-export function playedBy(t: Pick<Track, 'kind' | 'instrument'>): string {
-  return t.kind === 'audio' ? 'Audio' : t.kind === 'sampler' ? 'Sampler' : t.kind === 'plugin' ? 'Plug-in' : INSTRUMENT_NAMES[t.instrument];
+export function playedBy(t: Pick<Track, 'kind' | 'instrument' | 'recorded'>): string {
+  return t.kind === 'audio' ? 'Audio' : t.kind === 'sampler' ? 'Sampler' : t.kind === 'plugin' ? 'Plug-in' : instrumentName(t);
 }
 
 /** A Browser item's picture, and the color its kind has everywhere in the list. */
@@ -56,7 +61,7 @@ export function markOfItem(it: LibraryItem): { kind: MarkKind; color: string } {
     case 'midi': return { kind: 'midi', color: 'pink' };
     case 'effects': return { kind: 'effect', color: 'violet' };
     case 'devices': return { kind: 'device', color: 'stone' };
-    case 'instruments': return { kind: it.instrument ? markOfInstrument(it.instrument) : 'keys', color: 'blue' };
-    default: return { kind: it.instrument ? markOfInstrument(it.instrument) : 'sound', color: 'teal' };
+    case 'instruments': return { kind: it.instrument ? markFor({ instrument: it.instrument, recorded: it.recorded }) : 'keys', color: 'blue' };
+    default: return { kind: it.instrument ? markFor({ instrument: it.instrument, recorded: it.recorded }) : 'sound', color: 'teal' };
   }
 }

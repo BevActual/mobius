@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, recordedOf, instrumentName as playedName, RECORDED, RECORDED_DEFAULTS, RECORDED_KEYS, RECORDED_NAMES, RECORDED_RANGE, RECORDED_RELEASE, type RecordedName, type RecordedSound, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -94,7 +94,7 @@ function savedExportFormat(): ExportFormat {
 }
 type RenderStems = (path: string, name: string, song?: unknown, format?: ExportFormat) => Promise<{ ok: true; saved: string; path: string; files: { file: string; peakDb: number; over: boolean }[] } | { ok: false; message: string }>;
 /** The order the sidebar lists sounds in: drums first, as most songs start with a beat. */
-const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
+const SOUNDS: Instrument[] = ['drums', 'bass', 'piano', 'recorded', 'pad', 'lead', 'string', 'mallet', 'electric', 'wavetable', 'fm', 'device'];
 
 /** When a song was last changed, short: the time today, the weekday this week, else the date ("3 Nov"). */
 function whenShort(at: number, now: number): string {
@@ -171,8 +171,10 @@ const HEAD_W = 196;
 const ROLL_BEAT_W = 40;
 const KEYS_W = 64;
 const ROW_H = 14;
-const MELODY_TOP = 84;
-const MELODY_BOTTOM = 36;
+const MELODY_TOP = 108;
+const MELODY_BOTTOM = 21;
+/** Where a piano roll with no notes opens, as if this were its highest: C6 is the top row then. */
+const EMPTY_TOP = 82;
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
 /** Drums get taller rows and room for their names, since there are only a few of them. */
 const DRUM_ROW_H = 26;
@@ -735,7 +737,7 @@ function InstrumentStackBlock({ stack, at, on, onToggle, onChange, onRemove, fol
                   <IconButton label={`Mute ${name}`} pressed={!!c.muted} icon={<span aria-hidden="true">M</span>} onClick={() => setChain(ci, (x) => { if (x.muted) delete x.muted; else x.muted = true; })} />
                   {stack.chains.length > 1 && <IconButton label={`Remove ${name}`} icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={() => onChange((s) => { s.chains.splice(ci, 1); })} />}
                 </div>
-                <Select label={`${name} instrument`} value={c.instrument} choices={INSTRUMENT_CHOICES.filter((i) => i.value !== 'drums' || c.instrument === 'drums')}
+                <Select label={`${name} instrument`} value={c.instrument} choices={INSTRUMENT_CHOICES.filter((i) => (i.value !== 'drums' && i.value !== 'recorded') || c.instrument === i.value)}
                   onChange={(i) => setChain(ci, (x) => { x.instrument = i; delete x.sound; }, `istack-inst:${ci}`)} />
                 <ParamGrid label={`${name} zones`} columns={2}>
                   <Knob label="Key low" value={c.keys?.low ?? 0} min={0} max={127} step={1} reset={0} format={(v) => noteName(Math.round(v))} onChange={(v) => zone(ci, 'keys', 'low', v)} />
@@ -1074,6 +1076,25 @@ const MALLET_CELLS: { k: Exclude<keyof MalletSound, 'resonator'>; name: string; 
   { k: 'hardness', name: 'Hardness', format: pct },
   { k: 'position', name: 'Position', format: pct },
 ];
+const RECORDED_CHOICES = RECORDED.map((n) => ({ value: n, label: RECORDED_NAMES[n] }));
+const RECORDED_NOTES: Record<RecordedName, string> = {
+  strings: 'Cellos below, violins above, on one keyboard.',
+  violins: 'A section of violins, each note held with vibrato.',
+  cellos: 'A section of cellos, each note held with vibrato.',
+  'short-strings': 'Cellos with the bow bounced off the string: short and driving.',
+  brass: 'Tuba, trombones and horns, each where it plays best.',
+  horns: 'A French horn: round when soft, bold when loud.',
+  trombones: 'A tenor trombone: dark when soft, brassy when loud.',
+  tuba: 'A tuba, for the floor under everything.',
+  piano: 'An old upright piano, close and woody.',
+  'concert-drums': 'The bass drum on C1 and below, timpani above it.',
+};
+const RECORDED_CELLS: { k: Exclude<keyof RecordedSound, 'name'>; name: string; format: (v: number) => string }[] = [
+  { k: 'attack', name: 'Swell in', format: (v) => secs(v) },
+  { k: 'release', name: 'Die away', format: (v) => secs(v) },
+  { k: 'tone', name: 'Tone', format: pct },
+  { k: 'dynamics', name: 'Dynamics', format: pct },
+];
 const FORK_CHOICES = [{ value: 'tine', label: 'Tine' }, { value: 'reed', label: 'Reed' }] as const;
 const FORK_NOTES: Record<Fork, string> = {
   tine: 'A tine and tone bar over a magnetic pickup: round and bell-like, barking when played hard.',
@@ -1282,6 +1303,13 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const setString = (patch: Partial<StringSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'string') return; t.string = { ...STRING_DEFAULTS, ...t.string, ...patch }; }, `string:${tag}`);
   const struck = own ? malletOf(own) : null;
   const setMallet = (patch: Partial<MalletSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'mallet') return; t.mallet = { ...MALLET_DEFAULTS, ...t.mallet, ...patch }; }, `mallet:${tag}`);
+  const real = own ? recordedOf(own) : null;
+  const setRecorded = (patch: Partial<RecordedSound>, tag: string) => onTrack((t) => {
+    if (t.instrument !== 'recorded') return;
+    // A track still called what it plays goes on being called that.
+    if (patch.name && t.name === playedName(t)) t.name = RECORDED_NAMES[patch.name];
+    t.recorded = { ...RECORDED_DEFAULTS, ...t.recorded, ...patch };
+  }, `recorded:${tag}`);
   const keyed = own ? electricOf(own) : null;
   const setElectric = (patch: Partial<ElectricSound>, tag: string) => onTrack((t) => { if (t.instrument !== 'electric') return; t.electric = { ...ELECTRIC_DEFAULTS, ...t.electric, ...patch }; }, `electric:${tag}`);
   const waved = own ? wavetableOf(own) : null;
@@ -1320,7 +1348,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
   const plugged = track.kind === 'plugin' ? track.plugin : undefined;
-  const instrumentName = track.kind === 'sampler' ? 'Sampler' : plugged ? plugged.plugin.name || plugged.plugin.id : INSTRUMENT_NAMES[track.instrument];
+  const instrumentName = track.kind === 'sampler' ? 'Sampler' : plugged ? plugged.plugin.name || plugged.plugin.id : playedName(track);
   // Every device in the order shown, with the key it folds by, for the overview above the chain.
   const listed: (OverviewDevice & { key: string })[] = [
     ...(track.kind !== 'audio' ? (track.midiFx ?? []).map((e, i) => ({ name: midiEffectName(e), on: e.on, group: 'midi' as const, key: `${track.id}:midi${i}` })) : []),
@@ -1358,7 +1386,7 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
         collapsed={folded.has(`${track.id}:instrument`)} onCollapse={fold(`${track.id}:instrument`)}
         lead={track.kind === 'sampler' ? undefined : (
           // Hot-swap (Live 12, 23.2.4): another instrument in its place, right by its name.
-          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
+          <Menu label="Swap instrument" entries={[...INSTRUMENT_CHOICES.map((c): MenuEntry => ({ label: c.label, checked: !plugged && c.value === track.instrument, run: () => { onTrack((t) => { if (t.kind !== 'plugin' && t.instrument === c.value) return; dropPluginInstrument(t); t.instrument = c.value; delete t.sound; delete t.kit; delete t.pads; delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm; delete t.recorded; delete t.device; if (c.value === 'device') t.device = newInstrumentDevice(); }); if (c.value === 'device' && track.instrument !== 'device') onOpen?.('instrument'); } })),
             // Plug-in instruments found on this computer (docs/design/plugins.md), by maker.
             ...(onPluginInstrument ? instruments.map((p, i): MenuEntry => ({ label: p.name, detail: p.vendor ? `Plug-in by ${p.vendor}` : 'Plug-in', separated: i === 0, checked: plugged?.plugin.file === p.file && plugged.plugin.id === p.id,
               run: () => { setSwapNote(null); void onPluginInstrument(p).then(setSwapNote); } })) : [])]}
@@ -1428,6 +1456,23 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
                 ))}
               </ParamGrid>
               <p className="studio-dev-note">{RESONATOR_NOTES[struck.resonator]}</p>
+            </section>
+          )}
+          {/* A recorded instrument: which one, then how it is played. */}
+          {real && (
+            <section className="studio-dev-section studio-dev-col" aria-label="Recorded">
+              <h4 className="studio-dev-head">Recorded</h4>
+              <Select label="Instrument" value={real.name} choices={RECORDED_CHOICES} onChange={(n) => setRecorded({ name: n }, 'name')} />
+              <ParamGrid label="Recorded" columns={2}>
+                {RECORDED_CELLS.map(({ k, name, format }) => {
+                  const rest = k === 'release' ? RECORDED_RELEASE[real.name] : RECORDED_DEFAULTS[k];
+                  return (
+                    <Knob key={k} label={name} value={real[k] ?? rest} min={RECORDED_RANGE[k].lo} max={RECORDED_RANGE[k].hi} step={0.01} origin={rest} reset={rest} format={format}
+                      proposed={proposed?.has(`recorded:${k}`)} onChange={(v) => setRecorded({ [k]: v }, k)} />
+                  );
+                })}
+              </ParamGrid>
+              <p className="studio-dev-note">{RECORDED_NOTES[real.name]} Recorded from {noteName(RECORDED_KEYS[real.name].low)} to {noteName(RECORDED_KEYS[real.name].high)}.</p>
             </section>
           )}
           {/* An electric piano (Live 12's Electric): the fork, then the hammer and the pickup. */}
@@ -1873,6 +1918,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const [clipAt, setClipAt] = useState<number | null>(null);
   /** The Arrange clip opened from its block (double-click or Enter): its loop and start marker show in the Clip toolbar. */
   const [openClip, setOpenClip] = useState<string | null>(null);
+  /** The beat the piano roll is to open at, until it has. */
+  const rollFrom = useRef<number | null>(null);
+  const [rollAsked, setRollAsked] = useState(0);
   const session = useRef<SessionPlayer | null>(null);
   const [sessionNow, setSessionNow] = useState<{ playing: SessionPlaying; queued: SessionQueued }>({ playing: {}, queued: {} });
   const [undoText, setUndoText] = useState<string | null>(null);
@@ -2389,15 +2437,36 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   // keyboard so the shell's single-letter keys (C for comments) stand down.
   const playKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
 
-  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes.
+  // The piano roll opens on the chosen track's highest notes, also when its panel opens or comes back to Notes; on a
+  // clip just opened, at that clip's start and its own notes.
   const shownTrack = song ? (song.tracks.find((t) => t.id === selected) ?? song.tracks[0] ?? null) : null;
   useEffect(() => {
-    if (!roll.current || !shownTrack || shownTrack.instrument === 'drums' || shownTrack.clips.every((c) => c.notes.length === 0)) return;
+    if (!shownTrack) return undefined;
+    const melodic = shownTrack.instrument !== 'drums' && shownTrack.clips.some((c) => c.notes.length > 0);
+    const own = shownTrack.clips.find((c) => c.id === openClip)?.notes ?? [];
     const pitches = trackNotes(shownTrack).map((n) => n.pitch);
-    const top = Math.max(...pitches);
-    const row = Math.max(0, foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches).indexOf(top));
-    roll.current.scrollTop = Math.max(0, row * ROW_H - 2 * ROW_H);
-  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail]); // eslint-disable-line react-hooks/exhaustive-deps
+    const rows = foldedRows(MELODY_TOP, MELODY_BOTTOM, fold, keyPitches(song?.key ?? 'C major'), pitches);
+    // With no notes yet, the octaves most parts are written in.
+    const highest = melodic ? Math.max(...(own.length > 0 ? own.map((n) => n.pitch) : pitches)) : EMPTY_TOP;
+    const down = shownTrack.instrument === 'drums' ? 0 : Math.max(0, rows.findIndex((p) => p <= highest) * ROW_H - 2 * ROW_H);
+    const across = rollFrom.current === null ? null : Math.max(0, rollFrom.current * ROLL_BEAT_W * zoom - 8);
+    // A panel still opening has no room to scroll in yet: it is asked again, a frame at a time, until it does.
+    let cancel = () => {};
+    const place = (tries: number) => {
+      const el = roll.current;
+      if (el) {
+        el.scrollTop = down;
+        if (across !== null) el.scrollLeft = across;
+      }
+      // As far as it was asked, or as far as it goes; a panel still being laid out may not go at all.
+      const at = (now: number, want: number, most: number) => now > 0 || want === 0 ? Math.abs(now - Math.min(want, most)) <= 2 : false;
+      const there = !!el && at(el.scrollTop, down, el.scrollHeight - el.clientHeight) && (across === null || at(el.scrollLeft, across, el.scrollWidth - el.clientWidth));
+      if (!there && tries > 0) cancel = afterPaint(() => place(tries - 1));
+      else rollFrom.current = null;
+    };
+    place(20);
+    return () => cancel();
+  }, [shownTrack?.id, songs.page?.path, fold, editorEl, detail, openClip, rollAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The sidebar's Sounds and the menus' Play or stop reach the open song while Music is on screen.
   useEffect(() => {
@@ -2409,7 +2478,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         if (asked === 'audio') s.tracks.push({ id, name: 'Audio', kind: 'audio', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] });
         // A Sampler track too: its sample comes once one is dropped on it; its envelope is the track's sound.
         else if (asked === 'sampler') s.tracks.push({ id, name: 'Sampler', kind: 'sampler', instrument: 'piano', volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [] });
-        else s.tracks.push({ id, name: INSTRUMENT_NAMES[asked], instrument: asked, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [], ...(asked === 'device' ? { device: newInstrumentDevice() } : {}) });
+        else s.tracks.push({ id, name: playedName({ instrument: asked }), instrument: asked, volume: 0.8, pan: 0, muted: false, solo: false, color: nextColour(s.tracks), clips: [], ...(asked === 'device' ? { device: newInstrumentDevice() } : {}) });
         setSelected(id);
       });
     };
@@ -2671,7 +2740,8 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     setOpenClip(arrangeClipId);
     setEditing(true);
     setDetail('notes');
-    afterPaint(() => { if (roll.current) roll.current.scrollLeft = Math.max(0, fromBeat * ROLL_BEAT_W * zoom - 8); });
+    rollFrom.current = fromBeat;
+    setRollAsked((n) => n + 1);
   };
   /** Opens the bottom area on a track's devices, as double-clicking a track's name does in a studio. */
   const openDevice = (id: string) => { setSelected(id); setEditing(true); setDetail('device'); };
@@ -3566,6 +3636,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       }
       t.instrument = instrument;
       if (it.sound) t.sound = { ...it.sound }; else delete t.sound;
+      if (it.recorded) t.recorded = { ...it.recorded }; else delete t.recorded;
       if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') delete t.kit;
       if (instrument === 'device') t.device = t.device ?? newInstrumentDevice(); else delete t.device;
       setSelected(t.id);
@@ -4254,7 +4325,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   <span className="studio-track-no" aria-hidden="true" title={`Track ${n + 1}: ${playedBy(t)}`}><Mark kind={markOf(t)} /></span>
                   <div className="studio-track-words">
                   <input className="studio-track-name" aria-label="Track name" value={t.name} maxLength={60} onChange={(e) => setTrack(t.id, (x) => { x.name = e.target.value; }, `name:${t.id}`)} />
-                  {!t.kind && t.name !== INSTRUMENT_NAMES[t.instrument] && <span className="studio-track-sub">{INSTRUMENT_NAMES[t.instrument]}</span>}
+                  {!t.kind && t.name !== playedName(t) && <span className="studio-track-sub">{playedName(t)}</span>}
                   {t.frozen && <span className="studio-track-frozen" title="Frozen: it plays its render. Unfreeze it from its menu to edit">Frozen</span>}
                   {t.kind === 'sampler' && <span className="studio-track-sub" title={t.sampler?.file}>{t.sampler ? sampleName(t.sampler.file) : 'No sample'}</span>}
                   {t.kind === 'plugin' && t.plugin && <span className="studio-track-sub" title={t.plugin.plugin.vendor}>{t.plugin.plugin.name || t.plugin.plugin.id}</span>}

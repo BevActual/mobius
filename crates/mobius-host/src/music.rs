@@ -120,7 +120,7 @@ impl Music {
             },
             "preview" => match (arg(0), arg(1).as_u64().and_then(|p| u8::try_from(p).ok()).filter(|p| *p < 128)) {
                 (Value::String(track), Some(pitch)) => self.preview(track, pitch, arg(2).as_f64().unwrap_or(0.8), arg(3).as_f64().unwrap_or(0.35)),
-                // A sound from the Library, on no track: `{ instrument, sound?, kit? }`.
+                // A sound from the Library, on no track: `{ instrument, sound?, kit?, recorded? }`.
                 (sound @ Value::Object(_), Some(pitch)) => self.audition(sound, pitch, arg(2).as_f64().unwrap_or(0.8), arg(3).as_f64().unwrap_or(0.35)),
                 _ => Err("a track and a pitch are needed".to_owned()),
             },
@@ -370,7 +370,7 @@ impl Music {
     /// A sound heard on its own, as the Library previews it: an instrument with its sound or kit, at full volume.
     fn audition(&self, sound: &Value, pitch: u8, velocity: f64, seconds: f64) -> Result<Value, String> {
         let mut track = json!({ "id": "preview" });
-        for key in ["instrument", "sound", "kit"] {
+        for key in ["instrument", "sound", "kit", "recorded"] {
             if let Some(v) = sound.get(key) {
                 track[key] = v.clone();
             }

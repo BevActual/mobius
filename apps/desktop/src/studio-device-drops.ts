@@ -47,6 +47,7 @@ function putInstrument(t: Track, it: LibraryItem) {
   // An instrument device plays its own parts: the one saved, or a new one.
   if (instrument === 'device') t.device = it.device ? structuredClone(it.device) : newInstrumentDevice(); else delete t.device;
   delete t.string; delete t.mallet; delete t.electric; delete t.wavetable; delete t.fm;
+  if (it.recorded) t.recorded = { ...it.recorded }; else delete t.recorded;
   if (it.kit) t.kit = { ...it.kit }; else if (instrument === 'drums') t.kit = t.kit ?? { ...KIT_DEFAULTS }; else delete t.kit;
   if (instrument !== 'drums') delete t.pads;
   delete t.stack;
@@ -77,7 +78,7 @@ export function dropLibraryItem(song: Song, it: LibraryItem, trackId: string | n
   if (it.clip) return dropStarterClip(song, it, at);
   if (it.device) return dropDevice(song, it.device, at);
   if (!it.instrument) return null;
-  const t = at && takesInstrument(at) ? at : newTrack(song, it.category === 'instruments' ? INSTRUMENT_NAMES[it.instrument] : it.name);
+  const t = at && takesInstrument(at) ? at : newTrack(song, it.category === 'instruments' && !it.recorded ? INSTRUMENT_NAMES[it.instrument] : it.name);
   putInstrument(t, it);
   return t.id;
 }

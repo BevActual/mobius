@@ -8,7 +8,7 @@
 //! wait-free queue and handing back its position and levels through atomics.
 //!
 //! It plays the synth voice every melodic instrument uses ([`voice`]), the drum kit ([`drum`]), recorded sounds on a
-//! Sampler track or a drum pad ([`sampler`]) and each track's
+//! Sampler track or a drum pad ([`sampler`]), the recorded instruments that ship with it ([`recorded`]) and each track's
 //! effects and devices ([`fx`], with [`conv`] for the reverb's room), with each track's volume, pan, mute and solo,
 //! through the master, and the Session view. Each was matched against the window's Web Audio player before it was
 //! retired (22 November 2026: the test song 0.23 dB apart on average every 100 ms; drums about 1 dB, from their noise).
@@ -36,6 +36,7 @@ pub mod patch;
 pub mod pitch;
 pub mod plugin;
 pub mod record;
+pub mod recorded;
 pub mod render;
 pub mod sample;
 pub mod sampler;

@@ -67,6 +67,15 @@ Copyright (c) 2022 CNRS. Licensed under the MIT License; the licence text is bes
 `crates/mobius-audio/models/pyannote-segmentation/LICENSE`. The voice prints come from 3D-Speaker's CAM++ (Apache-2.0),
 the file meeting notes' Speaker labels already download.
 
+## Versilian Studios Chamber Orchestra 2, Community Edition (Music's recorded instruments)
+
+Music's recorded strings, brass, upright piano and concert drums are notes from VSCO 2 Community Edition by Sam Gossner
+and Simon Dalzell (Versilian Studios), cut, tuned, evened out and encoded as Opus by
+`crates/mobius-audio/instruments/make.py`, and built into Mobius as data (`crates/mobius-audio/instruments/*.opus`).
+Source: https://github.com/sgossner/VSCO-2-CE
+
+Dedicated to the public domain under CC0 1.0 Universal; the text is in `crates/mobius-audio/instruments/LICENSE`.
+
 ## YuNet (Photo's People)
 
 Photo finds faces with YuNet, a small face detector from OpenCV Zoo, built into Mobius as data

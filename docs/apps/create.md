@@ -414,7 +414,9 @@ A studio for writing, recording and mixing songs.
 ![The Music app in Mobius](../readme/apps/music.png)
 
 - **Songs** in the Songs panel, newest first, with **Sounds** below them: pick Drums, Bass, Piano, Pad or Lead to add a
-  track of it to the open song. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
+  track of it to the open song. **Recorded** is real players: strings, violins, cellos, short strings, brass, horns,
+  trombones, tuba, an upright piano and concert drums, each note a recording of the instrument. Choose which on the
+  track's device; they come with Mobius and need no download. A louder note is played louder, not just turned up. **From Mobius** lists songs with a part Mobius wrote that you have not kept yet. The
   last song you had open opens when you come back. Right-click a song to delete it; Music asks first.
 - **The top bar** holds **Add** (a track, or a MIDI file), Play (Space), Stop (twice, or Enter, to go back to the start)
   and Record (F9), **Session** and **Arrange** to switch between, then the tools of the one that shows, Loop (L), Capture, the computer keyboard and the Mixer. **Export** is at its end. Where the song is, its tempo,
