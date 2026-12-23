@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ColourWheel } from './ColourWheel';
+import { VideoRange } from './VideoRange';
 import { LOOKS, isCard, lookFilter, type Adjust, type Look, type Shot } from './cut-format';
 import { FILM_LOOKS, ZONES, colourfulness, matchGrade, matchTarget, tones, type Grade, type Zone } from './video-grade';
 
@@ -92,8 +93,8 @@ export function VideoColour({ shot, still, others, set, every }: {
       .finally(() => setMatching(null));
   };
   const slide = (label: string, value: number, lo: number, hi: number, step: number, unit: string, change: (v: number) => void, tint?: string) => (
-    <label key={label} className="video-field video-slider" data-tint={tint}><span>{label}</span>
-      <input type="range" aria-label={label} min={lo} max={hi} step={step} value={value} onChange={(e) => change(Number(e.target.value))} />
+    <label key={label} className="video-field video-slider"><span>{label}</span>
+      <VideoRange aria-label={label} min={lo} max={hi} step={step} value={value} origin={unit === '%' ? 100 : undefined} tint={tint} onChange={(e) => change(Number(e.target.value))} />
       <output>{`${value > 0 && lo < 0 ? '+' : ''}${value}${unit}`}</output>
     </label>
   );
@@ -134,13 +135,13 @@ export function VideoColour({ shot, still, others, set, every }: {
             return (
               <div key={z.id} className="video-wheel">
                 <ColourWheel zone={z.id} name={z.name} tint={w?.s ? { h: w.h, s: w.s } : undefined} onChange={(next, tag) => wheel(z.id, tag, next ?? { h: 0, s: 0 })} />
-                <input type="range" aria-label={`${z.name} brightness`} title={`${z.name}: darker or brighter`} min={-100} max={100} step={1} value={w?.l ?? 0} onChange={(e) => wheel(z.id, `${z.id}-light`, { l: Number(e.target.value) })} onDoubleClick={() => wheel(z.id, `${z.id}-light`, { l: 0 })} />
+                <VideoRange aria-label={`${z.name} brightness`} title={`${z.name}: darker or brighter`} min={-100} max={100} step={1} value={w?.l ?? 0} onChange={(e) => wheel(z.id, `${z.id}-light`, { l: Number(e.target.value) })} onDoubleClick={() => wheel(z.id, `${z.id}-light`, { l: 0 })} />
               </div>
             );
           })}
         </div>
-        {slide('Warmth', shot.grade?.temp ?? 0, -100, 100, 1, '', put('temp'), 'warmth')}
-        {slide('Tint', shot.grade?.tint ?? 0, -100, 100, 1, '', put('tint'), 'tint')}
+        {slide('Warmth', shot.grade?.temp ?? 0, -100, 100, 1, '', put('temp'), 'linear-gradient(to right, #4b8fe0, #cfd2d4, #f0a43c)')}
+        {slide('Tint', shot.grade?.tint ?? 0, -100, 100, 1, '', put('tint'), 'linear-gradient(to right, #4fb04f, #cfd2d4, #cf5bc0)')}
         {(['brightness', 'contrast', 'saturation'] as const).map((k) => slide(k[0]!.toUpperCase() + k.slice(1), shot.adjust?.[k] ?? 100, 0, 200, 5, '%', (v) => set(`adjust-${k}`, (s) => set100(s, { ...FULL, ...s.adjust, [k]: v }))))}
         {slide('Dark corners', shot.grade?.vignette ?? 0, 0, 100, 1, '', put('vignette'))}
         {slide('Film grain', shot.grade?.grain ?? 0, 0, 100, 1, '', put('grain'))}

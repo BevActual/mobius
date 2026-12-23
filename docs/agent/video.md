@@ -31,19 +31,26 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 | `title` | shot | text over the picture | none |
 | `titleAt` | shot | `top`, `middle`, `bottom` (lower third) | `bottom` |
 | `titleSize` | shot | `s`, `m`, `l` | `m` |
+| `titleUnder` | shot | a smaller line under the title | none |
+| `titleStyle` | shot | `cinema` (wide-spaced capitals), `story` (italic serif), `name` (at the left with a line of color: who or where), `poster` (heavy capitals in a box), `outline`, `glow` | plain bold |
+| `titleIn` | shot | how it comes in: `fade`, `rise` (word after word), `spread` (letters draw together), `focus` (from a blur), `type`. A title with one also fades out at the shot's end | at once |
+| `titleColor` | shot | `#rrggbb`, the color of `name`'s line, `poster`'s box or `glow`'s light | the style's own |
 | `speed` | shot | 0.25 to 4. At 2 the shot plays twice as fast and lasts half as long in the film | 1 |
 | `volume` | shot | 0 (muted) to 1 | 1 |
 | `look` | shot | `bw`, `warm`, `cool`, `vivid`, `faded` | none |
 | `adjust` | shot | `{brightness, contrast, saturation}`, each 0 to 200 percent | all 100 |
+| `grade` | shot | color grading over `look` and `adjust`: `{temp, tint, shadows, mids, highs, vignette, grain}`. `temp` (colder to warmer) and `tint` (greener to pinker) are -100 to 100. Each of the three wheels is `{h, s, l}`: towards the hue `h` (0 red, 60 yellow, 120 green, 180 cyan, 240 blue, 300 magenta) by `s` 0 to 100, darker or brighter by `l` -100 to 100. `vignette` and `grain` are 0 to 100. Teal and orange is `{"temp":6,"shadows":{"h":192,"s":46,"l":-4},"mids":{"h":24,"s":16,"l":0},"highs":{"h":36,"s":34,"l":0},"vignette":26}`. Small numbers look best: `s` under 50 | none |
 | `fadeIn`, `fadeOut` | shot | seconds from or to black, 0 to 5 | none |
 | `move` | shot | a slow move over the shot: `in` (push in), `out` (pull out), `left`, `right` (pan) | none |
 | `points` | shot | a move of its own, in place of `move`: up to 100 `{at, zoom, x, y}`, sorted. `at` is seconds of the clip (between `in` and `out`), `zoom` 1 (whole picture) to 4, `x` and `y` the part of the picture in the middle of the frame (0 to 1, left to right and top to bottom; 0.5, 0.5 is its centre). The picture glides between points and holds before the first and after the last; one point alone reframes the whole shot, such as filling a `9:16` film with a wide clip at zoom 3.2 | none |
 | `dissolve` | shot | seconds, up to 2: a cross dissolve, the shot before fading out over this one as it starts (the first shot has none; a split keeps it on the first part) | none |
+| `between` | shot | with `dissolve`, another way for the shot before to give way over those seconds: `wipe`, `push`, `zoom`, `iris`, `blur`, `light` (a warm light leak), `white` (flash), `black` (dip to black) | a cross dissolve |
 | `music` | cut | `{clip, volume 0 to 1, fadeOut seconds}`: a sound clip that plays under the whole film, looping, and fades out at the end | none |
 | `card` | shot | a title card in place of a clip: `{"id":"c1","card":"#1d2b53","in":0,"out":3,"title":"Day two","titleAt":"middle","titleSize":"l"}`, a plain `#rrggbb` colour for `out` seconds (0.5 to 30) under its title, words dark or light to suit it. Leave `clip` out; `speed`, `volume`, `look` and `adjust` don't apply | none |
 | `sounds` | cut | up to 50 sound clips placed in the film (a voiceover, an effect): each `{id, clip, at, in, out, volume}` plays its clip from `in` to `out` seconds starting `at` seconds into the film, over the shots' sound and the music; a sound past the film's end is not heard. Ids `a1`, `a2`… | none |
 | `overlays` | cut | up to 50 video clips over the shots (the second picture track): each `{id, clip, at, in, out, place, volume}` shows its clip from `in` to `out` seconds starting `at` seconds into the film, under the shot's title. `place`: `full` (a cutaway over the whole picture, the shot and its sound go on underneath) or a corner, `tl`, `tr`, `bl`, `br` (picture in picture, a third of the width). `volume` is its own sound, 0 (silent) to 1. Ids `v1`, `v2`… | none (place `full`, volume 0) |
 | `shape` | cut | `16:9`, `9:16` (phones), `1:1` (square). Pictures of another shape sit inside it with black around | the first clip's own shape |
+| `bars` | cut | `true`: black bars above and below, the cinema's 2.39 to 1 | none |
 
 A film's length is the sum of each shot's `(out - in) / speed`.
 

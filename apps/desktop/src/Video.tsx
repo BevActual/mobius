@@ -18,6 +18,7 @@ import { audible, useWaves, waveBars, type Wave } from './video-wave';
 import { useCaptionWriter } from './useCaptionWriter';
 import { VideoBar, type VideoPart } from './VideoBar';
 import { Painted, VideoColour } from './VideoColour';
+import { VideoRange } from './VideoRange';
 import { drawOver } from './video-grade';
 import { BETWEENS, drawBetween } from './video-between';
 import { IN_SECONDS, TINTED, TITLE_COLOURS, TITLE_INS, TITLE_STYLES, drawTitle, titleFonts, TITLE_TINTS, type TitleIn } from './video-title';
@@ -107,7 +108,7 @@ function useFrames(video: VideoState): (clip: string, t: number) => string | und
         if (FRAMES.has(name)) continue;
         el.currentTime = t;
         await new Promise<void>((ok) => { el.onseeked = () => ok(); window.setTimeout(ok, 1500); });
-        const w = 160, h = Math.round(160 * (el.videoHeight || 9) / (el.videoWidth || 16));
+        const w = 320, h = Math.round(320 * (el.videoHeight || 9) / (el.videoWidth || 16));
         canvas.width = w; canvas.height = h;
         canvas.getContext('2d')?.drawImage(el, 0, 0, w, h);
         try { FRAMES.set(name, canvas.toDataURL('image/jpeg', 0.7)); } catch { FRAMES.set(name, ''); }
@@ -811,7 +812,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <section className="video-group" aria-label="Its sound">
         <h3>Its sound</h3>
         <label className="video-field video-slider"><span>Volume</span>
-          <input type="range" aria-label="Overlay volume" min={0} max={100} step={5} value={Math.round(selOverlay.volume * 100)} onChange={(e) => edit(changeOverlay(cut, selOverlay.id, { volume: Number(e.target.value) / 100 }), 'overlay-volume')} />
+          <VideoRange aria-label="Overlay volume" min={0} max={100} step={5} value={Math.round(selOverlay.volume * 100)} onChange={(e) => edit(changeOverlay(cut, selOverlay.id, { volume: Number(e.target.value) / 100 }), 'overlay-volume')} />
           <output>{selOverlay.volume ? `${Math.round(selOverlay.volume * 100)}%` : 'Silent'}</output>
         </label>
       </section>
@@ -858,7 +859,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
       <section className="video-group" aria-label="Sound volume">
         <h3>Volume</h3>
         <label className="video-field video-slider"><span>Volume</span>
-          <input type="range" aria-label="Sound volume" min={0} max={100} step={5} value={Math.round(selSound.volume * 100)} onChange={(e) => edit(changeSound(cut, selSound.id, { volume: Number(e.target.value) / 100 }), 'sound-volume')} />
+          <VideoRange aria-label="Sound volume" min={0} max={100} step={5} value={Math.round(selSound.volume * 100)} onChange={(e) => edit(changeSound(cut, selSound.id, { volume: Number(e.target.value) / 100 }), 'sound-volume')} />
           <output>{`${Math.round(selSound.volume * 100)}%`}</output>
         </label>
       </section>
@@ -947,7 +948,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
                 </select>
               </label>}
               {inPart('sound') && <label className="video-field video-slider"><span>Volume</span>
-                <input type="range" aria-label="Volume" min={0} max={100} step={5} value={Math.round((sel.volume ?? 1) * 100)} onChange={(e) => setShot(sel.id, 'volume', (s) => { const v = Number(e.target.value) / 100; if (v === 1) delete s.volume; else s.volume = v; })} />
+                <VideoRange aria-label="Volume" min={0} max={100} step={5} value={Math.round((sel.volume ?? 1) * 100)} onChange={(e) => setShot(sel.id, 'volume', (s) => { const v = Number(e.target.value) / 100; if (v === 1) delete s.volume; else s.volume = v; })} />
                 <output>{sel.volume === 0 ? 'Muted' : `${Math.round((sel.volume ?? 1) * 100)}%`}</output>
               </label>}
             </div>
@@ -970,7 +971,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
                 const share = half >= 0.5 ? 0.5 : (v - half) / (1 - 2 * half);
                 return (
                   <label key={k} className="video-field video-slider"><span>{label}</span>
-                    <input type="range" aria-label={k === 'zoom' ? 'Picture zoom' : label} min={lo} max={hi} step={0.01} value={k === 'zoom' ? v : share} disabled={!framing || (k !== 'zoom' && half >= 0.5)}
+                    <VideoRange aria-label={k === 'zoom' ? 'Picture zoom' : label} min={lo} max={hi} step={0.01} value={k === 'zoom' ? v : share} disabled={!framing || (k !== 'zoom' && half >= 0.5)}
                       onChange={(e) => { const n = Number(e.target.value); reframe({ [k]: k === 'zoom' ? n : half + n * (1 - 2 * half) }); }} />
                     <output>{`${Math.round((k === 'zoom' ? v : share) * 100)}%`}</output>
                   </label>
@@ -991,7 +992,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
                 <Painted className="video-small" paint={(g, w, h) => { g.drawImage(small(sel, w, h), 0, 0); drawBetween(g, b.id || undefined, b.id === 'white' || b.id === 'black' ? 0.7 : 0.5, small(cut.shots[selIndex - 1]!, w, h), w, h); }} />{b.name}</button>)}
             </div>
             {Boolean(sel.dissolve) && <label className="video-field video-slider"><span>Lasts</span>
-              <input type="range" aria-label="Transition length" min={0.2} max={MAX_DISSOLVE} step={0.1} value={sel.dissolve} onChange={(e) => setShot(sel.id, 'dissolve', (s) => { s.dissolve = Number(e.target.value); })} />
+              <VideoRange aria-label="Transition length" min={0.2} max={MAX_DISSOLVE} step={0.1} value={sel.dissolve} onChange={(e) => setShot(sel.id, 'dissolve', (s) => { s.dissolve = Number(e.target.value); })} />
               <output>{`${sel.dissolve!.toFixed(1)} s`}</output>
             </label>}
           </section>}
@@ -1073,7 +1074,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
             {cut.music && (
               <div className="video-fields">
                 <label className="video-field video-slider"><span>Volume</span>
-                  <input type="range" aria-label="Music volume" min={0} max={100} step={5} value={Math.round(cut.music.volume * 100)} onChange={(e) => edit({ ...cut, music: { ...cut.music!, volume: Number(e.target.value) / 100 } }, 'music-volume')} />
+                  <VideoRange aria-label="Music volume" min={0} max={100} step={5} value={Math.round(cut.music.volume * 100)} onChange={(e) => edit({ ...cut, music: { ...cut.music!, volume: Number(e.target.value) / 100 } }, 'music-volume')} />
                   <output>{`${Math.round(cut.music.volume * 100)}%`}</output>
                 </label>
                 <label className="video-field"><span>Fade out</span>
@@ -1256,7 +1257,7 @@ export function VideoEditor({ video, review, listPanels = [], onOpenVoice }: { v
     <div className="ui-toolbar-group video-zoom-group">
       <label className="video-zoom" title="Zoom the timeline">
         <Icon d="M4 10h12" />
-        <input type="range" aria-label="Zoom" min={10} max={240} step={1} value={Math.round(pxPerSec)} onChange={(e) => setZoom(Number(e.target.value))} />
+        <VideoRange aria-label="Zoom" min={10} max={240} step={1} value={Math.round(pxPerSec)} onChange={(e) => setZoom(Number(e.target.value))} />
         <Icon d="M4 10h12M10 4v12" />
       </label>
       <button type="button" className="btn" disabled={zoom === null} onClick={() => setZoom(null)} title="Fit the cut to the timeline">Fit</button>
