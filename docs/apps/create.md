@@ -882,47 +882,51 @@ format is described in `apps/desktop/src/motion-format.ts`.
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
-- **Shapes** from the toolbar: box, cylinder, cone, sphere and ring. A new shape stands on top of what is there.
-  Shapes are listed **in order** on the left, each marked **+** (adds), **−** (cuts) or **∩** (keeps only where it
-  overlaps): a cut takes away from the shapes before it, so a hole is a cylinder that cuts, placed where the hole goes.
-- **The timeline** along the bottom of the view shows the shapes as steps, in the order they are built, with a
-  marker after the last one built (as Fusion's and Onshape's). Drag the marker back, use its arrows (or the arrow
-  keys, Home and End on it), or double-click a step to see the part as it was there and change that step; a new shape
-  goes in at the marker. **Build all** brings every step back. Only the view rolls back: the file, export and Mobius
-  always have the whole part.
-- **The inspector** sets the chosen shape's name, what it does (Add, Cut or Keep), its size, its **place** (x right,
-  y back, z up, from its base centre) and its **turn** in degrees; or, with nothing chosen, shows the part's size,
-  volume and weight in PLA, and its colour.
+- **Three ways of working** in the bar: **Shape** (add shapes, cut a hole, finish the edges, measure), **Check**
+  (measure, check for printing, go back through how it was built) and **Drawing**.
+- **Shapes** from the bar or **Add a shape**: box, cylinder, cone, sphere and ring. A new shape stands on top of what is
+  there. **Hole** cuts a round one down through the part, in the middle of the chosen shape.
+  Shapes are listed **in order** at the left, each with what it does (**Add**, **Cut**, or **Keep**: only where it
+  overlaps): a cut takes away from the shapes before it. Drag a row to change the order; right-click it to hide,
+  duplicate, move or delete it.
+- **The chosen shape** is blue in the view, with its sizes beside it: click one and type over it.
+- **Going back:** the line after the last row marks how far the part is built (Fusion's and Onshape's history). Drag it
+  up, use its arrow keys, Home and End, or double-click a row, to see the part as it was there and change that shape; a
+  new shape goes in at the line. **Build all** brings every shape back. Only the view rolls back: the file, export and
+  Mobius always have the whole part.
+- **The inspector** sets the chosen shape's name, what it does (Add, Cut or Keep), its size, its **place** (left and right,
+  front and back, and up, from its base center) and its **turn** in degrees; or, with nothing chosen, shows the part's size,
+  volume and weight in PLA, and its color.
 - **The view:** drag to turn it, Shift-drag or right-drag to move it, the wheel to zoom. **3D**, **Front**, **Right**
-  and **Top** (keys 0, 1, 3, 7) and **Fit** (F) frame the whole part; until you move the view it keeps the part in
+  and **Top** (keys 0, 1, 3, 7) and **Fit** (F), at the foot of the view, frame the whole part; until you move the view it keeps the part in
   sight as it grows. Click a shape to choose it and drag it to slide it along the floor (1 mm steps; Alt for 0.1).
 - **Drawn shapes:** a **drawn shape** is an outline seen from above, pulled up to its height; a **turned shape** is half
-  a side, spun round the z axis (cups, knobs, bottles, spools). Draw the outline on a millimetre grid: click to add a
+  a side, spun round the z axis (cups, knobs, bottles, spools). Draw the outline on a millimeter grid: click to add a
   point after the chosen one, drag points (0.5 mm steps, Alt for 0.1), click a + on an edge to put a point in, Delete
   takes one out; or start from a triangle, hexagon, L, star or arrow (cup, knob, bottle, bowl or spool when turned).
   **Edit outline…** in the inspector opens it again.
-- **Draw on a face** (K, or the toolbar's cube with a pencil): click a flat face of the part and a drawn shape starts on it, turned to lie on the face, with the face's edges shown under the outline to draw against (seen from outside the part). It cuts down into the part (a pocket, 5 mm deep to start); **Pull down** off makes it reach out of the face, and with **Add** it grows out of it (a boss).
+- **Draw on a face** (K, or its icon in Shape): click a flat face of the part and a drawn shape starts on it, turned to lie on the face, with the face's edges shown under the outline to draw against (seen from outside the part). It cuts down into the part (a pocket, 5 mm deep to start); **Pull down** off makes it reach out of the face, and with **Add** it grows out of it (a boss).
 - **Sketch rules** on an outline, as SolidWorks and Fusion have them: click an edge to give it a **length** or make it
   **horizontal** or **vertical**; Shift+click a second edge to make them **equal**, **parallel** or **at right angles**;
   choose a point to **fix** it. The rules hold while points are dragged (a solver of CAD's own moves them as little as
   it can), each shows as a mark on its edge, and the outline turns from blue to black once it is **fully defined**;
   otherwise it says how many more rules would hold it still, or which rules disagree. The rules are kept with the part.
 - **Arcs** in an outline: choose an edge and **Make it an arc** (it bows out; **Bow the other way** turns it over), then
-  **Set radius**. Choose a corner and **Round this corner** by so many millimetres: the arc runs smoothly into both
+  **Set radius**. Choose a corner and **Round this corner** by so many millimeters: the arc runs smoothly into both
   edges and keeps its radius as the outline changes. **Smooth here** keeps two edges running on into each other at a
   point. Arcs stay true circles in STEP files; for printing they are made of short flat pieces about 0.6 mm long.
-- **Round the edges** of a box or cylinder by so many millimetres.
-- **Finishes** on the toolbar: **Round edges**, **Bevel edges** and **Hollow** go at the end of the shapes list and
+- **Round the edges** of a box or cylinder by so many millimeters.
+- **Finishes** in Shape: **Round edges**, **Bevel edges** and **Hollow** go at the end of the shapes list and
   work on every shape above them. Choose which edges (all, round the top, round the bottom, or the upright ones) and
   by how much, or how thick the walls are and whether the top or the bottom is left open. Edges are chosen by where
   they are, so the finish still finds them when a shape above changes. They are made on CAD's exact kernel (the view
   shows the exact part), so the roundings stay true in STEP files. Hollow before rounding: the other way round fails.
-- **Parameters** (under the shapes): name a size once (`wall` = 2, `width` = `depth * 1.5`) and type it into any size
-  field, as `wall` or `=wall * 2`; the field shows the sum and what it comes to. Change the parameter and every size
-  made from it follows. Renaming a parameter renames it wherever it is used; typing a plain number into a field lets
+- **Sizes** (under the shapes): name a size once (`wall` = 2, `width` = `depth * 1.5`) and type it into any size
+  field, as `wall` or `=wall * 2`; the field shows the sum and what it comes to. Change the size and every size
+  made from it follows. Renaming a size renames it wherever it is used; typing a plain number into a field lets
   go of its sum, and so does dragging a shape that was placed by one. Sums take + − × ÷ ^, brackets, units (2in, 3cm),
   sqrt, min, max, round, and sin, cos and tan in degrees.
-- **Drawing…** makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
+- **Make a drawing** (in Drawing) makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
   an A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
   above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
@@ -932,20 +936,20 @@ format is described in `apps/desktop/src/motion-format.ts`.
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
 - **Keys:** arrows nudge the chosen shape 1 mm (Shift: 10), Page Up and Page Down raise and lower it, Ctrl+D
   duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The eye in the list hides a shape, leaving it out.
-- **CAD with Mobius…** (**With Mobius…** in the toolbar, or the CAD menu): say what to make or change, with
+- **CAD with Mobius…** (under the part's name): say what to make or change, with
   sizes ("a box 80 by 50 by 30 with 2 mm walls and a lid", "four holes for M3 screws in the corners") and Mobius
   changes the shapes, starting from the chosen one. The change comes back for you to keep or discard.
 - **Measure** (M): click two points on the part for the distance between them, and how far apart they are along x,
   y and z. Points near a corner snap to it. Escape stops measuring.
-- **Check for printing…** checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
+- **Check for printing** (in Check) checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
-- **Bring in…** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
+- **Bring in** (in Add, or under the part's name) an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
-- **Save a picture of the view** (CAD menu) keeps the view as a PNG with the part's files, to put in Docs or
+- **Save a picture** (in Drawing) keeps the view as a PNG with the part's files, to put in Docs or
   Slides.
-- **Export** STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
+- **Export** (at the right of the bar) STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
   FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
   and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,

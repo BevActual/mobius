@@ -292,20 +292,23 @@ export function boxCorners(s: Shape): Vec3[] {
   return out;
 }
 
+/** A direction turned back into a shape's own frame: z, then y, then x. */
+export function unturn(p: Vec3, turn?: Vec3): Vec3 {
+  if (!turn) return p;
+  const [ax, ay, az] = turn.map((deg) => (-deg * Math.PI) / 180) as Vec3;
+  let [x, y, z] = p;
+  if (az) { const c = Math.cos(az), sn = Math.sin(az); [x, y] = [x * c - y * sn, x * sn + y * c]; }
+  if (ay) { const c = Math.cos(ay), sn = Math.sin(ay); [x, z] = [x * c + z * sn, -x * sn + z * c]; }
+  if (ax) { const c = Math.cos(ax), sn = Math.sin(ax); [y, z] = [y * c - z * sn, y * sn + z * c]; }
+  return [x, y, z];
+}
+/** A point of the part in a shape's own frame, its base center at the origin. */
+export const intoShape = (s: Shape, p: Vec3): Vec3 => unturn([p[0] - s.at[0], p[1] - s.at[1], p[2] - s.at[2]], s.turn);
+
 /** Where a ray from `o` along `d` first meets a shape's (turned) box, as a distance along it, or null. */
 export function hitShape(s: Shape, o: Vec3, d: Vec3): number | null {
-  // Into the shape's own frame: take away its place, then turn back (z, then y, then x).
-  const back = (p: Vec3): Vec3 => {
-    if (!s.turn) return p;
-    const [ax, ay, az] = s.turn.map((deg) => (-deg * Math.PI) / 180) as Vec3;
-    let [x, y, z] = p;
-    if (az) { const c = Math.cos(az), sn = Math.sin(az); [x, y] = [x * c - y * sn, x * sn + y * c]; }
-    if (ay) { const c = Math.cos(ay), sn = Math.sin(ay); [x, z] = [x * c + z * sn, -x * sn + z * c]; }
-    if (ax) { const c = Math.cos(ax), sn = Math.sin(ax); [y, z] = [y * c - z * sn, y * sn + z * c]; }
-    return [x, y, z];
-  };
-  const lo = back([o[0] - s.at[0], o[1] - s.at[1], o[2] - s.at[2]]);
-  const ld = back(d);
+  const lo = intoShape(s, o);
+  const ld = unturn(d, s.turn);
   const { min, max } = localBox(s);
   let t0 = -Infinity, t1 = Infinity;
   for (let i = 0; i < 3; i++) {
