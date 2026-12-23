@@ -367,3 +367,18 @@ test('where the window encodes H.264 on the graphics card, the animation goes to
   const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => f.endsWith('Intro.mp4'));
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(500);
 });
+
+test('animations are listed in Video under its projects: one opens in place, a project brings Video back, and New makes one', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'video', 'Recap'), { recursive: true });
+  await start();
+  const side = shell().getByRole('complementary', { name: 'Videos' });
+  await expect(side.getByRole('button', { name: 'Intro', exact: true })).toHaveAttribute('aria-current', 'page');
+  await side.getByRole('button', { name: 'Recap', exact: true }).click();
+  await expect(stage()).toHaveCount(0);
+  await expect(side.getByRole('button', { name: 'Recap', exact: true })).toBeVisible();
+  await side.getByRole('button', { name: 'Intro', exact: true }).click();
+  await expect(stage()).toBeVisible();
+  await side.getByRole('button', { name: 'New, something else' }).click();
+  await shell().getByRole('menuitem', { name: 'New animation' }).click();
+  await expect.poll(() => fs.readdirSync(path.join(userData, 'workspace', 'motion', 'Club')).filter((f) => f.endsWith('.json')).length).toBe(2);
+});
