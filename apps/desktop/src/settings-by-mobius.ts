@@ -1,6 +1,6 @@
 import type { SettingByMobius } from '@mobius/shared';
 
-const WORDS: Record<string, string> = { true: 'on', false: 'off', '': 'none', auto: 'automatic', mid: 'mid grey', cool: 'cool dark', 'hide-finished': 'hidden once finished' };
+const WORDS: Record<string, string> = { true: 'on', false: 'off', '': 'none', auto: 'automatic', mid: 'mid gray', cool: 'cool dark', 'hide-finished': 'hidden once finished' };
 
 /** A setting's value as a person says it: "on", "120%", "dark". */
 export function valueWords(setting: string, value: unknown): string {

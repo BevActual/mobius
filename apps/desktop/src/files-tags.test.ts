@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { forgetTags, movedTags, readTags, tagCounts, taggedWith, toggleTag } from './files-tags';
 
 describe('files tags', () => {
-  it('reads only known colours, in Finder order, and drops empty or broken entries', () => {
+  it('reads only known colors, in Finder order, and drops empty or broken entries', () => {
     expect(readTags('{"a.md":{"tags":["blue","red","pink"]},"b":{"tags":[]},"c":5,"d":{"tags":["grey"],"folder":true}}')).toEqual({
       'a.md': { tags: ['red', 'blue'] },
       d: { tags: ['grey'], folder: true },
@@ -12,7 +12,7 @@ describe('files tags', () => {
     expect(readTags('[1]')).toEqual({});
   });
 
-  it('toggles a colour on and off, and forgets a path with none left', () => {
+  it('toggles a color on and off, and forgets a path with none left', () => {
     let t = toggleTag({}, 'docs/Plan.md', 'green', false);
     t = toggleTag(t, 'docs/Plan.md', 'red', false);
     expect(t).toEqual({ 'docs/Plan.md': { tags: ['red', 'green'] } });
@@ -36,7 +36,7 @@ describe('files tags', () => {
     expect(forgetTags(t, 'work')).toEqual({ 'workshop/b.md': { tags: ['red'] } });
   });
 
-  it('lists what wears a colour, folders first, and counts each colour', () => {
+  it('lists what wears a color, folders first, and counts each color', () => {
     const t = { 'z/b.md': { tags: ['red'] as const }, 'a/A.md': { tags: ['red', 'blue'] as const }, q: { tags: ['red'] as const, folder: true } };
     expect(taggedWith(t, 'red').map((x) => x.path)).toEqual(['q', 'a/A.md', 'z/b.md']);
     expect(tagCounts(t)).toMatchObject({ red: 3, blue: 1, green: 0 });

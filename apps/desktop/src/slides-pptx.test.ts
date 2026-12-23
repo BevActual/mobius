@@ -3,7 +3,7 @@ import { blankSlide, defaultTheme } from './slides-format';
 import { darker, pptxDeck, readBackground } from './slides-pptx';
 
 describe('a deck for PowerPoint', () => {
-  it('works out each slide’s colours from the theme, puts charts in as pictures, and says where the picture goes', () => {
+  it('works out each slide’s colors from the theme, puts charts in as pictures, and says where the picture goes', () => {
     const chart = { type: 'column' as const, labels: ['Q1'], series: [{ name: 'Sales', values: [3] }] };
     const slides = [
       { ...blankSlide(), style: 'accent' as const, title: 'Hello', notes: 'Say hi' },
@@ -23,7 +23,7 @@ describe('a deck for PowerPoint', () => {
     const out = pptxDeck([{ ...blankSlide(), boxes: [v, { ...v, src: 'Deck files/b.mp4' }] }], defaultTheme(), 'x', new Map([['0:0', 'PNG']]));
     expect(out.slides[0]!.boxes).toEqual([{ ...v, png: 'PNG' }, { ...v, src: 'Deck files/b.mp4' }]);
   });
-  it('reads colours and gradients', () => {
+  it('reads colors and gradients', () => {
     expect(readBackground('linear-gradient(160deg, #F2C29A, #8a6e8e)')).toEqual({ from: '#f2c29a', to: '#8a6e8e', angle: 160 });
     expect(readBackground('#fafafa')).toEqual({ from: '#fafafa' });
     expect(darker('#ff8000', 0.5)).toBe('#804000');

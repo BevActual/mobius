@@ -12,7 +12,7 @@ const slug = (name: string) => varName(name).slice(2);
 export function tokensCss(doc: DesignDoc): string {
   const modes = doc.modes && doc.modes.length > 1 ? doc.modes : [];
   const block = (sel: string, lines: string[]) => (lines.length ? [`${sel} {`, ...lines.map((l) => `  ${l}`), '}', ''] : []);
-  const out = ['/* Colour and text styles, from Design. */', ''];
+  const out = ['/* Color and text styles, from Design. */', ''];
   out.push(...block(':root', doc.styles.map((s) => `${varName(s.name)}: ${s.color};`)));
   for (const m of modes.slice(1)) out.push(...block(`[data-mode="${m.replace(/"/g, '')}"]`, doc.styles.filter((s) => colourIn(s, doc, m) !== s.color).map((s) => `${varName(s.name)}: ${colourIn(s, doc, m)};`)));
   for (const t of doc.textStyles ?? []) {

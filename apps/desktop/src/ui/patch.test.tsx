@@ -84,7 +84,7 @@ describe('patch helpers', () => {
     expect(cablePath(100, 50, 300, 60, 200)).toBe('M100 50C200 50 200 60 300 60');
   });
 
-  it('stacks boxes that share a column and centres the shorter column', () => {
+  it('stacks boxes that share a column and centers the shorter column', () => {
     const at = layoutFlow(
       [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
       [{ from: { box: 'a' }, to: { box: 'c' } }, { from: { box: 'b' }, to: { box: 'c' } }],

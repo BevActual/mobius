@@ -117,14 +117,14 @@ test('a model is downloaded with progress, checked, and then listed with a Run b
   expect(fs.statSync(stored).size).toBe(400_000);
 });
 
-test('a download can be cancelled and leaves no model behind', async () => {
+test('a download can be canceled and leaves no model behind', async () => {
   await start({ slowMs: 150, repoList: [{ id: 'other/Coder-3B-GGUF', files: [{ path: 'Coder-3B-Q4_K_M.gguf', bytes: patterned(6_000_000) }] }] });
   await openLocal();
   await suggest();
   await results().getByRole('button', { name: 'Download Coder-3B-Q4_K_M' }).click();
   await expect(page().getByRole('progressbar')).toBeVisible();
   await page().getByRole('group', { name: 'Download' }).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page().getByText(/Cancelled/)).toBeVisible();
+  await expect(page().getByText(/Canceled/)).toBeVisible();
   await expect(page().getByText('No models yet.')).toBeVisible();
   await expect(results().getByRole('button', { name: 'Download Coder-3B-Q4_K_M' })).toBeEnabled();
 });

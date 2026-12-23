@@ -56,7 +56,7 @@ fn failed(status: u16, body: &[u8]) -> String {
     let message = v.pointer("/error/message").and_then(Value::as_str).unwrap_or("");
     match status {
         401 => EXPIRED.into(),
-        403 => "Microsoft didn't allow that. Your organisation may not let apps read Teams chats.".into(),
+        403 => "Microsoft didn't allow that. Your organization may not let apps read Teams chats.".into(),
         404 => "That chat is gone.".into(),
         429 => "Teams is busy. Try again in a minute.".into(),
         _ if message.is_empty() => format!("Teams did not answer (HTTP {status})."),

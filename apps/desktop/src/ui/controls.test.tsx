@@ -70,7 +70,7 @@ describe('small pieces', () => {
     expect(initials('sam')).toBe('S');
     expect(renderToStaticMarkup(<Avatar name="Ada Lovelace" />)).toContain('aria-label="Ada Lovelace"');
   });
-  it('draws a chip with a colour dot and a remove button', () => {
+  it('draws a chip with a color dot and a remove button', () => {
     const html = renderToStaticMarkup(<Chip color="teal" onRemove={noop}>Launch</Chip>);
     expect(html).toContain('data-tone="teal"');
     expect(html).toContain('aria-label="Remove Launch"');
@@ -112,7 +112,7 @@ describe('Music gaps: inline and quiet pop-ups, swatches, one-column cells, log 
     expect(quiet).toContain('data-quiet="true"');
   });
   it('draws swatches as a radio group with names and one tab stop', () => {
-    const html = renderToStaticMarkup(<Swatches label="Track colour" value="teal" onChange={() => {}} />);
+    const html = renderToStaticMarkup(<Swatches label="Track color" value="teal" onChange={() => {}} />);
     expect(html).toContain('role="radiogroup"');
     expect(html.match(/role="radio"/g)).toHaveLength(9);
     expect(html).toMatch(/aria-checked="true"[^>]*aria-label="Teal"[^>]*title="Teal"[^>]*tabindex="0"/);

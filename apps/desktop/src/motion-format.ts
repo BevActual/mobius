@@ -35,7 +35,7 @@ export interface Composition { version: 1; stage: Stage; layers: Layer[] }
 export const MAX_LAYERS = 200;
 export const MAX_KEYS = 500;
 export const NUM_PROPS: readonly NumProp[] = ['x', 'y', 'w', 'h', 'scale', 'rotation', 'opacity'];
-export const PROP_NAMES: Record<PropName, string> = { x: 'X', y: 'Y', w: 'Width', h: 'Height', scale: 'Scale', rotation: 'Rotation', opacity: 'Opacity', fill: 'Colour' };
+export const PROP_NAMES: Record<PropName, string> = { x: 'X', y: 'Y', w: 'Width', h: 'Height', scale: 'Scale', rotation: 'Rotation', opacity: 'Opacity', fill: 'Color' };
 export const EASES: readonly Ease[] = ['linear', 'in', 'out', 'inout', 'hold'];
 export const EASE_NAMES: Record<Ease, string> = { linear: 'Steady', in: 'Ease in', out: 'Ease out', inout: 'Ease in and out', hold: 'Hold' };
 export const SIZES = [

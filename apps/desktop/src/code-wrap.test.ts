@@ -63,7 +63,7 @@ describe('moveRows', () => {
 });
 
 describe('sliceTokens', () => {
-  it('cuts coloured pieces to a part of the line', () => {
+  it('cuts colored pieces to a part of the line', () => {
     const toks = [{ t: 'const', k: 'kw' }, { t: ' ', k: 'plain' }, { t: 'name', k: 'id' }];
     expect(sliceTokens(toks, 3, 8)).toEqual([{ t: 'st', k: 'kw' }, { t: ' ', k: 'plain' }, { t: 'na', k: 'id' }]);
     expect(sliceTokens(toks, 6, 10)).toEqual([{ t: 'name', k: 'id' }]);

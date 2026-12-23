@@ -11,7 +11,7 @@ describe('afterPaint', () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-  it('still runs in a window that draws no frames (covered or minimised)', () => {
+  it('still runs in a window that draws no frames (covered or minimized)', () => {
     const fn = vi.fn();
     afterPaint(fn);
     expect(fn).not.toHaveBeenCalled();

@@ -19,7 +19,7 @@ const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 /** What a row is, shown in grey when several kinds are listed together (as Live's icons do under All). */
 const KIND: Record<LibraryItem['category'], string> = { sounds: 'Sound', drums: 'Kit', instruments: 'Instrument', clips: 'Clip', midi: 'MIDI Effect', effects: 'Effect', devices: 'Device' };
 /** Collections by name: the first is Favourites, as in Live; the rest go by their colour. */
-const collectionName = (i: number) => (i === 0 ? 'Favourites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
+const collectionName = (i: number) => (i === 0 ? 'Favorites' : `${COLLECTION_COLORS[i]![0]!.toUpperCase()}${COLLECTION_COLORS[i]!.slice(1)}`);
 const STORE = 'mobius.music.collections';
 const PLACE = 'mobius.music.browser-place';
 const PREVIEW = 'mobius.music.preview';

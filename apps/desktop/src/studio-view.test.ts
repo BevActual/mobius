@@ -274,7 +274,7 @@ describe('followScroll', () => {
 describe('clips in Arrange', () => {
   const clip = (id: string, start: number, length: number, starts: number[] = [0]) => ({ id, start, length, notes: starts.map((s) => ({ pitch: 60, start: s, length: 1, velocity: 0.8 })) });
   const lane = [clip('a', 0, 4), clip('b', 8, 4, [0, 3])];
-  it('move between their neighbours, never past them or out of the song', () => {
+  it('move between their neighbors, never past them or out of the song', () => {
     expect(moveClip(lane, 'a', 2, 32).map((c) => c.start)).toEqual([2, 8]);
     expect(moveClip(lane, 'a', 7, 32).map((c) => c.start)).toEqual([4, 8]);
     expect(moveClip(lane, 'b', 30, 32).map((c) => c.start)).toEqual([0, 28]);
