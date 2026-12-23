@@ -242,6 +242,9 @@ export interface WorkPage { id: string; label: string; url: string; /** False wh
 /** What a page's tab was like, by the page's address: Mobius's Browser gives its pages new ids each time it starts, so this is how a page that comes back is known again. */
 export type PagesKept = ReadonlyMap<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>;
 const urlOf = (tab: Pick<WorkItem, 'ref'>): string => { try { const u = (JSON.parse(tab.ref) as { url?: unknown }).url; return typeof u === 'string' ? u : ''; } catch { return ''; } };
+/** The Browser's pages without the empty one it begins with, when that is all it holds. */
+export const withoutUnused = <T extends { url: string; pinned?: boolean }>(pages: readonly T[]): readonly T[] =>
+  (pages.length === 1 && !pages[0]!.pinned && (!pages[0]!.url || pages[0]!.url === 'about:blank') ? [] : pages);
 /** The page tabs as they were kept (`restored`), by address, for `withPages` when the pages come back. */
 export function pagesKept(s: WorkState): PagesKept {
   const kept = new Map<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>();
