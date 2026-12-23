@@ -264,10 +264,10 @@ test('the empty places of the bar move the window, also while you are typing in 
     }
     expect(wrong).toEqual([]);
 
-    // Its pages know where they are now, and open their own menus and lists there.
-    const x = Math.round((await windowAt(mobius.app)).x / scale);
-    await expect.poll(() => shell.evaluate(() => window.screenX)).toBe(x);
-    await expect.poll(() => runInPage(mobius.app, tab, 'window.screenX')).toBe(x + bounds.x);
+    // Its pages know where they are now, and open their own menus and lists there. They count from the window's unseen edge.
+    const at = Math.round((await windowAt(mobius.app)).x / scale);
+    await expect.poll(async () => Math.abs(await shell.evaluate(() => window.screenX) - at)).toBeLessThan(20);
+    await expect.poll(async () => Math.abs(Number(await runInPage(mobius.app, tab, 'window.screenX')) - at - bounds.x)).toBeLessThan(20);
   } finally {
     other.close();
     await mobius.close();
