@@ -69,6 +69,7 @@ describe('what a model answers is checked', () => {
     expect(unfit('Hi Sam, the files are at harness-files.example now.', given)).toBe('link');
     expect(unfit('Hi Sam, write to pay@harness.example about it.', given)).toBe('link');
     expect(unfit('Hi Sam, sign in there with your password first.', given)).toBe('secret');
+    expect(unfit('Hi Sam, the figures are attached. I have sent this note myself.', given)).toBe('untrue');
     expect(unfit('Hi Sam, loads.pdf has it, e.g. the peak.The rest follows at 1 p.m. today.', given)).toBeNull();
     expect(unfit('Hello Trips.example, I was charged twice.', given, 'Trips.example')).toBeNull();
     expect(unfit('Hi Sam, the peak is [figure] today.', given)).toBe('placeholder');

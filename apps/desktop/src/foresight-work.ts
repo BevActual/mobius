@@ -98,13 +98,15 @@ const ADDRESS = /[\w-]+(?:@[\w-]+)?(?:\.[\w-]+)*\.(?!(?:pdf|docx?|xlsx?|pptx?|cs
 const hasAddress = (text: string, except = '') => (text.match(ADDRESS) ?? []).some((a) => !except.toLowerCase().includes(a.toLowerCase()));
 /**
  * Why what was written can't be shown, or null: a number that is nowhere in what the writer was given, a place left to
- * fill in, a link or an address, or anything about passwords and codes. A small model does these now and then, and an
+ * fill in, a link or an address, anything about passwords and codes, or a claim that something is attached or sent. A small model does these now and then, and an
  * email or a pasted page can ask for them. `name`: who it is about, for a company whose name is an address.
  */
 export function unfit(body: string, given: string, name = ''): string | null {
   if (body.length < 20 || body.length > 6000) return 'length';
   if (/https?:\/\/|\bwww\./i.test(body) || hasAddress(body, name)) return 'link';
   if (/\b(?:pass(?:word|code|phrase)s?|(?:verification|security|one-time|login) codes?|gift cards?|IBAN|routing number)\b/i.test(body)) return 'secret';
+  // Nothing is ever attached, and nothing has been sent.
+  if (/\b(?:attached|enclosed)\b|\bsent this (?:note|reply|email|message|letter)\b/i.test(body)) return 'untrue';
   if (/\[[^\]\n]{0,60}\](?!\()|\bT(?:BD|BC|K)\b|\bXX+\b|<[a-z][^>\n]{0,40}>|\{\{?[^}\n]{1,40}\}/i.test(body.replace(/^\s*[-*] \[[ x]\]/gm, ''))) return 'placeholder';
   const known = groups(given);
   // A single digit is a count or a list's number as often as a fact; 13:00 may be written as 1:00 PM and back.
@@ -306,10 +308,10 @@ export async function look(api: ForesightApi, before: ForesightState, { looks, m
         out.spent.push(f.key);
         const a = answerOf(text), body = asPlain(typeof a?.text === 'string' ? a.text : '');
         if (a?.ok !== true || unfit(body, prompt, f.aboutLabel)) return;
-        const used = (Array.isArray(a.facts) ? a.facts as { source?: unknown; line?: unknown }[] : []).flatMap((x) => {
-          const source = sources[Number(x?.source) - 1];
-          // Named only when the line is really there.
-          return source && typeof x.line === 'string' && x.line.trim() && flat(source.text).includes(flat(x.line)) ? [source.label] : [];
+        const used = (Array.isArray(a.facts) ? a.facts as { line?: unknown }[] : []).flatMap((x) => {
+          // Where the line really is: a small model often gives the wrong number.
+          const line = typeof x?.line === 'string' ? flat(x.line) : '';
+          return line.length > 3 ? sources.filter((s) => flat(s.text).includes(line)).slice(0, 1).map((s) => s.label) : [];
         });
         const work = workFor(f, body);
         if (left <= 0) return;

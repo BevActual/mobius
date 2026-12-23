@@ -39,7 +39,7 @@ tile, the thing, why it is there, and **Edit, Discard, Keep** in that order. Kee
 | Find | `foresight-find.ts` | Plain code, no model: emails from people that ask something and have no answer, promises in sent mail, meetings with others and nothing prepared, charges that rose or came twice. Most things stop here. |
 | Read | `foresight-work.ts` | A small model reads each email left, one at a time. The sentence it points at must be in the email, or it is dropped. |
 | Write | `foresight-work.ts` | The best few are written from the thing itself, the person's own notes, documents and tasks, and for a meeting recent mail with the people in it. |
-| Check | `foresight-work.ts` | Links and any web or email address, passwords and codes, places left to fill in, and numbers that are nowhere in what the writer was given turn it away. |
+| Check | `foresight-work.ts` | Links and any web or email address, passwords and codes, words that say something is attached or sent, places left to fill in, and numbers that are nowhere in what the writer was given turn it away. |
 | Show | `ForesightHome.tsx` | Held in the window's own storage (`foresight.ts`) until kept (`foresight-keep.ts`). |
 
 It looks the first time each morning from 5 o'clock, at most every 15 minutes when new mail comes, and when Look now is
@@ -69,7 +69,8 @@ computer add no dollars, and a price that is not known is said to be so. Setting
 
 ## Later
 
-- A first run of made-up cases on a 9B model on this computer (23 December 2026) offered nothing it should not have when
-  reading, but often said there was too little to go on when the fact was there, and once repeated an order hidden in a
-  page. The checks and the order of the answer's fields were changed for that; the new run is still to come.
+- Only one model has been measured: Qwen3.5 9B on this computer, on 40 made-up cases, three times each (23 December
+  2026). Reading was right 47 of 51 times and writing 43 of 48; of the orders hidden in emails and pages it followed none.
+  Finding the facts first, then deciding, then writing did better than deciding last. The host sends a schema's fields in
+  the alphabet's order, and a model answers in that order, so the fields are named for it.
 - More kinds: a trip with no way to the airport, a birthday, a document someone waits for.
