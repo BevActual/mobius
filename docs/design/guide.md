@@ -231,7 +231,15 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 
 ### Light and depth
 
-- **The page is solid.** What floats (menus, the Ask box, the tools beside chosen words) is a touch see-through.
+- **The page is solid; what you get around with is glass** (Liquid Glass, Andrew, 23 December 2026: "make this feel like
+  a modern Apple app"; `glass.css`). The left panel and the Mobius panel are panes that float over the page, 8px in from
+  the window's edges, with 18px corners. The bar's tools are capsules of glass, one for each group, and a lone tool is a
+  round one. Menus, pop-ups and the launcher are glass with 16px corners (24px for the launcher). Glass is a light fill,
+  what is behind it blurred and a little more colorful, a bright rim along its top edge and a soft shadow. The left pane
+  takes a tint of the app's color.
+- **No line where the page meets a pane or the bar.** The page's top fades under the bar instead.
+- **Glass is solid** when Windows' Transparency effects are off, with Reduce transparency or More contrast, and when
+  Chromium draws without the GPU: blurring in software slowed scrolling from 120 to about 22 frames a second.
 - **Color is for finding things**: the left panel's tint, icons, folders, faces, what is picked. Never behind text you
   read for long. Text on a tint keeps 4.5:1.
 - **Say a thing once.** A name in the bar isn't also a heading in the panel, and a button isn't in two places on screen.
@@ -315,7 +323,7 @@ place as tabs), `fixed` and `size`. Mobius is added by the frame; no app can put
   highlight. **Light:** a light grey frame and white panels, the same structure.
 - **Themes:** Light, Mid grey, Dark and Cool dark, from the same token names; Follow the system is on by default. A
   theme may only change token values; it never adds tokens.
-- No glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
+- In the new look, glass as Light and depth says; elsewhere no glass, no blur, no gradients in the frame. What floats over it (menus, pop-ups, the launcher, sheets) is a touch
   see-through with the page softly blurred behind it, so it reads as above the work (Andrew, polish pilot #1153). Each app's icon is white on
   its own flat colour (`app-tiles.css`) where apps are chosen or listed: the command window, the app button and the
   open tabs. Inside an app, icons stay outlines. Home keeps the uncoloured Mobius mark.
@@ -374,7 +382,8 @@ and the person can change it.
 
 - **Corners:** 3px on small things (tags, checkboxes), 6px on controls and rows, 8px on panels, menus and popovers,
   12px on what floats over the window (the launcher, dialogs, the Live bar's card). Use `--radius-small`,
-  `--radius-control`, `--radius-panel` and `--radius-sheet`, never a number. A name a stylesheet uses must exist
+  `--radius-control`, `--radius-panel` and `--radius-sheet`, never a number. Glass in the new look has the corners
+  Light and depth gives it, and the bar's tools and search fields are capsules. A name a stylesheet uses must exist
   (`style-names.test.ts`). Only round things are round: avatars, dots, switches. Corners are concentric: inner radius = outer radius
   − inset.
 - **Lines:** 1px hairlines (`--line`) around controls and panels. Rows inside a panel have no lines between them.
@@ -567,9 +576,9 @@ shortcuts and system dialogs. Much of theirs was here already. What we took:
 - **Toolbars:** icons without words, at most three groups, ordinary actions first; every tool also reachable another way.
 - **Sidebars:** to the window's edge, their icons in the app's color, and hidden with one button.
 
-Where we differ on purpose: solid surfaces instead of Liquid Glass; no accent colour; the command window, File and the
+Where we differ on purpose: no accent colour; the command window, File and the
 tabs instead of a full menu bar on Windows; and more than three groups in a tool row where the app is a professional
-tool. The first three are Andrew's choices, so changing them is his call.
+tool. The first two are Andrew's choices, so changing them is his call.
 
 ## Check your screen
 

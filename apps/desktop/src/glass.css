@@ -1,0 +1,120 @@
+/* Liquid Glass (docs/design/guide.md, Light and depth): what helps you get around (the left panel, the bar's tools,
+   the Mobius panel, menus) is glass that floats over the window; the work itself stays solid. Glass is a light fill,
+   the window blurred and a little more colorful behind it, a bright rim along its top edge and a soft shadow. Only in
+   the new look, and solid again where the person asks for less transparency or more contrast. */
+.app[data-one] {
+  --glass: color-mix(in srgb, #fff 58%, transparent);
+  --glass-strong: color-mix(in srgb, #fff 74%, transparent);
+  --glass-blur: blur(30px) saturate(1.9);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55), 0 0 0 0.5px rgba(20, 24, 40, 0.1);
+  --glass-lift: 0 1px 2px rgba(20, 24, 40, 0.06), 0 10px 30px -12px rgba(20, 24, 40, 0.28);
+  --glass-round: 18px;
+  --glass-gap: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]) .app[data-one] {
+    --glass: color-mix(in srgb, #3a3c44 46%, transparent);
+    --glass-strong: color-mix(in srgb, #2e3036 72%, transparent);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.55);
+    --glass-lift: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px -12px rgba(0, 0, 0, 0.6);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .app[data-one], :root:not([data-theme="mid"]) .app[data-one] { --glass: var(--raised); --glass-strong: var(--raised); --glass-blur: none; }
+}
+:root:is([data-transparency="reduced"], [data-drawing="software"]) .app[data-one] { --glass: var(--raised); --glass-strong: var(--raised); --glass-blur: none; }
+
+/* ---- The left panel floats: a pane of glass from the top of the window to its foot, the app's name and icon on it. */
+/* Above the page, so the edge that resizes it, which reaches 4px over the page, is still the thing under the pointer. */
+:root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"], .app[data-one] .ui-dock[data-dock="left"] { position: relative; z-index: 1; isolation: isolate; padding: var(--bar-h) 10px 14px 14px; }
+.app[data-one] .ui-dock[data-dock="left"]::after, .app[data-one][data-work-side] > .work-side::after {
+  content: ""; position: absolute; z-index: -1; inset: var(--glass-gap) 2px var(--glass-gap) var(--glass-gap); pointer-events: none;
+  border-radius: var(--glass-round); background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.app[data-one][data-work-side] > .work-side { position: relative; z-index: 1; isolation: isolate; grid-row: 1 / -1; margin: 0; padding: var(--bar-h) 10px 14px 14px; }
+.app[data-one][data-work-side] > .work-side::after { inset: var(--glass-gap) 2px var(--glass-gap) var(--glass-gap); }
+.app[data-one] .one-start { padding-left: 6px; }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row, .side-row, .files-place) { border-radius: 9px; }
+.app[data-one] .ui-dock[data-dock="left"] .side-search, .app[data-one] .work-side .side-search { border-radius: 999px; background-color: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: none; }
+.app[data-one] .work-tile { border-radius: 12px; }
+.app[data-one] .work-tile[aria-selected="true"] { background: var(--glass-strong); box-shadow: var(--glass-rim), 0 3px 10px -3px rgba(20, 24, 40, 0.3); }
+
+/* ---- The bar's tools: each group a capsule of glass, each lone tool a round one, over the page. */
+.app[data-one] .one-group, .app[data-one] .one-history {
+  padding: 2px; border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.app[data-one] .one-group + .one-group { margin-left: 10px; padding-left: 2px; }
+.app[data-one] .one-group + .one-group:not(.one-over)::before { display: none; }
+.app[data-one] .one-history { margin-right: 10px; }
+.app[data-one] :is(.one-tool, .one-history .strip-btn) { width: 34px; height: 34px; margin: 0; border-radius: 999px; }
+.app[data-one] .one-end { gap: 8px; }
+.app[data-one] .one-end > .one-tool, .app[data-one] .one-own > .one-tool {
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.app[data-one] .one-end > .one-tool:hover:not(:disabled), .app[data-one] .one-own > .one-tool:hover:not(:disabled) { background: linear-gradient(color-mix(in srgb, var(--ink) 7%, transparent), color-mix(in srgb, var(--ink) 7%, transparent)), var(--glass); }
+.app[data-one] .one-end > .one-tool:is([aria-pressed="true"], [data-popup-open]), .app[data-one] .one-own > .one-tool:is([aria-pressed="true"], [data-popup-open]) { background: linear-gradient(var(--pick), var(--pick)), var(--glass); }
+.app[data-one] .one-end .one-ask:has(.one-ask-word) { border-radius: 999px; padding: 0 4px 0 8px; }
+.app[data-one] :is(.one-pill, .one-modes, .one-mode-now, .one-field input) { border-radius: 999px; }
+.app[data-one] .one-modes button { border-radius: 999px; }
+.app[data-one] .one-start .go-button .launcher-icon svg { border-radius: 10px; }
+
+/* The page's top passes under the bar with no line: it fades into a light blur instead (Apple's scroll edge). */
+.app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before {
+  height: calc(var(--bar-h) + 14px); border-bottom: 0;
+  background: linear-gradient(var(--page) 40%, color-mix(in srgb, var(--page) 0%, transparent));
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent);
+}
+
+/* ---- The Mobius panel floats too, a pane of glass beside the page; its message box a rounder one inside it. */
+:root:not([data-panels="flat"]) .app[data-one] .dock.right:not([data-floating]) { padding: var(--glass-gap) var(--glass-gap) var(--glass-gap) 4px; background: none; }
+:root:not([data-panels="flat"]) .app[data-one] .dock.right:not([data-floating]) > .chat {
+  padding-top: calc(var(--bar-h) - var(--glass-gap)); border-radius: var(--glass-round); background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--glass-lift);
+}
+.app[data-one] .dock.right:not([data-floating])::before { display: none; }
+.app[data-one] :is(.dock, .ui-dock) .composer { border: 0; border-radius: 20px; background: var(--glass-strong); box-shadow: var(--glass-rim), 0 4px 14px -6px rgba(20, 24, 40, 0.25); }
+.app[data-one] :is(.dock, .ui-dock) .composer:focus-within { box-shadow: var(--glass-rim), 0 0 0 3px color-mix(in srgb, var(--one-tint) 28%, transparent); }
+
+/* ---- What opens over the work: menus, pop-ups, the launcher, Ask. */
+:root:has(.app[data-one]) :is(.ui-menu, .ui-popover, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .sheet-menu, .ask-box) {
+  border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 0.5px rgba(20, 24, 40, 0.14), 0 22px 50px -14px rgba(20, 24, 40, 0.42);
+}
+:root:has(.app[data-one]) :is(.launcher, .hub) { border-radius: 24px; }
+:root:has(.app[data-one]) :is(.ui-menu, .popmenu-list, .menu-panel) [role^="menuitem"] { border-radius: 8px; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root:has(.app[data-one]) :is(.ui-menu, .ui-popover, .launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .sheet-menu) {
+    background: color-mix(in srgb, var(--raised) 70%, transparent); -webkit-backdrop-filter: blur(34px) saturate(1.9); backdrop-filter: blur(34px) saturate(1.9);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]):has(.app[data-one]) :is(.ui-menu, .ui-popover, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .sheet-menu, .ask-box, .launcher, .hub) {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 24px 60px -14px rgba(0, 0, 0, 0.7);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root:has(.app[data-one]) :is(.ui-menu, .ui-popover, .launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .sheet-menu) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+:root:is([data-transparency="reduced"], [data-drawing="software"]):has(.app[data-one]) :is(.ui-menu, .ui-popover, .launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-menu, .sheet-menu) { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---- The panes float over the page itself, as Apple's sidebars do: the window behind them is the page's own color,
+   with no line where the page meets them; the left pane takes a tint of the app's color. */
+:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: var(--page); }
+:root:not([data-panels="flat"]) .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock:is([data-dock="right"], [data-dock="bottom"]) > .ui-panel, .dock.inspector) { box-shadow: none; }
+.app[data-one] .ui-dock[data-dock="left"]::after, .app[data-one][data-work-side] > .work-side::after {
+  inset: var(--glass-gap) 4px var(--glass-gap) var(--glass-gap);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--one-tint) 16%, transparent), color-mix(in srgb, var(--one-tint) 8%, transparent) 55%), var(--glass);
+}
+
+.app[data-one] { --glass-well: color-mix(in srgb, #fff 82%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="mid"]) .app[data-one] { --glass-well: color-mix(in srgb, #fff 7%, transparent); }
+}
+/* No line where the page meets a pane (the new look draws one with the same reach, so this lists the same places). */
+:root:not([data-panels="flat"]) .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock:is([data-dock="right"], [data-dock="bottom"]) > .ui-panel, .dock.right:not([data-floating]) > .chat, .dock.inspector) { box-shadow: none; }
+:root:not([data-panels="flat"]) .app[data-one] .dock.right:not([data-floating]) > .chat { box-shadow: var(--glass-rim), var(--glass-lift); }
+:root:not([data-panels="flat"]) .app[data-one] .dock.right:not([data-floating]) .chat .composer, .app[data-one] :is(.dock, .ui-dock) .composer { background: var(--glass-well); }
+.app[data-one][data-app="browser"] .one-bar .address { border-radius: 999px; }
+/* Drawn in software (no GPU), blur is slow: the page's top under the bar keeps its fade without it. */
+:root[data-drawing="software"] .app[data-one] :is(.stage:not(:has(.ui-panels)), .ui-panels-content, .ui-dock[data-dock="right"], .dock.right:not([data-floating]), .dock.inspector)::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* The message box's small words (its mode, who asks) keep 4.5:1 on the lighter glass, in every theme. */
+.app[data-one] :is(.dock, .ui-dock) .composer .pill { color: color-mix(in srgb, var(--ink) 80%, transparent); }
