@@ -1203,19 +1203,21 @@ test('Code keeps one tab per project: a project chosen from its list gets a tab 
   model = await startModel([]);
   await start();
   await go('Code');
-  const projects = shell().getByRole('region', { name: 'Projects' });
-  const codeTabs = () => shell().locator('.work-tab').filter({ has: shell().locator('svg[data-app="code"]') }).locator('.work-tab-label');
-  await projects.getByRole('button', { name: 'offsite-planner', exact: true }).click();
-  await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
-  // With a project open, the others are under the file's name.
-  await shell().getByRole('button', { name: /^File: / }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'garden-log', exact: true }).click();
+  // Code opens on a project of its own choosing; the others are under the name at the top. The first one chosen takes
+  // that tab, the next gets its own.
   await expect(shell().getByRole('tree', { name: 'Files in garden-log' })).toBeVisible();
-  await expect(codeTabs()).toHaveText(['offsite-planner', 'garden-log']);
-  // Each tab goes back to its project.
-  await work().getByRole('tab', { name: 'offsite-planner' }).click();
+  const choose = async (name: string) => {
+    await shell().getByRole('button', { name: /^File: / }).click();
+    await shell().getByRole('menuitemcheckbox', { name, exact: true }).click();
+    await expect(shell().getByRole('tree', { name: `Files in ${name}` })).toBeVisible();
+  };
+  await choose('offsite-planner');
+  await choose('garden-log');
+  // One icon for Code, with both projects in its list; choosing one goes back to it.
+  await work().getByRole('tab', { name: 'Code, 2 open' }).click();
+  await shell().getByRole('menuitemradio', { name: /offsite-planner/ }).click();
   await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
-  await expect(codeTabs()).toHaveText(['offsite-planner', 'garden-log']);
+  await expect(work().getByRole('tab', { name: 'Code, 2 open' })).toBeVisible();
 });
 
 test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {

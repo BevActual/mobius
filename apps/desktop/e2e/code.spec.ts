@@ -72,6 +72,9 @@ const addProject = async (name: string) => {
 };
 /** Code's tools in the top bar, and one of its ways of working (Write, Changes, Run). */
 const bar = () => barTools(shell());
+/** Beside another app Code has the tool row and its tabs. */
+const strip = () => shell().locator('.context-strip');
+const stripTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
 const codeTab = (name: 'Write' | 'Changes' | 'Run') => shell().getByRole('radiogroup', { name: 'Work on' }).getByRole('radio', { name: new RegExp(`^${name}`) }).click();
 /** The Changes list, with the branch, the commit and the push: at the left in Changes. */
 const changesList = async () => { await codeTab('Changes'); return shell().getByRole('region', { name: 'Changes' }); };
@@ -134,7 +137,7 @@ test('a project is real files: typed and saved, and its tests run with the comma
 
   // With every tab closed, the start page offers the files opened lately, newest first (closing types.js showed budget.js).
   await shell().getByRole('button', { name: 'Close src/types.js' }).click();
-  await shell().getByRole('button', { name: 'Close src/budget.js' }).click();
+  await runTool(shell(), 'Close file');
   const recent = shell().getByRole('region', { name: 'Recent files' });
   await expect(recent.getByRole('button')).toHaveText([/budget\.js/, /types\.js/]);
   await recent.getByRole('button', { name: /budget\.js/ }).click();
@@ -347,7 +350,9 @@ test('files open as tabs that keep what was typed; quick open, find and comment 
   await expect(shell().getByRole('search', { name: 'Find in file' })).toContainText('1 of 3');
   await shell().keyboard.press('Escape');
   await tabs.getByRole('button', { name: 'Close src/budget.js (not saved)' }).click();
-  await expect(tabs.getByRole('tab')).toHaveText(['budget.test.js']);
+  // One file left: it is the window's title, so no row of tabs stands over it.
+  await expect(tabs).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'File: budget.test.js' })).toBeVisible();
   expect(budget()).toBe(BUDGET);
 });
 
@@ -474,7 +479,7 @@ test('Project snippets makes the project its own snippet file, and its snippets 
   await expect(editor).toHaveValue(BUDGET);
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Project snippets');
-  await shell().getByRole('option', { name: /^Project snippets, Code/ }).click();
+  await shell().getByRole('option', { name: /^Project snippets/ }).click();
   const file = shell().getByRole('textbox', { name: 'Contents of .vscode/project.code-snippets' });
   await expect(file).toHaveValue(/"prefix": "log"/);
   await file.focus();
@@ -661,19 +666,20 @@ test('the preview shows at a phone\'s width or dark from Screen, and back as it 
   await bar().getByRole('button', { name: 'Preview' }).click();
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
   // Screen: the preview shows at a phone's width, dark, and back to full width with the page's own colours.
-  await bar().getByRole('button', { name: 'Screen' }).click();
+  await stripTab('Run');
+  await strip().getByRole('button', { name: 'Screen' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Phone · 390' }).click();
-  await expect(bar().getByRole('button', { name: 'Phone' })).toBeVisible();
-  await bar().getByRole('button', { name: 'Phone' }).click();
+  await expect(strip().getByRole('button', { name: 'Phone' })).toBeVisible();
+  await strip().getByRole('button', { name: 'Phone' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Dark' }).click();
-  await expect(bar().getByRole('button', { name: 'Phone · Dark' })).toBeVisible();
+  await expect(strip().getByRole('button', { name: 'Phone · Dark' })).toBeVisible();
   const emulation = () => shell().evaluate(async () => (await window.mobius.browser!.getState()).tabs.map((t) => t.emulation ?? null).filter(Boolean));
   await expect.poll(emulation).toEqual([{ width: 390, colorScheme: 'dark' }]);
-  await bar().getByRole('button', { name: 'Phone · Dark' }).click();
+  await strip().getByRole('button', { name: 'Phone · Dark' }).click();
   await shell().getByRole('menuitemcheckbox', { name: 'Full width' }).click();
-  await bar().getByRole('button', { name: 'Dark' }).click();
+  await strip().getByRole('button', { name: 'Dark' }).click();
   await shell().getByRole('menuitemcheckbox', { name: "The page's own colors" }).click();
-  await expect(bar().getByRole('button', { name: 'Screen' })).toBeVisible();
+  await expect(strip().getByRole('button', { name: 'Screen' })).toBeVisible();
   await expect.poll(emulation).toEqual([]);
 });
 
@@ -1094,7 +1100,8 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await codeTab('Run');
   await bar().getByRole('button', { name: 'Preview' }).click();
   await expect(shell().getByRole('region', { name: 'Right pane: Browser' })).toBeVisible();
-  await expect(bar().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+  await stripTab('Run');
+  await expect(strip().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
   const url = await shell().evaluate(async () => { const got = await window.mobius.code!.preview!('offsite-planner'); return 'url' in got ? got.url : ''; });
   // The page, as any browser shows it: its error comes to Code, and Go to it opens the line.
   const page = await webPage(mobius!.app);
@@ -1113,9 +1120,9 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await shell().keyboard.press('Control+s');
   await expect.poll(() => loads).toBeGreaterThan(0);
   // Pick: the person clicks the heading on the page, and Go to code opens it where it is written.
-  await codeTab('Run');
-  await bar().getByRole('button', { name: 'Pick' }).click();
-  await expect(bar().getByRole('button', { name: 'Pick' })).toHaveAttribute('aria-pressed', 'true');
+  await stripTab('Run');
+  await strip().getByRole('button', { name: 'Pick' }).click();
+  await expect(strip().getByRole('button', { name: 'Pick' })).toHaveAttribute('aria-pressed', 'true');
   await page.locator('h1').click();
   const picked = code.getByRole('status').filter({ hasText: 'Picked' });
   await expect(picked).toContainText('<h1> “Offsite planner” on index.html');
@@ -1394,6 +1401,7 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await expect(history.getByRole('button', { name: /tests\/budget\.test\.js/ })).toBeVisible();
 
   // Switching back to main brings its files back, in the editor too.
+  await codeTab('Changes');
   await bar.getByRole('button', { name: /^Branch: split-cents-exactly/ }).click();
   await bar.getByRole('group', { name: 'Branches' }).getByRole('button', { name: 'main', exact: true }).click();
   // When the switch does not happen, say what git and Code said, so a failure on another system can be read.
@@ -1740,6 +1748,7 @@ test('part of a file is staged and committed, the last commit amended, a branch 
   fs.writeFileSync(path.join(project, 'more.txt'), 'more\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'Add more');
+  await codeTab('Changes');
   await bar.getByRole('button', { name: /^Branch: extras/ }).click({ timeout: 10_000 });
   await bar.getByRole('button', { name: 'Rebase extras onto main' }).click({ force: true });
   await bar.getByRole('group', { name: 'Rebase extras onto main?' }).getByRole('button', { name: 'Rebase' }).click();
@@ -2007,9 +2016,8 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
   await expect(picker.getByRole('option')).toHaveText([/echo typed-here\s*run as typed/]);
   await shell().keyboard.press('Enter');
   await expect(consoleOut).toContainText('typed-here', { timeout: 15_000 });
-  // One that keeps running starts beside, with Stop; the Code menu opens the list too.
-  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Code', exact: true }).click();
-  await shell().getByRole('menuitem', { name: /Run task…/ }).click();
+  // One that keeps running starts beside, with Stop; Run… in the bar opens the list too.
+  await bar().getByRole('button', { name: 'Run…', exact: true }).click();
   await picker.getByRole('option', { name: /npm run dev/ }).click();
   const running = shell().getByRole('list', { name: 'Running' });
   await expect(running).toContainText('npm run dev');
@@ -2526,9 +2534,8 @@ test('the top bar’s ways of working: Write has the files, Run opens the tests 
   };
   await shot('write');
   // Run brings up the Tests panel, not on screen before, and the Console beside it.
-  await codeTab('Run');
   await expect(tests()).toHaveCount(0);
-  await bar().getByRole('button', { name: 'Tests' }).click();
+  await codeTab('Run');
   await expect(tests()).toBeVisible();
   await bar().getByRole('button', { name: 'Console' }).click();
   await expect(shell().getByRole('tab', { name: 'Console' })).toHaveAttribute('aria-selected', 'true');
@@ -2733,7 +2740,7 @@ test('Zen mode shows the open file alone, centered, and Esc leaves it', async ()
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Zen mode');
-  await shell().getByRole('option', { name: /^Zen mode, Code/ }).click();
+  await shell().getByRole('option', { name: /^Zen mode/ }).click();
   const main = shell().locator('.code-main');
   await expect(main).toHaveAttribute('data-zen', 'true');
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeHidden();
@@ -2844,7 +2851,7 @@ test('a Markdown file previews as it reads (Preview, Ctrl+Shift+V), and a pictur
   // The page runs nothing.
   expect(await shell().locator('iframe[title="Preview of README.md"]').getAttribute('sandbox')).toBe('');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-markdown-preview.png') });
-  await shell().getByRole('button', { name: 'Edit', exact: true }).click();
+  await bar().getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeVisible();
   await shell().getByRole('textbox', { name: 'Contents of README.md' }).focus();
   await shell().keyboard.press('Control+Shift+V');
