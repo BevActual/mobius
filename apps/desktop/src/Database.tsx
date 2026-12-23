@@ -11,6 +11,8 @@ import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './d
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
+import { SheetPreview } from './StartChoices';
+import { DATABASE_STARTS } from './starts';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
 import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
@@ -1409,8 +1411,10 @@ export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesSta
       <PanelLayout app="database" panels={listPanels}>
       <section className="db-page empty" aria-label="Database">
         <EmptyState app="database" label="No database open" title={db.list.length ? 'No database open' : 'No databases yet'}
-          line={db.list.length ? 'Choose one on the left, or import a CSV file to make a new one.' : 'Import a CSV file to make a table, then query it in SQL, or ask Mobius in words.'}
-          action={{ label: 'Import a CSV file', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }} />
+          line={db.list.length ? 'Choose one on the left, or start a new one.' : 'Keep lists of things and what you know about them, as a table, a board, cards or a calendar. Ask Mobius about them in words.'}
+          action={{ label: 'New database', run: () => sendCommand('new-database') }}
+          also={{ label: 'Import a spreadsheet (CSV)…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }}
+          starts={DATABASE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.rows} />, run: () => void db.startDatabase(s) }))} />
       </section>
       </PanelLayout>
     );

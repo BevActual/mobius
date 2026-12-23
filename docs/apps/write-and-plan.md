@@ -231,12 +231,14 @@ Spreadsheets with formulas.
 ![The Sheets app in Mobius](../readme/apps/sheets.png)
 
 - **With no workbooks yet**, Sheets offers a monthly budget with its chart, a project plan and an invoice, their sums
-  already worked out. Right-click a workbook in the list to **Move to Trash**; Undo brings it back.
+  already worked out. A new workbook opens at once with the keyboard in its first cell. Right-click a workbook in the
+  list to **Rename…** it (or do it under the workbook's name) or **Move to Trash**; Undo brings it back.
+- **Typing a table:** Tab goes to the next cell, and Enter after it goes to the next row, under the cell you began in.
 - **Print or save as PDF** (**Share**, or Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
   the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
 - **The bar** has **Add** (rows, columns, a chart, a dropdown), **Style** (marks, colors, borders and tables), **Number
   format**, **Sum** and **Sort and filter**, with **Comments** and **Share** at the right. **Next error** joins them when a formula gives
-  an error. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
+  an error. A chart from **Add** draws the chosen cells, or the table the chosen cell is in without its total. Pick a chart and its tools are there instead: **Chart type**, **Chart data** and **Remove chart**. Rest the
   pointer on an icon for its name and keys. What is about the whole sheet is under the workbook's name. The cell's name and the formula bar are one slim row on
   top of the grid.
 - Type in the cell or the formula bar. Formulas such as `=SUM(B2:B4)`, `=D2/People!B1` and `=IF(A1>0,"yes","no")` work
@@ -304,6 +306,9 @@ imports a CSV file, and **Share** saves the table as Excel or CSV.
   that made the table.
 - **SQL** runs any statement and shows what it gave. **History** brings back an earlier one, and **Copy as CSV** copies
   the result.
+
+With no database open, start from a **Reading list**, a **Home inventory** or **Clients**, each a table with a few
+example rows to type over, make a **New database**, or import a CSV file from a spreadsheet.
 
 **Search** at the top of the Tables panel finds a database or table by name. Right-click a table, press Shift+F10 on it, or
 use its **⋯** button, to open it, copy all of it as CSV, rename it or delete it. Right-click a

@@ -10,6 +10,9 @@ Presentations, played as Keynote plays them.
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
+- **A new slide** says in grey where its title, bullets and text go; what you leave empty is not shown in Play. A
+  **Layout** in Format changes how a slide looks and keeps its words. A deck is called what its first slide says until its
+  file has a name of its own.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
   opens its slide, and Replace all is one step to undo.
 - **Print or save as PDF** (**Share**, or Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
@@ -899,7 +902,7 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 - **Animate with Mobius…** (**With Mobius…** in the toolbar, or the Motion menu): say how things should move ("make
   the title slide in and settle", "fade it all out at the end") and Mobius sets the keys, starting from the chosen
   layer and the playhead. The change comes back for you to keep or discard.
-- **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
+- **Start from a slide…** picks a deck and one of its slides: its small heading, title, each bullet and its text boxes and
   shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
   behind.
 - **To Video…** records the animation as a film (it takes as long as the animation plays) and adds it to the end of a
