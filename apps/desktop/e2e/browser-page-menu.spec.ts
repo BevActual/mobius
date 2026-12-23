@@ -11,7 +11,6 @@ test.afterEach(async () => { await mobius?.close(); mobius = undefined; });
 
 test("a page's right-click menu is Mobius's menu, and its pick runs in the page", { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's page menu" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view draws its own menu');
   mobius = await launch(`${fixture.origin}/`, { tabsAt: 'top' });
   const shell = mobius.shell;
   const titles = shell.locator('.tab-title');

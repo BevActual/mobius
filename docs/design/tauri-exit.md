@@ -5,13 +5,13 @@ Chromium has drawn Mobius's window by default, without trouble, for a release or
 
 ## Why
 
-Once Chromium (CEF) draws the window ([cef-window.md](cef-window.md), [ui_engine.rs](../../crates/mobius-shell/src/ui_engine.rs)),
+Once Chromium (CEF) draws the window ([cef-window.md](cef-window.md)),
 Tauri no longer draws anything on Windows. It still holds the windows, the tray, the menus, global shortcuts,
 notifications, dialogs, the updater and single instance. That is a large framework kept for small jobs, and it gets in
 the way in three places:
 
-- **Two web engines in one program.** Tauri brings WebView2 (wry) along even when no window uses it. Dropping it removes
-  a runtime, its processes and its update cycle from every install.
+- **Code for a second web engine.** Tauri brings WebView2's loader (wry) along, though nothing on Windows has used it
+  since 0.1.45.
 - **Our window, our rules.** Live's own windows (bar, resting mark, open card), click-through areas, no-focus windows and
   full-screen hiding all fight Tauri's window model (`focusable(false)`, `always_on_top`, plus raw Win32 underneath).
 - **One bridge.** The page talks to Rust over `/__ipc/` on CEF already (transport.ts, ui_ipc.rs). Under Tauri the same
@@ -66,8 +66,8 @@ Tauri on Windows doesn't wait for them.
 
 ## When
 
-After Chromium has been the default on Windows for a release or two with no fallback reports (Settings › General ›
-Window engine shows when it fell back). Step 1 can start sooner, because it only removes a duplicate path.
+After Chromium has been the only window engine on Windows for a release or two (since 0.1.45) with no reports of the
+message that it couldn't start. Step 1 can start sooner, because it only removes a duplicate path.
 
 ## Risks
 

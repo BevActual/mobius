@@ -124,6 +124,18 @@ impl Updates {
     }
 }
 
+/// A newer version, looked for now, for when Mobius can't open its window (`chromium_start`). None when updates are off,
+/// when there is none, and when the answer takes too long: the person is waiting for the message.
+#[cfg(windows)]
+pub async fn newer(app: &AppHandle) -> Option<Update> {
+    if off_because(std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")).is_some() {
+        return None;
+    }
+    let updater = app.updater_builder().timeout(Duration::from_secs(10)).build().ok()?;
+    // The ten seconds are for the answer alone: the download takes as long as it takes.
+    updater.check().await.inspect_err(|e| eprintln!("[updates] could not check: {e}")).ok().flatten()
+}
+
 /// Start checking: now, and every few hours while Mobius is open.
 pub fn start(app: &AppHandle) {
     let handle = app.clone();

@@ -26,8 +26,8 @@ let probe: HTMLMediaElement | null = null;
 let noPicture = false;
 
 /** What the shell says about the engine, once at start (`uiEngine.get`). */
-export function noteEngine(state: { running?: string; gpu?: boolean | null } | null | undefined): void {
-  noPicture = state?.running === 'chromium' && state.gpu === false;
+export function noteEngine(state: { gpu: boolean | null } | null): void {
+  noPicture = state?.gpu === false;
 }
 const answers = new Map<string, boolean>();
 

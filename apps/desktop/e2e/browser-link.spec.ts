@@ -17,7 +17,6 @@ interface Bench { read: Times | null; bare: Times | null; worldsMade: number; me
 
 test("the agent's read of a page takes one call into it, and its times are measured", { tag: '@shell', annotation: { type: 'needs the shell', description: "Chromium's DevTools link" } }, async () => {
   test.skip(process.platform !== 'win32', 'Chromium drives the Browser on Windows');
-  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view is reached through its debugging port');
   fixture = await startFixture();
   mobius = await launch(`${fixture.origin}/`, { tabsAt: 'top' });
   await expect(mobius.shell.locator('.tab-title')).toHaveText(['Fixture home'], { timeout: 20_000 });

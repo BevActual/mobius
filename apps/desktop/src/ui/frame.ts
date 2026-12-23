@@ -21,3 +21,11 @@ export function afterPaint(fn: () => void, ms = 50): () => void {
     clearTimeout(timer);
   };
 }
+
+/**
+ * The person is with Mobius: in the Ask box or on its button, or writing a message. A page that Mobius opens then (the
+ * note it just wrote) leaves the keyboard there, or the next words typed would land in that page.
+ */
+export function askingMobius(at: Element | null = document.activeElement): boolean {
+  return !!at && (!!at.closest('.ask-box, .one-ask') || (at.matches('textarea, input, [contenteditable="true"]') && !!at.closest('.chat')));
+}

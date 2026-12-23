@@ -268,8 +268,8 @@ to look around. Setup, tests and the end-to-end suite are in the [developer guid
 ### How it's put together
 
 Everything that isn't interface is Rust: the core owns permissions, tools, the event log and the model providers, and
-runs as its own process. The interface is React and TypeScript in a Tauri shell, using the system web view or Chromium
-(CEF). The [architecture overview](docs/developers/architecture.md) walks through it, and design decisions are recorded
+runs as its own process. The interface is React and TypeScript in a Tauri shell, drawn by Chromium (CEF)
+on Windows and by the system web view on macOS and Linux. The [architecture overview](docs/developers/architecture.md) walks through it, and design decisions are recorded
 in [`docs/adr/`](docs/adr).
 
 <br>

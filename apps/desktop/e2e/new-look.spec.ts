@@ -159,6 +159,20 @@ test('Ask answers in its box, and a change shows in the page to keep or discard'
   await expect.poll(() => fs.readFileSync(file('Documents/Offsite brief.md'), 'utf8')).toContain('We are leaving the office together.');
 });
 
+test('a document Mobius made opens without taking the keyboard from the message being written', async () => {
+  await start([callsTool('files-write', { path: 'docs/Documents/Packing list.md', content: '# Packing list\n\nWarm socks.\n' }), says(['Made it.'])], true);
+  await shell().keyboard.press('Control+Shift+M');
+  const message = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await message.fill('Make a packing list');
+  await message.press('Enter');
+  await message.focus();
+  await expect(page()).toContainText('Warm socks.', { timeout: 20_000 });
+  await shell().waitForTimeout(500);
+  await shell().keyboard.type('And gloves');
+  await expect(message).toHaveText('And gloves');
+  await expect(page()).not.toContainText('And gloves');
+});
+
 test('when Mobius needs a yes, Ask says so and shows where to give it', async () => {
   await start([
     callsTool('files-edit', { path: 'docs/Documents/Offsite brief.md', old: 'Plan on the 13th', new: 'Plan on the 14th' }),
@@ -277,4 +291,47 @@ test('the icons of the open work are dragged into an order of your own, and the 
   await expect(names).toBeVisible();
   const top = (await names.boundingBox())!.y, last = (await icons.last().boundingBox())!;
   expect(top).toBeGreaterThanOrEqual(last.y + last.height);
+});
+
+test('Settings opens under the same bar, and gives the app its own back', async () => {
+  await start();
+  await goToPlace(shell(), 'Settings');
+  const settings = shell().getByRole('region', { name: 'Settings' });
+  await expect(settings).toBeVisible();
+  // One row: Back and Forward in it, the page from the window's top, and nothing of Docs left in the bar.
+  await expect(shell().locator('.one-bar .strip-title')).toHaveText('Settings');
+  const steps = shell().locator('.one-bar').getByRole('group', { name: 'Settings', exact: true });
+  await expect(steps.getByRole('button', { name: 'Back' })).toBeDisabled();
+  await expect(shell().locator('.one-bar').getByRole('button', { name: 'Add' })).toBeHidden();
+  await expect(shell().locator('.one-file')).toHaveCount(0);
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByText('Voice', { exact: true }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('Voice');
+  await steps.getByRole('button', { name: 'Back' }).click();
+  await expect(shell().locator('.one-bar .toolbar-sub')).toHaveText('General');
+  await shell().keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(tools().getByRole('button', { name: 'Add' })).toBeVisible();
+});
+
+test('open apps keep to one row: the count at its end lists the rest', async () => {
+  await start();
+  const row = shell().getByRole('tablist', { name: 'Open work' });
+  for (const name of ['Notes', 'Tasks', 'Calendar', 'Mail', 'Files', 'Sheets', 'Contacts']) {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(name);
+    await shell().keyboard.press('Enter');
+    await expect(row.getByRole('tab', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-selected', 'true');
+  }
+  const tops = await row.getByRole('tab').evaluateAll((all) => [...new Set(all.map((t) => Math.round(t.getBoundingClientRect().top)))]);
+  expect(tops).toHaveLength(1);
+  const more = shell().getByRole('button', { name: /^\d+ more open/ });
+  await expect(more).toBeVisible();
+  // An app that did not fit is opened from the list, and takes its place on the row.
+  await more.click();
+  const rest = shell().getByRole('menu', { name: 'Also open' });
+  const last = rest.getByRole('menuitemradio').last();
+  await last.click();
+  await expect(rest).toHaveCount(0);
+  await expect(row.getByRole('tab', { selected: true })).toHaveCount(1);
+  await expect(more).toBeVisible();
 });

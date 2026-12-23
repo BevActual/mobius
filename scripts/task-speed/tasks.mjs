@@ -39,7 +39,8 @@ function filesUnder(ws, rel) {
 /** The notes whose title (file name) is this, in any notebook, case and spacing ignored. */
 function notesTitled(ws, title) {
   const want = title.toLowerCase().replace(/\s+/g, ' ');
-  return filesUnder(ws, 'notes').filter((f) => f.endsWith('.md') && path.basename(f, '.md').toLowerCase().replace(/\s+/g, ' ') === want).map((f) => read(ws, f) ?? '');
+  // Notes shows a page only in a notebook: notes/<notebook>/<page>.md.
+  return filesUnder(ws, 'notes').filter((f) => f.endsWith('.md') && f.split('/').length === 3 && path.basename(f, '.md').toLowerCase().replace(/\s+/g, ' ') === want).map((f) => read(ws, f) ?? '');
 }
 const bullets = (text) => text.split('\n').filter((l) => /^\s*([-*+]|\d+[.)])\s+\S/.test(l));
 /** The open tasks in every list, as lines. */

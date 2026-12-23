@@ -3,7 +3,7 @@
 //
 //   node scripts/install-upgrade.mjs make  --port 9555 --out tabs.json --shot before.png
 //     opens a few work tabs (three apps from the launcher and a new tab), then writes what the window shows.
-//   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label webview
+//   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label new
 //     reads what the window shows and fails unless the same tabs are open, in the same order, at the same side
 //     (--order any: in any order).
 //   node scripts/install-upgrade.mjs tooltip --port 9555 --shot tip.png
@@ -46,25 +46,63 @@ async function mobiusPage() {
   throw new Error(`No Mobius window on port ${port}: ${last}`);
 }
 
+let setupLooked = false;
+
+/** The open work, once it is there. On the one-row bar its row has no box of its own (display: contents), so a tab in it
+ * is what to wait for, not the row. Where no AI was ever chosen, as here, setup covers the window the first time 0.1.44
+ * or later starts: it is put off as a person would, with "Set up later". */
+async function workRow(page) {
+  const work = page.getByRole('tablist', { name: 'Open work' }).first();
+  const tab = work.getByRole('tab').first(), later = page.getByRole('button', { name: 'Set up later' });
+  await tab.or(later).first().waitFor({ timeout: 60_000 });
+  // Setup can come a moment after the window's own content.
+  await page.waitForTimeout(setupLooked ? 0 : 3000);
+  setupLooked = true;
+  if (await later.isVisible()) {
+    await later.click();
+    console.log('setup showed, and was put off');
+  }
+  await tab.waitFor({ timeout: 60_000 });
+  return work;
+}
+
+/** The names of the open tabs, the chosen one, and how they are drawn: a list of names, or one icon for each app (from
+ * 0.1.44, on pages with the one-row bar), whose names are in the menu that Down opens on it. */
+async function openWork(page) {
+  const work = await workRow(page);
+  const icons = page.locator('.work-tiles').getByRole('tablist', { name: 'Open work' }).getByRole('tab');
+  const line = (all) => all.map((n) => n.trim().split('\n')[0]);
+  if (!(await icons.count())) {
+    return { drawn: 'names', tabs: line(await work.getByRole('tab').allInnerTexts()), chosen: line(await work.getByRole('tab', { selected: true }).allInnerTexts()) };
+  }
+  const tabs = [], chosen = [];
+  for (let i = 0; i < (await icons.count()); i++) {
+    await icons.nth(i).press('ArrowDown');
+    const menu = page.getByRole('menu', { name: /: open now$/ });
+    await menu.waitFor({ timeout: 10_000 });
+    tabs.push(...line(await menu.getByRole('menuitemradio').allInnerTexts()));
+    chosen.push(...line(await menu.getByRole('menuitemradio', { checked: true }).allInnerTexts()));
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden', timeout: 10_000 });
+  }
+  return { drawn: 'icons', tabs, chosen };
+}
+
 /** What the window shows: its engine, the open work in order, the chosen tab and where the tabs are. */
 async function shown(page) {
-  const work = page.getByRole('tablist', { name: 'Open work' });
-  await work.first().waitFor({ timeout: 60_000 });
-  // The saved tabs come back a moment after the window: wait until the list stops changing.
-  let names = [];
+  // The saved tabs come back a moment after the window: wait until they stop changing.
+  let open = await openWork(page);
   for (let same = 0, i = 0; same < 4 && i < 40; i++) {
-    const now = await work.first().getByRole('tab').allInnerTexts();
-    same = JSON.stringify(now) === JSON.stringify(names) ? same + 1 : 0;
-    names = now;
     await page.waitForTimeout(500);
+    const now = await openWork(page);
+    same = JSON.stringify(now) === JSON.stringify(open) ? same + 1 : 0;
+    open = now;
   }
-  const tabs = names.map((n) => n.trim().split('\n')[0]);
-  const chosen = (await work.first().getByRole('tab', { selected: true }).allInnerTexts()).map((n) => n.trim().split('\n')[0]);
   const at = await page.evaluate(() => (document.querySelector('.work-side') ? 'left' : document.querySelector('.work-row') ? 'top' : 'none'));
   const ua = await page.evaluate(() => navigator.userAgent);
   const engine = ua.includes(' Edg/') ? 'webview2' : ua.includes(' Chrome/') ? 'chromium' : 'other';
   const size = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  return { engine, tabs, chosen, at, size };
+  return { engine, ...open, at, size };
 }
 
 /** Puts the real pointer on a point of the screen, in pixels, and says how many of Chromium's own tooltips then show
@@ -102,8 +140,7 @@ async function go(page, words) {
 const { browser, page } = await mobiusPage();
 try {
   if (job === 'make') {
-    const count = () => page.getByRole('tablist', { name: 'Open work' }).first().getByRole('tab').count();
-    await page.getByRole('tablist', { name: 'Open work' }).first().waitFor({ timeout: 60_000 });
+    const count = async () => (await openWork(page)).tabs.length;
     const start = await count();
     for (const app of ['Notes', 'Tasks', 'Calendar']) await go(page, app);
     await page.keyboard.press('Control+t');
@@ -133,7 +170,9 @@ try {
     if (opts.engine && now.engine !== opts.engine) wrong.push(`engine is ${now.engine}, not ${opts.engine}`);
     // --order any: the same tabs in any order, for a version from before the order was kept (#1672: up to 0.1.36 the New
     // tab moved to the end on a restart).
-    const same = opts.order === 'any' ? (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort()) : (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    // The icons put an app's tabs together, so against a list of names only which tabs are open can be compared.
+    const anyOrder = opts.order === 'any' || now.drawn !== (want.drawn ?? 'names');
+    const same = anyOrder ? (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort()) : (a, b) => JSON.stringify(a) === JSON.stringify(b);
     if (!same(now.tabs, want.tabs)) wrong.push(`tabs are ${JSON.stringify(now.tabs)}, were ${JSON.stringify(want.tabs)}`);
     if (JSON.stringify(now.chosen) !== JSON.stringify(want.chosen)) wrong.push(`chosen tab is ${JSON.stringify(now.chosen)}, was ${JSON.stringify(want.chosen)}`);
     if (now.at !== want.at) wrong.push(`tabs are at ${now.at}, were at ${want.at}`);
@@ -147,6 +186,7 @@ try {
 } catch (e) {
   // What the window showed when it went wrong, beside the pictures of the steps that passed.
   if (opts.shot) await page.screenshot({ path: opts.shot.replace(/\.png$/, '-failed.png') }).catch(() => {});
+  console.log(`The window then showed: ${JSON.stringify((await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 1500))}`);
   throw e;
 } finally {
   await browser.close().catch(() => {});

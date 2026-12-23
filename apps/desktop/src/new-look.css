@@ -1,6 +1,6 @@
 /* The one-row bar and the look that comes with it (docs/design/guide.md, The top bar and Light and depth). Only where
-   App.tsx turns it on (`data-one` on the window): the left panel runs to the window's edge in a light tint of the app's
-   color, the page beside it runs the full height, and the bar's icons lie on both, one even row. */
+   App.tsx turns it on (`data-one` on the window): the left panel runs to the window's edge in the same calm grey in every
+   app, with the app's color only in its icon and in what is picked; the page beside it runs the full height, and the bar's icons lie on both, one even row. */
 .app[data-one] {
   --bar-h: 56px;
   --one-tint: var(--app-tile, var(--accent));
@@ -8,9 +8,8 @@
   /* What is picked: a tint of the app's color, its words in a deeper one. */
   --pick: color-mix(in srgb, var(--one-tint) 15%, transparent);
   --tint-ink: color-mix(in srgb, var(--one-tint) 72%, var(--ink));
-  --side-icon: var(--one-tint);
-  --side: color-mix(in srgb, var(--one-tint) 11%, color-mix(in srgb, var(--raised) 50%, var(--frame)));
-  --side-top: 17%;
+  --side-icon: color-mix(in srgb, var(--ink) 62%, transparent);
+  --side: var(--frame);
   --one-line: color-mix(in srgb, var(--ink) 9%, transparent);
   --page: var(--raised);
   grid-template-rows: var(--bar-h) minmax(0, 1fr);
@@ -18,14 +17,12 @@
 .app[data-one][data-app="agent"] { --one-tint: #5b6cf0; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="mid"]) .app[data-one] {
-    --side: color-mix(in srgb, var(--one-tint) 11%, #17181b);
-    --side-top: 20%;
+    --side: #121214;
     --pick: color-mix(in srgb, var(--one-tint) 32%, transparent);
     --tint-ink: color-mix(in srgb, var(--one-tint) 45%, #fff);
-    --side-icon: color-mix(in srgb, var(--one-tint) 65%, #fff);
   }
 }
-:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: linear-gradient(180deg, color-mix(in srgb, var(--one-tint) var(--side-top), var(--side)), var(--side) 46%); }
+:root:not([data-panels="flat"]) .app[data-one], .app[data-one] { background: var(--side); }
 
 /* ---- The row */
 .one-bar { grid-area: 1 / 1 / 2 / -1; position: relative; z-index: 6; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); -webkit-app-region: drag; }
@@ -65,7 +62,7 @@
 .one-tool:active:not(:disabled) { transform: scale(0.94); }
 .one-tool:is([aria-pressed="true"], [data-popup-open]) { background: var(--pick); color: var(--tint-ink); }
 :is(.one-tool, .one-history .strip-btn):disabled { opacity: 0.35; }
-:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+:is(.one-tool, .one-pill, .one-modes button, .one-mode-now, .work-tile, .work-more):focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 /* How many wait on a tool (Comments, a call). */
 .one-badge, .work-tile-count { position: absolute; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 10px; font-weight: var(--fw-semibold); line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .one-badge { top: 1px; left: calc(50% + 3px); background: var(--ink); color: var(--bg); }
@@ -137,10 +134,10 @@
 :root:not([data-panels="flat"]) .app[data-one] .ui-dock[data-dock="left"] > .ui-panel, :root:not([data-panels="flat"]) .app[data-one] .work-side { border: 0; background: transparent; box-shadow: none; }
 .app[data-one] .ui-dock[data-dock="left"] > .work-side-slot ~ .ui-panel::before { display: none; }
 .app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .files-row, .side-new-row) { border-radius: 9px; }
-.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--tint-ink); font-weight: var(--fw-semibold); }
+.app[data-one] .ui-dock[data-dock="left"] :is(.list-row, .note-row, .side-row, .files-place, .db-table)[aria-current] { background: var(--pick); color: var(--ink); font-weight: var(--fw-semibold); }
 .app[data-one] .ui-dock[data-dock="left"] .ui-panel :is(.list-row, .note-row, .side-row, .files-place) svg:not(.mobius-mark) { color: var(--side-icon); }
 .app[data-one] .ui-dock[data-dock="left"] .side-search { border-radius: 10px; background-color: color-mix(in srgb, var(--raised) 65%, transparent); }
-.work-tiles-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 6px 6px; }
+.work-tiles-row { display: flex; align-items: center; gap: 2px; min-width: 0; padding: 4px 4px 10px; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--one-line); }
 .work-tiles-list { display: contents; }
 .work-tile { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--ink); cursor: default; transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .work-tile > svg { width: 24px; height: 24px; box-sizing: border-box; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
@@ -149,10 +146,14 @@
 .work-tile[data-dragging] { z-index: 1; opacity: 0.75; transform: scale(1.08); }
 .work-tile[aria-selected="true"] { background: var(--raised); box-shadow: 0 0 0 0.5px var(--one-line), 0 3px 10px -3px rgba(20, 24, 40, 0.35); }
 .work-tile-count { top: -3px; right: -3px; background: var(--ink); color: var(--bg); }
-.work-tile-add { color: var(--muted); }
+.work-tile-add { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.work-tiles .work-head { padding-right: 2px; }
+.work-head-name { flex: 1 1 auto; padding: 0 8px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 30px; }
+.work-more { position: relative; flex: none; min-width: 30px; height: 24px; margin-left: 2px; padding: 0 6px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: color-mix(in srgb, var(--ink) 78%, transparent); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; cursor: default; }
+.work-more:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .work-tile-add > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.work-tile[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
-@media (prefers-reduced-motion: no-preference) { .work-tile[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
+:is(.work-tile, .work-more)[data-mark]::after { content: ""; position: absolute; left: calc(50% - 3px); bottom: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--side); }
+@media (prefers-reduced-motion: no-preference) { :is(.work-tile, .work-more)[data-mark="working"]::after { animation: work-tile-busy var(--dur-loop) linear infinite; } }
 @keyframes work-tile-busy { 50% { opacity: 0.35; } }
 /* What an app has open, by name, under its icon. */
 .work-names { position: fixed; z-index: 70; box-sizing: border-box; width: 284px; margin-left: 6px; max-height: calc(100vh - 140px); overflow-y: auto; padding: 5px; border-radius: 14px; box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent), 0 22px 50px -14px rgba(20, 24, 40, 0.45); transform-origin: 20px 0; }
@@ -228,3 +229,13 @@
 @media (forced-colors: active) { .one-tool:is([aria-pressed="true"], [data-popup-open]), .work-tile[aria-selected="true"], .one-modes button[aria-checked="true"] { outline: 2px solid Highlight; } }
 @media (prefers-reduced-transparency: reduce) { .app[data-one] :is(.stage, .ui-panels-content, .ui-dock, .dock)::before { background: var(--page); backdrop-filter: none; } }
 @media print { .one-bar { display: none; } }
+
+/* ---- Settings: the same bar from every app. Neutral, as it belongs to no app; its own sections at the left, Back and
+   Forward in the bar, and what the app underneath had in the bar or beside its work waits until Settings closes. */
+.app[data-one][data-settings] { --one-tint: #6b7280; }
+:root:not([data-panels="flat"]) .app[data-one][data-settings] .stage .settings-frame, .app[data-one][data-settings] .settings-frame { background: var(--side); }
+.app[data-one][data-settings] .settings-frame .settings-page { background: var(--page); }
+.app[data-one][data-settings] .settings-frame .ui-panels-main { padding-top: var(--bar-h); box-sizing: border-box; background: var(--page); }
+.app[data-one][data-settings] .settings-frame .ui-panels-content::before { display: none; }
+.app[data-one][data-settings] .one-own, .app[data-one][data-settings] .dock.inspector { display: none; }
+.app[data-one][data-settings] .one-start .go-button .launcher-icon svg[data-place="settings"] { background: var(--one-tint) !important; color: #fff !important; }

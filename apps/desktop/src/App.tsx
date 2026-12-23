@@ -3189,7 +3189,8 @@ export function App() {
   /** Docs' writing tools: a request to the agent about the selection (or the whole document), changes made in place. */
   /** A new thread kept in a space, and open. */
   const threadIn = (space: string) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(space, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); };
-  const onOneBar = newLook && NEW_LOOK_APPS.has(app) && !settingsOpen && !split && other === null;
+  // Settings has it from every app: opening it must not change the window's frame.
+  const onOneBar = newLook && (settingsOpen || NEW_LOOK_APPS.has(app)) && !split && other === null;
   // The open app's own tools, by name (the one-row bar shows only a few of them).
   const findTool = useFreshCallback((query: string) => (onOneBar && query.trim().length >= 2 ? findTools(oneBarNow().tools, query).slice(0, 5).map(({ group, entry }) => ({ id: `tool-${group}-${entry.label}`, app, label: entry.label.replace(/…$/, ''), detail: entry.keys ? `${group} · ${entry.keys}` : group, run: entry.run })) : []), [onOneBar, app]);
   /** A question from the Ask box, with the open document and the words chosen in it; the answer and its steps show in the box. */
@@ -3828,7 +3829,7 @@ export function App() {
               ready={settings?.configured === true && coreStatus === 'ready'}
               setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
             // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
-            name: homeMenu ? moreEntries(homeMenu.items) : [],
+            name: homeMenu && !settingsOpen ? moreEntries(homeMenu.items) : [],
             more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New Space…', run: () => setSpaceSheet('new') }] }] : [])],
             panels: shellPanels,
           },
@@ -3880,7 +3881,7 @@ export function App() {
         // The open document's name, or the app's when nothing is open, so the title bar is never blank: the Go button shows
         // only the app's icon (Andrew, 21 November 2026), so the title names Home, Messages and Research too.
         // Files inside a nested folder: the path as a breadcrumb, each part opening its folder.
-        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : onOneBar && inCode && code.open ? code.open.path.split('/').pop()! : place || (settingsOpen ? undefined : app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
+        title: inFiles && !settingsOpen && !onOneBar ? <FilesCrumbs files={files} /> : settingsOpen ? place : onOneBar && inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : onOneBar && inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName('notes')) : onOneBar && inCode && code.open ? code.open.path.split('/').pop()! : place || (app === 'agent' ? (inAgents ? 'Agents' : 'Home') : appName(app)),
         // Settings (marked, panel look): "Settings", then the section in grey.
         sub: settingsOpen ? (settingsTitle !== 'Settings' ? settingsTitle : undefined) : inAgents ? (shownAgent ? agentWhen(shownAgent, agentSchedulesList) : undefined)
           : inActivity ? activitySub(activityFeed, conversation.list) // Activity: what happened today, what waits
@@ -3927,7 +3928,7 @@ export function App() {
         },
         edit: (command) => menuContext.do.edit(command),
         // The Browser's Back and Forward stand there; Home has nothing to take back.
-        history: !inBrowser && !(onOneBar && NO_UNDO_APPS.has(app)),
+        history: !inBrowser && !(onOneBar && (settingsOpen || NO_UNDO_APPS.has(app))),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
@@ -3944,10 +3945,10 @@ export function App() {
     >
       <div className="body" style={layout}>
         {/* An app's own controls go in the toolbar's middle from wherever the app is drawn (ui/AppFrame). */}
-        {onOneBar && !inAgent && <OneBarTools app={app} bare />}
+        {onOneBar && (settingsOpen || !inAgent) && <OneBarTools app={settingsOpen ? 'settings' : app} bare />}
         {/* Comments pinned on cells and slides start from the bar's end, as a document's do. */}
-        {onOneBar && ((inSheets && sheets.data) || (inSlides && slides.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
-        {onOneBar && inAgent && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
+        {onOneBar && !settingsOpen && ((inSheets && sheets.data) || (inSlides && slides.page)) && <OneBarEnd><OneTool tool={{ label: 'Comments', title: 'Comments: click where one goes (C)', icon: BAR_ICONS.comment, pressed: commenting, count: openComments.length, run: () => setCommenting((on) => !on) }} /></OneBarEnd>}
+        {onOneBar && inAgent && !settingsOpen && <HomeBar onNew={() => homeTab.current()} {...(spaceInfo && !inAgents && !inActivity && !inChanges ? { space: { name: spaceInfo.name, onThread: () => threadIn(spaceInfo.id) } } : {})} {...(inActivity && activityFeed.place !== 'needs' ? { who: activityFeed.who, onWho: activityFeed.setWho } : {})} />}
         {(inBrowser || inReader) && !settingsOpen && <Boundary name="The Browser's tools" resetKey={`${app}:${active?.id ?? ''}`}>{browserChrome}</Boundary>}
         <main className="stage" tabIndex={-1} data-split={split || undefined} data-mobius-here={mobiusHere} data-edge-right={(hasRight && rightFloating && !chatOpen) || undefined} style={split ? ({ '--split': `${(splitDrag ?? share) * 100}%` } as React.CSSProperties) : undefined}>
           {/* Settings' sections are its own left panel, as an app's list is. */}
