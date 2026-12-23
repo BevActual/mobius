@@ -5,7 +5,10 @@ import { changedCells } from './sheets-view';
 import { withCells, withReached } from './sheets-change';
 
 const LAST_KEY = 'mobius.sheets.last';
-const FRESH_MS = 4000;
+/** How long what Mobius just wrote counts as just come: long enough to be drawn once, too short to play on opening Sheets later. */
+const NEWS_MS = 1200;
+/** What Mobius just wrote into the open sheet: these cells ("row:column"), and charts it added or changed. */
+export interface SheetNews { cells: ReadonlySet<string> }
 /** Told of each sheet as Sheets' own write left it (whether or not the sheet is still on screen). */
 const written = new Set<(got: SheetData) => void>();
 export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
@@ -28,10 +31,18 @@ export function useSheets(active = true) {
   // False until the first look has found the workbooks and opened the one to show, so the grid shows placeholder bars
   // rather than "No workbook open" for a moment.
   const [settled, setSettled] = useState(false);
-  // Cells the agent just changed, marked for a moment.
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  // What Mobius just wrote here, for the moment it comes in; a new object each time.
+  const [news, setNews] = useState<SheetNews | null>(null);
+  const newsOver = useRef(0);
+  const tell = useCallback((cells: ReadonlySet<string>) => {
+    window.clearTimeout(newsOver.current);
+    setNews({ cells });
+    newsOver.current = window.setTimeout(() => setNews(null), NEWS_MS);
+  }, []);
   const live = useRef(data);
   live.current = data;
+  const known = useRef(workbooks);
+  known.current = workbooks;
 
   const refresh = useCallback(async () => {
     const list = await api?.list();
@@ -85,10 +96,8 @@ export function useSheets(active = true) {
     setData(got);
     if (change.by === 'person' || change.by === 'undo') return;
     const marked = changedCells(d.cells, got.cells);
-    if (marked.size === 0) return;
-    setFresh(marked);
-    window.setTimeout(() => setFresh(new Set()), FRESH_MS);
-  }), [api, refresh, inTurn]);
+    if (marked.size > 0 || JSON.stringify(d.charts ?? []) !== JSON.stringify(got.charts ?? [])) tell(marked);
+  }), [api, refresh, inTurn, tell]);
 
   useEffect(() => {
     // Nothing is read until the app is first opened (Abilities: apps load when they are used).
@@ -107,15 +116,19 @@ export function useSheets(active = true) {
       // A workbook Mobius made or changed opens when none is open, so it can be seen and reviewed.
       if (change.by === 'assistant' && change.workbook && !live.current) {
         const name = change.workbook;
-        void listed.then((list) => {
+        const isNew = !known.current.some((w) => w.name === name);
+        void listed.then(async (list) => {
           const made = list.find((w) => w.name === name);
-          if (made && !live.current) void open(made.name, made.sheets[0] ?? 'Sheet 1');
+          if (!made || live.current || !await open(made.name, made.sheets[0] ?? 'Sheet 1')) return;
+          // One it just made comes in cell by cell; one that was there only opens.
+          const now = live.current as SheetData | null;
+          if (isNew && now?.workbook === name) tell(changedCells([], now.cells));
         });
         return;
       }
       void readAgain(change);
     });
-  }, [active, api, refresh, open, readAgain]);
+  }, [active, api, refresh, open, readAgain, tell]);
 
   const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
 
@@ -343,7 +356,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, news, open, set, shift, justMade, createWorkbook, canRename: Boolean(api?.renameWorkbook), renamingWorkbook, setRenamingWorkbook, renameWorkbook, startWorkbook, trashWorkbook, justTrashed, clearJustTrashed, restoreWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

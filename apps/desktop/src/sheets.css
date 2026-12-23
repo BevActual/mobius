@@ -77,7 +77,6 @@
 .sheet-tone-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--ink) 20%, transparent); }
 .sheet-page .sheet-table td[data-in] { background: var(--sheet-pick); }
 .sheet-page .sheet-table td[data-focus] { z-index: 1; }
-.sheet-page .sheet-table td[data-fresh] { animation: cal-fresh var(--dur-slow) var(--ease) 2; }
 /* What Mobius changed in its last turn: the shared dashed Mobius edge, as in Docs and Tasks, until you keep it. */
 .sheet-page .sheet-table td[data-changed] { background: var(--mobius-wash); outline: var(--hairline-w) dashed var(--mobius); outline-offset: -2px; }
 /* The ranges a formula names, each in its own content colour from the shared palette, as a soft tint. */

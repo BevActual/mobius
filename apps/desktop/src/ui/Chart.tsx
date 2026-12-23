@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { FADE_MS, GROW_MS } from '../motion';
+import { arriveGap, calm } from '../arrive';
 import type { ContentColor } from './Bits';
 
 /**
@@ -9,6 +11,8 @@ import type { ContentColor } from './Bits';
  *
  * Series take the person's content colour (`color`), drawn at its chart step (`--chart-*`), or else the next one in
  * the checked order. Colour follows the series, never its place, so filtering one out does not repaint the rest.
+ * `news`, a new object each time Mobius writes the numbers, plays the change once: new columns rise from the axis,
+ * those that were there go from their old height to the new one, and a new line is drawn from the left.
  * `proposed` gives the dashed Mobius edge of something Mobius made that waits for Keep.
  */
 
@@ -85,7 +89,7 @@ function columnPath(x: number, w: number, base: number, top: number): string {
   return `M ${x} ${base} V ${top - r} Q ${x} ${top} ${x + r} ${top} H ${x + w - r} Q ${x + w} ${top} ${x + w} ${top - r} V ${base} Z`;
 }
 
-export function Chart({ label, kind = 'column', categories, series, format = chartNumber, height = 240, proposed, className }: {
+export function Chart({ label, kind = 'column', categories, series, format = chartNumber, height = 240, proposed, news, className }: {
   /** What the chart shows, for screen readers and as the table's caption ("Spend by month"). */
   label: string;
   kind?: 'column' | 'line' | 'area';
@@ -97,6 +101,7 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
   /** The plot's height in CSS pixels, axis labels included. */
   height?: number;
   proposed?: boolean;
+  news?: object | null;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -159,6 +164,40 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
     return runs.join(' ');
   };
 
+  // How tall each column stood when it was last drawn (up from the axis, or down below it), and how many points a line had.
+  const stood = useRef<ReadonlyMap<string, number>>(new Map());
+  const played = useRef<object | null>(null);
+  useIso(() => {
+    const before = stood.current;
+    const now = new Map<string, number>();
+    series.forEach((s) => s.values.forEach((v, i) => { if (v !== null) now.set(`${s.name}\n${categories[i]}`, base - y(v)); }));
+    stood.current = now;
+    if (!news || played.current === news) return;
+    played.current = news;
+    const svg = box.current?.querySelector('svg');
+    if (!svg || typeof svg.animate !== 'function' || (document.visibilityState === 'hidden' && !document.documentElement.hasAttribute('data-motion-always'))) return;
+    const gap = arriveGap(n);
+    const timing = (i: number) => ({ duration: GROW_MS * 1.6, delay: i * gap, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' as const });
+    for (const bar of svg.querySelectorAll<SVGPathElement>('.ui-chart-bar')) {
+      const [si, i] = bar.dataset.at!.split(':').map(Number) as [number, number];
+      const id = `${series[si]!.name}\n${categories[i]}`;
+      const to = now.get(id) ?? 0;
+      const from = before.get(id);
+      if (from === to || to === 0) continue;
+      if (calm()) { if (from === undefined) bar.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' }); continue; }
+      // One that crossed the axis starts from it, as a new one does.
+      const part = from !== undefined && from * to > 0 ? from / to : 0;
+      bar.style.transformOrigin = `0px ${base}px`;
+      bar.animate([{ transform: `scaleY(${part})` }, { transform: 'scaleY(1)' }], timing(i));
+    }
+    if (kind !== 'column' && before.size === 0) {
+      for (const g of svg.querySelectorAll('.ui-chart-series')) {
+        if (calm()) g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' });
+        else g.animate([{ clipPath: 'inset(-8px 100% -8px 0)' }, { clipPath: 'inset(-8px -8px -8px 0)' }], { duration: 700, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'backwards' });
+      }
+    }
+  });
+
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!n) return;
     const go = (i: number) => { e.preventDefault(); setActive(Math.max(0, Math.min(n - 1, i))); };
@@ -217,7 +256,7 @@ export function Chart({ label, kind = 'column', categories, series, format = cha
           {kind === 'column' && series.map((s, si) => (
             <g key={s.name} data-color={seriesColor(s, si)} className="ui-chart-series">
               {s.values.map((v, i) => (v === null ? null : (
-                <path key={i} className="ui-chart-bar" data-dim={active !== null && active !== i || undefined}
+                <path key={i} className="ui-chart-bar" data-at={`${si}:${i}`} data-dim={active !== null && active !== i || undefined}
                   d={columnPath(xMid(i) - groupW / 2 + si * (barW + BAR_GAP), barW, base, y(v))} />
               )))}
             </g>
