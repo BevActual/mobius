@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1]
+        shard: [1, 2]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -164,18 +164,20 @@ jobs:
           New-Item -ItemType Directory -Force $dumps | Out-Null
           New-ItemProperty $key -Name DumpFolder -Value $dumps -PropertyType ExpandString -Force | Out-Null
           New-ItemProperty $key -Name DumpType -Value 2 -PropertyType DWord -Force | Out-Null
+          # The second machine: light page heap, which finds a write to freed memory by its fill pattern, the system's too.
+          if ('${{ matrix.shard }}' -eq '2') { & 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\gflags.exe' /p /enable mobius-shell.exe }
           New-ItemProperty $key -Name DumpCount -Value 5 -PropertyType DWord -Force | Out-Null
       - name: Run the end-to-end suite (this machine's share)
         working-directory: apps/desktop
         env:
           MOBIUS_SHELL: tauri
-          MOBIUS_HEAP_WATCH: '1'
+          MOBIUS_NOTHING: '1'
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
           MOBIUS_UI_ENGINE: ${{ matrix.shard == 'webview' && 'webview' || 'cef' }}
         run: |
           if ('${{ matrix.shard }}' -eq 'webview') { npx playwright test e2e/shell.spec.ts e2e/settings.spec.ts e2e/live-text.spec.ts e2e/notes.spec.ts }
-          else { npx playwright test e2e/speed.spec.ts --repeat-each 3 --retries 0 }
+          else { npx playwright test e2e/speed.spec.ts --repeat-each 5 --retries 0 }
       - name: What crashed
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -189,7 +191,7 @@ jobs:
             $sym = "$env:GITHUB_WORKSPACE\target\debug;srv*D:\sym*https://msdl.microsoft.com/download/symbols"
             foreach ($d in $dumps | Select-Object -First 3) {
               Write-Host "::group::$($d.Name)"
-              $out = & $cdb -z $d.FullName -y $sym -c '.lines;.ecxr;kn 40;!heap -s -v;dt ntdll!_HEAP_FAILURE_INFORMATION poi(ntdll!RtlpHeapFailureInfo);dt ntdll!_HEAP_FAILURE_INFORMATION ntdll!RtlpHeapFailureInfo;~*kn 30;q'
+              $out = & $cdb -z $d.FullName -y $sym -c '.lines;.ecxr;kn 40;!analyze -v;.ecxr;!heap -p -a @rcx;!heap -p -a @rdx;!heap -p -a @r8;!heap -p -a @rbx;!heap -p -a @rdi;!heap -p -a @rsi;!heap -s -v;dt ntdll!_HEAP_FAILURE_INFORMATION poi(ntdll!RtlpHeapFailureInfo);dt ntdll!_HEAP_FAILURE_INFORMATION ntdll!RtlpHeapFailureInfo;~*kn 30;q'
               $out | Select-Object -First 900
               $at = ($out | Select-String -Pattern '(?i)(error address|address)\s*[:=]?\s*(0x)?([0-9a-f`]{11,17})' -AllMatches | ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[3].Value } | Select-Object -Unique -First 4)
               foreach ($x in $at) { & $cdb -z $d.FullName -y $sym -c "!heap -x $x;db $x-100 L240;dps $x-100 L48;q" | Select-Object -Last 100 }
