@@ -5,6 +5,8 @@
    the Format tab is drawn in the right panel, outside the page. */
 
 :is(.slides-page, .slides-format) {
+  /* What is picked is ringed in the app's own color, in the list and in Format alike. */
+  --slides-mark: var(--app-slides);
   /* A pop-up that picks a value shows up-and-down chevrons. */
   --chevrons-updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5' fill='none' stroke='%238e8e93' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -97,7 +99,7 @@
 .slides-format .slides-section:first-of-type { border-top: 0; }
 .slides-format .slides-section-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--muted); }
 .slides-format .btn { align-self: stretch; height: var(--control-h); }
-/* Style and Layout: two up, each face drawn to scale above its name; the chosen one has an ink outline. */
+/* Style and Layout: two up, each face drawn to scale above its name; the chosen one is ringed. */
 .slides-format :is(.slides-swatches, .slides-layout-grid) { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-2); }
 .slides-format :is(.slides-swatch, .slides-layout-pick) { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); padding: 3px; border-radius: var(--radius-control); font-size: var(--fs-sm); color: var(--muted); text-align: center; }
 .slides-format :is(.slides-swatch, .slides-layout-pick) .slide-face { border-radius: var(--radius-small); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
@@ -106,7 +108,7 @@
 .slides-format :is(.slides-swatch, .slides-layout-pick):hover { color: var(--ink); }
 .slides-format :is(.slides-swatch, .slides-layout-pick):hover .slide-face { box-shadow: 0 0 0 2px var(--line-strong); }
 .slides-format :is(.slides-swatch[aria-checked="true"], .slides-layout-pick[aria-pressed="true"]) { color: var(--ink); font-weight: var(--fw-semibold); }
-.slides-format :is(.slides-swatch[aria-checked="true"], .slides-layout-pick[aria-pressed="true"]) .slide-face { box-shadow: 0 0 0 2px var(--ink); }
+.slides-format :is(.slides-swatch[aria-checked="true"], .slides-layout-pick[aria-pressed="true"]) .slide-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--slides-mark); }
 .slides-layout-face { display: block; width: 100%; container-type: inline-size; }
 .slides-layout-face .slide-face { font-size: 1.5cqw; }
 /* Picture and In Play: rows with the label on the left and the control on the right. */
@@ -240,7 +242,7 @@
 .slides-format .slides-palette:hover { color: var(--ink); }
 .slides-format .slides-palette:hover .slides-palette-face { box-shadow: 0 0 0 2px var(--line-strong); }
 .slides-format .slides-palette[aria-checked="true"] { color: var(--ink); font-weight: var(--fw-semibold); }
-.slides-format .slides-palette[aria-checked="true"] .slides-palette-face { box-shadow: 0 0 0 2px var(--ink); }
+.slides-format .slides-palette[aria-checked="true"] .slides-palette-face { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--slides-mark); }
 .slides-format .slides-accents { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .slides-format .slides-accent { width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
 .slides-format .slides-accent[aria-checked="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
@@ -287,3 +289,33 @@
 .slides-bar-colors button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .slides-bar-colors button[aria-pressed="true"] { background: var(--pick); }
 .app[data-one] .stage .slides-page:not(.empty) { background: none; }
+/* The stage runs up under the bar in its own quiet grey, with the slide's colors spread softly under the slide. */
+.app[data-one] .ui-panels-content:has(.slides-stage) { --page: var(--frame); }
+.slides-page .slides-canvas { position: relative; isolation: isolate; }
+.slides-page .slide-glow { position: absolute; z-index: -1; inset: 6% 3% -3%; border-radius: 24px; background: var(--slide-light-bg, #fff8f0) center / cover; filter: blur(34px) saturate(1.3); opacity: 0.5; pointer-events: none; }
+.slide-glow[data-style="dark"] { background: var(--slide-dark-bg, #1d1a2e); }
+.slide-glow[data-style="warm"] { background: var(--slide-warm-bg, linear-gradient(160deg, #f2c29a, #8a6e8e)); }
+.slide-glow[data-style="accent"] { background: var(--slide-accent-bg, linear-gradient(160deg, #5856d6, #2c2a6e)); }
+.app[data-one] .slides-page .slides-canvas .slide-face { border-radius: var(--radius-control); }
+
+/* All decks, and Slides with none open: the decks there are, by their first slides. */
+.slides-page.empty[data-wall] { display: block; overflow: auto; }
+.deck-wall { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: calc(var(--bar-h, 0px) + var(--sp-6)) var(--sp-8) var(--sp-8); text-align: left; }
+.deck-wall-title { margin: 0 0 var(--sp-6); font-size: var(--fs-display); font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--ink); }
+.deck-wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); margin-bottom: var(--sp-8); }
+/* What a new one can start from stands on the same columns as the decks. */
+.deck-wall .starts { width: auto; margin: 0; }
+.deck-wall .starts-label { text-align: left; }
+.deck-wall .starts-row { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-6); justify-content: start; }
+.deck-wall .starts-item { text-align: left; font-size: var(--fs-md); }
+.deck-wall .starts-item-face { aspect-ratio: 16 / 9; border-radius: var(--radius-panel); }
+.deck-tile { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: default; }
+.deck-tile:focus-visible { outline: none; }
+.deck-cover { display: grid; align-items: center; aspect-ratio: 16 / 9; margin-bottom: var(--sp-2); overflow: hidden; border-radius: var(--radius-panel); background: var(--soft); box-shadow: 0 0 0 var(--hairline-w) var(--line), var(--shadow-1, 0 0 0 transparent); container-type: inline-size; transition: box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.deck-cover .slide-face { font-size: 1.5cqw; border-radius: 0; }
+.deck-cover[data-new] { justify-items: center; background: color-mix(in srgb, var(--app-slides) 12%, var(--bg)); box-shadow: none; color: var(--app-slides); }
+.deck-cover[data-new] svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.deck-tile:hover .deck-cover { box-shadow: 0 0 0 var(--hairline-w) var(--line-strong), var(--shadow-2); transform: translateY(-2px); }
+.deck-tile:is(:focus-visible, [aria-current]) .deck-cover { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--app-slides); }
+.deck-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.deck-tile-when { color: var(--muted); font-size: var(--fs-sm); }

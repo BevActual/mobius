@@ -6,6 +6,8 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **All decks**, over the slides at the left, shows every deck by its first slide, the newest first, with New deck and
+  what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
