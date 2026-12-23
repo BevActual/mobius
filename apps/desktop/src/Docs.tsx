@@ -24,6 +24,7 @@ import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from '.
 import { liveTitle } from './notes-state';
 import { newItemIn, startPage } from './NotesSidebar';
 import { untitledHeading } from './NoteEditor';
+import { CarryOn } from './CarryOn';
 import { EmptyState } from './EmptyState';
 import { PagePreview } from './StartChoices';
 import { DOC_STARTS } from './starts';
@@ -49,7 +50,7 @@ import { Footnote, FootnoteRef } from './note-kept';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
-import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
+import { isTemplate, acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { AppMenu, BAR_ICONS, type BarTool, Button, Dialog, ListenButton, OneBarEnd, OneBarTools, OneTool, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useOneBar, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
@@ -1415,11 +1416,14 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
 
   if (!docs.page) {
     // The editor stays mounted (hidden), so it is ready the moment a document opens.
+    const action = { label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) };
+    const starts = DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }));
     return (
       <section className="doc-editor empty" aria-label="Document">
         {oneBar && <OneBarTools app="docs" first={{ label: 'New', name: 'New document', title: 'Start a new document (Ctrl+N)', icon: BAR_ICONS.write, run: () => newItemIn(docs, null, DEFAULT_FOLDER) }} />}
-        <EmptyState app="docs" label="No document open" title={docs.notebooks.some((n) => n.pages.length) ? 'No document open' : 'No documents yet'} line="Choose one on the left, or start a new one." action={{ label: 'New document', run: () => newItemIn(docs, null, DEFAULT_FOLDER) }}
-          starts={DOC_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(docs, s, DEFAULT_FOLDER) }))} />
+        {docs.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
+          ? <CarryOn notes={docs} label="No document open" action={action} starts={starts} />
+          : <EmptyState app="docs" label="No document open" title="No documents yet" line="Start a new one." action={action} starts={starts} />}
         <EditorContent editor={editor} hidden />
         {docs.justTrashed && <UndoToast text={docs.justTrashed.text} onUndo={() => void docs.restore(docs.justTrashed!.id)} onDismiss={docs.clearJustTrashed} />}
       </section>

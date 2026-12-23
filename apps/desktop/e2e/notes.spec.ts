@@ -1015,3 +1015,19 @@ test('Add puts a table in the note, and its rows and columns are changed from th
   await expect(text().locator('table')).toHaveCount(0);
   await expect(tools().getByRole('button', { name: 'Table', exact: true })).toHaveCount(0);
 });
+
+test('with nothing open, the latest notes are small pictures to carry on with; a click opens one', async () => {
+  fs.mkdirSync(file('Home'), { recursive: true });
+  const old = new Date(Date.now() - 3 * 86_400_000);
+  fs.writeFileSync(file('Home', 'Garden.md'), '# Garden\n- tomatoes\n');
+  fs.utimesSync(file('Home', 'Garden.md'), old, old);
+  fs.writeFileSync(file('Home', 'Draft.md'), '# Draft\nNot needed\n');
+  await start();
+  await side().getByRole('button', { name: 'Draft', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Draft' }).getByRole('menuitem', { name: 'Move to Trash' }).click();
+  const carry = shell().getByRole('region', { name: 'No note open' }).getByRole('group', { name: 'Carry on' });
+  await expect(carry.getByRole('button', { name: /^Garden, / })).toContainText('tomatoes');
+  await expect(carry.getByRole('button', { name: /^Draft/ })).toHaveCount(0);
+  await carry.getByRole('button', { name: /^Garden, / }).click();
+  await expect(text().locator('h1')).toHaveText('Garden');
+});

@@ -1,3 +1,4 @@
+import { CarryOn } from './CarryOn';
 import { EmptyState } from './EmptyState';
 import { PagePreview } from './StartChoices';
 import { NOTE_STARTS } from './starts';
@@ -44,7 +45,7 @@ import { useDictation } from './composer/useDictation';
 import { ReviewActions, TryAnotherContext, WhyThis, useTurnAsk, whyLine } from './ReviewBar';
 import { changeBlocks, useTallChanges, type ChangeView } from './change-blocks';
 import { usePublishSuggestions } from './Comments';
-import { acceptGroup } from './docs-view';
+import { isTemplate, acceptGroup } from './docs-view';
 import { showTag, tagRanges, tagsIn } from './note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from './Docs';
@@ -1094,10 +1095,13 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
 
   if (!notes.page) {
     // The editor stays mounted (hidden), so it is ready the moment a page opens.
+    const action = { label: 'New note', run: () => newItemIn(notes, null, 'Notes') };
+    const starts = NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }));
     return (
       <section className="note-editor empty" aria-label="Note">
-        <EmptyState app="notes" label="No note open" title={notes.notebooks.some((n) => n.pages.length) ? 'No note open' : 'No notes yet'} line="Choose one on the left, or start a new one." action={{ label: 'New note', run: () => newItemIn(notes, null, 'Notes') }}
-          starts={NOTE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <PagePreview markdown={s.content} />, run: () => void startPage(notes, s, 'Notes') }))} />
+        {notes.notebooks.some((n) => n.pages.some((p) => !isTemplate(p.path)))
+          ? <CarryOn notes={notes} label="No note open" action={action} starts={starts} />
+          : <EmptyState app="notes" label="No note open" title="No notes yet" line="Start a new one." action={action} starts={starts} />}
         <EditorContent editor={editor} hidden />
         {notes.justTrashed && <UndoToast text={notes.justTrashed.text} onUndo={() => void notes.restore(notes.justTrashed!.id)} onDismiss={notes.clearJustTrashed} />}
       </section>

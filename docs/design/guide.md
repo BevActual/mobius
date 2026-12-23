@@ -144,6 +144,12 @@ Tasks, Notes, Files, Browser, Passwords, Media), **Work** (Docs, Sheets, Slides,
 (Photo, Canvas, Design, Video, Music, Scene, CAD, Code). The smaller apps stand in the family of the app they are to
 become part of. An app that becomes part of another keeps its name in search (`modeOf` in `apps.ts`).
 
+### Nothing open
+
+With nothing made yet, an app shows `EmptyState`: its icon, one line, one button, things to start from. With pages made
+and none open, Docs and Notes show **Carry on** (`CarryOn.tsx`): the latest six as small pictures with their names and when
+they changed, then what to start from, on one left edge. A locked note shows no words.
+
 ### Apps that live in another
 
 Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards in Database, notebooks in Code. The rule is one sentence:
