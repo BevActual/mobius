@@ -144,8 +144,8 @@ half times the highest).
 The creative apps (Music, Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene) load the first time they
 are opened, through `apps/desktop/src/lazy-apps.tsx`; their screens stay plainly empty for the moment their script
 takes to arrive. On 8 December 2026 this took the main script from 5.5 MB to 3.1 MB and local start from about 690–760
-ms to 560–620 ms. A new app with a big screen should go there too: import its parts in `App.tsx` from `lazy-apps`, and
-keep anything `App.tsx` needs besides the components (constants, helpers, hooks) in a module of its own.
+ms to 560–620 ms. A new app with a big screen should go there too: import its parts in `window/` from `lazy-apps`, and
+keep anything the window needs besides the components (constants, helpers, hooks) in a module of its own.
 
 Builds keep source maps (the profile above needs them). A release leaves them out with `MOBIUS_SOURCEMAP=0`: the shell
 carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.
