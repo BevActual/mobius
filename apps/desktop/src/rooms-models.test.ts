@@ -83,6 +83,10 @@ describe('Looking inside', () => {
     expect(top('wall-w3')).toBeGreaterThan(2);
     // A door goes with the wall it is in.
     expect(doc.objects.some((o) => o.id === 'door-o1')).toBe(false);
+    // And so does a picture on it; one on the wall behind hangs on.
+    const hung = { ...starterHome(), furniture: [{ id: 'p1', level: 'l1', kind: 'picture' as const, at: [3, 0.12] as [number, number], w: 0.8, d: 0.04, h: 1, turn: 180 }, { id: 'p2', level: 'l1', kind: 'picture' as const, at: [1, 3.88] as [number, number], w: 0.8, d: 0.04, h: 1, turn: 0 }] };
+    const ids = toScene(hung, { cut }).objects.map((o) => o.id);
+    expect([ids.includes('piece-p1'), ids.includes('piece-p2')]).toEqual([false, true]);
   });
   it('measures in feet for US English until meters are chosen', () => {
     expect(usualUnits('en-US')).toBe('imperial');

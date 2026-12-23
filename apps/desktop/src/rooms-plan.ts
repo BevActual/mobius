@@ -564,6 +564,8 @@ export function toScene(home: Home, look: SceneLook = {}): SceneDoc {
   for (const p of home.furniture) {
     const level = levelZ.get(p.level);
     if (!level) continue;
+    // A picture goes with the wall it hangs on, where that is cut down.
+    if (p.kind === 'picture' && look.cut && home.walls.some((w) => { const f = frameOf(w), q: Vec2 = [p.at[0] - f.o[0], p.at[1] - f.o[1]]; return w.level === p.level && (look.cut!.get(w.id) ?? 9) < 1.5 && Math.abs(dot(q, f.n)) < w.thickness / 2 + 0.25 && dot(q, f.d) > 0 && dot(q, f.d) < f.len; })) continue;
     const name = FURNITURE[p.kind].name;
     for (const [stuff, m] of modelOf(p, level.z).parts) {
       if (m.indices.length === 0) continue;
