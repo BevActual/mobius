@@ -1,6 +1,6 @@
 // The main window, part 4: what Mobius is told of the screen, and what it is doing now (the tray, the marks on what it changed).
 import { plainText } from '../terminal-ansi';
-import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import type { NoteComment } from '@mobius/shared';
 import { commentsOutline } from '../NoteComments';
 import type { AppId } from '../apps';
@@ -16,6 +16,7 @@ import { sheetContext } from '../sheets-view';
 import { saveViewStateNow } from '../view-state-carry';
 import { channelLabel, chatItem, catchUpAsk } from '../messages-view';
 import { activityOf } from '../activity';
+import { mobiusWorks } from '../arrive';
 import { useLiveMarks } from '../liveMarks';
 import { useTurnChanges } from '../useTurnChanges';
 import { cardWords, keyOf } from '../contacts-logic';
@@ -121,6 +122,9 @@ export function useMobiusState(w: WithOpenApp) {
     if (mobiusWorking) root.dataset.mobiusWorking = '';
     else delete root.dataset.mobiusWorking;
   }, [mobiusWorking]);
+  // Any conversation's work counts: what it makes can turn up in the app in view (arrive.ts).
+  const anyWorking = mobiusWorking || conversation.list.some((c) => c.activity === 'working');
+  useLayoutEffect(() => mobiusWorks(anyWorking), [anyWorking]);
   const callsDone = useMemo(() => conversation.state.items.filter((item) => item.kind === 'tool' && item.status === 'done').length, [conversation.state.items]);
   const marksReading = useRef(false);
   const turnMarks = useTurnChanges(conversation.state.conversation, conversation.state.busy, callsDone, marksReading);

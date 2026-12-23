@@ -1468,7 +1468,9 @@ impl Sheets {
                         cells.push(cell);
                     }
                 }
-                json!({ "workbook": workbook, "sheet": sheet, "sheets": got["sheets"], "cells": cells })
+                // Where a new row goes, said outright: a total was once put in row 100 of a table of 13.
+                let next = typed.iter().rposition(|row| row.as_array().into_iter().flatten().any(|v| v.as_str().is_some_and(|v| !v.is_empty()))).map_or(1, |r| r + 2);
+                json!({ "workbook": workbook, "sheet": sheet, "sheets": got["sheets"], "cells": cells, "next_empty_row": next })
             }
             "sheets.write" => {
                 let workbook = file_name_for(text("workbook").ok_or("which workbook?")?);
@@ -1521,6 +1523,9 @@ impl Sheets {
                     if let Some(said) = crate::sheet_check::after_change(&before, &self.problems(&workbook, &sheet)) {
                         out["check"] = json!(said);
                     }
+                    if let Some(said) = far_below(&changes, &after["cells"]) {
+                        out["gap"] = json!(said);
+                    }
                     // What the changed cells came to, so the agent can check its formulas.
                     let shown: serde_json::Map<String, Value> = changes.iter().map(|(r, c, _)| (cell_name(*r, *c), after["values"][*r][*c].clone())).collect();
                     out["values"] = Value::Object(shown);
@@ -1543,6 +1548,20 @@ impl Sheets {
     fn checkpoint(&self, why: &str) {
         let _ = self.checkpoints.snapshot(&self.workspace, why);
     }
+}
+
+/// What to say when a change filled a row with more than five empty rows between it and what the sheet already held: a
+/// total meant for the bottom of a table, far below it. Nothing for a sheet that was empty.
+fn far_below(changes: &[(usize, usize, String)], cells: &Value) -> Option<String> {
+    let filled = |ours: bool| {
+        cells.as_array().into_iter().flatten().enumerate().filter(move |(r, row)| {
+            row.as_array().into_iter().flatten().enumerate().any(|(c, v)| v.as_str().is_some_and(|v| !v.is_empty()) && changes.iter().any(|(cr, cc, _)| cr == r && *cc == c) == ours)
+        })
+    };
+    let top = filled(true).map(|(r, _)| r).next()?;
+    let above = filled(false).map(|(r, _)| r).last()?;
+    let empty = top.checked_sub(above + 1)?;
+    (empty > 5).then(|| format!("row {} is {empty} empty rows below the last filled row, {}; if it belongs to that table, write it in row {} and clear it here, now", top + 1, above + 1, above + 2))
 }
 
 #[cfg(test)]
@@ -1970,6 +1989,19 @@ mod tests {
         s.set_cells("Trip", "Sheet 1", &[cell(2, 0, "=Rate")], None).unwrap();
         s.change_names("Trip", "Sheet 1", &[json!({ "name": "Rate", "range": "A1" })]).unwrap();
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["values"][2][0], "8");
+    }
+
+    #[test]
+    fn a_row_far_below_the_table_is_told_so() {
+        let (_d, s) = store();
+        let run = |tool: &str, args: Value| -> Value { serde_json::from_str(&s.run(tool, &args).unwrap()).unwrap() };
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A1": "Item", "B1": "Cost", "A2": "Pens", "B2": "4" } })).get("gap").is_none());
+        assert_eq!(run("sheets.read", json!({ "workbook": "Costs" }))["next_empty_row"], 3);
+        let far = run("sheets.write", json!({ "workbook": "Costs", "cells": { "A100": "Total", "B100": "=SUM(B2:B2)" } }));
+        assert!(far["gap"].as_str().unwrap().starts_with("row 100 is 97 empty rows below the last filled row, 2"), "{far}");
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A100": "", "B100": "", "A3": "Total", "B3": "=SUM(B2:B2)" } })).get("gap").is_none());
+        // A second table with a little room above it is as it should be.
+        assert!(run("sheets.write", json!({ "workbook": "Costs", "cells": { "A6": "People" } })).get("gap").is_none());
     }
 
     #[test]

@@ -2,6 +2,8 @@ import type { Editor } from '@tiptap/react';
 import { EditorState, Selection } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { Step } from '@tiptap/pm/transform';
+import { closeHistory } from '@tiptap/pm/history';
+import { arriveInPage } from './arrive';
 
 /**
  * Each document's editor state while another is shown in the same editor (docs/design/work-tabs.md), so going back
@@ -136,8 +138,29 @@ export function loadIntoEditor(editor: Editor, text: string, fresh: boolean, to?
     // moved onto this one's schema and plugins (`movedState`).
     if (to.key && restoreKept(editor, to.states, to.key, text)) return;
   }
-  editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run();
-  if (!fresh) return;
+  const put = () => { editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run(); };
+  // The open page changed from outside: what Mobius just wrote in it is seen arriving.
+  if (!fresh) { arriveInPage(editor.view.dom, put); return; }
+  put();
   const { doc, selection, plugins } = editor.state;
   editor.view.updateState(EditorState.create({ doc, selection, plugins }));
+}
+
+/** The page on either side of its last `replaceAsEdit`, each with its text exactly as it was. */
+const replaced = new WeakMap<Editor, { doc: PMNode; text: string }[]>();
+
+/**
+ * Puts a whole other text in the page as one step of its undo history (an earlier version gone back to, or that taken
+ * back), so Ctrl+Z brings back what was there. The caller saves `text` itself: this is not reported as typing.
+ */
+export function replaceAsEdit(editor: Editor, was: string, text: string): void {
+  const before = { doc: editor.state.doc, text: was };
+  editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).setMeta('mobius-load', true).setContent(text, { contentType: 'markdown', emitUpdate: false }).run();
+  replaced.set(editor, [before, { doc: editor.state.doc, text }]);
+}
+
+/** The exact text of the page when Ctrl+Z or Ctrl+Y has just brought it back to one side of `replaceAsEdit`. */
+export function replacedText(editor: Editor): string | null {
+  const { doc } = editor.state;
+  return replaced.get(editor)?.find((r) => r.doc.content.size === doc.content.size && r.doc.eq(doc))?.text ?? null;
 }

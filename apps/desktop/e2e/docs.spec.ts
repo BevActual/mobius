@@ -823,6 +823,37 @@ test("words take a font, a size and a color from the toolbar, kept in the file a
   await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
 });
 
+for (const [app, dir, words] of [['Docs', 'docs', 4], ['Notes', 'notes', 3]] as const) { // Docs counts the title's word too
+  test(`choosing words in ${app} keeps every step when the page is drawn again in between`, async () => {
+    fs.mkdirSync(path.join(userData, 'workspace', dir, 'Work'), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', dir, 'Work', 'Steps.md'), '# Steps\n\nWe go.\n');
+    model = await startModel([]);
+    mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+    await shell().keyboard.press('Enter');
+    await shell().getByRole('button', { name: 'Steps', exact: true }).first().click();
+    const text = shell().locator('.ProseMirror[contenteditable="true"]').first();
+    await text.getByText('We go.').click();
+    await shell().keyboard.press('End');
+    await expect(text).toContainText(`${words - 1} words`);
+    // The browser tells of a new selection a moment after making it, on a busy computer a long moment: held back here
+    // until the count of what was typed has come in and the page was drawn again.
+    await shell().evaluate(() => {
+      const hold = (e: Event) => e.stopImmediatePropagation();
+      window.addEventListener('selectionchange', hold, true);
+      (window as unknown as { letGo: () => void }).letGo = () => window.removeEventListener('selectionchange', hold, true);
+    });
+    await shell().keyboard.type(' arrive');
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect(text).toContainText(`${words} words`);
+    await shell().evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+    await shell().keyboard.press('Shift+ArrowLeft');
+    await expect.poll(() => shell().evaluate(() => window.getSelection()?.toString())).toBe('ve');
+  });
+}
+
 test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
   for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
     fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
@@ -1191,4 +1222,84 @@ test('a document slides back through time in its own page: what changed is marke
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+
+  // Ctrl+Z does the same, exactly, straight after going back; Ctrl+Y goes back again.
+  await expect(slider).toHaveCount(0);
+  await shell().keyboard.press('Control+Alt+Shift+H');
+  await expect(slider).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(page()).toBeFocused();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+  await shell().keyboard.press('Control+z');
+  await expect(page()).toContainText('Lunch is paid for.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(now);
+  await expect(shell().getByRole('status').filter({ hasText: 'Restored the version from' })).toHaveCount(0);
+  await shell().keyboard.press('Control+y');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite plan.md'), 'utf8')).toBe(was);
+});
+
+/** Types in the open document while another program writes its file, so the person is asked which to keep. */
+async function clash(): Promise<Locator> {
+  await page().locator('h1').click();
+  await shell().keyboard.press('End');
+  await shell().evaluate(() => {
+    const docs = window.mobius.docs!;
+    const real = docs.save;
+    (window as unknown as { releaseSave: () => void }).releaseSave = () => { docs.save = real; };
+    docs.save = () => new Promise(() => {});
+  });
+  await shell().keyboard.type(' mine');
+  fs.writeFileSync(file('Work/Offsite brief.md'), '# Offsite brief\n\nFrom another program.\n');
+  await shell().evaluate(() => (window as unknown as { releaseSave: () => void }).releaseSave());
+  await shell().keyboard.type('!');
+  const ask = editor().getByRole('alert').filter({ hasText: 'changed somewhere else' });
+  await expect(ask).toBeVisible();
+  return ask;
+}
+const kept = async (): Promise<string[]> => shell().evaluate(async () => { const v = await window.mobius.docs!.versions!('Work/Offsite brief.md'); return Array.isArray(v) ? v.map((x) => x.content) : []; });
+
+test('a document changed somewhere else while you type asks below the bar, and the text not chosen stays among its versions', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('h1')).toHaveText('Offsite brief');
+  const clear = async (part: Locator) => {
+    const [bar, box] = await Promise.all([shell().locator('.one-bar').boundingBox(), part.boundingBox()]);
+    expect(box!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+  };
+  // The field for a link stands in the same place.
+  await page().locator('h1').click();
+  await runTool(shell(), 'Add a link…');
+  await expect(editor().locator('.doc-linkbar')).toBeVisible();
+  await clear(editor().locator('.doc-linkbar'));
+  await editor().locator('.doc-linkbar').getByRole('button', { name: 'Cancel' }).click();
+  let ask = await clash();
+  await clear(ask);
+  await ask.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('# Offsite brief mine!');
+  expect((await kept()).some((v) => v.includes('From another program.'))).toBe(true);
+  // The other way round, moments later.
+  ask = await clash();
+  await ask.getByRole('button', { name: 'Use that version' }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page()).toContainText('From another program.');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
+  expect((await kept()).some((v) => v.includes('# Offsite brief mine! mine!'))).toBe(true);
+});
+
+test('closing the tab of a document that still asks which text to keep keeps what you typed beside it', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('h1')).toHaveText('Offsite brief');
+  await clash();
+  await shell().keyboard.press('Control+w');
+  const copies = () => fs.readdirSync(file('Work')).filter((f) => f.includes('(your version)'));
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(() => fs.readFileSync(file(`Work/${copies()[0]}`), 'utf8')).toContain('# Offsite brief mine!');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe('# Offsite brief\n\nFrom another program.\n');
 });

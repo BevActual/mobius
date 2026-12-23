@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { expectVisibleView, launch, letLauncherGo, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowsOnScreen } from './harness';
+import { expectVisibleView, launch, letLauncherGo, moveWindow, otherWindows, runInPage, startFixture, toggleLauncherWindow, windowAt, windowsOnScreen } from './harness';
 
 // Which of Mobius's windows is in front, with the real keyboard: a page that is driven always believes it has the focus,
 // so only keys pressed on the computer itself show where they go. It brings windows forward and types, so it runs on
@@ -15,8 +15,8 @@ function type(keys: string): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
 }
 
-/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse. */
-function press(at: { x: number; y: number }): void {
+/** Presses the left button at a point of the screen, in pixels, with the computer's own mouse; `right` drags it that far first. */
+function press(at: { x: number; y: number }, right = 0): void {
   execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `
 Add-Type -TypeDefinition @'
 using System;using System.Threading;using System.Runtime.InteropServices;
@@ -24,11 +24,17 @@ public static class Mouse{
  [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
  [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")]static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);
- public static void Press(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
+ public static void Press(int x,int y,int right){SetProcessDpiAwarenessContext(new IntPtr(-4));SetCursorPos(x,y);Thread.Sleep(80);mouse_event(2,0,0,0,UIntPtr.Zero);Thread.Sleep(60);
+  if(right!=0){Thread.Sleep(140);for(int i=1;i<=20;i++){SetCursorPos(x+right*i/20,y);mouse_event(1,0,0,0,UIntPtr.Zero);Thread.Sleep(20);}Thread.Sleep(100);}
+  mouse_event(4,0,0,0,UIntPtr.Zero);Thread.Sleep(80);}
 }
 '@
-[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)})`]);
+[Mouse]::Press(${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(right)})`]);
 }
+
+// CI's screens are 1024 by 768 pixels and Mobius's window is 1440 wide. The mouse stops at the screen's edge, so the
+// window is moved until the place to press is on the screen, clear of the other program's window.
+const LEFT = -460, TOP = 60;
 
 /** Another program's window, small and over the others at the screen's top left, with a field that takes the typing. */
 function anotherProgram(): { at: { x: number; y: number }; typed: () => string; close: () => void } {
@@ -134,10 +140,11 @@ test('a web page you were typing in has the keyboard again when you come back to
     // The page is one field, so a press anywhere on it puts the keyboard there.
     await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
     const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
+    await moveWindow(mobius.app, LEFT, TOP);
     const { bounds } = await expectVisibleView(mobius.app);
     const onScreen = async (x: number, y: number) => {
-      const at = await shell.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
-      return { x: (at.x + x) * at.scale, y: (at.y + y) * at.scale };
+      const at = await windowAt(mobius.app), scale = await shell.evaluate(() => window.devicePixelRatio);
+      return { x: at.x + x * scale, y: at.y + y * scale };
     };
     const page = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     // Where the title row is empty: nothing of it is under this point but the row itself.
@@ -166,10 +173,101 @@ test('a web page you were typing in has the keyboard again when you come back to
     await expect.poll(front).toBe(true);
     type('three ');
     await expect.poll(typed).toBe('one two three ');
+    // The gap in the Browser's own bar, between the address and the end, is title row too.
+    const gap = await shell.evaluate(() => {
+      const from = document.querySelector('.browser-chrome .address')!.getBoundingClientRect(), to = document.querySelector('.one-end')!.getBoundingClientRect();
+      return { x: (from.right + to.left) / 2, y: from.top + from.height / 2, wide: to.left - from.right };
+    });
+    expect(gap.wide).toBeGreaterThan(8);
+    await away();
+    press(await onScreen(gap.x, gap.y));
+    await expect.poll(front).toBe(true);
+    type('and ');
+    await expect.poll(typed).toBe('one two three and ');
     // The title row pressed with Mobius already in front takes nothing from the page either.
     press(row);
     type('four');
-    await expect.poll(typed).toBe('one two three four');
+    await expect.poll(typed).toBe('one two three and four');
+  } finally {
+    other.close();
+    await mobius.close();
+    await fixture.close();
+  }
+});
+
+test('the empty places of the bar move the window, also while you are typing in a web page', async () => {
+  test.setTimeout(180_000);
+  const fixture = await startFixture();
+  const mobius = await launch(fixture.origin + '/', { env: { MOBIUS_HIDE_WINDOW: '0' } });
+  const { shell } = mobius;
+  const other = anotherProgram();
+  const front = async () => (await windowsOnScreen(mobius.app)).main!.front;
+  try {
+    await shell.evaluate((url) => window.mobius.browser.open(url), fixture.origin + '/');
+    await expect.poll(() => shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)?.loading)).toBe(false);
+    const tab = await shell.evaluate(async () => (await window.mobius.browser.getState()).tabs.find((t) => t.active)!.id);
+    await runInPage(mobius.app, tab, `document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; true`);
+    const typed = () => runInPage(mobius.app, tab, `document.querySelector('textarea').value`);
+    const { bounds } = await expectVisibleView(mobius.app);
+    await shell.evaluate(() => (window as unknown as { mobius: { mini: { showMain(): Promise<void> } } }).mobius.mini.showMain());
+    await expect.poll(front).toBe(true);
+
+    const scale = await shell.evaluate(() => window.devicePixelRatio);
+    const onScreen = async (x: number, y: number) => { const at = await windowAt(mobius.app); return { x: at.x + x * scale, y: at.y + y * scale }; };
+    const intoPage = async () => {
+      const middle = await onScreen(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      press({ x: Math.min(980, Math.max(220, middle.x)), y: middle.y });
+    };
+    // One place in each part of the bar that is empty at the height of its middle, where people take hold of it.
+    const places = await shell.evaluate(() => {
+      const bar = document.querySelector('.one-bar')!.getBoundingClientRect(), y = Math.round(bar.top + bar.height / 2);
+      const found = new Map<string, { x: number; y: number; wide: number }>();
+      let part = '', from = 0;
+      for (let x = 190; x < window.innerWidth; x++) {
+        const el = document.elementFromPoint(x, y), now = el?.hasAttribute('data-tauri-drag-region') ? el.className : '';
+        if (now === part) continue;
+        if (part && x - from > (found.get(part)?.wide ?? 5)) found.set(part, { x: Math.round((from + x) / 2), y, wide: x - from });
+        part = now; from = x;
+      }
+      return [...found].map(([name, p]) => ({ name, x: p.x, y: p.y }));
+    });
+    expect(places.length).toBeGreaterThan(1);
+
+    // Everything that went wrong, so one run says which places and which moments.
+    const wrong: string[] = [];
+    let way = 1;
+    const drag = async (name: string, p: { x: number; y: number }) => {
+      const before = await windowAt(mobius.app);
+      press(await onScreen(p.x, p.y), 80 * way * scale);
+      // Windows moves it while the button is down, so it is where it will be.
+      const by = Math.round(((await windowAt(mobius.app)).x - before.x) / scale);
+      if (Math.abs(by - 80 * way) >= 12) wrong.push(`${name}: moved ${by} of ${80 * way}`);
+      way = -way;
+    };
+    const typing = async (name: string) => {
+      const before = await typed();
+      type('a ');
+      await expect.poll(typed, { timeout: 3000 }).toBe(`${before}a `).catch(() => wrong.push(`${name}: the page did not get what was typed`));
+    };
+    for (const p of places) {
+      await moveWindow(mobius.app, Math.round(500 - p.x * scale), TOP);
+      await drag(`${p.name}, before typing`, p);
+      await intoPage();
+      await typing(`${p.name}, the page pressed`);
+      await drag(`${p.name}, typing in the page`, p);
+      await typing(`${p.name}, after a drag`);
+      press(other.at);
+      await expect.poll(front, { timeout: 15_000 }).toBe(false);
+      await drag(`${p.name}, from another program`, p);
+      await expect.poll(front).toBe(true);
+      await typing(`${p.name}, back from another program`);
+    }
+    expect(wrong).toEqual([]);
+
+    // Its pages know where they are now, and open their own menus and lists there. Both count from the window's unseen edge.
+    const at = Math.round((await windowAt(mobius.app)).x / scale);
+    await expect.poll(async () => Math.abs(await shell.evaluate(() => window.screenX) - at)).toBeLessThan(20);
+    await expect.poll(async () => Math.abs(Number(await runInPage(mobius.app, tab, 'window.screenX')) - at)).toBeLessThan(20);
   } finally {
     other.close();
     await mobius.close();

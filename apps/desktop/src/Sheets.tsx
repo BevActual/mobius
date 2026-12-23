@@ -1562,7 +1562,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk, share = NO_S
         const choices = data.styles?.[cellName(pickMenu.r, pickMenu.c)]?.pick ?? [];
         const now = shown(pickMenu.r, pickMenu.c);
         const put = (text: string) => { setPickMenu(null); void apply([{ row: pickMenu.r, col: pickMenu.c, text }]); grid.current?.focus(); };
-        return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={() => { setPickMenu(null); grid.current?.focus(); }}
+        return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={(elsewhere) => { setPickMenu(null); if (!elsewhere) grid.current?.focus(); }}
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
       {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}

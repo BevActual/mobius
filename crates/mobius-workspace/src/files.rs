@@ -46,7 +46,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": "files.write", "description": "Create a text file in the workspace, or replace one completely. A checkpoint is taken first so the person can undo it. Prefer files.edit for small changes to an existing file.", "capability": "files.write", "resource_arg": "path",
             "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "content": { "type": "string", "description": "The whole new content." } }, "required": ["path", "content"] } }),
         json!({ "name": "files.edit", "description": "Change part of a text file: replace one piece of text with another. Fails unless the old text appears exactly once (or replaceAll is true), so it cannot change the wrong place; the spaces and line breaks between its words may differ from the file's. A checkpoint is taken first.", "capability": "files.write", "resource_arg": "path",
-            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence that stands on its own: \"3 March\" leaves \"13 March\" as it is, and `left` in the answer names what was left. Defaults to false." } }, "required": ["path", "old", "new"] } }),
+            "input_schema": { "type": "object", "properties": { "path": path("The file, relative to the workspace."), "old": { "type": "string", "description": "The exact text to replace." }, "new": { "type": "string", "description": "What to put there. To add a line, give the line before it as old, and that line and the new one here." }, "replaceAll": { "type": "boolean", "description": "Replace every occurrence that stands on its own: \"3 March\" leaves \"13 March\" as it is, and `left` in the answer names what was left. Defaults to false." } }, "required": ["path", "old", "new"] } }),
         json!({ "name": "files.rename", "description": "Rename many files of one folder by a pattern, such as photos to Lisbon 01, Lisbon 02. The files are found and numbered here, in name order (IMG_9 before IMG_10), so there is no need to list them first or write out each name. Endings are kept; nothing is ever replaced. A checkpoint is taken first, so the person can undo it all. Answers every old and new name.", "capability": "files.write", "resource_arg": "folder",
             "input_schema": { "type": "object", "properties": { "folder": path("The folder the files are in, relative to the workspace, such as Lisbon trip."), "name": { "type": "string", "description": "The new name, such as \"Lisbon {n}\": {n} is the number (01, 02), {name} the old name without its ending." }, "match": { "type": "string", "description": "Which files, with * and ?, such as IMG_*.jpg. Leave out for every file in the folder." }, "start": { "type": "integer", "minimum": 0, "description": "The first number. Defaults to 1." } }, "required": ["folder", "name"] } }),
         json!({ "name": "files.move", "description": "Move or rename files and folders inside one folder of the workspace, all in one go (to tidy it: into folders by kind or date, or to names of their own; to give many files numbered names, files.rename does it in one short call). Paths are relative to that folder; folders are made as needed; nothing is ever replaced. A checkpoint is taken first, so the person sees every move and can undo them all. Answers what moved and `files`, how many files that is (counting those inside moved folders).", "capability": "files.write", "resource_arg": "folder",
@@ -1174,7 +1174,12 @@ impl Workspace {
                 // Only a path already inside the workspace: one that is not is refused as it was given.
                 let relative = &if is_inner_path(relative) { safe_name(relative) } else { relative.to_owned() };
                 let relative = &self.in_a_folder(relative)?;
+                // What was there, when it can be read as text: a file written again to change one line can lose another.
+                let before = self.inside(relative).ok().filter(|f| f.is_file()).and_then(|f| Self::read_text(&f).ok()).unwrap_or_default();
                 let mut saved = self.save(relative, content, &format!("before the assistant wrote {relative}"))?;
+                if mostly_kept(&before, content) {
+                    say_gone(&mut saved, &before, content);
+                }
                 if let Some(fix) = crowded_slides(relative, content) {
                     saved["fix"] = Value::String(fix);
                 }
@@ -1219,6 +1224,7 @@ impl Workspace {
                     result["left"] = json!(around(&text, &inside));
                     result["why_left"] = json!("the old text was changed everywhere it stands on its own; these are other, longer numbers or words that only hold it, and are right as they are");
                 }
+                say_gone(&mut result, old, new);
                 Ok(result.to_string())
             }
             // The same steps as files.move, with the moves worked out from the pattern.
@@ -1611,6 +1617,41 @@ fn around(text: &str, places: &[(usize, usize)]) -> Vec<String> {
         }
     }
     found
+}
+
+/// Whether `new` is `old` with a few lines changed, not a new text: at least two in three of its lines are still there
+/// word for word. Someone who asked for a rewrite need not hear which lines went.
+fn mostly_kept(old: &str, new: &str) -> bool {
+    let there: std::collections::HashSet<&str> = new.lines().map(str::trim).collect();
+    let lines: Vec<&str> = old.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    !lines.is_empty() && lines.iter().filter(|l| there.contains(*l)).count() * 3 >= lines.len() * 2
+}
+
+/// Adds to a tool's answer the lines this change took out, if any, and what to do about them.
+fn say_gone(answer: &mut Value, old: &str, new: &str) {
+    let gone = lines_gone(old, new);
+    if !gone.is_empty() {
+        answer["gone"] = json!(gone);
+        answer["why_gone"] = json!("these lines were taken out and nothing like them put in; if the person did not ask for that, put them back now");
+    }
+}
+
+/// The lines of `old` that `new` holds nothing of, not one word: "- Bread" when it becomes "- Oat milk", which a model
+/// does when it means to add a line. Not when `new` is empty: that takes them out on purpose. At most five.
+fn lines_gone(old: &str, new: &str) -> Vec<String> {
+    let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).map(str::to_owned).collect::<Vec<_>>();
+    let there = words(new);
+    if there.is_empty() {
+        return Vec::new();
+    }
+    old.lines()
+        .filter(|line| {
+            let line = words(line);
+            !line.is_empty() && !line.iter().any(|w| there.contains(w))
+        })
+        .take(5)
+        .map(|line| line.trim().chars().take(140).collect())
+        .collect()
 }
 
 /// `text` with each of these places (in order, none over another) replaced by `new`.
@@ -2090,6 +2131,25 @@ mod tests {
         assert!(why.contains("notes/Home/Groceries.md"), "{why}");
         // Named with its folder, it is meant.
         call(&ws, "files.write", json!({ "path": "notes/Work/Groceries.md", "content": "x" })).unwrap();
+    }
+
+    #[test]
+    fn an_edit_says_which_lines_it_took_out() {
+        let (_d, ws) = setup();
+        call(&ws, "files.write", json!({ "path": "a.md", "content": "- Eggs\n- Bread\n" })).unwrap();
+        let edit = |old: &str, new: &str| call(&ws, "files.edit", json!({ "path": "a.md", "old": old, "new": new })).unwrap();
+        assert!(edit("- Eggs", "- Eggs\n- Tea").get("gone").is_none());
+        assert_eq!(edit("- Bread", "- Oat milk")["gone"], json!(["- Bread"]));
+        // Reworded, or taken out on purpose: nothing to say.
+        assert!(edit("- Oat milk", "- Two cartons of oat milk").get("gone").is_none());
+        assert!(edit("- Tea\n", "").get("gone").is_none());
+
+        // The whole file written again: the line that went is named, unless it is another text altogether.
+        let write = |content: &str| call(&ws, "files.write", json!({ "path": "b.md", "content": content })).unwrap();
+        assert!(write("# Shop\n- Eggs\n- Bread\n- Apples\n").get("gone").is_none());
+        assert_eq!(write("# Shop\n- Eggs\n- Apples\n- Oat milk\n")["gone"], json!(["- Bread"]));
+        assert!(write("# Shop\n- Eggs\n- Apples\n- Oat milk\n- Tea\n").get("gone").is_none());
+        assert!(write("A letter to the landlord.\n").get("gone").is_none());
     }
 
     #[test]
