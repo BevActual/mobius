@@ -484,7 +484,7 @@ export function useDatabases(active = true) {
     if (!api) return;
     const made = await api.create(freeName(start.name, list.map((d) => d.name)));
     if (isNotesFailure(made)) { setMessage(made.message); return; }
-    const done = await api.importCsv(made.name, start.table, toCsv(start.rows[0]!, start.rows.slice(1)));
+    const done = await api.importCsv(made.name, start.table, toCsv([...start.rows[0]!], start.rows.slice(1).map((r) => [...r])));
     if (isNotesFailure(done)) { setMessage(done.message); return; }
     if (start.choices) await putChoices(made.name, done.table, start.choices.column, choicesFrom([...start.choices.values]));
     await refresh();
