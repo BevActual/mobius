@@ -276,7 +276,7 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
         )}
         {problem && <p className="tasks-message" role="alert">{problem}</p>}
         <div className="cal-editor-actions">
-          {link && <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>}
+          {link && <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy link'}</button>}
           <span className="spacer" />
           {done ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
             <>
@@ -343,11 +343,11 @@ export function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose:
       )}
       <p className="cal-editor-note">Removing someone stops them getting anything new. What they already have stays on their computer.</p>
       {removed && api?.changeKey && share.role === 'owner' && (
-        <p className="cal-editor-note">They still know the folder's key. Change Key locks the folder again with a new one; everyone still in it carries on by themselves, and earlier versions are let go.</p>
+        <p className="cal-editor-note">They still know the folder's key. Change key locks the folder again with a new one; everyone still in it carries on by themselves, and earlier versions are let go.</p>
       )}
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
       <div className="cal-editor-actions">
-        {removed && api?.changeKey && share.role === 'owner' && <button type="button" className="btn" disabled={changing} onClick={() => void changeKey()}>{changing ? 'Changing Key…' : 'Change Key'}</button>}
+        {removed && api?.changeKey && share.role === 'owner' && <button type="button" className="btn" disabled={changing} onClick={() => void changeKey()}>{changing ? 'Changing key…' : 'Change key'}</button>}
         <span className="spacer" />
         <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button>
       </div>
@@ -608,7 +608,7 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
                 </>
               ) : (
                 <>
-                  <button type="button" className="btn" onClick={() => void api?.teamRole?.(p.id, p.role === 'admin' ? 'member' : 'admin').then(done)}>{p.role === 'admin' ? 'Make Member' : 'Make Admin'}</button>
+                  <button type="button" className="btn" onClick={() => void api?.teamRole?.(p.id, p.role === 'admin' ? 'member' : 'admin').then(done)}>{p.role === 'admin' ? 'Make member' : 'Make admin'}</button>
                   <button type="button" className="btn" onClick={() => setRemoving(p.id)}>Remove…</button>
                 </>
               ))}
@@ -621,7 +621,7 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
           <p className="sync-share-link" aria-label="Invitation link"><code>{link.link}</code></p>
           <p className="cal-editor-note" role="status">Works once, for {link.days} days. Send it to the person it's for; they choose Join a Team in Settings › Sync.</p>
           <div className="inline-form">
-            <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>
+            <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy link'}</button>
             <button type="button" className="btn" onClick={() => setLink(null)}>Invite someone else</button>
           </div>
         </>
@@ -632,7 +632,7 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
         </div>
       ))}
       {people && <TeamGroups admin={admin} people={people} />}
-      <p className="cal-editor-note">Removing someone signs them out on every computer. What they already have stays on their computers; use Change Key on shared folders to keep new edits from them.</p>
+      <p className="cal-editor-note">Removing someone signs them out on every computer. What they already have stays on their computers; use Change key on shared folders to keep new edits from them.</p>
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
       <div className="cal-editor-actions"><span className="spacer" /><button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button></div>
     </Dialog>
@@ -675,7 +675,7 @@ function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSigned
           ) : (
             <div className="inline-form">
               <button type="button" className="btn" onClick={() => setDialog('people')}>People…</button>
-              <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(team.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : "Copy Team's Address"}</button>
+              <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(team.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : "Copy team's address"}</button>
               <button type="button" className="btn" onClick={() => setSigningOut(true)}>Sign out…</button>
             </div>
           )}

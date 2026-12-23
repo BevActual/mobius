@@ -29,9 +29,9 @@ Quick pages, saved as you type.
   in a chat of its own, in the background, and what it did waits on Home. Docs and Projects have it too.
 - Select text for Mobius's actions right where it is (Esc puts the bar away). A page Mobius changed shows its edits to keep or discard, line by
   line if you like, and is never overwritten while you type.
-- **In a window of its own**: **Open in New Window**, under the note's name, opens the note with only its tools around it.
+- **In a window of its own**: **Open in new window**, under the note's name, opens the note with only its tools around it.
   Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
-  **Move to Main Window**, and the note is back in the main one.
+  **Move to main window**, and the note is back in the main one.
 
 **Kept in:** `workspace/notes/<notebook>/`, each page a Markdown file that opens in any editor.
 
@@ -94,9 +94,9 @@ Longer documents, with an outline and comments.
   only that; **Go back to here** puts the whole document back, and **Undo** in the note at the foot takes it back
   again. **List** shows every version, compared line by line. Escape returns to the page. **Share** copies,
   exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
-- **In a window of its own**: **Open in New Window**, under the document's name, opens the document with only its tools around it.
+- **In a window of its own**: **Open in new window**, under the document's name, opens the document with only its tools around it.
   Its app's icon in the main window wears a small mark, and a click there brings that window forward. Close the window, or choose
-  **Move to Main Window**, and the document is back in the main one.
+  **Move to main window**, and the document is back in the main one.
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
@@ -308,10 +308,10 @@ Deleting asks first, as it can't be undone. Database is compact, like the other 
 ![The Database app in Mobius](../readme/apps/database.png)
 
 A database can be kept as a **list**, for a team: tick "A list a team can edit together" when you make it, or choose
-**Keep as a List for a Team** in a database's menu. A list is stored so that people sharing its folder can change it
+**Keep as a list for a team** in a database's menu. A list is stored so that people sharing its folder can change it
 at the same time: different rows, and different cells of one row, all stay. Name it `Team/Leads` to make it inside a
 folder, then share that folder from Files. A list holds plain tables (no views or triggers) of up to 20,000 rows;
-**Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
+**Keep as a plain database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
 one step. How it works: [Lists](../design/lists.md).
 
 **Views** over a table saves what is on screen (the filter, conditions, sort and whether it is rows, a
@@ -510,7 +510,7 @@ Projects is no longer an app: each project is a **space**, chosen at the top of 
 memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
 under Projects in Knowledge keep their names.
 
-- **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+- **New space…** and **Space settings…** are in the switcher's menu. Settings hold the name, what the space is for,
   its **Rules** (how much Mobius may do in each app there: Ask me first, Show me first or Auto;
   [what always asks](../guide/working-with-mobius.md#what-always-asks) still does), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
   chats stay where they are).

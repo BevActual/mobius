@@ -52,8 +52,8 @@ function useStatus(open: boolean, read: (() => Promise<DeviceSoundStatus | { ok:
 
 /**
  * Sing (docs/design/voice-designer.md, "Voice instrument in Music"): lyrics for a MIDI clip's notes, one word a note,
- * sung by SoulX-Singer's example singer or, through Change Voice, in the voice of another of the song's audio clips.
- * Each add-on's one-time set-up shows when it isn't here yet. Try Another sings it again a different way.
+ * sung by SoulX-Singer's example singer or, through Change voice, in the voice of another of the song's audio clips.
+ * Each add-on's one-time set-up shows when it isn't here yet. Try another sings it again a different way.
  */
 export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, onClose, onDone }: {
   open: boolean;
@@ -114,7 +114,7 @@ export function StudioSing({ open, clipKey, clipName, songPath, notes, sources, 
       description={`“${clipName}” sung to your words, one word a note, on a new track under it. The clip itself is muted.`}
       actions={<>
         <Button kind="quiet" disabled={!!working} onClick={onClose}>Cancel</Button>
-        <Button disabled={!!working || needsSetup || notes.length === 0} onClick={() => void run(true)}>Try Another</Button>
+        <Button disabled={!!working || needsSetup || notes.length === 0} onClick={() => void run(true)}>Try another</Button>
         <Button kind="primary" disabled={!!working || needsSetup || notes.length === 0} onClick={() => void run(false)}>Sing</Button>
       </>}>
       {notes.length === 0 ? (

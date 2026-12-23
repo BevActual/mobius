@@ -350,9 +350,9 @@ export function DrivePage({ drives, tools, sort, setSort, query, workspaceDrag, 
     if (to) setSelected(to);
   };
   const items = (e: DriveEntry): MenuEntry[] => [
-    ...(e.folder || drives.canCopy ? [{ label: e.folder ? 'Open' : 'Open a Copy', keys: 'Enter', run: () => open(e) }] : []),
+    ...(e.folder || drives.canCopy ? [{ label: e.folder ? 'Open' : 'Open a copy', keys: 'Enter', run: () => open(e) }] : []),
     { label: 'Rename', keys: 'F2', run: () => setRenaming(e.path) },
-    ...(!e.folder && drives.canCopy ? [{ label: 'Copy to Workspace', run: () => void drives.download(drive, e.path, '') }] : []),
+    ...(!e.folder && drives.canCopy ? [{ label: 'Copy to workspace', run: () => void drives.download(drive, e.path, '') }] : []),
     { label: local ? `Move to ${binName()}…` : 'Delete…', keys: 'Delete', danger: true, separated: true, run: () => setConfirm(e) },
   ];
   // Drops: a row of this drive moves into the folder; a workspace file is copied into it.
@@ -423,7 +423,7 @@ export function DrivePage({ drives, tools, sort, setSort, query, workspaceDrag, 
       )}
       {!drives.problem && !drives.loading && drives.entries.length > 0 && (
         <div className="files-table" role="grid" aria-label="Files in this folder" aria-rowcount={rows.length + 1} {...(workspaceDrag ? drop(here) : {})}>
-          <div className="files-head" role="row">{head('name', 'Name')}{head('modified', 'Date Modified')}{head('kind', 'Kind')}{head('size', 'Size')}</div>
+          <div className="files-head" role="row">{head('name', 'Name')}{head('modified', 'Date modified')}{head('kind', 'Kind')}{head('size', 'Size')}</div>
           <div ref={listRef} role="rowgroup" onKeyDown={onKey}>
             {rows.length === 0 && <p className="note-empty files-none">Nothing here matches “{query}”.</p>}
             {rows.map((e) => (

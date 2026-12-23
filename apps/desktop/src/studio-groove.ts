@@ -1,5 +1,5 @@
 // Grooves (Live 12 manual, 14 "Using Grooves"): the Groove Pool's grooves, how a clip's notes play with one (as the
-// engine's crates/mobius-audio/src/groove.rs moves them), Commit (14.1.2) and Extract Groove (14.2.1).
+// engine's crates/mobius-audio/src/groove.rs moves them), Commit (14.1.2) and Extract groove (14.2.1).
 import { GROOVE_BASES, MAX_GROOVES, MAX_GROOVE_AMOUNT, MAX_HITS, type Groove, type Song, type SongNote } from './song-format';
 
 /** The grooves Music comes with: swing at a few amounts, on eighths and sixteenths, each with its quiet off-beats. */
@@ -126,7 +126,7 @@ export function commitGroove(song: Song, clip: { notes: SongNote[]; groove?: str
 }
 
 /**
- * Extract Groove (14.2.1): a groove from a clip's notes, their timing and volume, over its `own` beats. Notes that start
+ * Extract groove (14.2.1): a groove from a clip's notes, their timing and volume, over its `own` beats. Notes that start
  * together count once, at the loudest. Measured against sixteenths.
  */
 export function extractGroove(name: string, notes: readonly SongNote[], own: number): Omit<Groove, 'id'> {

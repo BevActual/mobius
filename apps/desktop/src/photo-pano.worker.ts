@@ -1,4 +1,4 @@
-/** Merge to Panorama off the page's thread, so the window stays live while the shots are joined (see photo-pano.ts). */
+/** Merge to panorama off the page's thread, so the window stays live while the shots are joined (see photo-pano.ts). */
 import type { Rgb } from './photo-hdr';
 import { coveredBox, stitch, type Projection } from './photo-pano';
 

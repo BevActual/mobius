@@ -314,7 +314,7 @@ function SmartAlbumDialog({ photos, album, onClose }: { photos: PhotosState; alb
     if (await photos.saveSmart(list)) { onClose(); photos.showAlbum(SMART_PREFIX + draft.name); }
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={album ? 'Edit Smart Album' : 'New Smart Album'} wide className="photo-smart"
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={album ? 'Edit smart album' : 'New smart album'} wide className="photo-smart"
       description="Photos from every album that match these rules. It keeps itself up to date."
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!draft.name || !!taken} onClick={() => void save()}>{album ? 'Save' : 'Create'}</Button></>}>
       <TextField label="Name" placeholder="Best of the year" value={name} maxLength={80} autoFocus error={taken ? 'There is a smart album with that name.' : undefined} onChange={setName}
@@ -649,7 +649,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
         </SidebarSection>
       )}
       {photos.albums.length > 0 && (
-        <SidebarSection title="Smart Albums" action={<button type="button" className="strip-btn" aria-label="New smart album" title="New smart album: photos from every album that match rules" onClick={() => setEditing(null)}><Icon d={PLUS} /></button>}>
+        <SidebarSection title="Smart albums" action={<button type="button" className="strip-btn" aria-label="New smart album" title="New smart album: photos from every album that match rules" onClick={() => setEditing(null)}><Icon d={PLUS} /></button>}>
           {photos.smart.length === 0 && <li className="side-empty">Photos that match rules, from every album.</li>}
           {photos.smart.map((s) => (
             <li key={s.name}>
@@ -665,7 +665,7 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
           ))}
         </SidebarSection>
       )}
-      {/* "Albums" heads the list only beside the Library and Smart Albums; alone, the panel's own title says it. */}
+      {/* "Albums" heads the list only beside the Library and Smart albums; alone, the panel's own title says it. */}
       {(() => {
         const rows = (
           <>
@@ -704,16 +704,16 @@ export function PhotoSidebar({ photos, pin, changed }: { photos: PhotosState; pi
       })()}
       {menu && createPortal(
         <ContextMenu x={menu.x} y={menu.y} label={menu.album} onClose={() => setMenu(null)} items={[
-          { action: 'rename', label: 'Rename Album', keys: 'F2', run: () => setRenaming(menu.album) },
-          { action: 'delete', label: 'Delete Album', danger: true, separated: true, run: () => void photos.deleteAlbum(menu.album) },
+          { action: 'rename', label: 'Rename album', keys: 'F2', run: () => setRenaming(menu.album) },
+          { action: 'delete', label: 'Delete album', danger: true, separated: true, run: () => void photos.deleteAlbum(menu.album) },
         ]} />,
         document.body,
       )}
       {smartMenu && createPortal(
         <ContextMenu x={smartMenu.x} y={smartMenu.y} label={smartMenu.name} onClose={() => setSmartMenu(null)} items={[
-          { label: 'Edit Smart Album', run: () => setEditing(photos.smart.find((s) => s.name === smartMenu.name) ?? null) },
+          { label: 'Edit smart album', run: () => setEditing(photos.smart.find((s) => s.name === smartMenu.name) ?? null) },
           {
-            action: 'delete', label: 'Delete Smart Album', danger: true, separated: true,
+            action: 'delete', label: 'Delete smart album', danger: true, separated: true,
             run: () => { const name = smartMenu.name; void photos.saveSmart(photos.smart.filter((s) => s.name !== name)).then((ok) => { if (ok && photos.album === SMART_PREFIX + name) photos.showAlbum(ALL_PHOTOS); }); },
           },
         ]} />,
@@ -1021,7 +1021,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </section>
     );
   }
-  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }, { label: forSurvey.length >= 2 ? `Survey ${Math.min(4, forSurvey.length)} photos` : 'Survey', keys: 'N', disabled: list.length < 2, run: survey }];
+  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }, { label: forSurvey.length >= 2 ? `Survey ${Math.min(4, forSurvey.length)} photos` : 'Survey', keys: 'N', disabled: list.length < 2, run: survey }];
   /** Does one thing to every photo picked, one after another, then picks none. */
   const withPicked = async (work: (path: string) => Promise<unknown>) => { const paths = [...forSurvey]; setForSurvey([]); for (const path of paths) await work(path); };
   const showEntries: MenuEntry[] = bin || all.length === 0 ? [] : [
@@ -1126,7 +1126,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
         bin
           ? <EmptyState app="photo" title="Nothing in Recently Deleted" line="Photos you delete wait here, with their edits, until you empty it." />
           : photos.album?.startsWith(SMART_PREFIX)
-            ? <EmptyState app="photo" title={`No photos in ${where}`} line="No photo matches this smart album's rules yet. Right-click it in Smart Albums to change them." />
+            ? <EmptyState app="photo" title={`No photos in ${where}`} line="No photo matches this smart album's rules yet. Right-click it in Smart albums to change them." />
             : <EmptyState app="photo" title={`No photos in ${where}`} line="Drop pictures on the window to add them." action={{ label: 'Add photos', run: () => picker.current?.click() }} />
       ) : (
         <ul ref={grid} className="photo-grid" role="list" aria-label={bin ? 'Photos in Recently Deleted' : `Photos in ${where}`} style={{ ['--tile' as string]: `${GRID_SIZES[zoom]}px` }} onKeyDown={onKey} onFocus={(e) => { const i = [...(grid.current?.querySelectorAll('.photo-tile') ?? [])].indexOf(e.target); if (i >= 0) lastTile.current = i; }}>
@@ -2097,7 +2097,7 @@ function PhotoView({ photos, review, working, onDrop, onEditInPaint }: { photos:
   const filter = filterOf(edits);
   const look = lookOf(edits, photos.looks);
   const c = geometry.crop;
-  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Canvas', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to Panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
+  const photoOut: MenuEntry[] = [{ label: 'Make a copy', keys: "Ctrl+'", run: () => void photos.duplicatePhoto(open.path) }, { label: 'Take a snapshot', disabled: (edits.snapshots?.length ?? 0) >= MAX_SNAPSHOTS, run: snapshot }, ...(onEditInPaint ? [{ label: 'Edit in Canvas', keys: 'Ctrl+E', separated: true, run: () => void editInPaint() }] : []), { label: 'Play slideshow', keys: 'Ctrl+Enter', separated: true, disabled: at < 0, run: () => setSlides(Math.max(0, at)) }, { label: 'Print…', keys: 'Ctrl+P', run: () => setPrinting(true) }, { label: 'Merge to HDR…', disabled: slideList.length < 2 || at < 0, run: () => setHdr(true) }, { label: 'Merge to panorama…', disabled: slideList.length < 2 || at < 0, run: () => setPano(true) }];
   return (
     <section className="photo-page photo-view" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       {/* The photo's controls, in the window's toolbar after its name: where it sits, how it is edited, and what to do. */}
