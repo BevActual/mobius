@@ -25,6 +25,17 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEAL
 The licence text above was reproduced from the Hermes Agent repository's LICENSE header and standard MIT wording; verify
 against the repository's LICENSE file before distributing.
 
+## adblock-rust, EasyList and EasyPrivacy (blocking ads and trackers in the Browser)
+
+The Browser matches what a page loads with adblock-rust, the engine of the Brave browser, used unchanged as the `adblock`
+crate. Its source: https://github.com/brave/adblock-rust. Copyright the Brave authors, Mozilla Public License 2.0
+(https://www.mozilla.org/MPL/2.0/).
+
+EasyList and EasyPrivacy, the lists of what to block, are by the EasyList authors (https://easylist.to/), who offer them
+under the GNU General Public License 3 or later, or Creative Commons Attribution-ShareAlike 3.0 or later. They are not
+part of Mobius and are not in its installer or repository: Mobius fetches them from easylist.to onto the person's own
+computer, unchanged, only once the person turns blocking on.
+
 ## Chromium Embedded Framework and Chromium (the Browser's engine, Windows)
 
 The Browser's tabs run on the Chromium Embedded Framework (CEF), whose files ship beside the Mobius program on Windows.

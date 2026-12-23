@@ -955,6 +955,14 @@ test('Browser › Privacy and Downloads keep their choices, choose a folder and 
   await expect.poll(() => {
     try { return JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'browser-settings.json'), 'utf8')) as Record<string, unknown>; } catch { return {}; }
   }).toMatchObject({ blockThirdPartyCookies: true, httpsOnly: true });
+  // Blocking ads is off until asked for; a site where they are allowed can be taken off the list again.
+  const ads = page().getByRole('switch', { name: 'Block ads and trackers' });
+  await expect(ads).not.toBeChecked();
+  await ads.click();
+  await shell().evaluate(() => window.mobius.browserSettings!.set({ adsAllowedOn: ['news.example'] }));
+  await page().getByRole('button', { name: 'Block on news.example again' }).click();
+  await expect(page().getByRole('list', { name: 'Sites where ads are allowed' })).toHaveCount(0);
+  await expect.poll(() => JSON.parse(fs.readFileSync(path.join(mobius!.userData, 'browser-settings.json'), 'utf8')) as Record<string, unknown>).toMatchObject({ blockAds: true, adsAllowedOn: [] });
   // Clear browsing data: cookies and cached files are ticked to start with.
   await page().getByRole('button', { name: 'Clear data' }).click();
   await expect(page().getByRole('status').filter({ hasText: /Cleared|nothing to clear/ })).toBeVisible();

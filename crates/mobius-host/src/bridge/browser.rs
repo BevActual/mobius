@@ -22,6 +22,56 @@ impl Bridge {
         lock(&self.browser_settings).clone()
     }
 
+    /// Keeps new settings, applies them everywhere they matter, and tells the windows.
+    pub(super) fn use_browser_settings(&self, next: crate::browser_settings::BrowserSettings) -> Value {
+        next.save(&self.browser_settings_file);
+        *lock(&self.browser_settings) = next.clone();
+        self.apply_download_dir();
+        self.ad_block.set(next.block_ads, &next.ads_allowed_on);
+        if let Some(hooks) = self.browser_hooks.get() {
+            (hooks.apply)(next.chromium_prefs());
+        }
+        (self.emit)("mobius:browser-settings-changed", json!(next));
+        json!(next)
+    }
+
+    /// Whether adverts and trackers are blocked at all: asked before anything about a request is worked out.
+    pub fn blocks_ads(&self) -> bool {
+        self.ad_block.is_on()
+    }
+
+    /// Whether the page open in `tab` may not load `url`: an advert or a tracker, while the person has them blocked. The
+    /// page engine asks on the thread requests start on, so this never waits; see ad_block.rs.
+    pub fn blocks_request(&self, tab: &str, page: &str, url: &str, kind: crate::ad_block::Kind) -> bool {
+        self.ad_block.blocks(tab, self.browser.get().is_some_and(|b| b.is_private(tab)), page, url, kind)
+    }
+
+    fn page_of(&self, tab: &str) -> Option<(String, bool)> {
+        let browser = self.browser.get()?;
+        let url = browser.list().into_iter().find(|(id, ..)| id == tab).map(|(_, url, ..)| url)?;
+        Some((url, browser.is_private(tab)))
+    }
+
+    pub(super) fn blocking_on(&self, tab: &str) -> Value {
+        let (page, private) = self.page_of(tab).unwrap_or_default();
+        self.ad_block.state(tab, private, &page)
+    }
+
+    /// Blocks ads on the site a tab shows, or leaves the site alone. Said in a private tab, it is not written down.
+    pub(super) fn block_here(&self, tab: &str, block: bool) -> Value {
+        if let Some((page, private)) = self.page_of(tab)
+            && let Some(site) = crate::ad_block::site_of(&page)
+        {
+            if private {
+                self.ad_block.set_private(&site, !block);
+            } else {
+                let next = lock(&self.browser_settings).clone().with_ads_on(&site, !block);
+                self.use_browser_settings(next);
+            }
+        }
+        self.blocking_on(tab)
+    }
+
     /// How the page engine applies the Browser's settings and clears its data (see `BrowserHooks`).
     pub fn set_browser_hooks(&self, hooks: BrowserHooks) {
         let _ = self.browser_hooks.set(hooks);

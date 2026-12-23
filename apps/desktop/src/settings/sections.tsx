@@ -967,6 +967,20 @@ function BrowserPrivacy({ highlight }: { highlight?: string | null }) {
   };
   return (
     <>
+      <Row path={rowPath('browser', 'privacy', 'block-ads')} title="Block ads and trackers" description="Pages load without adverts and without what follows you from site to site. The shield beside the address turns it off for a site that needs them." highlight={highlight === 'block-ads'}>
+        <Toggle label="Block ads and trackers" checked={settings.blockAds} onChange={(blockAds) => change({ blockAds })} />
+        <p className="srow-text">What to block comes from EasyList and EasyPrivacy, by the EasyList authors (easylist.to). While this is on, Mobius fetches both lists from there every few days. The matching happens on this computer, and no page you open is sent anywhere for it.</p>
+        {settings.blockAds && settings.adsAllowedOn.length > 0 && (
+          <ul className="slist" aria-label="Sites where ads are allowed">
+            {[...settings.adsAllowedOn].sort().map((site) => (
+              <li key={site} className="slist-item">
+                <div className="slist-main"><span>{site}</span><span className="slist-sub">Ads and trackers load here</span></div>
+                <button type="button" className="btn" aria-label={`Block on ${site} again`} onClick={() => change({ adsAllowedOn: settings.adsAllowedOn.filter((s) => s !== site) })}>Block again</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Row>
       <Row path={rowPath('browser', 'privacy', 'third-party-cookies')} title="Block third-party cookies" description="Sites cannot use cookies inside other sites, which is how adverts follow you around the web. A few sign-ins that use another site may need it off." highlight={highlight === 'third-party-cookies'}>
         <Toggle label="Block third-party cookies" checked={settings.blockThirdPartyCookies} onChange={(blockThirdPartyCookies) => change({ blockThirdPartyCookies })} />
       </Row>

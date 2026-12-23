@@ -24,6 +24,8 @@ export function browserCalls(): BrowserBridge {
       set: (patch) => call('browserSettings', 'set', [patch], () => { throw new Error('no browser settings'); }),
       chooseFolder: () => call('browserSettings', 'chooseFolder', [], () => null),
       clear: (what) => call('browserSettings', 'clear', [what], () => false),
+      blocking: (tabId) => call('browserSettings', 'blocking', [tabId], () => { throw new Error('no browser settings'); }),
+      blockHere: (tabId, block) => call('browserSettings', 'blockHere', [tabId, block], () => { throw new Error('no browser settings'); }),
       onChange: (listener) => on<BrowserSettings>('mobius:browser-settings-changed', listener),
     },
     sitePermissions: {
