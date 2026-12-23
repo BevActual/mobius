@@ -101,6 +101,26 @@ Every app's switch also asked `Intl` for the computer's first day of the week on
 state is kept in App), about 7 ms a switch in the profile; the answer is now kept. Locally, the switch to Notes went
 from 62 to 70 ms to 55 to 60, and the median switch from 51 to 43 to 45 ms.
 
+On 23 December 2026 large sheets and long documents stopped costing more with every row and paragraph. Measured in a
+Linux container, a sheet of 5,000 rows by 12 columns with a formula in each row, before and after:
+
+| | Before | After |
+| --- | --- | --- |
+| Opening it | 7.8 s | 0.86 s |
+| An arrow key | 2,200 ms | 50 ms |
+| Enter until the total shows | 8.4 s | 0.15 s |
+| One edit in the host | 60 ms | 2.7 ms |
+
+- The host keeps the last few workbooks worked out (`Workbook`, in `crates/mobius-workspace/src/workbook.rs`), and an
+  edit works out only the cells that look at it. The files stay the truth: they are read on every edit, and what is kept
+  is used only while their text is what it was made from.
+- The window is told only the cells an edit reached (`sheets-change.ts`), not the whole sheet.
+- A sheet of more than 150 rows draws those in view and a little either side (`sheets-rows.ts`). A test that needs a far
+  row scrolls to it first.
+- Docs and Notes keep each block's Markdown and headings with it, so a key works out only the paragraph typed in
+  (`editor-markdown.ts`). Counts and tags are read when typing rests (`use-when-paused.ts`). Script time for a key in a
+  document of 1,000 paragraphs went from 22 to 12 ms.
+
 On 23 November 2026 the DOM growth budget came down from 1,500 to 400 nodes. Every visit to Docs or Notes had kept its
 editor's Markdown reader in the shared `marked` instance (about 105 nodes a visit), which the old budget let through
 until a long run on calendar-look went over it. #846 gives each editor its own reader; main then grew 169 nodes over

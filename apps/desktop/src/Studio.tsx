@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { controlRange, controlValue, newControlDevice, newInstrumentDevice, type Device } from './device-format';
-import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, sceneName, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type Modulator, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
+import { FOLLOW_ACTIONS, FOLLOW_DEFAULT, FOLLOW_NAMES, type Follow, MAIN_VOLUME, heard as isHeard, type GroupTrack, barBeats, meterOf, SIGNATURE_UNITS, isSynth, stringOf, STRING_DEFAULTS, STRING_RANGE, type Exciter, type StringSound, malletOf, MALLET_DEFAULTS, MALLET_RANGE, type MalletSound, type Resonator, electricOf, ELECTRIC_DEFAULTS, ELECTRIC_RANGE, type ElectricSound, type Fork, wavetableOf, WAVETABLE_DEFAULTS, WAVETABLE_RANGE, type WavetableSound, type WavetableKnob, fmOf, FM_ALGORITHMS, FM_DEFAULTS, FM_OPERATOR_RANGE, FM_RANGE, type FmOperator, type FmSound, GRAIN_DEFAULTS, GRAIN_RANGE, type GrainSettings, TABLES, TABLE_NAMES, MAX_UNLINKED, builtinDevice, EFFECT_WORDS, VIBRATO_START, type ChorusMode, type EchoFlag, BEATS_PER_BAR, CLIP_BARS, MAX_SCENES, METRONOME_VOLUME, sceneCount, type Clip, COLOUR_NAMES, DRUMS, PADS, drumName, drumRows, INSTRUMENTS, INSTRUMENT_NAMES, KEYS, KIT_DEFAULTS, EFFECT_KINDS, EFFECT_NAMES, EFFECT_PARAMS, freshEffectId, newEffect, type Effect, type EffectKind, KIT_RANGE, kitOf, PAD_DEFAULTS, PAD_RANGE, padOf, DS_TYPES, DS_NAMES, DS_KNOBS, DS_SWITCHES, MAX_CHOKE, newDrumSynth, type DsType, type DsUnit, type DrumPad, type PadSetting, type SamplerSound, type StackEffect, type PluginEffect, type StackChain, type InstrumentStack, type InstrumentChain, MAX_STACK, MAX_VARIATIONS, newStack, type BuiltinModulator, type DeviceModulator, MOD_RANGE, type ReturnTrack, ownLength, type Sidechain, type SideEq, SIDE_EQ_RANGE, SIDECHAIN_GAIN, TRACK_COLOURS, nextColour, SOUND_DEFAULTS, SOUND_RANGE, changedTracks, freshTrackId, keyPitches, noteName, noteWord, parseSong, putNotes, playedNotes, firstPass, soundOf, trackNotes, writeSong, type ArrangeClip, type ClipAudio, type ExpressionName, MAX_EXPRESSION_POINTS, type Instrument, type Song, type SongNote, type KitSound, type Sound, type Take, type Track, type TrackColour } from './song-format';
 import type { CSSProperties } from 'react';
 import { ClipWave, loadPeaks } from './studio-wave';
 import { AudioClipDetail } from './studio-audio-clip';
@@ -23,7 +23,7 @@ import { addTake, compFrom, forEngine, keepNotesTake, keepTake, loopPasses, remo
 import { addVoiceTrack, voiceSources, type VoiceSource } from './studio-voice';
 import type { Tune } from './song-format';
 import { SAMPLE_DRAG, SampleSlot, sampleName, withFile } from './StudioSample';
-import { pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineOn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
+import { pressKey, soundInputs, chooseInput, armKeys, armInputs, countIn, engineReady, loadSong, onTake, play, recordInput, takeClip, type ArmHeard, playSession, previewOn, watchDevice, meterChain, type Player, type SessionPlayer, type SessionPlaying, type SessionQueued } from './studio-engine';
 import { SessionGrid } from './StudioSession';
 import { DeviceKnobs, MidiEffectsChain } from './StudioMidiEffects';
 import { MAX_SHOWN, focusOn, loopedNotes, toggleShown } from './studio-multiclip';
@@ -50,19 +50,19 @@ import { runTransform, type ArpStyle, type TransformId, type TransformSettings }
 import { StudioTransform, loadTransformSettings } from './StudioTransform';
 import { makeClipOf, putPart, putRework, type MakeArrange } from './studio-make';
 import { StudioWorkbench } from './StudioBench';
-import { effectName, recordOver, setClipFades, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, setStep, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setStepExtra, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
+import { effectName, recordOver, setClipFades, duplicateClip as duplicateArrange, followScroll, moveClip, resizeClip, toggleClipLoop, setClipLoop, scaleClipLoop, GRIDS, deviceSettingText, notesDiffer, soundChanges, recordedNote, joinNotes, splitNotes, keyboardDrum, keyboardPitch, nudgeKeyVelocity, spellIn, scaleRows, stepOctave, addNote, clipsOf, stepCells, effectText, eqBands, eqFromBand, type EqEffect, cycleOf, duplicateNotes, nudgeVelocity, isBlack, moveNotes, notesIn, pasteNotes, position, removeNotes, setVelocity, setChance, setWord, setRowStep, setRowStepExtra, setRowLength, ROW_LENGTH_MIN, stepsPerBar, stepMark, stepNotes, snap, soundText, kitText, panText, stretchNotes, type Cycle, type Picked } from './studio-view';
 import { secondsAt, setTempoLine, tempoAt, tempoChanges, tempoLine, TEMPO_MAX, TEMPO_MIN } from './studio-tempo';
 import { type AutoChoice, stackTargets, autoChoices, envelopeChoices, fromLane, laneEmpty, override, overrideEffect, reEnable, setAuto, setEnvelope, setUnlinked, toLane, movedSettings } from './studio-auto';
 import { effectHelp, PAD_HELP, TRACK_HELP } from './studio-help';
 import { Mark, markOf, playedBy } from './StudioMarks';
-import { MIDI_EFFECT_NAMES, followKey, midiEffectName } from './midi-effects';
+import { followKey, midiEffectName } from './midi-effects';
 import { ROLL_FOLDS, foldedRows, type RollFold } from './studio-fold';
 import { DeviceOverview, type OverviewDevice } from './StudioDeviceOverview';
 import { useChainMeters } from './StudioChainMeters';
 import { copyAb, settingsOf, switchAb } from './studio-ab';
 import { applyEffectPreset, applyInstrumentPreset, effectDevice, FX_PRESETS, instrumentDevice, instrumentPresets, instrumentSettings } from './studio-presets';
 import { PresetPicker } from './StudioPresets';
-import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, PanelTab, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
+import { AppSidebar, Button, Confirm, PadGrid, StepGrid, DeviceChain, DeviceFrame, Knob, EqGraph, EnvelopeGraph, FilterGraph, IconButton, Menu, NumberField, Segmented, Swatches, Switch, PanelLayout, ParamCell, Readout, ParamGrid, Select, SidebarRow, SidebarSearch, SidebarSection, Slider, TapTempo, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolbarUndoFrom, Transport, useOneBar, useToolbarTabs, UndoToast, useKeyboardClaim, AutomationLane, ViewSwitch, InfoCorner, MOVED_WORDS, type Moved, type MenuEntry, type PanelSpec, type DeviceEdit } from './ui';
 import { SideNew } from './SideNew';
 import { SONG_ICONS, StudioBar } from './StudioBar';
 import { draggedPlugin, isInstrument, PLUGIN_DRAG, dropPluginInstrument, freshPluginId, instrumentKey, newPluginEffect, newPluginInstrument, PluginBlock, PluginBody, pluginEffects, putPluginInstrument, type FoundPlugin, usePluginList, usePlugins } from './StudioPlugin';
@@ -148,7 +148,7 @@ export function StudioSidebar({ songs, pin, changed }: { songs: NotesState; pin:
       </SidebarSection>
       <Confirm open={confirming !== null} title={`Delete “${confirming?.title ?? ''}”?`} description="The song and its notes go from your workspace." action="Delete song"
         onConfirm={() => { const c = confirming; setConfirming(null); if (c) void songs.remove(c.path); }} onCancel={() => setConfirming(null)} />
-      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.title} items={[{ action: 'delete', label: 'Delete Song', danger: true, run: () => setConfirming({ path: menu.path, title: menu.title }) }]} onClose={() => setMenu(null)} />, document.body)}
+      {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.title} items={[{ action: 'delete', label: 'Delete song', danger: true, run: () => setConfirming({ path: menu.path, title: menu.title }) }]} onClose={() => setMenu(null)} />, document.body)}
     </AppSidebar>
   );
 }
@@ -666,7 +666,7 @@ function SidechainSection({ effect, name, sources, onChange }: { effect: Extract
   return (
     <section className="studio-fx-side" aria-label={`${name} sidechain`}>
       <h4 className="studio-dev-head">Sidechain</h4>
-      <Select label="Audio From" value={side?.track ?? NO_SIDECHAIN} choices={choices}
+      <Select label="Audio from" value={side?.track ?? NO_SIDECHAIN} choices={choices}
         onChange={(id) => edit((s) => { if (id === NO_SIDECHAIN) { delete s.track; delete s.gain; delete s.mix; } else s.track = id; }, 'fx:side')} />
       {side?.track !== undefined && <ParamGrid label={`${name} sidechain settings`} columns={2}>
         <Knob label="Gain" value={side.gain ?? 0} min={SIDECHAIN_GAIN.lo} max={SIDECHAIN_GAIN.hi} step={0.5} origin={0} reset={0} format={(v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)} dB`}
@@ -791,7 +791,7 @@ function StackBlock({ effect, at, onChange, onRemove, onEdit, folded, onFold }: 
         <IconButton label="Macro variations" pressed={variationsShown} icon={<Icon d="M4 5h12M4 10h12M4 15h7" />} onClick={() => setVariationsShown((v) => !v)} />
         <IconButton label="Show fewer macros" disabled={shown <= 1} icon={<Icon d="M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) - 1); }, 'stack-shown')} />
         <IconButton label="Show more macros" disabled={shown >= MAX_STACK} icon={<Icon d="M10 5v10M5 10h10" />} onClick={() => onChange((s) => { showMacros(s, shownMacros(s) + 1); }, 'stack-shown')} />
-        <IconButton label="Remove Stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />
+        <IconButton label="Remove stack" icon={<Icon d="M6 6l8 8M14 6l-8 8" />} onClick={onRemove} />
       </>}>
       <div className="studio-fx-body">
         {variationsShown && (
@@ -1176,7 +1176,7 @@ const WAVETABLE_GROUPS: { name: string; cells: WaveCell[] }[] = [
     { k: 'modDecay', name: 'Env Decay', log: true, format: secs },
   ] },
 ];
-/** The Song Tempo lane's range, as the window's tempo field. */
+/** The Song tempo lane's range, as the window's tempo field. */
 const TEMPO_LANE = { lo: TEMPO_MIN, hi: TEMPO_MAX };
 const UNIT_CHOICES = SIGNATURE_UNITS.map((u) => ({ value: String(u), label: String(u) }));
 const KEY_CHOICES = KEYS.map((k) => ({ value: k, label: k }));
@@ -1879,7 +1879,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   /** Export as WAV: busy while the song renders, then a line on where it went (or why not). */
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<{ text: string; kind: 'busy' | 'done' | 'note'; progress?: number } | null>(null);
-  // The file picker for Add track > From a MIDI File….
+  // The file picker for Add track > From a MIDI file….
   const midiPicker = useRef<HTMLInputElement>(null);
   const exportStop = useRef<AbortController | null>(null);
   // A finished or failed export says so for a few seconds, then the toast goes by itself.
@@ -2133,7 +2133,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       finishSessionTake(s, take, played);
     }, take.tag);
   };
-  /** Session Record (19.3.2, 19.3.3): records into a slot of the armed track, or overdubs the clip it plays; pressed again, back to playback. */
+  /** Session record (19.3.2, 19.3.3): records into a slot of the armed track, or overdubs the clip it plays; pressed again, back to playback. */
   const sessionRecord = () => {
     if (takeNow.current) { endTake.current(); return; }
     if (!song) return;
@@ -2281,7 +2281,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const armedAudio = audioArms.filter((id) => song?.tracks.some((t) => t.id === id && t.kind === 'audio'));
   // Tracks on Monitor In hear their input armed or not; one switched to In or back opens or closes it (Live 12, 19.2).
   const monitorKey = (song?.tracks ?? []).filter((t) => t.kind === 'audio' && t.monitor).map((t) => `${t.id}:${t.monitor}:${t.input ?? ''}`).join(',');
-  // A track's source is part of it: switching one to Resampling or Audio From closes the input it no longer needs.
+  // A track's source is part of it: switching one to Resampling or Audio from closes the input it no longer needs.
   const sourceOf = (t?: Track) => (t?.resample ? 'main' : t?.audioFrom ? `from:${t.audioFrom}` : `${t?.input ?? ''}`);
   const armedKey = `${armedAudio.map((id) => `${id}:${sourceOf(song?.tracks.find((t) => t.id === id))}`).join(',')}|${monitorKey}`;
   // The armed tracks that record the sound input (not Main, nor another track): only they need one.
@@ -2567,7 +2567,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return { notes: moved.notes.map((x, i) => (moved.picked.has(i) ? { ...x, pitch: rows[rowOf(x.pitch) + dr]!.pitch } : x)), picked: moved.picked };
   });
   /** The sounds to add a track from, as a menu at a point: the sidebar's Sounds, for the row at the end of the tracks. */
-  const trackAdds: MenuEntry[] = [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }, { label: 'From a MIDI File…', separated: true, run: () => midiPicker.current?.click() }];
+  const trackAdds: MenuEntry[] = [...SOUNDS.map((i) => ({ label: INSTRUMENT_NAMES[i], run: () => askToAddTrack(i) })), { label: 'Audio track', run: () => askToAddTrack('audio') }, { label: 'Sampler', run: () => askToAddTrack('sampler') }, { label: 'From a MIDI file…', separated: true, run: () => midiPicker.current?.click() }];
   const soundsMenu = (x: number, y: number) => setMenu({ x, y, label: 'Add track', items: trackAdds });
   const setTrack = (id: string, fn: (t: Track) => void, tag = '') => change((s) => { const t = s.tracks.find((x) => x.id === id); if (t) fn(t); }, tag);
   const duplicateTrack = (id: string) => change((s) => {
@@ -2656,12 +2656,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return next;
   });
   const groupMenu = (g: GroupTrack, x: number, y: number) => setMenu({ x, y, label: g.name, items: [
-    { label: g.folded ? 'Unfold Group' : 'Fold Group', run: () => setGroup(g.id, (v) => { if (v.folded) delete v.folded; else v.folded = true; }) },
+    { label: g.folded ? 'Unfold group' : 'Fold group', run: () => setGroup(g.id, (v) => { if (v.folded) delete v.folded; else v.folded = true; }) },
     { label: g.muted ? 'Unmute' : 'Mute', keys: 'M', run: () => setGroup(g.id, (v) => { if (v.muted) delete v.muted; else v.muted = true; }) },
     { label: g.solo ? 'Unsolo' : 'Solo', keys: 'S', run: () => setGroup(g.id, (v) => { if (v.solo) delete v.solo; else v.solo = true; }) },
-    { label: 'Assign Group Color to Its Tracks', separated: true, run: () => change((s) => { for (const t of tracksIn(s, g.id)) t.color = g.color; }) },
-    { label: 'Ungroup Tracks', keys: 'Ctrl+Shift+G', separated: true, run: () => ungroupChosen(g.id) },
-    { action: 'delete', label: 'Delete Group', keys: 'Delete', danger: true, separated: true, run: () => deleteGroupNamed(g.id) },
+    { label: 'Assign group color to its tracks', separated: true, run: () => change((s) => { for (const t of tracksIn(s, g.id)) t.color = g.color; }) },
+    { label: 'Ungroup tracks', keys: 'Ctrl+Shift+G', separated: true, run: () => ungroupChosen(g.id) },
+    { action: 'delete', label: 'Delete group', keys: 'Delete', danger: true, separated: true, run: () => deleteGroupNamed(g.id) },
   ] });
   /** Opens the notes editor on a track, scrolled to `fromBeat`. */
   const openNotes = (id: string, fromBeat = 0, arrangeClipId: string | null = null) => {
@@ -2773,30 +2773,30 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (!c) return;
       setSelected(trackId);
       const frozenTrack = song.tracks.find((t) => t.id === trackId);
-      if (frozenTrack?.frozen) { setMenu({ x, y, label: c.name ?? 'Clip', items: [{ label: 'Flatten Track', disabled: !frozenTrack.frozen.seconds, run: () => flatten(trackId) }, { label: 'Unfreeze Track', run: () => unfreeze(trackId) }] }); return; }
+      if (frozenTrack?.frozen) { setMenu({ x, y, label: c.name ?? 'Clip', items: [{ label: 'Flatten track', disabled: !frozenTrack.frozen.seconds, run: () => flatten(trackId) }, { label: 'Unfreeze track', run: () => unfreeze(trackId) }] }); return; }
       setMenu({ x, y, label: c.name ?? 'Clip', items: [
-        { label: 'Edit Notes', keys: 'Enter', run: () => openNotes(trackId, c.start) },
+        { label: 'Edit notes', keys: 'Enter', run: () => openNotes(trackId, c.start) },
         { label: 'Duplicate', keys: 'Ctrl+D', separated: true, disabled: !duplicateArrange(song.tracks.find((t) => t.id === trackId)!.clips, id, song.bars * perBar), run: () => arrangeClip(trackId, id, 'duplicate') },
         { label: c.muted ? 'Unmute' : 'Mute', keys: '0', run: () => arrangeClip(trackId, id, 'mute') },
-        { label: c.loop ? 'Stop Looping' : 'Loop', run: () => editClips(trackId, (cs) => toggleClipLoop(cs, id), '') },
+        { label: c.loop ? 'Stop looping' : 'Loop', run: () => editClips(trackId, (cs) => toggleClipLoop(cs, id), '') },
         // Live 12, 6.4: Split at the playhead; Crop Clip keeps only what a MIDI clip plays; Duplicate Loop doubles its loop.
-        { label: 'Split at Playhead', keys: 'Ctrl+E', separated: true, disabled: !(beat > c.start + 1e-6 && beat < c.start + c.length - 1e-6), run: () => arrangeClip(trackId, id, 'split') },
+        { label: 'Split at playhead', keys: 'Ctrl+E', separated: true, disabled: !(beat > c.start + 1e-6 && beat < c.start + c.length - 1e-6), run: () => arrangeClip(trackId, id, 'split') },
         ...(!c.audio ? [
-          { label: 'Crop Clip', keys: 'Ctrl+Shift+J', disabled: !cropClip(c), run: () => arrangeClip(trackId, id, 'crop') },
-          { label: 'Duplicate Loop', disabled: !duplicateLoop(c), run: () => arrangeClip(trackId, id, 'duplicate-loop') },
+          { label: 'Crop clip', keys: 'Ctrl+Shift+J', disabled: !cropClip(c), run: () => arrangeClip(trackId, id, 'crop') },
+          { label: 'Duplicate loop', disabled: !duplicateLoop(c), run: () => arrangeClip(trackId, id, 'duplicate-loop') },
         ] : []),
         // Extract Groove (Live 12, 14.2.1): its timing and accents as a groove in the Groove Pool.
-        { label: 'Extract Groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
+        { label: 'Extract groove', disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name ?? frozenTrack?.name ?? 'Clip', c.notes, c.loop ? c.loop.end : ownLength(c)) },
         // Live 12 manual, ch. 22: its sound split into stems, each on a new audio track.
         // Sing (docs/design/voice-designer.md): its notes sung to words, on a new audio track.
         ...(!c.audio ? [{ label: 'Sing…', disabled: c.notes.length === 0, run: () => setSingFor({ track: trackId, clip: id }) }] : []),
-        ...(c.audio ? [{ label: 'Separate Stems to New Audio Tracks', separated: true, run: () => setStemsFor({ track: trackId, clip: id }) }, { label: 'Change Voice…', run: () => setVoiceFor({ track: trackId, clip: id }) }] : []),
+        ...(c.audio ? [{ label: 'Separate stems to new audio tracks', separated: true, run: () => setStemsFor({ track: trackId, clip: id }) }, { label: 'Change voice…', run: () => setVoiceFor({ track: trackId, clip: id }) }] : []),
         // Live 12 manual, ch. 13: an audio clip's notes on a new MIDI track.
         ...(c.audio ? CONVERSIONS.map((k) => ({ label: k.label, disabled: !!freezing, run: () => { void convertClip(trackId, id, k.kind); } })) : []),
         // Comping: this stretch from the take lane above or below the one it came from.
         ...(c.take && (frozenTrack?.takes?.length ?? 0) > 1 ? [
-          { label: 'Use Previous Take Here', keys: 'Alt+Up', separated: true, run: () => swapTake(trackId, id, -1) },
-          { label: 'Use Next Take Here', keys: 'Alt+Down', run: () => swapTake(trackId, id, 1) },
+          { label: 'Use previous take here', keys: 'Alt+Up', separated: true, run: () => swapTake(trackId, id, -1) },
+          { label: 'Use next take here', keys: 'Alt+Down', run: () => swapTake(trackId, id, 1) },
         ] : []),
         { label: 'Copy to Session', separated: true, run: () => change((s) => { copyToSession(s, trackId, id); }) },
         { label: 'Delete', keys: 'Delete', run: () => arrangeClip(trackId, id, 'delete') },
@@ -2811,13 +2811,13 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const at = Math.floor(beat / perBar + 1e-9) * perBar;
     setMenu({ x, y, label: c.name, items: [
       { label: 'Launch', run: () => launch(id, slot) },
-      { label: `Copy to Arrange at Bar ${Math.round(at / perBar) + 1}`, separated: true, disabled: !!t?.frozen || !!c.audio !== (t?.kind === 'audio'), run: () => change((s) => { placeInArrange(s, id, c, at); }) },
-      { label: 'Extract Groove', separated: true, disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name, c.notes, c.bars * perBar) },
+      { label: `Copy to Arrange at bar ${Math.round(at / perBar) + 1}`, separated: true, disabled: !!t?.frozen || !!c.audio !== (t?.kind === 'audio'), run: () => change((s) => { placeInArrange(s, id, c, at); }) },
+      { label: 'Extract groove', separated: true, disabled: !!c.audio || c.notes.length === 0, run: () => extract(c.name, c.notes, c.bars * perBar) },
       { label: 'Duplicate', keys: 'Ctrl+D', separated: true, run: () => duplicateClip(id, slot) },
       { label: 'Delete', keys: 'Delete', run: () => deleteClip(id, slot) },
     ] });
   };
-  /** Extract Groove (14.2.1): a clip's notes as a new groove in the pool, which comes up to show it. */
+  /** Extract groove (14.2.1): a clip's notes as a new groove in the pool, which comes up to show it. */
   const extract = (name: string, notes: SongNote[], own: number) => {
     change((s) => { addGroove(s, extractGroove(name, notes, own)); });
     setGrooveReveal((n) => n + 1);
@@ -2833,10 +2833,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const loopWords = cycle && range ? (Math.abs(cycle.to - cycle.from - perBar) < 1e-9 ? `bar ${Math.round(cycle.from / perBar) + 1}` : `bars ${Math.round(cycle.from / perBar) + 1} to ${Math.round(cycle.to / perBar)}`) : 'the whole song';
   /**
    * Arrange's time commands (Live 12, 6.6: Insert Silence, Delete Time, Duplicate Time) on the bars looped: every track
-   * at once, with automation and locators. Duplicate Time moves the loop on to the copy, as Live moves the selection.
+   * at once, with automation and locators. Duplicate time moves the loop on to the copy, as Live moves the selection.
    */
   const timeCommand = (kind: 'insert' | 'delete' | 'duplicate' | 'cut' | 'copy' | 'paste') => {
-    // Paste Time goes in at the start of the playhead's bar, the loop or none.
+    // Paste time goes in at the start of the playhead's bar, the loop or none.
     if (kind === 'paste') {
       const piece = timePiece;
       if (!piece) return;
@@ -2919,9 +2919,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const locatorMenu = (at: number, x: number, y: number) => {
     const i = (song.locators ?? []).findIndex((l) => l.beat === at);
     setMenu({ x, y, label: `Locator ${locatorName(song.locators ?? [], i)}`, items: [
-      { label: 'Jump to Locator', run: () => jumpTo(at) },
+      { label: 'Jump to locator', run: () => jumpTo(at) },
       { label: 'Rename', run: () => setNaming(at) },
-      { label: 'Loop to Next Locator', run: () => { setRange(loopToNext(song, at)); setLoop(true); } },
+      { label: 'Loop to next locator', run: () => { setRange(loopToNext(song, at)); setLoop(true); } },
       { label: 'Delete', separated: true, run: () => change((s) => { removeLocator(s, at); }) },
     ] });
   };
@@ -2938,7 +2938,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     const channel = (c: number | null) => setTrack(t.id, (x) => { delete x.resample; delete x.audioFrom; if (c === null) delete x.input; else x.input = c; });
     // Another track of the song (Live's Audio From a track): what it sends to Main, recorded as it plays.
     const others = song.tracks.filter((o) => o.id !== t.id);
-    setMenu({ x, y, label: 'Audio From', items: [
+    setMenu({ x, y, label: 'Audio from', items: [
       { label: 'Computer default', checked: found.using === null, run: () => pick(null) },
       ...found.inputs.map((i, n) => ({ label: i.name, checked: found.using === i.name, separated: n === 0, run: () => pick(i.name) })),
       ...(missing ? [{ label: `${found.using} (not connected)`, checked: true, disabled: true, separated: true, run: () => {} }] : []),
@@ -2983,21 +2983,21 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     run: () => setTrack(t.id, (v) => { if (m) v.monitor = m; else delete v.monitor; }),
   }));
   const trackMenu = (t: Track, x: number, y: number) => setMenu({ x, y, label: t.name, items: [
-    { label: 'Edit Notes', keys: 'Enter', disabled: !!t.frozen, run: () => openNotes(t.id) },
+    { label: 'Edit notes', keys: 'Enter', disabled: !!t.frozen, run: () => openNotes(t.id) },
     // Freeze (Live 12, 38.1.4): renders the track and plays that, to spare the computer; its mix stays live.
-    ...(t.frozen ? [{ label: 'Flatten Track', disabled: !t.frozen.seconds, run: () => flatten(t.id) }] : []),
-    t.frozen ? { label: 'Unfreeze Track', run: () => unfreeze(t.id) } : { label: 'Freeze Track', disabled: freezing !== null || (t.kind === 'audio' && t.clips.length === 0), run: () => void freeze(t.id) },
+    ...(t.frozen ? [{ label: 'Flatten track', disabled: !t.frozen.seconds, run: () => flatten(t.id) }] : []),
+    t.frozen ? { label: 'Unfreeze track', run: () => unfreeze(t.id) } : { label: 'Freeze track', disabled: freezing !== null || (t.kind === 'audio' && t.clips.length === 0), run: () => void freeze(t.id) },
     { action: 'duplicate', keys: 'Ctrl+D', separated: true, run: () => duplicateTrack(t.id) },
-    { label: chosenRows.size > 1 && chosenRows.has(t.id) ? 'Group Tracks' : 'Group Track', keys: 'Ctrl+G', run: groupChosen },
-    ...(t.group ? [{ label: 'Take Out of Group', run: () => change((s) => { leaveGroup(s, t.id); }) }] : []),
+    { label: chosenRows.size > 1 && chosenRows.has(t.id) ? 'Group tracks' : 'Group track', keys: 'Ctrl+G', run: groupChosen },
+    ...(t.group ? [{ label: 'Take out of group', run: () => change((s) => { leaveGroup(s, t.id); }) }] : []),
     { label: t.muted ? 'Unmute' : 'Mute', keys: 'M', run: () => setTrack(t.id, (v) => { v.muted = !v.muted; }) },
     { label: t.solo ? 'Unsolo' : 'Solo', keys: 'S', run: () => setTrack(t.id, (v) => { v.solo = !v.solo; }) },
-    ...(t.autoOff?.length ? [{ label: 'Re-Enable Automation', separated: true, run: () => setTrack(t.id, (v) => reEnable(v)) }] : []),
+    ...(t.autoOff?.length ? [{ label: 'Re-enable automation', separated: true, run: () => setTrack(t.id, (v) => reEnable(v)) }] : []),
     // Take lanes (Live 12's comping): each recorded pass, to pick the best parts of.
-    { label: t.takesShown ? 'Hide Take Lanes' : 'Show Take Lanes', keys: 'Ctrl+Alt+U', separated: true, disabled: !t.takes?.length, run: () => setTrack(t.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }) },
-    { label: 'Add Take Lane', keys: 'Shift+Alt+T', disabled: !!t.frozen, run: () => setTrack(t.id, (v) => { addTake(v); v.takesShown = true; }) },
+    { label: t.takesShown ? 'Hide take lanes' : 'Show take lanes', keys: 'Ctrl+Alt+U', separated: true, disabled: !t.takes?.length, run: () => setTrack(t.id, (v) => { if (v.takesShown) delete v.takesShown; else v.takesShown = true; }) },
+    { label: 'Add take lane', keys: 'Shift+Alt+T', disabled: !!t.frozen, run: () => setTrack(t.id, (v) => { addTake(v); v.takesShown = true; }) },
     ...monitorItems(t),
-    { action: 'delete', label: 'Delete Track', keys: 'Delete', danger: true, separated: true, run: () => deleteTrack(t.id) },
+    { action: 'delete', label: 'Delete track', keys: 'Delete', danger: true, separated: true, run: () => deleteTrack(t.id) },
   ] });
   // What Mobius changed, by track and where: "Pad idea, bars 13 to 24", or how it sounds: "Pad: cutoff 4.2 kHz → 1.1 kHz".
   const names = [...changed].flatMap((id) => {
@@ -3026,7 +3026,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         data-picked={chosenRows.has(g.id) || undefined} data-folded={g.folded || undefined} data-muted={g.muted || (!g.solo && !half && !inside.some((t) => isHeard(song, t))) || undefined}
         onClick={(e) => chooseRow(g.id, e)}>
         <div className="studio-track-head" onContextMenu={(e) => { e.preventDefault(); setRows(new Set([g.id])); groupMenu(g, e.clientX, e.clientY); }}>
-          <button type="button" className="studio-group-fold" aria-label={g.folded ? `Unfold ${g.name}` : `Fold ${g.name}`} title={g.folded ? 'Unfold Group: show its tracks' : 'Fold Group: hide its tracks'} aria-expanded={!g.folded}
+          <button type="button" className="studio-group-fold" aria-label={g.folded ? `Unfold ${g.name}` : `Fold ${g.name}`} title={g.folded ? 'Unfold group: show its tracks' : 'Fold group: hide its tracks'} aria-expanded={!g.folded}
             onClick={(e) => { e.stopPropagation(); setGroup(g.id, (v) => { if (v.folded) delete v.folded; else v.folded = true; }); }}>
             <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M3 2l4 3-4 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
@@ -3405,11 +3405,11 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const format = EXPORT_FORMATS.find((f) => f.id === exportFormat)!;
   const exportEntries: MenuEntry[] = [
     { label: `Export Main as ${format.word}`, keys: 'Ctrl+Shift+E', disabled: exporting || song.tracks.length === 0, run: () => void exportWav() },
-    { label: `Export All Tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
-    { label: 'Export Song as MIDI File', disabled: !song.tracks.some((t) => t.kind !== 'audio' && t.clips.some((c) => c.notes.length > 0)), run: () => void exportMidi() },
+    { label: `Export all tracks as ${format.word}s (stems)`, disabled: exporting || song.tracks.length === 0, run: () => void exportStems() },
+    { label: 'Export song as MIDI file', disabled: !song.tracks.some((t) => t.kind !== 'audio' && t.clips.some((c) => c.notes.length > 0)), run: () => void exportMidi() },
     ...EXPORT_FORMATS.map((f, i) => ({ label: f.label, checked: f.id === exportFormat, separated: i === 0, run: () => { setExportFormat(f.id); try { window.localStorage.setItem(EXPORT_FORMAT, f.id); } catch { /* not kept */ } } })),
     // Sounds from files stay with the song: a template keeps its tracks, devices, notes and mix.
-    { label: 'Save Song as Template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
+    { label: 'Save song as template', separated: true, disabled: song.tracks.length === 0, run: saveTemplate },
   ];
   const exportWav = async () => {
     if (exporting || !songs.page) return;
@@ -3627,7 +3627,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const groovePanel: PanelSpec = { id: 'grooves', name: 'Groove Pool', dock: 'left', keys: 'mod+alt+6', reveal: grooveReveal, render: () => (
     <StudioGrooves song={song} setSong={change} />
   ) };
-  const midiMapPanel: PanelSpec = { id: 'midimap', name: 'MIDI Map', dock: 'left', keys: 'mod+alt+7', render: () => (
+  const midiMapPanel: PanelSpec = { id: 'midimap', name: 'MIDI map', dock: 'left', keys: 'mod+alt+7', render: () => (
     <StudioMidiMap song={song} setSong={change} track={track} learning={midiLearning} onLearn={setMidiLearning} last={lastControl} />
   ) };
   // The Browser (Live 12's): the Library, Collections and Places in one panel; the songs list is its Songs place.
@@ -3645,7 +3645,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           <input className="studio-clip-title" aria-label="Clip name" value={clip.name} maxLength={60} onChange={(e) => setClip(track.id, clipAt, (c) => { c.name = e.target.value; }, `clip-name:${track.id}:${clipAt}`)} />
           <Select inline label="Clip length" value={String(clip.bars)} choices={LENGTH_CHOICES} onChange={(b) => setClip(track.id, clipAt, (c) => { c.bars = Number(b); c.notes = c.notes.filter((n) => n.start < c.bars * perBar); })} />
           {/* Follow Actions (Live 12, 16.7): what plays next on the track once this clip has played a while. */}
-          <IconButton label="Follow Actions" pressed={!!clip.follow} title={clip.follow ? 'Follow Actions on: what plays after this clip' : 'Follow Actions: play another clip, or stop, once this one has played'} icon={<Icon d={ICONS.follow} />}
+          <IconButton label="Follow actions" pressed={!!clip.follow} title={clip.follow ? 'Follow actions on: what plays after this clip' : 'Follow actions: play another clip, or stop, once this one has played'} icon={<Icon d={ICONS.follow} />}
             onClick={() => setClip(track.id, clipAt, (c) => { if (c.follow) delete c.follow; else c.follow = { ...FOLLOW_DEFAULT }; }, `clip-follow:${track.id}:${clipAt}`)} />
           {clip.follow && (() => {
             const f = clip.follow;
@@ -3655,7 +3655,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               .filter((c, i, all) => all.findIndex((d) => d.value === c.value) === i);
             const scenes = sceneCount(song);
             return (
-              <span className="studio-follow" role="group" aria-label="Follow Actions">
+              <span className="studio-follow" role="group" aria-label="Follow actions">
                 <Select inline label="After" value={afterChoices.some((c) => c.value === after) ? after : 'x1'} choices={afterChoices}
                   onChange={(v) => setFollow((x) => { const n = Number(v.slice(1)); delete x.time; delete x.times; if (v[0] === 'b') x.time = n; else if (n > 1) x.times = n; })} />
                 <Select inline label="A" value={f.a} choices={FOLLOW_CHOICES} onChange={(v) => setFollow((x) => { x.a = v as Follow['a']; })} />
@@ -3832,14 +3832,14 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
           });
           // Live 13's row length: the row ends at this step and plays again from its start.
           const lengthItems = [
-            ...(at + 1 >= ROW_LENGTH_MIN && at + 1 < total ? [{ label: `End Row Here (${at + 1} Steps)`, checked: own === at + 1, separated: !!n, run: () => setLength(at + 1) }] : []),
-            ...(own ? [{ label: 'Play Row Through Clip', separated: !n && !(at + 1 >= ROW_LENGTH_MIN && at + 1 < total), run: () => setLength(undefined) }] : []),
+            ...(at + 1 >= ROW_LENGTH_MIN && at + 1 < total ? [{ label: `End row here (${at + 1} Steps)`, checked: own === at + 1, separated: !!n, run: () => setLength(at + 1) }] : []),
+            ...(own ? [{ label: 'Play row through clip', separated: !n && !(at + 1 >= ROW_LENGTH_MIN && at + 1 < total), run: () => setLength(undefined) }] : []),
           ];
           if (!n && lengthItems.length === 0) return;
           setMenu({ x, y, label: `${stepRows[row]!.name}, step ${step + 1}`, items: [
             ...(n ? [
-              ...[1, 2, 3, 4, 6, 8].map((r) => ({ label: r === 1 ? 'Play Once' : `Repeat ${r} Times`, checked: (n.repeat ?? 1) === r, run: () => set({ repeat: r }) })),
-              ...[1, 0.75, 0.5, 0.25, 0.1].map((c, i) => ({ label: c === 1 ? 'Always Play' : `${Math.round(c * 100)}% Chance`, checked: (n.chance ?? 1) === c, separated: i === 0, run: () => set({ chance: c }) })),
+              ...[1, 2, 3, 4, 6, 8].map((r) => ({ label: r === 1 ? 'Play once' : `Repeat ${r} Times`, checked: (n.repeat ?? 1) === r, run: () => set({ repeat: r }) })),
+              ...[1, 0.75, 0.5, 0.25, 0.1].map((c, i) => ({ label: c === 1 ? 'Always play' : `${Math.round(c * 100)}% Chance`, checked: (n.chance ?? 1) === c, separated: i === 0, run: () => set({ chance: c }) })),
             ] : []),
             ...lengthItems,
           ] });
@@ -4044,7 +4044,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             <span className="studio-readout studio-pos" aria-label="Position" role="status" title={pos.time}>{pos.bars.split('.').join(' . ')}</span>
             <span className="studio-readout-dot" aria-hidden="true">·</span>
             {/* With a tempo line, Arrange reads the tempo where the playhead is; the line is changed in its lane. */}
-            <label className="studio-readout studio-tempo" title={view === 'arrange' && tempoChanges(song) ? 'Tempo here, from the Song Tempo line: change it in its lane (Automation)' : 'Tempo, in beats per minute'}>
+            <label className="studio-readout studio-tempo" title={view === 'arrange' && tempoChanges(song) ? 'Tempo here, from the Song tempo line: change it in its lane (Automation)' : 'Tempo, in beats per minute'}>
               {view === 'arrange' && tempoChanges(song)
                 ? <input aria-label="Tempo" type="number" readOnly value={Math.round(tempoAt(song, beat))} />
                 : <input aria-label="Tempo" type="number" min={30} max={300} value={song.tempo} onChange={(e) => { const v = Number(e.target.value); if (v >= 30 && v <= 300) change((s) => { s.tempo = Math.round(v); }, 'tempo'); }} />}
@@ -4065,7 +4065,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
   const keyboardTitle = keyboard ? `Playing from the computer keyboard: A S D F… from C${keyOctave}, velocity ${keyVelocity} (Z X octave, C V velocity)` : 'Play notes from the computer keyboard';
   const keysAt = keyboard && <span className="studio-keys-at" title="Note and velocity: the note held, else the one A plays. Z and X change octave, C and V velocity"><Readout label="Note and velocity" width={7} formats={[{ name: 'Note', text: `${heldName ?? `C${keyOctave}`} ${keyVelocity}` }]} /></span>;
   const toggleKeyboard = () => { setKeyboard((on) => !on); page.current?.focus(); };
-  const sessionRecordTitle = sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session Record: record a new clip on the chosen track, or play over the clip it plays';
+  const sessionRecordTitle = sessionTake ? (sessionTake.overdub ? 'Overdubbing: press to go back to playback' : 'Recording a new clip: press to loop what you played') : 'Session record: record a new clip on the chosen track, or play over the clip it plays';
   const playOrStop = () => { if (playing) stop(); else start(); };
   return (
     <section className="studio-page" aria-label="Music" ref={page} tabIndex={-1} data-editing={editing || undefined}>
@@ -4076,7 +4076,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         automation={{ on: showAuto, toggle: () => setShowAuto((a) => !a) }} capture={{ ready: !!track && heardNotes.current.has(track.id), run: capture }}
         sessionRecord={{ on: !!sessionTake, title: sessionRecordTitle, run: sessionRecord }} keyboard={{ on: keyboard, title: keyboardTitle, toggle: toggleKeyboard }}
         onMixer={() => setMixerReveal((n) => n + 1)} share={exportEntries} exporting={exporting}
-        more={[{ label: 'Previous Locator', run: () => stepLocator(true) }, { label: 'Set Locator', run: () => setLocator(Math.floor(beat)) }, { label: 'Next Locator', run: () => stepLocator(false) }]} /> : <>
+        more={[{ label: 'Previous locator', run: () => stepLocator(true) }, { label: 'Set locator', run: () => setLocator(Math.floor(beat)) }, { label: 'Next locator', run: () => stepLocator(false) }]} /> : <>
       <MusicTabs />
       {/* The transport, the readout and Tap lead the tool row on every tab (tab plan: Music keeps its transport). */}
       <ToolbarControls label="Transport" every>
@@ -4129,12 +4129,12 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
         {/* Session Record (Live 12, 19.3.2 and 19.3.3): into a slot of the armed track, or overdubbing the clip it plays. */}
         {view === 'session' && (
           <ToolbarItem priority="keep">
-            <IconButton className="studio-session-record" label="Session Record" text="Session Record" pressed={!!sessionTake}
+            <IconButton className="studio-session-record" label="Session record" text="Session record" pressed={!!sessionTake}
               title={sessionRecordTitle}
               icon={<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5" /><circle cx="10" cy="10" r="3" /></svg>} onClick={sessionRecord} />
           </ToolbarItem>
         )}
-        <IconButton label="Computer keyboard" text="Computer Keyboard" pressed={keyboard}
+        <IconButton label="Computer keyboard" text="Computer keyboard" pressed={keyboard}
           title={keyboardTitle}
           icon={<Icon d={ICONS.keys} />} onClick={toggleKeyboard} />
         {keysAt}
@@ -4148,9 +4148,9 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             {view === 'arrange' && song.tracks.length > 0 && <span className="studio-arrange-tools">
               {/* Live's locator controls: back to the one before, set one at the playhead, on to the next. */}
               <span className="studio-locator-tools" role="group" aria-label="Locators">
-                <IconButton label="Previous Locator" title="Jump to the locator before the playhead" disabled={!previousLocator(song.locators, beat, playing)} icon={<Icon d={ICONS.locPrev} />} onClick={() => stepLocator(true)} />
-                <IconButton label="Set Locator" title="Add a locator at the playhead" icon={<Icon d={ICONS.locSet} />} onClick={() => setLocator(Math.floor(beat))} />
-                <IconButton label="Next Locator" title="Jump to the locator after the playhead" disabled={!nextLocator(song.locators, beat)} icon={<Icon d={ICONS.locNext} />} onClick={() => stepLocator(false)} />
+                <IconButton label="Previous locator" title="Jump to the locator before the playhead" disabled={!previousLocator(song.locators, beat, playing)} icon={<Icon d={ICONS.locPrev} />} onClick={() => stepLocator(true)} />
+                <IconButton label="Set locator" title="Add a locator at the playhead" icon={<Icon d={ICONS.locSet} />} onClick={() => setLocator(Math.floor(beat))} />
+                <IconButton label="Next locator" title="Jump to the locator after the playhead" disabled={!nextLocator(song.locators, beat)} icon={<Icon d={ICONS.locNext} />} onClick={() => stepLocator(false)} />
               </span>
               <span className="studio-arrange-sum">{song.tracks.length} track{song.tracks.length === 1 ? '' : 's'} · {song.bars} bar{song.bars === 1 ? '' : 's'}</span>
             </span>}
@@ -4184,26 +4184,26 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
               onPointerMove={onRulerMove}
               onPointerUp={(e) => { if (loopDrag.current && !loopDrag.current.moved) lastZonePress.current = e.timeStamp; loopDrag.current = null; }}
               onContextMenu={(e) => { e.preventDefault(); const at = Math.max(0, Math.min(total - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / bw))); setMenu({ x: e.clientX, y: e.clientY, label: 'Loop', items: [
-              { label: `Add Locator at ${position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.')}`, run: () => setLocator(at) },
-              { label: 'Loop Whole Song', separated: true, disabled: loop && !range, run: () => { setRange(null); setLoop(true); } },
+              { label: `Add locator at ${position(at, song.tempo, meterOf(song)).bars.split('.').slice(0, 2).join('.')}`, run: () => setLocator(at) },
+              { label: 'Loop whole song', separated: true, disabled: loop && !range, run: () => { setRange(null); setLoop(true); } },
               // Live's Consolidate Time to New Scene (7.5), for the bars looped: a new scene, a clip per track.
               // Live 12, 6.6: time commands, here on the bars looped.
-              { label: 'Insert Silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
-              { label: 'Delete Time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
-              { label: 'Duplicate Time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
-              { label: 'Cut Time', keys: 'Ctrl+Shift+X', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('cut') },
-              { label: 'Copy Time', keys: 'Ctrl+Shift+C', disabled: !range, run: () => timeCommand('copy') },
-              { label: timePiece ? `Paste Time (${Math.round(timePiece.beats / perBar)} bar${Math.round(timePiece.beats / perBar) === 1 ? '' : 's'}) at Bar ${Math.floor(beat / perBar) + 1}` : 'Paste Time', keys: 'Ctrl+Shift+V', disabled: !timePiece || song.bars + timePiece.beats / perBar > 512, run: () => timeCommand('paste') },
-              { label: 'Consolidate Loop to New Scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
-              { label: loop ? 'Turn Loop Off' : 'Turn Loop On', keys: 'L', run: () => setLoop((l) => !l) },
-              { label: click ? 'Turn Metronome Off' : 'Turn Metronome On', keys: 'K', run: () => setClick((c) => !c) },
-              { label: counts ? 'Turn Count-In Off' : 'Turn Count-In On', run: () => setCounts((c) => { try { window.localStorage.setItem(COUNT_IN_KEY, c ? '0' : '1'); } catch { /* not kept */ } return !c; }) },
+              { label: 'Insert silence', keys: 'Ctrl+I', separated: true, disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('insert') },
+              { label: 'Delete time', keys: 'Ctrl+Shift+Delete', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('delete') },
+              { label: 'Duplicate time', keys: 'Ctrl+Shift+D', disabled: !range || song.bars + (range ? Math.abs(range.b - range.a) + 1 : 0) > 512, run: () => timeCommand('duplicate') },
+              { label: 'Cut time', keys: 'Ctrl+Shift+X', disabled: !range || Math.abs(range.b - range.a) + 1 >= song.bars, run: () => timeCommand('cut') },
+              { label: 'Copy time', keys: 'Ctrl+Shift+C', disabled: !range, run: () => timeCommand('copy') },
+              { label: timePiece ? `Paste time (${Math.round(timePiece.beats / perBar)} bar${Math.round(timePiece.beats / perBar) === 1 ? '' : 's'}) at Bar ${Math.floor(beat / perBar) + 1}` : 'Paste time', keys: 'Ctrl+Shift+V', disabled: !timePiece || song.bars + timePiece.beats / perBar > 512, run: () => timeCommand('paste') },
+              { label: 'Consolidate loop to new scene', disabled: !range, run: () => { if (!range) return; const cy = cycleOf(range.a, range.b, song.bars, perBar); change((s) => { consolidateToScene(s, cy.from, cy.to, null); }); } },
+              { label: loop ? 'Turn loop off' : 'Turn loop on', keys: 'L', run: () => setLoop((l) => !l) },
+              { label: click ? 'Turn metronome off' : 'Turn metronome on', keys: 'K', run: () => setClick((c) => !c) },
+              { label: counts ? 'Turn count-in off' : 'Turn count-in on', run: () => setCounts((c) => { try { window.localStorage.setItem(COUNT_IN_KEY, c ? '0' : '1'); } catch { /* not kept */ } return !c; }) },
               // The metronome's and count-in's level, apart from Main (also on the Mixer's Main strip); the one in use is greyed.
-              ...[1, METRONOME_VOLUME, 0.5, 0.25].map((v, i) => ({ label: `Metronome Volume ${Math.round(v * 100)}%`, separated: i === 0, disabled: Math.abs((song.metronome?.volume ?? METRONOME_VOLUME) - v) < 0.005, run: () => change((s) => { s.metronome = { volume: v }; }, 'metronome') })),
-              { label: 'Add 4 Bars', separated: true, disabled: song.bars >= 512, run: () => change((s) => { s.bars = Math.min(512, s.bars + 4); }) },
-              { label: 'Remove Last 4 Bars', disabled: song.bars <= 4, run: () => change((s) => { s.bars = Math.max(4, s.bars - 4); }) },
-              { label: 'Zoom In', separated: true, disabled: zoom >= ZOOMS[ZOOMS.length - 1]!, run: () => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)] ?? z) },
-              { label: 'Zoom Out', disabled: zoom <= ZOOMS[0]!, run: () => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z) },
+              ...[1, METRONOME_VOLUME, 0.5, 0.25].map((v, i) => ({ label: `Metronome volume ${Math.round(v * 100)}%`, separated: i === 0, disabled: Math.abs((song.metronome?.volume ?? METRONOME_VOLUME) - v) < 0.005, run: () => change((s) => { s.metronome = { volume: v }; }, 'metronome') })),
+              { label: 'Add 4 bars', separated: true, disabled: song.bars >= 512, run: () => change((s) => { s.bars = Math.min(512, s.bars + 4); }) },
+              { label: 'Remove last 4 bars', disabled: song.bars <= 4, run: () => change((s) => { s.bars = Math.max(4, s.bars - 4); }) },
+              { label: 'Zoom in', separated: true, disabled: zoom >= ZOOMS[ZOOMS.length - 1]!, run: () => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)] ?? z) },
+              { label: 'Zoom out', disabled: zoom <= ZOOMS[0]!, run: () => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z) },
             ] }); }}
               onPointerCancel={() => { loopDrag.current = null; }}
               onKeyDown={(e) => { if (e.key === 'ArrowRight') seek(Math.min(total - 1, Math.floor(beat) + (e.shiftKey ? 1 : perBar))); else if (e.key === 'ArrowLeft') seek(Math.max(0, Math.floor(beat) - (e.shiftKey ? 1 : perBar))); else return; e.preventDefault(); }}
@@ -4240,10 +4240,10 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
             {showAuto && (
               <div role="listitem" aria-label="Main" className="studio-track studio-tempo-track">
                 <div className="studio-auto-head">
-                  <span className="studio-auto-name studio-tempo-name">Main · Song Tempo</span>
+                  <span className="studio-auto-name studio-tempo-name">Main · Song tempo</span>
                   {tempoChanges(song) && <button type="button" className="studio-auto-off" title="Take the line away: the song plays at one tempo again" onClick={() => change((s) => { setTempoLine(s, [], MAIN_VOLUME); }, 'tempo-line')}>Clear</button>}
                 </div>
-                <AutomationLane className="studio-auto" label="Song Tempo" head={false} points={toLane(tempoLine(song), TEMPO_LANE)} beats={total} pxPerBeat={bw} empty={(song.tempo - TEMPO_LANE.lo) / (TEMPO_LANE.hi - TEMPO_LANE.lo)}
+                <AutomationLane className="studio-auto" label="Song tempo" head={false} points={toLane(tempoLine(song), TEMPO_LANE)} beats={total} pxPerBeat={bw} empty={(song.tempo - TEMPO_LANE.lo) / (TEMPO_LANE.hi - TEMPO_LANE.lo)}
                   format={(v) => `${Math.round(TEMPO_LANE.lo + v * (TEMPO_LANE.hi - TEMPO_LANE.lo))} bpm`}
                   onChange={(next) => change((s) => { setTempoLine(s, fromLane(next, tempoLine(s), TEMPO_LANE).map((p) => ({ ...p, value: Math.round(p.value * 10) / 10 })), MAIN_VOLUME); }, 'tempo-line')} />
               </div>
@@ -4336,7 +4336,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
                   <p className="studio-none">Or one of yours:</p>
                   <div className="studio-templates" role="group" aria-label="Your templates">
                     {ownTemplates.map((t) => <Button key={t.name} title="Your template: its tracks, devices, notes and mix. Right-click to delete it." onClick={() => change((s) => { applyOwnTemplate(s, t); }, 'template')}
-                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: t.name, items: [{ label: 'Delete Template', run: () => keepTemplates(deleteOwnTemplate(ownTemplates, t.name)) }] }); }}>{t.name}</Button>)}
+                      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, label: t.name, items: [{ label: 'Delete template', run: () => keepTemplates(deleteOwnTemplate(ownTemplates, t.name)) }] }); }}>{t.name}</Button>)}
                   </div>
                 </>}
               </div>

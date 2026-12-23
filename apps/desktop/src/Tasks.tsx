@@ -503,7 +503,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 9v5M10 6.4v.2" /></svg>
           </button>
         </span>
-        {menu && <PointMenu x={menu.x} y={menu.y} label={task.text} entries={menuItems} onClose={() => { setMenu(null); line.current?.focus(); }} />}
+        {menu && <PointMenu x={menu.x} y={menu.y} label={task.text} entries={menuItems} onClose={(elsewhere) => { setMenu(null); if (!elsewhere) line.current?.focus(); }} />}
       </div>
       {subtasks.length > 0 && (
         <ul className="task-items task-subtasks" role="list" aria-label={`Subtasks of ${task.text}`}>
@@ -684,7 +684,8 @@ function TaskInspector({ tasks, list, task, onAsk }: { tasks: TasksState; list: 
   );
 }
 
-const saidWords = (said: { due: string; time?: string }, now: Date) => [dueLabel(said.due, now).text, said.time ? timeWords(said.time, now) : ''].filter(Boolean).join(', ');
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+const saidWords = (said: { due: string; time?: string; repeat?: string }, now: Date) => [dueLabel(said.due, now).text, said.time ? timeWords(said.time, now) : '', said.repeat ? lowerFirst(repeatName(said.repeat)) : ''].filter(Boolean).join(', ');
 
 /** The add field: a date said at the end ("tomorrow", "by fri") becomes the deadline, shown as a chip to take back.
  *  `defaultWhen`: what a task typed here is planned for (today in Today, the day under a day in Upcoming, Someday). */
@@ -703,11 +704,13 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
     const words = (said ? said.text : text).trim();
     if (!words) return;
     const date = due || said?.due || null;
+    // "Buy potatoes tomorrow" typed in Today is for tomorrow, not today; "Pay rent by Friday" is still for today.
+    const elsewhere = !due && !!said && said.due !== defaultWhen && !/^(by|due)\b/i.test(said.phrase);
     // Cleared at once, so the next task can be typed while this one is written; put back only if it was refused and nothing new was typed.
     const typed = { text, due, literal };
     setText(''); setDue(''); setLiteral(false);
     input.current?.focus();
-    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(defaultWhen ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
+    const options = { ...(said?.time && date === said.due ? { time: said.time } : {}), ...(said?.repeat ? { repeat: said.repeat } : {}), ...(defaultWhen && !elsewhere ? { when: defaultWhen } : {}), ...(heading ? { heading } : {}) };
     const added = await tasks.add(target, words, date, Object.keys(options).length ? options : undefined);
     if (!added && typing.current === '') { setText(typed.text); setDue(typed.due); setLiteral(typed.literal); }
   };
@@ -717,7 +720,7 @@ function NewTask({ tasks, placeholder, target, defaultWhen, focusToken, heading 
       <input ref={input} data-bare aria-label="New task" placeholder={placeholder} value={text} maxLength={500} onChange={(e) => { setText(e.target.value); if (!e.target.value) setLiteral(false); }}
         onKeyDown={(e) => { if (e.key === 'ArrowDown') { const first = e.currentTarget.closest('.tasks-main')?.querySelector<HTMLElement>('.task-line[tabindex]'); if (first) { e.preventDefault(); first.focus(); } } }} />
       {said && (
-        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline. Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
+        <button type="button" className="chip task-when" title={`“${said.phrase}” sets its deadline${said.repeat ? ' and how it repeats' : ''}. Click to keep it as words.`} aria-label={`Deadline ${saidWords(said, now)}. Keep “${said.phrase}” as words instead`} onClick={() => { setLiteral(true); input.current?.focus(); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="1.5" /><path d="M3.5 8h13" /></svg>
           {saidWords(said, now)}
           <span aria-hidden="true" className="chip-x">×</span>

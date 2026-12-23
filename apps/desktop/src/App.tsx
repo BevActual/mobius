@@ -250,8 +250,8 @@ export function App() {
 
   // Under the open document's name: out into a window of its own, or from there back to the main window.
   const windowRow: MenuEntry | undefined = settingsOpen || !work.active || !window.mobius.windows?.front || !((inDocs && docs.page) || (inNotes && notes.page)) ? undefined
-    : ALONE ? { label: 'Move to Main Window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
-      : WORK_WINDOW ? undefined : { label: 'Open in New Window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
+    : ALONE ? { label: 'Move to main window', icon: BAR_ICONS.ownWindow, run: () => workToMain(work.active!) }
+      : WORK_WINDOW ? undefined : { label: 'Open in new window', icon: BAR_ICONS.ownWindow, run: () => workInWindow(work.active!) };
 
   return (
     <TryAnotherContext.Provider value={tryAnother}>
@@ -268,14 +268,15 @@ export function App() {
         // The one-row bar: the app's own tools, Ask, and the shell's tools for Ctrl+K.
         ...(onOneBar ? {
           one: {
-            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
+            ask: hasRight ? <AskBox name={inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName('docs')) : inMail && mail.open ? mail.open.subject || 'this message' : place || appName(app)} chat={conversation.state.conversation} items={conversation.state.items} busy={conversation.state.busy && !liveOn} activity={activity} offers={askOffers} onAsk={askFromBox} onStop={conversation.stop} onResume={() => handBack()}
               panelOpen={rightOpen} onPanel={(on) => { if (on) { openRight(); setFocusToken((n) => n + 1); } else hideRight(); }}
               ready={settings?.configured === true && coreStatus === 'ready'}
-              setUp={settings?.configured === true ? 'Mobius is starting…' : <>Mobius has no model yet. <button type="button" className="link-btn" onClick={openSettings}>Choose one</button></>} /> : undefined,
+              without={settings !== null && settings.configured !== true && (!settings.baseUrl || settings.setupFailed === true)}
+              setUp={settings?.configured === true ? 'Mobius is starting…' : <p>{appName(app)} works without an AI. Choose one, and you can ask for changes here in your own words.</p>} /> : undefined,
             // The app's own menu is under what is open's name; Ctrl+K finds these too (useOneBarCommands).
             name: homeMenu && !settingsOpen ? moreEntries(homeMenu.items) : [],
             window: windowRow,
-            more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New Space…', run: () => setSpaceSheet('new') }] }] : [])],
+            more: [...['view', 'window'].flatMap((id) => { const m = menus.find((x) => x.id === id); return m ? [{ label: m.label, entries: moreEntries(m.items) }] : []; }), ...(projects.available ? [{ label: 'Spaces', entries: [{ label: 'New space…', run: () => setSpaceSheet('new') }] }] : [])],
             panels: shellPanels,
           },
         } : {}),
@@ -450,7 +451,7 @@ export function App() {
               : [pane];
           })}
           {toast && <div className="toast" role="status">{toast}</div>}
-          <Peek onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
+          <Peek onNote={setNotice} onEmail={composeTo} onMeet={(who) => { closeSettings(); openApp('calendar'); setMeetWith((m) => ({ who, n: m.n + 1 })); }} />
           {settingsChanged && <UndoToast text={changedWords(settingsChanged)} onUndo={() => { const was = settingsChanged; setSettingsChanged(null); void putBack(was); }} onDismiss={() => setSettingsChanged(null)} />}
           {askHere && <AskHere picked={askHere.picked} here={hereOf(surface)} app={app} chat={askHere.chat} onClose={() => closeAskHere()}
             {...(!askHere.picked.cells && askHere.range && askHere.back instanceof HTMLElement && askHere.back.isContentEditable ? { onReplace: (text: string) => closeAskHere(text) } : {})}

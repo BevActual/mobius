@@ -327,6 +327,10 @@ impl Bridge {
             "forget" => notes.forget(text(0)),
             // A page's earlier versions, a file added beside it, and one of those files to show.
             "versions" => text(0).ok_or_else(|| "a page is needed".to_owned()).and_then(|p| notes.versions(p)),
+            "keepVersion" => match (text(0), text(1)) {
+                (Some(page), Some(words)) => notes.keep_text(page, words),
+                _ => Err("a page and its text are needed".to_owned()),
+            },
             "nameVersion" => match (text(0), text(1)) {
                 (Some(page), Some(name)) => notes.name_version(page, name, args.get(2).and_then(Value::as_u64)),
                 _ => Err("a page and a name are needed".to_owned()),
@@ -395,7 +399,11 @@ impl Bridge {
                         .iter()
                         .map(|c| Some((usize::try_from(c.get("row")?.as_u64()?).ok()?, usize::try_from(c.get("col")?.as_u64()?).ok()?, c.get("text")?.as_str()?.to_owned())))
                         .collect();
-                    changes.ok_or_else(|| "those cells cannot be set".to_owned()).and_then(|ch| s.set_cells(w, sh, &ch, text(3)))
+                    // The window that has the sheet as it was asks for only what the change reached.
+                    let part = args.get(4).and_then(Value::as_bool).unwrap_or(false);
+                    changes.ok_or_else(|| "those cells cannot be set".to_owned()).and_then(|ch| s.change_cells(w, sh, &ch, text(3), part)).map(|c| match c {
+                        mobius_workspace::sheets::Changed::Part(v) | mobius_workspace::sheets::Changed::Whole(v) => v,
+                    })
                 }
                 _ => Err("those cells cannot be set".to_owned()),
             },
@@ -464,7 +472,7 @@ impl Bridge {
             Ok(value) => {
                 if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
-                    (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
+                    (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "sheet": value.get("sheet"), "version": value.get("version"), "by": "person" }));
                 }
                 value
             }

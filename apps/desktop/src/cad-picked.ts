@@ -57,11 +57,15 @@ function surfaceOf(s: Shape, near: number): ((p: Vec3) => boolean) | null {
       const line = expandOutline(s.points ?? [], s.bulges);
       return line.length < 3 ? null : ([x, y, z]) => toOutline([Math.hypot(x, y), z], line) < near;
     }
+    case 'gear': {
+      const h = s.h ?? 10, m = s.m ?? 1, pitch = ((s.teeth ?? 20) * m) / 2, from = s.inside ? pitch - m : pitch - 1.25 * m;
+      return ([x, y, z]) => { const r = Math.hypot(x, y); return between(z) && r < max[0] + near && r > (s.inside || !atEnd(z) ? from - near : -1) && z < h + near; };
+    }
     default: return null;
   }
 }
 
-/** The part's triangles (by number) that are the shape's, in any of its copies. */
+/** The part's triangles (by number) that are the shape's, in any of its copies; in an assembly, only its own component's. */
 export function facesOf(mesh: PartMesh, s: Shape): Set<number> {
   const found = new Set<number>();
   if (isFinish(s) || s.hidden) return found;
@@ -70,8 +74,10 @@ export function facesOf(mesh: PartMesh, s: Shape): Set<number> {
   const on = surfaceOf(s, Math.max(0.02, Math.min(max[0] - min[0], max[1] - min[1], max[2] - min[2]) * 0.012));
   const copies = copiesOf(s);
   const T = mesh.triangles, P = mesh.positions;
-  if (!on || (T.length / 3) * copies.length > MOST) return found;
-  for (let t = 0; t < T.length / 3; t++) {
+  const own = mesh.components?.find((c) => c.id === (s.in ?? ''));
+  if (mesh.components && !own) return found;
+  if (!on || ((own?.count ?? T.length / 3) * copies.length) > MOST) return found;
+  for (let t = own?.first ?? 0, end = own ? own.first + own.count : T.length / 3; t < end; t++) {
     const [a, b, c] = [T[t * 3]! * 3, T[t * 3 + 1]! * 3, T[t * 3 + 2]! * 3] as Vec3;
     const mid = [0, 1, 2].map((i) => (P[a + i]! + P[b + i]! + P[c + i]!) / 3) as Vec3;
     if (copies.some((copy) => on(intoShape(s, copy.back(mid))))) found.add(t);

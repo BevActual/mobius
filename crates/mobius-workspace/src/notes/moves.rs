@@ -141,7 +141,8 @@ fn relinked(
 impl Notes {
     /// Pages lying beside the notebooks (`notes/Plan.md`) are shown nowhere: Mobius wrote some there before
     /// `files.write` gave a new page a notebook. Each moves, with its files, into the notebook called Notes. Nothing
-    /// is replaced or deleted: one whose name is taken there gets a number. Gives the names of those moved.
+    /// is replaced or deleted: one whose name is taken there gets a number, or, when it has files its text links to by
+    /// name, keeps its name in a notebook of its own (Notes 2). Gives the names of those moved.
     pub fn gather_loose(&self) -> Vec<String> {
         let mut loose: Vec<String> = fs::read_dir(&self.root)
             .into_iter()
@@ -152,27 +153,35 @@ impl Notes {
             .filter(|n| !n.starts_with('.') && n.to_lowercase().ends_with(".md"))
             .collect();
         loose.sort();
-        let notebook = self.root.join(LOOSE_GO_TO);
         let mut moved = Vec::new();
         for file in loose {
             let stem = &file[..file.len() - ".md".len()];
             let kept = file_name_for(stem);
             let files = self.root.join(files_folder_name(stem));
-            let taken = |name: &str| {
+            let taken = |book: &str, name: &str| {
+                let notebook = self.root.join(book);
                 notebook.join(format!("{name}.md")).exists()
                     || notebook.join(files_folder_name(name)).exists()
             };
             let mut name = kept.clone();
             let mut n = 2;
-            while taken(&name) {
+            let mut book = LOOSE_GO_TO.to_owned();
+            // Its pictures are linked by the folder's name, so a page that has them keeps its own name.
+            if files.is_dir() {
+                if kept != stem {
+                    eprintln!("[notes] a page beside the notebooks stays: no notebook takes its name");
+                    continue;
+                }
+                while taken(&book, &name) {
+                    book = format!("{LOOSE_GO_TO} {n}");
+                    n += 1;
+                }
+            }
+            while taken(&book, &name) {
                 name = format!("{kept} {n}");
                 n += 1;
             }
-            // Its pictures are linked by the folder's name, so a page that has them keeps its own name or stays.
-            if files.is_dir() && name != stem {
-                eprintln!("[notes] a page beside the notebooks stays: its name is taken in {LOOSE_GO_TO}");
-                continue;
-            }
+            let notebook = self.root.join(&book);
             // The page first: if it can't move (open in another program), its files stay with it for the next start.
             let page = notebook.join(format!("{name}.md"));
             let done = move_if_there(&self.root.join(&file), &page).and_then(|()| {
@@ -181,7 +190,7 @@ impl Notes {
                 })
             });
             match done {
-                Ok(()) => moved.push(format!("{LOOSE_GO_TO}/{name}.md")),
+                Ok(()) => moved.push(format!("{book}/{name}.md")),
                 Err(error) => eprintln!("[notes] a page beside the notebooks stays: {error}"),
             }
         }
@@ -678,13 +687,16 @@ mod tests {
         assert!(!notes.root.join("Plan.md").exists() && !notes.root.join("Trip files").exists());
         assert!(notes.list().unwrap().to_string().contains("Notes/Plan 2.md"), "Notes shows it");
         assert!(notes.gather_loose().is_empty(), "once is enough");
-        // One with pictures whose name is taken stays whole where it is.
+        // One with pictures whose name is taken keeps its name and its links, in a notebook where it can be seen.
         write(&notes, "Trip.md", "# Another trip\n");
         fs::create_dir_all(notes.root.join("Trip files")).unwrap();
         write(&notes, "Trip files/a.png", "other");
-        assert!(notes.gather_loose().is_empty());
-        assert_eq!(read(&notes, "Trip.md"), "# Another trip\n");
-        assert_eq!(read(&notes, "Trip files/a.png"), "other");
+        assert_eq!(notes.gather_loose(), ["Notes 2/Trip.md"]);
+        assert_eq!(read(&notes, "Notes 2/Trip.md"), "# Another trip\n");
+        assert_eq!(read(&notes, "Notes 2/Trip files/a.png"), "other");
+        assert_eq!(read(&notes, "Notes/Trip files/a.png"), "png");
+        assert!(!notes.root.join("Trip files").exists());
+        assert!(notes.list().unwrap().to_string().contains("Notes 2/Trip.md"), "Notes shows it");
     }
 
     #[test]

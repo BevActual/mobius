@@ -54,18 +54,6 @@ export interface HubResult {
   target: HubTarget;
 }
 
-export const FILTERS: { id: HubFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'conversation', label: 'Conversations' },
-  { id: 'note', label: 'Notes' },
-  { id: 'doc', label: 'Docs' },
-  { id: 'sheet', label: 'Sheets' },
-  { id: 'made', label: 'Made' },
-  { id: 'mail', label: 'Mail' },
-  { id: 'task', label: 'Tasks' },
-  { id: 'page', label: 'Pages' },
-];
-
 export interface HubSources {
   conversations: ConversationInfo[];
   /** Notes search hits for the query (empty query: none). */
@@ -145,7 +133,7 @@ export function hubResults(sources: HubSources, query: string, filter: HubFilter
   }
   if (want('made')) {
     const add = (r: HubResult, text: string) => { if (!searching || matches(text, ws)) out.push(r); };
-    for (const [app, label, folders] of [['design', 'Design', sources.designFolders], ['board', 'Board', sources.boardFolders], ['research', 'Research', sources.researchFolders], ['reader', 'Reader', sources.readingFolders], ['studio', 'Music', sources.songFolders]] as const) {
+    for (const [app, label, folders] of [['design', 'Design', sources.designFolders], ['board', 'Whiteboard', sources.boardFolders], ['research', 'Research', sources.researchFolders], ['reader', 'Reader', sources.readingFolders], ['studio', 'Music', sources.songFolders]] as const) {
       for (const nb of folders ?? []) for (const p of nb.pages) add({ key: `${app}:${p.path}`, kind: 'made', title: p.title, where: within(label, nb.name), when: p.modified, target: { app, path: p.path, title: p.title } }, `${p.title} ${nb.name}`);
     }
     for (const a of sources.albums ?? []) for (const p of a.photos) add({ key: `photo:${p.path}`, kind: 'made', title: p.name, where: `Photo › ${a.name}`, when: p.modified, target: { app: 'photo', path: p.path } }, `${p.name} ${a.name}`);

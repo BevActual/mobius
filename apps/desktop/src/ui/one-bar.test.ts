@@ -64,10 +64,10 @@ describe('open work as app icons', () => {
     expect(tileName(browser!)).toBe('Browser: northfield.com');
   });
   it('puts the window row straight after Duplicate, or last where there is none', () => {
-    const row = { label: 'Open in New Window', run };
+    const row = { label: 'Open in new window', run };
     const names = (list: readonly { label: string }[]) => list.map((e) => e.label);
-    expect(names(withWindowRow([{ label: 'Rename', run }, { label: 'Duplicate', run }, { label: 'Move to Trash', run }], row))).toEqual(['Rename', 'Duplicate', 'Open in New Window', 'Move to Trash']);
-    expect(withWindowRow([{ label: 'Page', run }], row).at(-1)).toMatchObject({ label: 'Open in New Window', separated: true });
+    expect(names(withWindowRow([{ label: 'Rename', run }, { label: 'Duplicate', run }, { label: 'Move to Trash', run }], row))).toEqual(['Rename', 'Duplicate', 'Open in new window', 'Move to Trash']);
+    expect(withWindowRow([{ label: 'Page', run }], row).at(-1)).toMatchObject({ label: 'Open in new window', separated: true });
     expect(names(withWindowRow([{ label: 'Page', run }], undefined))).toEqual(['Page']);
   });
   it('goes to a tab of this window before one in a window of its own, and says when all of them are', () => {

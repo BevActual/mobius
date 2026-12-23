@@ -11,6 +11,43 @@ impl Bridge {
         browser.list().into_iter().find(|(id, ..)| id == tab).map(|(id, url, ..)| (id, url))
     }
 
+    /// Whether the page a tab shows asks for a code, and the one its site has just emailed, when there is one. While a page
+    /// asks, the mail is read again sooner than its usual five minutes.
+    pub(super) fn code_for_page(&self, tab: &str) -> Value {
+        let none = json!({ "asks": false });
+        let Some((tab, url)) = self.password_tab(tab).filter(|(_, url)| crate::password_fill::fillable(url)) else { return none };
+        let Some(browser) = self.browser.get().filter(|_| self.mail.accounts().as_array().is_some_and(|a| !a.is_empty())) else { return none };
+        if browser.eval(&tab, &crate::code_fill::asks_script()).ok().and_then(|v| v.as_bool()) != Some(true) {
+            return none;
+        }
+        let host = crate::password_import::host_of(&url);
+        let found = self.mail.code_for(&host).or_else(|| {
+            if !self.mail.sync_soon(10_000) {
+                return None;
+            }
+            (self.emit)("mobius:mail-changed", json!({ "by": "another app" }));
+            self.mail.code_for(&host)
+        });
+        match found {
+            Some((id, code, from)) => json!({ "asks": true, "code": { "id": id, "code": code, "from": from } }),
+            None => json!({ "asks": true }),
+        }
+    }
+
+    /// Puts the code from message `id` into the page, if the page is still the site that sent it. Does not submit.
+    pub(super) fn fill_code(&self, tab: &str, id: &str) -> Result<(), String> {
+        let (tab, url) = self.password_tab(tab).filter(|(_, url)| crate::password_fill::fillable(url)).ok_or("that tab cannot be filled")?;
+        let host = crate::password_import::host_of(&url);
+        let (_, code, _) = self.mail.code_for(&host).filter(|(found, ..)| found == id).ok_or("That code is no longer the newest one.")?;
+        let browser = self.browser.get().ok_or("the Browser is not open")?;
+        let done = browser.eval(&tab, &crate::code_fill::fill_script(&host, &code)).map_err(|_| "The page could not be filled.")?;
+        if done.get("ok").and_then(Value::as_bool) != Some(true) {
+            return Err(format!("Not filled: {}.", done.get("what").and_then(Value::as_str).unwrap_or("the page did not take it")));
+        }
+        self.mail.code_used(id);
+        Ok(())
+    }
+
     /// One secret of the open vault, for the shell to put on the clipboard without it passing through the window.
     pub fn password_secret(&self, id: &str, field: &str) -> Result<zeroize::Zeroizing<String>, String> {
         self.passwords.secret(id, field)
@@ -530,7 +567,16 @@ impl Bridge {
                 (Some(id), Some(name)) => m.detach(id, name),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
-            "send" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.send(id)),
+            "send" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.send(id)).inspect(|sent| {
+                // Sent shows it as soon as the account's server has it, without holding up the answer.
+                if let Some(account) = sent["account"].as_str().map(str::to_owned) {
+                    let (mail, emit) = (self.mail.clone(), self.emit.clone());
+                    std::thread::spawn(move || {
+                        mail.sync(Some(&account));
+                        emit("mobius:mail-changed", json!({ "by": "person" }));
+                    });
+                }
+            }),
             "plan" => Ok(m.plan()),
             "keepPlan" => m.keep_plan(args.first().unwrap_or(&Value::Null)).map(|kept| {
                 // The plan's to-dos go to Tasks, in a list of their own.
@@ -968,7 +1014,7 @@ impl Bridge {
             "calendars" => Ok(json!(cal.calendars())),
             "sources" => Ok(cal.sources()),
             "suggestions" => Ok(cal.suggestions()),
-            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id)),
+            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id, args.get(1))),
             "decline" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.decline(id)),
             "accounts" => Ok(accounts.list()),
             "subscribe" => match (text(0), text(1)) {

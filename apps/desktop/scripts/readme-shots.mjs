@@ -19,7 +19,7 @@ const APPS = [
   ['database', 'Database'], ['projects', 'Projects'], ['knowledge', 'Knowledge'],
   ['browser', 'Browser'], ['mail', 'Mail'], ['research', 'Research'], ['reader', 'Reader'], ['files', 'Files'],
   ['slides', 'Slides'], ['design', 'Design'], ['photo', 'Photo'], ['music', 'Music'], ['video', 'Video'], ['code', 'Code'],
-  ['terminal', 'Terminal'], ['canvas', 'Canvas'],
+  ['terminal', 'Terminal'], ['canvas', 'Paint'],
   ['review', 'Review'], ['views', 'Views'],
 ];
 // What to do once an app is open, so its picture shows it in use rather than empty.

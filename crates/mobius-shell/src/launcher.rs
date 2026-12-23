@@ -2,10 +2,17 @@
 //! unless changed). It shows the same interface, which sees the window's label and draws only the launcher. Choosing
 //! something hands it to the main window, which comes forward and opens it; closing goes back to the app you were in.
 //!
-//! The window is made the first time and then hidden and shown, so it opens at once after that.
+//! The window is made the first time and then hidden and shown, so it opens at once after that. Left unused for a while
+//! it is let go: its page holds about 120 MB.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Window};
+
+use crate::front::{self, Behind};
 
 pub const LABEL: &str = "launcher";
 const WIDTH: f64 = 640.0;
@@ -14,20 +21,67 @@ const HEIGHT: f64 = 440.0;
 const MAX_QUERY: usize = 2000;
 const MAX_ANSWER: usize = 256 * 1024;
 
+/// How long the hidden window is kept, so opening it again soon is instant.
+const UNLOAD_AFTER: Duration = Duration::from_secs(10 * 60);
+
+/// Counts the times it was opened or put away, so a wait begun before the last of them ends nothing.
+static TURN: AtomicU64 = AtomicU64::new(0);
+
+/// The app the launcher was opened over.
+static OVER: Mutex<Option<Behind>> = Mutex::new(None);
+
+/// Puts the launcher away without choosing anything: the app it was opened over has the keyboard again. When another
+/// window is in front already (a click there), that one stays.
+fn put_away(window: &Window) {
+    let over = OVER.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(over) = over.filter(|_| front::holds(window)) {
+        over.to_front();
+    }
+    hide(window);
+}
+
+/// Hides the window, and lets it go if it is not opened again for a while.
+fn hide(window: &Window) {
+    // Hiding is heard as going behind another window, which comes here again: once is enough.
+    if !window.is_visible().unwrap_or(true) {
+        return;
+    }
+    let _ = window.hide();
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = window.app_handle().clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(UNLOAD_AFTER);
+        if TURN.load(Ordering::SeqCst) == turn {
+            unload(&app);
+        }
+    });
+}
+
+/// Lets go of the hidden window and its page; opening the launcher makes it anew.
+pub fn unload(app: &AppHandle) {
+    if let Some(window) = app.get_window(LABEL).filter(|w| !w.is_visible().unwrap_or(true)) {
+        let _ = window.destroy();
+    }
+}
+
 /// Open the launcher window over the app in front, or put it away when it is already open.
 pub fn toggle(app: &AppHandle) {
+    TURN.fetch_add(1, Ordering::SeqCst);
     if let Some(window) = app.get_window(LABEL) {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            put_away(&window);
             return;
         }
+        *OVER.lock().unwrap_or_else(PoisonError::into_inner) = Some(Behind::now());
         place(app, &window);
         let _ = window.show();
         let _ = window.set_focus();
         let _ = app.emit_to(LABEL, "mobius:launcher-shown", ());
         return;
     }
+    let over = Behind::now();
     let Ok(window) = build(app) else { return };
+    *OVER.lock().unwrap_or_else(PoisonError::into_inner) = Some(over);
     place(app, &window);
     let _ = window.show();
     let _ = window.set_focus();
@@ -46,7 +100,7 @@ fn build(app: &AppHandle) -> tauri::Result<Window> {
     let hidden = window.clone();
     crate::front::watch(&window, move |front| {
         if !front {
-            let _ = hidden.hide();
+            hide(&hidden);
         }
     });
     Ok(window)
@@ -80,7 +134,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
     match method {
         "hide" => {
             if let Some(window) = app.get_window(LABEL) {
-                let _ = window.hide();
+                put_away(&window);
             }
             Ok(Value::Null)
         }
@@ -90,7 +144,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 return Err(serde_json::json!({ "kind": "invalid", "message": "Nothing was chosen." }));
             }
             if let Some(window) = app.get_window(LABEL) {
-                let _ = window.hide();
+                hide(&window);
             }
             if let Some(main) = app.get_window("main") {
                 let _ = main.unminimize();

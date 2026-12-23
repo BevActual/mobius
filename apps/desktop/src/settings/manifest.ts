@@ -267,7 +267,7 @@ const SECTIONS: readonly SettingsSection[] = [
     keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'server', label: 'Mobius server', rows: [
-        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, a pairing code or the recovery key on the others. Status, Sync Now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
+        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, a pairing code or the recovery key on the others. Status, Sync now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
         row('team', 'Team', 'Sign in to your team on its Mobius server with email and password, make a team, or join one from an invitation. Admins invite people, change who is an admin and remove people.', 'team', 'account', 'sign in', 'log in', 'email', 'password', 'organization', 'company', 'invite', 'admin', 'members', 'people', 'sign out'),
         row('shared-folders', 'Shared folders', 'Share a folder with other people through your Mobius server, invite them with a link, see who is in it, or join a folder from a link someone sent you.', 'share', 'sharing', 'shared folder', 'invite', 'link', 'collaborate', 'co-edit', 'people', 'join', 'leave'),
         row('add-computer', 'Add a computer', 'Show a one-time pairing code to type on another computer so it syncs too.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
@@ -383,7 +383,7 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'About',
     description: 'What is installed.',
     subpages: [{ id: 'app', label: 'This app', rows: [
-      row('software-update', 'Software Update', 'The version running, and Check for updates.', 'update', 'updates', 'upgrade', 'new version', 'check for updates', 'version', 'install'),
+      row('software-update', 'Software update', 'The version running, and Check for updates.', 'update', 'updates', 'upgrade', 'new version', 'check for updates', 'version', 'install'),
       row('auto-update', 'Automatically install updates', 'Install a downloaded update the next time Mobius quits.', 'automatic', 'auto update', 'updates', 'install'),
       row('versions', 'Versions', 'Mobius, its core, and the parts it runs on.', 'version', 'engine', 'chromium', 'build', 'core status', 'health', 'running', 'restart'),
       row('data-folder', 'Data folder', 'Where settings, approvals and conversations are stored on this computer.', 'path', 'folder', 'files'),

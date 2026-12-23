@@ -554,7 +554,7 @@ test('a folder on this computer shows under This computer: browsed like a drive,
     expect(fs.existsSync(path.join(place, 'Budget.csv'))).toBe(true);
     // Taken off the list, the folder and its files stay on the disk.
     await row.click({ button: 'right' });
-    await shell().getByRole('menuitem', { name: 'Remove from This Computer…' }).click();
+    await shell().getByRole('menuitem', { name: 'Remove from this computer…' }).click();
     await shell().getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(row).toBeHidden();
     expect(fs.existsSync(path.join(place, 'Budget.csv'))).toBe(true);
@@ -610,13 +610,13 @@ test('a drive on the person\'s own server: added from its address, browsed, and 
     // The copy, changed here, is saved back over the drive's file: it is still the version that was copied.
     fs.writeFileSync(path.join(userData, 'workspace', 'Budget.csv'), 'Item,Cost\nVenue,900\nFood,300\n');
     await files.getByRole('row', { name: 'Budget.csv', exact: true }).click({ button: 'right' });
-    await shell().getByRole('menu', { name: 'Budget.csv' }).getByRole('menuitem', { name: 'Save Back to Home cloud' }).click();
+    await shell().getByRole('menu', { name: 'Budget.csv' }).getByRole('menuitem', { name: 'Save back to Home cloud' }).click();
     await expect(shell().getByRole('status').filter({ hasText: 'Saved “Budget.csv” back to Home cloud' })).toBeVisible();
     expect(dav.files.get('Shared/Budget.csv')?.body.toString()).toBe('Item,Cost\nVenue,900\nFood,300\n');
     // Changed on the server by someone else since, it is not replaced, and the message says so.
     dav.touch('Shared/Budget.csv', 'Item,Cost\nVenue,925\n');
     await files.getByRole('row', { name: 'Budget.csv', exact: true }).click({ button: 'right' });
-    await shell().getByRole('menu', { name: 'Budget.csv' }).getByRole('menuitem', { name: 'Save Back to Home cloud' }).click();
+    await shell().getByRole('menu', { name: 'Budget.csv' }).getByRole('menuitem', { name: 'Save back to Home cloud' }).click();
     await expect(shell().getByText('“Budget.csv” has changed on Home cloud since it was copied, so it was not replaced.')).toBeVisible();
     expect(dav.files.get('Shared/Budget.csv')?.body.toString()).toBe('Item,Cost\nVenue,925\n');
 
@@ -694,11 +694,11 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
     await form.getByRole('button', { name: 'Add drive' }).click();
     await expect(shell().getByRole('region', { name: 'Cloud drive' })).toBeVisible();
 
-    // Sync is off until the person pairs a folder: right-click it, Sync with a Drive…, Start syncing.
+    // Sync is off until the person pairs a folder: right-click it, Sync with a drive…, Start syncing.
     await side.getByRole('button', { name: 'Workspace', exact: true }).click();
     const files = shell().getByRole('region', { name: 'Files', exact: true });
     await files.getByRole('row', { name: 'Notes', exact: true }).click({ button: 'right' });
-    await shell().getByRole('menuitem', { name: 'Sync with a Drive…' }).click();
+    await shell().getByRole('menuitem', { name: 'Sync with a drive…' }).click();
     const dialog = shell().getByRole('dialog', { name: 'Sync Notes with a drive' });
     await expect(dialog.getByRole('textbox', { name: 'Folder on the drive' })).toHaveValue('Notes');
     await dialog.getByRole('button', { name: 'Start syncing' }).click();
@@ -732,7 +732,7 @@ test('Files pairs a folder with a drive, says how its sync stands, pauses, signs
     // Stop syncing asks first, and changes no files on either side.
     await side.getByRole('button', { name: 'Workspace', exact: true }).click();
     await files.getByRole('row', { name: 'Notes', exact: true }).click({ button: 'right' });
-    await shell().getByRole('menuitem', { name: 'Stop Syncing…' }).click();
+    await shell().getByRole('menuitem', { name: 'Stop syncing…' }).click();
     await shell().getByRole('alertdialog').getByRole('button', { name: 'Stop syncing' }).click();
     await expect(side.getByRole('img', { name: /^Synced with Cloud/ })).toHaveCount(0);
     expect(dav.files.get('Notes/Work/Plan.md')?.body.toString('utf8')).toBe('# Plan\n');
@@ -777,7 +777,7 @@ test('Recents, search everywhere, favorites, adding files from the computer, and
   await expect(recents.getByRole('row', { name: 'Budget.csv' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-recents.png') }); }
 
-  // Search everywhere: from the Workspace, a file two folders down; Show in Folder goes to it, picked.
+  // Search everywhere: from the Workspace, a file two folders down; Show in folder goes to it, picked.
   await side().getByRole('button', { name: 'Workspace' }).click();
   await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('lisbon');
   await shell().getByRole('radiogroup', { name: 'Search in' }).getByRole('radio', { name: 'Everywhere' }).click();
@@ -785,7 +785,7 @@ test('Recents, search everywhere, favorites, adding files from the computer, and
   await expect(found.getByRole('row', { name: 'Lisbon plan.txt' })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-search-everywhere.png') }); }
   await found.getByRole('row', { name: 'Lisbon plan.txt' }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Show in Folder' }).click();
+  await shell().getByRole('menuitem', { name: 'Show in folder' }).click();
   await expect(title()).toHaveText('2026');
   await expect(page.getByRole('row', { name: 'Lisbon plan.txt' })).toBeVisible();
   await shell().getByRole('searchbox', { name: 'Search this folder' }).fill('');
@@ -944,18 +944,18 @@ test("a file in a shared folder shows its version history and puts an earlier on
   await expect(list.getByRole('option').first()).toContainText('Now');
   await expect(history.getByLabel('This version')).toContainText('Fly out on Monday.');
   // The newest is what the file is now, so there is nothing to restore until an earlier one is chosen.
-  await expect(history.getByRole('button', { name: 'Restore This Version' })).toHaveCount(0);
+  await expect(history.getByRole('button', { name: 'Restore this version' })).toHaveCount(0);
   await list.getByRole('option').filter({ hasText: 'Ann' }).click();
   await expect(history.getByLabel('This version')).toContainText('Fly out on Sunday.');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'history.png') });
-  await history.getByRole('button', { name: 'Restore This Version' }).click();
+  await history.getByRole('button', { name: 'Restore this version' }).click();
   await expect(history).toHaveCount(0);
   expect(await shell().evaluate(() => (window as unknown as { restored: number[] }).restored)).toEqual([2]);
 
   // The same from the file's own menu; a picture keeps no versions, so it has no such entry.
   await page.getByRole('row', { name: 'Trip', exact: true }).dblclick();
   await page.getByRole('row', { name: 'Days.md', exact: true }).click({ button: 'right' });
-  await shell().getByRole('menuitem', { name: 'Version History…' }).click();
+  await shell().getByRole('menuitem', { name: 'Version history…' }).click();
   await expect(shell().getByRole('dialog', { name: 'Version history of Days.md' })).toBeVisible();
 });
 

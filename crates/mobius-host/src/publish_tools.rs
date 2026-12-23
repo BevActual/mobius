@@ -12,7 +12,7 @@ pub fn is_publish_tool(name: &str) -> bool {
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({ "name": CHECK, "capability": "files.read",
-        "description": "Read a publication from the Publish app and say what would go wrong in print: pictures that are missing, items off the paper or past the bleed, text frames without a story, stories no frame shows, missing masters, and for each story about how full its frames are (an estimate from the type sizes; over 100% means words are cut off, so add a page or frame, make frames bigger or cut words). Use it after writing or changing a publication, and fix what it finds before saying it is done.",
+        "description": "Read a publication from the Page layout app and say what would go wrong in print: pictures that are missing, items off the paper or past the bleed, text frames without a story, stories no frame shows, missing masters, and for each story about how full its frames are (an estimate from the type sizes; over 100% means words are cut off, so add a page or frame, make frames bigger or cut words). Use it after writing or changing a publication, and fix what it finds before saying it is done.",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The publication's path in the workspace: publish/<folder>/<name>.json." } }, "required": ["path"] } })]
 }
@@ -114,7 +114,7 @@ pub fn report(text: &str, exists: &dyn Fn(&str) -> bool) -> Result<Value, String
                     None => notes.push(format!("{at}: picture frame {id} has no picture.")),
                 },
                 "shape" | "line" | "number" => {}
-                other => notes.push(format!("{at}: {id} is a \"{other}\", which Publish does not know.")),
+                other => notes.push(format!("{at}: {id} is a \"{other}\", which Page layout does not know.")),
             }
         }
     }

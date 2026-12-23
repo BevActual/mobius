@@ -4,6 +4,7 @@
 //! 255 where the subject is and 0 where it isn't.
 use std::sync::OnceLock;
 
+use tract_linalg::multithread::{multithread_tract_scope, Executor};
 use tract_onnx::prelude::*;
 
 static MODEL: &[u8] = include_bytes!("../models/u2net/u2netp.onnx");
@@ -26,6 +27,13 @@ fn model() -> Result<&'static Plan, String> {
     })
     .as_ref()
     .map_err(Clone::clone)
+}
+
+/// The processor cores the model is run on, up to four: a person holding a photo waits for the answer, and it comes in
+/// half the time or less.
+fn cores() -> Executor {
+    static MADE: OnceLock<Executor> = OnceLock::new();
+    MADE.get_or_init(|| Executor::multithread(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))).clone()
 }
 
 /// A colour of the picture at (x, y) on a `side` × `side` grid stretched over it, read between its pixels.
@@ -60,7 +68,8 @@ pub fn find(rgb: &[u8], width: usize, height: usize) -> Result<Vec<u8>, String> 
             }
         }
     }
-    let out = model()?.run(tvec!(Tensor::from(input).into())).map_err(|e| format!("the subject model failed: {e}"))?;
+    let plan = model()?;
+    let out = multithread_tract_scope(cores(), || plan.run(tvec!(Tensor::from(input).into()))).map_err(|e| format!("the subject model failed: {e}"))?;
     let map: Vec<f32> = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?.iter().copied().collect();
     if map.len() != SIDE * SIDE {
         return Err("the subject model gave an answer of the wrong size".into());

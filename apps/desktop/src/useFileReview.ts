@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KEPT_EVENT, fileKept, keepTurn, scopeOf, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
+import { discardFiles } from './discard-file';
 
 /**
  * What the agent's last turn did to one workspace file: the file as it was before (`null` when the turn made it,
@@ -37,7 +38,7 @@ export function useFileReview(review: { conversation: string } | null | undefine
   };
   const discard = async () => {
     if (!review || !file) return;
-    await window.mobius.changes.undoFile(review.conversation, file).catch(() => null);
+    await discardFiles(review.conversation, [file]);
   };
   return { before, keep, discard };
 }

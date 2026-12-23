@@ -27,7 +27,7 @@ export function StudioMidiMap({ song, setSong, track, learning, onLearn, last }:
   const map = song.midiMap ?? [];
   const setRange = (i: number, key: 'min' | 'max', v: number) => setSong((s) => { const m = s.midiMap?.[i]; if (m) m[key] = Math.min(1, Math.max(0, v / 100)); }, `midimap:${i}:${key}`);
   return (
-    <div className="studio-midimap" role="region" aria-label="MIDI Map">
+    <div className="studio-midimap" role="region" aria-label="MIDI map">
       <div className="studio-midimap-learn" role="group" aria-label="Map a control">
         {track ? <>
           <Select label={`Setting of ${track.name}`} value={name} choices={choices.map((c) => ({ value: c.name, label: c.label }))} onChange={setPicked} />

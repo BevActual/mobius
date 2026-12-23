@@ -3,9 +3,9 @@ import { assignEntries, mailAssignment } from './assign';
 import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState as AppEmptyState } from './EmptyState';
+import { SignatureNews } from './SignatureNews';
 import { TakenCare } from './TakenCare';
 import type { HubTarget } from './search-hub';
 import { TimedText, TimeGlance, underlineTimes, type PickedTime } from './MailTimes';
@@ -15,7 +15,7 @@ import { EmailMore, MailBar, MailDraftBar } from './MailBar';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
 import { AwayDialog } from './MailAway';
-import { fillSnippet, putAt, type Snippet } from './mail-snippets';
+import { fillSnippet, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
@@ -32,7 +32,7 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { Face } from './Face';
 import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
-import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
+import { hasOwnLook, hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { printMessage } from './mail-print';
 import { onPrintKey } from './ui/find-box';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
@@ -188,9 +188,11 @@ function FolderIcon({ of }: { of: MailBox | 'drafts' | 'label' }) {
 export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const one = useOneBar();
   const v = mail.view;
+  // Another mailbox opens with nothing read beside it: a message of the one before would look like part of it.
+  const go = (to: typeof v) => { mail.setOpen(null); mail.setView(to); };
   const inBox = (b: MailBox, category: MailCategory | 'all' = 'all') => v.kind === 'box' && v.box === b && (b !== 'inbox' || v.category === category);
   // Inbox opens on Important, and stays the current row on any of its split tabs.
-  const box = (b: MailBox, count?: number) => <SidebarRow icon={<FolderIcon of={b} />} label={BOX_NAMES[b]} {...(count ? { count } : {})} current={b === 'inbox' ? splitOf(v) !== null || inBox('inbox') : inBox(b)} onSelect={() => mail.setView(b === 'inbox' ? IMPORTANT : { kind: 'box', box: b, category: 'all' })} />;
+  const box = (b: MailBox, count?: number) => <SidebarRow icon={<FolderIcon of={b} />} label={BOX_NAMES[b]} {...(count ? { count } : {})} current={b === 'inbox' ? splitOf(v) !== null || inBox('inbox') : inBox(b)} onSelect={() => go(b === 'inbox' ? IMPORTANT : { kind: 'box', box: b, category: 'all' })} />;
   const suggested = mail.drafts.filter((d) => d.by === 'mobius').length;
   return (
     <AppSidebar label="Mailboxes">
@@ -207,7 +209,7 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
       </>}>
         {box('inbox', mail.counts.all)}
         {box('later')}
-        <SidebarRow icon={<FolderIcon of="drafts" />} label="Drafts" {...(mail.counts.drafts ? { count: mail.counts.drafts } : {})} current={v.kind === 'drafts' && !v.only} onSelect={() => mail.setView({ kind: 'drafts' })} />
+        <SidebarRow icon={<FolderIcon of="drafts" />} label="Drafts" {...(mail.counts.drafts ? { count: mail.counts.drafts } : {})} current={v.kind === 'drafts' && !v.only} onSelect={() => go({ kind: 'drafts' })} />
         {box('sent')}
         {box('flagged')}
         {box('archive')}
@@ -216,11 +218,11 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
       {/* Mobius sorts the Inbox into these; a message moves to another from its toolbar or right-click menu. */}
       <SidebarSection title="Labels" {...(one ? { foldable: true, defaultOpen: v.kind === 'box' && v.box === 'inbox' && v.category !== 'primary' && v.category !== 'all' } : {})}>
         {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-          <SidebarRow key={c.id} icon={<FolderIcon of="label" />} label={c.label} {...(mail.counts[c.id as MailCategory] ? { count: mail.counts[c.id as MailCategory] } : {})} current={c.id !== 'primary' && inBox('inbox', c.id)} onSelect={() => mail.setView(c.id === 'primary' ? IMPORTANT : { kind: 'box', box: 'inbox', category: c.id })} />
+          <SidebarRow key={c.id} icon={<FolderIcon of="label" />} label={c.label} {...(mail.counts[c.id as MailCategory] ? { count: mail.counts[c.id as MailCategory] } : {})} current={c.id !== 'primary' && inBox('inbox', c.id)} onSelect={() => go(c.id === 'primary' ? IMPORTANT : { kind: 'box', box: 'inbox', category: c.id })} />
         ))}
       </SidebarSection>
       <SidebarSection title="From Mobius">
-        <SidebarRow icon={<span className="mail-folder-icon"><MobiusMark size={16} /></span>} label="Suggested replies" {...(suggested ? { count: suggested } : {})} title={suggested ? `${suggested} to review` : 'Suggested replies'} current={v.kind === 'drafts' && v.only === 'mobius'} onSelect={() => mail.setView({ kind: 'drafts', only: 'mobius' })} />
+        <SidebarRow icon={<span className="mail-folder-icon"><MobiusMark size={16} /></span>} label="Suggested replies" {...(suggested ? { count: suggested } : {})} title={suggested ? `${suggested} to review` : 'Suggested replies'} current={v.kind === 'drafts' && v.only === 'mobius'} onSelect={() => go({ kind: 'drafts', only: 'mobius' })} />
       </SidebarSection>
     </AppSidebar>
   );
@@ -232,8 +234,25 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
 function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?: boolean; /** Its page is in: said once each time it is drawn. */ onPage?: (d: Document, frame: HTMLIFrameElement) => void }) {
   const drawn = useRef(onPage);
   drawn.current = onPage;
-  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
+  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}html[data-plain] a{color:var(--link)}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
   const [height, setHeight] = useState(400);
+  const own = useMemo(() => hasOwnLook(html), [html]);
+  // Plain words wear the theme's ink, read again when the theme changes.
+  const inkIn = useCallback(() => {
+    const el = frame.current, d = el?.contentDocument;
+    if (!el || !d?.body) return;
+    const css = getComputedStyle(el);
+    d.body.style.color = own ? '' : css.color;
+    d.documentElement.style.setProperty('--link', css.getPropertyValue('--accent'));
+    if (own) delete d.documentElement.dataset.plain; else d.documentElement.dataset.plain = 'true';
+  }, [own]);
+  useEffect(() => {
+    const watch = new MutationObserver(inkIn);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    dark.addEventListener('change', inkIn);
+    return () => { watch.disconnect(); dark.removeEventListener('change', inkIn); };
+  }, [inkIn]);
   // Its web links open in the Browser, in the tab already showing them or a new one (Ctrl or a middle click: without
   // leaving Mail), as a link in a note does. The frame itself may open nothing: it has no scripts and no pop-ups.
   const links = (d: Document) => {
@@ -267,6 +286,7 @@ function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?:
       if (d && d.URL !== 'about:blank' && d.body) {
         if (d.documentElement.dataset.links !== 'on') {
           links(d);
+          inkIn();
           drawn.current?.(d, el);
           // Fit the frame to the whole page, body margins included, and grow it as images come in.
           const fit = () => {
@@ -285,8 +305,8 @@ function HtmlBody({ html, pictures = false, onPage }: { html: string; pictures?:
     ready();
     el.addEventListener('load', ready);
     return () => { window.clearTimeout(timer); sizer?.disconnect(); el.removeEventListener('load', ready); };
-  }, [doc]);
-  return <iframe ref={frame} className="mail-html" title="Message" sandbox="allow-same-origin" srcDoc={doc} style={{ height }} />;
+  }, [doc, inkIn]);
+  return <iframe ref={frame} className="mail-html" data-plain={own ? undefined : true} title="Message" sandbox="allow-same-origin" srcDoc={doc} style={{ height }} />;
 }
 
 const sendTime = (ms: number) => formatWith(ms, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -520,7 +540,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
-          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete Draft</button>}
+          {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete draft</button>}
         </div>
       )}
       {snippetsAt && <SnippetsMenu x={snippetsAt.x} y={snippetsAt.y} body={d.body} onPut={putSnippet} onManage={(start) => setManaging({ start })} onClose={() => setSnippetsAt(null)} />}
@@ -665,7 +685,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
     <div className="mail-tools" role="toolbar" aria-label="Message">
       <ToolGroup label="Reply">
         <IconButton label="Reply" keys="R" icon={TOOL_ICONS.reply} onClick={() => mail.reply(content)} />
-        <IconButton label="Reply All" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
+        <IconButton label="Reply all" keys="Shift+R" icon={TOOL_ICONS.replyAll} onClick={() => mail.reply(content, true)} />
         <IconButton label="Forward" keys="F" icon={TOOL_ICONS.forward} onClick={() => mail.forward(content)} />
       </ToolGroup>
       <ToolGroup label="Listen">
@@ -688,7 +708,7 @@ function MessageTools({ mail, content, onLater }: { mail: MailState; content: Ma
         <AppMenu label="Message" entries={[
           { label: 'Show beside', run: () => showPiece('mail.thread', content.id, 'you', content.subject || '(no subject)') },
           { label: 'Print…', keys: 'Ctrl+P', run: () => printMessage(content) },
-          { label: 'Mark as Unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
+          { label: 'Mark as unread', icon: <Glyph name="unread" />, keys: 'U', run: () => { void mail.flag(content.id, 'seen', false); mail.setOpen(null); } },
           ...moveItems(mail, content.id, content.category, () => void mail.read(content.id)),
           // Shell: Assign to Mobius (assign.ts).
           ...(row?.box !== 'sent' ? assignEntries(() => mailAssignment(content), () => rowFor(content.id)) : []),
@@ -991,6 +1011,7 @@ function Reader({ mail, content, replying, onDraftReply, onEvent, onOpen }: { /*
         : window.mobius.calendar ? <TimedText text={content.text} sent={content.dateMs} onPick={setPicked} /> : <pre className="mail-text">{content.text}</pre>}
       {picked && <TimeGlance key={picked.time.start} picked={picked} content={content} onClose={() => setPicked(null)} onEvent={onEvent} />}
       <Files content={content} />
+      <SignatureNews key={`sign ${content.id}`} content={content} />
       {onOpen && <TakenCare key={content.id} content={content} onOpen={onOpen} />}
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
@@ -1074,13 +1095,13 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     { label: 'Open', run: () => void mail.read(m.id) },
     // Pieces (docs/design/pieces.md): the conversation beside whatever app is open.
     { label: 'Show beside', run: () => showPiece('mail.thread', m.id, 'you', m.subject || '(no subject)') },
-    { label: m.seen ? 'Mark as Unread' : 'Mark as Read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
+    { label: m.seen ? 'Mark as unread' : 'Mark as read', keys: 'U', separated: true, run: () => void mail.flag(m.id, 'seen', !m.seen) },
     { label: m.flagged ? 'Unflag' : 'Flag', run: () => void mail.flag(m.id, 'flagged', !m.flagged) },
     m.trashed ? { label: 'Move to Inbox', run: () => void outOfList(m.id, () => mail.trash(m.id, false)) } : m.archived ? { label: 'Move to Inbox', run: () => void mail.archive(m.id, false) } : { label: 'Done', keys: 'E', run: () => void outOfList(m.id, () => mail.archive(m.id)) },
     ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
-    ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox Now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
+    ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
-    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a Rule from This…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
+    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a rule from this…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
     ...(m.box === 'inbox' ? assignEntries(() => mailAssignment(m), () => rowFor(m.id)) : []),
   ];
@@ -1417,7 +1438,7 @@ export function MailPage({ mail, onDraftReply, today, onEvent, onOpen }: { onOpe
       {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (start) => setRules({ start }))} />}
       {waitMenu && <PointMenu x={waitMenu.x} y={waitMenu.y} label={`${waitMenu.f.subject || 'Message'} menu`} onClose={() => setWaitMenu(null)} entries={[
         ...(waitMenu.f.sentId ? [{ label: 'Open', run: () => void mail.read(waitMenu.f.sentId!) }] : []),
-        { label: 'Stop Waiting for a Reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
+        { label: 'Stop waiting for a reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
       ]} />}
       {mail.undo && (mail.undo.until ? <SendCountdown key={mail.undo.until} text={mail.undo.text} until={mail.undo.until} onUndo={() => void mail.undo?.run()} onDismiss={mail.clearUndo} /> : <UndoToast text={mail.undo.text} onUndo={() => undoing(mail.undo?.run, true, true)} onDismiss={mail.clearUndo} />)}
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}

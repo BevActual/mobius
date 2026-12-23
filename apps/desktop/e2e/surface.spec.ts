@@ -202,6 +202,8 @@ test('work running in another chat is listed under this one, with Stop', async (
   // A slow answer, so the first chat is still working when the second one opens.
   await start([says(['Thinking it ', 'through…'], 4000)]);
   await openApp('Motion');
+  // The working pill stands on the bar of two rows; with one row, the Mobius button says it.
+  await shell().evaluate(() => { localStorage.setItem('mobius.look.new', '0'); window.dispatchEvent(new Event('mobius:new-look')); });
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');
@@ -398,6 +400,8 @@ test('a chat opened while it runs in the background shows it running, with Stop,
   // Long enough before its first word that only the chat list can say it is running.
   await start([says(['Here it ', 'is.'], 8000)]);
   await openApp('Motion');
+  // The working pill stands on the bar of two rows; with one row, the Mobius button says it.
+  await shell().evaluate(() => { localStorage.setItem('mobius.look.new', '0'); window.dispatchEvent(new Event('mobius:new-look')); });
   if (!(await composer().isVisible())) await shell().keyboard.press('Control+Shift+M');
   await composer().fill('Write a long brief');
   await composer().press('Alt+Enter');

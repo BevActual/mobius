@@ -45,6 +45,46 @@ pub fn open(url: &str) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| format!("The usual browser did not open: {e}"))
 }
 
+/// The number to hand to the system as a `tel:` address, or `None` when it is not one: digits, a plus in front, and
+/// nothing else.
+#[must_use]
+pub fn phone_address(number: &str) -> Option<String> {
+    let digits = number.strip_prefix('+').unwrap_or(number);
+    ((2..=20).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())).then(|| format!("tel:{number}"))
+}
+
+/// Starts a call to `number` in the app the computer uses for calls (Phone Link, Teams). Mobius's own window goes to no
+/// address but its own, so a `tel:` link in it does nothing. Tests (MOBIUS_TEST=1) call nobody: the address is written
+/// to the file MOBIUS_TEST_OPENED names.
+pub fn call(number: &str) -> Result<(), String> {
+    let address = phone_address(number).ok_or_else(|| "That is not a phone number.".to_owned())?;
+    if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1") {
+        if let Ok(file) = std::env::var("MOBIUS_TEST_OPENED") {
+            std::fs::write(file, &address).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = std::process::Command::new("rundll32.exe");
+        c.arg("url.dll,FileProtocolHandler").arg(&address);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&address);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&address);
+        c
+    };
+    command.spawn().map(|_| ()).map_err(|e| format!("The call did not start: {e}"))
+}
+
 /// Opens a sound or film file in the computer's own player, for a clip the window cannot play itself (an MP4 where the
 /// window has no H.264 decoder). Only sound and film files go, judged by their ending, so nothing that runs can start.
 /// Tests (MOBIUS_TEST=1) open nothing: the file's path is written to the file MOBIUS_TEST_OPENED names.
@@ -91,6 +131,15 @@ mod tests {
         assert_eq!(web_address(" http://127.0.0.1:8080/a ").as_deref(), Some("http://127.0.0.1:8080/a"));
         for refused in ["file:///C:/Windows/notepad.exe", "ms-settings:privacy", "javascript:alert(1)", "https://a.example/ & calc", "mobius://app", "https://", "about:blank", ""] {
             assert_eq!(web_address(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn only_a_phone_number_is_called() {
+        assert_eq!(phone_address("+447700900123").as_deref(), Some("tel:+447700900123"));
+        assert_eq!(phone_address("911").as_deref(), Some("tel:911"));
+        for refused in ["", "+", "1", "+1 555 0100", "calc.exe", "555&calc", "*21*5550100#", "++15550100", "123456789012345678901"] {
+            assert_eq!(phone_address(refused), None, "{refused}");
         }
     }
 

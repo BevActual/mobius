@@ -2,6 +2,9 @@ import type { TaskItem, TaskRepeat } from '@mobius/shared';
 import { repeatWords } from './task-repeat';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { hasTag, tagCounts, tagsIn } from './note-tags';
+import { parseWhen } from './when-said';
+
+export { parseWhen };
 
 /** The list every task lands in when no list is named (matches the Rust side). */
 export const DEFAULT_LIST_NAME = 'Inbox';
@@ -182,53 +185,6 @@ export function listColor(name: string): ListColor {
   return LIST_COLORS[h % LIST_COLORS.length]!;
 }
 
-const WEEKDAY: Record<string, number> = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, weds: 3, wednesday: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
-const MONTH: Record<string, number> = { jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11 };
-const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10 };
-const plus = (now: Date, days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
-const PHRASE = new RegExp(
-  `(?:^|\\s)(?:(?:due|by|on|for)\\s+)?(today|tonight|tomorrow|tmrw|tmr|next week|this weekend|the weekend|weekend`
-  + `|in\\s+(?:\\d{1,3}|a|an|one|two|three|four|five|six|seven|ten)\\s+(?:days?|weeks?|months?)`
-  + `|(?:next\\s+|this\\s+)?(?:${Object.keys(WEEKDAY).join('|')})`
-  + `|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${Object.keys(MONTH).join('|')})`
-  + `|(?:${Object.keys(MONTH).join('|')})\\s+\\d{1,2}(?:st|nd|rd|th)?)\\s*$`,
-  'i',
-);
-
-/**
- * A date said in words at the end of a new task ("Call Sam tomorrow", "Pay rent by fri", "Book flights 12 dec"):
- * the words without it, and the day it means. Nothing when there is no such phrase, or nothing would be left.
- */
-export function parseWhen(text: string, now: Date): { text: string; due: string; phrase: string } | null {
-  const m = PHRASE.exec(text);
-  if (!m) return null;
-  const rest = text.slice(0, m.index).trim();
-  const said = m[1]!.toLowerCase().replace(/\s+/g, ' ');
-  if (!rest) return null;
-  let date: Date | null = null;
-  if (said === 'today' || said === 'tonight') date = plus(now, 0);
-  else if (said === 'tomorrow' || said === 'tmrw' || said === 'tmr') date = plus(now, 1);
-  else if (said === 'next week') date = plus(now, ((8 - now.getDay()) % 7) || 7);
-  else if (said.endsWith('weekend')) date = plus(now, now.getDay() === 0 ? 0 : 6 - now.getDay());
-  else if (said.startsWith('in ')) {
-    const [, n, unit] = said.split(' ');
-    const k = COUNT[n!] ?? Number(n);
-    date = unit!.startsWith('day') ? plus(now, k) : unit!.startsWith('week') ? plus(now, 7 * k) : new Date(now.getFullYear(), now.getMonth() + k, now.getDate());
-  } else {
-    const word = said.replace(/^(next|this) /, '');
-    if (word in WEEKDAY) date = plus(now, ((WEEKDAY[word]! - now.getDay() + 7) % 7) || 7);
-    else {
-      const num = Number(/\d+/.exec(said)![0]);
-      const month = MONTH[said.split(' ').find((w) => w in MONTH)!]!;
-      date = new Date(now.getFullYear(), month, num);
-      if (date.getMonth() !== month) return null;
-      if (isoDay(date) < isoDay(now)) date = new Date(now.getFullYear() + 1, month, num);
-    }
-  }
-  return { text: rest, due: isoDay(date), phrase: m[0].trim() };
-}
-
-
 /**
  * Scheduled tasks under day headings, as in Reminders: Overdue, Today, Tomorrow, each weekday of the coming week, then
  * one heading per month. `exact` says the heading names the very day, so the rows need not repeat it. Keeps the order.
@@ -284,11 +240,11 @@ export function timeWords(time: string, on: Date = new Date()): string {
 
 /** How a task repeats, as a menu says it. */
 export const REPEATS: readonly { id: TaskRepeat; name: string }[] = [
-  { id: 'day', name: 'Every Day' },
-  { id: 'weekday', name: 'Every Weekday' },
-  { id: 'week', name: 'Every Week' },
-  { id: 'month', name: 'Every Month' },
-  { id: 'year', name: 'Every Year' },
+  { id: 'day', name: 'Every day' },
+  { id: 'weekday', name: 'Every weekday' },
+  { id: 'week', name: 'Every week' },
+  { id: 'month', name: 'Every month' },
+  { id: 'year', name: 'Every year' },
 ];
 /** In words: one of REPEATS, or a custom one ("Every 2 weeks", "Every Mon, Thu"). */
 export const repeatName = (r: TaskRepeat): string => REPEATS.find((x) => x.id === r)?.name ?? repeatWords(r);
@@ -310,15 +266,25 @@ function saidTime(text: string): { rest: string; time: string; phrase: string } 
 }
 
 /**
- * A date and time said at the end of a new task ("Call Sam tomorrow at 3pm", "Stand-up mon 9:30", "Ring Mum at 6pm"):
- * the words without them, the day, and the time when one was said. A time on its own means today.
+ * A date, a time and a repeat said at the end of a new task ("Call Sam tomorrow at 3pm", "Stand-up every weekday 9:30",
+ * "Ring Mum at 6pm"): the words without them, the day, and the time and the repeat when they were said. A time on its own
+ * means today. A span of days ("Trip Jan 5 to Jan 9") stays in the words, as a task has one deadline.
  */
-export function parseWhenAndTime(text: string, now: Date): { text: string; due: string; time?: string; phrase: string } | null {
-  const t = saidTime(text);
-  if (!t || !t.rest) return parseWhen(text, now);
-  const day = parseWhen(t.rest, now);
-  if (day) return { text: day.text, due: day.due, time: t.time, phrase: `${day.phrase} ${t.phrase}` };
-  return { text: t.rest, due: isoDay(now), time: t.time, phrase: t.phrase };
+export function parseWhenAndTime(text: string, now: Date): { text: string; due: string; time?: string; repeat?: TaskRepeat; phrase: string } | null {
+  const last = saidTime(text);
+  const day = parseWhen(last?.rest || text, now);
+  if (day?.to) return null;
+  if (!day) return last?.rest ? { text: last.rest, due: isoDay(now), time: last.time, phrase: last.phrase } : null;
+  // The time comes after the day, or before it: "Call Sam 3pm tomorrow".
+  const first = last?.rest ? null : saidTime(day.text);
+  const time = last?.rest ? last : first?.rest ? first : null;
+  return {
+    text: first?.rest || day.text,
+    due: day.due,
+    ...(time ? { time: time.time } : {}),
+    ...(day.repeat ? { repeat: day.repeat } : {}),
+    phrase: !time ? day.phrase : time === last ? `${day.phrase} ${time.phrase}` : `${time.phrase} ${day.phrase}`,
+  };
 }
 
 /** How a list is ordered (the tool row's Sort): as arranged by hand, by due date (undated last), or by name. */

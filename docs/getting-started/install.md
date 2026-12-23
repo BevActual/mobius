@@ -22,7 +22,7 @@ then choose **Run anyway**. If it names another publisher, or none, don't run it
 Mobius checks for a new version shortly after it starts and then every four hours. When one is ready you'll see
 **Update available · Restart to install** in the toolbar.
 
-- **Settings › About › Software Update** shows the version you have and has **Check for updates**.
+- **Settings › About › Software update** shows the version you have and has **Check for updates**.
 - **Automatically install updates** (on by default) installs a downloaded update the next time Mobius quits.
 
 Updates are signed, and Mobius only installs an update whose signature matches the key built into it.

@@ -7,19 +7,21 @@
 //! As with notes and tasks, a checkpoint is taken before the agent changes a workbook, so it can be put back.
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
 
 use crate::checkpoints::Checkpoints;
-use crate::formula::{Book, Names, cell_name, compute_named, parse_cell};
+use crate::formula::{Names, cell_name, parse_cell};
 use crate::notes::file_name_for;
+use crate::workbook::Workbook;
 
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "sheets";
 const ORDER: &str = ".order";
 const MAX_FILE: usize = 4 * 1024 * 1024;
-const MAX_ROWS: usize = 10_000;
+pub(crate) const MAX_ROWS: usize = 10_000;
 const MAX_COLS: usize = 200;
 const MAX_CELL: usize = 10_000;
 const MAX_WRITE: usize = 2_000;
@@ -310,7 +312,7 @@ pub fn write_csv(rows: &[Vec<String>]) -> String {
 }
 
 /// Trailing empty cells and rows are not kept, so the file stays as small as what is in it.
-fn trim(rows: &mut Vec<Vec<String>>) {
+pub(crate) fn trim(rows: &mut Vec<Vec<String>>) {
     for row in rows.iter_mut() {
         while row.last().is_some_and(String::is_empty) {
             row.pop();
@@ -340,6 +342,28 @@ pub struct Sheets {
     root: PathBuf,
     checkpoints: Checkpoints,
     workspace: PathBuf,
+    /// The workbooks used last, worked out, the latest at the end.
+    kept: Mutex<Vec<Kept>>,
+}
+
+/// A workbook worked out from its files, and what those files held then: it is used only while they still hold it, so
+/// a change from another app, another window or a sync is never missed.
+struct Kept {
+    workbook: String,
+    /// Each sheet in its order: its name, its file's text and that text's version.
+    files: Vec<(String, String, String)>,
+    named: Vec<Value>,
+    book: Workbook,
+}
+const MAX_KEPT: usize = 3;
+/// Beside the latest one, workbooks are kept only up to this many cells together.
+const MAX_KEPT_CELLS: usize = 500_000;
+
+/// What setting cells comes to.
+pub enum Changed {
+    /// Only the cells it reached, for a window that has the rest.
+    Part(Value),
+    Whole(Value),
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -383,7 +407,7 @@ pub fn is_sheet_tool(name: &str) -> bool {
 impl Sheets {
     pub fn new(workspace: impl Into<PathBuf>, checkpoint_store: impl Into<PathBuf>) -> Sheets {
         let workspace = workspace.into();
-        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace }
+        Sheets { root: workspace.join(FOLDER), checkpoints: Checkpoints::new(checkpoint_store), workspace, kept: Mutex::new(Vec::new()) }
     }
 
     fn folder(&self, workbook: &str) -> Res<PathBuf> {
@@ -429,14 +453,46 @@ impl Sheets {
         fs::write(self.folder(workbook)?.join(ORDER), json!(order).to_string()).map_err(|e| e.to_string())
     }
 
-    fn load(&self, workbook: &str, sheet: &str) -> Res<(Vec<Vec<String>>, String)> {
+    fn text(&self, workbook: &str, sheet: &str) -> Res<String> {
         let text = fs::read_to_string(self.file(workbook, sheet)?).map_err(|_| "that sheet is not there".to_owned())?;
         if text.len() > MAX_FILE {
             return Err("that sheet is too big".into());
         }
-        Ok((parse_csv(&text), version_of(&text)))
+        Ok(text)
+    }
+    fn load(&self, workbook: &str, sheet: &str) -> Res<Vec<Vec<String>>> {
+        Ok(parse_csv(&self.text(workbook, sheet)?))
     }
 
+    /// The workbook worked out, taken from the ones kept when its files still hold the same; whether it was. Give it
+    /// back with [`Sheets::keep`].
+    fn opened(&self, workbook: &str) -> Res<(Kept, bool)> {
+        let texts: Vec<(String, String)> = self.sheets_of(workbook)?.into_iter().map(|s| self.text(workbook, &s).map(|t| (s, t))).collect::<Res<_>>()?;
+        let named = self.names(workbook);
+        let held = {
+            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.iter().position(|k| k.workbook == workbook).map(|i| kept.remove(i))
+        };
+        if let Some(mut held) = held {
+            if held.named == named && held.files.len() == texts.len() && held.files.iter().zip(&texts).all(|(f, t)| f.0 == t.0 && f.1 == t.1) {
+                held.book.catch_up();
+                return Ok((held, true));
+            }
+        }
+        let book = Workbook::new(texts.iter().map(|(n, t)| { let mut rows = parse_csv(t); trim(&mut rows); (n.clone(), rows) }).collect(), names_of(&named));
+        let files = texts.into_iter().map(|(n, t)| { let v = version_of(&t); (n, t, v) }).collect();
+        Ok((Kept { workbook: workbook.to_owned(), files, named, book }, false))
+    }
+    fn keep(&self, held: Kept) {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|k| k.workbook != held.workbook);
+        kept.push(held);
+        while kept.len() > MAX_KEPT || (kept.len() > 1 && kept.iter().rev().skip(1).map(|k| k.book.size()).sum::<usize>() > MAX_KEPT_CELLS) {
+            kept.remove(0);
+        }
+    }
+
+    /// Writes a sheet's file; its text as written.
     fn store(&self, workbook: &str, sheet: &str, rows: &[Vec<String>]) -> Res<String> {
         let file = self.file(workbook, sheet)?;
         let text = write_csv(rows);
@@ -446,7 +502,7 @@ impl Sheets {
             let _ = fs::remove_file(&temp);
             e.to_string()
         })?;
-        Ok(version_of(&text))
+        Ok(text)
     }
 
     /// Every workbook with its sheets, by name.
@@ -457,23 +513,23 @@ impl Sheets {
         Ok(Value::Array(names.into_iter().filter_map(|n| self.sheets_of(&n).ok().map(|s| json!({ "name": n, "sheets": s }))).collect()))
     }
 
-    /// The whole workbook as text, for formulas that look at other sheets.
-    fn book(&self, workbook: &str) -> Res<Vec<(String, Vec<Vec<String>>)>> {
-        self.sheets_of(workbook)?.into_iter().map(|s| self.load(workbook, &s).map(|(rows, _)| (s, rows))).collect()
-    }
-
     /// A sheet as typed (`cells`) and as worked out (`values`), with the version to send back with a change.
     pub fn read(&self, workbook: &str, sheet: &str) -> Res<Value> {
-        let book = self.book(workbook)?;
-        let (rows, version) = self.load(workbook, sheet)?;
-        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let named = self.names(workbook);
-        let names = names_of(&named);
-        let values = compute_named(&map, &names, sheet);
+        let (held, _) = self.opened(workbook)?;
+        let got = self.as_read(&held, sheet);
+        self.keep(held);
+        got
+    }
+
+    fn as_read(&self, held: &Kept, sheet: &str) -> Res<Value> {
+        let workbook = held.workbook.as_str();
+        let version = held.files.iter().find(|f| f.0 == sheet).map(|f| f.2.as_str());
+        let (Some(rows), Some(version)) = (held.book.typed(sheet), version) else { return Err("that sheet is not there".into()) };
+        let values = held.book.shown(sheet);
         let charts: Vec<Value> = self.charts(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let rules: Vec<Value> = self.rules(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let styles = self.styles(workbook).remove(sheet).unwrap_or_else(|| json!({}));
-        let mut out = json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles, "names": named });
+        let mut out = json!({ "workbook": workbook, "sheet": sheet, "sheets": held.book.sheets().collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles, "names": held.named });
         // The sheet's view, when the workbook keeps one (a window with none falls back to what this device remembers).
         if let Some(view) = self.views(workbook).remove(sheet) {
             out["view"] = view;
@@ -486,19 +542,19 @@ impl Sheets {
     pub fn goal_seek(&self, workbook: &str, sheet: &str, target: &str, want: f64, changing: &str) -> Res<Value> {
         let at = |name: &str| crate::formula::parse_cell(name.trim()).ok_or_else(|| format!("{} is not a cell.", name.trim()));
         let (t, c) = (at(target)?, at(changing)?);
-        let book = self.book(workbook)?;
-        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let names = names_of(&self.names(workbook));
-        let value = crate::formula::goal_seek(&map, &names, sheet, t, want, c).map_err(str::to_owned)?;
+        let (held, _) = self.opened(workbook)?;
+        let found = crate::formula::goal_seek(&held.book.book(), held.book.names(), sheet, t, want, c);
+        self.keep(held);
+        let value = found.map_err(str::to_owned)?;
         Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
     }
 
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
     pub fn values(&self, workbook: &str) -> Res<Vec<(String, Vec<Vec<String>>)>> {
-        let book = self.book(workbook)?;
-        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let names = names_of(&self.names(workbook));
-        Ok(book.iter().map(|(n, _)| (n.clone(), compute_named(&map, &names, n))).collect())
+        let (held, _) = self.opened(workbook)?;
+        let values = held.book.sheets().map(|n| (n.to_owned(), held.book.shown(n))).collect();
+        self.keep(held);
+        Ok(values)
     }
 
     /// Every chart in a workbook, each with the sheet it is on.
@@ -888,10 +944,20 @@ impl Sheets {
     }
 
     /// Sets cells, each `(row, column, text)`. Refused when the sheet changed since `expect` (its version when read),
-    /// so a change made elsewhere is never overwritten.
+    /// so a change made elsewhere is never overwritten. The sheet as it is after.
     pub fn set_cells(&self, workbook: &str, sheet: &str, changes: &[(usize, usize, String)], expect: Option<&str>) -> Res<Value> {
-        let (mut rows, version) = self.load(workbook, sheet)?;
-        if expect.is_some_and(|e| e != version) {
+        match self.change_cells(workbook, sheet, changes, expect, false)? {
+            Changed::Part(v) | Changed::Whole(v) => Ok(v),
+        }
+    }
+
+    /// As [`Sheets::set_cells`], but with `part` only what the change reached, when the workbook was as it was left:
+    /// `{ workbook, sheet, version, rows, cols, values: [[row, column, shown], ...] }`.
+    pub fn change_cells(&self, workbook: &str, sheet: &str, changes: &[(usize, usize, String)], expect: Option<&str>, part: bool) -> Res<Changed> {
+        let (mut held, known) = self.opened(workbook)?;
+        let Some(at) = held.files.iter().position(|f| f.0 == sheet) else { return Err("that sheet is not there".into()) };
+        if expect.is_some_and(|e| e != held.files[at].2) {
+            self.keep(held);
             return Err("changed elsewhere".into());
         }
         self.open_to(workbook, sheet, &mut changes.iter().map(|(r, c, _)| (*r, *c)))?;
@@ -905,23 +971,24 @@ impl Sheets {
             if text.chars().count() > MAX_CELL {
                 return Err("that is too much for one cell".into());
             }
-            if rows.len() <= *r {
-                rows.resize(r + 1, Vec::new());
-            }
-            let row = &mut rows[*r];
-            if row.len() <= *c {
-                row.resize(c + 1, String::new());
-            }
-            row[*c] = text.replace("\r\n", "\n");
         }
-        trim(&mut rows);
-        self.store(workbook, sheet, &rows)?;
-        self.read(workbook, sheet)
+        let changes: Vec<(usize, usize, String)> = changes.iter().map(|(r, c, t)| (*r, *c, t.replace("\r\n", "\n"))).collect();
+        let reached = held.book.set(sheet, &changes).ok_or("that sheet is not there")?;
+        let text = self.store(workbook, sheet, held.book.typed(sheet).unwrap_or_default())?;
+        let version = version_of(&text);
+        held.files[at] = (sheet.to_owned(), text, version.clone());
+        let out = if part && known {
+            Ok(Changed::Part(json!({ "workbook": workbook, "sheet": sheet, "version": version, "rows": reached.rows, "cols": reached.cols, "values": reached.values })))
+        } else {
+            self.as_read(&held, sheet).map(Changed::Whole)
+        };
+        self.keep(held);
+        out
     }
 
     /// Puts a row (or column) in before `at`, or takes it out. Formulas are not moved with it.
     pub fn shift(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool) -> Res<Value> {
-        let (mut rows, _) = self.load(workbook, sheet)?;
+        let mut rows = self.load(workbook, sheet)?;
         self.unprotected(workbook, sheet)?;
         match (what, insert) {
             ("row", true) if at <= rows.len() => rows.insert(at, Vec::new()),
@@ -1011,12 +1078,7 @@ impl Sheets {
                 rows.truncate(rows.len() * 9 / 10);
                 cut = true;
             }
-            self.store(&workbook, &chosen, &rows)?;
-            // Sheets keeps the look of a cell without its number format, which belongs to the column (below).
-            let plain = crate::xlsx::Look::default();
-            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), l)| *r < MAX_ROWS && *c < MAX_COLS && (crate::xlsx::Look { num: None, ..(*l).clone() }) != plain).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
             // Excel formats numbers cell by cell, Sheets by column: a column takes the format most of its numbers have.
-            let mut view = serde_json::Map::new();
             let mut formats = serde_json::Map::new();
             for c in 0..rows.iter().map(Vec::len).max().unwrap_or(0).min(MAX_COLS) {
                 let numbers = rows.iter().filter(|row| row.get(c).is_some_and(|v| v.starts_with('=') || v.trim().parse::<f64>().is_ok())).count();
@@ -1025,6 +1087,21 @@ impl Sheets {
                     formats.insert(c.to_string(), json!(f));
                 }
             }
+            // Money or a percentage in a column of another kind says so in the cell, and so does another country's
+            // money: without this a share among sums would read 0.12, and euros would show as dollars.
+            for ((r, c), look) in &looks {
+                let Some(num) = look.num.as_deref().filter(|n| formats.get(&c.to_string()).and_then(Value::as_str) != Some(*n)) else { continue };
+                if let Some(cell) = rows.get_mut(*r).and_then(|row| row.get_mut(*c)) {
+                    if let Some(typed) = crate::xlsx::typed_as(cell, num) {
+                        *cell = typed;
+                    }
+                }
+            }
+            self.store(&workbook, &chosen, &rows)?;
+            // Sheets keeps the look of a cell without its number format, which belongs to the column (below).
+            let plain = crate::xlsx::Look::default();
+            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), l)| *r < MAX_ROWS && *c < MAX_COLS && (crate::xlsx::Look { num: None, ..(*l).clone() }) != plain).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            let mut view = serde_json::Map::new();
             if !formats.is_empty() {
                 view.insert("formats".into(), Value::Object(formats));
             }
@@ -1120,7 +1197,7 @@ impl Sheets {
             if sheet_notes.is_empty() {
                 continue;
             }
-            let rows = self.load(&workbook, &sheet).map(|(rows, _)| rows).unwrap_or_default();
+            let rows = self.load(&workbook, &sheet).unwrap_or_default();
             let threads: Vec<Value> = sheet_notes.into_iter().enumerate().map(|(k, n)| {
                 let cell = cell_name(n.at.0, n.at.1);
                 let context = rows.get(n.at.0).and_then(|r| r.get(n.at.1)).cloned().unwrap_or_default();
@@ -1133,10 +1210,7 @@ impl Sheets {
 
     /// A workbook as an Excel file in the workspace's Exports folder, every sheet with its formulas and their values.
     pub fn export_xlsx(&self, workbook: &str) -> Res<Value> {
-        let book = self.book(workbook)?;
-        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let named = self.names(workbook);
-        let names = names_of(&named);
+        let (held, _) = self.opened(workbook)?;
         let styles = self.styles(workbook);
         let looks_of = |n: &str| -> Vec<((usize, usize), crate::xlsx::Look)> {
             styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, look_of(v)))).collect()).unwrap_or_default()
@@ -1172,8 +1246,8 @@ impl Sheets {
             }
             notes
         };
-        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
-            let values = compute_named(&map, &names, n);
+        let sheets: Vec<crate::xlsx::Sheet> = held.book.sheets().map(|n| {
+            let values = held.book.shown(n);
             let mut looks = looks_of(n);
             let view = views.get(n);
             let columns = |key: &str| -> Vec<(usize, &Value)> { view.and_then(|v| v.get(key)).and_then(Value::as_object).map(|o| o.iter().filter_map(|(c, v)| Some((c.parse().ok()?, v))).collect()).unwrap_or_default() };
@@ -1193,13 +1267,14 @@ impl Sheets {
             let widths = columns("widths").into_iter().filter_map(|(c, w)| Some((c, u32::try_from(w.as_u64()?).ok()?))).collect();
             let on = |key: &str| view.and_then(|v| v.get(key)).and_then(Value::as_bool).unwrap_or(false);
             let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_owned);
-            let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
-            let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
+            let rules = all_rules.iter().filter(|r| r["sheet"] == n).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
+            let charts = all_charts.iter().filter(|c| c["sheet"] == n).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
             let merges = crate::xlsx::apart(view.and_then(|v| v.get("merges")).and_then(Value::as_array).into_iter().flatten().filter_map(|m| crate::xlsx::parse_merge(m.as_str()?)));
             let heights = view.and_then(|v| v.get("heights")).and_then(Value::as_object).map(|o| o.iter().filter_map(|(r, h)| Some((r.parse().ok()?, u32::try_from(h.as_u64()?).ok()?))).collect()).unwrap_or_default();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights, protected: on("protect") }
+            crate::xlsx::Sheet { name: n.to_owned(), cells: held.book.typed(n).unwrap_or_default().to_vec(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights, protected: on("protect") }
         }).collect();
-        let defined: Vec<crate::xlsx::DefinedName> = named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
+        let defined: Vec<crate::xlsx::DefinedName> = held.named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
+        self.keep(held);
         let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -1279,7 +1354,7 @@ impl Sheets {
     pub fn duplicate_sheet(&self, workbook: &str, sheet: &str) -> Res<Value> {
         let mut order = self.sheets_of(workbook)?;
         let at = order.iter().position(|s| s == sheet).ok_or("that sheet is not there")?;
-        let (rows, _) = self.load(workbook, sheet)?;
+        let rows = self.load(workbook, sheet)?;
         let base = file_name_for(&format!("{sheet} copy"));
         let mut chosen = base.clone();
         let mut n = 2;
@@ -1459,11 +1534,10 @@ impl Sheets {
 
     /// What a careful read of one sheet finds wrong (errors, broken patterns, totals that miss rows).
     pub fn problems(&self, workbook: &str, sheet: &str) -> Vec<crate::sheet_check::Problem> {
-        let Ok(book) = self.book(workbook) else { return Vec::new() };
-        let Some((_, raw)) = book.iter().find(|(n, _)| n == sheet) else { return Vec::new() };
-        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
-        let names = names_of(&self.names(workbook));
-        crate::sheet_check::check(raw, &crate::formula::compute_named(&map, &names, sheet))
+        let Ok((held, _)) = self.opened(workbook) else { return Vec::new() };
+        let found = held.book.typed(sheet).map(|raw| crate::sheet_check::check(raw, &held.book.shown(sheet)));
+        self.keep(held);
+        found.unwrap_or_default()
     }
 
     fn checkpoint(&self, why: &str) {
@@ -1560,6 +1634,17 @@ mod tests {
         assert_eq!(styles["A3"]["pick"], json!(["Booked", "Waiting"]));
         // Excel has no checkbox to go with: the box is left behind, its value kept.
         assert!(styles.get("B2").is_none());
+    }
+
+    #[test]
+    fn money_shares_and_dates_mixed_in_a_column_come_back_from_excel_as_they_were() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Hotel", "B1": "€1,200.50", "A2": "Deposit", "B2": "12%", "A3": "Due", "B3": "2026-12-06", "A4": "Nights", "B4": "3", "A5": "Zip", "B5": "01234" } })).unwrap();
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let (name, sheet) = (made["name"].as_str().unwrap(), "Sheet 1");
+        assert_eq!(s.load(name, sheet).unwrap(), s.load("Trip", sheet).unwrap());
     }
 
     #[test]
@@ -1860,6 +1945,31 @@ mod tests {
         let listed: Value = serde_json::from_str(&s.run("sheets.list", &json!({})).unwrap()).unwrap();
         assert_eq!(listed[0]["sheets"], json!(["Sheet 1", "Flights"]));
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "nope": "1" } })).is_err());
+    }
+
+    #[test]
+    fn a_change_tells_only_what_it_reached_and_never_misses_one_made_elsewhere() {
+        let (dir, s) = store();
+        s.create_workbook("Trip").unwrap();
+        let cell = |r: usize, c: usize, t: &str| (r, c, t.to_owned());
+        let first = s.set_cells("Trip", "Sheet 1", &[cell(0, 0, "2"), cell(1, 0, "3"), cell(2, 0, "=SUM(A1:A2)"), cell(0, 1, "=A1*10"), cell(5, 1, "far")], None).unwrap();
+        let version = |v: &Value| v["version"].as_str().unwrap().to_owned();
+        let Changed::Part(got) = s.change_cells("Trip", "Sheet 1", &[cell(1, 0, "4")], Some(&version(&first)), true).unwrap() else { panic!("the whole sheet came back") };
+        assert_eq!(got["values"], json!([[1, 0, "4"], [2, 0, "6"]]));
+        assert_eq!((got["rows"].as_u64(), got["cols"].as_u64()), (Some(6), Some(2)));
+        // Another app writes the file: the workbook kept is not used, and a change on top of the old one is refused.
+        fs::write(dir.path().join("workspace/sheets/Trip/Sheet 1.csv"), "7,=A1*10\n3\n=SUM(A1:A2)\n").unwrap();
+        assert!(matches!(s.change_cells("Trip", "Sheet 1", &[cell(1, 0, "4")], Some(&version(&got)), true), Err(e) if e == "changed elsewhere"));
+        let now = s.read("Trip", "Sheet 1").unwrap();
+        assert_eq!(now["values"], json!([["7", "70"], ["3", ""], ["10", ""]]));
+        // Unread since the file changed, the whole sheet comes back: the window may not have the rest.
+        fs::write(dir.path().join("workspace/sheets/Trip/Sheet 1.csv"), "8,=A1*10\n").unwrap();
+        let Changed::Whole(whole) = s.change_cells("Trip", "Sheet 1", &[cell(1, 0, "1")], None, true).unwrap() else { panic!("only a part came back") };
+        assert_eq!(whole["values"], json!([["8", "80"], ["1", ""]]));
+        // A name pointed elsewhere counts too.
+        s.set_cells("Trip", "Sheet 1", &[cell(2, 0, "=Rate")], None).unwrap();
+        s.change_names("Trip", "Sheet 1", &[json!({ "name": "Rate", "range": "A1" })]).unwrap();
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["values"][2][0], "8");
     }
 
     #[test]

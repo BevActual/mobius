@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, headingSlug, isTemplate, placeChanges, readableText, templateName, templatesIn, tocMarkdown } from './docs-view';
+import { acceptGroup, countLabel, docStats, fillTemplate, headingInView, headingSlug, isTemplate, placeChanges, readableText, tableCells, templateName, templatesIn, tocMarkdown } from './docs-view';
 import { changeGroups, diffLines } from './line-diff';
 
 describe('what a document counts', () => {
@@ -65,6 +65,16 @@ describe("Mobius's changes in the page", () => {
     const { added, notes } = placeChanges(lines, changeGroups(lines), ['Brief', 'Two.']);
     expect(added.size).toBe(0);
     expect(notes.get(0)).toEqual({ block: 0, before: false });
+  });
+  it('finds a table row by its cells, so a row Mobius filled in is marked where it is', () => {
+    const t = (row: string) => `# Plan\n\n| Day | Who |\n| --- | --- |\n| Mon | Dana |\n${row}\n\nEnd.\n`;
+    const lines = diffLines(t('|  |  |'), t('| Tue | Sam |'));
+    const { added, notes } = placeChanges(lines, changeGroups(lines), ['Plan', 'Day', 'Who', 'Mon', 'Dana', 'Tue', 'Sam', 'End.']);
+    expect([...added.entries()]).toEqual([[5, 0]]);
+    expect(notes.get(0)).toEqual({ block: 5, before: true });
+    expect(tableCells('| a | **c** |')).toEqual(['a', 'c']);
+    expect(tableCells('| --- | :-: |')).toEqual([]);
+    expect(tableCells('plain')).toBeNull();
   });
   it('keeping one change takes it into the text before, and leaves the others to decide', () => {
     const lines = diffLines(before, now);

@@ -207,6 +207,41 @@ test("a step's Undo of Mobius's change to the open note takes its review away wi
   await expect(added).toHaveCount(0);
 });
 
+test('what Mobius wrote can be edited before it is kept, and Discard leaves what you typed elsewhere', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nOne thing.\n\nThe end.\n');
+  await start([callsTool('files-edit', { path: 'notes/Work/Plan.md', old: 'One thing.', new: 'One better thing.' }), says(['Added it.']), callsTool('files-edit', { path: 'notes/Work/Plan.md', old: 'The end.', new: 'The very end.' }), says(['Changed the end.'])]);
+  await side().getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(text()).toContainText('One thing.');
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const added = text().locator('.doc-change-new');
+  const bar = shell().getByRole('group', { name: 'A change Mobius made' });
+  await composer.fill('better');
+  await composer.press('Enter');
+  // Edit puts the caret at the end of what it wrote; the edge stays round it, and Keep keeps your version.
+  await bar.getByRole('button', { name: 'Edit this change' }).click();
+  await shell().keyboard.type(' And mine.');
+  await expect(added).toHaveText('One better thing. And mine.');
+  await bar.getByRole('button', { name: 'Keep this change' }).click();
+  await expect(added).toHaveCount(0);
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne better thing. And mine.\n\nThe end.\n');
+
+  await composer.fill('the end');
+  await composer.press('Enter');
+  await expect(added).toHaveText('The very end.');
+  await bar.getByRole('button', { name: 'Edit this change' }).click();
+  await shell().keyboard.type(' Really.');
+  await text().locator('p', { hasText: 'And mine.' }).click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Too.');
+  await expect(added).toHaveText('The very end. Really.');
+  await expect(added).toHaveCount(1);
+  await bar.getByRole('button', { name: 'Discard this change' }).click();
+  await expect(added).toHaveCount(0);
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nOne better thing. And mine. Too.\n\nThe end.\n');
+});
+
 test('typing on through a slow look at the page on disk keeps saving, and asks nothing', async () => {
   fs.mkdirSync(file('Work'), { recursive: true });
   fs.writeFileSync(file('Work', 'Plan.md'), '# Plan\n\nOne thing.\n');
@@ -691,6 +726,16 @@ test('History shows what the page was, compared with now, and Restore puts it ba
   await expect(history).toHaveCount(0);
   await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam.\n');
   await shell().getByRole('status').filter({ hasText: 'Restored the version from' }).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam. Book the sled.\n');
+
+  // From the slider, straight after going back, Ctrl+Z brings the newer words back too.
+  await notesMenu('Version history…');
+  await expect(bar.getByRole('slider', { name: 'Moment' })).toBeFocused();
+  await shell().keyboard.press('Home');
+  await bar.getByRole('button', { name: 'Go back to here' }).click();
+  await expect(text()).toBeFocused();
+  await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam.\n');
+  await shell().keyboard.press('Control+z');
   await expect.poll(() => onDisk('Work', 'Plan.md')).toBe('# Plan\n\nCall Sam. Book the sled.\n');
 });
 

@@ -19,6 +19,18 @@ export function initialsOf(name: string): string {
   return (first + last).toUpperCase();
 }
 
+/** The digits to dial for a number as it is written on a card: no spaces or dashes, and no extension, which would be dialed as part of it. */
+export function dialOf(phone: string): string {
+  const main = phone.replace(/\(0\)/g, '').split(/\s*(?:;|,|#|x|ext)/i)[0]!;
+  return (main.trim().startsWith('+') ? '+' : '') + main.replace(/\D/g, '');
+}
+
+/** Starts a call in the computer's own app for calls; what went wrong, or ''. */
+export async function callThem(phone: string): Promise<string> {
+  const done = await window.mobius.contacts?.call(dialOf(phone)).catch(() => null);
+  return !done ? 'The call did not start.' : 'message' in done ? done.message : '';
+}
+
 /** What a row says under the name: job and company, else the first email, else the first phone. */
 export function subOf(c: Contact): string {
   const work = [c.title, c.org].filter(Boolean).join(', ');

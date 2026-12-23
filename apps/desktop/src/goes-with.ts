@@ -1,4 +1,4 @@
-import type { CalendarEvent, CalendarWith, Message, TaskItem } from '@mobius/shared';
+import type { CalendarWith, Message, TaskItem } from '@mobius/shared';
 import type { HubTarget } from './search-hub';
 
 /**
@@ -25,10 +25,6 @@ export function targetOf(w: CalendarWith): HubTarget | null {
     default: return null;
   }
 }
-
-/** The events that go with a thing, soonest first. */
-export const eventsWith = (events: readonly CalendarEvent[], kind: CalendarWith['kind'], id: string): CalendarEvent[] =>
-  events.filter((e) => e.with?.some((w) => w.kind === kind && w.id === id)).sort((a, b) => a.start.localeCompare(b.start));
 
 /** One thing Mobius made in a job, from the calls it took. */
 export type Made =

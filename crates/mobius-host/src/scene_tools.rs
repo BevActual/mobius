@@ -1,4 +1,4 @@
-//! Mobius checking the Scene files it writes: `scene.check` reads `scene/<folder>/<name>.json` as the Scene app does
+//! Mobius checking the scene files it writes: `scene.check` reads `scene/<folder>/<name>.json` as the 3D app does
 //! (Blender's sizes and turns: metres, z up, a cube 2 m across, R = Rz · Ry · Rx, a camera looking down its own -z with
 //! its own y up) and says where each object ends up, what the camera's picture takes in, and what looks wrong, so a
 //! chair under the floor or a subject outside the picture is seen before the person opens the scene.
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 pub const CHECK: &str = "scene.check";
 
-/// The picture F12 takes, as the Scene app's (scene-view.ts PICTURE).
+/// The picture F12 takes, as the 3D app's (scene-view.ts PICTURE).
 const PICTURE: [f64; 2] = [1920.0, 1080.0];
 const KINDS: [&str; 9] = ["cube", "sphere", "cylinder", "cone", "torus", "plane", "mesh", "light", "camera"];
 
@@ -16,12 +16,12 @@ pub fn is_scene_tool(name: &str) -> bool {
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({ "name": CHECK, "capability": "files.read",
-        "description": "Read a Scene as the Scene app does and say where each object ends up (its size and height in metres), which objects the scene's camera takes in fully, partly or not at all in its picture, and what looks wrong: objects under the floor, unknown kinds, broken meshes, a missing camera or light. Use it after writing or changing a scene, and fix what it finds before saying it is done.",
+        "description": "Read a scene as the 3D app does and say where each object ends up (its size and height in metres), which objects the scene's camera takes in fully, partly or not at all in its picture, and what looks wrong: objects under the floor, unknown kinds, broken meshes, a missing camera or light. Use it after writing or changing a scene, and fix what it finds before saying it is done.",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The scene's path in the workspace: scene/<folder>/<name>.json." } }, "required": ["path"] } })]
 }
 
-/// The scene's path inside Scene's folder: the workspace path less its `scene/`.
+/// The scene's path inside 3D's folder: the workspace path less its `scene/`.
 pub fn scene_path(args: &Value) -> Result<String, String> {
     let path = args.get("path").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty()).ok_or("Say which scene: scene/<folder>/<name>.json.")?;
     let inner = path.strip_prefix("scene/").unwrap_or(path);
@@ -160,7 +160,7 @@ pub fn report(text: &str) -> Result<Value, String> {
         }
         let kind = o.get("kind").and_then(Value::as_str).unwrap_or("");
         if !KINDS.contains(&kind) {
-            notes.push(format!("{name}: \"{kind}\" is not a kind Scene knows ({}); it is left out.", KINDS.join(", ")));
+            notes.push(format!("{name}: \"{kind}\" is not a kind 3D knows ({}); it is left out.", KINDS.join(", ")));
             continue;
         }
         let hidden = o.get("hidden").and_then(Value::as_bool) == Some(true);

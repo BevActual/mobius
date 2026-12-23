@@ -1008,6 +1008,27 @@ impl Notes {
         }
     }
 
+    /// A text of a page put among its versions, whatever was kept a moment before: the one not chosen when the page was
+    /// changed somewhere else while it was being typed in. Never for a locked page, whose words would lie there unsealed.
+    pub fn keep_text(&self, path: &str, text: &str) -> Res<Value> {
+        let now = fs::read_to_string(self.page(path)?).map_err(|_| "that page is not there".to_owned())?;
+        if !(self.ext == "md" || self.typed_versions) || !self.keeps_versions || is_locked(&now) || is_locked(text) {
+            return Err("this page keeps no versions".into());
+        }
+        if text.len() > if self.ext == "md" { MAX_PAGE } else { MAX_FILE } {
+            return Err("that page is too long".into());
+        }
+        let folder = self.versions_folder(path).ok_or("that is not a page")?;
+        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        let mut when = clock.max(kept_times(&folder, self.ext).last().map_or(0, |l| l + 1));
+        while folder.join(format!("{when}.{}", self.ext)).exists() {
+            when += 1;
+        }
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        fs::write(folder.join(format!("{when}.{}", self.ext)), text).map_err(|e| e.to_string())?;
+        Ok(json!({ "whenMs": when }))
+    }
+
     /// A page's earlier versions, newest first: the ones kept as the person typed, and the page as it was at each
     /// workspace checkpoint (taken before Mobius changes files and before a delete). Versions that are the same as the
     /// page now, or as the version after them, are left out.
@@ -2163,6 +2184,22 @@ mod tests {
     }
 
     #[test]
+    fn the_text_not_chosen_is_kept_whatever_was_kept_a_moment_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let notes = Notes::new(dir.path().join("w"), dir.path().join("c"));
+        notes.create_notebook("Work").unwrap();
+        let made = notes.create_page("Work", "Plan").unwrap();
+        let path = made["path"].as_str().unwrap().to_owned();
+        notes.save(&path, "# Plan\none\n", None).unwrap();
+        notes.save(&path, "# Plan\ntwo\n", None).unwrap();
+        notes.keep_text(&path, "# Plan\nmine\n").unwrap();
+        notes.keep_text(&path, "# Plan\ntheirs\n").unwrap();
+        let texts: Vec<String> = notes.versions(&path).unwrap().as_array().unwrap().iter().map(|v| v["content"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(texts[..2], ["# Plan\ntheirs\n", "# Plan\nmine\n"]);
+        assert!(notes.keep_text("Work/Gone.md", "x").is_err());
+    }
+
+    #[test]
     fn a_save_keeps_what_the_page_held_before_and_versions_list_it_newest_first() {
         let (_d, notes) = setup();
         notes.create_notebook("Work").unwrap();
@@ -2423,7 +2460,7 @@ mod tests {
         let back = notes.import_docx("Imported", "C:\\Users\\me\\Pack notes.docx", &to_base64(&bytes)).unwrap();
         assert_eq!((back["path"].as_str().unwrap(), back["title"].as_str().unwrap()), ("Imported/Pack notes.md", "Battery pack"));
         let page = fs::read_to_string(dir.path().join("work/notes/Imported/Pack notes.md")).unwrap();
-        assert_eq!(page, "# Battery pack\n\nThe **cells**:\n\n![](Pack%20notes%20files/picture-1.png)\n\n\\[away\\]\n");
+        assert_eq!(page, "# Battery pack\n\nThe **cells**:\n\n![cell](Pack%20notes%20files/picture-1.png)\n\n\\[away\\]\n");
         assert_eq!(fs::read(dir.path().join("work/notes/Imported/Pack notes files/picture-1.png")).unwrap(), png);
         // Again: a new page beside it. Not a Word file: refused, and no page is left behind.
         assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");

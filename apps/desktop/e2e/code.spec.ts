@@ -1276,7 +1276,6 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   await start([says(['Fixed it.']), says(['Fixed again.']), says(['One finding.'])]);
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
-  const status = shell().locator('footer.code-status');
   await ready();
   const asked = (n: number) => JSON.stringify(model!.requests[n] ?? {});
   const log = shell().getByRole('log', { name: 'Conversation' });

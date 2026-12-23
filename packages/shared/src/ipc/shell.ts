@@ -158,6 +158,10 @@ export interface LiveBarView {
   muted?: boolean;
   /** Mobius answers in writing only: its words show here and nothing is spoken (the bar's speaker). */
   silent?: boolean;
+  /** The Mobius app the step is in, shown as its icon; null in another program or while nothing is being done. */
+  app?: string | null;
+  /** How far the work is, 0 to 1, when there is a plan to measure it by. */
+  reach?: number | null;
 }
 
 /**

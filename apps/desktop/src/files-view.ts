@@ -1,4 +1,4 @@
-import type { FileEntry } from '@mobius/shared';
+import type { FileEntry, FoundEntry } from '@mobius/shared';
 import { describeChange } from './ReviewStrip';
 import { appOf } from './review-view';
 import { appName } from './apps';
@@ -30,6 +30,26 @@ export function fileGlyph(path: string): FileGlyph {
   if (!ext) return 'file';
   return GLYPH_BY_KIND[BY_EXTENSION[ext] ?? ''] ?? GLYPH_BY_EXTENSION[ext] ?? 'file';
 }
+
+/** What an app keeps its own work as; other files in its folder (a picture in a note) go by their whole name. */
+const OWN_WORK = /\.(md|json|csv|ics|ora|ipynb|sqlite)$/i;
+/**
+ * What a file is called where files from everywhere are listed together: as the app that opens it calls it. A document
+ * or a note by its title, a sheet by its workbook, and an app's own work without its ending, since many files are
+ * "Untitled.json" or "Sheet 1.csv". Any other file by its own name.
+ */
+export function shownName(e: Pick<FoundEntry, 'name' | 'path' | 'title' | 'type'>): string {
+  const app = appOf(e.path);
+  if (e.type === 'folder' || !app || app === 'code' || app === 'skills' || !e.path.includes('/') || !OWN_WORK.test(e.name)) return e.name;
+  if (e.title) return e.title;
+  const own = e.name.replace(OWN_WORK, '');
+  const [, workbook, ...rest] = e.path.split('/');
+  if (app !== 'sheets' || rest.length !== 1) return own;
+  return own === 'Sheet 1' || own === workbook ? workbook! : `${workbook} · ${own}`;
+}
+
+/** An app's folder at the top of the workspace with nothing in it yet: made ahead by the app, not work to show. */
+export const unusedFolder = (e: FileEntry): boolean => e.type === 'folder' && e.items === 0 && appOf(e.name) !== null;
 
 /** What a row is, in a word or two: the app's kind for an app's file ("Note"), an app's own folder ("Notes folder"), else by its extension. */
 export function fileKind(path: string, type: FileEntry['type']): string {
