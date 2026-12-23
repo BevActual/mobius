@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { expectVisibleView, launch, startFixture, windowAt } from './harness';
+import { expectVisibleView, launch, runInPage, startFixture, windowAt } from './harness';
 for (const old of [true, false]) test(`what is seen while a dark page opens, ${old ? 'before' : 'after'}`, async () => {
   const fixture = await startFixture();
   const server = http.createServer((req, res) => { setTimeout(() => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><style>html{background:#102030}</style>dark'); }, 400); });
@@ -33,7 +33,7 @@ public static class Dot{
     const ended = new Promise((r) => p.once('exit', r));
     await expect.poll(() => out, { timeout: 20000 }).toContain('on');
     await new Promise((r) => setTimeout(r, 1000));
-    if (how === 'same tab') await shell.evaluate(async (url) => { const b = window.mobius.browser as any; const t = (await b.getState()).tabs.find((t: any) => t.active).id; await b.navigate(t, url); }, origin + '/same');
+    if (how === 'same tab') await runInPage(app, await shell.evaluate(async () => (await window.mobius.browser!.getState()).tabs.find((t) => t.active)!.id), `setTimeout(() => { location.href = '${origin}/same'; }, 50); true`);
     else await shell.evaluate((url) => window.mobius.browser!.open(url), origin + '/' + how.length);
     await ended;
     console.log(`[flash] ${old ? 'before' : 'after'} ${how}: ${out.replace(/\s+/g, ' ')}`);
