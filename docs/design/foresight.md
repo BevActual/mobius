@@ -10,8 +10,9 @@ it. Andrew chose the name and the drawings on 23 December 2026, and asked for Ed
 2. **A few useful things beat many weak ones.** At most three a day, never more than three on Home at once, and none
    when nothing is worth it. A writer with too little to go on says so, and nothing is shown.
 3. **It is asked for once.** Home offers it when mail is connected. Not now turns it off for good; Settings turns it on.
-4. **It costs what the person chose.** One model or two, named with about what a month comes to, and a stop for the
-   month in dollars.
+4. **It works with whatever the person has, and costs what they chose.** Any model from any service they added, a plan,
+   their own server or this computer; no maker comes first. One model or two, named with about what a month comes to, and
+   a stop for the month in dollars.
 5. **It learns from what is discarded and changed**, and Settings lists what it learned, each with Remove.
 
 It replaced the suggestions Mobius left the first time each day an app was opened. The morning brief stays.
@@ -56,9 +57,15 @@ mark it read. Mobius can't change these settings when asked in a chat.
 
 ## Costs
 
-Estimates for thirty emails and three finished things a day, at December 2026 prices: Claude Haiku 5.5 about $0.50 a
-month, Sonnet writing about $7, Opus writing about $15. A Claude plan or a model on this computer adds no dollars. With
-Haiku or a model on this computer the words are shorter and plainer. Settings shows what the last look really cost.
+`foresight-models.ts` offers a few ways to start: the model on this computer; a small model (the person's quick model,
+else the newest small one by the same maker from the service they chat with); that one reading with the chat model
+writing; or the chat model alone. Two pop-ups under them have every model of every service, so any two can be put
+together, also from two services. A service added later is listed with no change here. Antigravity is left out: it is an
+agent with tools of its own.
+
+A month is an estimate for thirty emails and three finished things a day, about 0.65 million tokens in and 0.2 out for
+reading and 0.8 in and 0.5 out for writing, at each model's price in OpenRouter's public list. A plan and a model on this
+computer add no dollars, and a price that is not known is said to be so. Settings shows what the last look really cost.
 
 ## Later
 

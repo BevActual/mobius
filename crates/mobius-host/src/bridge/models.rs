@@ -215,6 +215,11 @@ impl Bridge {
             return quick_from(&self.models.get()?.status()["runtime"], model);
         }
         let elsewhere = |base_url: String, key| QuickModel { base_url, model: model.to_owned(), key, here: false };
+        // The person's own server, at an address no service has: only while it is the one in use, where its key is.
+        if id == "server" {
+            let (base, _, key) = self.agent.current_server();
+            return (!base.is_empty() && self.providers.id_for_address(&base).is_none() && !crate::providers::SUBSCRIPTIONS.iter().any(|s| base.eq_ignore_ascii_case(s.address))).then(|| elsewhere(base, key));
+        }
         // A plan's sign-in is the plan's own (its app, or a token the agent asks for when it calls).
         if let Some(plan) = crate::providers::find_subscription(id) {
             return Some(elsewhere(plan.address.to_owned(), None));

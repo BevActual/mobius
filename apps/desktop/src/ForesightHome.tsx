@@ -5,11 +5,11 @@ import type { AppId } from './apps';
 import type { HubTarget } from './search-hub';
 import { FORESIGHT, KIND_APP, changeForesight, discard, edited, foresightState, kept, leave, putBack, reasons, useForesightState, type Leave, type Ready } from './foresight';
 import { keepWork, type KeptWork } from './foresight-keep';
-import { chosenOf, useForesightChoices, usualOf } from './foresight-models';
+import { useForesightModels, usualOf } from './foresight-models';
 import './foresight.css';
 
 export interface ForesightOnHome {
-  preferences: Pick<PreferencesSettings, 'foresight' | 'foresightModel' | 'foresightWriter' | 'foresightMost'>;
+  preferences: Pick<PreferencesSettings, 'foresight' | 'foresightModel' | 'foresightWriter' | 'quickModel' | 'foresightMost'>;
   onPreferences: (change: Partial<PreferencesSettings>) => void;
   onOpenTarget: (target: HubTarget) => void;
   onOpenDrafts: () => void;
@@ -51,17 +51,17 @@ function Paper({ item, write }: { item: Ready; write: (el: HTMLTextAreaElement |
 }
 
 function Offer({ preferences, onPreferences, onChooseModel }: ForesightOnHome) {
-  const choices = useForesightChoices();
-  const choice = choices && (chosenOf(choices, preferences) ?? usualOf(choices));
+  const models = useForesightModels(preferences);
+  const choice = models && (models.chosen(preferences) ?? usualOf(models.choices));
   return (
     <li className="desk-row fs" data-offer>
       <div className="fs-offer">
         <b>Let Mobius get things ready before you ask</b>
         <p>It looks at new mail, today’s meetings and your bills, and puts up to three finished things here each day. You edit, keep or discard them. It never sends, pays or deletes.</p>
         <div className="fs-cost">
-          <span>{choice ? `With ${choice.id === 'here' ? choice.label.replace(/^On this computer, /, '').concat(', on this computer') : choice.label}` : choices ? 'It needs a model to work with' : 'With your model'}</span>
+          <span>{choice ? `With ${choice.id === 'here' ? choice.label.replace(/^On this computer, /, '').concat(', on this computer') : choice.label}` : models ? 'It needs a model to work with' : 'With your model'}</span>
           {choice && <b>{choice.cost}</b>}
-          <button type="button" className="desk-act" onClick={onChooseModel}>{choice || !choices ? 'Change…' : 'Choose…'}</button>
+          <button type="button" className="desk-act" onClick={onChooseModel}>{choice || !models ? 'Change…' : 'Choose…'}</button>
         </div>
         <div className="fs-acts">
           <button type="button" className="desk-act" onClick={() => onPreferences({ foresight: 'off' })}>Not now</button>

@@ -58,6 +58,24 @@ impl Bridge {
                 let (month, today) = self.foresight_spent();
                 json!({ "usd": month.usd, "todayUsd": today.usd, "guessed": month.guessed })
             }
+            // What the models being looked at cost, for the month's estimate in Settings and on Home.
+            "prices" => {
+                // The person's own server is priced by where it is: nothing on this computer.
+                let own = crate::usage::gateway_of(&self.agent.base_url(), &self.providers);
+                let asked: Vec<(&str, &str, &str)> = arg(0).as_array().into_iter().flatten().filter_map(Value::as_str).take(20)
+                    .map(|m| {
+                        let (gateway, model) = m.split_once('|').unwrap_or((m, ""));
+                        (m, if gateway == "server" { own.as_str() } else { gateway }, model)
+                    })
+                    .collect();
+                if self.fetch_prices && self.prices.stale() && asked.iter().any(|(_, gateway, _)| crate::usage::is_priced(gateway)) {
+                    self.prices.refresh();
+                }
+                let prices = self.prices.prices();
+                Value::Object(asked.into_iter().map(|(m, gateway, model)| {
+                    (m.to_owned(), prices.per_million(gateway, model).map_or(Value::Null, |(input, output)| json!({ "input": input, "output": output })))
+                }).collect())
+            }
             // An email as it is, without marking it read: the person has not seen it.
             "mail" => match arg(0).as_str().map(|id| self.mail.read(id, false)) {
                 Some(Ok(content)) => content,

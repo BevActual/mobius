@@ -924,6 +924,13 @@ test('Foresight: turned on in Settings it reads what is there, asks no model for
   // With no mail, events or bills there is nothing to ask a model about: it says so, and nothing is spent.
   await expect(page().locator('[data-setting$=".foresight-last"]')).toContainText('Nothing new to read', { timeout: 15_000 });
   expect(model!.requests.length).toBe(0);
+  // It works with whatever service the person has: here their own server, whose model is asked and no other.
+  const picked = () => shell().evaluate(async () => { const p = await window.mobius.preferences.get(); return [p.foresightModel, p.foresightWriter]; });
+  expect(await picked()).toEqual(['server|fake-model', '']);
+  await expect(page().getByRole('radio', { name: /Fake Model/ })).toBeChecked();
+  await expect(page().locator('[data-setting$=".foresight-reads"]')).toContainText('Fake Model');
+  expect(await ask()).toMatchObject({ ok: true });
+  expect(model!.requests.length).toBeGreaterThan(0);
   // It takes off again as easily, and stays off.
   await on.click();
   await expect(on).not.toBeChecked();

@@ -12,11 +12,16 @@ export type ForesightAnswers =
 /** What its calls came to, in dollars, this month and today. `guessed`: some models' prices are not known, and are counted dear. */
 export interface ForesightSpent { usd: number; todayUsd: number; guessed: boolean }
 
+/** What a model costs in dollars for a million tokens in and out: 0 on this computer. A plan has no price of its own. */
+export interface ForesightPrice { input: number; output: number }
+
 /** What the bridge does for this area (a part of `MobiusBridge`). */
 export interface ForesightBridge {
   foresight?: {
     ask(request: ForesightAsk): Promise<ForesightAnswers>;
     spent(): Promise<ForesightSpent>;
+    /** What each `gateway|model` costs; null when it is not known. */
+    prices(models: string[]): Promise<Record<string, ForesightPrice | null>>;
     /** An email read without marking it read. */
     mail(id: string): Promise<MailContent | NotesFailure>;
   };

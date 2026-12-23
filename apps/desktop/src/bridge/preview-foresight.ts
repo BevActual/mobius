@@ -22,5 +22,6 @@ const written = (prompt: string) => {
 
 export const PREVIEW_FORESIGHT: Record<string, (...args: never[]) => unknown> = {
   'foresight.ask': ((r: ForesightAsk): ForesightAnswers => ({ ok: true, answers: r.items.map((i) => ({ id: i.id, text: JSON.stringify(r.step === 'look' ? looked(i.prompt) : written(i.prompt)) })) })) as never,
+  'foresight.prices': ((models: string[]) => Object.fromEntries(models.map((m) => [m, null]))) as never,
   'foresight.spent': () => ({ usd: 0.08, todayUsd: 0.01, guessed: false }),
 };

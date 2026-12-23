@@ -320,7 +320,9 @@ const SECTIONS: readonly SettingsSection[] = [
         row('foresight-pages', 'Notes, Docs and Tasks', 'Read only to get something ready', 'documents', 'pages'),
       ] },
       { id: 'model', label: 'Which model', rows: [
-        row('foresight-model', 'Which model', 'On this computer, or with Claude, and about what a month comes to.', 'haiku', 'sonnet', 'opus', 'local', 'cost', 'price'),
+        row('foresight-model', 'Which model', 'From any service you have or on this computer, and about what a month comes to.', 'provider', 'local', 'cost', 'price'),
+        row('foresight-reads', 'Reads what comes in', 'Any model from any service you have.', 'small model', 'provider'),
+        row('foresight-writes', 'Writes what is ready', 'A stronger one writes better.', 'writer', 'provider'),
         row('foresight-stop', 'Stop for the month at', 'The most it may spend in a month.', 'budget', 'cost', 'limit', 'dollars', 'spending'),
       ] },
       { id: 'learned', label: 'What it has learned to leave out', rows: [row('foresight-learned', 'What Foresight has learned', 'From what you discarded and changed, with a way to remove each.', 'discard', 'less', 'forget')] },

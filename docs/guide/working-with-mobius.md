@@ -229,7 +229,7 @@ are at the top of Home, at most three a day, and none when nothing is worth it.
   box. Mobius never sends, pays or deletes anything here. You send it.
 
 It is off until you turn it on, from Home or in **Settings › What Mobius can do › Foresight**. There you also choose what
-it looks at (Messages is off to begin with), how many things a day, which model it uses with about what a month costs, and
+it looks at (Messages is off to begin with), how many things a day, which model reads and which writes, from any service you have or on this computer, with about what a month costs, and
 where it stops for the month. What it has learned to leave out is listed with **Remove**, and **Last looked** says what
 it read and what that cost. It looks each morning and when new mail comes, while Mobius is open. With a model on this
 computer nothing leaves your PC; with another, the emails and pages it reads go to that model's service.

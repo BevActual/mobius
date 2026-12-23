@@ -4,7 +4,7 @@ import { Select } from '../ui';
 import { appName } from '../apps';
 import { dateTimeLabel, formatWith } from '../dates';
 import { LOOK_NOW_EVENT, changeForesight, unleave, useForesightState, type LastLook } from '../foresight';
-import { chosenOf, dollars, useForesightChoices, usualOf } from '../foresight-models';
+import { dollars, keyOf, nameOf, useForesightModels, usualOf } from '../foresight-models';
 import { useLooking } from '../useForesight';
 import { Placeholder, Row } from './primitives';
 import { settingPath } from './manifest';
@@ -40,16 +40,16 @@ export function ForesightSection(props: SectionProps) {
 }
 
 function Main({ subpage, highlight, preferences, onPreferences }: SectionProps) {
-  const choices = useForesightChoices();
+  const models = useForesightModels(preferences);
   // Turned on from here for the first time, it starts with the usual model.
   const turn = (on: boolean) => {
-    const usual = on && !preferences.foresightModel && choices ? usualOf(choices) : null;
+    const usual = on && !preferences.foresightModel && models ? usualOf(models.choices) : null;
     void onPreferences({ foresight: on ? 'on' : 'off', ...(usual ? { foresightModel: usual.look, foresightWriter: usual.write } : {}) });
   };
   return (
     <>
       <Row path={settingPath('foresight', subpage, 'foresight')} title="Get things ready" description="Looks each morning and when new mail comes, while Mobius is open. Never sends, pays or deletes." highlight={highlight === 'foresight'}>
-        <Toggle label="Get things ready" checked={preferences.foresight === 'on'} disabled={!choices} onChange={turn} />
+        <Toggle label="Get things ready" checked={preferences.foresight === 'on'} disabled={!models} onChange={turn} />
       </Row>
       <Row path={settingPath('foresight', subpage, 'foresight-most')} title="At most each day" description="Fewer when there is little worth it" highlight={highlight === 'foresight-most'}>
         <Select label="At most each day" hideLabel value={String(preferences.foresightMost)} choices={[1, 2, 3].map((n) => ({ value: String(n), label: things(n) }))} onChange={(n) => void onPreferences({ foresightMost: Number(n) })} />
@@ -72,22 +72,36 @@ function Looks({ subpage, highlight, preferences, onPreferences }: SectionProps)
 }
 
 function Models({ subpage, highlight, preferences, onPreferences, onGo }: SectionProps) {
-  const choices = useForesightChoices();
-  if (!choices) return <Placeholder rows={4} />;
-  const chosen = chosenOf(choices, preferences) ?? (preferences.foresightModel ? null : usualOf(choices)), stop = preferences.foresightStop;
+  const models = useForesightModels(preferences);
+  if (!models) return <Placeholder rows={4} />;
+  const { groups, choices } = models, stop = preferences.foresightStop;
+  const chosen = models.chosen(preferences) ?? usualOf(choices);
+  const choose = (look: string, write: string) => void onPreferences({ foresightModel: look, foresightWriter: write === look ? '' : write });
+  const add = onGo && <button type="button" className="btn" onClick={() => onGo('providers')}>AI services</button>;
+  if (groups.length === 0) return <Row path={settingPath('foresight', subpage, 'foresight-model')} title="No model yet" description="Add any service, sign in to a plan, or start a model on this computer." highlight={highlight === 'foresight-model'}>{add}</Row>;
+  // Every model of every service, each under its service's name; one that is chosen but not listed now stays shown.
+  const all = groups.flatMap((g) => g.models.map((m) => ({ value: keyOf(g, m.id), label: nameOf(m.label), group: g.name })));
+  const withOne = (key: string) => (key === '' || all.some((c) => c.value === key) ? all : [{ value: key, label: `${nameOf(key.split('|').slice(1).join('|'))} (not available now)` }, ...all]);
+  const look = chosen?.look ?? '', write = chosen?.write ?? '';
   const soon = chosen?.usd && chosen.usd > stop ? ` ${chosen.label} may reach it before the month ends.` : '';
   return (
     <>
       <div className="fs-models" role="radiogroup" aria-label="Which model" data-setting={settingPath('foresight', subpage, 'foresight-model')} {...(highlight === 'foresight-model' ? { 'data-highlight': 'true' } : {})}>
-        {choices.map((c) => (
-          <label key={c.id} className="fs-model" data-off={!c.look || undefined}>
-            <input type="radio" name="foresight-model" checked={chosen === c} disabled={!c.look} onChange={() => void onPreferences({ foresightModel: c.look, foresightWriter: c.write })} />
-            <span className="fs-model-words"><span className="srow-title">{c.label}</span><span className="srow-desc">{c.needs ?? c.hint}</span></span>
+        {[...choices, ...(chosen?.id === 'own' ? [chosen] : [])].map((c) => (
+          <label key={c.id} className="fs-model">
+            <input type="radio" name="foresight-model" checked={chosen?.look === c.look && chosen.write === c.write} onChange={() => choose(c.look, c.write)} />
+            <span className="fs-model-words"><span className="srow-title">{c.label}</span><span className="srow-desc">{c.hint}</span></span>
             <span className="fs-model-cost">{c.cost}</span>
           </label>
         ))}
       </div>
-      {choices.some((c) => c.needs) && onGo && <Row path={settingPath('foresight', subpage, 'foresight-add')} title="More models" description="Add a plan or a key, or start a model on this computer."><button type="button" className="btn" onClick={() => onGo('providers')}>AI services</button></Row>}
+      <Row path={settingPath('foresight', subpage, 'foresight-reads')} title="Reads what comes in" description="Any model from any service you have. A small one is enough." highlight={highlight === 'foresight-reads'}>
+        <Select label="Reads what comes in" hideLabel value={look} choices={[...(look ? [] : [{ value: '', label: 'Choose a model', disabled: true }]), ...withOne(look)]} onChange={(v) => choose(v, write)} />
+      </Row>
+      <Row path={settingPath('foresight', subpage, 'foresight-writes')} title="Writes what is ready" description="A stronger one writes better" highlight={highlight === 'foresight-writes'}>
+        <Select label="Writes what is ready" hideLabel value={write} disabled={!look} choices={[{ value: '', label: 'Same as the one that reads' }, ...withOne(write).filter((c) => c.value !== look)]} onChange={(v) => choose(look, v)} />
+      </Row>
+      {add && <Row path={settingPath('foresight', subpage, 'foresight-add')} title="More models" description="Add a service, a plan or a model on this computer, and it is listed here.">{add}</Row>}
       <Row path={settingPath('foresight', subpage, 'foresight-stop')} title="Stop for the month at" description={`It starts again on the 1st. The months above are estimates.${soon}`} highlight={highlight === 'foresight-stop'}>
         <Select label="Stop for the month at" hideLabel value={String(stop)} choices={[...new Set([...STOPS, stop])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: dollars(n) }))} onChange={(n) => void onPreferences({ foresightStop: Number(n) })} />
       </Row>
