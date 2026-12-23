@@ -77,7 +77,7 @@ import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import './studio.css';
 import { afterPaint } from './ui/frame';
 
-export const STUDIO_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, never audio, so the agent can read and write them like a score.', defaultGroup: 'Songs' };
+export const STUDIO_WORDS: SidebarWords = { app: 'Music', group: 'folder', groups: 'Folders', item: 'song', items: 'songs', about: 'Songs are kept as JSON files in your workspace: tracks of notes, which Mobius can read and write like a score, with recordings beside them.', defaultGroup: 'Songs' };
 
 /** The sidebar's Sounds put a track on the open song; the editor listens while it is on screen. */
 const ADD_TRACK = 'mobius:studio-add-track';
@@ -2367,12 +2367,27 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     player.current = play(song, b, cycle, click);
   }, [songs.text, cycleFor, click]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A song just opened has the keyboard, so Space plays it, unless something is being written or Mobius is at work.
+  // (A moment later: the launcher gives the keyboard back to where it was as it closes.)
+  const atWork = useRef(working);
+  atWork.current = working;
+  useEffect(() => {
+    if (!songs.page) return undefined;
+    const timer = window.setTimeout(() => {
+      const at = document.activeElement, idle = !at || at === document.body || at.classList.contains('stage') || (at.getAttribute('aria-label') === 'Message Mobius' && !(at instanceof HTMLTextAreaElement ? at.value : at.textContent));
+      if (!atWork.current && idle && page.current?.checkVisibility()) page.current.focus({ preventScroll: true });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [songs.page?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keys for the chosen track and the loop, set each time the page is drawn (they need what the song has now).
   const pageKeys = useRef<((e: KeyboardEvent, t: HTMLElement) => boolean) | null>(null);
   // Keys anywhere on the page: Space plays and stops, Return goes back to the start, Ctrl+Z and Ctrl+Y undo and redo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      // Just opened, the keyboard is still on nothing, or on the song's own row or tab at the left: Space plays from there too.
+      if (e.key === ' ' && t && (t === document.body || t.classList.contains('stage') || t.closest('[aria-current="page"], .work-tab-name[aria-selected="true"]')) && document.querySelector('.studio-page')?.checkVisibility()) { e.preventDefault(); if (playing) stop(); else start(); return; }
       if (!t?.closest('.studio-page') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!t.isContentEditable && playKeys.current?.(e)) { e.preventDefault(); return; }
@@ -2380,7 +2395,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
       if (e.key === ' ' && (t.tagName !== 'BUTTON' || isClip(t))) { e.preventDefault(); if (playing) stop(); else start(); } else if (e.key === 'Enter' && t.tagName !== 'BUTTON' && !mod) { e.preventDefault(); seek(0); } else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     };
     // A clip is a button, but Space on it plays the song as anywhere else in Music; its click on key-up is let go.
-    const onUp = (e: KeyboardEvent) => { if (e.key === ' ' && e.target instanceof HTMLElement && isClip(e.target)) e.preventDefault(); };
+    const onUp = (e: KeyboardEvent) => { if (e.key === ' ' && e.target instanceof HTMLElement && (isClip(e.target) || e.target.closest('[aria-current="page"], .work-tab-name[aria-selected="true"]'))) e.preventDefault(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
@@ -2454,7 +2469,7 @@ export function StudioEditor({ songs, review, working = false, listPanels = [] }
     return (
       <PanelLayout app="studio" panels={listPanels}>
         <section className="studio-page empty" aria-label="Music">
-          <EmptyState app="studio" label="No song open" title={songs.notebooks.some((n) => n.pages.length) ? 'No song open' : 'No songs yet'} line="Songs are notes, never audio, so Mobius can read and write them like a score." action={{ label: 'New song', run: () => newItemIn(songs, null, STUDIO_WORDS.defaultGroup) }} />
+          <EmptyState app="studio" label="No song open" title={songs.notebooks.some((n) => n.pages.length) ? 'No song open' : 'No songs yet'} line="Write one note by note, record yourself, or ask Mobius for a part." action={{ label: 'New song', run: () => newItemIn(songs, null, STUDIO_WORDS.defaultGroup) }} />
         </section>
       </PanelLayout>
     );

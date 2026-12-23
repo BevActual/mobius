@@ -169,3 +169,27 @@ test('Notebook with nothing in it starts one that works something out and draws 
   await expect(shell().getByText('Year 15').first()).toBeVisible({ timeout: 20_000 });
   await shot('notebook-made');
 });
+
+test('Photo with no albums takes pictures straight away and makes the first album for them', async () => {
+  await start('Photo');
+  const page = shell().getByRole('region', { name: 'Photo', exact: true });
+  await expect(page.getByRole('heading', { name: 'No photos yet' })).toBeVisible();
+  await shot('photo');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAEAgMAAADUn3btAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAJUExURX+z5m+PTv///yURNH0AAAABYktHRAJmC3xkAAAAB3RJTUUH6gsICzIQNf0gTgAAABBJREFUCNdjYGBgYAhlCAUAAVwAq6n8OZAAAAAASUVORK5CYII=', 'base64');
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), page.getByRole('button', { name: 'Add photos' }).click()]);
+  await chooser.setFiles([{ name: 'coast.png', mimeType: 'image/png', buffer: png }, { name: 'hills.png', mimeType: 'image/png', buffer: png }]);
+  await expect.poll(() => (fs.existsSync(workspace('photos', 'Photos')) ? fs.readdirSync(workspace('photos', 'Photos')).filter((f) => f.endsWith('.png')).sort() : [])).toEqual(['coast.png', 'hills.png']);
+  await expect(page.getByRole('heading', { name: 'No photos yet' })).toHaveCount(0);
+});
+
+test('Space plays a song that was only just opened', async () => {
+  fs.mkdirSync(workspace('studio', 'Songs'), { recursive: true });
+  fs.writeFileSync(workspace('studio', 'Songs', 'Night Drive.json'), JSON.stringify({ version: 1, tempo: 112, bars: 8, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [{ pitch: 57, start: 0, length: 4, velocity: 0.7 }] }] }));
+  await start('Music');
+  await expect(shell().getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect.poll(() => shell().evaluate(() => document.activeElement?.className)).toBe('studio-page');
+  await shell().keyboard.press('Space');
+  await expect(shell().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await shell().keyboard.press('Space');
+  await expect(shell().getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
