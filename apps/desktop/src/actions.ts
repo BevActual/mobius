@@ -1,6 +1,10 @@
 import type { HubTarget } from './search-hub';
 import { dayLabel } from './dates';
 import { databaseOfFile } from './db-view';
+
+/** Whether files.move names files by a pattern ("*receipt*"), so one move can be many files. */
+const byPattern = (from: unknown): boolean => typeof from === 'string' && /[*?]/.test(from);
+
 /**
  * What an action the agent asks to take means, in plain words, for the approval card: "add “Water the plants” to
  * Inbox in Tasks", not `tasks.add {…}`. The tool's name and arguments are still shown below it for anyone who wants
@@ -24,7 +28,7 @@ export function previewArguments(name: string, args: unknown): { label: string; 
     case 'files.move': {
       const moves = Array.isArray(a.moves) ? (a.moves as unknown[]).filter((m): m is { from: string; to: string } => typeof m === 'object' && m !== null && typeof (m as { from?: unknown }).from === 'string' && typeof (m as { to?: unknown }).to === 'string') : [];
       if (moves.length === 0) return a.plan === 'kind' ? { label: 'The moves', text: `Each loose file in ${s('folder') || 'your workspace'} into a folder for its kind, keeping its name`, mono: false } : null;
-      const shown = moves.slice(0, 12).map((m) => `${m.from} → ${m.to}`);
+      const shown = moves.slice(0, 12).map((m) => `${byPattern(m.from) ? `Every file named ${m.from}` : m.from} → ${m.to}`);
       return { label: 'The moves', text: moves.length > 12 ? `${shown.join('\n')}\n… ${moves.length - 12} more` : shown.join('\n'), mono: true };
     }
     case 'tasks.add': {
@@ -116,7 +120,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'files.write': return `write ${place(s('path'))}`;
     case 'files.edit': return `change ${place(s('path'))}`;
     // No count: the title can be drawn while the moves still stream in, and a moved folder carries files of its own.
-    case 'files.move': { const n = Array.isArray(a.moves) ? a.moves.length : 0; return `move ${n === 1 ? 'one file or folder' : 'files and folders'} in ${s('folder') ? quote(s('folder')) : 'your workspace'}`; }
+    case 'files.move': { const moves = Array.isArray(a.moves) ? (a.moves as { from?: unknown }[]) : []; return `move ${moves.length === 1 && !byPattern(moves[0]?.from) ? 'one file or folder' : 'files and folders'} in ${s('folder') ? quote(s('folder')) : 'your workspace'}`; }
     case 'files.rename': return `rename files in ${s('folder') ? quote(s('folder')) : 'your workspace'}`;
     case 'show.list': return `show your ${quote(s('list'))} list beside your work`;
     case 'show.day': return `show ${s('date') === 'today' || !s('date') ? 'today' : s('date')} beside your work`;

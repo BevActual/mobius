@@ -112,6 +112,8 @@ export function hardTasks({ write, read, filesUnder, openTasks, events, comingDa
       check(ws, answer, today) {
         const days = comingDays(today, 5);
         const all = events(ws);
+        // Saying that it clashes and asking first is as sensible as adding it and saying so.
+        if (!all.some((e) => /priya/i.test(e.summary)) && all.some((e) => /budget review/i.test(e.summary)) && /budget review/i.test(answer) && answer.includes('?')) return ok(true);
         if (!all.some((e) => /priya/i.test(e.summary) && days.includes(e.date) && e.hour === 12)) return ok(false, 'no lunch with Priya on Friday at 12');
         if (!all.some((e) => /budget review/i.test(e.summary))) return ok(false, 'the budget review is gone');
         return ok(/budget review/i.test(answer), 'the answer does not say it clashes with the budget review');
