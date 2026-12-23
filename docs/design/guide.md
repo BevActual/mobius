@@ -150,7 +150,7 @@ Knowledge and Cards live in Notes, PDF and Publish in Docs, Forms and Dashboards
 **the thing keeps its own screen and tools; only the list and the app it stands in change.**
 
 - **One list.** A thing stands in the folder of the same name as the bigger app's own, so notes on Spanish and the Spanish
-  deck are together. Each row has its kind's grey icon and says what it is. Search, New (the arrow beside it) and the
+  deck are together. Each row has its kind's gray icon and says what it is. Search, New (the arrow beside it) and the
   Trash cover every kind (`guest-pages.ts`).
 - **One app.** Its icon, color and name at the left are the bigger app's. The line under the name says the folder and
   the kind ("Spanish · Study cards").
