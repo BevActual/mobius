@@ -199,6 +199,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('spellcheck', 'Spelling', 'Underline misspelled words in what you type into web pages, in the languages you choose.', 'spell check', 'spellcheck', 'spelling', 'dictionary', 'languages', 'typos'),
       ] },
       { id: 'privacy', label: 'Privacy', rows: [
+        row('block-ads', 'Block ads and trackers', 'Pages load without adverts and without what follows you from site to site.', 'ad blocker', 'adblock', 'adverts', 'advertising', 'trackers', 'tracking', 'easylist', 'ublock', 'pop-ups'),
         row('third-party-cookies', 'Block third-party cookies', 'Sites cannot use cookies inside other sites, which is how adverts follow you around the web.', 'cookies', 'third party', 'tracking', 'trackers', 'adverts', 'ads', 'cross-site'),
         row('https-only', 'Always use secure connections', 'Open every page over https, with a warning before a site that does not have it.', 'https only', 'https-first', 'secure', 'encryption', 'http', 'insecure', 'padlock'),
         row('clear-on-exit', 'Clear cookies and site data when Mobius closes', 'Sign out of every site and forget what sites stored each time you close Mobius.', 'clear on exit', 'delete cookies', 'forget', 'sign out', 'site data', 'on close'),
