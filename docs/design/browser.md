@@ -92,6 +92,17 @@ A page that asks to use the camera, microphone, screen, location or notification
 
 The host decides (`crates/mobius-host/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (macOS and Linux) still refuses everything.
 
+## Tabs that rest (2026-12-23)
+
+As Chrome's Memory Saver and Edge's sleeping tabs (whose two hours this uses): a page out of sight for two hours is closed and its tab stays, with a gray icon. Shown or read again, the page is loaded at its address and scrolled to where it was. This is on by default; Settings › Browser › Rest idle tabs turns it off.
+
+- **What never rests:** the page in sight, beside it or in a peek; pinned and private tabs; pages loading or making sound; pages Mobius is reading or has worked on; pages typed into; pages allowed the camera, microphone or notifications; pages that ask before they are left; pages served by this computer; every page while a file downloads. A page that does not answer is left alone too.
+- **Back and Forward** lead where they did. Chromium's own history goes with the page, so the tab keeps the addresses (`Trail`), and a step to one of them loads the page anew.
+- **The tab keeps its id, address and title,** and listing the tabs does not wake it. Coming back is not a new visit in History.
+- **What is lost:** what a page kept only in its scripts, such as a filter chosen by click.
+
+The rules are in `crates/mobius-browser/src/rest.rs`; the page is let go and made in `cef_engine.rs` (`rest`, `trail`). The system web view (macOS and Linux) does not rest pages.
+
 ## Later
 
 - Separate sign-ins per space.

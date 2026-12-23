@@ -7,7 +7,7 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 
 use crate::address::{Address, is_web_url, resolve_address};
-use crate::engine::{Bounds, Engine};
+use crate::engine::{Bounds, Engine, Trail};
 use crate::page_actions::{READ_SCRIPT, SELECTION_SCRIPT};
 
 pub const START_PAGE: &str = "data:text/html;charset=utf-8,%3C!doctype%20html%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Ctitle%3ENew%20tab%3C%2Ftitle%3E%3Cmeta%20name%3D%22color-scheme%22%20content%3D%22light%20dark%22%3E%3Cbody%20style%3D%22font%3A14px%20system-ui%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Bheight%3A100vh%3Bmargin%3A0%3Bcolor%3A%236e6e73%22%3E%3Cp%3EType%20an%20address%2C%20or%20ask%20a%20question.";
@@ -19,32 +19,45 @@ pub type VisitFn = Box<dyn Fn(&str, &str) + Send + Sync>;
 pub type Notify = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 #[derive(Debug, Clone)]
-struct Tab {
-    id: String,
-    url: String,
+pub(crate) struct Tab {
+    pub(crate) id: String,
+    pub(crate) url: String,
     title: String,
-    loading: bool,
-    can_back: bool,
-    can_forward: bool,
-    icon: Option<String>,
-    icon_from: Option<String>,
-    pinned: bool,
+    pub(crate) loading: bool,
+    pub(crate) can_back: bool,
+    pub(crate) can_forward: bool,
+    pub(crate) icon: Option<String>,
+    pub(crate) icon_from: Option<String>,
+    pub(crate) pinned: bool,
     /// The page finished loading before it had a title: the first title it gets goes to history too.
     untitled_visit: bool,
     /// Who is using the tab while a task runs: Mobius reading it, Mobius driving it, or the person who took over.
-    driver: Option<Driver>,
+    pub(crate) driver: Option<Driver>,
     /// How much the page's content is scaled: 1 is its own size.
-    zoom: f64,
+    pub(crate) zoom: f64,
     /// The page is playing sound, and whether the person silenced it.
-    audible: bool,
-    muted: bool,
+    pub(crate) audible: bool,
+    pub(crate) muted: bool,
     /// The shell itself sent the page somewhere (an address typed, back, forward, reload): not a link to peek at.
     sent: bool,
     /// How the page is told it is shown: a narrower screen and a light or dark preference (Code's Preview).
-    emulation: Emulation,
+    pub(crate) emulation: Emulation,
     /// A private tab: nothing it visits is remembered (history, reopen, the kept session), and its page keeps its
     /// cookies and storage apart from the others, in memory only.
-    private: bool,
+    pub(crate) private: bool,
+    /// Resting (rest.rs): the tab was out of sight so long that its page was let go. It loads again when it is shown.
+    pub(crate) resting: bool,
+    /// Loading again after a rest: not a new visit.
+    pub(crate) waking: bool,
+    /// When the page was last in sight or used.
+    pub(crate) seen: Instant,
+    /// Something was typed into the page since it opened, by the person or by Mobius: it may be nowhere but there.
+    pub(crate) typed: bool,
+    /// Asked to rest since it was last in sight, and has something to lose: not asked again until it is seen.
+    pub(crate) stays: bool,
+    /// Where the page had been before a rest, and how far down it was.
+    pub(crate) trail: Trail,
+    pub(crate) place: Option<(f64, f64)>,
 }
 
 /// A screen the page is told it has, so its media queries answer as they would there. None is the tab's own.
@@ -83,7 +96,14 @@ const EMULATED_WIDTH: (u32, u32) = (200, 3840);
 
 impl Tab {
     fn new(id: String) -> Tab {
-        Tab { id, url: String::new(), title: String::new(), loading: true, can_back: false, can_forward: false, icon: None, icon_from: None, pinned: false, untitled_visit: false, driver: None, zoom: 1.0, audible: false, muted: false, sent: false, emulation: Emulation::default(), private: false }
+        Tab { id, url: String::new(), title: String::new(), loading: true, can_back: false, can_forward: false, icon: None, icon_from: None, pinned: false, untitled_visit: false, driver: None, zoom: 1.0, audible: false, muted: false, sent: false, emulation: Emulation::default(), private: false, resting: false, waking: false, seen: Instant::now(), typed: false, stays: false, trail: Trail::default(), place: None }
+    }
+}
+
+impl Tab {
+    fn used(&mut self) {
+        self.seen = Instant::now();
+        self.stays = false;
     }
 }
 
@@ -120,8 +140,8 @@ impl Driver {
 const MAX_CLOSED: usize = 20;
 
 #[derive(Default)]
-struct State {
-    tabs: Vec<Tab>,
+pub(crate) struct State {
+    pub(crate) tabs: Vec<Tab>,
     active: Option<String>,
     counter: u64,
     bounds: Option<Bounds>,
@@ -132,6 +152,8 @@ struct State {
     /// Peek: a page opened over the others for a look, not one of the tabs until it is kept.
     peek: Option<Tab>,
     peek_bounds: Option<Bounds>,
+    /// The tabs in sight after the last layout.
+    in_sight: Vec<String>,
 }
 
 fn roomy(bounds: Option<Bounds>) -> Option<Bounds> {
@@ -149,7 +171,7 @@ impl State {
 
     /// The pages to show and where: the active one, or both halves of a split once the second has its place.
     /// Nothing while the page area is hidden (an overlay is up), so the second page hides with the first.
-    fn pages(&self) -> Vec<(String, Bounds)> {
+    pub(crate) fn pages(&self) -> Vec<(String, Bounds)> {
         let Some(bounds) = roomy(self.bounds) else { return Vec::new() };
         // A peek shows alone, in its card: the window draws a picture of the pages under it.
         if let (Some(peek), Some(card)) = (&self.peek, roomy(self.peek_bounds)) {
@@ -177,14 +199,14 @@ impl State {
 }
 
 pub struct Browser {
-    engine: Arc<dyn Engine>,
-    state: Mutex<State>,
+    pub(crate) engine: Arc<dyn Engine>,
+    pub(crate) state: Mutex<State>,
     notify: Notify,
     /// Called when a page has finished loading in a tab: `(url, title)`.
     on_visit: VisitFn,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -198,7 +220,7 @@ impl Browser {
         Browser { engine, state: Mutex::new(State::default()), notify, on_visit }
     }
 
-    fn publish(&self) {
+    pub(crate) fn publish(&self) {
         (self.notify)("mobius:browser-state", self.state());
     }
 
@@ -211,8 +233,8 @@ impl Browser {
                 let url = shown_url(&t.url);
                 json!({
                     "id": t.id, "url": url, "title": if t.title.is_empty() { if url.is_empty() { "New tab" } else { url } } else { t.title.as_str() },
-                    "loading": t.loading, "canGoBack": t.can_back, "canGoForward": t.can_forward, "pinned": t.pinned, "active": s.active.as_deref() == Some(t.id.as_str()), "icon": t.icon, "driver": t.driver.map(Driver::as_str),
-                    "zoom": t.zoom, "audible": t.audible, "muted": t.muted, "private": t.private,
+                    "loading": t.loading, "canGoBack": t.can_back || !t.trail.behind.is_empty(), "canGoForward": t.can_forward || !t.trail.ahead.is_empty(), "pinned": t.pinned, "active": s.active.as_deref() == Some(t.id.as_str()), "icon": t.icon, "driver": t.driver.map(Driver::as_str),
+                    "zoom": t.zoom, "audible": t.audible, "muted": t.muted, "private": t.private, "resting": t.resting,
                     "emulation": if t.emulation == Emulation::default() { Value::Null } else { json!({ "width": t.emulation.width, "colorScheme": t.emulation.scheme.map(Scheme::as_str) }) },
                 })
             })
@@ -222,8 +244,19 @@ impl Browser {
         json!({ "tabs": tabs, "activeId": s.active, "beside": s.split.as_ref().map(|(_, second)| second), "split": split, "peek": peek })
     }
 
-    fn layout(&self) {
-        let pages = lock(&self.state).pages();
+    pub(crate) fn layout(&self) {
+        let pages = {
+            let mut s = lock(&self.state);
+            let pages = s.pages();
+            let now: Vec<String> = pages.iter().map(|(id, _)| id.clone()).collect();
+            let before = std::mem::replace(&mut s.in_sight, now);
+            for tab in &mut s.tabs {
+                if before.contains(&tab.id) || pages.iter().any(|(id, _)| *id == tab.id) {
+                    tab.used();
+                }
+            }
+            pages
+        };
         self.engine.layout(&pages);
     }
 
@@ -504,12 +537,16 @@ impl Browser {
     pub fn back(&self, id: &str) {
         if self.send(id, |t| t.can_back) {
             self.engine.back(id);
+        } else {
+            self.along_trail(id, false);
         }
     }
 
     pub fn forward(&self, id: &str) {
         if self.send(id, |t| t.can_forward) {
             self.engine.forward(id);
+        } else {
+            self.along_trail(id, true);
         }
     }
 
@@ -614,6 +651,10 @@ impl Browser {
             t.can_back = can_back;
             t.can_forward = can_forward;
             t.sent = false;
+            // Somewhere new from the page a rest came back to: what was ahead of that page is gone, as in any browser.
+            if can_back {
+                t.trail.ahead.clear();
+            }
         });
     }
 
@@ -633,8 +674,25 @@ impl Browser {
         self.update(id, |t| t.title = title);
     }
 
+    /// A new document takes the page's place: what was typed into the one before went with it.
+    pub fn new_page(&self, id: &str) {
+        if let Some(tab) = lock(&self.state).page_mut(id) {
+            tab.typed = false;
+        }
+    }
+
+    /// The person typed into a field of the page.
+    pub fn typed(&self, id: &str) {
+        if let Some(tab) = lock(&self.state).page_mut(id) {
+            tab.typed = true;
+        }
+    }
+
     pub fn loading(&self, id: &str, loading: bool) {
-        self.update(id, |t| t.loading = loading);
+        self.update(id, |t| {
+            t.loading = loading;
+            t.resting &= !loading;
+        });
     }
 
     /// A page finished loading.
@@ -642,7 +700,7 @@ impl Browser {
         self.loading(id, false);
         let page = {
             let mut s = lock(&self.state);
-            s.page_mut(id).filter(|t| !t.private).map(|t| {
+            s.page_mut(id).and_then(|t| (!std::mem::take(&mut t.waking) && !t.private).then_some(t)).map(|t| {
                 t.untitled_visit = t.title.trim().is_empty();
                 (t.url.clone(), t.title.clone())
             })
@@ -831,6 +889,13 @@ impl Browser {
         lock(&self.state).tabs.iter().find(|t| t.id == id).and_then(|t| t.driver)
     }
 
+    /// Something was done with the tab: it does not rest for a while.
+    fn used(&self, id: &str) {
+        if let Some(tab) = lock(&self.state).page_mut(id) {
+            tab.used();
+        }
+    }
+
     /// Say who is using a tab; the window shows it on the tab.
     pub fn set_driver(&self, id: &str, driver: Option<Driver>) {
         let changed = {
@@ -838,6 +903,8 @@ impl Browser {
             match s.tabs.iter_mut().find(|t| t.id == id) {
                 Some(t) if t.driver != driver => {
                     t.driver = driver;
+                    t.typed |= driver == Some(Driver::Mobius);
+                    t.used();
                     true
                 }
                 _ => false,
@@ -871,6 +938,7 @@ impl Browser {
         if !self.has_tab(id) {
             return None;
         }
+        self.used(id);
         let value = self.engine.eval(id, READ_SCRIPT).ok()?;
         let text = value.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
         let url = value.get("url").and_then(Value::as_str).unwrap_or("").to_owned();
@@ -894,6 +962,7 @@ impl Browser {
         if !self.has_tab(id) {
             return Err("no such tab".into());
         }
+        self.used(id);
         self.engine.eval(id, script)
     }
 }

@@ -31,11 +31,13 @@ pub struct BrowserSettings {
     pub spellcheck: bool,
     /// The spelling languages (BCP 47, `en-US`); empty for the system's own language.
     pub spellcheck_languages: Vec<String>,
+    /// Pages out of sight for a long time give their memory back, and load again when their tab is shown.
+    pub rest_tabs: bool,
 }
 
 impl Default for BrowserSettings {
     fn default() -> Self {
-        Self { block_third_party_cookies: false, https_only: false, clear_on_exit: false, download_folder: None, ask_where_to_save: false, default_zoom: 1.0, spellcheck: true, spellcheck_languages: Vec::new() }
+        Self { block_third_party_cookies: false, https_only: false, clear_on_exit: false, download_folder: None, ask_where_to_save: false, default_zoom: 1.0, spellcheck: true, spellcheck_languages: Vec::new(), rest_tabs: true }
     }
 }
 
@@ -74,7 +76,7 @@ impl BrowserSettings {
         let mut next = serde_json::to_value(self).map_err(|e| e.to_string())?;
         for (key, value) in fields {
             let ok = match key.as_str() {
-                "blockThirdPartyCookies" | "httpsOnly" | "clearOnExit" | "askWhereToSave" | "spellcheck" => value.is_boolean(),
+                "blockThirdPartyCookies" | "httpsOnly" | "clearOnExit" | "askWhereToSave" | "spellcheck" | "restTabs" => value.is_boolean(),
                 "downloadFolder" => value.is_null() || value.as_str().is_some_and(|f| std::path::Path::new(f).is_absolute()),
                 "defaultZoom" => value.as_f64().is_some_and(|z| ZOOMS.iter().any(|o| (o - z).abs() < 1e-6)),
                 "spellcheckLanguages" => value.as_array().is_some_and(|a| a.len() <= MAX_LANGUAGES && a.iter().all(|l| l.as_str().is_some_and(language_ok))),

@@ -99,6 +99,8 @@ mod chromium {
         pub links: Links,
         pub tabs: Mutex<HashMap<String, TabState>>,
         pub by_id: Mutex<HashMap<i32, String>>,
+        /// Pages let go so that their tab rests, until they have closed: what they still say is not about the tab any more.
+        pub leaving: Mutex<std::collections::HashSet<i32>>,
         pub waiting: Mutex<HashMap<i32, Sender<Result<Json, String>>>>,
         pub next_call: AtomicI32,
         pub downloads: Mutex<HashMap<PathBuf, DownloadItemCallback>>,
@@ -416,6 +418,11 @@ mod chromium {
         }
     }
 
+    /// Whether what a page says is still about its tab: not once it was let go for the tab to rest.
+    fn speaks_for_tab(shared: &Shared, browser: Option<&cef::Browser>) -> bool {
+        !browser.is_some_and(|b| lock(&shared.leaving).contains(&b.identifier()))
+    }
+
     // ---- the pieces of one tab's client ----
     wrap_client! {
         pub struct TabClient {
@@ -575,7 +582,10 @@ mod chromium {
             tab: String,
         }
         impl DisplayHandler {
-            fn on_address_change(&self, _browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+            fn on_address_change(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+                if !speaks_for_tab(&self.shared, browser.as_deref()) {
+                    return;
+                }
                 let main = frame.is_some_and(|f| f.is_main() != 0);
                 let Some(url) = url.map(CefString::to_string).filter(|_| main) else { return };
                 let (back, forward) = {
@@ -596,7 +606,10 @@ mod chromium {
                     }
                 });
             }
-            fn on_title_change(&self, _browser: Option<&mut cef::Browser>, title: Option<&CefString>) {
+            fn on_title_change(&self, browser: Option<&mut cef::Browser>, title: Option<&CefString>) {
+                if !speaks_for_tab(&self.shared, browser.as_deref()) {
+                    return;
+                }
                 let title = title.map(CefString::to_string).unwrap_or_default();
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
@@ -614,7 +627,22 @@ mod chromium {
             tab: String,
         }
         impl LoadHandler {
-            fn on_loading_state_change(&self, _browser: Option<&mut cef::Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+            // A new document in the tab: what was typed into the last one is gone with it.
+            fn on_load_start(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+                if !frame.is_some_and(|f| f.is_main() != 0) || !speaks_for_tab(&self.shared, browser.as_deref()) {
+                    return;
+                }
+                let (shared, id) = (self.shared.clone(), self.tab.clone());
+                later(move || {
+                    if let Some(b) = shared.links.tabs() {
+                        b.new_page(&id);
+                    }
+                });
+            }
+            fn on_loading_state_change(&self, browser: Option<&mut cef::Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
+                if !speaks_for_tab(&self.shared, browser.as_deref()) {
+                    return;
+                }
                 let url = {
                     let mut tabs = lock(&self.shared.tabs);
                     let state = tabs.entry(self.tab.clone()).or_default();
@@ -636,7 +664,10 @@ mod chromium {
                     b.navigated(&id, &url, back, forward);
                     b.finished(&id);
                     let page_url = url.clone();
-                    std::thread::spawn(move || crate::engine::fetch_icon(&b, &id, &page_url));
+                    std::thread::spawn(move || {
+                        b.back_to_place(&id);
+                        crate::engine::fetch_icon(&b, &id, &page_url);
+                    });
                 });
             }
         }
@@ -722,6 +753,7 @@ mod chromium {
             fn on_before_close(&self, browser: Option<&mut cef::Browser>) {
                 if let Some(browser) = browser {
                     lock(&self.shared.by_id).remove(&browser.identifier());
+                    lock(&self.shared.leaving).remove(&browser.identifier());
                 }
             }
 
@@ -861,6 +893,15 @@ mod chromium {
                 }
                 let (control, alt, shift) = (event.modifiers & 4 != 0, event.modifiers & 8 != 0, event.modifiers & 2 != 0);
                 let key = u32::try_from(event.windows_key_code).unwrap_or(0);
+                // Something typed into a field (a character, or Ctrl+V): the page may hold the only copy, so it never rests.
+                if event.focus_on_editable_field != 0 && !alt && (!control || key == u32::from(b'V')) && (key == 0x20 || key >= 0x30) {
+                    let (shared, id) = (self.shared.clone(), self.tab.clone());
+                    later(move || {
+                        if let Some(b) = shared.links.tabs() {
+                            b.typed(&id);
+                        }
+                    });
+                }
                 // Ctrl+Shift+N opens a private tab, as in Chrome (whose own incognito window it would otherwise open).
                 if control && shift && !alt && key == u32::from(b'N')
                     && let Some(b) = self.shared.links.tabs()
@@ -1716,6 +1757,7 @@ impl CefEngine {
             links: Links::default(),
             tabs: Mutex::default(),
             by_id: Mutex::default(),
+            leaving: Mutex::default(),
             waiting: Mutex::default(),
             next_call: AtomicI32::new(1),
             downloads: Mutex::default(),
@@ -1988,6 +2030,11 @@ impl crate::engine::PageEngine for CefEngine {
     }
 }
 
+/// Chromium counts zoom in levels: each one is 20% more (or less) than the one before.
+fn zoom_level(factor: f64) -> f64 {
+    factor.ln() / 1.2f64.ln()
+}
+
 impl Engine for CefEngine {
     fn open(&self, tab: &str, url: &str) {
         chromium::open(&self.shared, tab, url);
@@ -2073,6 +2120,50 @@ impl Engine for CefEngine {
         }
     }
 
+    fn trail(&self, tab: &str) -> Option<mobius_browser::engine::Trail> {
+        if lock(&self.shared.tabs).get(tab).is_none_or(|s| s.browser.is_none()) {
+            return None;
+        }
+        let history = self.cdp_now(tab, "Page.getNavigationHistory", json!({})).ok()?;
+        let at = usize::try_from(history["currentIndex"].as_i64()?).ok()?;
+        let urls: Vec<String> = history["entries"].as_array()?.iter().map(|e| e["url"].as_str().unwrap_or_default().to_owned()).collect();
+        let (behind, rest) = urls.split_at_checked(at)?;
+        Some(mobius_browser::engine::Trail { behind: behind.to_vec(), ahead: rest.get(1..)?.to_vec() })
+    }
+
+    // The tab goes back to what it is before it is first shown: an address waiting for a page (`TabState::pending`).
+    fn rest(&self, tab: &str, url: &str, zoom: f64, muted: bool) -> bool {
+        use cef::ImplBrowser;
+        // A download is told of through the page it came from, and it is not known here which page that is.
+        if !lock(&self.shared.download_paths).is_empty() {
+            return false;
+        }
+        let page = {
+            let mut tabs = lock(&self.shared.tabs);
+            let Some(state) = tabs.get_mut(tab) else { return false };
+            let Some(browser) = state.browser.take() else { return false };
+            lock(&self.shared.leaving).insert(browser.identifier());
+            *state = chromium::TabState { pending: Some(url.to_owned()), zoom_level: ((zoom - 1.0).abs() > 1e-6).then(|| zoom_level(zoom)), muted: muted.then_some(true), dark: state.dark, private: state.private, ..Default::default() };
+            browser
+        };
+        lock(&self.shared.finds).remove(tab);
+        // Later: the Browser holds its tabs while it calls this, and what the page still asked may be answered here.
+        let (links, moved) = (self.shared.clone(), tab.to_owned());
+        later(move || {
+            if let Some(bridge) = links.links.bridge() {
+                bridge.site_permission_tab_moved(&moved, None);
+            }
+        });
+        let (shared, id) = (self.shared.clone(), page.identifier());
+        self.shared.ui(move || {
+            if let Some(host) = page.host() {
+                chromium::close_page(&host);
+            }
+            lock(&shared.by_id).remove(&id);
+        });
+        true
+    }
+
     fn layout(&self, shown: &[(String, Bounds)]) {
         *lock(&self.shared.shown) = shown.to_vec();
         chromium::apply_layout(&self.shared);
@@ -2153,8 +2244,7 @@ impl Engine for CefEngine {
 
     fn zoom_page(&self, tab: &str, factor: f64) {
         use cef::{ImplBrowser, ImplBrowserHost};
-        // Chromium counts zoom in levels: each one is 20% more (or less) than the one before.
-        let level = factor.ln() / 1.2f64.ln();
+        let level = zoom_level(factor);
         if let Some(state) = lock(&self.shared.tabs).get_mut(tab).filter(|s| s.browser.is_none()) {
             state.zoom_level = Some(level);
         }
