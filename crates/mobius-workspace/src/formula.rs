@@ -2,6 +2,7 @@
 //! formula; anything else is a number if it reads as one, or text. Formulas are worked out here, once, so the window
 //! and the agent see the same numbers.
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// What a cell holds once worked out.
 #[derive(Debug, Clone, PartialEq)]
@@ -460,125 +461,318 @@ pub fn is_name(name: &str) -> bool {
 const MAX_DEPTH: usize = 200;
 const MAX_RANGE: usize = 100_000;
 
-/// Works out every cell of one sheet, remembering what it has worked out so each cell is done once.
+/// A cell of a workbook: which sheet (as they are listed), its row and its column.
+pub(crate) type At = (usize, usize, usize);
+
+/// A formula as read: what to work out, and the cells it looks at.
+#[derive(Debug)]
+pub(crate) struct Formula {
+    expr: Result<Expr, &'static str>,
+    /// The blocks it looks at, `(sheet, first corner, last corner)`: one cell when the corners are the same.
+    pub(crate) refs: Vec<(usize, (usize, usize), (usize, usize))>,
+    /// It uses TODAY or NOW, so its value changes with nothing in the workbook changing.
+    pub(crate) clock: bool,
+}
+
+/// How far a cell is worked out.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum Slot {
+    #[default]
+    Not,
+    /// Its value is wanted, once the cells it looks at are worked out.
+    Waiting,
+    /// Being worked out now: meeting it again is a loop.
+    Busy,
+    Done(Val),
+}
+
+static EMPTY: Val = Val::Empty;
+static NO_SHEET: Val = Val::Err("#REF!");
+static LOOP: Val = Val::Err("#CYCLE!");
+
+/// Works out cells of a workbook, remembering what it has worked out so each cell is done once.
 pub struct Calc<'a> {
-    book: &'a Book<'a>,
+    sheets: Vec<(&'a str, &'a [Vec<String>])>,
     names: Option<&'a Names>,
-    done: HashMap<(String, usize, usize), Val>,
-    busy: Vec<(String, usize, usize)>,
+    pub(crate) done: Vec<Vec<Vec<Slot>>>,
+    pub(crate) read: HashMap<At, Arc<Formula>>,
+    depth: usize,
 }
 
 impl<'a> Calc<'a> {
     pub fn new(book: &'a Book<'a>) -> Calc<'a> {
-        Calc { book, names: None, done: HashMap::new(), busy: Vec::new() }
+        Calc::of(book, None)
     }
     /// With the workbook's named cells and ranges, so `=Rate*12` works.
     pub fn with_names(book: &'a Book<'a>, names: &'a Names) -> Calc<'a> {
-        Calc { book, names: Some(names), done: HashMap::new(), busy: Vec::new() }
+        Calc::of(book, Some(names))
+    }
+    fn of(book: &'a Book<'a>, names: Option<&'a Names>) -> Calc<'a> {
+        let mut sheets: Vec<(&str, &[Vec<String>])> = book.iter().map(|(n, r)| (*n, *r)).collect();
+        sheets.sort_by_key(|s| s.0);
+        Calc::kept(sheets, names, Vec::new(), HashMap::new())
+    }
+    /// Goes on from what was worked out and read before.
+    pub(crate) fn kept(sheets: Vec<(&'a str, &'a [Vec<String>])>, names: Option<&'a Names>, mut done: Vec<Vec<Vec<Slot>>>, read: HashMap<At, Arc<Formula>>) -> Calc<'a> {
+        done.resize(sheets.len(), Vec::new());
+        for (sheet, (_, rows)) in done.iter_mut().zip(&sheets) {
+            sheet.resize(rows.len(), Vec::new());
+        }
+        Calc { sheets, names, done, read, depth: 0 }
     }
 
-    fn sheet_key(&self, sheet: &str) -> Option<&'a str> {
-        self.book.keys().find(|k| k.eq_ignore_ascii_case(sheet)).copied()
+    fn sheet_at(&self, sheet: &str) -> Option<usize> {
+        self.sheets.iter().position(|(n, _)| *n == sheet).or_else(|| self.sheets.iter().position(|(n, _)| n.eq_ignore_ascii_case(sheet)))
+    }
+    /// The sheet a reference is to: the one it names, or the one its formula is on.
+    fn on(&self, here: usize, sheet: Option<&String>) -> Option<usize> {
+        match sheet {
+            Some(name) => self.sheet_at(name),
+            None => (here < self.sheets.len()).then_some(here),
+        }
+    }
+    fn rows_of(&self, sheet: Option<usize>) -> usize {
+        sheet.map_or(0, |s| self.sheets[s].1.len())
+    }
+    fn raw(&self, (sheet, row, col): At) -> &'a str {
+        self.sheets[sheet].1.get(row).and_then(|r| r.get(col)).map_or("", String::as_str)
+    }
+
+    fn understand(&self, here: usize, text: &str) -> Formula {
+        let expr = parse(text, self.names);
+        let (mut refs, mut clock) = (Vec::new(), false);
+        if let Ok(e) = &expr {
+            self.looks_at(here, e, &mut refs, &mut clock);
+        }
+        Formula { expr, refs, clock }
+    }
+    fn looks_at(&self, here: usize, e: &Expr, refs: &mut Vec<(usize, (usize, usize), (usize, usize))>, clock: &mut bool) {
+        match e {
+            Expr::Cell(sheet, r, c) => refs.extend(self.on(here, sheet.as_ref()).map(|s| (s, (*r, *c), (*r, *c)))),
+            Expr::Range(sheet, from, to) => refs.extend(self.on(here, sheet.as_ref()).map(|s| (s, *from, *to))),
+            Expr::Neg(x) | Expr::Percent(x) => self.looks_at(here, x, refs, clock),
+            Expr::Bin(_, a, b) => {
+                self.looks_at(here, a, refs, clock);
+                self.looks_at(here, b, refs, clock);
+            }
+            Expr::Call(name, args) => {
+                *clock |= matches!(name.as_str(), "TODAY" | "NOW");
+                args.iter().for_each(|a| self.looks_at(here, a, refs, clock));
+            }
+            Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) => {}
+        }
+    }
+    /// The formula in a cell as read, or `None` when the cell holds no formula.
+    pub(crate) fn formula_in(&mut self, at: At) -> Option<Arc<Formula>> {
+        let text = self.raw(at).strip_prefix('=')?;
+        if let Some(f) = self.read.get(&at) {
+            return Some(f.clone());
+        }
+        let f = Arc::new(self.understand(at.0, text));
+        self.read.insert(at, f.clone());
+        Some(f)
     }
 
     /// A formula that is in no cell, worked out as if it stood on `sheet`: `SUM(A1:A9)` or `=PMT(5%/12,360,-300000)`.
     pub fn formula(&mut self, sheet: &str, text: &str) -> Val {
         let text = text.trim();
-        let text = text.strip_prefix('=').unwrap_or(text);
-        let here = self.sheet_key(sheet).unwrap_or("");
-        match parse(text, self.names) {
-            Ok(e) => self.eval(here, &e),
+        let here = self.sheet_at(sheet).unwrap_or(usize::MAX);
+        let f = Arc::new(self.understand(here, text.strip_prefix('=').unwrap_or(text)));
+        self.settle(f.clone());
+        match &f.expr {
+            Ok(e) => self.eval(here, e),
             Err(e) => Val::Err(e),
         }
     }
 
     pub fn cell(&mut self, sheet: &str, row: usize, col: usize) -> Val {
-        let Some(sheet) = self.sheet_key(sheet) else { return Val::Err("#REF!") };
-        let key = (sheet.to_owned(), row, col);
-        if let Some(v) = self.done.get(&key) {
-            return v.clone();
-        }
-        if self.busy.contains(&key) || self.busy.len() > MAX_DEPTH {
-            return Val::Err("#CYCLE!");
-        }
-        let raw = self.book[sheet].get(row).and_then(|r| r.get(col)).map_or("", String::as_str);
-        let value = if let Some(formula) = raw.strip_prefix('=') {
-            self.busy.push(key.clone());
-            let v = match parse(formula, self.names) {
-                Ok(e) => self.eval(sheet, &e),
-                Err(e) => Val::Err(e),
-            };
-            self.busy.pop();
-            v
-        } else if raw.trim().is_empty() {
-            Val::Empty
-        } else if let Some(n) = number(raw) {
-            Val::Num(n)
-        } else {
-            Val::Text(raw.to_owned())
-        };
-        self.done.insert(key, value.clone());
-        value
+        let Some(sheet) = self.sheet_at(sheet) else { return NO_SHEET.clone() };
+        self.work_out((sheet, row, col)).clone()
     }
 
-    fn range(&mut self, here: &str, sheet: Option<&String>, from: (usize, usize), to: (usize, usize)) -> Result<Vec<Val>, &'static str> {
-        let sheet = sheet.map_or(here, String::as_str).to_owned();
-        let count = (to.0 - from.0 + 1) * (to.1 - from.1 + 1);
-        if count > MAX_RANGE {
-            return Err("#REF!");
+    /// The next formula `f` looks at that is not worked out yet, going on from `seen`: how many of its blocks are done
+    /// with, and where in the next one to go on.
+    fn wanted(&self, f: &Formula, seen: &mut (usize, usize, usize)) -> Option<At> {
+        while let Some((s, from, to)) = f.refs.get(seen.0) {
+            let rows = self.sheets[*s].1;
+            // A block too big to use is an error whatever its cells hold.
+            let small = (to.0 - from.0 + 1).saturating_mul(to.1 - from.1 + 1) <= MAX_RANGE;
+            let mut r = seen.1.max(from.0);
+            let mut c = seen.2.max(from.1);
+            while small && r <= to.0 && r < rows.len() {
+                let done = &self.done[*s][r];
+                while c <= to.1 && c < rows[r].len() {
+                    if matches!(done.get(c), None | Some(Slot::Not)) && rows[r][c].starts_with('=') {
+                        *seen = (seen.0, r, c + 1);
+                        return Some((*s, r, c));
+                    }
+                    c += 1;
+                }
+                r += 1;
+                c = from.1;
+            }
+            *seen = (seen.0 + 1, 0, 0);
         }
-        // Only the rows the sheet has: a whole-column range like A1:A1000 stays cheap.
-        let rows = self.sheet_key(&sheet).map_or(0, |k| self.book[k].len());
-        let mut out = Vec::new();
-        for r in from.0..=to.0.min(rows.saturating_sub(1)) {
-            for c in from.1..=to.1 {
-                out.push(self.cell(&sheet, r, c));
+        None
+    }
+
+    /// Works out the cells `f` looks at, each after the ones it looks at itself, however long the chain between them is.
+    fn settle(&mut self, f: Arc<Formula>) {
+        let mut stack = vec![(None, f, (0, 0, 0))];
+        while let Some((at, f, seen)) = stack.last_mut() {
+            if let Some(next) = self.wanted(f, seen) {
+                if let Some(f) = self.formula_in(next) {
+                    if self.slot(next).is_some() {
+                        self.put(next, Slot::Waiting);
+                    }
+                    stack.push((Some(next), f, (0, 0, 0)));
+                }
+                continue;
+            }
+            if let Some((s, r, c)) = *at {
+                self.at(Some(s), r, c);
+            }
+            stack.pop();
+        }
+    }
+
+    /// Works out one cell, and what it looks at before it.
+    pub(crate) fn work_out(&mut self, at: At) -> &Val {
+        if matches!(self.slot(at), Some(Slot::Not)) {
+            if let Some(f) = self.formula_in(at) {
+                self.put(at, Slot::Waiting);
+                self.settle(f);
             }
         }
+        self.at(Some(at.0), at.1, at.2)
+    }
+
+    /// `None` for a cell past the end of its row, which is empty.
+    fn slot(&mut self, (sheet, row, col): At) -> Option<&Slot> {
+        let width = self.sheets[sheet].1.get(row)?.len();
+        let slots = &mut self.done[sheet][row];
+        if slots.len() != width {
+            slots.resize(width, Slot::Not);
+        }
+        slots.get(col)
+    }
+    fn put(&mut self, (sheet, row, col): At, slot: Slot) {
+        self.done[sheet][row][col] = slot;
+    }
+
+    /// The value of a cell, worked out now if it is not yet.
+    fn at(&mut self, sheet: Option<usize>, row: usize, col: usize) -> &Val {
+        let Some(sheet) = sheet else { return &NO_SHEET };
+        let at = (sheet, row, col);
+        match self.slot(at) {
+            None => return &EMPTY,
+            Some(Slot::Busy) => return &LOOP,
+            Some(Slot::Done(_)) => {}
+            Some(Slot::Not | Slot::Waiting) => {
+                let value = if let Some(f) = self.formula_in(at) {
+                    if self.depth > MAX_DEPTH {
+                        return &LOOP;
+                    }
+                    self.put(at, Slot::Busy);
+                    self.depth += 1;
+                    let v = match &f.expr {
+                        Ok(e) => self.eval(sheet, e),
+                        Err(e) => Val::Err(e),
+                    };
+                    self.depth -= 1;
+                    v
+                } else {
+                    let raw = self.raw(at);
+                    if raw.trim().is_empty() {
+                        Val::Empty
+                    } else if let Some(n) = number(raw) {
+                        Val::Num(n)
+                    } else {
+                        Val::Text(raw.to_owned())
+                    }
+                };
+                self.put(at, Slot::Done(value));
+            }
+        }
+        match &self.done[sheet][row][col] {
+            Slot::Done(v) => v,
+            _ => &LOOP,
+        }
+    }
+
+    fn range(&mut self, here: usize, sheet: Option<&String>, from: (usize, usize), to: (usize, usize)) -> Result<Vec<Val>, &'static str> {
+        let mut out = Vec::new();
+        self.each(here, sheet, from, to, &mut |v| {
+            out.push(v.clone());
+            Ok(())
+        })?;
         Ok(out)
     }
 
+    /// Goes over the cells of a range, row by row.
+    fn each(&mut self, here: usize, sheet: Option<&String>, from: (usize, usize), to: (usize, usize), f: &mut dyn FnMut(&Val) -> Result<(), &'static str>) -> Result<(), &'static str> {
+        if (to.0 - from.0 + 1).saturating_mul(to.1 - from.1 + 1) > MAX_RANGE {
+            return Err("#REF!");
+        }
+        let on = self.on(here, sheet);
+        // Only the rows the sheet has: a whole-column range like A1:A1000 stays cheap.
+        for r in from.0..=to.0.min(self.rows_of(on).saturating_sub(1)) {
+            for c in from.1..=to.1 {
+                match on.and_then(|s| self.done[s].get(r)?.get(c)) {
+                    Some(Slot::Done(v)) => f(v)?,
+                    _ => f(self.at(on, r, c))?,
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The values an argument stands for: a range gives all of its cells.
-    fn values(&mut self, here: &str, e: &Expr) -> Result<Vec<Val>, &'static str> {
+    fn values(&mut self, here: usize, e: &Expr) -> Result<Vec<Val>, &'static str> {
         match e {
             Expr::Range(sheet, from, to) => self.range(here, sheet.as_ref(), *from, *to),
             other => Ok(vec![self.eval(here, other)]),
         }
     }
 
-    fn numbers(&mut self, here: &str, args: &[Expr]) -> Result<Vec<f64>, &'static str> {
+    fn numbers(&mut self, here: usize, args: &[Expr]) -> Result<Vec<f64>, &'static str> {
         let mut out = Vec::new();
         for a in args {
-            let from_range = matches!(a, Expr::Range(..));
-            for v in self.values(here, a)? {
-                match v {
-                    Val::Err(e) => return Err(e),
-                    Val::Num(n) => out.push(n),
-                    // In a range, text and empty cells are left out, as spreadsheets do.
-                    Val::Text(_) | Val::Empty | Val::Bool(_) if from_range => {}
-                    other => out.push(other.num()?),
-                }
+            if let Expr::Range(sheet, from, to) = a {
+                self.each(here, sheet.as_ref(), *from, *to, &mut |v| {
+                    match v {
+                        Val::Err(e) => return Err(e),
+                        Val::Num(n) => out.push(*n),
+                        // In a range, text and empty cells are left out, as spreadsheets do.
+                        Val::Text(_) | Val::Empty | Val::Bool(_) => {}
+                    }
+                    Ok(())
+                })?;
+            } else {
+                out.push(self.eval_inner(here, a)?.num()?);
             }
         }
         Ok(out)
     }
 
-    fn eval(&mut self, here: &str, e: &Expr) -> Val {
+    fn eval(&mut self, here: usize, e: &Expr) -> Val {
         match self.eval_inner(here, e) {
             Ok(v) => v,
             Err(err) => Val::Err(err),
         }
     }
 
-    fn eval_inner(&mut self, here: &str, e: &Expr) -> Result<Val, &'static str> {
+    fn eval_inner(&mut self, here: usize, e: &Expr) -> Result<Val, &'static str> {
         Ok(match e {
             Expr::Num(n) => Val::Num(*n),
             Expr::Str(s) => Val::Text(s.clone()),
             Expr::Bool(b) => Val::Bool(*b),
             Expr::Cell(sheet, r, c) => {
-                let v = self.cell(sheet.as_deref().unwrap_or(here), *r, *c);
-                if let Val::Err(e) = v { return Err(e) }
-                v
+                let on = self.on(here, sheet.as_ref());
+                match self.at(on, *r, *c) {
+                    Val::Err(e) => return Err(e),
+                    v => v.clone(),
+                }
             }
             Expr::Range(..) => return Err("#VALUE!"),
             Expr::Neg(x) => Val::Num(-self.eval_inner(here, x)?.num()?),
@@ -621,7 +815,7 @@ impl<'a> Calc<'a> {
         })
     }
 
-    fn call(&mut self, here: &str, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
+    fn call(&mut self, here: usize, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
         let want = |n: usize| if args.len() == n { Ok(()) } else { Err("#VALUE!") };
         Ok(match name {
             "SUM" => Val::Num(self.numbers(here, args)?.iter().sum()),
@@ -800,7 +994,7 @@ fn as_date(v: &Val) -> Result<f64, &'static str> {
 
 impl Calc<'_> {
     /// A range argument as rows of values, with its shape (`rows`, `cols`). A single value is a 1×1 grid.
-    fn grid(&mut self, here: &str, e: &Expr) -> Result<(Vec<Vec<Val>>, usize, usize), &'static str> {
+    fn grid(&mut self, here: usize, e: &Expr) -> Result<(Vec<Vec<Val>>, usize, usize), &'static str> {
         let Expr::Range(sheet, from, to) = e else {
             let v = self.eval_inner(here, e)?;
             return Ok((vec![vec![v]], 1, 1));
@@ -809,28 +1003,28 @@ impl Calc<'_> {
         if rows * cols > MAX_RANGE {
             return Err("#REF!");
         }
-        let name = sheet.as_ref().map_or(here, String::as_str).to_owned();
-        let have = self.sheet_key(&name).map_or(0, |k| self.book[k].len());
+        let on = self.on(here, sheet.as_ref());
+        let have = self.rows_of(on);
         let mut out = Vec::new();
         // Rows past the sheet's end are empty: a whole-column range stays cheap.
         for r in from.0..=to.0.min(have.saturating_sub(1).max(from.0)) {
-            out.push((from.1..=to.1).map(|c| self.cell(&name, r, c)).collect());
+            out.push((from.1..=to.1).map(|c| self.at(on, r, c).clone()).collect());
         }
         Ok((out, rows, cols))
     }
 
-    fn arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<Val, &'static str> {
+    fn arg(&mut self, here: usize, args: &[Expr], i: usize) -> Result<Val, &'static str> {
         self.eval_inner(here, args.get(i).ok_or("#VALUE!")?)
     }
-    fn num_arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<f64, &'static str> {
+    fn num_arg(&mut self, here: usize, args: &[Expr], i: usize) -> Result<f64, &'static str> {
         self.arg(here, args, i)?.num()
     }
-    fn text_arg(&mut self, here: &str, args: &[Expr], i: usize) -> Result<String, &'static str> {
+    fn text_arg(&mut self, here: usize, args: &[Expr], i: usize) -> Result<String, &'static str> {
         self.arg(here, args, i)?.text()
     }
 
     /// SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS: the cells of `values` (if any) whose row passes every (range, test) pair.
-    fn passing(&mut self, here: &str, pairs: &[Expr]) -> Result<Vec<bool>, &'static str> {
+    fn passing(&mut self, here: usize, pairs: &[Expr]) -> Result<Vec<bool>, &'static str> {
         if pairs.is_empty() || pairs.len() % 2 != 0 {
             return Err("#VALUE!");
         }
@@ -876,7 +1070,7 @@ impl Calc<'_> {
         best
     }
 
-    fn call_more(&mut self, here: &str, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
+    fn call_more(&mut self, here: usize, name: &str, args: &[Expr]) -> Result<Val, &'static str> {
         let n = args.len();
         let between = |lo: usize, hi: usize| if (lo..=hi).contains(&n) { Ok(()) } else { Err("#VALUE!") };
         Ok(match name {
@@ -1611,6 +1805,19 @@ mod tests {
         assert_eq!(out[0][..3], ["-1073.6432", "2581.4034", "-59777.15"]);
         assert_eq!(out[1][..3], ["59.673866", "0.00770147", "1188.4434"]);
         assert_eq!(out[2][6..], ["0.086631", "-100", "#NUM!"]);
+    }
+    #[test]
+    fn a_long_chain_of_formulas_is_worked_out_whichever_way_it_points() {
+        let rows = 5_000;
+        let down: Vec<Vec<String>> = (1..=rows).map(|r| vec!["1".to_owned(), if r == rows { format!("=A{r}") } else { format!("=B{}+A{r}", r + 1) }, format!("=SUM(C{}:C{})", r + 1, rows + 1)]).collect();
+        let book: Book = [("S", down.as_slice())].into_iter().collect();
+        let out = compute(&book, "S");
+        assert_eq!((out[0][1].as_str(), out[rows - 1][1].as_str()), ("5000", "1"));
+        assert_eq!(out[0][2], "0");
+        let mut ring = down;
+        ring[rows - 1][1] = "=B1".into();
+        let book: Book = [("S", ring.as_slice())].into_iter().collect();
+        assert!(compute(&book, "S").iter().all(|r| r[1] == "#CYCLE!"), "a loop, however long, is one");
     }
     #[test]
     fn a_sparkline_cell_is_empty_and_checks_its_kind() {

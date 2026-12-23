@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { newItemIn } from './NotesSidebar';
@@ -779,7 +779,7 @@ function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; o
 }
 
 /** Pick the Video project the animation goes to, as a clip at the end of its cut. */
-/** Pick a Video project for a recorded film to go to the end of (Motion's and Scene's Send to Video). */
+/** Pick a Video project for a recorded film to go to the end of (Motion's and 3D's Send to Video). */
 export function VideoDialog({ open, onOpenChange, seconds, onSend, what = 'animation' }: { open: boolean; onOpenChange: (o: boolean) => void; seconds: number; onSend: (project: string) => void; what?: string }) {
   const [projects, setProjects] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);

@@ -70,7 +70,7 @@ export interface CadDrawingData {
   size: [number, number, number];
   problems: { id: string; problem: string }[];
 }
-export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number }
+export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number; /** An assembly's components: each one's triangles (the first one's number, and how many), volume and box. */ components?: { id: string; first: number; count: number; volume: number; min: number[]; max: number[] }[] }
 /** A Code project's file or folder, as a path inside the project, folders first. */
 /** A photo in an album: `path` is `album/name`; `edited` when it has edits beside it. */
 export interface PhotoInfo { path: string; name: string; modified: number; edited: boolean; /** Stars, 1 to 5, when it has any. */ rating?: number; flag?: 'pick' | 'reject'; /** Its colour label, when it has one. */ label?: 'red' | 'yellow' | 'green' | 'blue' | 'purple'; /** Its keywords, when it has any. */ keywords?: string[]; /** The names of the people in it, when any are named. */ people?: string[]; /** When it was taken, from its EXIF (`2025-07-14T18:22:05`, the camera's clock), when it says. */ taken?: string; /** A copy of a photo (`album/photo.jpg~1`): its number. Its name says so, as `photo.jpg (copy 1)`. */ copy?: number }
@@ -403,11 +403,11 @@ export interface MediaBridge {
     /** Name the design as it is now (`whenMs` left out) or a kept version, so it is kept for good; an empty name takes it off. */
     nameVersion?(path: string, name: string, whenMs?: number): Promise<{ whenMs: number; name: string } | NotesFailure>;
   };
-  /** The Canvas app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
+  /** The Whiteboard app: boards kept like notes, as JSON in `boards/<folder>/<board>.json`. Only the Tauri shell has it. */
   boards?: NonNullable<MobiusBridge['notes']>;
   /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
   motion?: NonNullable<MobiusBridge['notes']>;
-  /** The Scene app: 3D scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
+  /** The 3D app: scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
   scene?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;

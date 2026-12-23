@@ -540,7 +540,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
 
   if (!publish.page) {
     return (
-      <section className="pub-view pub-empty-view" aria-label="Publish">
+      <section className="pub-view pub-empty-view" aria-label="Page layout">
         <EmptyState waiting={!publish.arrived} app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={{ label: 'New publication', run: () => newItemIn(publish, null, PUBLISH_WORDS.defaultGroup), keys: 'Ctrl+N' }}
           also={{ label: 'All templates…', run: () => setPicking(true) }}
           starts={TEMPLATES.filter((t) => t.id === 'flyer' || t.id === 'newsletter' || t.id === 'cv').map((t) => ({ id: t.id, name: t.name, preview: <span className="pub-thumb-page"><Thumb pub={t.make()} page={0} /></span>, run: () => void fromTemplate(t.id) }))} />
@@ -548,7 +548,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
       </section>
     );
   }
-  if (!pub) return <section className="pub-view" aria-label="Publish"><p className="pub-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This publication could not be read.'}</p></section>;
+  if (!pub) return <section className="pub-view" aria-label="Page layout"><p className="pub-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This publication could not be read.'}</p></section>;
 
   const sel = selected ? findItem(pub, selected) : null;
   const styles = stylesOf(pub);
@@ -670,7 +670,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         <button type="button" className="strip-btn bar-text-btn" title="Lines a body-text line apart, to line things up by" aria-pressed={grid} onClick={() => setGrid((g) => !g)}>Baseline grid</button>
       </ToolbarControls>
       <ToolbarControls label="Zoom">{zoomTools}</ToolbarControls>
-      <AppMenu label="Publish" entries={fileEntries} />
+      <AppMenu label="Page layout" entries={fileEntries} />
       </>}
 
       <nav className="pub-pages" aria-label="Pages">

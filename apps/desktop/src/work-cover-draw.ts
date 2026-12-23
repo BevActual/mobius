@@ -2,7 +2,8 @@ import { isNotesFailure } from '@mobius/shared';
 import type { CoverKind } from './work-cover';
 import { parseBoard } from './board-format';
 import { boardSvg } from './canvas-export';
-import { parsePart, partColour, readMesh, type Vec3 } from './cad-format';
+import { parsePart, readMesh, type Vec3 } from './cad-format';
+import { lookOfComponent } from './cad-assembly';
 import { FOV, PartView, VIEWS, framing, hex } from './cad-view';
 import { drawFrame, loadPictures } from './design-export';
 import { parseDesign } from './design-format';
@@ -71,7 +72,7 @@ async function board(path: string, text: string): Promise<string | null> {
 
 /** The window may hold only so many 3D pictures at once: each is given back as soon as it is drawn. */
 function giveBack(canvas: HTMLCanvasElement) {
-  canvas.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext();
+  (canvas.getContext('webgl2') ?? canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
 /** A part from its corner, in its own color. */
@@ -85,7 +86,9 @@ async function part(path: string, text: string): Promise<string | null> {
   const canvas = document.createElement('canvas');
   const view = new PartView(canvas);
   try {
-    view.colour = hex(partColour(read.part));
+    const looks = new Map((mesh.components ?? [{ id: '' }]).map((c) => { const l = lookOfComponent(read.part, c.id); return [c.id, { ...l, colour: hex(l.colour) }]; }));
+    view.looks = (id) => looks.get(id)!;
+    view.section = read.part.section ?? null;
     view.setMesh(mesh);
     const cam = framing(mesh.min, mesh.max, VIEWS['3d'], SIZE[0] / SIZE[1], 0.5);
     view.draw({ ...cam, dist: cam.dist * 0.92 }, SIZE);

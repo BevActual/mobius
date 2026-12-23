@@ -70,6 +70,7 @@ export function FromMobius({ wiki, busy, onAsk, onOpen }: { wiki: NotesState; bu
                 <span className="wiki-from-line">{[kindInfo(pg.kind)?.name, pg.preview].filter(Boolean).join(' · ')}</span>
               </button>
               <span className="wiki-line-actions" data-always>
+                <button type="button" className="btn" onClick={() => onOpen(pg.path, pg.title)}>Edit</button>
                 <button type="button" className="btn" onClick={() => void discard(pg.path)}>Discard</button>
                 <button type="button" className="btn primary" onClick={() => void keep(pg.path)}>Keep</button>
               </span>
@@ -87,7 +88,7 @@ export function DraftBar({ wiki, path }: { wiki: NotesState; path: string }) {
   return (
     <div className="note-review kn-draft-bar" role="status">
       <span className="review-dot" aria-hidden="true" />
-      <span className="note-review-text">Mobius drafted this page. Keep it to move it into Pages.</span>
+      <span className="note-review-text">Mobius drafted this page. Change what you like, then keep it to move it into Pages.</span>
       <button type="button" className="btn" onClick={() => void discard(path)}>Discard</button>
       <button type="button" className="btn primary" onClick={() => void keep(path)}>Keep</button>
     </div>

@@ -106,6 +106,47 @@ const LABELS: Record<string, string> = {
   'mail.draft': 'Drafting an email',
   'mail.send': 'Sending an email',
   'todo.write': 'Making a plan',
+  'notes.search': 'Looking through notes',
+  'tasks.plan_day': 'Working out your day',
+  'tasks.schedule_day': 'Giving your tasks their times',
+  'contacts.search': 'Looking through your contacts',
+  'contacts.save': 'Changing a contact',
+  'comments.list': 'Reading the comments',
+  'comments.reply': 'Replying to a comment',
+  'comments.resolve': 'Resolving a comment',
+  'memory.remember': 'Remembering that',
+  'memory.forget': 'Forgetting that',
+  'schedules.list': 'Looking at what is scheduled',
+  'schedules.add': 'Scheduling a request',
+  'settings.read': 'Looking at your settings',
+  'settings.change': 'Changing a setting',
+  'skills.list': 'Looking at your Abilities',
+  'skills.read': 'Reading how to do this',
+  'web.search': 'Searching the web',
+  'web.read': 'Reading a web page',
+  'db.list': 'Looking at your databases',
+  'db.query': 'Reading a database',
+  'db.execute': 'Changing a database',
+  'images.generate': 'Making a picture',
+  'video.clips': 'Looking at the clips',
+  'drives.list': 'Looking through a drive',
+  'drives.read': 'Reading a file on a drive',
+  'drives.fetch': 'Getting a file from a drive',
+  'drives.write': 'Writing a file on a drive',
+  'drives.move': 'Moving a file on a drive',
+  'drives.delete': 'Deleting a file on a drive',
+  'studio.bass_and_pad': 'Adding a bass and a pad',
+  'code.test': 'Running the tests',
+  'code.run': 'Running a command',
+  'code.preview': 'Looking at the preview',
+  'code.search': 'Searching the project',
+  'code.find': 'Searching the project',
+  'code.commit': 'Committing the changes',
+  'code.push': 'Pushing the project',
+  'code.start': 'Starting a command',
+  'code.output': 'Reading what a command printed',
+  'code.stop': 'Stopping a command',
+  'terminal.read': 'Reading the terminal',
 };
 
 const COMPUTER_LABELS: Record<string, string> = {
@@ -121,7 +162,7 @@ export function toolLabel(name: string, args?: unknown): string {
     return `${COMPUTER_LABELS[name]} ${programName(app)}`;
   }
   const app = appOfTool(name, args);
-  if (app === 'notes') return name === 'files.read' ? 'Reading a note' : name === 'files.list' || name === 'files.search' ? 'Looking through notes' : 'Writing in Notes';
+  if (app === 'notes' && name.startsWith('files.')) return name === 'files.read' ? 'Reading a note' : name === 'files.list' || name === 'files.search' ? 'Looking through notes' : 'Writing in Notes';
   if (name === 'mail.draft' && isReply(args)) return 'Drafting a reply';
   if (LABELS[name]) return LABELS[name]!;
   // Another agent's step (Antigravity's) comes already in words: "Edit notes.md".

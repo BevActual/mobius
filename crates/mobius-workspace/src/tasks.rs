@@ -1055,6 +1055,28 @@ impl Tasks {
     /// A tool the agent called. A checkpoint is taken before any change, so the person can undo it. tasks.add and
     /// tasks.update take `more`: further tasks in the same list, done in the same call, so a plan of six tasks is one
     /// call the model writes, not six. Each gets its own answer; one that fails says why and the rest still go.
+    /// Why a task was not found, with the open tasks most like it and the lists they are in, so the next try is right.
+    fn pointed(&self, why: String, wanted: &str) -> String {
+        let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).map(str::to_owned).collect::<Vec<_>>();
+        let asked = words(wanted);
+        let mut near: Vec<(usize, String)> = Vec::new();
+        for entry in self.lists().ok().and_then(|l| l.as_array().cloned()).unwrap_or_default() {
+            let Some(name) = entry["name"].as_str() else { continue };
+            for task in self.read(name).ok().and_then(|l| l["tasks"].as_array().cloned()).unwrap_or_default() {
+                let text = task["text"].as_str().unwrap_or("");
+                let shared = words(text).iter().filter(|w| asked.contains(w)).count();
+                if shared > 0 && task["done"] != true {
+                    near.push((shared, format!("\"{text}\" in {name}")));
+                }
+            }
+        }
+        near.sort_by(|a, b| b.0.cmp(&a.0));
+        if near.is_empty() {
+            return format!("{why}; no open task in any list is like it");
+        }
+        format!("{why}; call it again with the right list and the exact words, no need to ask when one is clearly meant. The open tasks most like it: {}", near.into_iter().take(5).map(|(_, t)| t).collect::<Vec<_>>().join(", "))
+    }
+
     pub fn run(&self, tool: &str, args: &Value) -> Res<String> {
         if tool == "tasks.add"
             && let Some(args) = from_tasks(args)?
@@ -1092,11 +1114,11 @@ impl Tasks {
             }
             "tasks.update" => {
                 let wanted = text("task").ok_or("task must be text")?;
-                let current = self.read(list)?;
+                let current = self.read(list).map_err(|e| self.pointed(e, wanted))?;
                 let matches: Vec<&Value> = current["tasks"].as_array().into_iter().flatten().filter(|t| t["text"] == wanted.trim()).collect();
                 let found = match matches.as_slice() {
                     [one] => *one,
-                    [] => return Err(format!("no task in {list} says exactly that")),
+                    [] => return Err(self.pointed(format!("no task in {list} says exactly that"), wanted)),
                     _ => return Err(format!("more than one task in {list} says that; reword it to tell them apart")),
                 };
                 let change = Change {
@@ -1816,6 +1838,16 @@ mod tests {
         assert_eq!(heading_of("# Trip"), None);
         assert_eq!(heading_of("##nope"), None);
         assert_eq!(heading_of("### Deep"), Some("Deep"));
+    }
+
+    #[test]
+    fn a_task_looked_for_in_the_wrong_list_says_where_it_is() {
+        let (_d, tasks) = setup();
+        tasks.run("tasks.add", &json!({ "list": "Home", "text": "Pay the electricity bill" })).unwrap();
+        for list in ["Bills", "Home"] {
+            let why = tasks.run("tasks.update", &json!({ "list": list, "task": "Pay electricity bill", "done": true })).unwrap_err();
+            assert!(why.contains("\"Pay the electricity bill\" in Home"), "{why}");
+        }
     }
 
     #[test]

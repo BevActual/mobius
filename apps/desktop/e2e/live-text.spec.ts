@@ -83,9 +83,9 @@ async function otherTypes(key: string, find: string, put: string): Promise<boole
 test('a board open in another window: its change shows here and is saved here, and Undo here takes back only what was done here', async () => {
   mobius = await launch('about:blank', { userData });
   await expect(shell().locator('.core-status')).toHaveText('Core ready');
-  await go('Board');
+  await go('Whiteboard');
   await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
-  const board = shell().getByRole('application', { name: 'Board' });
+  const board = shell().getByRole('application', { name: 'Whiteboard' });
   await expect(board.getByLabel('Sticky: Walkable')).toBeVisible();
   await otherWindow('boards/Offsite/Ideas.json');
   // Here: the pink sticky is deleted.

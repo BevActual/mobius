@@ -6,3 +6,4 @@ pub mod rich;
 pub mod rules;
 pub mod sieve;
 pub mod store;
+pub mod watch;

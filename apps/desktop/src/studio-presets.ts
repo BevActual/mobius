@@ -5,7 +5,7 @@ import {
   type Effect, type EffectKind, type Instrument, type Track,
 } from './song-format';
 import { hasAb, settingsOf } from './studio-ab';
-import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffect, type MidiEffectKind } from './midi-effects';
+import { MIDI_EFFECT_KINDS, SCALES, newMidiEffect, readMidiEffects, type BuiltinMidiEffect, type MidiEffectKind } from './midi-effects';
 
 /**
  * Device presets (Live 12 manual, 5.1 "Using the Browser" and 23.2 "Using the Device View": a device's presets are

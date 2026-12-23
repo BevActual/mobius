@@ -1,5 +1,5 @@
 /**
- * Scene's Sculpt Mode, as Blender's: brushes that push, smooth, pull and flatten a mesh's surface like clay. A brush
+ * 3D's Sculpt Mode, as Blender's: brushes that push, smooth, pull and flatten a mesh's surface like clay. A brush
  * works on every corner within its radius of where it touches, most at the middle and fading to nothing at its edge.
  * Everything here is in the mesh's own space; the view turns the pointer into a place on the mesh.
  */

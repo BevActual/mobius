@@ -95,7 +95,7 @@ it; "Veltro" links to "Lithium-ion cells".
 ## What Mobius does in Knowledge
 
 - **Drafts pages**, dashed in the panel under **From Mobius**: a person you have mailed five times, a project's
-  company, a topic you asked about twice. Keep, Edit first or Discard, as everywhere.
+  company, a topic you asked about twice. Edit, Discard or Keep, as everywhere.
 - **Keeps pages true.** "Check against sources" re-reads a page's sources and newer mail and notes, and offers fixes
   as dashed lines with the new source. A page shows "Checked 2 Dec" or "3 facts may be stale".
 - **Answers from the wiki first**, then your apps, then the web, and says which ("from your wiki · Sam Okafor").

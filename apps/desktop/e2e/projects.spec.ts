@@ -197,10 +197,13 @@ test('what Mobius learns in a space’s thread waits dashed on its memory, Keep 
   const memory = overview('Kestrel').getByRole('region', { name: 'Space memory' });
   const mondays = memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' });
   await expect(mondays).toHaveAttribute('data-proposed');
+  // Edit first: the line is kept as you leave it.
+  await mondays.getByRole('button', { name: 'Edit' }).click();
+  await memory.getByRole('textbox', { name: 'Edit the line' }).fill('Builds start on Mondays at 9');
   await mondays.getByRole('button', { name: 'Keep' }).click();
   await expect(memory.getByRole('listitem', { name: 'Builds start on Mondays, proposed by Mobius' })).toHaveCount(0);
   await expect(memory.getByRole('list', { name: 'What this space knows' })).toContainText('Builds start on Mondays');
-  await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('- Builds start on Mondays');
+  await expect.poll(() => fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).toContain('- Builds start on Mondays at 9');
   await memory.getByRole('listitem', { name: 'The venue is in Lisbon, proposed by Mobius' }).getByRole('button', { name: 'Discard' }).click();
   await expect(memory.getByRole('listitem', { name: /Lisbon/ })).toHaveCount(0);
   expect(fs.readFileSync(path.join(userData, 'workspace', 'wiki', 'Projects', 'Kestrel.md'), 'utf8')).not.toContain('Lisbon');

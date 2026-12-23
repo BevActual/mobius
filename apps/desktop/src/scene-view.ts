@@ -1,5 +1,5 @@
 /**
- * Scene's 3D view: its own small WebGL renderer, as Model's (cad-view.ts, whose camera it shares). Two looks, as
+ * 3D's 3D view: its own small WebGL renderer, as Model's (cad-view.ts, whose camera it shares). Two looks, as
  * Blender's: Solid, a studio light that shows the shapes plainly; and Lit, the scene's own lights on its materials
  * (metal and roughness, in the GGX model glTF uses), with the world's light all round. Chosen objects get an orange
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.

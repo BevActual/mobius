@@ -83,6 +83,15 @@ test('How I work is what Mobius remembers: what it learned is dashed until Keep,
   await expect(learned).toBeVisible();
   await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('- Answers mail in the morning <!-- prefs · Mail -->');
 
+  // Edit first: your version is what is kept, and Undo puts Mobius's own words back to wait.
+  await learned.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Line', exact: true }).fill('Answers mail after lunch');
+  await page.getByRole('button', { name: 'Keep', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('- Answers mail after lunch <!-- prefs · Mail · kept -->');
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect(learned).toBeVisible();
+  await expect.poll(() => fs.readFileSync(memory(), 'utf8')).toContain('- Answers mail in the morning <!-- prefs · Mail -->');
+
   // From the keyboard: Enter keeps it and the keyboard goes on to the next line; the arrows move between lines.
   await learned.focus();
   await shell().keyboard.press('Enter');
@@ -110,7 +119,7 @@ test('what Mobius learned waits in the Inbox as one row; Look opens How I work, 
   await expect(row).toHaveCount(0);
 });
 
-test('a line shared from How I work waits in Shared with this wiki: Edit first, Keep, Decline, and Undo', async () => {
+test('a line shared from How I work waits in Shared with this wiki: Edit, Keep, Decline, and Undo', async () => {
   await start();
   const mine = await openRemembered();
   await mine.getByRole('listitem', { name: 'Vegetarian', exact: true }).getByRole('button', { name: 'Share' }).click();
@@ -122,7 +131,7 @@ test('a line shared from How I work waits in Shared with this wiki: Edit first, 
   const queue = shell().getByRole('region', { name: 'Suggested changes' });
   const change = queue.getByRole('listitem', { name: 'From your knowledge: Vegetarian' });
   await expect(change).toHaveAttribute('data-proposed');
-  await change.getByRole('button', { name: 'Edit first' }).click();
+  await change.getByRole('button', { name: 'Edit' }).click();
   await change.getByRole('textbox', { name: 'Edit the line' }).fill('Vegetarian, no fish');
   await change.getByRole('button', { name: 'Keep' }).click();
   await expect(queue.getByRole('status')).toContainText('Kept on Shared notes.');

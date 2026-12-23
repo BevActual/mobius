@@ -567,7 +567,16 @@ impl Bridge {
                 (Some(id), Some(name)) => m.detach(id, name),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
-            "send" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.send(id)),
+            "send" => text(0).ok_or_else(|| "a draft is needed".to_owned()).and_then(|id| m.send(id)).inspect(|sent| {
+                // Sent shows it as soon as the account's server has it, without holding up the answer.
+                if let Some(account) = sent["account"].as_str().map(str::to_owned) {
+                    let (mail, emit) = (self.mail.clone(), self.emit.clone());
+                    std::thread::spawn(move || {
+                        mail.sync(Some(&account));
+                        emit("mobius:mail-changed", json!({ "by": "person" }));
+                    });
+                }
+            }),
             "plan" => Ok(m.plan()),
             "keepPlan" => m.keep_plan(args.first().unwrap_or(&Value::Null)).map(|kept| {
                 // The plan's to-dos go to Tasks, in a list of their own.
@@ -1005,7 +1014,7 @@ impl Bridge {
             "calendars" => Ok(json!(cal.calendars())),
             "sources" => Ok(cal.sources()),
             "suggestions" => Ok(cal.suggestions()),
-            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id)),
+            "accept" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.accept(id, args.get(1))),
             "decline" => text(0).ok_or_else(|| "a suggestion is needed".to_owned()).and_then(|id| cal.decline(id)),
             "accounts" => Ok(accounts.list()),
             "subscribe" => match (text(0), text(1)) {

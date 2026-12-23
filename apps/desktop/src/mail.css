@@ -61,9 +61,12 @@
 .mail-subject { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); font-weight: var(--fw-semibold); letter-spacing: -0.015em; color: var(--ink); }
 .mail-reader-who b { color: var(--ink); font-weight: var(--fw-semibold); }
 .mail-to { color: var(--muted); }
-.mail-reader-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
-/* An email's own HTML is drawn on white, as its sender designed it, in every theme. */
+/* An email with colors or pictures of its own is drawn on white, as its sender designed it, in every theme, with room
+   around its words where the white shows as a sheet. Plain words are on the page itself, in its ink (the frame's
+   page is a light one, so the frame says light too, or it would be filled with white). */
 .mail-html { width: 100%; border: 0; border-radius: var(--radius-panel); background: white; }
+.mail-html[data-plain] { border-radius: 0; background: none; color: var(--body); color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="mid"]) .mail-html:not([data-plain]) { box-sizing: content-box; width: calc(100% - 2 * var(--sp-4)); padding: var(--sp-4); } }
 .mail-text { margin: 0; white-space: pre-wrap; word-wrap: break-word; font: inherit; font-size: var(--fs-reading); line-height: 1.6; color: var(--body); }
 /* A conversation's count after its sender, as Gmail shows it. */
 .mail-row-count { margin-left: var(--sp-1); font-weight: var(--fw-regular); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -97,8 +100,6 @@
 
 /* The toolbar's message actions: two groups of 18px line icons. */
 .mail-tools { display: flex; align-items: center; gap: var(--sp-2); }
-.mail-tools-group { display: inline-flex; align-items: center; gap: 2px; }
-.mail-tools-group + .mail-tools-group { padding-left: var(--sp-2); border-left: var(--hairline-w) solid var(--line); }
 .mail-tools .strip-btn { border-radius: var(--radius-control); color: var(--body); }
 .mail-tools .strip-btn:hover { background: var(--soft); color: var(--ink); }
 .mail-tools .strip-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
@@ -213,24 +214,9 @@
 
 /* Remind if no reply, in the compose bar: pressed once a day is picked, saying which. */
 .mail-remind[aria-pressed="true"] { border-color: var(--ink); }
-/* Sent messages with no reply by their day, over the inbox: one quiet row each, Open on the row and Done at its end. */
-.mail-nudges { margin: 0; padding: var(--sp-1) 0; list-style: none; border-bottom: var(--hairline-w) solid var(--line); }
-.mail-nudge { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) 0 0; }
 /* The Later clock in the leading slot, as the list's icons sit: icon at 10px, text at 34px. */
-.mail-nudge-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 16px auto 1fr auto; column-gap: var(--sp-2); align-items: center; padding: 8px var(--sp-3) 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
-.mail-nudge-icon { display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); }
-.mail-nudge-icon svg { width: 16px; height: 16px; }
-.mail-nudge-fold { border-bottom: var(--hairline-w) solid var(--line); }
-.mail-nudge-fold > .mail-nudges { border-bottom: 0; padding-top: 0; }
-.mail-nudge-head { width: 100%; grid-template-columns: 16px 1fr auto; }
-.mail-nudge-chev svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease); }
-.mail-nudge-fold[data-open] .mail-nudge-chev svg { transform: rotate(90deg); }
-.mail-nudge-main:hover:not(:disabled) { background: color-mix(in srgb, var(--sel) 35%, transparent); }
-.mail-nudge-what { font-weight: var(--fw-semibold); color: var(--ink); white-space: nowrap; }
-.mail-nudge-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .mail-compose-bar { flex-wrap: wrap; }
 .mail-compose-bar .btn { white-space: nowrap; }
-.mail-nudge-main:disabled { opacity: 1; color: inherit; }
 
 /* ---- The panel look (docs/design/panel-look.md, review design/reviews/panel-look/mail.md) ---------------------------- */
 /* The list and the message are two panels on the frame, beside Mailboxes, 8px apart. */
@@ -337,7 +323,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-snippets-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .mail-snippet-body { width: 100%; box-sizing: border-box; min-height: 9em; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); resize: vertical; }
 .mail-snippets-acts { display: flex; justify-content: flex-end; gap: var(--sp-2); }
-.mail-snippets-list > .ui-btn, .mail-snippets-list > button { align-self: flex-start; }
+.mail-snippets-list > button { align-self: flex-start; }
 
 /* Pictures from the web held back: one quiet line above the message, with Show pictures. */
 .mail-pictures { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--sel); color: var(--muted); font-size: var(--fs-sm); }
@@ -385,7 +371,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-rule-name, .mail-rule-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-rule-line { font-size: var(--fs-xs); color: var(--muted); }
 .mail-rules-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.mail-rules-list > .ui-btn, .mail-rules-list > button { align-self: flex-start; }
+.mail-rules-list > button { align-self: flex-start; }
 .mail-rules-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-height: min(68vh, 640px); overflow: auto; padding-right: var(--sp-1); }
 .mail-rule-part { display: grid; gap: var(--sp-2); margin: 0; padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
 .mail-rule-part legend { padding: 0 var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }

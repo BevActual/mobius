@@ -41,7 +41,7 @@ test.afterEach(async () => {
 const shell = () => mobius!.shell;
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Scene;
 const object = (name: string) => saved().objects.find((o) => o.name === name);
-const view = (): Locator => shell().getByRole('region', { name: 'Scene: Still life' });
+const view = (): Locator => shell().getByRole('region', { name: '3D: Still life' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
 const outliner = (): Locator => shell().getByRole('navigation', { name: 'In this scene' });
 const inspector = (): Locator => shell().locator('.scene-inspector');
@@ -61,9 +61,9 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Scene');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('3D');
   await shell().keyboard.press('Enter');
-  // Scene opens on the scene there is, its name at the top.
+  // 3D opens on the scene there is, its name at the top.
   await expect(canvas()).toBeVisible();
 }
 
@@ -297,8 +297,6 @@ test('Edit mode (Tab): choose a face, extrude it with E, move corners with G, me
   const mesh = () => (object('Cube') as unknown as { kind: string; mesh?: { positions: number[]; indices: number[] } });
   await expect.poll(() => mesh().kind).toBe('mesh');
   const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
-  // The lowest corner in the middle of the top (corners on the sides are left out).
-  const lowTop = () => { const p = mesh().mesh!.positions; let low = Infinity; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]!) < 0.5 && Math.abs(p[i + 1]!) < 0.5 && p[i + 2]! > 0) low = Math.min(low, p[i + 2]!); return low; };
   expect(Math.max(...zs())).toBe(2);
   expect(mesh().mesh!.positions.length / 3).toBe(12);
   await expect(status()).toContainText('1 of 6 faces chosen');

@@ -102,6 +102,7 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
 }) {
   const one = useOneBar();
   const people = c.people;
+  const fromMail = useSuggestions(people ?? NOBODY).length;
   const now = useMemo(() => new Date(), [people]);
   const shown = useMemo(() => shownIn(people ?? [], c.place, c.query, now), [people, c.place, c.query, now]);
   const chosen = people?.find((p) => keyOf(p) === c.chosen) ?? null;
@@ -208,11 +209,13 @@ export function ContactsView({ c, onEmail, onOpenMail, onOpenEvent, onMeet }: {
   );
 
 
-  if (people.length === 0 && !editing) {
+  if (people.length === 0 && !editing && c.place !== 'suggested') {
     return (
       <section className="ct-view" aria-label="Contacts">
         {toolbar}
-        <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />
+        {fromMail > 0
+          ? <EmptyState app="contacts" title="No contacts yet" line={fromMail === 1 ? 'Mail knows someone you write to. Start with them.' : `Mail knows ${fromMail} people you write to. Add the ones you want to keep.`} action={{ label: 'Add people from Mail', run: () => c.setPlace('suggested') }} also={{ label: 'New contact', run: startNew }} />
+          : <EmptyState app="contacts" title="No contacts yet" line="Add people, bring in a .vcf from your phone, or connect a CardDAV account in Settings." action={{ label: 'New contact', run: startNew, keys: 'Ctrl+N' }} />}
         {c.message && <p className="ct-toast" role="status">{c.message}</p>}
       </section>
     );
@@ -425,11 +428,14 @@ function askMail() {
   void window.mobius.mail?.correspondents?.().then((got) => { if (Array.isArray(got)) { found = got; tell(); } });
 }
 
-/** The people from Mail to suggest: written to at least twice, on no card, not put aside. */
+/** A book with only a few people in it takes anyone written to once; a fuller one, those written to twice. */
+const FEW = 20;
+const NOBODY: readonly Contact[] = [];
+/** The people from Mail to suggest: written to, on no card, not put aside. */
 function useSuggestions(people: readonly Contact[]): Correspondent[] {
   const [, setTick] = useState(0);
   useEffect(() => { const f = () => setTick((n) => n + 1); heard.add(f); askMail(); return () => { heard.delete(f); }; }, []);
-  return useMemo(() => suggestionsFrom(found, people, notNow), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => suggestionsFrom(found, people, notNow, people.length < FEW ? 1 : 2), [people, found, notNow]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 function Suggestions({ c }: { c: ContactsState }) {
@@ -449,13 +455,13 @@ function Suggestions({ c }: { c: ContactsState }) {
   };
   return (
     <div className="ct-suggest" role="region" aria-label="People you write to">
-      <p className="ct-faint ct-suggest-line">People you have emailed at least twice who are not in your contacts. Add them, or put them aside with Not now.</p>
+      <p className="ct-faint ct-suggest-line">People you have emailed who are not in your contacts. Add them, or put them aside with Not now.</p>
       {list.length === 0 && <p className="ct-empty">Everyone you write to is in your contacts.</p>}
       <ul className="ct-suggest-list" aria-label="Suggested people">
         {list.map((s) => (
           <li key={s.email} className="ct-suggest-row">
             <Avatar c={{ name: nameFromEmail(s), photo: '' }} />
-            <span className="ct-row-text"><span className="ct-row-name">{nameFromEmail(s)}</span><span className="ct-row-sub">{s.email} · written to {s.count} times, last {new Date(s.lastMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span></span>
+            <span className="ct-row-text"><span className="ct-row-name">{nameFromEmail(s)}</span><span className="ct-row-sub">{s.email} · written to {s.count === 1 ? 'once,' : `${s.count} times, last`} {new Date(s.lastMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span></span>
             <Button kind="primary" disabled={busy === s.email} onClick={() => void add(s)} aria-label={`Add ${nameFromEmail(s)}`}>Add</Button>
             <Button onClick={() => putAside(s.email)} aria-label={`Not now: ${nameFromEmail(s)}`}>Not now</Button>
           </li>

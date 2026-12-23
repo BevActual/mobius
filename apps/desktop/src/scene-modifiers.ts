@@ -1,5 +1,5 @@
 /**
- * Scene's modifiers (scene-format.ts `Modifier`): an object's shape worked out from its own corners and its list of
+ * 3D's modifiers (scene-format.ts `Modifier`): an object's shape worked out from its own corners and its list of
  * modifiers, top first, as Blender's modifier stack. Everything happens in the object's own space, before its place,
  * turn and scale, so a mirror goes through the object's middle along its own axes.
  */

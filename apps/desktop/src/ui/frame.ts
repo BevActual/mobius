@@ -1,3 +1,5 @@
+import type { Editor } from '@tiptap/core';
+
 /**
  * Runs `fn` once, after the next frame is drawn, or after `ms` if no frame comes first. A window that is covered,
  * minimised or not drawn (as the e2e window often is) gets no animation frames at all, so anything that must happen,
@@ -28,4 +30,16 @@ export function afterPaint(fn: () => void, ms = 50): () => void {
  */
 export function askingMobius(at: Element | null = document.activeElement): boolean {
   return !!at && (!!at.closest('.ask-box, .one-ask') || (at.matches('textarea, input, [contenteditable="true"]') && !!at.closest('.chat')));
+}
+
+/**
+ * Gives a page just opened the keyboard, its cursor already placed, once the page is drawn. Who has the keyboard is
+ * looked at then, not when the page began to open: a message to Mobius begun in between would go on in the page.
+ */
+export function focusOpened(editor: Editor, scrollIntoView = false): void {
+  afterPaint(() => {
+    if (editor.isDestroyed || askingMobius()) return;
+    editor.view.focus();
+    if (scrollIntoView) editor.commands.scrollIntoView();
+  });
 }
