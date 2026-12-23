@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { barShare, barTools, runTool, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { barShare, barTools, runTool, launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -1078,6 +1078,30 @@ test('a drawing (SVG) shows when its document is opened, and goes to Word as a p
 /** A picture 400 by 200: blue at the left half, orange at the right. */
 const TWO_HALVES = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="200" height="200" fill="#3a7bd5"/><rect x="200" width="200" height="200" fill="#f0a13a"/></svg>';
 const MEETING = Array.from({ length: 12 }, (_, i) => `The team meets on day ${i + 1} to look at the sled and to plan the next run on the track.`).join(' ');
+
+test('a table’s tools stand beside it, off the words above, wide and narrow', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), '# Offsite brief\n\nRevenue grew 13% to $412,000.\n\n| Quarter | Revenue |\n| --- | --- |\n| Q3 | $365,000 |\n| Q4 | $412,000 |\n\nAfter it.\n');
+  await start();
+  await resizeWindow(mobius!.app, 1440, 900);
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('button', { name: /^Offsite brief/ }).click();
+  const tools = shell().getByRole('toolbar', { name: 'Table' });
+  const words = page().getByText('Revenue grew 13%');
+  const clear = async () => {
+    await page().getByText('$365,000').click();
+    await expect(tools).toBeVisible();
+    const bar = (await tools.boundingBox())!;
+    // The words themselves, not the whole width of their paragraph.
+    const line = await words.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return { right: b.right, top: b.top, bottom: b.bottom }; });
+    expect(bar.x >= line.right || bar.y >= line.bottom || bar.y + bar.height <= line.top, JSON.stringify({ bar, line })).toBe(true);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(await shell().evaluate(() => window.innerWidth));
+  };
+  await clear();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-table-tools.png') });
+  await resizeWindow(mobius!.app, 900, 800);
+  await clear();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-table-tools-narrow.png') });
+});
 
 test('a picture is cropped, sized and put beside the words, kept in the file, and goes to Word that way', async () => {
   fs.mkdirSync(file('Work/Offsite brief files'), { recursive: true });

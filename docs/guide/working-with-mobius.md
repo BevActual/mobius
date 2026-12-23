@@ -145,6 +145,10 @@ puts back only what Mobius changed: what you typed elsewhere in the page stays.
 
 **Why this** shows what you asked in the turn that made the change, so you can judge it against the request.
 
+What you typed after that turn is yours. In Sheets and Slides, **Discard** takes out only the cells or slides Mobius
+changed and leaves yours; if you changed a slide of its since, that slide stays and Slides says so. A database goes back
+whole or not at all, so once you have changed it too, it stays and says why.
+
 Where it makes sense the review is finer: Docs shows each edit as a proposal (old text struck, new text marked) with
 its own Discard, Code lets you keep or put back each changed line, and a note can be reviewed line by line. When a
 turn ends, a card in the conversation names every app it changed. Apps open on what is waiting for you.

@@ -14,7 +14,8 @@ A deck is Markdown (`slides-format.ts`). What travels to and from a PowerPoint f
 | Pictures | Built: the first on a slide is the slide's own picture (laid out beside the words); every other comes in as a Picture box where it was. A cropped picture, or one smaller than a tenth of the slide, is always a box, with its crop | Built: the slide's own picture, and each Picture box inside its box, with its crop |
 | Grouped shapes | Built: each comes in where it is on the slide, with its words; the group itself is not kept | - |
 | Line breaks in words | Built | Built |
-| Charts | Later | As a picture |
+| Charts | Built: columns and bars as columns (stacked ones side by side), lines and areas as lines, pies and rings as a pie, with their labels, series and gaps (60 labels, 8 series at most); a chart's title is a text box over it. Scatter, bubble, radar and stock charts are left behind | Built: as PowerPoint's own chart, in the colors on screen, with its numbers in a workbook that Edit Data opens (`pptx_chart.rs`) |
+| A title over a chart, table, picture or clip | The title stands at the top when the slide has no other words, clear of the box | The same |
 | Other shapes (arrows, stars, freeform) | A filled one comes in as a rectangle; an unfilled one with words as a text box | - |
 | Background pictures | Built: a slide's picture background (its own, its layout's or its master's) comes in behind the slide as `<!-- background: link -->` | Built: as the slide's background, cropped to fill it |
 | Slide backgrounds | Built: a slide's background colour (its own, its layout's or its master's; a blend gives its first colour) picks the nearest of Slides' palettes for the deck and the slide's style in it (light, dark, warm or accent); a strong colour no palette has becomes the deck's accent | Built |

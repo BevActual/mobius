@@ -96,7 +96,7 @@ export function CommentButton({ on, count, suggestions = 0, onToggle }: { on: bo
   );
 }
 
-const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .context-strip, dialog';
+const SKIP = '.comment-layer, .comment-card, [data-comment-toggle], .rail, .dock, .context-strip, .app-side, [role="tablist"], dialog';
 
 /** What a click or the pointer is on: the nearest object with an id of its own, else the element itself. */
 function objectAt(target: Element, stage: Element): { element: Element; anchor: CommentAnchor; context: string } | null {
@@ -149,7 +149,8 @@ export function cardPlace(at: { x: number; y: number }, width = 280, height = 22
   const panel = document.querySelector('.dock.right')?.getBoundingClientRect();
   const limit = Math.min(window.innerWidth, panel && panel.width > 0 ? panel.left : Infinity) - 8;
   const right = at.x + 30;
-  const left = right + width <= limit ? right : Math.max(8, at.x - width - 6);
+  // What it is on can itself reach past the window (a wide sheet, a long page), so the left side is kept in too.
+  const left = right + width <= limit ? right : Math.max(8, Math.min(at.x - width - 6, limit - width));
   const top = Math.max(8, Math.min(at.y, window.innerHeight - height - 8));
   return { left, top };
 }
@@ -205,10 +206,14 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
       const found = area && event.target instanceof Element ? objectAt(event.target, area) : null;
       setHover(found ? found.element.getBoundingClientRect() : null);
     };
+    // A drag ends in a click on whatever holds both its ends (the whole grid): the comment is on where it began.
+    let pressed: Element | null = null;
+    const press = (event: MouseEvent) => { pressed = event.target instanceof Element ? event.target : null; swallow(event); };
     const click = (event: MouseEvent) => {
       const area = stage();
       if (!area || !(event.target instanceof Element)) return;
-      const found = objectAt(event.target, area);
+      const found = objectAt(pressed && event.detail > 0 && event.target.contains(pressed) ? pressed : event.target, area);
+      pressed = null;
       if (!found) return;
       event.preventDefault();
       event.stopPropagation();
@@ -216,15 +221,16 @@ export function CommentLayer({ app, doc, on, onOff, threads, save, onSend, conve
       setOpenId(null);
       setDraft({ anchor: found.anchor, context: found.context, at: { x: box.right, y: box.top } });
     };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !draft) onOff(); };
+    // Escape closes what is being written first, wherever the keyboard is, then leaves comment mode.
+    const key = (event: KeyboardEvent) => { if (event.key !== 'Escape') return; if (draft) setDraft(null); else onOff(); };
     document.addEventListener('pointermove', move, true);
     document.addEventListener('click', click, true);
-    document.addEventListener('mousedown', swallow, true);
+    document.addEventListener('mousedown', press, true);
     document.addEventListener('keydown', key);
     return () => {
       document.removeEventListener('pointermove', move, true);
       document.removeEventListener('click', click, true);
-      document.removeEventListener('mousedown', swallow, true);
+      document.removeEventListener('mousedown', press, true);
       document.removeEventListener('keydown', key);
     };
   }, [on, onOff, draft]);

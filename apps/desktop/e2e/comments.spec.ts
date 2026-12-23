@@ -89,6 +89,31 @@ test('a comment on a sheet cell is pinned there and can be kept as a note, for p
   expect(model!.requests).toHaveLength(0);
 });
 
+test('a comment dragged over cells goes on the first, its box stays in the window, and Escape and another workbook end it', async () => {
+  await start();
+  await openApp('Sheets');
+  await shell().getByRole('navigation', { name: 'Workbooks' }).getByRole('button', { name: /^Offsite budget/ }).click();
+  const cell = (name: string) => shell().getByRole('grid').getByRole('gridcell', { name, exact: true });
+  await expect(cell('C2')).toHaveText('320');
+  await comments().click();
+  await cell('B2').hover();
+  await shell().mouse.down();
+  await cell('D4').hover();
+  await shell().mouse.up();
+  const draft = shell().getByRole('dialog', { name: 'New comment' });
+  await expect(draft).toContainText('B2');
+  const box = (await draft.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(await shell().evaluate(() => window.innerWidth));
+  // Escape closes the box with the keyboard anywhere, and comment mode stays on for another try.
+  await draft.locator('.comment-on').click();
+  await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shell().keyboard.press('Escape');
+  await expect(draft).toHaveCount(0);
+  await expect(comments()).toHaveAttribute('aria-pressed', 'true');
+  await shell().getByRole('button', { name: /^New workbook/ }).first().click();
+  await expect(comments(), 'comment mode is not carried to another workbook').toHaveAttribute('aria-pressed', 'false');
+});
+
 test('a comment sent to Mobius comes back resolved once its change is kept', async () => {
   // The demo's comments moment: pin a request on a cell, send it, Mobius makes the change, and keeping it closes the pin.
   await start([

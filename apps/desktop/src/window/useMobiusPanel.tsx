@@ -141,18 +141,22 @@ export function useMobiusPanel(w: WithSpaces, later: Later) {
   // Notes (marked): Move checked items to the bottom, in the Notes menu.
   const [checkedLastOn, setCheckedLastOn] = useState(checkedLast);
   const [notesSort, setNotesSort] = useState<NoteSort>(noteSort);
-  const commentDoc = inSheets && sheets.data ? `${sheets.data.workbook}/${sheets.data.sheet}` : inMail && mail.open ? mail.open.id : inNotes && notes.page ? notes.page.path : inDocs && docs.page ? docs.page.path : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : tasks.view.id) : inCalendar ? 'calendar' : inBrowser ? (active?.url ?? null) : place || appName(app);
+  // With no workbook, note or document open there is nothing to comment on, so C is left alone.
+  const commentDoc = (inSheets && !sheets.data) || (inNotes && !notes.page) || (inDocs && !docs.page) ? null : inSheets && sheets.data ? `${sheets.data.workbook}/${sheets.data.sheet}` : inMail && mail.open ? mail.open.id : inNotes && notes.page ? notes.page.path : inDocs && docs.page ? docs.page.path : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : tasks.view.id) : inCalendar ? 'calendar' : inBrowser ? (active?.url ?? null) : place || appName(app);
   const commentThreads = useCommentThreads(app, commentDoc);
   const openComments = useOpenComments(app);
   const openSuggestions = useSuggestions(app);
-  useEffect(() => { setCommenting(false); }, [app]);
+  // Comment mode is for the document it was turned on in, never for the next one opened.
+  useEffect(() => { setCommenting(false); }, [app, commentDoc]);
+  const commentDocNow = useRef(commentDoc);
+  commentDocNow.current = commentDoc;
   // Mail (marked): in Mail, C writes a new message (as in Gmail and Superhuman); comments there are on the button.
   const commentKeyApp = useRef(app);
   commentKeyApp.current = app;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (shellStandsDown(event) || commentKeyApp.current === 'mail') return;
+      if (shellStandsDown(event) || commentKeyApp.current === 'mail' || !commentDocNow.current) return;
       const t = event.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (document.querySelector('dialog[open]:not([data-leaving])')) return;

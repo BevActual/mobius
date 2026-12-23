@@ -132,6 +132,27 @@ pub fn title_of(content: &str, file_stem: &str) -> String {
     content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
 }
 
+/// A new deck: one slide with nothing on it, or its title once it was given one.
+fn deck_starter(title: &str) -> String {
+    if deck_unnamed(title) { "<!-- slide -->\n".into() } else { format!("## {title}\n") }
+}
+
+/// Whether a deck still has the name it was made with: "Untitled deck", "Untitled 2".
+fn deck_unnamed(stem: &str) -> bool {
+    stem.strip_prefix("Untitled").is_some_and(|rest| {
+        let rest = rest.strip_prefix(" deck").unwrap_or(rest);
+        rest.is_empty() || rest.strip_prefix(' ').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+/// A deck's title: its file's name, or what its first slide says while nobody has named it (`deckTitle` in
+/// `apps/desktop/src/notes-state.ts` says the same of the open one).
+fn deck_title(content: &str, stem: &str) -> String {
+    let heading = |l: &str| l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")).map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
+    let found = deck_unnamed(stem).then(|| content.lines().map(str::trim_end).skip_while(|l| l.is_empty() || *l == "---").take_while(|l| *l != "---").find_map(heading)).flatten();
+    found.unwrap_or_else(|| stem.to_owned()).chars().take(200).collect()
+}
+
 /// How many links to other pages one page may give the list.
 const MAX_LINKS: usize = 100;
 
@@ -617,6 +638,12 @@ impl Notes {
         self
     }
 
+    /// Slides' decks: named by their file, and by their first slide until then.
+    pub fn decks(mut self) -> Notes {
+        self.starter = deck_starter;
+        self.named_by_file()
+    }
+
     /// Keeps Music's devices in `Devices` (see [`Notes::devices`]), which the list of songs leaves out.
     pub fn with_devices(mut self) -> Notes {
         self.keeps_devices = true;
@@ -696,7 +723,7 @@ impl Notes {
                 // A PDF is not text: only its name and dates are listed.
                 let content = if self.is_binary() { String::new() } else { fs::read_to_string(entry.path()).unwrap_or_default() };
                 let head: String = content.chars().take(4000).collect();
-                let title = if self.named_by_file { stem.to_owned() } else { title_of(&head, stem) };
+                let title = if self.named_by_file && self.ext == "md" { deck_title(&head, stem) } else if self.named_by_file { stem.to_owned() } else { title_of(&head, stem) };
                 let created = *made.entry(path.clone()).or_insert_with(|| created::first_seen(&entry.path()));
                 let mut row = json!({ "path": path, "title": title, "modified": modified_ms(&entry.path()), "created": created });
                 // Markdown pages say how they start and what they are tagged with, for the list; JSON files do not.
@@ -2017,6 +2044,10 @@ mod tests {
         assert_eq!(title_of("intro\n# Real title\n# Second", "file"), "Real title");
         assert_eq!(title_of("no heading", "file"), "file");
         assert_eq!(title_of("#   \n", "file"), "file");
+        assert_eq!(deck_title("### Q4\n## Results\n\n---\n\n## Next\n", "Untitled deck 2"), "Results");
+        assert_eq!(deck_title("<!-- slide -->\n\n---\n\n## Next\n", "Untitled deck"), "Untitled deck");
+        assert_eq!(deck_title("## Results\n", "Untitled thoughts"), "Untitled thoughts");
+        assert_eq!(deck_title("## Results\n", "Board pack"), "Board pack");
         let (_d, n) = setup();
         n.create_notebook("A").unwrap();
         n.save("A/x.md", "# Groceries\n- milk", None).unwrap();

@@ -11,6 +11,9 @@ Presentations, played as Keynote plays them.
   what a new one can start from. Slides opens there when no deck is open.
 - **With no decks yet**, Slides offers a pitch, a project update and a lesson to start from, each shown as its first
   slide.
+- **A new slide** says in grey where its title, bullets and text go; what you leave empty is not shown in Play. A
+  **Layout** in Format changes how a slide looks and keeps its words. A deck is called what its first slide says until its
+  file has a name of its own.
 - **Find and replace** (Ctrl+F) looks through every slide, with its boxes, tables, charts and presenter notes; a match
   opens its slide, and Replace all is one step to undo.
 - **Print or save as PDF** (**Share**, or Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
@@ -21,9 +24,11 @@ Presentations, played as Keynote plays them.
 - **The slides** are in the left panel, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
   shows and hides them). **All decks**, over them, goes to your other decks, and picking the open deck comes back. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)
   and **Deck** (how long it runs, Play from the start, and Ask Mobius). Bullets keep their dots while you type them.
-- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**.
+- **PowerPoint files:** **Open a PowerPoint file…** under the deck's name, and **Export as PowerPoint (.pptx)** in **Share**. Tables and
+  charts stay tables and charts both ways, so their numbers can still be changed.
 - **Pictures:** add one with **Picture** in the bar, or paste or drop it on the slide. It sits beside the words, or
-  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck.
+  fills a slide that has none, and is kept in a `<deck> files` folder beside the deck. A second one is a box you can
+  move, size and **Crop** (double-click it); **Show all of it** takes the crop off, and the file never changes.
 - **In Play** (in the Slide pane): pick how Play moves on from a slide (None, Dissolve, Push or Move in), and **Skip**
   a slide to leave it out of Play. A skipped slide stays in the navigator as a short, dimmed bar with its title and a crossed-out eye.
 - **Keys:** ↑ ↓ pick a slide, Alt+↑ ↓ moves it, Ctrl+D duplicates, Delete removes, and Ctrl+Enter plays from the
@@ -905,7 +910,7 @@ in [Video](#video), under its projects: New animation is beside New project, and
 - **Animate with Mobius…** (**With Mobius…** in the toolbar, or the Motion menu): say how things should move ("make
   the title slide in and settle", "fade it all out at the end") and Mobius sets the keys, starting from the chosen
   layer and the playhead. The change comes back for you to keep or discard.
-- **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
+- **Start from a slide…** picks a deck and one of its slides: its small heading, title, each bullet and its text boxes and
   shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
   behind.
 - **To Video…** records the animation as a film (it takes as long as the animation plays) and adds it to the end of a

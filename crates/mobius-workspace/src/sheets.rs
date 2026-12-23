@@ -1023,6 +1023,25 @@ impl Sheets {
         Ok(json!({ "name": chosen, "sheet": "Sheet 1" }))
     }
 
+    /// Gives a workbook another name. Its folder moves whole, so its sheets, charts, looks and comments go with it.
+    pub fn rename_workbook(&self, workbook: &str, name: &str) -> Res<Value> {
+        let order = self.sheets_of(workbook)?;
+        if name.trim().is_empty() {
+            return Err("a name is needed".into());
+        }
+        let name = file_name_for(name.trim());
+        // Names differing only in case are one folder on Windows, so they are one name here too; a workbook's own name in
+        // another case is not in its way.
+        let taken = |e: fs::DirEntry| e.file_name().to_str().is_some_and(|n| n != workbook && n.eq_ignore_ascii_case(&name));
+        if fs::read_dir(&self.root).map_err(|e| e.to_string())?.flatten().any(taken) {
+            return Err("there is already a workbook with that name".into());
+        }
+        if name != workbook {
+            fs::rename(self.root.join(workbook), self.root.join(&name)).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "name": name, "sheet": order.first() }))
+    }
+
     /// An Excel file (base64) as a new workbook named after it, each of its sheets a sheet. Sheets past Sheets' own
     /// limits (10,000 rows, 200 columns) keep what fits, and `cut` says so.
     pub fn import_xlsx(&self, name: &str, base64: &str) -> Res<Value> {
@@ -1931,6 +1950,25 @@ mod tests {
         assert!(s.move_sheet("Offsite budget", "Nope", 0).is_err());
         assert!(s.duplicate_sheet("Offsite budget", "Nope").is_err());
         assert!(s.read("../x", "Budget").is_err());
+    }
+
+    #[test]
+    fn a_workbook_takes_another_name_with_all_that_is_in_it() {
+        let (_d, s) = store();
+        s.create_workbook("Workbook").unwrap();
+        s.create_workbook("Trip").unwrap();
+        s.set_cells("Workbook", "Sheet 1", &[(0, 1, "Cost".into()), (1, 0, "Hotel".into()), (1, 1, "320".into())], None).unwrap();
+        s.run("sheets.write", &json!({ "workbook": "Workbook", "sheet": "Sheet 1", "charts": [{ "range": "A1:B2", "at": "D2" }] })).unwrap();
+        assert!(s.rename_workbook("Workbook", "trip").unwrap_err().contains("already"));
+        assert!(s.rename_workbook("Workbook", "  ").is_err());
+        assert!(s.rename_workbook("Nope", "Other").is_err());
+        assert!(s.rename_workbook("../x", "Other").is_err());
+        assert_eq!(s.rename_workbook("Workbook", "Lisbon costs").unwrap(), json!({ "name": "Lisbon costs", "sheet": "Sheet 1" }));
+        let read = s.read("Lisbon costs", "Sheet 1").unwrap();
+        assert_eq!(read["cells"][1][1], "320");
+        assert_eq!(read["charts"].as_array().unwrap().len(), 1);
+        assert!(s.read("Workbook", "Sheet 1").is_err());
+        assert_eq!(s.rename_workbook("Lisbon costs", "Lisbon Costs").unwrap()["name"], "Lisbon Costs");
     }
 
     #[test]

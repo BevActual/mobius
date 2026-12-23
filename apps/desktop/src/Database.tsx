@@ -11,6 +11,8 @@ import { looksOf, stateColumn, titleColumn, wordsIn, type ColumnLook } from './d
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
+import { SheetPreview } from './StartChoices';
+import { DATABASE_STARTS } from './starts';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { useFolderSharing } from './folder-sharing';
 import { BAR_ICONS, Button, Checkbox, OneBarEnd, OneBarTools, OneTool, useOneBar, type MenuEntry, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
@@ -268,7 +270,7 @@ export function DatabaseSidebar({ db, pin, changed, views, forms, onDatabase }: 
 }
 
 /** Keep or discard what Mobius changed in a database in its last turn: the whole file goes back. */
-function useDbReview(review: { conversation: string } | null | undefined, name: string | null, list?: boolean) {
+function useDbReview(review: { conversation: string } | null | undefined, name: string | null, list: boolean | undefined, problem: (text: string) => void) {
   const [kept, setKept] = useState(false);
   useEffect(() => {
     let live = true;
@@ -291,7 +293,8 @@ function useDbReview(review: { conversation: string } | null | undefined, name: 
   };
   const discard = async () => {
     if (!review || !name) return;
-    await window.mobius.changes.undoFile(review.conversation, databaseFile(name, list)).catch(() => null);
+    const result = await window.mobius.changes.undoFile(review.conversation, databaseFile(name, list)).catch(() => null);
+    if (!result || !result.ok) problem(result && 'later' in result ? 'You changed this database after Mobius did, so it stays as it is: putting it back would lose your changes too.' : result ? result.error : 'This database could not be put back. Try once more.');
   };
   return { show: Boolean(review) && !kept, keep, discard };
 }
@@ -1401,15 +1404,17 @@ export function databaseSub(db: DatabasesState): string | undefined {
 
 /** The open database: a table's rows or columns, or a statement to run, and what it gave. */
 export function DatabasePage({ db, review, listPanels = [] }: { db: DatabasesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[] }) {
-  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list);
+  const { show, keep, discard } = useDbReview(review, db.open, db.list.find((d) => d.name === db.open)?.list, db.setMessage);
   const [record, setRecord] = useState<RecordRow | null>(null);
   if (!db.open) {
     return (
       <PanelLayout app="database" panels={listPanels}>
       <section className="db-page empty" aria-label="Database">
         <EmptyState app="database" label="No database open" title={db.list.length ? 'No database open' : 'No databases yet'}
-          line={db.list.length ? 'Choose one on the left, or import a CSV file to make a new one.' : 'Import a CSV file to make a table, then query it in SQL, or ask Mobius in words.'}
-          action={{ label: 'Import a CSV file', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }} />
+          line={db.list.length ? 'Choose one on the left, or start a new one.' : 'Keep lists of things and what you know about them, as a table, a board, cards or a calendar. Ask Mobius about them in words.'}
+          action={{ label: 'New database', run: () => sendCommand('new-database') }}
+          also={{ label: 'Import a spreadsheet (CSV)…', run: () => window.dispatchEvent(new Event(IMPORT_CSV)) }}
+          starts={DATABASE_STARTS.map((s) => ({ id: s.id, name: s.name, preview: <SheetPreview cells={s.rows} />, run: () => void db.startDatabase(s) }))} />
       </section>
       </PanelLayout>
     );

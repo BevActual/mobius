@@ -6,7 +6,7 @@ import { AlignedHeading, AlignedParagraph, DocAlignment } from './doc-align';
 import { docImage, DocPictureInLine, DocPictureLook, dragWidth, pictureLookText, placedLook, readPictureLook } from './doc-picture';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { ownMarked } from './note-files';
-import { dragCrop } from './picture-crop';
+import { dragCrop, fitted, keptOf, wholeAround } from './picture-crop';
 
 const extensions = [StarterKit.configure({ paragraph: false, heading: false }), AlignedParagraph, AlignedHeading, DocAlignment, docImage(() => undefined), DocPictureLook, DocPictureInLine, ...DocTableKit, DocTableLook];
 getSchema(extensions);
@@ -46,6 +46,13 @@ describe('how a picture in a document is shown', () => {
 });
 
 describe('cropping and sizing by hand', () => {
+  it('finds the whole picture round the part kept, and the part again', () => {
+    const kept = { x: 30, y: 20, w: 40, h: 30 };
+    const whole = wholeAround(kept, [25, 0, 25, 40]);
+    expect(whole).toEqual({ x: 10, y: 20, w: 80, h: 50 });
+    expect(keptOf(whole, [25, 0, 25, 40])).toEqual(kept);
+    expect(fitted({ x: 0, y: 0, w: 40, h: 40 }, 2)).toEqual({ x: 0, y: 10, w: 40, h: 20 });
+  });
   it('a side moves alone, a corner moves two, and something of the picture is always left', () => {
     expect(dragCrop([10, 10, 10, 10], 'w', 5, 30)).toEqual([15, 10, 10, 10]);
     expect(dragCrop([10, 10, 10, 10], 'se', -5, -20)).toEqual([10, 10, 15, 30]);

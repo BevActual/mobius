@@ -408,6 +408,10 @@ impl Bridge {
                 _ => Err("that cannot be done".to_owned()),
             },
             "createWorkbook" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| s.create_workbook(n)),
+            "renameWorkbook" => match (text(0), text(1)) {
+                (Some(w), Some(n)) => s.rename_workbook(w, n),
+                _ => Err("a workbook and a name are needed".to_owned()),
+            },
             "addSheet" => match (text(0), text(1)) {
                 (Some(w), Some(n)) => s.add_sheet(w, n),
                 _ => Err("a workbook and a name are needed".to_owned()),

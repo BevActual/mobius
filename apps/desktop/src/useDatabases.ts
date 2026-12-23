@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView } from '@mobius/shared';
-import { insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import type { DatabaseStart } from './starts';
+import { choicesFrom, insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -478,6 +479,18 @@ export function useDatabases(active = true) {
   }, [api]);
 
   /** A CSV file as a new table in the open database, or in a new one called Data when there is none. */
+  /** A database made from one of the starts (starts.ts), with its table and pick list, then opened. */
+  const startDatabase = useCallback(async (start: DatabaseStart) => {
+    if (!api) return;
+    const made = await api.create(freeName(start.name, list.map((d) => d.name)));
+    if (isNotesFailure(made)) { setMessage(made.message); return; }
+    const done = await api.importCsv(made.name, start.table, toCsv([...start.rows[0]!], start.rows.slice(1).map((r) => [...r])));
+    if (isNotesFailure(done)) { setMessage(done.message); return; }
+    if (start.choices) await putChoices(made.name, done.table, start.choices.column, choicesFrom([...start.choices.values]));
+    await refresh();
+    await choose(made.name, done.table);
+  }, [api, list, putChoices, refresh, choose]);
+
   const importFile = useCallback(async (file: File) => {
     if (!api) return;
     if (file.size > 30 * 1024 * 1024) { setMessage('That file is over 30 MB.'); return; }
@@ -499,7 +512,7 @@ export function useDatabases(active = true) {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
-    run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, importFile, refresh,
+    run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, startDatabase, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;

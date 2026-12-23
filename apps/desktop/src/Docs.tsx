@@ -80,6 +80,7 @@ import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import './doc-picture.css';
+import './picture-grips.css';
 import './docs-one.css';
 import { afterPaint, askingMobius, focusOpened } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
