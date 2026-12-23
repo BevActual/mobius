@@ -287,10 +287,10 @@ export function useMoreLauncherSources(m: More): void {
     app: 'wiki',
     find: (query) => pagesMatching(m.knowledge(), query).map((p) => ({ id: p.path, app: 'wiki' as const, label: p.title, detail: `Notes, ${p.notebook}`, run: () => m.openPage(p.path, p.title) })),
     commands: () => [
-      { id: 'how-i-work', label: 'How I work', detail: 'What Mobius remembers, in Settings', run: m.howIWork },
-      { id: 'pages-recent', label: 'Recent changes to pages', detail: 'Notes', run: () => m.lookAcross('recent') },
-      { id: 'pages-graph', label: 'Graph of the pages', detail: 'Notes', run: () => m.lookAcross('graph') },
-      { id: 'pages-drafts', label: 'New pages from Mobius', detail: 'Notes', run: () => m.lookAcross('drafts') },
+      { id: 'how-i-work', label: 'How I work', detail: 'What Mobius remembers, in Settings', also: 'Journey Memory What Mobius knows about me', run: m.howIWork },
+      { id: 'pages-recent', label: 'Recent changes to pages', detail: 'Notes', also: 'Knowledge wiki', run: () => m.lookAcross('recent') },
+      { id: 'pages-graph', label: 'Graph of the pages', detail: 'Notes', also: 'Knowledge wiki', run: () => m.lookAcross('graph') },
+      { id: 'pages-drafts', label: 'New pages from Mobius', detail: 'Notes', also: 'Knowledge wiki Wikipedia Suggest pages', run: () => m.lookAcross('drafts') },
     ],
   });
   // Boards and designs not opened yet this session are found by name too (their lists load only when the app opens).

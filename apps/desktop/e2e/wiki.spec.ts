@@ -44,7 +44,7 @@ const listed = () => shell().getByRole('complementary', { name: 'Notebooks' });
 async function openRemembered() {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('What Mobius remembers');
-  await shell().getByRole('option', { name: /What Mobius remembers/ }).first().click();
+  await shell().getByRole('option', { name: /^What Mobius remembers, Settings/ }).click();
   return shell().getByRole('region', { name: 'What Mobius remembers' }).last();
 }
 async function openNotes(): Promise<void> {
@@ -199,16 +199,15 @@ test('in How I work a line can be added with its kind, changed and forgotten, in
 
 test('what Mobius would like to remember waits in How I work until the person says Remember', async () => {
   await start([callsTool('memory-remember', { text: 'Prefers vegetarian options at team meals', category: 'prefs', source: 'Mail from Rui' }), says(['Noted.'])]);
-  await openWiki();
   const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
   await composer.fill('Remember that I prefer vegetarian options at team meals');
   await composer.press('Enter');
-  const page = shell().getByRole('region', { name: 'What Mobius remembers' }).last();
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('Prefers vegetarian options at team meals');
+  const page = await openRemembered();
   const ask = page.getByRole('group', { name: 'Mobius would like to remember' });
   await expect(ask).toContainText('“Prefers vegetarian options at team meals”');
   await expect(ask).toContainText('Noticed in Mail from Rui');
   await ask.getByRole('button', { name: 'Remember' }).click();
-  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant')).toHaveText('Noted.');
   await expect(page.getByRole('listitem', { name: 'Prefers vegetarian options at team meals, Mobius learned this' })).toContainText('Mail from Rui');
   expect(fs.readFileSync(memory(), 'utf8')).toContain('- Prefers vegetarian options at team meals <!-- prefs · Mail from Rui -->');
 });
@@ -217,7 +216,7 @@ test('Journey is gone from the apps: looking for it finds What Mobius remembers 
   await start();
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journey');
-  await shell().keyboard.press('Enter');
+  await shell().getByRole('option', { name: /^How I work/ }).click();
   await expect(shell().getByRole('region', { name: 'What Mobius remembers' }).last()).toBeVisible();
 });
 

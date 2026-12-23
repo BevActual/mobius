@@ -795,7 +795,8 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 ## Publish
 
-Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter.
+Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter. Page layouts are in Docs'
+list, among the documents.
 
 - **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
   the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the

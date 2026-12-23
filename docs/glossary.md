@@ -21,11 +21,11 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Glance** | The card at the top of the Mobius panel with up to three live facts about what is open or selected. |
 | **Go** | The button that starts the title row, showing the open app's icon. It opens the launcher, to go to another app. See [the tour](getting-started/tour.md#the-top-rows). |
 | **Go ahead** | The permission where Mobius's changes go in at once, and Undo takes them back. See [permissions](guide/working-with-mobius.md#permission). |
-| **How I work** | Your private page in Knowledge: what Mobius remembers about you. |
+| **How I work** | The old name of What Mobius remembers, in Settings: the facts Mobius keeps about you. |
 | **Inspector** | A column between your work and Mobius where an app's smaller panels, such as Docs' Outline, sit as tabs. See [the inspector](getting-started/tour.md#the-inspector). |
 | **Instrument** | Mobius's design style: calm, precise and labelled. See [Instrument](design/instrument.md). |
 | **Keep** | Accept Mobius's change; the dashed edge goes. |
-| **Knowledge** | The app with what Mobius knows: How I work and shared pages such as project memory. |
+| **Knowledge** | Pages about people, projects and topics, with links and sources, kept in Notes' list. |
 | **Launcher** | The box that finds, opens and asks anything (Ctrl+K). See [The launcher](guide/launcher.md). |
 | **Little Mobius** | The conversation in a small window that stays above other apps (View › Little Mobius). |
 | **Mobius** | The app, and the agent inside it. |

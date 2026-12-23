@@ -71,7 +71,8 @@ export const NOTES_WORDS: SidebarWords = { app: 'Notes', group: 'notebook', grou
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** How long something stays in the Trash before it goes for good (30 days, as moves.rs keeps it). */
 export function trashLeft(deletedMs: number, now: number): string {
-  const days = Math.ceil((deletedMs + 30 * 86_400_000 - now) / 86_400_000);
+  // Never more than 30: the list's clock moves once a minute, so something can be deleted after it.
+  const days = Math.min(30, Math.ceil((deletedMs + 30 * 86_400_000 - now) / 86_400_000));
   return days <= 1 ? 'Goes today' : `${days} days left`;
 }
 
