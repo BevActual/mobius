@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useFileReview } from './useFileReview';
 import { useUndo } from './useUndo';
 import {
@@ -24,7 +25,7 @@ export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', group
 
 export function CanvasSidebar(props: { boards: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { boards, ...rest } = props;
-  return <NotesSidebar notes={boards} words={CANVAS_WORDS} inside={<BoardSections boards={boards} />} {...rest} />;
+  return <NotesSidebar notes={boards} words={CANVAS_WORDS} picture={(p) => <RowCover kind="boards" app="board" path={p.path} modified={p.modified} />} inside={<BoardSections boards={boards} />} {...rest} />;
 }
 
 const SHOW_SECTION = 'mobius:board-section';
@@ -110,8 +111,23 @@ export function reviewText(changed: number, removed: number): string {
   return `Mobius changed ${n(changed)} here, dashed, and took away ${removed === 1 ? 'one' : removed}.`;
 }
 
+type BoardProps = { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void };
+
 /** One board: stickies, shapes, text, arrows between them and pen lines, on a canvas to pan and zoom. Mobius's changes dashed. */
-export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; review?: { conversation: string } | null; /** Asks Mobius about the board: sent at once, or put in the box to finish. */ onAsk?: (prompt: string, send: boolean) => void }) {
+export function CanvasBoard(props: BoardProps) {
+  const { boards } = props;
+  const wall = useWall(boards.page?.path);
+  if (boards.page && !wall.open) return <OpenBoard {...props} onAll={wall.show} />;
+  return (
+    <section className="canvas-page empty" data-wall={hasWork(boards) || undefined} aria-label="Board">
+      {hasWork(boards)
+        ? <WorkWall notes={boards} app="board" item="board" items="boards" onNew={() => newItemIn(boards, null, CANVAS_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void boards.open(f.path, f.title); }} cover="boards" />
+        : <EmptyState waiting={!boards.loaded} app="board" title="No boards yet" line="Notes, shapes, arrows and pictures on a page with no edges." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} />}
+    </section>
+  );
+}
+
+function OpenBoard({ boards, review, onAsk, onAll }: BoardProps & { /** Every board there is, on the wall. */ onAll: () => void }) {
   const onBar = useOneBar();
   const parsed = useMemo(() => (boards.page ? parseBoard(boards.text) : null), [boards.page, boards.text]);
   const board = parsed && 'board' in parsed ? parsed.board : null;
@@ -530,7 +546,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
   const fitLatest = useRef(fit);
   fitLatest.current = fit;
 
-  if (!boards.page) return <section className="canvas-page empty" aria-label="Board"><EmptyState app="board" label="No board open" title={boards.notebooks.some((n) => n.pages.length) ? 'No board open' : 'No boards yet'} line="Choose one on the left, or start a new one." action={{ label: 'New board', run: () => newItemIn(boards, null, CANVAS_WORDS.defaultGroup) }} /></section>;
+  if (!boards.page) return null;
   if (!board) {
     return (
       <section className="canvas-page empty" aria-label="Board">
@@ -618,7 +634,7 @@ export function CanvasBoard({ boards, review, onAsk }: { boards: NotesState; rev
   return (
     <section className="canvas-page" aria-label="Board" data-tool={tool} data-one={onBar || undefined} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       {onBar ? <BoardBar tools={TOOLS} tool={tool} onTool={(t) => { setTool(t); focusView(); }} onPicture={() => picker.current?.click()} voting={voting} onVote={toggleVoting} sections={sections.length} onPresent={() => show(0)} onTimeUp={() => setNote("Time's up.")}
-        name={[{ label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
+        name={[{ label: 'All boards', run: onAll }, { label: 'Add a layout…', run: () => { const r = view.current!.getBoundingClientRect(); setTemplatesAt({ x: r.left + 16, y: r.top + 60 }); } }]} share={exports} more={templates} /> :
       <div className="canvas-bar" role="toolbar" aria-label="Board tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (

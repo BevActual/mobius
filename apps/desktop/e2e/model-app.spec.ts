@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runTool, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
@@ -792,4 +792,16 @@ test('pulling a face sizes the shape: the number follows, it comes level with wh
   await expect.poll(() => saved().shapes[2]!.r).toBe(6.5);
   await expect(shell().getByText('wall is now 22.5 mm, and every size made from it follows')).toHaveCount(0, { timeout: 8000 });
   await shot('model-pull-hole.png');
+});
+
+test('All parts shows each part as it is built, in the list too, and a click goes back into it', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', op: 'add', at: [0, 0, 0], size: [40, 30, 8], colour: '#ff9500' }] }));
+  await start();
+  await runTool(shell(), 'All parts');
+  const wall = shell().getByRole('group', { name: 'Your parts' });
+  await expect(wall.getByRole('button', { name: /^Bracket/ }).locator('img')).toBeVisible();
+  await expect(shell().locator('.side .row-cover img')).toBeVisible();
+  await shot('cad-wall.png');
+  await wall.getByRole('button', { name: /^Bracket/ }).click();
+  await expect(canvas()).toBeVisible();
 });

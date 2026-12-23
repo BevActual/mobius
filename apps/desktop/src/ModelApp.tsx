@@ -3,6 +3,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { RowCover, WorkWall, hasWork, useWall } from './WorkWall';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelLayout, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useListAside, useOneBar, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
@@ -30,7 +31,7 @@ export const MODEL_WORDS: SidebarWords = {
 
 export function ModelSidebar(props: { cad: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { cad, ...rest } = props;
-  return <NotesSidebar notes={cad} words={MODEL_WORDS} {...rest} />;
+  return <NotesSidebar notes={cad} words={MODEL_WORDS} picture={(p) => <RowCover kind="cad" app="cad" path={p.path} modified={p.modified} />} {...rest} />;
 }
 
 const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
@@ -65,7 +66,24 @@ type Gesture =
   | { kind: 'pull'; id: string; x0: number; y0: number; pull: Pull; from: number; levels: { name: string; at: number }[]; value: number; level: string | null; moved: boolean }
   | { kind: 'move'; id: string; x0: number; y0: number; z: number; from: Vec3; start: Vec3; delta: Vec3; moved: boolean };
 
-export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void }) {
+type PartProps = { cad: NotesState; /** The list of parts, from the shell. */ listPanels: readonly PanelSpec[]; onAsk?: (prompt: string) => void };
+
+export function ModelView(props: PartProps) {
+  const { cad } = props;
+  const wall = useWall(cad.page?.path);
+  if (cad.page && !wall.open) return <OpenPart {...props} onAll={wall.show} />;
+  return (
+    <PanelLayout app="cad" panels={props.listPanels}>
+      <section className="cad-view cad-empty-view empty" data-wall={hasWork(cad) || undefined} aria-label="CAD">
+        {hasWork(cad)
+          ? <WorkWall notes={cad} app="cad" item="part" items="parts" onNew={() => newItemIn(cad, null, MODEL_WORDS.defaultGroup)} onOpen={(f) => { wall.hide(); void cad.open(f.path, f.title); }} cover="cad" />
+          : <EmptyState waiting={!cad.loaded} app="cad" title="No parts yet" line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />}
+      </section>
+    </PanelLayout>
+  );
+}
+
+function OpenPart({ cad, listPanels, onAsk, onAll }: PartProps & { /** Every part there is, on the wall. */ onAll: () => void }) {
   /** On the one-row bar: the view runs the window's height, and the part's shapes are in the left panel. */
   const one = useOneBar();
   const aside = useListAside(listPanels);
@@ -531,13 +549,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (!cad.page) {
-    return (
-      <PanelLayout app="cad" panels={listPanels}><section className="cad-view cad-empty-view" aria-label="CAD">
-        <EmptyState app="cad" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimeters." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
-      </section></PanelLayout>
-    );
-  }
+  if (!cad.page) return null;
   if (!part) return <PanelLayout app="cad" panels={listPanels}><section className="cad-view" aria-label="CAD"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section></PanelLayout>;
   const sel = part.shapes.find((s) => s.id === selected) ?? null;
   const paramValues = resolveParams(part.params ?? []).values;
@@ -623,7 +635,7 @@ export function ModelView({ cad, listPanels, onAsk }: { cad: NotesState; /** The
           sheet: { run: () => setDrawing(true) }, picture: { run: () => void savePicture() },
         }}
         add={addEntries} share={exports}
-        name={[...(listPanels.length ? [{ label: 'All parts', run: aside.show }] : []), { label: 'Bring in STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
+        name={[{ label: 'All parts', run: onAll }, { label: 'Bring in STL, 3MF or DXF…', run: bring }, ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : [])]}
         more={menu.filter((e) => !placed.has(e.label) && !e.label.startsWith('Export')).map((e, i) => (i ? e : { ...e, separated: false }))} /> : <>
       <CadTabs />
       <ToolbarControls label="Shapes">
