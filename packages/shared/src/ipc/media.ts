@@ -126,8 +126,12 @@ export interface MediaBridge {
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
     peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
-    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. */
-    spoken?(project: string, clip: string, from: number, to: number): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
+    /** What is said in the project's clips, as kept before (film-words.ts); `text` is null when nobody has listened yet. */
+    readWords?(project: string): Promise<{ project: string; text: string | null } | NotesFailure>;
+    saveWords?(project: string, text: string): Promise<{ project: string } | NotesFailure>;
+    /** Where someone may be speaking between `from` and `to` seconds of a clip, in the clip's own time. `phrases` ends a
+     *  stretch at every pause; without it, those close together are one. */
+    spoken?(project: string, clip: string, from: number, to: number, phrases?: boolean): Promise<{ ok: true; stretches: [number, number][] } | NotesFailure>;
     /**
      * That part of a clip written down by the listener chosen in Settings. `segments` are timed from `from`; a listener
      * that gives no times gives only `text`. `setup`: nobody is chosen to listen, or what was chosen isn't set up.

@@ -86,6 +86,11 @@ impl Bridge {
                 (Some(p), Some(t), base @ (Value::Null | Value::Number(_))) => v.save_cut(p, t, base.as_u64()),
                 _ => Err("that cut cannot be saved".to_owned()),
             },
+            "readWords" => text(0).ok_or_else(need).and_then(|p| v.read_words(p)),
+            "saveWords" => match (text(0), text(1)) {
+                (Some(p), Some(t)) => v.save_words(p, t),
+                _ => Err("a project and its words are needed".to_owned()),
+            },
             "addClip" => match (text(0), text(1), text(2)) {
                 (Some(p), Some(n), Some(d)) => v.add_clip(p, n, d),
                 _ => Err("a project, a name and a clip are needed".to_owned()),
@@ -109,7 +114,7 @@ impl Bridge {
             "spoken" | "writeDown" => match (text(0), text(1), args.get(2).and_then(Value::as_f64), args.get(3).and_then(Value::as_f64)) {
                 (Some(p), Some(c), Some(from), Some(to)) => v.clip_path(p, c).and_then(|file| {
                     if method == "spoken" {
-                        return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&file, c, from, to)? }));
+                        return Ok(json!({ "ok": true, "stretches": self.clip_sound.stretches(&file, c, from, to, args.get(4).and_then(Value::as_bool) == Some(true))? }));
                     }
                     Ok(self.listen(&self.clip_sound.wav(&file, c, from, to)?, "audio/wav", None))
                 }),

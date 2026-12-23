@@ -56,3 +56,6 @@ A film's length is the sum of each shot's `(out - in) / speed`.
 
 ## Hearing a clip
 `audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points), pace, and who spoke when (Speaker 1, 2... with turn times, for cutting an interview by speaker). `audio.picture` shows the sound with marked times.
+
+## What is said
+`video/<project>/words.json`, when it is there, holds what is said in the clips, as written down for the Words panel: `{"version":1,"clips":{"talk.mp4":{"heard":[[0,60]],"phrases":[[1.2,3.4,"Hello."]]}}}`. Each phrase is `[from, to, text]` in the clip's seconds. Read it to find a moment by its words, or to cut a film by what is said: end a shot where a phrase ends and start the next where another begins, never inside one. `heard` is what was listened to; a stretch outside it is unknown, not silent. Do not change the file: the Video app writes it.
