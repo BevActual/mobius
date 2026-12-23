@@ -97,7 +97,7 @@ export function useOnlySpace(): [boolean, (on: boolean) => void] {
   return [only, (on) => { try { window.localStorage.setItem(ONLY_KEY, on ? '1' : '0'); } catch { /* kept while open */ } setOnly(on); window.dispatchEvent(new Event(ONLY_EVENT)); }];
 }
 
-export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited', space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to what the space holds, and a page's menu adds it to the space or takes it out. */ space?: ListSpace | null; /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
+export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited', space = null, inside }: { /** What the open one holds, listed after the folders (Board's sections). */ inside?: ReactNode; /** The space the window is in (docs/design/spaces.md): the list can be narrowed to what the space holds, and a page's menu adds it to the space or takes it out. */ space?: ListSpace | null; /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
   const [query, setQuery] = useState('');
   const [only, setOnly] = useOnlySpace();
   const narrowed = space !== null && only;
@@ -344,6 +344,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
               {nb.pages.length > drawn(pagesOf(nb)).length && <MoreRows onMore={rows < FIRST_ROWS ? fill : more} />}
             </SidebarSection>
           ))}
+          {inside}
           {/* Design, Canvas and Research: New folder waits until there is something to put in one. Notes keeps New
               notebook, where making a notebook first is a common start. */}
           {!naming && (words === NOTES_WORDS || notes.notebooks.some((nb) => nb.pages.length > 0)) && (

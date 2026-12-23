@@ -395,14 +395,14 @@ test('a board keeps its undo history while another tab is shown, and over a chan
   await shell().getByRole('button', { name: /^Garden/ }).first().click();
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
   await go('Board');
-  await work().getByRole('tab', { name: 'Ideas' }).click();
+  await openNow('Board', 'Ideas');
   await board().getByLabel('Sticky: Walkable').click();
   await shell().keyboard.press('Control+z');
   await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
 
   // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else (another window, Mobius):
   // opened again, Ctrl+Z takes back only the delete made here, and the other change stays.
-  await work().getByRole('tab', { name: 'Venues' }).click();
+  await openNow('Board', 'Venues');
   await board().getByLabel('Sticky: Quinta').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => ids(venues)).toEqual(['v1']);

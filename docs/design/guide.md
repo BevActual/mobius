@@ -196,7 +196,7 @@ whole list in `tools`; a tool that is only there has to be one that few people n
   Delete. Don't fill the row because there is room.
 - **Groups to switch between are for studio apps only** (`modes`): Photo's Adjust, Filters, Crop, Retouch and Fill;
   Music's Session and Arrange; Video's Cut, Look, Titles and Sound; Canvas' Draw, Select, Adjust and Image; Design's Draw,
-  Prototype and Hand off; Code's Write, Changes and Run. They are words, because they are places to work, not tools. Tools needed in every group stay
+  Prototype and Hand off; Code's Write, Changes and Run; Scene's Build, Look, Animate and Render; CAD's Shape, Check and Drawing. They are words, because they are places to work, not tools. Tools needed in every group stay
   put (`fixed`). A tool's key goes to its group by itself.
 - **The words fit at 1317 wide.** Ten icons beside three or four groups are the most that do, so a group with more puts
   the kin behind one icon (Design's Shape, Canvas' Selection). How the tool in hand works (a brush's size and color, a
@@ -255,7 +255,8 @@ whole list in `tools`; a tool that is only there has to be one that few people n
 - **The bar has no band and no line.** Its tools float in a few rounded groups, and what scrolls up under them fades away.
 - **One recipe** (`--glass`, `--glass-blur` and `--lit-edge` in `new-look.css`; `--float-bg` and `--float-blur` for
   menus): see-through enough to carry the color beneath, blurred enough to read on, lit along its top edge. An app's own
-  controls that stand over a picture, a film or a scene wear `.glass-over`.
+  controls that stand over a picture, a film or a scene wear `.glass-over`. Where what lies under the bar is dark, the app's view says `data-under="dark"` and the bar's glass
+  turns dark with light icons.
 - **Rounder than what is docked.** Groups in the bar are capsules; menus and pop-ups have `--radius-float`, and their rows
   sit inside that corner evenly.
 - **It turns solid** for anyone who asks for less transparency or more contrast, and where there is no graphics card. A web page is drawn by the system over

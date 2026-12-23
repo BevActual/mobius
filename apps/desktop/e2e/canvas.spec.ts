@@ -48,7 +48,19 @@ const shell = () => mobius!.shell;
 function file() { return path.join(userData, 'workspace', 'boards', 'Offsite', 'Ideas.json'); }
 const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { items: Item[] };
 const board = (): Locator => shell().getByRole('application', { name: 'Board' });
-const tools = (): Locator => shell().getByRole('toolbar', { name: 'Board tools' });
+const tools = (): Locator => shell().getByRole('toolbar', { name: 'Tools' });
+/** The capsule beside what is chosen. */
+const chosen = (): Locator => board().getByRole('toolbar', { name: 'Chosen' });
+/** One of the capsule's choices, changed through its menu. */
+async function pick(what: string, to: string): Promise<void> {
+  await chosen().getByRole('button', { name: new RegExp(`^${what}: `) }).click();
+  await shell().getByRole('menu', { name: what }).getByText(to, { exact: true }).click();
+}
+/** The Inspector, from the board's name in the bar. */
+async function showInspector(): Promise<void> {
+  await shell().locator('.one-file').click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Inspector' }).click();
+}
 
 async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   model = await startModel(replies);
@@ -89,19 +101,18 @@ test('flowchart shapes and arrows that turn square or curve, chosen for the arro
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-flowchart.png') }); }
   // The first arrow, picked: Route turns it to an elbow, then a curve, then straight again.
   await board().locator('.canvas-arrow-label').first().click();
-  const route = tools().getByRole('combobox', { name: 'Route' });
-  await expect(route).toHaveValue('straight');
-  await route.selectOption('elbow');
+  await expect(chosen().getByRole('button', { name: 'Route: Straight' })).toBeVisible();
+  await pick('Route', 'Elbow');
   await expect.poll(() => saved().items.find((x) => x.id === 'a1') as Record<string, unknown>).toMatchObject({ route: 'elbow' });
-  await route.selectOption('curve');
+  await pick('Route', 'Curved');
   await expect.poll(() => (saved().items.find((x) => x.id === 'a1') as { route?: string }).route).toBe('curve');
   await expect(line('a1')).toHaveAttribute('d', /C/);
-  await route.selectOption('straight');
+  await pick('Route', 'Straight');
   await expect.poll(() => (saved().items.find((x) => x.id === 'a1') as { route?: string }).route).toBeUndefined();
   await expect(line('a1')).toHaveAttribute('d', /^M\S+ \S+L\S+ \S+$/);
   // A shape picked can become any of the flowchart's shapes.
   await board().getByLabel(/Order comes in/).first().click();
-  await tools().getByRole('combobox', { name: 'Shape kind' }).selectOption('document');
+  await pick('Shape kind', 'Document');
   await expect.poll(() => (saved().items.find((x) => x.id === 'b1') as { shape?: string }).shape).toBe('document');
 });
 
@@ -132,16 +143,16 @@ test('a board is stickies, shapes and arrows: added, written on, moved, joined, 
   const before = saved().items.find((x) => x.id === 's1')!;
   await drag(board().getByLabel('Sticky: Walkable'), { dx: 40, dy: 20 });
   await expect.poll(() => saved().items.find((x) => x.id === 's1')!.x).toBeGreaterThan(before.x! + 20);
-  await tools().getByRole('radio', { name: 'Arrow' }).click();
+  await tools().getByRole('button', { name: 'Arrow' }).click();
   await drag(board().getByLabel('Sticky: Under $6k'), board().getByLabel('Shape: Book by Friday'));
   await expect.poll(() => saved().items.filter((x) => x.type === 'arrow')).toEqual([{ id: 'a1', type: 'arrow', from: 's2', to: 'b1' }]);
-  await tools().getByRole('textbox', { name: 'Arrow label' }).fill('if yes');
+  await chosen().getByRole('textbox', { name: 'Arrow label' }).fill('if yes');
   await expect.poll(() => saved().items.find((x) => x.id === 'a1')?.text).toBe('if yes');
   await expect(board().getByRole('button', { name: 'Arrow: if yes' })).toBeVisible();
 
   // A colour changes what is selected; Delete takes it away with its arrows.
   await board().getByLabel('Sticky: Under $6k').click();
-  await tools().getByRole('radio', { name: 'blue' }).click();
+  await chosen().getByRole('radio', { name: 'blue' }).click();
   await expect.poll(() => saved().items.find((x) => x.id === 's2')?.color).toBe('blue');
   await shell().keyboard.press('Delete');
   await expect.poll(() => saved().items.map((x) => x.id)).toEqual(['s1', 'b1', 's3']);
@@ -157,9 +168,9 @@ test('a board is stickies, shapes and arrows: added, written on, moved, joined, 
   await expect.poll(() => saved().items.filter((x) => x.text === 'Walkable').length).toBe(2);
 
   // Tidy up lines everything up in a grid.
-  await board().click({ position: { x: 5, y: 5 } });
+  await board().click({ position: { x: 40, y: 90 } });
   await shell().keyboard.press('Control+a');
-  await tools().getByRole('button', { name: 'Tidy up' }).click();
+  await chosen().getByRole('button', { name: 'Tidy up' }).click();
   await expect.poll(() => { const ys = saved().items.filter((x) => x.type === 'sticky' || x.type === 'shape').map((x) => x.y); return new Set(ys).size; }).toBeLessThan(3);
 
   // Written on again with a double-click.
@@ -202,10 +213,7 @@ test('Mobius sorting the board shows dashed, and is kept or discarded', async ()
 
 test('the Inspector shows the picked item and changes its text and size', async () => {
   await start();
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Inspector' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await showInspector();
   const whole = shell().getByLabel('This board');
   await expect(whole).toContainText('Sticky');
   await board().getByLabel('Sticky: Walkable').click();
@@ -243,9 +251,10 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   await expect(item(/^Sticky: Walkable/)).toBeVisible();
 
   // An arrow: dashed, with heads at both ends.
+  await shell().keyboard.press('Escape');
   await board().locator('.canvas-arrow-label').first().click();
-  await tools().getByRole('combobox', { name: 'Line' }).selectOption('dashed');
-  await tools().getByRole('combobox', { name: 'Arrow heads' }).selectOption('both');
+  await pick('Line', 'Dashed');
+  await pick('Arrow heads', 'Both ends');
   await expect.poll(() => saved().items.find((x) => x.id === 'a1') as Record<string, unknown>).toMatchObject({ line: 'dashed', heads: 'both' });
 
   // A picture from this computer, kept beside the board.
@@ -259,7 +268,7 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-round.png') }); }
 
   // Export: an SVG drawing into Exports.
-  await tools().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('button', { name: 'Export', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'SVG drawing' }).click();
   await expect(shell().locator('.canvas-note')).toHaveText('Saved to Files, Exports › Ideas.svg');
   const svg = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Ideas.svg'), 'utf8');
@@ -267,7 +276,7 @@ test('sections carry what is in them, items arrange and lock, arrows change styl
   expect(svg).toContain('data:image/png;base64');
 
   // The Section tool adds a new one, behind everything (first in the file).
-  await tools().getByRole('radio', { name: 'Section' }).click();
+  await tools().getByRole('button', { name: 'Section' }).click();
   const box = await board().boundingBox();
   await board().click({ position: { x: box!.width - 120, y: box!.height - 80 } });
   await expect.poll(() => saved().items.filter((x) => x.type === 'section')).toHaveLength(2);
@@ -295,7 +304,7 @@ test('a workshop: dot votes kept in the file, a timer, and the sections presente
   }));
   await start();
   // Voting: each click is a dot; Shift-click takes one back; the dots are in the file for Mobius to read.
-  await tools().getByRole('button', { name: 'Vote' }).click();
+  await shell().getByRole('button', { name: 'Vote', exact: true }).click();
   await expect(board().getByRole('group', { name: 'Voting' })).toBeVisible();
   const walkable = board().getByLabel('Sticky: Walkable');
   const cheap = board().getByLabel('Sticky: Under $6k');
@@ -308,21 +317,18 @@ test('a workshop: dot votes kept in the file, a timer, and the sections presente
   await expect(cheap.getByLabel('2 votes')).toBeVisible();
   // Voting does not move anything.
   expect(saved().items.find((x) => x.id === 's2')?.x).toBe(220);
-  await shell().getByRole('tab', { name: 'View', exact: true }).click();
-  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Inspector' }).click();
-  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await showInspector();
   await expect(shell().getByRole('list', { name: 'Most votes' }).getByRole('listitem')).toHaveText(['Under $6k2', 'Walkable1']);
 
   // A timer for the room: it counts down, pauses and stops.
-  await tools().getByRole('button', { name: 'Timer' }).click();
+  await shell().getByRole('button', { name: 'Timer', exact: true }).click();
   await shell().getByRole('menuitem', { name: '3 minutes' }).click();
-  const timer = tools().getByRole('timer');
+  const timer = shell().getByRole('timer');
   await expect(timer).toHaveAttribute('aria-label', /^Timer, 2:5\d left$/);
   await timer.getByRole('button', { name: 'Pause' }).click();
   await expect(timer).toHaveAttribute('aria-label', /paused$/);
   await timer.getByRole('button', { name: 'Stop timer' }).click();
-  await expect(tools().getByRole('button', { name: 'Timer' })).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'Timer', exact: true })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-votes.png') }); }
 
   await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Clear votes' }).click();
@@ -330,7 +336,7 @@ test('a workshop: dot votes kept in the file, a timer, and the sections presente
   await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Done' }).click();
 
   // Present: one section at a time, in order, with the arrow keys; Esc stops.
-  await tools().getByRole('button', { name: 'Present' }).click();
+  await shell().getByRole('button', { name: 'Present', exact: true }).click();
   const showing = board().getByRole('group', { name: 'Presenting' });
   await expect(showing).toContainText('Ideas1 of 2');
   const ideas = (await board().getByRole('button', { name: 'Section: Ideas' }).boundingBox())!;
@@ -346,4 +352,61 @@ test('a workshop: dot votes kept in the file, a timer, and the sections presente
   await expect(showing).toBeHidden();
   // Nothing moved while presenting.
   expect(saved().items.find((x) => x.id === 's3')?.x).toBe(620);
+});
+
+test('the bar, the capsule beside a note and the list: every tool has a place, sections are gone to, and Mobius is asked about a note', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, items: [
+    { id: 'f1', type: 'section', x: -40, y: -80, w: 520, h: 320, color: 'blue', text: 'Ideas' },
+    { id: 'f2', type: 'section', x: 2400, y: -80, w: 520, h: 320, color: 'green', text: 'Next steps' },
+    ...IDEAS.items,
+  ] }));
+  await start([says(['Added three.'])]);
+  // Every tool stands in the bar in three groups, by name.
+  for (const name of ['Select', 'Sticky note', 'Shape', 'Text', 'Section', 'Arrow', 'Pen', 'Add picture']) await expect(tools().getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(tools().getByRole('button', { name: 'Select', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // The list holds this board's sections and how much is in each; one goes to it and picks it.
+  const side = shell().getByRole('complementary', { name: 'Boards' }).or(shell().locator('.notes-side')).first();
+  await expect(side).toContainText('On this board');
+  await side.getByRole('button', { name: /^Next steps/ }).click();
+  await expect(board().getByRole('button', { name: 'Section: Next steps' })).toHaveAttribute('data-selected', 'true');
+  const at = (await board().getByRole('button', { name: 'Section: Next steps' }).boundingBox())!, view = (await board().boundingBox())!;
+  expect(Math.abs(at.x + at.width / 2 - (view.x + view.width / 2))).toBeLessThan(4);
+  // The capsule stands clear of what is chosen and inside the board.
+  await side.getByRole('button', { name: /^Ideas\s*2/ }).click();
+  const note = board().getByLabel('Sticky: Walkable');
+  await note.click();
+  await expect(chosen().getByRole('radio', { name: 'yellow' })).toBeChecked();
+  const n = (await note.boundingBox())!, c = (await chosen().boundingBox())!;
+  expect(c.y >= n.y + n.height || c.y + c.height <= n.y).toBe(true);
+  expect(c.x).toBeGreaterThanOrEqual(view.x);
+  // Vote beside a note gives it a dot, Shift-click takes it back.
+  await chosen().getByRole('button', { name: 'Vote' }).click();
+  await expect.poll(() => (saved().items.find((x) => x.id === 's1') as { votes?: number }).votes).toBe(1);
+  await chosen().getByRole('button', { name: 'Vote' }).click({ modifiers: ['Shift'] });
+  await expect.poll(() => (saved().items.find((x) => x.id === 's1') as { votes?: number }).votes).toBeUndefined();
+  // The bar's undo takes the last change back.
+  await chosen().getByRole('radio', { name: 'green' }).click();
+  await expect.poll(() => saved().items.find((x) => x.id === 's1')?.color).toBe('green');
+  await shell().getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect.poll(() => saved().items.find((x) => x.id === 's1')?.color).toBe('yellow');
+  // The shape and color a tool will draw with are chosen while it is in hand; the capsule beside the note steps aside.
+  await board().focus();
+  await shell().keyboard.press('r');
+  await expect(chosen()).toBeHidden();
+  const paint = board().getByRole('group', { name: 'Tool settings' });
+  await paint.getByRole('radio', { name: 'Oval' }).click();
+  await paint.getByRole('radio', { name: 'pink' }).click();
+  await board().click({ position: { x: view.width - 160, y: 200 } });
+  await expect.poll(() => saved().items.find((x) => x.type === 'shape' && x.id !== 'b1') as Record<string, unknown> | undefined).toMatchObject({ shape: 'ellipse', color: 'pink' });
+  await shell().keyboard.press('Escape');
+  // Mobius… asks about the chosen note.
+  await note.click();
+  await chosen().getByRole('button', { name: 'Mobius…' }).click();
+  await shell().getByRole('menuitem', { name: 'More ideas like this' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' })).toContainText('add three sticky notes beside “Walkable” (s1)');
+  // A ready-made layout, from under the board's name.
+  await shell().locator('.one-file').click();
+  await shell().getByRole('menuitem', { name: 'Add a layout…' }).click();
+  await shell().getByRole('menuitem', { name: /^Kanban/ }).click();
+  await expect.poll(() => saved().items.filter((x) => x.type === 'section').length).toBe(5);
 });
